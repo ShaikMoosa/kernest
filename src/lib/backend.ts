@@ -299,6 +299,9 @@ export interface LayerView {
   zones?: Zone[];
   /** Metrics keys such as "=n" (left/right sidebearing, width). */
   metricsKeys: { left?: string; right?: string; width?: string };
+  /** The glyph this composite takes its width and sidebearings from (its first
+   * component, placed by its anchors). Typed values become =+n offsets. */
+  autoMetrics?: string;
   /** This glyph's smart axes, if it is a smart glyph. */
   smartAxes?: SmartAxis[];
   /** Why this glyph's masters can't be interpolated (empty when they can). */
@@ -2001,9 +2004,12 @@ function mockFontView(d: MockDoc, masterId?: string): FontView {
 }
 
 function mockLayer(d: MockDoc, g: MockGlyph): LayerView {
-  const components = g.components.map((c) => ({ base: c.base, transform: [...c.transform], align: true, svg: pathsToSvg(resolveComponent(d, c)) }));
+  const components = g.components.map((c) => ({ base: c.base, transform: [...c.transform], align: c.align ?? true, svg: pathsToSvg(resolveComponent(d, c)) }));
+  // A composite led by an aligned component shows its base glyph's width (SMO-86).
+  const first = g.paths.length === 0 ? g.components[0] : undefined;
+  const autoBase = first && (first.align ?? true) ? d.glyphs.find((b) => b.name === first.base) : undefined;
   return {
-    glyph: g.name, unicode: g.unicode, masterId: "m01", metrics: METRICS, width: g.width, ...sb(d, g),
+    glyph: g.name, unicode: g.unicode, masterId: "m01", metrics: METRICS, width: autoBase ? autoBase.width : g.width, ...sb(d, g), autoMetrics: autoBase?.name,
     paths: clonePaths(g.paths), components, componentSvg: components.map((c) => c.svg).join(""), anchors: [], hints: (g.hints ?? []).map((h) => ({ ...h })), autoHints: [], metricsKeys: {}, issues: [], glyphLocked: false, guides: [], masterGuides: [], status: status(d),
   };
 }

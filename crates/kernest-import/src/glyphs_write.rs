@@ -93,9 +93,13 @@ fn shape(s: &Shape) -> String {
             base,
             transform,
             smart,
-            ..
+            align,
         } => {
             let mut s = format!("{{\nref = {};\n", q(base));
+            // Placed by hand: Glyphs' "Disable Automatic Alignment".
+            if !align {
+                s.push_str("alignment = -1;\n");
+            }
             let [xx, xy, yx, yy, dx, dy] = *transform;
             if (dx, dy) != (0.0, 0.0) {
                 let _ = writeln!(s, "pos = ({},{});", num(dx), num(dy));

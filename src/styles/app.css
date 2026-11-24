@@ -737,6 +737,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .feature-lines { max-height: 240px; overflow: auto; margin: 0; padding: var(--k-space-12); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); background: var(--k-bg-subtle); font-family: var(--k-font-code); font-size: 12px; line-height: 1.6; white-space: pre; }
 .layer-dialog { width: 480px; }
 .metric-key { color: var(--k-accent-default); font-family: var(--k-font-code); white-space: nowrap; }
+.metric-auto { color: var(--k-text-accent); white-space: nowrap; }
 .metric-key-clear { border: 0; background: none; padding: 0 2px; color: var(--k-text-muted, inherit); cursor: pointer; }
 .export-formats { display: flex; gap: var(--k-space-16); flex-wrap: wrap; }
 .layer-dialog .dialog-body { display: flex; flex-direction: column; gap: var(--k-space-12); }

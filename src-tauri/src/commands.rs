@@ -414,6 +414,10 @@ pub struct LayerView {
     zones: Vec<kernest_core::Zone>,
     /// Metrics keys of this layer, e.g. `=n` for the left sidebearing.
     metrics_keys: kernest_core::MetricsKeys,
+    /// The glyph this composite takes its width and sidebearings from: its first
+    /// component, placed by its anchors (Handbook 8.1.4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    auto_metrics: Option<String>,
     /// This glyph's smart axes, if it is a smart glyph.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     smart_axes: Vec<SmartAxis>,
@@ -554,6 +558,16 @@ fn layer_view_font(
     let layer = g
         .layer(master_id)
         .ok_or_else(|| format!("\"{glyph}\" has no layer \"{master_id}\""))?;
+    // A composite that takes its metrics from its first component is shown as its
+    // base glyph lays it out now, even before the next alignment stores it.
+    let auto_metrics = kernest_core::anchors::auto_metrics_base(layer).map(String::from);
+    let aligned;
+    let layer = if auto_metrics.is_some() {
+        aligned = kernest_core::anchors::aligned_layer(font, glyph, master_id)?;
+        &aligned
+    } else {
+        layer
+    };
     let master = font
         .master(&layer.master_id)
         .ok_or_else(|| format!("No master with id \"{}\"", layer.master_id))?;
@@ -653,6 +667,7 @@ fn layer_view_font(
                 .collect::<Vec<_>>(),
         ),
         metrics_keys: layer.metrics_keys.clone(),
+        auto_metrics,
         smart_axes: g.smart_axes.clone(),
         issues: check_glyph(font, glyph),
         interpolation_warnings: kernest_core::interpolation_quality::warnings(font, glyph),
@@ -1011,7 +1026,16 @@ pub fn set_metric(
         "shift" => MetricEdit::Shift(value),
         other => return Err(format!("Unknown metric \"{other}\"")),
     };
-    let next = with_metric(&doc.font, &glyph, &master_id, edit).map_err(|e| e.to_string())?;
+    // In a composite that takes its metrics from its first component, the value
+    // becomes an =+n offset so it keeps following that glyph (Handbook 8.1.4).
+    let next = match kernest_core::anchors::auto_metric_edit(&doc.font, &glyph, &master_id, edit)? {
+        Some(f) => f
+            .glyph(&glyph)
+            .and_then(|g| g.layer(&master_id))
+            .cloned()
+            .ok_or("That layer doesn't exist.")?,
+        None => with_metric(&doc.font, &glyph, &master_id, edit).map_err(|e| e.to_string())?,
+    };
     if doc
         .history
         .apply(&mut doc.font, &glyph, &master_id, next)

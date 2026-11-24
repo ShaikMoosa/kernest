@@ -208,12 +208,48 @@ fn find_target<'a>(
         .min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs()))
 }
 
+/// The glyph a layer takes its width and sidebearings from (Handbook 8.1.4): a layer
+/// with no paths whose first shape is a component placed by its anchors, as Glyphs
+/// treats automatically aligned composites. Placing that component by hand, or adding
+/// a path, turns it off.
+pub fn auto_metrics_base(layer: &Layer) -> Option<&str> {
+    if layer.shapes.iter().any(|s| matches!(s, Shape::Path(_))) {
+        return None;
+    }
+    match layer.shapes.first() {
+        Some(Shape::Component {
+            base, align: true, ..
+        }) => Some(base),
+        _ => None,
+    }
+}
+
 /// Aligns one layer in place: each component after the first that is set to align
 /// attaches its `_name` anchor to the matching anchor of the shapes before it.
-/// A mark's own anchors join the targets, so marks can stack on marks.
+/// A mark's own anchors join the targets, so marks can stack on marks. A layer that
+/// takes its metrics from its first component (see [`auto_metrics_base`]) gets that
+/// glyph's width with the component at x = 0, plus any `=+n` offsets in its keys.
 fn align_layer_in_place(font: &mut Font, glyph: &str, key: &str) -> R<()> {
+    let l = aligned_layer(font, glyph, key)?;
+    *font.glyph_mut(glyph).unwrap().layer_mut(key).unwrap() = l;
+    Ok(())
+}
+
+/// One layer as [`align_layer`] would lay it out, without touching the font: what
+/// the editor shows for a composite whose base glyph has changed since.
+pub fn aligned_layer(font: &Font, glyph: &str, key: &str) -> R<Layer> {
     let g = font.glyph(glyph).ok_or_else(|| no_glyph(glyph))?;
     let layer = g.layer(key).ok_or_else(|| no_layer(glyph, key))?;
+    let auto = auto_metrics_base(layer).is_some();
+    let offsets = {
+        let off = |k: &Option<String>| {
+            k.as_deref()
+                .and_then(crate::metricskeys::auto_offset)
+                .unwrap_or(0.0)
+        };
+        let k = &layer.metrics_keys;
+        (off(&k.left), off(&k.right), off(&k.width))
+    };
     let bases: Vec<Option<Layer>> = layer
         .shapes
         .iter()
@@ -222,8 +258,23 @@ fn align_layer_in_place(font: &mut Font, glyph: &str, key: &str) -> R<()> {
             Shape::Path(_) => None,
         })
         .collect();
-    let own = layer.anchors.clone();
-    let l = font.glyph_mut(glyph).unwrap().layer_mut(key).unwrap();
+    let mut out = layer.clone();
+    let l = &mut out;
+    // The first component goes to x = 0 (plus a left offset); everything else moves
+    // with it, so components placed by hand keep their distance to it.
+    let auto_width = if auto {
+        bases.first().cloned().flatten().map(|bl| {
+            let x0 = match l.shapes.first() {
+                Some(Shape::Component { transform, .. }) => transform[4],
+                _ => 0.0,
+            };
+            crate::edit::translate_x(l, offsets.0 - x0);
+            bl.width
+        })
+    } else {
+        None
+    };
+    let own = l.anchors.clone();
     let mut available: Vec<(String, f64, f64)> = Vec::new();
     let mut own_added = false;
     for (i, shape) in l.shapes.iter_mut().enumerate() {
@@ -259,7 +310,91 @@ fn align_layer_in_place(font: &mut Font, glyph: &str, key: &str) -> R<()> {
             }
         }
     }
-    Ok(())
+    if let Some(width) = auto_width {
+        let (left, right, extra) = offsets;
+        l.width = width + left + right + extra;
+    }
+    Ok(out)
+}
+
+/// Lays out every composite that takes its metrics from its first component, in
+/// `only` (or every glyph), again and again while a change in one reaches another
+/// (a composite of a composite). Locked glyphs stay as they are.
+pub fn sync_auto_metrics(font: &Font, only: Option<&[String]>) -> Font {
+    let mut out = font.clone();
+    let targets: Vec<(String, String)> = font
+        .glyphs
+        .iter()
+        .filter(|g| !g.locked && only.is_none_or(|o| o.iter().any(|n| n == &g.name)))
+        .flat_map(|g| {
+            g.layers
+                .iter()
+                .filter(|l| auto_metrics_base(l).is_some())
+                .map(|l| (g.name.clone(), l.key().to_string()))
+        })
+        .collect();
+    for _ in 0..8 {
+        let before = out.clone();
+        for (g, k) in &targets {
+            let _ = align_layer_in_place(&mut out, g, k);
+        }
+        if out == before {
+            break;
+        }
+    }
+    out
+}
+
+/// A metric typed into a composite that takes its metrics from its first component
+/// becomes an `=+n` offset on that side, so the composite keeps following its base
+/// glyph (Handbook 8.1.4). `None` when the layer isn't such a composite.
+pub fn auto_metric_edit(
+    font: &Font,
+    glyph: &str,
+    key: &str,
+    edit: crate::edit::MetricEdit,
+) -> R<Option<Font>> {
+    use crate::edit::MetricEdit;
+    let layer = font
+        .glyph(glyph)
+        .ok_or_else(|| no_glyph(glyph))?
+        .layer(key)
+        .ok_or_else(|| no_layer(glyph, key))?;
+    if auto_metrics_base(layer).is_none() {
+        return Ok(None);
+    }
+    // Measure the composite as its base glyph lays it out now.
+    let mut f = font.clone();
+    align_layer_in_place(&mut f, glyph, key)?;
+    let l = f.glyph(glyph).unwrap().layer(key).unwrap();
+    let sb = crate::geometry::sidebearings(&f, l);
+    let no_outline = || format!("\"{glyph}\" has no outlines to measure");
+    let mut keys = l.metrics_keys.clone();
+    let off = |k: &Option<String>| {
+        k.as_deref()
+            .and_then(crate::metricskeys::auto_offset)
+            .unwrap_or(0.0)
+    };
+    let (mut left, mut right, mut width) = (off(&keys.left), off(&keys.right), off(&keys.width));
+    match edit {
+        MetricEdit::Lsb(v) => left += v - sb.ok_or_else(no_outline)?.0,
+        MetricEdit::Rsb(v) => right += v - sb.ok_or_else(no_outline)?.1,
+        MetricEdit::Width(v) => width += v - l.width,
+        MetricEdit::Shift(v) => {
+            left += v;
+            right -= v;
+        }
+    }
+    keys.left = crate::metricskeys::auto_key(left);
+    keys.right = crate::metricskeys::auto_key(right);
+    keys.width = crate::metricskeys::auto_key(width);
+    f.glyph_mut(glyph)
+        .unwrap()
+        .layer_mut(key)
+        .unwrap()
+        .metrics_keys = keys;
+    align_layer_in_place(&mut f, glyph, key)?;
+    Ok(Some(f))
 }
 
 /// Aligns one layer's components by its anchors.
@@ -845,6 +980,162 @@ mod tests {
             assert!(l.anchors.iter().any(|a| a.name == "top"));
         }
         f.validate().unwrap();
+    }
+
+    /// Aacute built from A and acutecomb, in both masters.
+    fn aacute() -> Font {
+        create_composites(&with_a_and_acute(), &["Aacute".into()])
+            .unwrap()
+            .font
+    }
+
+    fn layer_of<'a>(f: &'a Font, g: &str, m: &str) -> &'a Layer {
+        f.glyph(g).unwrap().layer(m).unwrap()
+    }
+
+    fn comp_x(l: &Layer, i: usize) -> f64 {
+        match &l.shapes[i] {
+            Shape::Component { transform, .. } => transform[4],
+            _ => panic!("expected a component"),
+        }
+    }
+
+    /// Handbook 8.1.4 (Metrics Keys & Automatic Alignment): a composite placed by its
+    /// first component takes that glyph's width, and follows it when it changes.
+    #[test]
+    fn auto_aligned_composites_follow_their_base_glyph() {
+        let mut f = aacute();
+        assert_eq!(auto_metrics_base(layer_of(&f, "Aacute", "m01")), Some("A"));
+        // A gets 40 units wider on the right and its top anchor moves.
+        for m in ["m01", "m02"] {
+            let l = f.glyph_mut("A").unwrap().layer_mut(m).unwrap();
+            l.width += 40.0;
+            l.anchors[0].x += 20.0;
+        }
+        // Someone moved the composite's A by hand earlier; alignment puts it back.
+        if let Shape::Component { transform, .. } = &mut f
+            .glyph_mut("Aacute")
+            .unwrap()
+            .layer_mut("m01")
+            .unwrap()
+            .shapes[0]
+        {
+            transform[4] = 15.0;
+        }
+        let f = sync_auto_metrics(&f, None);
+        for (m, top) in [("m01", 320.0), ("m02", 370.0)] {
+            let l = layer_of(&f, "Aacute", m);
+            assert_eq!(l.width, 640.0, "{m}");
+            assert_eq!(comp_x(l, 0), 0.0);
+            assert_eq!(comp_x(l, 1), top, "the mark follows A's top anchor");
+        }
+        // Running it again changes nothing.
+        assert_eq!(sync_auto_metrics(&f, None), f);
+    }
+
+    /// Handbook 8.1.4: `=+n` / `=-n` keys add to the metrics taken from the base glyph.
+    #[test]
+    fn offset_keys_add_to_the_automatic_metrics() {
+        let mut f = aacute();
+        let l = f.glyph_mut("Aacute").unwrap().layer_mut("m01").unwrap();
+        l.metrics_keys.left = Some("=+10".into());
+        l.metrics_keys.right = Some("=-4".into());
+        let f = sync_auto_metrics(&f, None);
+        let l = layer_of(&f, "Aacute", "m01");
+        assert_eq!(l.width, 606.0, "600 + 10 - 4");
+        assert_eq!(comp_x(l, 0), 10.0, "the left offset moves everything");
+        assert_eq!(comp_x(l, 1), 310.0);
+        assert_eq!(crate::geometry::sidebearings(&f, l), Some((10.0, -4.0)));
+        // The other master keeps A's metrics.
+        assert_eq!(layer_of(&f, "Aacute", "m02").width, 600.0);
+        // Update Metrics (metrics keys) keeps the offsets, and keys that name a glyph
+        // still work on other glyphs.
+        let (g, problems) = crate::metricskeys::apply_all(&f);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(layer_of(&g, "Aacute", "m01").width, 606.0);
+    }
+
+    /// Handbook 8.1.4: typing a metric into such a composite stores it as an offset.
+    #[test]
+    fn metric_edits_on_auto_composites_become_offsets() {
+        use crate::edit::MetricEdit;
+        let f = aacute();
+        let f = auto_metric_edit(&f, "Aacute", "m01", MetricEdit::Rsb(25.0))
+            .unwrap()
+            .expect("an auto composite");
+        let l = layer_of(&f, "Aacute", "m01");
+        assert_eq!(l.metrics_keys.right.as_deref(), Some("=+25"));
+        assert_eq!(l.width, 625.0);
+        let f = auto_metric_edit(&f, "Aacute", "m01", MetricEdit::Lsb(-5.0))
+            .unwrap()
+            .unwrap();
+        let l = layer_of(&f, "Aacute", "m01");
+        assert_eq!(l.metrics_keys.left.as_deref(), Some("=-5"));
+        assert_eq!((l.width, comp_x(l, 0)), (620.0, -5.0));
+        let f = auto_metric_edit(&f, "Aacute", "m01", MetricEdit::Width(600.0))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            layer_of(&f, "Aacute", "m01").metrics_keys.width.as_deref(),
+            Some("=-20")
+        );
+        // Back to the automatic value: the key goes away.
+        let f = auto_metric_edit(&f, "Aacute", "m01", MetricEdit::Width(620.0))
+            .unwrap()
+            .unwrap();
+        assert_eq!(layer_of(&f, "Aacute", "m01").metrics_keys.width, None);
+        // A, with its own outline, isn't such a composite.
+        assert!(auto_metric_edit(&f, "A", "m01", MetricEdit::Rsb(5.0))
+            .unwrap()
+            .is_none());
+    }
+
+    /// Handbook 8.1.4: placing the first component by hand, or adding a path, turns
+    /// the automatic metrics off; components placed by hand keep their distance.
+    #[test]
+    fn hand_placed_or_mixed_composites_keep_their_metrics() {
+        let base = aacute();
+        // The first component placed by hand.
+        let mut f = base.clone();
+        let l = f.glyph_mut("Aacute").unwrap().layer_mut("m01").unwrap();
+        if let Shape::Component {
+            transform, align, ..
+        } = &mut l.shapes[0]
+        {
+            *align = false;
+            transform[4] = 30.0;
+        }
+        l.width = 700.0;
+        assert_eq!(auto_metrics_base(layer_of(&f, "Aacute", "m01")), None);
+        let g = sync_auto_metrics(&f, None);
+        assert_eq!(layer_of(&g, "Aacute", "m01").width, 700.0);
+        assert_eq!(comp_x(layer_of(&g, "Aacute", "m01"), 0), 30.0);
+        // A path in the layer.
+        let mut f = base.clone();
+        let l = f.glyph_mut("Aacute").unwrap().layer_mut("m01").unwrap();
+        l.shapes.push(rect(0.0, -100.0, 50.0, -50.0));
+        l.width = 650.0;
+        assert_eq!(
+            layer_of(&sync_auto_metrics(&f, None), "Aacute", "m01").width,
+            650.0
+        );
+        // A mark placed by hand keeps its distance to the base when it moves.
+        let mut f = base;
+        let l = f.glyph_mut("Aacute").unwrap().layer_mut("m01").unwrap();
+        if let Shape::Component {
+            transform, align, ..
+        } = &mut l.shapes[1]
+        {
+            *align = false;
+            transform[4] = 333.0;
+        }
+        if let Shape::Component { transform, .. } = &mut l.shapes[0] {
+            transform[4] = 7.0;
+        }
+        let g = sync_auto_metrics(&f, None);
+        let l = layer_of(&g, "Aacute", "m01");
+        assert_eq!((comp_x(l, 0), comp_x(l, 1)), (0.0, 326.0));
+        assert_eq!(sync_auto_metrics(&g, None), g);
     }
 
     #[test]

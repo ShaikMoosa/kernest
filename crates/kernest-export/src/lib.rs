@@ -3381,6 +3381,30 @@ pub(crate) mod tests {
         assert_eq!(exported_glyph(&f, &['A'])[0], ((15, 15, 135, 85), 3));
     }
 
+    /// Handbook 8.1.4 (Metrics Keys & Automatic Alignment): a composite built from
+    /// another glyph exports with that glyph's current width, plus any =+n offset.
+    #[test]
+    fn auto_aligned_composites_export_with_their_base_metrics() {
+        let mut f = sample_font();
+        for (ch, key) in [("A", None), ("B", Some("=+20"))] {
+            let l = f.glyph_mut(ch).unwrap().layer_mut("m01").unwrap();
+            // Stored with a stale width and position, as before H got wider.
+            l.shapes = vec![Shape::component("H", [1.0, 0.0, 0.0, 1.0, 35.0, 0.0])];
+            l.width = 100.0;
+            l.metrics_keys.right = key.map(String::from);
+        }
+        f.glyph_mut("H").unwrap().layer_mut("m01").unwrap().width += 50.0;
+        let h = f.glyph("H").unwrap().layer("m01").unwrap().width as u16;
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let bytes = std::fs::read(&r.files[0].path).unwrap();
+        assert_eq!(advance(&bytes, 'H'), h);
+        assert_eq!(advance(&bytes, 'A'), h);
+        assert_eq!(advance(&bytes, 'B'), h + 20);
+        assert_eq!(glyph_bounds(&bytes, 'A'), glyph_bounds(&bytes, 'H'));
+    }
+
     #[test]
     fn otf_and_woff2() {
         use write_fonts::read::ps::cff::CffFontRef;
