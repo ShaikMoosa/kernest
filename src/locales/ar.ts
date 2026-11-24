@@ -2813,4 +2813,6 @@ export const ar: Dict = {
   "Glyphs Using “{name}”…": "الحروف التي تستخدم “{name}”…",
   "Glyphs Using “{name}”": "الحروف التي تستخدم “{name}”",
   "Open “{name}” (or double-click the component)": "فتح “{name}” (أو انقر نقرًا مزدوجًا على المكوّن)",
+  // SMO-86 · Automatic metrics
+  "Taken from “{name}”, the first component. A number you type is kept as an offset such as =+10.": "مأخوذ من “{name}”، المكوّن الأول. يُحفظ الرقم الذي تكتبه كإزاحة مثل =+10.",
 };

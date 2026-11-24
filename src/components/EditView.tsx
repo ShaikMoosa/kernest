@@ -109,7 +109,7 @@ const toEdit = (c: Comp): ComponentEdit => {
 };
 const fromView = (cs: ComponentView[]): Comp[] => cs.map((c) => ({ ...c, dx: 0, dy: 0 }));
 
-function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInvalid, decimals }: { label: string; value: number | null; disabled?: boolean; onCommit: (v: number) => void; metricKey?: string; onKey?: (key: string | null) => void; onInvalid?: (message: string) => void; decimals?: boolean }) {
+function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInvalid, decimals, autoFrom }: { label: string; value: number | null; disabled?: boolean; onCommit: (v: number) => void; metricKey?: string; onKey?: (key: string | null) => void; onInvalid?: (message: string) => void; decimals?: boolean; autoFrom?: string }) {
   const shown = value === null ? "" : decimals ? String(Math.round(value * 10) / 10) : String(Math.round(value));
   const [text, setText] = useState(shown);
   useEffect(() => setText(shown), [shown]);
@@ -129,9 +129,10 @@ function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInv
     onCommit(v);
   };
   return (
-    <label className="info-field" title={onKey ? t("Type a number, or a metrics key such as =n, =|H or =o+10") : undefined}>
+    <label className="info-field" title={autoFrom ? t("Taken from “{name}”, the first component. A number you type is kept as an offset such as =+10.", { name: autoFrom }) : onKey ? t("Type a number, or a metrics key such as =n, =|H or =o+10") : undefined}>
       <span className="k-caption muted">
         {label}
+        {autoFrom && <span className="metric-auto">{" "}{t("auto")}</span>}
         {metricKey && (
           <span className="metric-key">
             {" "}{metricKey}
@@ -2728,9 +2729,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             <span className="k-body-strong">{layer.glyph}</span>
             <span className="k-code muted">{layer.unicode ? `U+${layer.unicode}` : ""}</span>
           </div>
-          <MetricField onInvalid={onError} label={t("LSB")} value={layer.lsb} disabled={layer.lsb === null || editingBackground} onCommit={(v) => setMetric("lsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.left} onKey={(k) => setMetricsKey("lsb", k)} />
-          <MetricField onInvalid={onError} label={t("Width")} value={layer.width} onCommit={(v) => setMetric("width", v)} metricKey={layer.metricsKeys?.width} onKey={(k) => setMetricsKey("width", k)} />
-          <MetricField onInvalid={onError} label={t("RSB")} value={layer.rsb} disabled={layer.rsb === null || editingBackground} onCommit={(v) => setMetric("rsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.right} onKey={(k) => setMetricsKey("rsb", k)} />
+          <MetricField onInvalid={onError} label={t("LSB")} value={layer.lsb} disabled={layer.lsb === null || editingBackground} onCommit={(v) => setMetric("lsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.left} onKey={(k) => setMetricsKey("lsb", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
+          <MetricField onInvalid={onError} label={t("Width")} value={layer.width} onCommit={(v) => setMetric("width", v)} metricKey={layer.metricsKeys?.width} onKey={(k) => setMetricsKey("width", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
+          <MetricField onInvalid={onError} label={t("RSB")} value={layer.rsb} disabled={layer.rsb === null || editingBackground} onCommit={(v) => setMetric("rsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.right} onKey={(k) => setMetricsKey("rsb", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
           <span className="info-sep" />
           {selGuide && guideSel ? (
             <>

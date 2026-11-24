@@ -175,6 +175,7 @@ Each glyph opens in its own tab. The toolbar has these tools, each with a one-le
   - add arithmetic such as `=o+10` or `=n*1.1`, or give a fixed value with `=40`;
   - the key shows next to the field name, and × removes it; typing a plain number replaces it;
   - **Glyph › Update Metrics** re-applies every key in the font, and export applies them too.
+- **Composites take their metrics from their first component:** a glyph with no paths of its own whose first component is placed by its anchors (the closed lock) gets that glyph's width and sidebearings, as Glyphs does. The LSB, Width and RSB fields say **auto**, and the composite follows when the base glyph changes, in the editor, with Update Metrics and on export. A number you type is kept as an offset, stored as a key such as `=+20` or `=-10`; on other glyphs such a key simply sets the value. Open the lock on the first component to set the metrics by hand. Glyphs files keep Glyphs' Disable Automatic Alignment in both directions.
 - **View › Show Metrics** (Ctrl+Shift+M): shows or hides the metric lines (ascender, cap height, x-height, baseline, descender) and the advance box.
 
 Every edit can be undone with **Ctrl+Z** and redone with **Ctrl+Y**. **Each glyph keeps its own undo history**, as in Glyphs:

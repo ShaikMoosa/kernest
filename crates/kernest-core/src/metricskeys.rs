@@ -8,6 +8,7 @@
 //! | `=\|n`    | `n`'s right sidebearing    | `n`'s left sidebearing     | —            |
 //! | `=n+10`   | plus 10 (also `-`, `*`, `/`) |                          |              |
 //! | `=40`     | exactly 40                 |                            |              |
+//! | `=+20`    | the automatic value + 20 on a composite placed by its anchors (Handbook 8.1.4); elsewhere exactly 20 | | |
 //!
 //! Keys are stored per layer and applied with [`apply_layer`] or, for a whole font
 //! (for example before export), [`apply_all`].
@@ -31,6 +32,9 @@ enum Source {
     /// Opposite side of another glyph (`=|n`).
     Opposite(String),
     Value(f64),
+    /// `=+n` / `=-n`: an offset to the metrics a composite takes from its first
+    /// component (Handbook 8.1.4). On other layers it is the plain value, as before.
+    Auto(f64),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -52,6 +56,17 @@ fn parse(key: &str) -> Result<Key, String> {
         if let Ok(v) = body[i + 1..].trim().parse::<f64>() {
             op = Some((body.as_bytes()[i] as char, v));
             name = body[..i].trim();
+        }
+    }
+    if op.is_none() {
+        if let Some(sign) = body.chars().next().filter(|c| *c == '+' || *c == '-') {
+            if let Ok(v) = body[1..].trim().parse::<f64>() {
+                let v = if sign == '-' { -v } else { v };
+                return Ok(Key {
+                    source: Source::Auto(v),
+                    op: None,
+                });
+            }
         }
     }
     if name.is_empty() {
@@ -78,6 +93,29 @@ pub fn validate(key: &str) -> Result<(), String> {
     parse(key).map(|_| ())
 }
 
+/// The offset of an `=+n` / `=-n` key, if `key` is one.
+pub fn auto_offset(key: &str) -> Option<f64> {
+    match parse(key).ok()?.source {
+        Source::Auto(v) => Some(v),
+        _ => None,
+    }
+}
+
+/// The `=+n` / `=-n` key for an offset (`None` for no offset).
+pub fn auto_key(offset: f64) -> Option<String> {
+    let v = (offset * 100.0).round() / 100.0;
+    if v == 0.0 {
+        return None;
+    }
+    let n = v.abs();
+    let text = if n.fract() == 0.0 {
+        format!("{}", n as i64)
+    } else {
+        format!("{n}")
+    };
+    Some(format!("={}{text}", if v < 0.0 { '-' } else { '+' }))
+}
+
 /// Rewrites the glyph a metrics key follows when that glyph is renamed, keeping
 /// the opposite-side mark and any arithmetic. `None` when the key is a fixed value
 /// or follows a glyph that is not being renamed.
@@ -89,7 +127,7 @@ pub fn rename_in_key(
     let (name, opposite) = match &parsed.source {
         Source::Same(n) => (n, false),
         Source::Opposite(n) => (n, true),
-        Source::Value(_) => return None,
+        Source::Value(_) | Source::Auto(_) => return None,
     };
     let new = renames.get(name)?;
     let mut out = String::from("=");
@@ -130,7 +168,7 @@ fn references(layer: &Layer, side: Side) -> Vec<(String, Side)> {
             };
             vec![(n, other)]
         }
-        Source::Value(_) => Vec::new(),
+        Source::Value(_) | Source::Auto(_) => Vec::new(),
     }
 }
 
@@ -138,7 +176,7 @@ fn references(layer: &Layer, side: Side) -> Vec<(String, Side)> {
 /// master (`master_id`). `None` if the other glyph is empty there.
 fn value(font: &Font, side: Side, key: &Key, master_id: &str) -> Result<Option<f64>, String> {
     let (other, opposite) = match &key.source {
-        Source::Value(v) => return Ok(Some(*v)),
+        Source::Value(v) | Source::Auto(v) => return Ok(Some(*v)),
         Source::Same(n) => (n, false),
         Source::Opposite(n) => (n, true),
     };
@@ -200,6 +238,13 @@ fn apply_layer_sides(
             continue;
         }
         let parsed = parse(k).map_err(|e| format!("{glyph}: {e}"))?;
+        // An offset on a composite that takes its metrics from its first component is
+        // applied by the alignment, not here.
+        if matches!(parsed.source, Source::Auto(_))
+            && crate::anchors::auto_metrics_base(layer).is_some()
+        {
+            continue;
+        }
         let Some(v) =
             value(&f, side, &parsed, &layer.master_id).map_err(|e| format!("{glyph}: {k}: {e}"))?
         else {
@@ -330,6 +375,9 @@ pub fn apply_some(font: &Font, only: Option<&[String]>) -> (Font, Vec<String>) {
             }
         }
     }
+    // Composites placed by their first component take its metrics (Handbook 8.1.4),
+    // after the keys have set the base glyphs.
+    let f = crate::anchors::sync_auto_metrics(&f, only);
     let mut seen = std::collections::HashSet::new();
     problems.retain(|p| seen.insert(p.clone()));
     (f, problems)
@@ -339,6 +387,27 @@ pub fn apply_some(font: &Font, only: Option<&[String]>) -> (Font, Vec<String>) {
 mod tests {
     use super::*;
     use crate::sample::sample_font;
+
+    /// Handbook 8.1.4: `=+n` / `=-n` read as offsets; elsewhere they still set the
+    /// value itself, as they did before offsets existed.
+    #[test]
+    fn offset_keys_parse_and_fall_back_to_plain_values() {
+        assert_eq!(parse("=+20").unwrap().source, Source::Auto(20.0));
+        assert_eq!(parse("=- 7.5").unwrap().source, Source::Auto(-7.5));
+        assert_eq!(auto_offset("=+20"), Some(20.0));
+        assert_eq!(auto_offset("=n+20"), None);
+        assert_eq!(auto_key(0.0), None);
+        assert_eq!(auto_key(12.0).as_deref(), Some("=+12"));
+        assert_eq!(auto_key(-0.5).as_deref(), Some("=-0.5"));
+        // On a glyph with its own outline, =+30 still sets the sidebearing to 30.
+        let mut f = sample_font();
+        f.glyph_mut("H").unwrap().layers[0].metrics_keys.right = Some("=+30".into());
+        let (f, problems) = apply_all(&f);
+        assert!(problems.is_empty());
+        let l = f.glyph("H").unwrap().layer("m01").unwrap();
+        assert_eq!(sidebearings(&f, l).unwrap().1, 30.0);
+        assert_eq!(rename_in_key("=+30", &Default::default()), None);
+    }
 
     #[test]
     fn parses_keys() {

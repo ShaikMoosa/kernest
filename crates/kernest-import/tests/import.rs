@@ -380,6 +380,42 @@ fn glyphs_disable_masters_round_trip() {
     );
 }
 
+/// Glyphs' "Disable Automatic Alignment" (`alignment = -1`) is a component placed by
+/// hand in Kernest, both ways (SMO-86).
+#[test]
+fn glyphs_component_alignment_round_trip() {
+    let mut src = two_masters();
+    let l = src.glyph_mut("B").unwrap().layer_mut("m01").unwrap();
+    l.shapes = vec![
+        kernest_core::Shape::component("A", [1.0, 0.0, 0.0, 1.0, 40.0, 0.0]),
+        kernest_core::Shape::Component {
+            base: "H".into(),
+            transform: [1.0, 0.0, 0.0, 1.0, 300.0, 0.0],
+            smart: Default::default(),
+            align: false,
+        },
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Align.glyphs");
+    kernest_import::write_glyphs(&src, &path).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert_eq!(text.matches("alignment = -1;").count(), 1, "{text}");
+    let f = import(&path).unwrap().font;
+    let aligns: Vec<bool> = f
+        .glyph("B")
+        .unwrap()
+        .layer("m01")
+        .unwrap()
+        .shapes
+        .iter()
+        .filter_map(|s| match s {
+            kernest_core::Shape::Component { align, .. } => Some(*align),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(aligns, [true, false]);
+}
+
 #[test]
 fn glyphs_feature_parameters_round_trip() {
     // SMO-23: export-specific feature code on an instance and a variable font.

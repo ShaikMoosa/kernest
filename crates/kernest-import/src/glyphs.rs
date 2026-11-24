@@ -797,6 +797,7 @@ fn read_extras(
             skipped_parts += restore_corners(l, ld);
             restore_strokes(l, ld);
             restore_masks(l, ld);
+            restore_alignment(l, ld);
             l.annotations = annotations_in(ld);
             l.image = image_in(ld);
             l.guides = guides_in(ld);
@@ -1366,6 +1367,37 @@ fn restore_masks(l: &mut Layer, ld: &glyphs_reader::Plist) {
         .zip(masks)
     {
         p.mask = m;
+    }
+}
+
+/// Glyphs' "Disable Automatic Alignment" (`alignment = -1` on a component), which
+/// glyphs-reader drops: such components are placed by hand in Kernest.
+fn restore_alignment(l: &mut Layer, ld: &glyphs_reader::Plist) {
+    let raw: Vec<&glyphs_reader::Plist> = match ld.get("shapes").and_then(|s| s.as_array()) {
+        Some(list) => list.iter().filter(|s| s.get("ref").is_some()).collect(),
+        None => ld
+            .get("components")
+            .and_then(|c| c.as_array())
+            .map(|c| c.iter().collect())
+            .unwrap_or_default(),
+    };
+    let manual: Vec<bool> = raw
+        .iter()
+        .map(|c| c.get("alignment").and_then(num) == Some(-1.0))
+        .collect();
+    if !manual.contains(&true) {
+        return;
+    }
+    for (align, m) in l
+        .shapes
+        .iter_mut()
+        .filter_map(|s| match s {
+            Shape::Component { align, .. } => Some(align),
+            _ => None,
+        })
+        .zip(manual)
+    {
+        *align = !m;
     }
 }
 
@@ -1982,7 +2014,8 @@ fn shape_v3(d: &glyphs_reader::Plist) -> Option<Shape> {
             base: base.to_string(),
             transform: [sx * c, sx * s, -sy * s, sy * c, x, y],
             smart: piece(d),
-            align: true,
+            // `alignment = -1` is Glyphs' "Disable Automatic Alignment".
+            align: d.get("alignment").and_then(num) != Some(-1.0),
         });
     }
     let nodes = d.get("nodes")?.as_array()?;
@@ -2080,7 +2113,7 @@ fn shapes_v2(d: &glyphs_reader::Plist) -> Vec<Shape> {
             base: base.to_string(),
             transform,
             smart: piece(c),
-            align: true,
+            align: c.get("alignment").and_then(num) != Some(-1.0),
         });
     }
     out

@@ -2602,4 +2602,6 @@ export const es: Dict = {
   "Glyphs Using “{name}”…": "Glifos que usan “{name}”…",
   "Glyphs Using “{name}”": "Glifos que usan “{name}”",
   "Open “{name}” (or double-click the component)": "Abrir “{name}” (o haz doble clic en el componente)",
+  // SMO-86 · Automatic metrics
+  "Taken from “{name}”, the first component. A number you type is kept as an offset such as =+10.": "Tomado de “{name}”, el primer componente. Un número que escribas se guarda como un desplazamiento, como =+10.",
 };
