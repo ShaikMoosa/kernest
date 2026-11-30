@@ -2854,4 +2854,8 @@ export const ar: Dict = {
   "Edit {name}": "تحرير {name}",
   "{n} · {name} differs": "{n} · {name} مختلف",
   "{name}: not in every master": "{name}: غير موجود في كل النسخ الرئيسية",
+  // SMO-50 · Contextual anchors
+  "Context": "السياق",
+  "Context of {name}": "سياق {name}",
+  "Where marks attach to {name} instead of {plain}: glyph names around *, which stands for this glyph, such as “f *”. Separate several contexts with ;": "حيث تلتصق العلامات بـ {name} بدلًا من {plain}: أسماء حروف حول *، الذي يمثل هذا الحرف، مثل “f *”. افصل بين عدة سياقات بـ ;",
 };

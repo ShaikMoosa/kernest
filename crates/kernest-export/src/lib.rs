@@ -607,6 +607,12 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
     }
     // OS/2 and post parameters with values that can't be used (SMO-27).
     report.warnings.extend(kernest_core::os2params::check(font));
+    // Contextual anchors that can't be used (SMO-50).
+    report.warnings.extend(
+        kernest_core::contextual::check(font)
+            .into_iter()
+            .map(|p| format!("Contextual anchors: {p}")),
+    );
     // Table switches kept as custom parameters that Kernest can't act on.
     for p in &font.info.custom_parameters {
         let on = !p.disabled && !matches!(p.value.trim(), "0" | "false" | "NO");
@@ -3483,6 +3489,67 @@ pub(crate) mod tests {
         let bytes = std::fs::read(&r.files[0].path).unwrap();
         let font = FontRef::new(&bytes).unwrap();
         assert_ne!(font.os2().unwrap().panose_10()[1], 11);
+    }
+
+    /// Handbook 3.5.6 (SMO-50): contextual anchors compile in static and variable
+    /// fonts, with the anchor varying between masters.
+    #[test]
+    fn contextual_anchors_compile_in_static_and_variable_fonts() {
+        use kernest_core::Anchor;
+        let mut f = two_masters();
+        let bold = f.masters[1].id.clone();
+        for (key, x) in [("m01", 140.0), (bold.as_str(), 170.0)] {
+            let l = f.glyph_mut("H").unwrap().layer_mut(key).unwrap();
+            l.anchors = vec![
+                Anchor {
+                    name: "top".into(),
+                    x: 340.0,
+                    y: 700.0,
+                },
+                Anchor {
+                    name: "*top".into(),
+                    x,
+                    y: 760.0,
+                },
+            ];
+            l.anchor_contexts.insert("*top".into(), "I *".into());
+            let o = f.glyph_mut("O").unwrap().layer_mut(key).unwrap();
+            o.anchors = vec![Anchor {
+                name: "_top".into(),
+                x: 300.0,
+                y: 700.0,
+            }];
+        }
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(true, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        assert!(
+            r.warnings.iter().all(|w| !w.starts_with("Contextual")),
+            "{:?}",
+            r.warnings
+        );
+        assert!(r.files.iter().any(|x| x.kind == "variable"));
+        // A context naming a missing glyph is reported.
+        f.glyph_mut("H")
+            .unwrap()
+            .layer_mut("m01")
+            .unwrap()
+            .anchor_contexts
+            .insert("*top".into(), "nope *".into());
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+        assert!(
+            r.problems.is_empty(),
+            "the rest still compiles: {:?}",
+            r.problems
+        );
+        assert!(
+            r.warnings
+                .iter()
+                .any(|w| w.contains("there is no glyph \"nope\"")),
+            "{:?}",
+            r.warnings
+        );
     }
 
     #[test]

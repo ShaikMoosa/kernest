@@ -657,6 +657,17 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     });
   }, [glyph, masterId, accept, onError]);
 
+  // Contextual anchors (*top) carry a context such as "f *" (Handbook 3.5.6).
+  const setAnchorContext = useCallback((name: string, context: string) => {
+    chain.current = chain.current.then(async () => {
+      try {
+        accept(await backend.setAnchorContext(glyph, masterId, name, context.trim() || null, true));
+      } catch (e) {
+        onError(e);
+      }
+    });
+  }, [glyph, masterId, accept, onError]);
+
   const removeAnchorsNamed = useCallback((names: string[]) => {
     if (!names.length) return;
     chain.current = chain.current.then(async () => {
@@ -2821,6 +2832,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           ) : oneAnchor ? (
             <>
               <AnchorNameField name={oneAnchor.name} onRename={(n) => renameAnchorTo(oneAnchor.name, n)} />
+              {oneAnchor.name.startsWith("*") && oneAnchor.name.length > 1 && (
+                <AnchorContextField name={oneAnchor.name} context={layer.anchorContexts?.[oneAnchor.name] ?? ""} onCommit={(c) => setAnchorContext(oneAnchor.name, c)} />
+              )}
               <MetricField onInvalid={onError} label="X" value={oneAnchor.x} onCommit={(v) => moveAnchorsBy([{ name: oneAnchor.name, dx: v - oneAnchor.x, dy: 0 }])} />
               <MetricField onInvalid={onError} label="Y" value={oneAnchor.y} onCommit={(v) => moveAnchorsBy([{ name: oneAnchor.name, dx: 0, dy: v - oneAnchor.y }])} />
             </>
@@ -3438,6 +3452,24 @@ function selectionLabel(points: number, components: number, anchors: number): st
   if (components) return tn(components, "{n} component selected", "{n} components selected");
   if (anchors) return tn(anchors, "{n} anchor selected", "{n} anchors selected");
   return t("No selection");
+}
+
+/** A contextual anchor's context, such as "f *": where marks attach to it instead. */
+function AnchorContextField({ name, context, onCommit }: { name: string; context: string; onCommit: (c: string) => void }) {
+  const [text, setText] = useState(context);
+  useEffect(() => setText(context), [context]);
+  return (
+    <label className="info-field anchor-context" title={t("Where marks attach to {name} instead of {plain}: glyph names around *, which stands for this glyph, such as “f *”. Separate several contexts with ;", { name, plain: name.slice(1) })}>
+      <span className="k-caption muted">{t("Context")}</span>
+      <input className="metric-input anchor-context-input" value={text} placeholder="f *" aria-label={t("Context of {name}", { name })}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => { if (text.trim() !== context) onCommit(text); }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") { setText(context); (e.target as HTMLInputElement).blur(); }
+        }} />
+    </label>
+  );
 }
 
 /** The selected anchor's name, editable in place. */

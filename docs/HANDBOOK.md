@@ -440,6 +440,7 @@ An anchor is a named point that tells other glyphs where to sit: a mark above a 
     - uppercase letters use `.case` marks (`Aacute` uses `acutecomb.case`);
     - `i` and `j` under a top mark become `idotless` and `jdotless` and use `.i` or `.narrow` marks (`imacron` uses `idotless` and `macroncomb.narrow`). Marks below, as in `idotbelow`, keep the dot.
     - Without a variant, the plain mark is used.
+- **Contextual anchors:** an anchor whose name starts with an asterisk, such as `*top` on `i`, is a second place for marks to attach in a given context. Select it and type the context in **Context** next to its name, as in Glyphs: glyph names (or `@classes` and `[lists]`) around `*`, which stands for the glyph itself, such as `f *` (after f) or `* t` (before t); separate several contexts with `;`. In exported fonts, a mark with `_top` attaches to `*top` where the context matches and to `top` everywhere else. A context naming a glyph the font doesn't have is reported on export and left out. Glyphs files keep the context both ways.
 - **In exported fonts:** anchors become the OpenType `mark` and `mkmk` features (marks on letters, marks on marks), `curs` for cursive joins, and ligature carets in `GDEF`. Adding a mark by its name (`acutecomb`) also gives it its code point (U+0301), so text typed with combining marks shapes correctly.
 
 ## Spacing and kerning
