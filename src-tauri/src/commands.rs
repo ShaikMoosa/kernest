@@ -1593,6 +1593,19 @@ fn hoi_view_in(
     })
 }
 
+/// View › Show Master Compatibility and Show All Masters (Handbook 10.5.4, 10.8.1):
+/// every master and intermediate layer of a glyph, judged against `master_id`.
+#[tauri::command]
+pub fn master_compatibility(
+    state: State<AppState>,
+    glyph: String,
+    master_id: String,
+) -> CmdResult<kernest_core::compat::Compatibility> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    kernest_core::compat::master_compatibility(&doc.font, &glyph, &master_id)
+}
+
 /// A glyph that uses another as a component, for "Glyphs Using…" (Handbook 9.1.5).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -146,6 +146,16 @@ export function toggleSmooth(paths: EditPath[], selection: ReadonlySet<string>):
   return changed ? next : null;
 }
 
+/**
+ * Edit › Keep Layer Selection in Sync (Handbook 10.8.2): whether the selection may stay
+ * when switching to another layer of the glyph. Only when it's on and the two layers
+ * have the same paths with the same number of points, so each selected point means
+ * the same point there.
+ */
+export function keepSelectionOnSwitch(before: EditPath[], after: EditPath[], enabled: boolean): boolean {
+  return enabled && before.length === after.length && before.every((p, i) => p.nodes.length === after[i].nodes.length);
+}
+
 // ---------- Panning ----------
 
 /** The canvas view: scale and the screen position of the font origin. */

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { backend, errorMessage, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
+import { backend, errorMessage, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
 import { SmartDialog, type SmartDialogMode } from "./SmartDialog";
@@ -20,7 +20,8 @@ import { PixelPreviewPanel } from "./PixelPreviewPanel";
 import { PreviewDock } from "./PreviewPane";
 import { defaultPreviewText } from "../lib/previewPane";
 import { formatDistance, guideSegment } from "../lib/measureLine";
-import { allNodeKeys, clickNode, invertNodeSelection, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, toggleSmooth, wheelPan } from "../lib/editTools";
+import { allNodeKeys, clickNode, invertNodeSelection, keepSelectionOnSwitch, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, toggleSmooth, wheelPan } from "../lib/editTools";
+import { MasterOverlay } from "./MasterOverlay";
 
 type Tool = "select" | "pen" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "hand" | "measure";
 type AnnotSub = "select" | Annotation["kind"];
@@ -239,6 +240,12 @@ interface Props {
   showAnnotations?: boolean;
   /** View › Show Bounding Box: a dashed box around the drawing. */
   showBoundingBox?: boolean;
+  /** View › Show Master Compatibility (Handbook 10.5.4). */
+  showCompatibility?: boolean;
+  /** View › Show All Masters (Handbook 10.8.1). */
+  showAllMasters?: boolean;
+  /** Edit › Keep Layer Selection in Sync (Handbook 10.8.2): keep the selection when switching layers. */
+  keepSelectionSync?: boolean;
   /** View › Show Sidebar: the Transform/Hints/Pixel preview column. */
   showSidebar?: boolean;
   onToggleSidebar?: () => void;
@@ -261,7 +268,7 @@ interface Props {
 }
 
 /** S05 · Edit View — draw and edit one glyph layer. */
-export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph }: Props) {
+export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -512,6 +519,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const fitted = useRef(false);
   const drag = useRef<null | { mode: string; startScreen: Pt; startWorld: Pt; base: EditPath[]; baseComps: Comp[]; baseAnchors: LayerView["anchors"]; moved: boolean; anchor?: string; selMode?: SelectMode; lasso?: LassoPt[]; pi?: number; ni?: number; startView?: View; lastPaths?: EditPath[]; lastComps?: Comp[]; lastAnchors?: LayerView["anchors"]; scope?: GuideScope; gi?: number; angle?: number; baseLocal?: Guide[]; baseGlobal?: Guide[]; lastGuide?: Guide }>(null);
   const pen = useRef<{ path: number | null; pendingOut: Pt | null }>({ path: null, pendingOut: null });
+  // View › Show Master Compatibility / Show All Masters: every layer, fetched again
+  // whenever the drawing changes.
+  const [compat, setCompat] = useState<Compatibility | null>(null);
+  useEffect(() => {
+    if (!showCompatibility && !showAllMasters) { setCompat(null); return; }
+    let cancelled = false;
+    backend.masterCompatibility(glyph, masterId).then((c) => { if (!cancelled) setCompat(c); }, () => { if (!cancelled) setCompat(null); });
+    return () => { cancelled = true; };
+  }, [showCompatibility, showAllMasters, glyph, masterId, version, layer]);
   // Glyphs Using… (Handbook 9.1.5): the composites built from this glyph.
   const [users, setUsers] = useState<GlyphUse[] | null>(null);
   const showUsers = () => {
@@ -522,6 +538,10 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   };
   const chain = useRef(Promise.resolve());
   const measureSeq = useRef(0);
+  // Which layer was loaded last, to tell a switch of layer from a reload (10.8.2).
+  const loadedLayer = useRef<{ glyph: string; key: string } | null>(null);
+  const keepSync = useRef(keepSelectionSync);
+  keepSync.current = keepSelectionSync;
   const latest = useRef({ layer, paths, comps, anchors, selection, compSel, anchorSel, view, editingBackground, localGuides, globalGuides, guideSel });
   latest.current = { layer, paths, comps, anchors, selection, compSel, anchorSel, view, editingBackground, localGuides, globalGuides, guideSel };
 
@@ -542,6 +562,16 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       setAnchors(bg ? [] : l.anchors);
       setLocalGuides(l.guides);
       setGlobalGuides(l.masterGuides);
+      // Switching to another layer of this glyph keeps the selection only with Keep
+      // Layer Selection in Sync on and matching paths (Handbook 10.8.2).
+      const prev = loadedLayer.current;
+      const switched = prev !== null && prev.glyph === glyph && prev.key !== masterId;
+      loadedLayer.current = { glyph, key: masterId };
+      if (switched && !keepSelectionOnSwitch(latest.current.paths, act, keepSync.current)) {
+        setSelection(new Set());
+        setCompSel(new Set());
+        setAnchorSel(new Set());
+      }
       setSelection((sel) => new Set([...sel].filter((k) => { const [pi, ni] = parseKey(k); return !!act[pi]?.nodes[ni]; })));
       setCompSel((sel) => new Set([...sel].filter((i) => i < actComps.length)));
       setAnchorSel((sel) => new Set(bg ? [] : [...sel].filter((n) => l.anchors.some((a) => a.name === n))));
@@ -2405,6 +2435,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             );
           })}
           {/* Bounding box of the drawing (control points included). */}
+          {compat && (showCompatibility || showAllMasters) && !editingBackground && (
+            <MasterOverlay data={compat} mode={showCompatibility ? "compat" : "all"} current={masterId} toScreen={toScreen} onPickLayer={onPickLayer} />
+          )}
           {showBoundingBox && (() => {
             let b: Bounds | null = svgBounds(outline);
             for (const c of comps) {

@@ -126,6 +126,9 @@ export default function App() {
   const [showImage, toggleImage] = useViewToggle("kernest.showImage", true);
   const [showAnnotations, toggleAnnotations] = useViewToggle("kernest.showAnnotations", true);
   const [showBoundingBox, toggleBoundingBox] = useViewToggle("kernest.showBoundingBox", false);
+  const [showCompatibility, toggleCompatibility] = useViewToggle("kernest.showCompatibility", false);
+  const [showAllMasters, toggleAllMasters] = useViewToggle("kernest.showAllMasters", false);
+  const [keepSelectionSync, toggleSelectionSync] = useViewToggle("kernest.keepSelectionSync", true);
   const [showZones, toggleZones] = useViewToggle("kernest.showZones", true);
   const [showSidebar, toggleSidebar] = useViewToggle("kernest.showSidebar", true);
   const [showPreview, togglePreview] = useViewToggle("kernest.showPreview", false);
@@ -1013,11 +1016,12 @@ export default function App() {
     "show-guides": toggleGuides,
     "show-background": toggleBackground,
     "show-bounding-box": toggleBoundingBox,
+    "show-compatibility": toggleCompatibility,
     "macro-panel": openMacro,
     "show-preview": togglePreview,
     "preview-window": openPreviewWindow,
     "settings": () => setSettingsOpen(true),
-  }), [showNewFont, open, importSource, save, saveAs, active, closeTabRemembered, closeFont, openInfo, undoRedo, newTextTab, openKerning, showAddGlyphs, removeGlyphs, glyphTargets, setAnchors, repeatFilter, toggleMetrics, toggleAnchors, toggleGuides, toggleBackground, toggleBoundingBox, showSidebar, toggleSidebar, openMacro, togglePreview, openPreviewWindow]);
+  }), [showNewFont, open, importSource, save, saveAs, active, closeTabRemembered, closeFont, openInfo, undoRedo, newTextTab, openKerning, showAddGlyphs, removeGlyphs, glyphTargets, setAnchors, repeatFilter, toggleMetrics, toggleAnchors, toggleGuides, toggleBackground, toggleBoundingBox, toggleCompatibility, showSidebar, toggleSidebar, openMacro, togglePreview, openPreviewWindow]);
 
   // Windows shortcuts (Ctrl, not Cmd), honouring any rebinding stored in settings.
   useEffect(() => {
@@ -1192,6 +1196,7 @@ export default function App() {
         { label: t("Select All"), onSelect: selectCommand("select-all"), separatorBefore: true },
         { label: t("Deselect All"), onSelect: selectCommand("deselect-all") },
         { label: t("Invert Selection"), onSelect: selectCommand("invert-selection") },
+        { label: t("Keep Layer Selection in Sync"), onSelect: toggleSelectionSync, checked: keepSelectionSync },
         { label: t("Find…"), onSelect: font ? () => { setActive(null); setTimeout(() => fontViewCommand("find"), 50); } : undefined, separatorBefore: true },
         { label: t("Find and Replace…"), onSelect: font ? () => setRenameOpen(true) : undefined },
         { label: t("Edit Background"), shortcut: shortcutText("edit-background"), onSelect: inGlyph ? () => sendEditCommand("edit-background") : undefined, separatorBefore: true },
@@ -1274,6 +1279,8 @@ export default function App() {
       { label: t("Show Image"), onSelect: toggleImage, checked: showImage },
       { label: t("Show Annotations"), onSelect: toggleAnnotations, checked: showAnnotations },
       { label: t("Show Bounding Box"), shortcut: shortcutText("show-bounding-box"), onSelect: toggleBoundingBox, checked: showBoundingBox },
+      { label: t("Show Master Compatibility"), shortcut: shortcutText("show-compatibility"), onSelect: toggleCompatibility, checked: showCompatibility },
+      { label: t("Show All Masters"), onSelect: toggleAllMasters, checked: showAllMasters },
       { label: t("Show Alignment Zones"), onSelect: toggleZones, checked: showZones },
       { label: t("Show Sidebar"), onSelect: toggleSidebar, checked: showSidebar },
       { label: t("Show Preview"), shortcut: shortcutText("show-preview"), onSelect: togglePreview, checked: showPreview },
@@ -1393,7 +1400,7 @@ export default function App() {
           {tabs.map((id) => (
             <div key={id} className="tab-panel" hidden={active !== id}>
               {id.startsWith("g:") ? (
-                <EditView glyph={id.slice(2)} masterId={layerOf[id.slice(2)] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [id.slice(2)]: key === font.masterId ? undefined : key }))} version={versions[id.slice(2)] ?? 0} active={active === id} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showZones={showZones} showSidebar={showSidebar} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters}
+                <EditView glyph={id.slice(2)} masterId={layerOf[id.slice(2)] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [id.slice(2)]: key === font.masterId ? undefined : key }))} version={versions[id.slice(2)] ?? 0} active={active === id} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters}
                   showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[id.slice(2)]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [id.slice(2)]: text }))}
                   onOpenPreviewWindow={isTauri ? openPreviewWindow : undefined} onOpenGlyph={openGlyph} />
               ) : id === "info" ? (

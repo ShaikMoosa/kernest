@@ -2632,4 +2632,15 @@ export const es: Dict = {
   "superscriptYSize": "superscriptYSize",
   "superscriptXOffset": "superscriptXOffset",
   "superscriptYOffset": "superscriptYOffset",
+  // SMO-63 · Master compatibility
+  "Keep Layer Selection in Sync": "Mantener la selección al cambiar de capa",
+  "Show Master Compatibility": "Mostrar compatibilidad de másteres",
+  "Show All Masters": "Mostrar todos los másteres",
+  "Master compatibility": "Compatibilidad de másteres",
+  "Compatible": "Compatible",
+  "Not compatible": "No compatible",
+  "The layer you are editing": "La capa que estás editando",
+  "Edit {name}": "Editar {name}",
+  "{n} · {name} differs": "{n} · {name} no coincide",
+  "{name}: not in every master": "{name}: no está en todos los másteres",
 };

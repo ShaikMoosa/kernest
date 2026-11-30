@@ -1300,6 +1300,8 @@ export interface Backend {
   hoiView(glyph: string, masterId: string, axis: string): Promise<HoiView>;
   /** The glyphs that use `glyph` as a component, directly or nested, in font order. */
   glyphsUsing(glyph: string): Promise<GlyphUse[]>;
+  /** View › Show Master Compatibility / Show All Masters (Handbook 10.5.4, 10.8.1). */
+  masterCompatibility(glyph: string, masterId: string): Promise<Compatibility>;
   setHoi(glyph: string, masterId: string, axis: string, path: number, node: number, kind: HoiKind | null): Promise<LayerView>;
   setAnnotations(glyph: string, masterId: string, annotations: Annotation[]): Promise<LayerView>;
   setLayerImage(glyph: string, masterId: string, image: LayerImage | null): Promise<LayerView>;
@@ -1792,6 +1794,7 @@ const tauriBackend: Backend = {
   setPathMask: (glyph, masterId, path, mask) => invoke("set_path_mask", { glyph, masterId, path, mask }),
   hoiView: (glyph, masterId, axis) => invoke("hoi_view", { glyph, masterId, axis }),
   glyphsUsing: (glyph) => invoke("glyphs_using", { glyph }),
+  masterCompatibility: (glyph, masterId) => invoke("master_compatibility", { glyph, masterId }),
   setHoi: (glyph, masterId, axis, path, node, kind) => invoke("set_hoi", { glyph, masterId, axis, path, node, kind }),
   setAnnotations: (glyph, masterId, annotations) => invoke("set_annotations", { glyph, masterId, annotations }),
   setLayerImage: (glyph, masterId, image) => invoke("set_layer_image", { glyph, masterId, image }),
@@ -1889,6 +1892,30 @@ interface Snapshot {
   paths: EditPath[];
   components: ComponentEdit[];
   hints?: Hint[];
+}
+
+/** One segment in the master compatibility view (Handbook 10.5.4). */
+export interface CompatSegment {
+  from: [number, number];
+  handles: [number, number][];
+  to: [number, number];
+  status: "ok" | "suspicious" | "incompatible";
+}
+
+/** A glyph's layer in the compatibility view: paths with their segments, components, anchors. */
+export interface CompatLayer {
+  key: string;
+  name: string;
+  master: boolean;
+  paths: { index: number; start: [number, number]; center: [number, number]; closed: boolean; segments: CompatSegment[]; status: CompatSegment["status"] }[];
+  components: { index: number; base: string; at: [number, number]; status: CompatSegment["status"] }[];
+  anchors: { name: string; at: [number, number]; missingElsewhere: boolean }[];
+}
+
+/** Every master and intermediate layer of a glyph, judged against the layer being edited. */
+export interface Compatibility {
+  layers: CompatLayer[];
+  compatible: boolean;
 }
 
 /** A glyph that uses another as a component (Handbook 9.1.5). */
@@ -2662,6 +2689,29 @@ const mockBackend: Backend = {
   },
   async hoiView() {
     return { axes: [], axis: "", curves: [] };
+  },
+  async masterCompatibility(glyph, masterId) {
+    // The preview mock has one drawing for every master: one compatible layer.
+    const g = need().glyphs.find((x) => x.name === glyph);
+    if (!g) throw `There is no glyph named "${glyph}".`;
+    const paths = g.paths.map((p, index) => {
+      const nodes = p.nodes;
+      const start = Math.max(0, nodes.findIndex((n) => n.kind !== "offcurve"));
+      const at = (i: number): [number, number] => [nodes[i % nodes.length].x, nodes[i % nodes.length].y];
+      const segments: CompatSegment[] = [];
+      let from = at(start);
+      let handles: [number, number][] = [];
+      const end = p.closed ? start + nodes.length : nodes.length - 1;
+      for (let i = start + 1; i <= end; i++) {
+        if (nodes[i % nodes.length].kind === "offcurve") { handles.push(at(i)); continue; }
+        segments.push({ from, handles, to: at(i), status: "ok" });
+        from = at(i);
+        handles = [];
+      }
+      return { index, start: at(start), center: at(start), closed: p.closed, segments, status: "ok" as const };
+    });
+    const components = g.components.map((c, i) => ({ index: g.paths.length + i, base: c.base, at: [c.transform[4], c.transform[5]] as [number, number], status: "ok" as const }));
+    return { layers: [{ key: masterId, name: "Regular", master: true, paths, components, anchors: [] }], compatible: true };
   },
   async glyphsUsing(glyph) {
     const d = need();
