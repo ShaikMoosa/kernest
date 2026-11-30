@@ -1000,6 +1000,10 @@ pub struct Layer {
     /// Review notes on the canvas (S32): never exported.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub annotations: Vec<Annotation>,
+    /// Contexts of contextual anchors (`*top`), by anchor name, written as in Glyphs
+    /// (`f *`): where marks attach to that anchor instead (Handbook 3.5.6).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub anchor_contexts: BTreeMap<String, String>,
     /// A placed image, such as a scan to trace (S33): never exported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<LayerImage>,
@@ -1144,6 +1148,7 @@ impl Layer {
             backup: None,
             parts: Vec::new(),
             annotations: Vec::new(),
+            anchor_contexts: BTreeMap::new(),
             image: None,
             hoi: Vec::new(),
         }

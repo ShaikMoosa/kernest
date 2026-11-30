@@ -703,6 +703,20 @@ fn guides_in(d: &glyphs_reader::Plist) -> Vec<kernest_core::Guide> {
         .unwrap_or_default()
 }
 
+/// Contextual anchors' contexts (`userData.GPOS_Context`), which glyphs-reader drops.
+fn anchor_contexts_in(d: &glyphs_reader::Plist) -> BTreeMap<String, String> {
+    d.get("anchors")
+        .and_then(|a| a.as_array())
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|a| {
+            let name = a.get("name")?.as_str()?;
+            let ctx = a.get("userData")?.get("GPOS_Context")?.as_str()?;
+            Some((name.to_string(), ctx.to_string()))
+        })
+        .collect()
+}
+
 fn anchors_in(d: &glyphs_reader::Plist) -> Vec<Anchor> {
     d.get("anchors")
         .and_then(|a| a.as_array())
@@ -802,6 +816,7 @@ fn read_extras(
             restore_strokes(l, ld);
             restore_masks(l, ld);
             restore_alignment(l, ld);
+            l.anchor_contexts = anchor_contexts_in(ld);
             l.annotations = annotations_in(ld);
             l.image = image_in(ld);
             l.guides = guides_in(ld);

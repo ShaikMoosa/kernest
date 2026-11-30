@@ -536,8 +536,25 @@ pub fn combined(font: &Font) -> String {
 
 /// The feature file for one build, with tokens and conditions expanded (S64).
 pub fn combined_for(font: &Font, ctx: &crate::featuretokens::Context) -> Result<String, String> {
-    crate::featuretokens::expand(font, &combined(font), ctx)
-        .map_err(|d| format!("feature code: {}", d.message))
+    let code = crate::featuretokens::expand(font, &combined(font), ctx)
+        .map_err(|d| format!("feature code: {}", d.message))?;
+    // Contextual mark attachment from * anchors (SMO-50), after everything else.
+    let contextual = crate::contextual::feature_code(font, ctx);
+    if contextual.is_empty() {
+        return Ok(code);
+    }
+    if declares_language_systems(&code) {
+        Ok(format!(
+            "{code}
+{contextual}"
+        ))
+    } else {
+        Ok(format!(
+            "{}{code}
+{contextual}",
+            language_header(font)
+        ))
+    }
 }
 
 /// Checks the hand-written feature text against the font's glyph order and returns

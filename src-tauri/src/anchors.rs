@@ -151,6 +151,41 @@ pub fn move_anchors(
     move_anchors_in(doc, &glyph, &master_id, &moves, all_masters)
 }
 
+fn set_anchor_context_in(
+    doc: &mut Document,
+    glyph: &str,
+    key: &str,
+    name: &str,
+    context: Option<&str>,
+    all_masters: bool,
+) -> CmdResult<LayerView> {
+    ensure_glyph_unlocked(&doc.font, glyph)?;
+    let next = anchors::set_anchor_context(&doc.font, glyph, key, name, context, all_masters)?;
+    apply_edit(doc, next, glyph, key)
+}
+
+/// Sets (or with an empty context removes) a contextual anchor's context (SMO-50).
+#[tauri::command]
+pub fn set_anchor_context(
+    state: State<AppState>,
+    glyph: String,
+    master_id: String,
+    name: String,
+    context: Option<String>,
+    all_masters: bool,
+) -> CmdResult<LayerView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    set_anchor_context_in(
+        doc,
+        &glyph,
+        &master_id,
+        &name,
+        context.as_deref(),
+        all_masters,
+    )
+}
+
 fn rename_anchor_in(
     doc: &mut Document,
     glyph: &str,

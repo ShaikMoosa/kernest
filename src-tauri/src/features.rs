@@ -472,6 +472,73 @@ mod tests {
         Document::new(f, None)
     }
 
+    /// Handbook 3.5.6 (Contextual Mark Attachment, SMO-50): a `*top` anchor with the
+    /// context `I *` moves the mark on H only after I.
+    #[test]
+    fn contextual_anchors_move_marks_in_context() {
+        use kernest_core::glyphset::{add_glyphs, NewGlyph};
+        use kernest_core::{Anchor, Node, NodeKind, Path, Shape};
+        let mut f = add_glyphs(
+            &sample_font(),
+            &[NewGlyph {
+                name: "acutecomb".into(),
+                codepoint: Some(0x301),
+            }],
+        )
+        .unwrap()
+        .font;
+        let anchor = |name: &str, x: f64, y: f64| Anchor {
+            name: name.into(),
+            x,
+            y,
+        };
+        {
+            let l = f.glyph_mut("acutecomb").unwrap().layer_mut("m01").unwrap();
+            l.width = 0.0;
+            l.shapes = vec![Shape::Path(Path {
+                closed: true,
+                nodes: [(-40.0, 720.0), (40.0, 720.0), (0.0, 800.0)]
+                    .into_iter()
+                    .map(|(x, y)| Node::new(x, y, NodeKind::Line))
+                    .collect(),
+                locked: false,
+                stroke: None,
+                mask: false,
+            })];
+            l.anchors = vec![anchor("_top", 0.0, 700.0)];
+        }
+        {
+            let l = f.glyph_mut("H").unwrap().layer_mut("m01").unwrap();
+            l.anchors = vec![anchor("top", 340.0, 700.0), anchor("*top", 140.0, 760.0)];
+            l.anchor_contexts.insert("*top".into(), "I *".into());
+        }
+        assert!(kernest_core::contextual::check(&f).is_empty());
+        let mid = f.masters[0].id.clone();
+        let mut doc = Document::new(f, None);
+        // Where the mark lands: the advances before it plus its own offset.
+        let mark = |doc: &mut Document, text: &str| -> (f64, f64) {
+            let line = &shape(doc, text, &mid, None, &[], None).unwrap().lines[0];
+            let m = line
+                .iter()
+                .find(|g| g.name == "acutecomb")
+                .expect("the mark");
+            let before: f64 = line
+                .iter()
+                .take_while(|g| g.name != "acutecomb")
+                .map(|g| g.advance)
+                .sum();
+            (before + m.x_offset, m.y_offset)
+        };
+        let i_width = shape(&mut doc, "I", &mid, None, &[], None).unwrap().lines[0][0].advance;
+        // Alone: the mark's _top on H's top (340, 700).
+        assert_eq!(mark(&mut doc, "H\u{301}"), (340.0, 0.0));
+        // After I: on H's *top (140, 760) instead.
+        let after_i = mark(&mut doc, "IH\u{301}");
+        assert_eq!((after_i.0 - i_width, after_i.1), (140.0, 60.0));
+        // Before I it isn't the context.
+        assert_eq!(mark(&mut doc, "H\u{301}I"), (340.0, 0.0));
+    }
+
     /// Handbook 8.2.7 (Manual Kerning Code): hand-written kern code with the
     /// `@MMK_` group classes works next to the kerning from the Kerning window.
     #[test]

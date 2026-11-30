@@ -2643,4 +2643,8 @@ export const es: Dict = {
   "Edit {name}": "Editar {name}",
   "{n} · {name} differs": "{n} · {name} no coincide",
   "{name}: not in every master": "{name}: no está en todos los másteres",
+  // SMO-50 · Contextual anchors
+  "Context": "Contexto",
+  "Context of {name}": "Contexto de {name}",
+  "Where marks attach to {name} instead of {plain}: glyph names around *, which stands for this glyph, such as “f *”. Separate several contexts with ;": "Dónde se enganchan las marcas a {name} en lugar de {plain}: nombres de glifos alrededor de *, que representa este glifo, como “f *”. Separa varios contextos con ;",
 };

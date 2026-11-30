@@ -291,6 +291,8 @@ export interface LayerView {
   /** Corner, cap and segment components on this layer's paths. */
   parts?: PathPart[];
   anchors: { name: string; x: number; y: number }[];
+  /** Contexts of contextual anchors such as `*top`, by anchor name (SMO-50). */
+  anchorContexts?: Record<string, string>;
   /** This layer's manual PostScript hints (empty means auto stems are used). */
   hints: Hint[];
   /** The automatic stem hints the master's stems produce for this layer. */
@@ -1342,6 +1344,8 @@ export interface Backend {
   addAnchor(glyph: string, masterId: string, name: string, x: number, y: number, allMasters: boolean): Promise<LayerView>;
   moveAnchors(glyph: string, masterId: string, moves: AnchorMove[], allMasters: boolean): Promise<LayerView>;
   renameAnchor(glyph: string, masterId: string, oldName: string, newName: string, allMasters: boolean): Promise<LayerView>;
+  /** A contextual anchor's context, such as "f *" (empty removes it). */
+  setAnchorContext(glyph: string, masterId: string, name: string, context: string | null, allMasters: boolean): Promise<LayerView>;
   removeAnchors(glyph: string, masterId: string, names: string[], allMasters: boolean): Promise<LayerView>;
   setDefaultAnchors(glyphs: string[]): Promise<DefaultAnchorsResult>;
   setComponentAlign(glyph: string, masterId: string, index: number, align: boolean): Promise<LayerView>;
@@ -1826,6 +1830,7 @@ const tauriBackend: Backend = {
   addAnchor: (glyph, masterId, name, x, y, allMasters) => invoke("add_anchor", { glyph, masterId, name, x, y, allMasters }),
   moveAnchors: (glyph, masterId, moves, allMasters) => invoke("move_anchors", { glyph, masterId, moves, allMasters }),
   renameAnchor: (glyph, masterId, oldName, newName, allMasters) => invoke("rename_anchor", { glyph, masterId, oldName, newName, allMasters }),
+  setAnchorContext: (glyph, masterId, name, context, allMasters) => invoke("set_anchor_context", { glyph, masterId, name, context, allMasters }),
   removeAnchors: (glyph, masterId, names, allMasters) => invoke("remove_anchors", { glyph, masterId, names, allMasters }),
   setDefaultAnchors: (glyphs) => invoke("set_default_anchors", { glyphs }),
   setComponentAlign: (glyph, masterId, index, align) => invoke("set_component_align", { glyph, masterId, index, align }),
@@ -2829,6 +2834,9 @@ const mockBackend: Backend = {
     throw "Anchors need the desktop app (npm run tauri dev).";
   },
   async renameAnchor() {
+    throw "Anchors need the desktop app (npm run tauri dev).";
+  },
+  async setAnchorContext() {
     throw "Anchors need the desktop app (npm run tauri dev).";
   },
   async removeAnchors() {

@@ -406,6 +406,9 @@ pub struct LayerView {
     /// The placed image, if any.
     image: Option<kernest_core::LayerImage>,
     pub(crate) anchors: Vec<Anchor>,
+    /// Contexts of contextual anchors such as `*top`, by anchor name (SMO-50).
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    anchor_contexts: std::collections::BTreeMap<String, String>,
     /// This layer's manual PostScript hints (empty means auto stems are used).
     pub(crate) hints: Vec<Hint>,
     /// The automatic stem hints the master's stems produce for this layer.
@@ -648,6 +651,7 @@ fn layer_view_font(
         annotations: layer.annotations.clone(),
         image: layer.image.clone(),
         anchors: layer.anchors.clone(),
+        anchor_contexts: layer.anchor_contexts.clone(),
         hints: layer.hints.clone(),
         zones: master.alignment_zones.clone(),
         auto_hints: kernest_core::hinting::auto_stems(

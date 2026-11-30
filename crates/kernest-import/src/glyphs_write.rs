@@ -143,8 +143,14 @@ fn anchors(l: &Layer) -> String {
         .anchors
         .iter()
         .map(|a| {
+            // A contextual anchor's context, as Glyphs keeps it (Handbook 3.5.6).
+            let context = l
+                .anchor_contexts
+                .get(&a.name)
+                .map(|c| format!("userData = {{\nGPOS_Context = {};\n}};\n", q(c)))
+                .unwrap_or_default();
             format!(
-                "{{\nname = {};\npos = ({},{});\n}}",
+                "{{\nname = {};\npos = ({},{});\n{context}}}",
                 q(&a.name),
                 num(a.x),
                 num(a.y)

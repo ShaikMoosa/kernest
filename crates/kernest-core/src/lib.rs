@@ -18,6 +18,7 @@ pub mod color;
 pub mod compare;
 pub mod compat;
 pub mod componentize;
+pub mod contextual;
 pub mod decompose;
 pub mod designspace;
 pub mod edit;

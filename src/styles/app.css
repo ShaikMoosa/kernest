@@ -759,6 +759,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .master-legend-row { display: flex; align-items: center; gap: var(--k-space-6); border: 0; background: none; color: var(--k-text-secondary); padding: 1px 2px; cursor: pointer; text-align: start; font: inherit; }
 .master-legend-row.is-current { color: var(--k-text-primary); font-weight: 600; cursor: default; }
 .master-swatch { width: 10px; height: 10px; border-radius: 2px; background: var(--hue); flex: none; }
+.anchor-context-input { width: 120px; font-family: var(--k-font-code); }
 .fi-fstype { display: flex; flex-wrap: wrap; gap: var(--k-space-4) var(--k-space-12); align-items: center; }
 .fi-param-warnings { margin: var(--k-space-8) 0 0; padding-inline-start: var(--k-space-20); }
 .metric-key-clear { border: 0; background: none; padding: 0 2px; color: var(--k-text-muted, inherit); cursor: pointer; }

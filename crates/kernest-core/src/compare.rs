@@ -445,6 +445,7 @@ mod tests {
             backup: None,
             parts: Vec::new(),
             annotations: Vec::new(),
+            anchor_contexts: Default::default(),
             image: None,
             hoi: Vec::new(),
         };

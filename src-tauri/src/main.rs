@@ -196,6 +196,7 @@ fn main() {
             anchors::add_anchor,
             anchors::move_anchors,
             anchors::rename_anchor,
+            anchors::set_anchor_context,
             anchors::remove_anchors,
             anchors::set_default_anchors,
             anchors::set_component_align,

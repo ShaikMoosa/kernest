@@ -766,6 +766,40 @@ fn os2_parameters_round_trip_through_glyphs_and_ufo() {
     );
 }
 
+/// SMO-50: a contextual anchor's context survives Save As .glyphs and reopening.
+#[test]
+fn glyphs_anchor_contexts_round_trip() {
+    let mut src = two_masters();
+    for key in ["m01".to_string(), src.masters[1].id.clone()] {
+        let l = src.glyph_mut("H").unwrap().layer_mut(&key).unwrap();
+        l.anchors = vec![
+            kernest_core::Anchor {
+                name: "top".into(),
+                x: 340.0,
+                y: 700.0,
+            },
+            kernest_core::Anchor {
+                name: "*top".into(),
+                x: 140.0,
+                y: 760.0,
+            },
+        ];
+        l.anchor_contexts.insert("*top".into(), "I *".into());
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Context.glyphs");
+    kernest_import::write_glyphs(&src, &path).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("GPOS_Context = \"I *\";"), "{text}");
+    let f = import(&path).unwrap().font;
+    let l = f.glyph("H").unwrap().layer(&f.masters[0].id).unwrap();
+    assert!(l.anchors.iter().any(|a| a.name == "*top"));
+    assert_eq!(
+        l.anchor_contexts.get("*top").map(String::as_str),
+        Some("I *")
+    );
+}
+
 #[test]
 fn designspace_instance_family_name() {
     let mut src = two_masters();

@@ -146,6 +146,57 @@ pub fn rename_anchor(
                 a.name = new.to_string();
             }
         }
+        // A contextual anchor keeps its context under the new name (if still one).
+        if let Some(c) = l.anchor_contexts.remove(old) {
+            if new.starts_with('*') {
+                l.anchor_contexts.insert(new.to_string(), c);
+            }
+        }
+    })
+}
+
+/// Sets or (with `None` or empty text) removes the context of a contextual anchor such
+/// as `*top` (Handbook 3.5.6), in every targeted layer that has the anchor.
+pub fn set_anchor_context(
+    font: &Font,
+    glyph: &str,
+    key: &str,
+    name: &str,
+    context: Option<&str>,
+    all_masters: bool,
+) -> R<Font> {
+    if !name.starts_with('*') || name.len() < 2 {
+        return Err(format!(
+            "Only contextual anchors, such as *top, have a context; \"{name}\" isn't one."
+        ));
+    }
+    let context = context.map(str::trim).filter(|c| !c.is_empty());
+    if let Some(c) = context {
+        crate::contextual::parse(c)?;
+    }
+    let g = font.glyph(glyph).ok_or_else(|| no_glyph(glyph))?;
+    if !g
+        .layer(key)
+        .ok_or_else(|| no_layer(glyph, key))?
+        .anchors
+        .iter()
+        .any(|a| a.name == name)
+    {
+        return Err(format!("\"{glyph}\" has no anchor named \"{name}\"."));
+    }
+    let keys = target_keys(font, glyph, key, all_masters)?;
+    edit_layers(font, glyph, &keys, |l| {
+        if !l.anchors.iter().any(|a| a.name == name) {
+            return;
+        }
+        match context {
+            Some(c) => {
+                l.anchor_contexts.insert(name.to_string(), c.to_string());
+            }
+            None => {
+                l.anchor_contexts.remove(name);
+            }
+        }
     })
 }
 
@@ -160,6 +211,7 @@ pub fn remove_anchors(
     let keys = target_keys(font, glyph, key, all_masters)?;
     edit_layers(font, glyph, &keys, |l| {
         l.anchors.retain(|a| !names.contains(&a.name));
+        l.anchor_contexts.retain(|n, _| !names.contains(n));
     })
 }
 
@@ -1137,6 +1189,58 @@ mod tests {
         let l = layer_of(&g, "Aacute", "m01");
         assert_eq!((comp_x(l, 0), comp_x(l, 1)), (0.0, 326.0));
         assert_eq!(sync_auto_metrics(&g, None), g);
+    }
+
+    /// Handbook 3.5.6 (SMO-50): a contextual anchor's context is set in every master,
+    /// checked, follows a rename and goes with the anchor.
+    #[test]
+    fn contextual_anchor_contexts_follow_their_anchor() {
+        let f = two_masters();
+        let a = Anchor {
+            name: "*top".into(),
+            x: 140.0,
+            y: 760.0,
+        };
+        let f = add_anchor(&f, "A", "m01", &a, true).unwrap();
+        let f = set_anchor_context(&f, "A", "m01", "*top", Some(" I * "), true).unwrap();
+        for m in &f.masters {
+            let l = f.glyph("A").unwrap().layer(&m.id).unwrap();
+            assert_eq!(
+                l.anchor_contexts.get("*top").map(String::as_str),
+                Some("I *")
+            );
+        }
+        assert!(set_anchor_context(&f, "A", "m01", "*top", Some("I"), true).is_err());
+        assert!(set_anchor_context(&f, "A", "m01", "top", Some("I *"), true).is_err());
+        assert!(set_anchor_context(&f, "A", "m01", "*bottom", Some("I *"), true).is_err());
+        let g = rename_anchor(&f, "A", "m01", "*top", "*top2", true).unwrap();
+        let l = g.glyph("A").unwrap().layer("m01").unwrap();
+        assert!(l.anchor_contexts.contains_key("*top2") && !l.anchor_contexts.contains_key("*top"));
+        // Renamed to a plain anchor, the context goes.
+        let g = rename_anchor(&f, "A", "m01", "*top", "top2", true).unwrap();
+        assert!(g
+            .glyph("A")
+            .unwrap()
+            .layer("m01")
+            .unwrap()
+            .anchor_contexts
+            .is_empty());
+        let g = remove_anchors(&f, "A", "m01", &["*top".into()], true).unwrap();
+        assert!(g
+            .glyph("A")
+            .unwrap()
+            .layer("m01")
+            .unwrap()
+            .anchor_contexts
+            .is_empty());
+        let g = set_anchor_context(&f, "A", "m01", "*top", Some("  "), true).unwrap();
+        assert!(g
+            .glyph("A")
+            .unwrap()
+            .layer("m01")
+            .unwrap()
+            .anchor_contexts
+            .is_empty());
     }
 
     #[test]
