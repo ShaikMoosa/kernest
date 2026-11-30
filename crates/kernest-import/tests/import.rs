@@ -721,6 +721,51 @@ fn ufo_vertical_metrics_round_trip() {
     assert!(!import(&ds).unwrap().font.uses_vertical_metrics());
 }
 
+/// SMO-27: OS/2 parameters on masters survive Save As .glyphs and come back from UFO
+/// sources (written by Kernest's UFO export) as master parameters.
+#[test]
+fn os2_parameters_round_trip_through_glyphs_and_ufo() {
+    let p = |name: &str, value: &str| kernest_core::CustomParameter {
+        name: name.into(),
+        value: value.into(),
+        disabled: false,
+    };
+    let mut src = two_masters();
+    src.masters[1].custom_parameters = vec![p("strikeoutSize", "90"), p("fsType", "(2)")];
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Os2.glyphs");
+    kernest_import::write_glyphs(&src, &path).unwrap();
+    let f = import(&path).unwrap().font;
+    let names: Vec<(String, String)> = f.masters[1]
+        .custom_parameters
+        .iter()
+        .map(|c| (c.name.clone(), c.value.trim().replace(['\n', ' '], "")))
+        .collect();
+    assert!(
+        names.contains(&("strikeoutSize".into(), "90".into())),
+        "{names:?}"
+    );
+    assert!(
+        names.contains(&("fsType".into(), "(2)".into())),
+        "{names:?}"
+    );
+    assert!(f.masters[0].custom_parameters.is_empty());
+
+    let ufo = tempfile::tempdir().unwrap();
+    let ds = kernest_export::write_sources(&src, ufo.path()).unwrap();
+    let f = import(&ds).unwrap().font;
+    let bold = &f.masters[1].custom_parameters;
+    assert!(
+        bold.iter()
+            .any(|c| c.name == "strikeoutSize" && c.value == "90"),
+        "{bold:?}"
+    );
+    assert!(
+        bold.iter().any(|c| c.name == "fsType" && c.value == "(2)"),
+        "{bold:?}"
+    );
+}
+
 #[test]
 fn designspace_instance_family_name() {
     let mut src = two_masters();

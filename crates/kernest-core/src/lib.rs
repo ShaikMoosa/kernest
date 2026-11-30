@@ -43,6 +43,7 @@ pub mod measure;
 pub mod metricskeys;
 pub mod model;
 pub mod order;
+pub mod os2params;
 pub mod overlap;
 pub mod package;
 pub mod parts;

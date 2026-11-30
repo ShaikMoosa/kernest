@@ -386,6 +386,7 @@ mod tests {
             alignment_zones: Vec::new(),
             stems: Vec::new(),
             vertical: Default::default(),
+            custom_parameters: Vec::new(),
         });
         for g in &mut f.glyphs {
             let mut l = g.layers[0].clone();

@@ -512,6 +512,8 @@ export interface MasterView {
   stems: Stem[];
   /** Missing in the browser preview. */
   vertical?: VerticalMetrics;
+  /** Glyphs custom parameters set on this master. */
+  customParameters?: CustomParameter[];
 }
 
 /** A current glyph whose incoming layer from another font can't interpolate. */
@@ -868,6 +870,8 @@ export interface FontInfo {
   useTypoMetrics: boolean;
   /** Source parameters Kernest keeps but doesn't use (written back to .glyphs). */
   customParameters: CustomParameter[];
+  /** Problems with the OS/2 and post parameters that export would report (SMO-27). */
+  os2Warnings?: string[];
   /** Virtual masters: named locations used only by glyphs with intermediate layers there. */
   virtualMasters: VirtualMaster[];
   /** Number values for feature tokens ($padding): by name, then by master id. */
@@ -1145,6 +1149,8 @@ export interface Backend {
   setUseTypoMetrics(on: boolean): Promise<FontInfo>;
   setExportKernTable(on: boolean): Promise<FontInfo>;
   setCustomParameters(parameters: CustomParameter[]): Promise<FontInfo>;
+  /** One master's custom parameters (OS/2 values per master, SMO-27). */
+  setMasterCustomParameters(masterId: string, parameters: CustomParameter[]): Promise<FontInfo>;
   setVirtualMasters(virtualMasters: VirtualMaster[]): Promise<FontInfo>;
   /** Replaces the number values for feature tokens. */
   setNumbers(numbers: Record<string, Record<string, number>>): Promise<FontInfo>;
@@ -1698,6 +1704,7 @@ const tauriBackend: Backend = {
   setUseTypoMetrics: (on) => invoke("set_use_typo_metrics", { on }),
   setExportKernTable: (on) => invoke("set_export_kern_table", { on }),
   setCustomParameters: (parameters) => invoke("set_custom_parameters", { parameters }),
+  setMasterCustomParameters: (masterId, parameters) => invoke("set_master_custom_parameters", { masterId, parameters }),
   setVirtualMasters: (virtualMasters) => invoke("set_virtual_masters", { virtualMasters }),
   setNumbers: (numbers) => invoke("set_numbers", { numbers }),
   describeFeatureToken: (token) => invoke("describe_feature_token", { token }),
@@ -2332,6 +2339,9 @@ const mockBackend: Backend = {
   },
   async describeFeatureToken() {
     throw "Token previews need the desktop app (npm run tauri dev).";
+  },
+  async setMasterCustomParameters() {
+    throw "Custom parameters need the desktop app (npm run tauri dev).";
   },
   async setCustomParameters() {
     throw "Custom parameters need the desktop app (npm run tauri dev).";

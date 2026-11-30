@@ -197,6 +197,23 @@ pub fn set_vertical_metrics(
     Ok(f)
 }
 
+/// Replaces one master's custom parameters (Handbook 6.2.6), with the same rules as
+/// the font's.
+pub fn set_master_custom_parameters(
+    font: &Font,
+    master_id: &str,
+    list: Vec<crate::CustomParameter>,
+) -> R<Font> {
+    let clean = set_custom_parameters(font, list)?.info.custom_parameters;
+    let mut f = font.clone();
+    f.masters
+        .iter_mut()
+        .find(|m| m.id == master_id)
+        .ok_or_else(|| format!("No master with id \"{master_id}\""))?
+        .custom_parameters = clean;
+    Ok(f)
+}
+
 /// Replaces the kept custom parameters. Names are trimmed and can't be empty; the
 /// same name may appear more than once (Glyphs allows it, e.g. "Name Table Entry").
 pub fn set_custom_parameters(font: &Font, list: Vec<crate::CustomParameter>) -> R<Font> {
@@ -515,6 +532,7 @@ pub fn add_master(
         alignment_zones: src.alignment_zones.clone(),
         stems: src.stems.clone(),
         vertical: src.vertical,
+        custom_parameters: src.custom_parameters.clone(),
     });
     Ok((f, id))
 }
@@ -664,6 +682,7 @@ pub fn add_master_from(
         alignment_zones: src.alignment_zones.clone(),
         stems: src.stems.clone(),
         vertical: src.vertical,
+        custom_parameters: src.custom_parameters.clone(),
     });
     Ok((f, missing))
 }

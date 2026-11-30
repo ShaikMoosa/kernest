@@ -605,6 +605,8 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
     if !opts.ttf && !opts.otf && !opts.woff2 && !opts.woff {
         return Err("Choose at least one format: TTF, OTF, WOFF2 or WOFF.".into());
     }
+    // OS/2 and post parameters with values that can't be used (SMO-27).
+    report.warnings.extend(kernest_core::os2params::check(font));
     // Table switches kept as custom parameters that Kernest can't act on.
     for p in &font.info.custom_parameters {
         let on = !p.disabled && !matches!(p.value.trim(), "0" | "false" | "NO");
@@ -3403,6 +3405,84 @@ pub(crate) mod tests {
         assert_eq!(advance(&bytes, 'A'), h);
         assert_eq!(advance(&bytes, 'B'), h + 20);
         assert_eq!(glyph_bounds(&bytes, 'A'), glyph_bounds(&bytes, 'H'));
+    }
+
+    /// SMO-27 (Glyphs Handbook 6.1.6, 6.2.6): OS/2 and post parameters on the font and
+    /// on masters reach the exported fonts; numbers are interpolated for instances.
+    #[test]
+    fn os2_and_post_parameters_reach_the_font() {
+        use kernest_core::CustomParameter;
+        let p = |name: &str, value: &str| CustomParameter {
+            name: name.into(),
+            value: value.into(),
+            disabled: false,
+        };
+        let mut f = two_masters();
+        f.info.custom_parameters = vec![
+            p("fsType", "(2)"),
+            p("panose", "(2, 11, 5, 2, 4, 5, 4, 2, 2, 4)"),
+            p("unicodeRanges", "(0, 1)"),
+            p("codePageRanges", "(1252, 1250)"),
+            p("isFixedPitch", "1"),
+            p("subscriptYOffset", "75"),
+        ];
+        f.masters[0].custom_parameters = vec![p("strikeoutSize", "50")];
+        f.masters[1].custom_parameters = vec![p("strikeoutSize", "90")];
+        f.masters[0].vertical.underline_position = Some(-100.0);
+        f.masters[1].vertical.underline_position = Some(-140.0);
+        f.instances = vec![
+            instance("Regular", 400.0, None),
+            instance("Medium", 550.0, None),
+            instance("Bold", 700.0, None),
+        ];
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+        let read = |style: &str| {
+            let bytes =
+                std::fs::read(&r.files.iter().find(|x| x.style == style).unwrap().path).unwrap();
+            let font = FontRef::new(&bytes).unwrap();
+            let os2 = font.os2().unwrap();
+            let post = font.post().unwrap();
+            (
+                os2.fs_type(),
+                os2.panose_10().to_vec(),
+                (os2.ul_unicode_range_1(), os2.ul_code_page_range_1()),
+                post.is_fixed_pitch(),
+                os2.y_subscript_y_offset(),
+                os2.y_strikeout_size(),
+                post.underline_position().to_i16(),
+            )
+        };
+        let medium = read("Medium");
+        assert_eq!(medium.0, 4, "Preview & Print is bit 2");
+        assert_eq!(medium.1, [2, 11, 5, 2, 4, 5, 4, 2, 2, 4]);
+        assert_eq!(
+            medium.2,
+            (0b11, Some(0b11)),
+            "Basic Latin + Latin-1; 1252 + 1250"
+        );
+        assert_eq!(medium.3, 1);
+        assert_eq!(medium.4, 75);
+        // Numbers from the masters are interpolated halfway.
+        assert_eq!((medium.5, medium.6), (70, -120));
+        assert_eq!((read("Regular").5, read("Bold").5), (50, 90));
+
+        // A PANOSE with the wrong length is reported and left out.
+        f.info.custom_parameters[1].value = "(2, 11, 5)".into();
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+        assert!(
+            r.warnings
+                .iter()
+                .any(|w| w.starts_with("panose: PANOSE needs 10")),
+            "{:?}",
+            r.warnings
+        );
+        let bytes = std::fs::read(&r.files[0].path).unwrap();
+        let font = FontRef::new(&bytes).unwrap();
+        assert_ne!(font.os2().unwrap().panose_10()[1], 11);
     }
 
     #[test]

@@ -1,0 +1,45 @@
+/** Glyphs OS/2 and post custom parameters in Font Info (SMO-27), kept apart so they can be tested. */
+
+/** The OS/2 and post parameters Kernest applies, with a starting value (SMO-27). */
+export const OS2_PARAMS: readonly [name: string, value: string, label: string][] = [
+  ["fsType", "()", "fsType: embedding (empty: installable)"],
+  ["panose", "(2, 0, 5, 0, 0, 0, 0, 0, 0, 0)", "panose: 10 classification digits"],
+  ["unicodeRanges", "(0)", "unicodeRanges: Unicode range bits"],
+  ["codePageRanges", "(1252)", "codePageRanges: Windows code pages"],
+  ["isFixedPitch", "1", "isFixedPitch: monospaced"],
+  ["strikeoutSize", "50", "strikeoutSize"],
+  ["strikeoutPosition", "300", "strikeoutPosition"],
+  ["subscriptXSize", "650", "subscriptXSize"],
+  ["subscriptYSize", "600", "subscriptYSize"],
+  ["subscriptXOffset", "0", "subscriptXOffset"],
+  ["subscriptYOffset", "75", "subscriptYOffset"],
+  ["superscriptXSize", "650", "superscriptXSize"],
+  ["superscriptYSize", "600", "superscriptYSize"],
+  ["superscriptXOffset", "0", "superscriptXOffset"],
+  ["superscriptYOffset", "350", "superscriptYOffset"],
+];
+
+/** fsType bits as Glyphs offers them; 1, 2 and 3 exclude each other. */
+export const FS_TYPE_BITS: readonly [bit: number, label: string][] = [
+  [1, "Restricted license embedding"],
+  [2, "Preview & print"],
+  [3, "Editable"],
+  [8, "No subsetting"],
+  [9, "Bitmap embedding only"],
+];
+
+/** The bit numbers in an fsType value such as `(2, 8)`. */
+export function fsTypeBits(value: string): number[] {
+  return value.replace(/[()"]/g, " ").split(/[\s,]+/).filter(Boolean).map(Number).filter(Number.isInteger);
+}
+
+/** fsType with `bit` switched on or off; turning on 1, 2 or 3 turns the other two off. */
+export function toggleFsType(value: string, bit: number, on: boolean): string {
+  let bits = fsTypeBits(value).filter((b) => b !== bit);
+  if (on) {
+    if (bit <= 3) bits = bits.filter((b) => b > 3);
+    bits.push(bit);
+  }
+  bits.sort((a, b) => a - b);
+  return `(${bits.join(", ")})`;
+}

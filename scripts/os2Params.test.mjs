@@ -1,0 +1,26 @@
+// Font Info's fsType checkboxes (SMO-27, Glyphs Handbook 6.1.6).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { OS2_PARAMS, fsTypeBits, toggleFsType } from "../src/lib/os2Params.ts";
+
+test("fsType values read as bit numbers", () => {
+  assert.deepEqual(fsTypeBits("()"), []);
+  assert.deepEqual(fsTypeBits("(2)"), [2]);
+  assert.deepEqual(fsTypeBits("(\n2,\n8\n)"), [2, 8]);
+});
+
+test("bits 1, 2 and 3 exclude each other; 8 and 9 combine", () => {
+  assert.equal(toggleFsType("()", 2, true), "(2)");
+  assert.equal(toggleFsType("(2)", 3, true), "(3)", "editable replaces preview & print");
+  assert.equal(toggleFsType("(3)", 8, true), "(3, 8)");
+  assert.equal(toggleFsType("(3, 8)", 1, true), "(1, 8)");
+  assert.equal(toggleFsType("(1, 8)", 8, false), "(1)");
+  assert.equal(toggleFsType("(1)", 1, false), "()", "nothing left: installable");
+});
+
+test("every OS/2 parameter offered has a starting value Kernest accepts", () => {
+  const names = OS2_PARAMS.map(([n]) => n);
+  assert.equal(new Set(names).size, names.length);
+  assert.equal(names.length, 15);
+  for (const [name, value] of OS2_PARAMS) assert.ok(value.length > 0, name);
+});

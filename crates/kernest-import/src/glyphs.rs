@@ -97,6 +97,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
             alignment_zones: Vec::new(),
             stems: Vec::new(),
             vertical: vertical_metrics(&m.custom_parameters, &g.custom_parameters),
+            custom_parameters: Vec::new(),
         })
         .collect();
 
@@ -564,6 +565,9 @@ pub fn import(path: &Path) -> Result<Imported, String> {
                     .and_then(|id| font.masters.iter_mut().find(|k| &k.id == id))
                 {
                     km.guides = guides_in(m);
+                    // The master's own parameters Kernest has no setting for (the OS/2
+                    // ones are applied on export).
+                    km.custom_parameters = custom_parameters(m);
                 }
             }
             font.info.custom_parameters = custom_parameters(&root);
