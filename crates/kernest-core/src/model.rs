@@ -514,6 +514,11 @@ pub struct Master {
     /// OpenType line spacing and underline values set by hand.
     #[serde(default, skip_serializing_if = "VerticalMetrics::is_empty")]
     pub vertical: VerticalMetrics,
+    /// Glyphs custom parameters set on this master (Handbook 6.2.6), value text intact.
+    /// The OS/2 and post ones are applied on export (see `os2params`); the rest are
+    /// kept for Save As .glyphs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_parameters: Vec<CustomParameter>,
 }
 
 /// OpenType vertical metrics for one master. Values left unset are worked out by the
@@ -555,6 +560,25 @@ pub struct VerticalMetrics {
 impl VerticalMetrics {
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// Every value, in a fixed order, to work on them together (interpolation).
+    pub fn values_mut(&mut self) -> [&mut Option<f64>; 13] {
+        [
+            &mut self.typo_ascender,
+            &mut self.typo_descender,
+            &mut self.typo_line_gap,
+            &mut self.hhea_ascender,
+            &mut self.hhea_descender,
+            &mut self.hhea_line_gap,
+            &mut self.win_ascent,
+            &mut self.win_descent,
+            &mut self.underline_thickness,
+            &mut self.underline_position,
+            &mut self.vhea_ascender,
+            &mut self.vhea_descender,
+            &mut self.vhea_line_gap,
+        ]
     }
 }
 
@@ -1499,6 +1523,7 @@ impl Font {
             alignment_zones: Vec::new(),
             stems: Vec::new(),
             vertical: Default::default(),
+            custom_parameters: Vec::new(),
         };
         let glyphs = codepoints
             .into_iter()

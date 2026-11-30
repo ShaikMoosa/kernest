@@ -78,6 +78,7 @@ fn main() {
             fontinfo::set_use_typo_metrics,
             fontinfo::set_export_kern_table,
             fontinfo::set_custom_parameters,
+            fontinfo::set_master_custom_parameters,
             fontinfo::set_virtual_masters,
             fontinfo::set_numbers,
             fontinfo::describe_feature_token,

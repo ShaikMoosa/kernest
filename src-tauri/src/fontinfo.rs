@@ -80,6 +80,7 @@ pub struct MasterView {
     alignment_zones: Vec<Zone>,
     stems: Vec<Stem>,
     vertical: kernest_core::VerticalMetrics,
+    custom_parameters: Vec<kernest_core::CustomParameter>,
 }
 
 #[derive(Serialize)]
@@ -111,6 +112,8 @@ pub struct FontInfoView {
     /// OS/2 fsSelection bit 7: applications use the typo metrics for line spacing.
     use_typo_metrics: bool,
     custom_parameters: Vec<kernest_core::CustomParameter>,
+    /// Problems with the OS/2 and post parameters that export would report (SMO-27).
+    os2_warnings: Vec<String>,
     virtual_masters: Vec<kernest_core::VirtualMaster>,
     /// Number values for feature tokens: by name, then by master id.
     numbers: std::collections::BTreeMap<String, std::collections::BTreeMap<String, f64>>,
@@ -149,6 +152,7 @@ fn info_view(doc: &Document) -> FontInfoView {
                 alignment_zones: m.alignment_zones.clone(),
                 stems: m.stems.clone(),
                 vertical: m.vertical,
+                custom_parameters: m.custom_parameters.clone(),
             })
             .collect(),
         instances: f.instances.clone(),
@@ -162,6 +166,7 @@ fn info_view(doc: &Document) -> FontInfoView {
         grid: f.info.grid,
         use_typo_metrics: f.info.use_typo_metrics,
         custom_parameters: f.info.custom_parameters.clone(),
+        os2_warnings: kernest_core::os2params::check(f),
         virtual_masters: f.info.virtual_masters.clone(),
         numbers: f.info.numbers.clone(),
         palettes: f.palettes.clone(),
@@ -318,6 +323,21 @@ pub fn set_custom_parameters(
         kernest_import::check_parameter_value(p.name.trim(), &p.value)?;
     }
     edit(&state, |f| structure::set_custom_parameters(f, parameters))
+}
+
+/// Replaces one master's custom parameters; each value must be valid Glyphs syntax.
+#[tauri::command]
+pub fn set_master_custom_parameters(
+    state: State<AppState>,
+    master_id: String,
+    parameters: Vec<kernest_core::CustomParameter>,
+) -> CmdResult<FontInfoView> {
+    for p in &parameters {
+        kernest_import::check_parameter_value(p.name.trim(), &p.value)?;
+    }
+    edit(&state, |f| {
+        structure::set_master_custom_parameters(f, &master_id, parameters)
+    })
 }
 
 /// Replaces the virtual masters.

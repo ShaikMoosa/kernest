@@ -357,6 +357,84 @@ fn metrics(info: &norad::FontInfo) -> Metrics {
 }
 
 /// OpenType line spacing and underline values from a UFO's font info.
+/// A source's OS/2 and post fields as Glyphs-style custom parameters, so they reach
+/// the exported fonts (SMO-27) and Save As .glyphs.
+fn os2_parameters(fi: &norad::FontInfo) -> Vec<kernest_core::CustomParameter> {
+    let mut out = Vec::new();
+    let mut push = |name: &str, value: String| {
+        out.push(kernest_core::CustomParameter {
+            name: name.into(),
+            value,
+            disabled: false,
+        })
+    };
+    let list = |v: &[u8]| {
+        format!(
+            "({})",
+            v.iter().map(u8::to_string).collect::<Vec<_>>().join(", ")
+        )
+    };
+    if let Some(v) = &fi.open_type_os2_type {
+        push("fsType", list(v));
+    }
+    if let Some(p) = &fi.open_type_os2_panose {
+        let d = [
+            p.family_type,
+            p.serif_style,
+            p.weight,
+            p.proportion,
+            p.contrast,
+            p.stroke_variation,
+            p.arm_style,
+            p.letterform,
+            p.midline,
+            p.x_height,
+        ];
+        push(
+            "panose",
+            format!(
+                "({})",
+                d.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")
+            ),
+        );
+    }
+    if let Some(v) = &fi.open_type_os2_unicode_ranges {
+        push("unicodeRanges", list(v));
+    }
+    if let Some(v) = &fi.open_type_os2_code_page_ranges {
+        push(
+            "codePageRanges",
+            format!(
+                "({})",
+                v.iter()
+                    .map(|b| format!("\"bit {b}\""))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        );
+    }
+    if let Some(v) = fi.postscript_is_fixed_pitch {
+        push("isFixedPitch", if v { "1" } else { "0" }.into());
+    }
+    for (name, v) in [
+        ("strikeoutSize", fi.open_type_os2_strikeout_size),
+        ("strikeoutPosition", fi.open_type_os2_strikeout_position),
+        ("subscriptXSize", fi.open_type_os2_subscript_x_size),
+        ("subscriptYSize", fi.open_type_os2_subscript_y_size),
+        ("subscriptXOffset", fi.open_type_os2_subscript_x_offset),
+        ("subscriptYOffset", fi.open_type_os2_subscript_y_offset),
+        ("superscriptXSize", fi.open_type_os2_superscript_x_size),
+        ("superscriptYSize", fi.open_type_os2_superscript_y_size),
+        ("superscriptXOffset", fi.open_type_os2_superscript_x_offset),
+        ("superscriptYOffset", fi.open_type_os2_superscript_y_offset),
+    ] {
+        if let Some(v) = v {
+            push(name, v.to_string());
+        }
+    }
+    out
+}
+
 fn vertical_metrics(fi: &norad::FontInfo) -> kernest_core::VerticalMetrics {
     kernest_core::VerticalMetrics {
         typo_ascender: fi.open_type_os2_typo_ascender.map(|v| v as f64),
@@ -512,6 +590,7 @@ fn build(
                 alignment_zones,
                 stems,
                 vertical: vertical_metrics(&sources[i].2.font_info),
+                custom_parameters: os2_parameters(&sources[i].2.font_info),
             }
         })
         .collect();

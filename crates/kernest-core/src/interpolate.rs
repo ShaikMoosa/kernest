@@ -469,6 +469,7 @@ pub fn add_master_at(font: &Font, location: &Location, name: &str) -> Result<Fon
         alignment_zones: dflt.alignment_zones.clone(),
         stems: dflt.stems.clone(),
         vertical: dflt.vertical,
+        custom_parameters: dflt.custom_parameters.clone(),
     });
     Ok(f)
 }
@@ -550,6 +551,7 @@ mod tests {
             alignment_zones: Vec::new(),
             stems: Vec::new(),
             vertical: Default::default(),
+            custom_parameters: Vec::new(),
         });
         for g in &mut f.glyphs {
             let mut l = g.layers[0].clone();

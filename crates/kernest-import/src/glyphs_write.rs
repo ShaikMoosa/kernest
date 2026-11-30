@@ -1338,6 +1338,26 @@ pub fn glyphs_source(font: &Font) -> String {
                     palettes_value(p)
                 ));
             }
+            // The master's own parameters (OS/2 ones and those Kernest only keeps).
+            for p in &m.custom_parameters {
+                if p.name.trim().is_empty()
+                    || mp
+                        .iter()
+                        .any(|e| e.contains(&format!("name = {};", q(&p.name))))
+                {
+                    continue;
+                }
+                let value = if p.value.trim().is_empty() {
+                    "\"\""
+                } else {
+                    p.value.as_str()
+                };
+                let off = if p.disabled { "disabled = 1;\n" } else { "" };
+                mp.push(format!(
+                    "{{\n{off}name = {};\nvalue = {value};\n}}",
+                    q(&p.name)
+                ));
+            }
             if !mp.is_empty() {
                 let _ = writeln!(e, "customParameters = (\n{}\n);", mp.join(",\n"));
             }

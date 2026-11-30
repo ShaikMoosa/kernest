@@ -392,8 +392,12 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     if !v.is_empty() {
         info.postscript_stem_snap_v = Some(v);
     }
-    // Line spacing and underline: the master at this location, else the default master.
-    let v = &master.vertical;
+    // Line spacing and underline: the master at this location; between masters, values
+    // every master sets are interpolated, the rest come from the default master.
+    let v = &match at_master {
+        Some(m) => m.vertical,
+        None => interpolated_vertical(font, &src.location).unwrap_or(master.vertical),
+    };
     let int = |x: Option<f64>| x.map(|x| x.round() as i32);
     info.open_type_os2_typo_ascender = int(v.typo_ascender);
     info.open_type_os2_typo_descender = int(v.typo_descender);
@@ -408,6 +412,47 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     if font.info.use_typo_metrics {
         info.open_type_os2_selection = Some(vec![7]);
     }
+    // OS/2 and post settings from Glyphs custom parameters (SMO-27). Problems are
+    // reported once for the whole export; bad values are simply left out here.
+    let (os2, _) = kernest_core::os2params::at(font, &src.location);
+    if let Some(v) = os2.fs_type {
+        info.open_type_os2_type = Some(v);
+    }
+    if let Some(p) = os2.panose {
+        let d = p.map(u32::from);
+        info.open_type_os2_panose = Some(norad::fontinfo::Os2Panose {
+            family_type: d[0],
+            serif_style: d[1],
+            weight: d[2],
+            proportion: d[3],
+            contrast: d[4],
+            stroke_variation: d[5],
+            arm_style: d[6],
+            letterform: d[7],
+            midline: d[8],
+            x_height: d[9],
+        });
+    }
+    if let Some(v) = os2.unicode_ranges {
+        info.open_type_os2_unicode_ranges = Some(v);
+    }
+    if let Some(v) = os2.code_page_ranges {
+        info.open_type_os2_code_page_ranges = Some(v);
+    }
+    if let Some(v) = os2.is_fixed_pitch {
+        info.postscript_is_fixed_pitch = Some(v);
+    }
+    let m = |key: &str| os2.metrics.get(key).map(|v| v.round() as i32);
+    info.open_type_os2_strikeout_size = m("strikeoutSize");
+    info.open_type_os2_strikeout_position = m("strikeoutPosition");
+    info.open_type_os2_subscript_x_size = m("subscriptXSize");
+    info.open_type_os2_subscript_y_size = m("subscriptYSize");
+    info.open_type_os2_subscript_x_offset = m("subscriptXOffset");
+    info.open_type_os2_subscript_y_offset = m("subscriptYOffset");
+    info.open_type_os2_superscript_x_size = m("superscriptXSize");
+    info.open_type_os2_superscript_y_size = m("superscriptYSize");
+    info.open_type_os2_superscript_x_offset = m("superscriptXOffset");
+    info.open_type_os2_superscript_y_offset = m("superscriptYOffset");
     if let Some(ps) = &font.info.ps_hinting {
         info.postscript_blue_scale = Some(ps.blue_scale);
         info.postscript_blue_shift = Some(ps.blue_shift);
@@ -658,6 +703,33 @@ fn feature_writers() -> plist::Value {
         writer("MarkFeatureWriter", false),
         writer("GdefFeatureWriter", false),
     ])
+}
+
+/// The masters' line spacing and underline values at `location`: each value every
+/// master sets is interpolated; the others are the default master's.
+fn interpolated_vertical(
+    font: &Font,
+    location: &BTreeMap<String, f64>,
+) -> Option<kernest_core::VerticalMetrics> {
+    if font.masters.len() < 2 {
+        return None;
+    }
+    let interp = kernest_core::interpolate::Interpolator::new(font, location).ok()?;
+    let mut out = kernest_core::interpolate::default_master(font).vertical;
+    let mut all: Vec<kernest_core::VerticalMetrics> =
+        font.masters.iter().map(|m| m.vertical).collect();
+    let per: Vec<Vec<Option<f64>>> = all
+        .iter_mut()
+        .map(|v| v.values_mut().into_iter().map(|x| *x).collect())
+        .collect();
+    for (i, slot) in out.values_mut().into_iter().enumerate() {
+        let column: Option<Vec<Vec<f64>>> =
+            per.iter().map(|vals| vals[i].map(|v| vec![v])).collect();
+        if let Some(column) = column {
+            *slot = Some(interp.values(&column)[0]);
+        }
+    }
+    Some(out)
 }
 
 /// The masters' zones and stems interpolated at `location`, when every master has the

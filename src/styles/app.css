@@ -738,6 +738,8 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .layer-dialog { width: 480px; }
 .metric-key { color: var(--k-accent-default); font-family: var(--k-font-code); white-space: nowrap; }
 .metric-auto { color: var(--k-text-accent); white-space: nowrap; }
+.fi-fstype { display: flex; flex-wrap: wrap; gap: var(--k-space-4) var(--k-space-12); align-items: center; }
+.fi-param-warnings { margin: var(--k-space-8) 0 0; padding-inline-start: var(--k-space-20); }
 .metric-key-clear { border: 0; background: none; padding: 0 2px; color: var(--k-text-muted, inherit); cursor: pointer; }
 .export-formats { display: flex; gap: var(--k-space-16); flex-wrap: wrap; }
 .layer-dialog .dialog-body { display: flex; flex-direction: column; gap: var(--k-space-12); }

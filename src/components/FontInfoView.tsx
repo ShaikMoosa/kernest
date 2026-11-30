@@ -6,6 +6,7 @@ import { pickMasterSource } from "../lib/desktop";
 import { AddIcon, CloseIcon, FolderIcon, SearchIcon } from "./Icons";
 import { FeaturesSection } from "./FeaturesSection";
 import { NotesPreview } from "./NotesPreview";
+import { FS_TYPE_BITS, OS2_PARAMS, fsTypeBits, toggleFsType } from "../lib/os2Params";
 import { ForeignMasterDialog } from "./ForeignMasterDialog";
 import { t, tn, translateMessage } from "../lib/i18n";
 
@@ -410,6 +411,58 @@ interface Props {
 }
 
 /** S10/S11 · Font Info: general info, axes, masters and instances. */
+function AddOs2Param({ onAdd }: { onAdd: (p: CustomParameter) => unknown }) {
+  return (
+    <select className="metric-input fi-param-add" aria-label={t("Add an OS/2 parameter")} value=""
+      onChange={(e) => {
+        const found = OS2_PARAMS.find(([name]) => name === e.target.value);
+        if (found) onAdd({ name: found[0], value: found[1] });
+      }}>
+      <option value="">{t("Add OS/2 parameter…")}</option>
+      {OS2_PARAMS.map(([name, , label]) => <option key={name} value={name}>{t(label)}</option>)}
+    </select>
+  );
+}
+
+/** A list of custom parameters: name, value (checkboxes for fsType), on, remove. */
+function ParamsTable({ params, onSave }: { params: CustomParameter[]; onSave: (list: CustomParameter[]) => Promise<boolean> }) {
+  return (
+    <div className="fi-params" role="table" aria-label={t("Custom parameters")}>
+      <div className="fi-params-row fi-params-head" role="row">
+        <span className="k-caption muted" role="columnheader">{t("Property")}</span>
+        <span className="k-caption muted" role="columnheader">{t("Value")}</span>
+        <span className="k-caption muted" role="columnheader">{t("On")}</span>
+        <span />
+      </div>
+      {params.map((p, i) => {
+        const save = (patch: Partial<CustomParameter>) => onSave(params.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+        return (
+          <div key={`${i}:${p.name}`} className="fi-params-row" role="row">
+            <Field label={t("Parameter name")} value={p.name} width={220} mono={false} numeric={false} onCommit={(v) => save({ name: v })} />
+            {p.name === "fsType" ? (
+              <div className="fi-fstype" role="group" aria-label={t("{name} value", { name: p.name })}>
+                {FS_TYPE_BITS.map(([bit, label]) => (
+                  <label key={bit} className="check-row">
+                    <input type="checkbox" checked={fsTypeBits(p.value).includes(bit)} onChange={(e) => save({ value: toggleFsType(p.value, bit, e.target.checked) })} />
+                    <span className="k-caption">{t(label)}</span>
+                  </label>
+                ))}
+                {fsTypeBits(p.value).length === 0 && <span className="k-caption muted">{t("Installable (no restrictions)")}</span>}
+              </div>
+            ) : (
+              <textarea className="metric-input fi-param-value" aria-label={t("{name} value", { name: p.name })} defaultValue={p.value} key={p.value} rows={Math.min(6, p.value.split("\n").length)}
+                onBlur={(e) => { const el = e.currentTarget; const v = el.value; if (v !== p.value) save({ value: v }).then((ok) => { if (!ok) el.value = p.value; }); }} />
+            )}
+            <input type="checkbox" checked={!p.disabled} aria-label={t("Use {name}", { name: p.name })} onChange={(e) => save({ disabled: !e.target.checked })} />
+            <button className="icon-btn" aria-label={t("Remove {name}", { name: p.name })} title={t("Remove parameter")}
+              onClick={() => onSave(params.filter((_, j) => j !== i))}><CloseIcon size={14} /></button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function FontInfoView({ version, onChanged, onError, onGenerateInstances }: Props) {
   const [info, setInfo] = useState<FontInfo | null>(null);
   const [group, setGroup] = useState<string>(() => { try { return localStorage.getItem("kernest.fontInfoGroup") ?? "general"; } catch { return "general"; } });
@@ -794,6 +847,10 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                   title={t("Line spacing and underline values written to the OS/2, hhea and post tables")} onClick={() => setHintsOpen(hintsOpen === `${m.id}:spacing` ? null : `${m.id}:spacing`)}>
                   {t("Line spacing")}
                 </button>
+                <button className={`btn btn-sm ${(m.customParameters ?? []).length ? "btn-primary" : "btn-secondary"}`} aria-expanded={hintsOpen === `${m.id}:params`}
+                  title={t("This master's custom parameters, such as its strikeout or superscript values")} onClick={() => setHintsOpen(hintsOpen === `${m.id}:params` ? null : `${m.id}:params`)}>
+                  {(m.customParameters ?? []).length ? tn((m.customParameters ?? []).length, "{n} parameter", "{n} parameters") : t("Parameters")}
+                </button>
                 <button className={`btn btn-sm ${m.stems.length ? "btn-primary" : "btn-secondary"}`} aria-expanded={hintsOpen === `${m.id}:stems`}
                   title={t("The common stroke widths, used for hinting")} onClick={() => setHintsOpen(hintsOpen === `${m.id}:stems` ? null : `${m.id}:stems`)}>
                   {m.stems.length ? tn(m.stems.length, "{n} stem", "{n} stems") : t("Stems")}
@@ -842,6 +899,20 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                     <span className="k-body">{t("Use Typo Metrics")}</span>
                     <span className="k-caption muted">{t("whole font: apps space lines by the typo values")}</span>
                   </label>
+                </div>
+              )}
+              {hintsOpen === `${m.id}:params` && (
+                <div className="fi-hint-editor">
+                  <p className="k-caption muted">{t("Parameters for this master only. Its OS/2 values win over the font's; instances between masters get the numbers interpolated.")}</p>
+                  {(m.customParameters ?? []).length > 0 && (
+                    <ParamsTable params={m.customParameters ?? []} onSave={(list) => apply(() => backend.setMasterCustomParameters(m.id, list))} />
+                  )}
+                  <div className="fi-row">
+                    <AddOs2Param onAdd={(p) => apply(() => backend.setMasterCustomParameters(m.id, [...(m.customParameters ?? []), p]))} />
+                    <button className="btn btn-secondary btn-sm" onClick={() => apply(() => backend.setMasterCustomParameters(m.id, [...(m.customParameters ?? []), { name: t("New parameter"), value: "1" }]))}>
+                      <AddIcon size={14} /> {t("Add parameter")}
+                    </button>
+                  </div>
                 </div>
               )}
               {hintsOpen === `${m.id}:stems` && (
@@ -1238,8 +1309,9 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
         <section className="fi-section" data-group="params" aria-labelledby="fi-params">
           <div className="fi-head">
             <h2 id="fi-params" className="k-subtitle">{t("Custom parameters")}</h2>
-            <span className="k-caption muted">{t("Settings from a Glyphs source. They're kept with the font and written back by Save As .glyphs. Kernest applies Export sbix Table, SBIX to SVG and Color Layers to SVG when it exports; it keeps the others without using them.")}</span>
+            <span className="k-caption muted">{t("Settings from a Glyphs source. They're kept with the font and written back by Save As .glyphs. Kernest applies the OS/2 and post table ones (fsType, panose, unicodeRanges, codePageRanges, isFixedPitch, strikeout, subscript and superscript), Export sbix Table, SBIX to SVG and Color Layers to SVG when it exports; it keeps the others without using them. Masters can have their own under Masters › Parameters.")}</span>
             <span className="spacer" />
+            <AddOs2Param onAdd={(p) => apply(() => backend.setCustomParameters([...info.customParameters, p]))} />
             <select className="metric-input fi-param-add" aria-label={t("Add an export switch")} value=""
               onChange={(e) => {
                 const [name, value] = e.target.value.split("|");
@@ -1257,27 +1329,12 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
           {info.customParameters.length === 0 ? (
             <p className="k-caption muted">{t("None. Parameters appear here when you import a Glyphs file that has them.")}</p>
           ) : (
-            <div className="fi-params" role="table" aria-label={t("Custom parameters")}>
-              <div className="fi-params-row fi-params-head" role="row">
-                <span className="k-caption muted" role="columnheader">{t("Property")}</span>
-                <span className="k-caption muted" role="columnheader">{t("Value")}</span>
-                <span className="k-caption muted" role="columnheader">{t("On")}</span>
-                <span />
-              </div>
-              {info.customParameters.map((p, i) => {
-                const save = (patch: Partial<typeof p>) => apply(() => backend.setCustomParameters(info.customParameters.map((x, j) => (j === i ? { ...x, ...patch } : x))));
-                return (
-                  <div key={`${i}:${p.name}`} className="fi-params-row" role="row">
-                    <Field label={t("Parameter name")} value={p.name} width={220} mono={false} numeric={false} onCommit={(v) => save({ name: v })} />
-                    <textarea className="metric-input fi-param-value" aria-label={t("{name} value", { name: p.name })} defaultValue={p.value} key={p.value} rows={Math.min(6, p.value.split("\n").length)}
-                      onBlur={(e) => { const el = e.currentTarget; const v = el.value; if (v !== p.value) save({ value: v }).then((ok) => { if (!ok) el.value = p.value; }); }} />
-                    <input type="checkbox" checked={!p.disabled} aria-label={t("Use {name}", { name: p.name })} onChange={(e) => save({ disabled: !e.target.checked })} />
-                    <button className="icon-btn" aria-label={t("Remove {name}", { name: p.name })} title={t("Remove parameter")}
-                      onClick={() => apply(() => backend.setCustomParameters(info.customParameters.filter((_, j) => j !== i)))}><CloseIcon size={14} /></button>
-                  </div>
-                );
-              })}
-            </div>
+            <ParamsTable params={info.customParameters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />
+          )}
+          {(info.os2Warnings ?? []).length > 0 && (
+            <ul className="notice notice-warning k-label fi-param-warnings">
+              {info.os2Warnings!.map((w) => <li key={w}>{translateMessage(w)}</li>)}
+            </ul>
           )}
         </section>
 

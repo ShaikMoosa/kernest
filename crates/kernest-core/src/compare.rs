@@ -375,6 +375,7 @@ mod tests {
             alignment_zones: Vec::new(),
             stems: Vec::new(),
             vertical: Default::default(),
+            custom_parameters: Vec::new(),
         });
         let r = compare_fonts(&current, &other);
         assert!(r
