@@ -2843,4 +2843,15 @@ export const ar: Dict = {
   "superscriptYSize": "superscriptYSize",
   "superscriptXOffset": "superscriptXOffset",
   "superscriptYOffset": "superscriptYOffset",
+  // SMO-63 · Master compatibility
+  "Keep Layer Selection in Sync": "إبقاء التحديد عند تبديل الطبقة",
+  "Show Master Compatibility": "إظهار توافق النسخ الرئيسية",
+  "Show All Masters": "إظهار كل النسخ الرئيسية",
+  "Master compatibility": "توافق النسخ الرئيسية",
+  "Compatible": "متوافق",
+  "Not compatible": "غير متوافق",
+  "The layer you are editing": "الطبقة التي تحررها",
+  "Edit {name}": "تحرير {name}",
+  "{n} · {name} differs": "{n} · {name} مختلف",
+  "{name}: not in every master": "{name}: غير موجود في كل النسخ الرئيسية",
 };

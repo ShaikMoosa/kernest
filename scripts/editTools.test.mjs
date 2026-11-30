@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  allNodeKeys, clickNode, invertNodeSelection, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, toggleSmooth, wheelPan,
+  allNodeKeys, clickNode, invertNodeSelection, keepSelectionOnSwitch, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, toggleSmooth, wheelPan,
 } from "../src/lib/editTools.ts";
 import { moveSelection, pathsToSvg } from "../src/lib/outline.ts";
 
@@ -143,4 +143,14 @@ test("3.11.1 Info box: typing a node's X or Y moves it there with its handles", 
   const typedX = 140;
   const moved = moveSelection([curve], new Set(["0:3"]), typedX - node.x, 0);
   assert.deepEqual([moved[0].nodes[3].x, moved[0].nodes[2].x], [140, 110]);
+});
+
+test("10.8.2 Keep Layer Selection in Sync: only on, and only between matching layers", () => {
+  const a = [square, locked];
+  const same = [{ ...square, nodes: square.nodes.map((n) => ({ ...n, x: n.x + 30 })) }, locked];
+  assert.equal(keepSelectionOnSwitch(a, same, true), true);
+  assert.equal(keepSelectionOnSwitch(a, same, false), false, "switched off");
+  assert.equal(keepSelectionOnSwitch(a, [square], true), false, "a path missing");
+  const extra = [{ ...square, nodes: [...square.nodes, on(50, 120)] }, locked];
+  assert.equal(keepSelectionOnSwitch(a, extra, true), false, "a point more");
 });

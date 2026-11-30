@@ -144,6 +144,7 @@ fn main() {
             commands::set_path_mask,
             commands::hoi_view,
             commands::glyphs_using,
+            commands::master_compatibility,
             commands::set_hoi,
             images::set_annotations,
             images::set_layer_image,

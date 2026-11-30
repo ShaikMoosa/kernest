@@ -738,6 +738,27 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .layer-dialog { width: 480px; }
 .metric-key { color: var(--k-accent-default); font-family: var(--k-font-code); white-space: nowrap; }
 .metric-auto { color: var(--k-text-accent); white-space: nowrap; }
+/* Master compatibility and Show All Masters (SMO-63). */
+.master-overlay path { fill: none; vector-effect: non-scaling-stroke; }
+.compat-layer path { stroke-width: 1; opacity: 0.55; }
+.compat-layer.is-current path { stroke-width: 2.5; opacity: 1; }
+.compat-ok { stroke: var(--k-status-success); fill: var(--k-text-success); }
+.compat-suspicious { stroke: var(--k-status-warning); fill: var(--k-text-warning); }
+.compat-incompatible { stroke: var(--k-status-danger); fill: var(--k-text-danger); }
+.compat-link { fill: none; stroke: var(--k-text-muted); stroke-width: 1; stroke-dasharray: 2 3; }
+.compat-link.is-anchor { stroke-dasharray: 6 4; }
+.compat-label { font: 600 11px var(--k-font-ui, inherit); stroke: none; paint-order: stroke; }
+.master-outline path { stroke-width: 1.25; opacity: 0.8; }
+.hue-0 { --hue: #e8590c; } .hue-1 { --hue: #1c7ed6; } .hue-2 { --hue: #2f9e44; }
+.hue-3 { --hue: #ae3ec9; } .hue-4 { --hue: #f08c00; } .hue-5 { --hue: #0c8599; }
+.master-outline.hue-0 path, .master-outline.hue-1 path, .master-outline.hue-2 path, .master-outline.hue-3 path, .master-outline.hue-4 path, .master-outline.hue-5 path { stroke: var(--hue); }
+.master-legend { display: flex; flex-direction: column; gap: 2px; padding: var(--k-space-6) var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-surface); border: 1px solid var(--k-border-default); width: max-content; }
+.master-legend-summary { font-weight: 600; }
+.master-legend-summary.is-ok { color: var(--k-text-success); }
+.master-legend-summary.is-bad { color: var(--k-text-danger); }
+.master-legend-row { display: flex; align-items: center; gap: var(--k-space-6); border: 0; background: none; color: var(--k-text-secondary); padding: 1px 2px; cursor: pointer; text-align: start; font: inherit; }
+.master-legend-row.is-current { color: var(--k-text-primary); font-weight: 600; cursor: default; }
+.master-swatch { width: 10px; height: 10px; border-radius: 2px; background: var(--hue); flex: none; }
 .fi-fstype { display: flex; flex-wrap: wrap; gap: var(--k-space-4) var(--k-space-12); align-items: center; }
 .fi-param-warnings { margin: var(--k-space-8) 0 0; padding-inline-start: var(--k-space-20); }
 .metric-key-clear { border: 0; background: none; padding: 0 2px; color: var(--k-text-muted, inherit); cursor: pointer; }

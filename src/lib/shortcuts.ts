@@ -48,6 +48,7 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: "show-guides", label: "Show Guides", default: "Ctrl+Shift+L", scope: "global" },
   { id: "show-background", label: "Show Background", default: "Ctrl+Shift+B", scope: "global" },
   { id: "show-bounding-box", label: "Show Bounding Box", default: "Ctrl+Alt+Shift+B", scope: "global" },
+  { id: "show-compatibility", label: "Show Master Compatibility", default: "Ctrl+Alt+Shift+N", scope: "global" },
   { id: "macro-panel", label: "Macro Panel", default: "Ctrl+Shift+P", scope: "global" },
   { id: "show-preview", label: "Show Preview", default: "Ctrl+Alt+P", scope: "global" },
   { id: "preview-window", label: "Preview Window", default: "Ctrl+Alt+Shift+P", scope: "font" },
