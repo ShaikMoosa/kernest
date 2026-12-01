@@ -2672,4 +2672,11 @@ export const es: Dict = {
   "The handle's offset from its node": "El desplazamiento del manejador respecto a su nodo",
   "Distance between the two selected points": "Distancia entre los dos puntos seleccionados",
   "X and Y refer to this point of the selection": "X e Y se refieren a este punto de la selección",
+  // SMO-44 · Selection size and counts
+  "Width of the selection. Typing a size scales it from the point picked in the grid.": "Anchura de la selección. Al escribir un tamaño, se escala desde el punto elegido en la cuadrícula.",
+  "Height of the selection. Typing a size scales it from the point picked in the grid.": "Altura de la selección. Al escribir un tamaño, se escala desde el punto elegido en la cuadrícula.",
+  "{name}: enter a number or a sum such as +10 or *2.": "{name}: escribe un número o una suma como +10 o *2.",
+  "{n} nodes": { one: "{n} nodo", other: "{n} nodos" },
+  "{n} paths": { one: "{n} trazado", other: "{n} trazados" },
+  "{n} handles": { one: "{n} manejador", other: "{n} manejadores" },
 };

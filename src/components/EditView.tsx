@@ -13,7 +13,7 @@ import { pickImage, pickPng, pickSvgDrawing } from "../lib/desktop";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { t, tn, translateMessage } from "../lib/i18n";
 import { magneticSnap } from "../lib/snap";
-import { handleInfo, referencePoint, selectedBounds, setHandleLength, setHandleOffset, stepValue, twoPointDistance } from "../lib/infoMeasure";
+import { evalField, handleInfo, referencePoint, scaleSelection, selectedBounds, selectionCounts, setHandleLength, setHandleOffset, stepValue, twoPointDistance } from "../lib/infoMeasure";
 import { classifyHeight, zoneRange, type ZoneMark } from "../lib/zones";
 import { combineSelection, extendLasso, insidePolygon, isLassoClick, selectModeFor, type LassoPt, type SelectMode } from "../lib/lasso";
 import { ColorGlyph } from "./ColorGlyph";
@@ -123,11 +123,12 @@ function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInv
       if (s !== metricKey) onKey(s);
       return setText(shown);
     }
-    const v = Number(s.replace("−", "-"));
     if (s === "" || raw === shown) return setText(shown);
+    // Arithmetic (SMO-44): 300+20, or +10 / *2 on the current value.
+    const v = evalField(s, value ?? 0) ?? NaN;
     if (!Number.isFinite(v)) {
       setText(shown);
-      return onInvalid?.(onKey ? t("{name}: enter a number, or a metrics key such as =n.", { name: label }) : t("{name}: enter a number.", { name: label }));
+      return onInvalid?.(onKey ? t("{name}: enter a number, or a metrics key such as =n.", { name: label }) : t("{name}: enter a number or a sum such as +10 or *2.", { name: label }));
     }
     onCommit(v);
   };
@@ -2922,13 +2923,18 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 </div>
                 <MetricField onInvalid={onError} label="X" decimals value={ref.x} onCommit={(v) => move(v - ref.x, 0)} />
                 <MetricField onInvalid={onError} label="Y" decimals value={ref.y} onCommit={(v) => move(0, v - ref.y)} />
-                {d && (
-                  <span className="info-measure" title={t("Distance between the two selected points")}>
-                    <span className="k-caption muted">⟷</span>
-                    <span className="info-measure-value">{fmt(d.distance)}</span>
+                {/* Width and height of the selection (SMO-44): typing a size scales from the reference point. */}
+                <MetricField onInvalid={onError} label="W" title={t("Width of the selection. Typing a size scales it from the point picked in the grid.")} decimals value={b.maxX - b.minX} disabled={b.maxX - b.minX < 1e-9}
+                  onCommit={(v) => { const next = scaleSelection(paths, selection, v / (b.maxX - b.minX), 1, ref); setPaths(next); commit(next); }} />
+                <MetricField onInvalid={onError} label="H" title={t("Height of the selection. Typing a size scales it from the point picked in the grid.")} decimals value={b.maxY - b.minY} disabled={b.maxY - b.minY < 1e-9}
+                  onCommit={(v) => { const next = scaleSelection(paths, selection, 1, v / (b.maxY - b.minY), ref); setPaths(next); commit(next); }} />
+                <span className="info-measure">
+                  <span className="k-caption muted">{countLabel(selectionCounts(paths, selection))}</span>
+                  {d && <>
+                    <span className="info-measure-value" title={t("Distance between the two selected points")}>⟷ {fmt(d.distance)}</span>
                     <span className="k-caption muted">ΔX {fmt(d.dx)} · ΔY {fmt(d.dy)}</span>
-                  </span>
-                )}
+                  </>}
+                </span>
               </>
             );
           })() : (
@@ -3431,7 +3437,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           onTextChange={onPreviewText} onOpenGlyph={onOpenGlyph} onOpenWindow={onOpenPreviewWindow} onClose={onTogglePreview} />
       )}
       <footer className="statusbar k-caption edit-status">
-        <span>{t("Layer: {name}", { name: currentLayer ? (currentLayer.kind === "master" ? currentLayer.label : `${currentLayer.masterName} · ${currentLayer.label}`) : master })} · {t("{selected} of {total} nodes selected", { selected: selection.size, total: paths.reduce((n, p) => n + p.nodes.filter(isOn).length, 0) })}</span>
+        <span>{t("Layer: {name}", { name: currentLayer ? (currentLayer.kind === "master" ? currentLayer.label : `${currentLayer.masterName} · ${currentLayer.label}`) : master })} · {t("{selected} of {total} nodes selected", { selected: selectionCounts(paths, selection).nodes, total: paths.reduce((n, p) => n + p.nodes.filter(isOn).length, 0) })}</span>
         <span className="spacer" />
         {cursor && <span className="k-code">{cursor.x}, {cursor.y}</span>}
         <button type="button" className="link-btn" onClick={fit} title={t("Fit glyph (Ctrl+0)")}>{t("Fit")}</button>
@@ -3533,6 +3539,15 @@ function GuideNameField({ name, onRename }: { name: string; onRename: (n: string
       />
     </label>
   );
+}
+
+/** SMO-44 · "5 nodes · 2 paths" (and handles when only handles are selected). */
+function countLabel(c: { nodes: number; handles: number; paths: number }): string {
+  const parts: string[] = [];
+  if (c.nodes) parts.push(tn(c.nodes, "{n} node", "{n} nodes"));
+  if (c.handles && !c.nodes) parts.push(tn(c.handles, "{n} handle", "{n} handles"));
+  if (c.paths) parts.push(tn(c.paths, "{n} path", "{n} paths"));
+  return parts.join(" · ");
 }
 
 function selectionLabel(points: number, components: number, anchors: number): string {

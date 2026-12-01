@@ -2883,4 +2883,11 @@ export const ar: Dict = {
   "The handle's offset from its node": "إزاحة المقبض عن عقدته",
   "Distance between the two selected points": "المسافة بين النقطتين المحددتين",
   "X and Y refer to this point of the selection": "تشير X وY إلى هذه النقطة من التحديد",
+  // SMO-44 · Selection size and counts
+  "Width of the selection. Typing a size scales it from the point picked in the grid.": "عرض التحديد. كتابة مقاس تغيّر حجمه من النقطة المختارة في الشبكة.",
+  "Height of the selection. Typing a size scales it from the point picked in the grid.": "ارتفاع التحديد. كتابة مقاس تغيّر حجمه من النقطة المختارة في الشبكة.",
+  "{name}: enter a number or a sum such as +10 or *2.": "{name}: أدخل رقمًا أو عملية مثل ‎+10 أو ‎*2.",
+  "{n} nodes": { zero: "{n} عقدة", one: "عقدة واحدة", two: "عقدتان", few: "{n} عقد", many: "{n} عقدة", other: "{n} عقدة" },
+  "{n} paths": { zero: "{n} مسار", one: "مسار واحد", two: "مساران", few: "{n} مسارات", many: "{n} مسارًا", other: "{n} مسار" },
+  "{n} handles": { zero: "{n} مقبض", one: "مقبض واحد", two: "مقبضان", few: "{n} مقابض", many: "{n} مقبضًا", other: "{n} مقبض" },
 };
