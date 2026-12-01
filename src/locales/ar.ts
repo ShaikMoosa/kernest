@@ -1182,7 +1182,7 @@ export const ar: Dict = {
     many: "لم يكن لـ {n} حرفًا مخطط في بعض النسخ الرئيسية فحصلت على طبقات فارغة فيها: {list}",
     other: "لم يكن لـ {n} حرف مخطط في بعض النسخ الرئيسية فحصلت على طبقات فارغة فيها: {list}",
   },
-  "Components referring to missing glyphs were removed: {list}": "أُزيلت مكونات تشير إلى حروف مفقودة: {list}",
+  "Components refer to missing glyphs and show as placeholders until those glyphs are added: {list}": "تشير مكونات إلى حروف مفقودة وتظهر كعناصر نائبة حتى تُضاف تلك الحروف: {list}",
   "{n} kerning pair{s} referred to missing glyphs or groups (or were zero) and were left out.": {
     zero: "استُبعد {n} زوج تقنين يشير إلى حروف أو مجموعات مفقودة (أو قيمته صفر).",
     one: "استُبعد زوج تقنين واحد يشير إلى حروف أو مجموعات مفقودة (أو قيمته صفر).",
@@ -2866,4 +2866,13 @@ export const ar: Dict = {
   "OS/2 parameters": "معاملات OS/2",
   "OS/2 parameters ({n} parameters)": { zero: "معاملات OS/2 ({n} معامل)", one: "معاملات OS/2 (معامل واحد)", two: "معاملات OS/2 (معاملان)", few: "معاملات OS/2 ({n} معاملات)", many: "معاملات OS/2 ({n} معاملًا)", other: "معاملات OS/2 ({n} معامل)" },
   "Parameters for this instance's static fonts only. Its OS/2 values win over the master's and the font's; variable fonts don't use them.": "معاملات للخطوط الثابتة لهذه النسخة فقط. قيم OS/2 الخاصة بها تتقدم على قيم الماستر والخط؛ الخطوط المتغيرة لا تستخدمها.",
+  // SMO-88 · Component placeholders
+  "Empty glyph: {name}. Draw it, or remove the component.": "حرف فارغ: {name}. ارسمه أو احذف المكوّن.",
+  "Circular component: {name} contains this glyph. It is left out of exports.": "مكوّن دائري: {name} يحتوي هذا الحرف. يُستبعد من التصدير.",
+  "missing": "مفقود",
+  "empty": "فارغ",
+  "circular": "دائري",
+  "\"{glyph}\" uses the component \"{base}\", but there is no glyph with that name.": "«{glyph}» يستخدم المكوّن «{base}»، لكن لا يوجد حرف بهذا الاسم.",
+  "\"{glyph}\" uses \"{base}\" as a component, which contains it in turn.": "«{glyph}» يستخدم «{base}» كمكوّن، وهو بدوره يحتويه.",
+  "Components: {problem} It was left out of the export.": "المكوّنات: {problem} استُبعد من التصدير.",
 };

@@ -930,6 +930,8 @@ pub fn warnings(font: &Font) -> Vec<String> {
             ));
         }
     }
+    // Components on missing glyphs or in a cycle (SMO-88).
+    w.extend(crate::badrefs::messages(font));
     w
 }
 

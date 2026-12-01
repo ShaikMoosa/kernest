@@ -355,6 +355,10 @@ pub struct ComponentDto {
     /// Smart handles: anchors named after smart axes, to drag on the canvas.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     handles: Vec<kernest_core::smart::SmartHandle>,
+    /// Drawn as a placeholder: the base is missing, empty here, or contains this
+    /// glyph (SMO-88).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    placeholder: Option<kernest_core::badrefs::Placeholder>,
 }
 
 /// A component as sent back by the editor (move, add or remove).
@@ -576,6 +580,7 @@ fn layer_view_font(
         .ok_or_else(|| format!("No master with id \"{}\"", layer.master_id))?;
     let (paths, components, component_svg) = outline_views(
         font,
+        glyph,
         &layer.master_id,
         layer.location.as_ref(),
         layer.width,
@@ -584,6 +589,7 @@ fn layer_view_font(
     let background = layer.background.as_ref().map(|b| {
         let (paths, components, component_svg) = outline_views(
             font,
+            glyph,
             &layer.master_id,
             layer.location.as_ref(),
             layer.width,
@@ -692,6 +698,7 @@ fn layer_view_font(
 /// draws them. Shared by the foreground and the background layer.
 fn outline_views(
     font: &Font,
+    glyph: &str,
     master_id: &str,
     location: Option<&BTreeMap<String, f64>>,
     width: f64,
@@ -739,6 +746,7 @@ fn outline_views(
                         .unwrap_or_default(),
                     svg: svg_path(font, &single),
                     handles: kernest_core::smart::handles(font, base, &single, smart, transform),
+                    placeholder: kernest_core::badrefs::placeholder(font, glyph, base, master_id),
                 });
                 comp_only.shapes.push(s.clone());
             }
@@ -800,15 +808,24 @@ pub(crate) fn to_path(p: &PathDto) -> CmdResult<KPath> {
     })
 }
 
-/// Validates a component from the UI: the base must exist and must not lead back to `glyph`.
+/// Validates a component from the UI: the base must exist and must not lead back to
+/// `glyph`. A component the glyph already has is kept as it is, even on a missing or
+/// circular base, so the rest of the glyph can still be edited (SMO-88).
 pub(crate) fn to_component(font: &Font, glyph: &str, c: ComponentInput) -> CmdResult<Shape> {
-    if font.glyph(&c.base).is_none() {
+    let kept = font.glyph(glyph).is_some_and(|g| {
+        g.layers.iter().any(|l| {
+            l.shapes
+                .iter()
+                .any(|s| matches!(s, Shape::Component { base, .. } if *base == c.base))
+        })
+    });
+    if font.glyph(&c.base).is_none() && !kept {
         return Err(format!(
             "There is no glyph named \"{}\" to use as a component.",
             c.base
         ));
     }
-    if component_creates_cycle(font, glyph, &c.base) {
+    if component_creates_cycle(font, glyph, &c.base) && !kept {
         return Err(format!(
             "\"{}\" can't be a component of \"{glyph}\": it would contain itself.",
             c.base
@@ -2714,6 +2731,45 @@ mod component_tests {
             align: true,
         };
         assert!(to_component(&font, "A", bad).is_err());
+    }
+
+    /// SMO-88: a glyph that already uses a missing base (from an imported file) can
+    /// still be edited; the component stays, drawn as a placeholder. A missing base
+    /// can't be newly added.
+    #[test]
+    fn placeholder_components_stay_editable() {
+        let mut font = sample::sample_font();
+        let a = font.glyph_mut("A").unwrap();
+        a.layers[0]
+            .shapes
+            .push(Shape::component("deleted", kernest_core::IDENTITY));
+        a.layers[0]
+            .shapes
+            .push(Shape::component("space", kernest_core::IDENTITY));
+        let input = |base: &str| ComponentInput {
+            base: base.into(),
+            transform: [1.0, 0.0, 0.0, 1.0, 10.0, 0.0],
+            smart: BTreeMap::new(),
+            align: false,
+        };
+        assert!(to_component(&font, "A", input("deleted")).is_ok());
+        assert!(to_component(&font, "H", input("deleted")).is_err());
+
+        let doc = Document::new(font, None);
+        let v = layer_view_of(&doc, "A", "m01").unwrap();
+        let kinds: Vec<Option<kernest_core::badrefs::Placeholder>> = v
+            .components
+            .iter()
+            .filter(|c| c.base == "deleted" || c.base == "space")
+            .map(|c| c.placeholder)
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                Some(kernest_core::badrefs::Placeholder::Missing),
+                Some(kernest_core::badrefs::Placeholder::Empty)
+            ]
+        );
     }
 
     #[test]

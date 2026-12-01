@@ -767,6 +767,73 @@ fn os2_parameters_round_trip_through_glyphs_and_ufo() {
     );
 }
 
+/// SMO-88 (Handbook 9.1.6): a Glyphs file with a component on a deleted glyph and
+/// two glyphs that use each other still opens, keeps the components, lists them as
+/// problems, and exports without them.
+#[test]
+fn missing_and_circular_components_open_and_export() {
+    let comp = |base: &str| kernest_core::Shape::Component {
+        base: base.into(),
+        transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+        smart: BTreeMap::new(),
+        align: false,
+    };
+    let mut src = two_masters();
+    for l in &mut src.glyph_mut("H").unwrap().layers {
+        l.shapes.push(comp("deleted"));
+    }
+    for l in &mut src.glyph_mut("O").unwrap().layers {
+        l.shapes.push(comp("I"));
+    }
+    for l in &mut src.glyph_mut("I").unwrap().layers {
+        l.shapes.push(comp("O"));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Broken.glyphs");
+    kernest_import::write_glyphs(&src, &path).unwrap();
+    let f = import(&path).unwrap().font;
+    let uses = |g: &str, base: &str| {
+        f.glyph(g).unwrap().layers[0]
+            .shapes
+            .iter()
+            .any(|s| matches!(s, kernest_core::Shape::Component { base: b, .. } if b == base))
+    };
+    assert!(
+        uses("H", "deleted") && uses("O", "I") && uses("I", "O"),
+        "{:?}",
+        (uses("H", "deleted"), uses("O", "I"), uses("I", "O"))
+    );
+    let warnings = structure::warnings(&f);
+    for w in [
+        "\"H\" uses the component \"deleted\", but there is no glyph with that name.",
+        "\"I\" uses \"O\" as a component, which contains it in turn.",
+        "\"O\" uses \"I\" as a component, which contains it in turn.",
+    ] {
+        assert!(warnings.iter().any(|x| x == w), "{w}: {warnings:?}");
+    }
+
+    // Export leaves those components out (and says so) instead of failing or looping.
+    let out = tempfile::tempdir().unwrap();
+    let r = kernest_export::export(
+        &f,
+        &kernest_export::ExportOptions::ttf(true, true, out.path()),
+    )
+    .unwrap();
+    assert!(r.problems.is_empty(), "{:?}", r.problems);
+    assert_eq!(
+        r.warnings
+            .iter()
+            .filter(
+                |w| w.starts_with("Components: ") && w.ends_with("It was left out of the export.")
+            )
+            .count(),
+        3,
+        "{:?}",
+        r.warnings
+    );
+    assert!(r.files.iter().any(|x| x.kind == "variable"));
+}
+
 /// SMO-169: an instance's OS/2 parameters survive Save As .glyphs and reopening.
 #[test]
 fn instance_os2_parameters_round_trip_through_glyphs() {

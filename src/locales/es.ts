@@ -1053,7 +1053,7 @@ export const es: Dict = {
     one: "{n} glifo no tenía contorno en algunos másteres y recibió capas vacías en ellos: {list}",
     other: "{n} glifos no tenían contorno en algunos másteres y recibieron capas vacías en ellos: {list}",
   },
-  "Components referring to missing glyphs were removed: {list}": "Se quitaron componentes que hacían referencia a glifos que faltan: {list}",
+  "Components refer to missing glyphs and show as placeholders until those glyphs are added: {list}": "Hay componentes que hacen referencia a glifos que faltan; se muestran como marcadores hasta que se añadan esos glifos: {list}",
   "{n} kerning pair{s} referred to missing glyphs or groups (or were zero) and were left out.": {
     one: "{n} par de kerning hacía referencia a glifos o grupos que faltan (o era cero) y se omitió.",
     other: "{n} pares de kerning hacían referencia a glifos o grupos que faltan (o eran cero) y se omitieron.",
@@ -2655,4 +2655,13 @@ export const es: Dict = {
   "OS/2 parameters": "Parámetros OS/2",
   "OS/2 parameters ({n} parameters)": { one: "Parámetros OS/2 ({n} parámetro)", other: "Parámetros OS/2 ({n} parámetros)" },
   "Parameters for this instance's static fonts only. Its OS/2 values win over the master's and the font's; variable fonts don't use them.": "Parámetros solo para las fuentes estáticas de esta instancia. Sus valores OS/2 prevalecen sobre los del máster y los de la fuente; las fuentes variables no los usan.",
+  // SMO-88 · Component placeholders
+  "Empty glyph: {name}. Draw it, or remove the component.": "Glifo vacío: {name}. Dibújalo o quita el componente.",
+  "Circular component: {name} contains this glyph. It is left out of exports.": "Componente circular: {name} contiene este glifo. Se omite en las exportaciones.",
+  "missing": "falta",
+  "empty": "vacío",
+  "circular": "circular",
+  "\"{glyph}\" uses the component \"{base}\", but there is no glyph with that name.": "«{glyph}» usa el componente «{base}», pero no hay ningún glifo con ese nombre.",
+  "\"{glyph}\" uses \"{base}\" as a component, which contains it in turn.": "«{glyph}» usa «{base}» como componente, que a su vez lo contiene.",
+  "Components: {problem} It was left out of the export.": "Componentes: {problem} Se omitió en la exportación.",
 };

@@ -208,6 +208,8 @@ export interface ComponentView extends ComponentEdit {
   svg: string;
   /** The base glyph's smart axes, if it is a smart glyph. */
   smartAxes?: SmartAxis[];
+  /** Drawn as a placeholder: the base is missing, empty in this master, or contains this glyph. */
+  placeholder?: "missing" | "empty" | "circular";
 }
 
 /** A guide line through (x, y), at `angle` degrees from horizontal. */
@@ -2047,7 +2049,12 @@ function mockFontView(d: MockDoc, masterId?: string): FontView {
 }
 
 function mockLayer(d: MockDoc, g: MockGlyph): LayerView {
-  const components = g.components.map((c) => ({ base: c.base, transform: [...c.transform], align: c.align ?? true, svg: pathsToSvg(resolveComponent(d, c)) }));
+  const components = g.components.map((c) => {
+    // Placeholders like the desktop app's (SMO-88): a missing or empty base.
+    const base = d.glyphs.find((x) => x.name === c.base);
+    const placeholder = !base ? "missing" as const : base.paths.length + base.components.length === 0 ? "empty" as const : undefined;
+    return { base: c.base, transform: [...c.transform], align: c.align ?? true, svg: pathsToSvg(resolveComponent(d, c)), placeholder };
+  });
   // A composite led by an aligned component shows its base glyph's width (SMO-86).
   const first = g.paths.length === 0 ? g.components[0] : undefined;
   const autoBase = first && (first.align ?? true) ? d.glyphs.find((b) => b.name === first.base) : undefined;
