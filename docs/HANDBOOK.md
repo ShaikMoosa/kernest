@@ -218,6 +218,8 @@ Poles must match the master layer point for point. On export, smart components b
 
 **Smart handles.** Give the smart glyph an anchor named exactly like one of its axes (for example an anchor `Height` on top of `_stem`, in the master layer and in each pole). Wherever the smart glyph is used, that anchor shows as a red diamond on the component. Drag it with the Select tool: it slides along the line between its positions at the axis' minimum and maximum, a label shows the value, and letting go sets it (one undoable step). Each axis with such an anchor gets its own handle.
 
+**Width and Height properties.** A smart axis named exactly `Width` or `Height` is tied to the component's bounding box. Turn on **View › Show Bounding Box** and select the component. A square handle sits on the edge that grows with the axis: the right edge for Width and the top edge for Height, or the left or bottom one in a flipped component. Drag it: the value follows so the box ends where you let go, kept within the axis' range. A label shows the value, and letting go sets it in one undoable step. This also works when the poles aren't evenly spaced, for example a pole halfway that is already almost full height. An anchor named like the axis takes precedence and gives the diamond handle above instead.
+
 ### Corner, cap and segment components
 
 Small glyphs placed onto an outline, so a serif, an ink trap or a decorative stroke is drawn once and reused everywhere. They stay live: the outline keeps its own points, and Kernest draws the components onto it wherever it's shown or exported. Change the component glyph and every place that uses it follows.
