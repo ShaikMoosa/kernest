@@ -22,7 +22,7 @@ import { PixelPreviewPanel } from "./PixelPreviewPanel";
 import { PreviewDock } from "./PreviewPane";
 import { defaultPreviewText } from "../lib/previewPane";
 import { formatDistance, guideSegment } from "../lib/measureLine";
-import { allNodeKeys, clickNode, invertNodeSelection, keepSelectionOnSwitch, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, toggleSmooth, wheelPan } from "../lib/editTools";
+import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionOnSwitch, lineToCurve, movePointsOnly, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, penInHandle, segmentKeys, stepPoint, toggleSmooth, wheelPan, type Segment } from "../lib/editTools";
 import { MasterOverlay } from "./MasterOverlay";
 
 type Tool = "select" | "pen" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "hand" | "measure";
@@ -530,7 +530,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const fitted = useRef(false);
-  const drag = useRef<null | { mode: string; startScreen: Pt; startWorld: Pt; base: EditPath[]; baseComps: Comp[]; baseAnchors: LayerView["anchors"]; moved: boolean; anchor?: string; selMode?: SelectMode; lasso?: LassoPt[]; pi?: number; ni?: number; startView?: View; lastPaths?: EditPath[]; lastComps?: Comp[]; lastAnchors?: LayerView["anchors"]; scope?: GuideScope; gi?: number; angle?: number; baseLocal?: Guide[]; baseGlobal?: Guide[]; lastGuide?: Guide }>(null);
+  const drag = useRef<null | { mode: string; startScreen: Pt; startWorld: Pt; base: EditPath[]; baseComps: Comp[]; baseAnchors: LayerView["anchors"]; moved: boolean; anchor?: string; selMode?: SelectMode; lasso?: LassoPt[]; pi?: number; ni?: number; startView?: View; lastPaths?: EditPath[]; lastComps?: Comp[]; lastAnchors?: LayerView["anchors"]; scope?: GuideScope; gi?: number; angle?: number; baseLocal?: Guide[]; baseGlobal?: Guide[]; lastGuide?: Guide; lastIn?: Pt }>(null);
   const pen = useRef<{ path: number | null; pendingOut: Pt | null }>({ path: null, pendingOut: null });
   // View › Show Master Compatibility / Show All Masters: every layer, fetched again
   // whenever the drawing changes.
@@ -1394,7 +1394,28 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       const ah = hitAnchor(sp);
       const hit = ah ? null : hitNode(sp);
       const gh = ah || hit ? null : hitGuide(sp);
-      const comp = ah || hit || gh ? null : hitComponent(wp);
+      const seg: Segment | null = ah || hit || gh || layer.glyphLocked || !showNodes ? null : hitSegment(paths, wp, (HIT * nodeScale) / view.s);
+      const comp = ah || hit || gh || seg ? null : hitComponent(wp);
+      if (seg && e.altKey) {
+        // Alt+click on a straight segment: a curve with handles at thirds (SMO-91).
+        const next = lineToCurve(paths, seg);
+        if (next) {
+          setPaths(next);
+          commit(next);
+          setSelection(new Set());
+        }
+        return;
+      }
+      if (seg) {
+        // Clicking a segment selects its two nodes; dragging moves them with their handles.
+        const keys = segmentKeys(seg);
+        const sel = e.shiftKey ? new Set([...selection, ...keys]) : keys;
+        if (!e.shiftKey) { setCompSel(new Set()); setAnchorSel(new Set()); }
+        setSelection(sel);
+        setGuideSel(null);
+        drag.current = { mode: "move", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false, pi: seg.pi, ni: seg.start };
+        return;
+      }
       if (ah) {
         let sel = anchorSel;
         if (e.shiftKey) {
@@ -1599,7 +1620,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           if (r.lineX !== undefined || r.lineY !== undefined) setSnapLine({ x: r.lineX, y: r.lineY });
         }
       }
-      d.lastPaths = moveSelection(d.base, selection, dx, dy);
+      // Alt+drag moves the points without their handles (SMO-91).
+      d.lastPaths = e.altKey ? movePointsOnly(d.base, selection, dx, dy) : moveSelection(d.base, selection, dx, dy);
       // Moving a component by hand takes it off its anchors.
       d.lastComps = d.baseComps.map((c, i) => (compSel.has(i) && (dx !== 0 || dy !== 0) ? { ...c, dx: c.dx + dx, dy: c.dy + dy, align: false } : c));
       setPaths(d.lastPaths);
@@ -1640,7 +1662,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     } else if (d.mode === "shape") {
       setPreview(shapeFor(d.startWorld, round(wp), e.shiftKey));
     } else if (d.mode === "pen" && d.pi !== undefined && d.ni !== undefined) {
-      const { paths: next, pendingOut } = penDrag(d.base, d.pi, d.ni, d.startWorld, wp);
+      // Alt: only the next segment's handle follows (a corner); Ctrl: the incoming
+      // handle keeps its length on one line with it (SMO-91).
+      const out = { x: Math.round(wp.x), y: Math.round(wp.y) };
+      const mode = d.lastIn ? (e.altKey ? "alt" : e.ctrlKey ? "ctrl" : null) : null;
+      const fixedIn = mode && d.lastIn ? penInHandle(mode, d.startWorld, d.lastIn, out) : undefined;
+      const { paths: next, pendingOut, inHandle } = penDrag(d.base, d.pi, d.ni, d.startWorld, wp, fixedIn, mode !== "alt");
+      if (!mode) d.lastIn = inHandle;
       pen.current.pendingOut = pendingOut;
       d.lastPaths = next;
       setPaths(next);
@@ -1985,7 +2013,22 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         e.preventDefault();
         return;
       }
-      if (e.altKey) return;
+      // Tab / Shift+Tab: the next / previous node along the path (SMO-91).
+      if (e.key === "Tab" && !e.ctrlKey && !e.altKey && selection.size === 1 && !compSel.size && !anchorSel.size) {
+        const next = stepPoint(paths, selection, e.shiftKey ? -1 : 1);
+        if (next) { setSelection(next); e.preventDefault(); return; }
+      }
+      // Alt+arrows move the selected points without their handles (SMO-91).
+      if (e.altKey) {
+        const altStep = nudgeStep(e.key, { shift: e.shiftKey, ctrl: e.ctrlKey });
+        if (altStep && selection.size) {
+          const next = movePointsOnly(paths, selection, altStep[0], altStep[1]);
+          setPaths(next);
+          commit(next);
+          e.preventDefault();
+        }
+        return;
+      }
       const step = nudgeStep(e.key, { shift: e.shiftKey, ctrl: e.ctrlKey });
       if (step && showAnchors && anchorSel.size) {
         const [dx, dy] = step;
@@ -2217,6 +2260,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             }
             const hit = hitNode(sp);
             if (!hit) {
+              // Double-clicking the outline selects its whole path (SMO-91).
+              const seg = showNodes ? hitSegment(paths, toWorld(sp.x, sp.y), (HIT * nodeScale) / view.s) : null;
+              if (seg) { setSelection(pathNodeKeys(paths, seg.pi)); return; }
               // Double-clicking a component opens its base glyph (Handbook 9.1.5).
               const c = editingBackground ? null : hitComponent(toWorld(sp.x, sp.y));
               if (c !== null && comps[c] && onOpenGlyph) onOpenGlyph(comps[c].base);
@@ -2227,6 +2273,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               // Shift+double-click: the node becomes super-smooth, or back to smooth.
               setSelection(new Set([hit]));
               runPathEdit("super-smooth", { nodes: [[pi, ni]] });
+              return;
+            }
+            if (isOn(paths[pi].nodes[ni]) && !layer.glyphLocked && !paths[pi].locked) {
+              // Double-clicking a node switches it between smooth and corner (SMO-91).
+              const next = toggleSmooth(paths, new Set([hit]));
+              setSelection(new Set([hit]));
+              if (next) { setPaths(next); commit(next); }
               return;
             }
             setSelection(pathNodeKeys(paths, pi));

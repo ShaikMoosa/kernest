@@ -63,13 +63,17 @@ export function penDown(paths: EditPath[], pen: PenState, p: Pt, nearFirst: (fir
  * with handles mirrored around it, the incoming one now and the outgoing one
  * (`pendingOut`) for the next segment. Returns new paths; `base` is left alone.
  */
-export function penDrag(base: EditPath[], pi: number, ni: number, origin: Pt, to: Pt): { paths: EditPath[]; pendingOut: Pt } {
+export function penDrag(
+  base: EditPath[], pi: number, ni: number, origin: Pt, to: Pt,
+  /** SMO-91: an incoming handle to keep instead of the mirrored one (Alt or Ctrl). */
+  fixedIn?: Pt, smooth = true,
+): { paths: EditPath[]; pendingOut: Pt; inHandle: Pt } {
   const v = { x: Math.round(to.x - origin.x), y: Math.round(to.y - origin.y) };
   const next = clonePaths(base);
   const p = next[pi];
   let i = ni;
-  p.nodes[i].smooth = true;
-  const inHandle = { x: origin.x - v.x, y: origin.y - v.y };
+  p.nodes[i].smooth = smooth;
+  const inHandle = fixedIn ?? { x: origin.x - v.x, y: origin.y - v.y };
   if (i > 0) {
     if (p.nodes[i].kind === "curve") p.nodes[i - 1] = off(inHandle);
     else {
@@ -79,7 +83,21 @@ export function penDrag(base: EditPath[], pi: number, ni: number, origin: Pt, to
       p.nodes[i].kind = "curve";
     }
   }
-  return { paths: next, pendingOut: { x: origin.x + v.x, y: origin.y + v.y } };
+  return { paths: next, pendingOut: { x: origin.x + v.x, y: origin.y + v.y }, inHandle };
+}
+
+/**
+ * SMO-91 · The incoming handle while drawing with a modifier (Handbook 3.1.1): with Alt
+ * it stays where it was (only the next segment's handle moves, a corner); with Ctrl it
+ * keeps its length but stays on one line with the outgoing handle (still smooth).
+ */
+export function penInHandle(mode: "alt" | "ctrl", origin: Pt, lastIn: Pt, out: Pt): Pt {
+  if (mode === "alt") return lastIn;
+  const len = Math.hypot(lastIn.x - origin.x, lastIn.y - origin.y);
+  const ox = out.x - origin.x, oy = out.y - origin.y;
+  const ol = Math.hypot(ox, oy);
+  if (ol < 1e-9) return lastIn;
+  return { x: Math.round(origin.x - (ox / ol) * len), y: Math.round(origin.y - (oy / ol) * len) };
 }
 
 // ---------- Selecting ----------
@@ -94,7 +112,7 @@ export function invertNodeSelection(paths: EditPath[], selection: ReadonlySet<st
   return new Set([...allNodeKeys(paths)].filter((k) => !selection.has(k)));
 }
 
-/** Double-clicking a node selects its whole path. */
+/** Double-clicking the outline (or a handle) selects its whole path. */
 export function pathNodeKeys(paths: EditPath[], pi: number): Set<string> {
   return new Set(paths[pi]?.nodes.map((_, ni) => nodeKey(pi, ni)) ?? []);
 }
@@ -113,6 +131,135 @@ export function clickNode(selection: ReadonlySet<string>, hit: string, shift: bo
   }
   if (selection.has(hit)) return { selection: new Set(selection), fresh: false };
   return { selection: new Set([hit]), fresh: true };
+}
+
+/**
+ * SMO-91 · Tab / Shift+Tab with one node selected: the next / previous on-curve node
+ * along its path. Closed paths wrap around; open paths stop at their ends. Null when
+ * the selection isn't a single point.
+ */
+export function stepPoint(paths: EditPath[], selection: ReadonlySet<string>, dir: 1 | -1): Set<string> | null {
+  if (selection.size !== 1) return null;
+  const [pi, ni] = [...selection][0].split(":").map(Number);
+  const p = paths[pi];
+  if (!p?.nodes[ni]) return null;
+  const n = p.nodes.length;
+  let i = ni;
+  for (let step = 0; step < n; step++) {
+    const j = i + dir;
+    if (j < 0 || j >= n) {
+      if (!p.closed) return new Set([nodeKey(pi, ni)]);
+      i = (j + n) % n;
+    } else i = j;
+    if (isOn(p.nodes[i])) return new Set([nodeKey(pi, i)]);
+  }
+  return new Set([nodeKey(pi, ni)]);
+}
+
+/** A segment of a path: its on-curve start and end, and the handles between. */
+export interface Segment {
+  pi: number;
+  start: number;
+  end: number;
+  offs: number[];
+}
+
+/** The segments of path `pi`, each from one on-curve node to the next. */
+export function segmentsOf(p: EditPath, pi: number): Segment[] {
+  const n = p.nodes.length;
+  const ons = p.nodes.map((nd, i) => (isOn(nd) ? i : -1)).filter((i) => i >= 0);
+  const out: Segment[] = [];
+  for (let k = 0; k < ons.length; k++) {
+    const start = ons[k];
+    if (k + 1 === ons.length && !p.closed) break;
+    const end = ons[(k + 1) % ons.length];
+    const offs: number[] = [];
+    for (let i = (start + 1) % n; i !== end; i = (i + 1) % n) offs.push(i);
+    if (ons.length === 1 && offs.length === 0) break;
+    out.push({ pi, start, end, offs });
+  }
+  return out;
+}
+
+function pointAt(ctrl: Pt[], t: number): Pt {
+  let pts = ctrl;
+  while (pts.length > 1) pts = pts.slice(1).map((q, i) => ({ x: pts[i].x + (q.x - pts[i].x) * t, y: pts[i].y + (q.y - pts[i].y) * t }));
+  return pts[0];
+}
+
+function distToSegment(p: Pt, a: Pt, b: Pt): number {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/**
+ * SMO-91 · The segment of an unlocked path under `pt` (font units), within `tol`
+ * units: the nearest one. Curves are measured along 24 steps.
+ */
+export function hitSegment(paths: EditPath[], pt: Pt, tol: number): Segment | null {
+  let best: Segment | null = null;
+  let bestD = tol;
+  paths.forEach((p, pi) => {
+    if (p.locked) return;
+    for (const seg of segmentsOf(p, pi)) {
+      const ctrl = [seg.start, ...seg.offs, seg.end].map((i) => p.nodes[i]);
+      let d = Infinity;
+      if (seg.offs.length === 0) d = distToSegment(pt, ctrl[0], ctrl[1]);
+      else {
+        let prev: Pt = ctrl[0];
+        for (let k = 1; k <= 24; k++) {
+          const q = pointAt(ctrl, k / 24);
+          d = Math.min(d, distToSegment(pt, prev, q));
+          prev = q;
+        }
+      }
+      if (d <= bestD) { bestD = d; best = seg; }
+    }
+  });
+  return best;
+}
+
+/** Clicking a segment selects its two nodes (dragging then moves them with their handles). */
+export function segmentKeys(seg: Segment): Set<string> {
+  return new Set([nodeKey(seg.pi, seg.start), nodeKey(seg.pi, seg.end)]);
+}
+
+/**
+ * SMO-91 · Alt+click on a straight segment: it becomes a curve with its handles at
+ * thirds, so the outline stays the same. Null for a segment that is already a curve.
+ */
+export function lineToCurve(paths: EditPath[], seg: Segment): EditPath[] | null {
+  if (seg.offs.length) return null;
+  const next = clonePaths(paths);
+  const p = next[seg.pi];
+  if (p.locked) return null;
+  const a = p.nodes[seg.start], b = p.nodes[seg.end];
+  const third = (t: number): EditNode => off({ x: Math.round(a.x + (b.x - a.x) * t), y: Math.round(a.y + (b.y - a.y) * t) });
+  const handles = [third(1 / 3), third(2 / 3)];
+  if (seg.end > seg.start) {
+    p.nodes.splice(seg.start + 1, 0, ...handles);
+    p.nodes[seg.end + 2].kind = "curve";
+  } else {
+    // The closing segment: its handles go after the last node.
+    p.nodes.push(...handles);
+    p.nodes[seg.end].kind = "curve";
+  }
+  return next;
+}
+
+/** SMO-91 · Alt+arrows and Alt+drag: the selected points move without their handles. */
+export function movePointsOnly(paths: EditPath[], selection: ReadonlySet<string>, dx: number, dy: number): EditPath[] {
+  const next = clonePaths(paths);
+  for (const k of selection) {
+    const [pi, ni] = k.split(":").map(Number);
+    const n = next[pi]?.nodes[ni];
+    if (!n || next[pi].locked) continue;
+    n.x = paths[pi].nodes[ni].x + dx;
+    n.y = paths[pi].nodes[ni].y + dy;
+  }
+  return next;
 }
 
 // ---------- Moving and converting ----------

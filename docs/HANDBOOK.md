@@ -142,8 +142,10 @@ Each glyph opens in its own tab. The toolbar has these tools, each with a one-le
 
 - **Moving points:**
   - arrow keys nudge the selection by 1 unit, Shift+arrows by 10 and Ctrl+arrows by 100;
-  - Enter switches the selected nodes between smooth and corner;
+  - **Alt**+arrows, and dragging with **Alt** held, move the selected points without their handles;
+  - Enter, or double-clicking a node, switches between smooth and corner;
   - Delete removes them.
+- **Drawing with modifiers:** while dragging out handles with the Draw tool, hold **Alt** to move only the next segment's handle, which makes a corner. Hold **Ctrl** to keep both handles on one line while giving them different lengths.
 - **Magnetic snapping:** a node or anchor you drag snaps when it comes within a few pixels of:
   - another node's x or y, including handles;
   - a metric line (baseline, x-height, cap height, ascender, descender);
@@ -151,7 +153,11 @@ Each glyph opens in its own tab. The toolbar has these tools, each with a one-le
   - a guide.
 
   A red line shows what it snapped to. Hold **Ctrl** while dragging to place it freely. **Settings › Appearance › Snap distance** sets how close it has to come (0 turns snapping off).
-- **Selecting:** Ctrl+A selects everything, and double-clicking a node selects its whole path.
+- **Selecting:**
+  - Ctrl+A selects everything.
+  - Click a segment to select its two nodes; dragging it moves them with their handles. Double-click the outline to select its whole path.
+  - With one node selected, **Tab** and **Shift+Tab** go to the next and previous node along the path. They wrap around a closed path and stop at the ends of an open one.
+- **Line to curve:** **Alt**+click a straight segment to turn it into a curve, with handles at a third and two thirds of its length. The outline doesn't change until you pull the handles.
 - **Super-smooth nodes:** press Alt+Shift+Enter, or Shift+double-click a node, to make the selected nodes super-smooth (G2) or turn them back into smooth nodes. A super-smooth node has a star marker. Kernest keeps it on the line between its handles at the point where the curvature is the same on both sides, so the curve flows through it with no jump in curvature. It moves there whenever its handles change, after the edit is made. Only nodes between two curves can be super-smooth. In a .glyphs file they are saved as smooth nodes at that position.
 - **Harmonize** (Path menu, Ctrl+Shift+H) moves the selected smooth nodes, or every smooth node when none are selected, to that same point once. Nodes next to a straight line, at an inflection (where the curve changes direction) or on a flat side are left as they are.
 - **Lasso selection:** to select along a free-form shape, hold the Select tool (or right-click it) and choose **Lasso Select**, or press Shift+V; the toolbar icon shows which one is on. Draw around the nodes, anchors and components you want. Where the lasso crosses itself, the parts it loops over twice are left out.

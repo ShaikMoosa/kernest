@@ -154,3 +154,63 @@ test("10.8.2 Keep Layer Selection in Sync: only on, and only between matching la
   const extra = [{ ...square, nodes: [...square.nodes, on(50, 120)] }, locked];
   assert.equal(keepSelectionOnSwitch(a, extra, true), false, "a point more");
 });
+
+// SMO-91 · Glyphs' modifier gestures (Handbook 3.1.1, 3.2.1, 3.2.3, 3.2.4).
+import { hitSegment, lineToCurve, movePointsOnly, penInHandle, segmentKeys, segmentsOf, stepPoint } from "../src/lib/editTools.ts";
+
+const sq = { closed: true, nodes: [on(0, 0), on(100, 0), on(100, 100), on(0, 100)] };
+const bowl = { closed: false, nodes: [on(0, 0), off(0, 55), off(45, 100), on(100, 100, "curve"), on(200, 100)] };
+
+test("Tab and Shift+Tab step along the path", () => {
+  assert.deepEqual(list(stepPoint([sq], new Set(["0:1"]), 1)), ["0:2"]);
+  assert.deepEqual(list(stepPoint([sq], new Set(["0:3"]), 1)), ["0:0"], "a closed path wraps");
+  assert.deepEqual(list(stepPoint([sq], new Set(["0:0"]), -1)), ["0:3"]);
+  // On an open path the handles are skipped and the ends stop.
+  assert.deepEqual(list(stepPoint([bowl], new Set(["0:0"]), 1)), ["0:3"]);
+  assert.deepEqual(list(stepPoint([bowl], new Set(["0:4"]), 1)), ["0:4"]);
+  assert.equal(stepPoint([sq], new Set(["0:0", "0:1"]), 1), null, "only with one point selected");
+});
+
+test("segments run from node to node, the closing one included", () => {
+  assert.deepEqual(segmentsOf(sq, 0).map((s) => [s.start, s.end]), [[0, 1], [1, 2], [2, 3], [3, 0]]);
+  assert.deepEqual(segmentsOf(bowl, 0).map((s) => [s.start, s.end, s.offs]), [[0, 3, [1, 2]], [3, 4, []]]);
+});
+
+test("clicking a segment finds it, and selects its two nodes", () => {
+  const seg = hitSegment([sq], { x: 50, y: 2 }, 4);
+  assert.deepEqual([seg.start, seg.end], [0, 1]);
+  assert.deepEqual(list(segmentKeys(seg)), ["0:0", "0:1"]);
+  assert.equal(hitSegment([sq], { x: 50, y: 50 }, 4), null, "inside the shape is not on a segment");
+  const curve = hitSegment([bowl], { x: 29, y: 71 }, 4);
+  assert.deepEqual([curve?.start, curve?.end], [0, 3], "curves are hit along their length");
+  assert.equal(hitSegment([{ ...sq, locked: true }], { x: 50, y: 2 }, 4), null, "locked paths are left alone");
+});
+
+test("Alt+click turns a line into a curve with handles at thirds", () => {
+  const [p] = lineToCurve([sq], { pi: 0, start: 0, end: 1, offs: [] });
+  assert.deepEqual(p.nodes.slice(0, 4).map((n) => [n.x, n.y, n.kind]), [[0, 0, "line"], [33, 0, "offcurve"], [67, 0, "offcurve"], [100, 0, "curve"]]);
+  // The closing segment gets its handles after the last node.
+  const [q] = lineToCurve([sq], { pi: 0, start: 3, end: 0, offs: [] });
+  assert.deepEqual(q.nodes.slice(4).map((n) => [n.x, n.y]), [[0, 67], [0, 33]]);
+  assert.equal(q.nodes[0].kind, "curve");
+  assert.equal(lineToCurve([bowl], segmentsOf(bowl, 0)[0]), null, "a curve stays as it is");
+});
+
+test("Alt-moves leave the handles where they are", () => {
+  const [p] = movePointsOnly([bowl], new Set(["0:3"]), 10, 0);
+  assert.deepEqual([p.nodes[2].x, p.nodes[3].x], [45, 110]);
+  const [q] = moveSelection([bowl], new Set(["0:3"]), 10, 0);
+  assert.equal(q.nodes[2].x, 55, "a plain move takes the handle along");
+});
+
+test("drawing with Alt keeps the incoming handle; Ctrl keeps it on one line", () => {
+  const origin = { x: 100, y: 0 };
+  assert.deepEqual(penInHandle("alt", origin, { x: 60, y: 0 }, { x: 100, y: 80 }), { x: 60, y: 0 });
+  // Ctrl: 40 long, opposite the outgoing handle (straight up), so straight down.
+  assert.deepEqual(penInHandle("ctrl", origin, { x: 60, y: 0 }, { x: 100, y: 80 }), { x: 100, y: -40 });
+  const paths = [{ closed: false, nodes: [on(0, 0), on(100, 0)] }];
+  const d = penDrag(paths, 0, 1, origin, { x: 100, y: 80 }, { x: 60, y: 0 }, false);
+  assert.deepEqual(d.inHandle, { x: 60, y: 0 });
+  assert.deepEqual(d.pendingOut, { x: 100, y: 80 });
+  assert.equal(d.paths[0].nodes.at(-1).smooth, false, "Alt makes a corner");
+});
