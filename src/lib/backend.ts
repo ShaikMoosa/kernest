@@ -1404,7 +1404,7 @@ export interface Backend {
   pythonInfo(): Promise<PythonInfo>;
 }
 
-export type PathOperation = "correct-direction" | "add-extremes" | "remove-overlap";
+export type PathOperation = "correct-direction" | "add-extremes" | "add-inflections" | "remove-overlap";
 export type BatchOperation =
   | "correct-direction"
   | "remove-overlap"

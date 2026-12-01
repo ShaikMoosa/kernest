@@ -22,7 +22,7 @@ import { PixelPreviewPanel } from "./PixelPreviewPanel";
 import { PreviewDock } from "./PreviewPane";
 import { defaultPreviewText } from "../lib/previewPane";
 import { formatDistance, guideSegment } from "../lib/measureLine";
-import { zoomToRect, zoomView } from "../lib/editTools";
+import { inflectionPoints, zoomToRect, zoomView } from "../lib/editTools";
 import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionOnSwitch, lineToCurve, movePointsOnly, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, penInHandle, segmentKeys, stepPoint, toggleSmooth, wheelPan, type Segment } from "../lib/editTools";
 import { MasterOverlay } from "./MasterOverlay";
 
@@ -79,7 +79,7 @@ const HIT = 7; // px
 const EDGE = 10; // px strip at the canvas border: dragging from it pulls out a new guide
 
 /** Commands sent from the app menus to the active Edit View. */
-export type EditCommand = "add-component" | "cut" | "copy" | "paste" | "correct-direction" | "add-extremes" | "remove-overlap"
+export type EditCommand = "add-component" | "cut" | "copy" | "paste" | "correct-direction" | "add-extremes" | "add-inflections" | "remove-overlap"
   | "edit-background" | "to-background" | "add-to-background" | "swap-background" | "clear-background"
   | "open-corner" | "reconnect-nodes" | "connect-nodes" | "close-open-paths" | "make-node-first" | "reverse-contours" | "tidy-up" | "round-coordinates"
   | "harmonize" | "super-smooth" | "align-selection" | "component-from-selection" | "union" | "subtract" | "intersect" | "focus-path" | "clear-focus"
@@ -251,6 +251,8 @@ interface Props {
   showBoundingBox?: boolean;
   /** View › Show Master Compatibility (Handbook 10.5.4). */
   showCompatibility?: boolean;
+  /** View › Show Inflections: marks where curves change the direction they bend (SMO-46). */
+  showInflections?: boolean;
   /** View › Show All Masters (Handbook 10.8.1). */
   showAllMasters?: boolean;
   /** Edit › Keep Layer Selection in Sync (Handbook 10.8.2): keep the selection when switching layers. */
@@ -283,7 +285,7 @@ function placeholderOf(c: ComponentView, glyphNames: Set<string>): ComponentView
   return c.placeholder ?? (glyphNames.has(c.base) ? undefined : "missing");
 }
 
-export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph }: Props) {
+export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -1889,9 +1891,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       return;
     }
     if (name === "clear-focus") return setFocusPath(null);
-    if (name === "correct-direction" || name === "add-extremes" || name === "remove-overlap") {
+    if (name === "correct-direction" || name === "add-extremes" || name === "add-inflections" || name === "remove-overlap") {
       // Add Extremes works on the selected paths, or on every path when none is selected.
-      const only = name === "add-extremes" ? [...new Set([...latest.current.selection].map((k) => parseKey(k)[0]))] : undefined;
+      const only = name === "add-extremes" || name === "add-inflections" ? [...new Set([...latest.current.selection].map((k) => parseKey(k)[0]))] : undefined;
       chain.current = chain.current.then(async () => {
         try {
           accept(await backend.pathOperation(glyph, masterId, name, only));
@@ -2438,6 +2440,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             </> : <path d={outline} className="glyph-fill" fillRule="nonzero" />}
             {layer.engineAll && <path d={pathsToSvg(paths.filter((p) => !p.mask && !p.stroke))} className="glyph-fill is-masked-away" fillRule="nonzero" pointerEvents="none" />}
             {layer.strokeSvg && <path d={layer.strokeSvg} className="glyph-fill" fillRule="nonzero" pointerEvents="none" />}
+            {/* Inflections (SMO-46): a small hollow diamond where a curve changes its bend. */}
+            {showInflections && !editingBackground && inflectionPoints(paths).map((q, i) => {
+              const r = 5 / view.s;
+              return (
+                <path key={`infl${i}`} d={`M${q.x} ${q.y - r}L${q.x + r} ${q.y}L${q.x} ${q.y + r}L${q.x - r} ${q.y}Z`} className="inflection-mark" strokeWidth={1.4 / view.s}>
+                  <title>{t("Inflection: the curve changes the direction it bends here")}</title>
+                </path>
+              );
+            })}
             {paths.some((p) => p.mask) && <path d={pathsToSvg(paths.filter((p) => p.mask))} className="mask-outline" fill="none" strokeWidth={1.5 / view.s} pointerEvents="none" />}
             {(layer.parts ?? []).map((pt, i) => {
               const nd = paths[pt.path]?.nodes[pt.node];

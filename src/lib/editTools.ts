@@ -353,3 +353,42 @@ export function zoomToRect(view: View, a: Pt, b: Pt, w: number, h: number): View
   const s = clampScale(view.s * Math.min(w / rw, h / rh));
   return { s, ox: w / 2 - cx * s, oy: h / 2 + cy * s };
 }
+
+// ---------- Inflections (SMO-46, Handbook 3.2.15) ----------
+
+/**
+ * Where the cubic curves of `paths` change the direction they bend, for View › Show
+ * Inflections (the same calculation as `Piece::inflections` in kernest-core). Each
+ * cubic segment has at most two; straight lines and quadratic curves have none.
+ */
+export function inflectionPoints(paths: EditPath[]): Pt[] {
+  const out: Pt[] = [];
+  paths.forEach((p, pi) => {
+    for (const seg of segmentsOf(p, pi)) {
+      if (seg.offs.length !== 2 || p.nodes[seg.end].kind !== "curve") continue;
+      const [p0, p1, p2, p3] = [seg.start, ...seg.offs, seg.end].map((i) => p.nodes[i]);
+      const a = { x: p1.x - p0.x, y: p1.y - p0.y };
+      const u = { x: p2.x - p1.x - a.x, y: p2.y - p1.y - a.y };
+      const w = { x: p3.x - p2.x - (p2.x - p1.x) - u.x, y: p3.y - p2.y - (p2.y - p1.y) - u.y };
+      const cross = (m: Pt, n: Pt) => m.x * n.y - m.y * n.x;
+      const [q2, q1, q0] = [cross(u, w), cross(a, w), cross(a, u)];
+      const scale = Math.max(Math.abs(q2), Math.abs(q1), Math.abs(q0));
+      if (scale < 1e-9) continue;
+      const ts: number[] = [];
+      if (Math.abs(q2) < 1e-9 * scale) {
+        if (Math.abs(q1) > 1e-12) ts.push(-q0 / q1);
+      } else {
+        const disc = q1 * q1 - 4 * q2 * q0;
+        if (disc > 1e-12 * scale * scale) {
+          const r = Math.sqrt(disc);
+          ts.push((-q1 - r) / (2 * q2), (-q1 + r) / (2 * q2));
+        }
+      }
+      for (const t of ts) {
+        if (t <= 1e-3 || t >= 1 - 1e-3) continue;
+        out.push(pointAt([p0, p1, p2, p3], t));
+      }
+    }
+  });
+  return out;
+}

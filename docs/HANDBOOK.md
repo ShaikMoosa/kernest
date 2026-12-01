@@ -182,6 +182,7 @@ Each glyph opens in its own tab. The toolbar has these tools, each with a one-le
   - In any of these fields, ↑ and ↓ step the value by 1, and by 10 with Shift. Every number field also takes arithmetic: `300+20`, or `+10`, `*2` and `/2` to change the current value. A leading minus is a negative number.
 - **Path › Correct Path Direction** (Ctrl+Shift+R): makes outer contours run counter-clockwise and counters (holes) clockwise, which is what the compiler expects. It also orders contours left to right, with each counter right after its outline.
 - **Path › Add Extremes:** adds points where curves reach their horizontal and vertical extremes, on cubic and quadratic (TrueType) curves. It works on the selected paths, or on all paths if none is selected.
+- **Inflections:** an inflection is where a curve changes the direction it bends, as in the middle of an S. **View › Show Inflections** marks each one with a small orange diamond. **Path › Add Nodes at Inflections** adds a node there without changing the outline, on the selected paths or on all of them. Like Add Extremes, it works across all compatible masters. Quadratic (TrueType) curves never have inflections.
 - **Every master at once:** when a glyph's masters are compatible, both path commands work out the change on the master you're editing and make the same change in every master and intermediate layer, so the glyph stays compatible.
 - **Path › Remove Overlap:** merges overlapping or touching contours of the layer you're editing into one outline (only that layer, so do it in every master to keep them compatible, or let export do it).
 - **Metrics keys:** type a key instead of a number in the LSB, Width or RSB field to make it follow another glyph:
@@ -259,7 +260,7 @@ The **Path** menu and the node right-click menu reshape existing outlines. Each 
 - **Reverse Selected Contours:** flips the direction of the selected paths.
 - **Tidy up Paths (Ctrl+Shift+T):** removes redundant points, such as a node that sits exactly on a straight line between its neighbours.
 - **Round Coordinates:** rounds every point to whole font units.
-- **Correct Path Direction (Ctrl+Shift+R)** and **Add Extremes** are described under Edit View above; they work across all compatible masters.
+- **Correct Path Direction (Ctrl+Shift+R)**, **Add Extremes** and **Add Nodes at Inflections** are described under Edit View above; they work across all compatible masters.
 
 The **Filter** menu opens a dialog with a live preview drawn over the glyph before you commit:
 

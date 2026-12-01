@@ -409,6 +409,8 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .component-missing { fill: none; stroke: var(--k-status-danger); stroke-width: 1.2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .component-label.is-missing { fill: var(--k-text-danger); }
 .component-missing.is-empty { stroke: var(--k-text-muted); }
+/* SMO-46: inflection markers. */
+.inflection-mark { fill: none; stroke: var(--k-status-warning, #d98a1c); pointer-events: visibleStroke; }
 .align-toggle {
   display: inline-flex; align-items: center; justify-content: center; align-self: center;
   width: var(--k-control-md); height: var(--k-control-md); padding: 0;

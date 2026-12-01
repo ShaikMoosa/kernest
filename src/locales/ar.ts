@@ -2893,4 +2893,8 @@ export const ar: Dict = {
   // SMO-49 · Zoom tool
   "Zoom (Z) · or hold Ctrl+Space": "تكبير (Z) · أو اضغط مطولًا Ctrl+مسافة",
   "Click to zoom in · Alt+click zooms out · drag a rectangle to fill the view with it": "انقر للتكبير · Alt+نقر للتصغير · اسحب مستطيلًا ليملأ العرض",
+  // SMO-46 · Inflections
+  "Add Nodes at Inflections": "إضافة عقد عند نقاط الانعطاف",
+  "Show Inflections": "إظهار نقاط الانعطاف",
+  "Inflection: the curve changes the direction it bends here": "نقطة انعطاف: هنا يغيّر المنحنى اتجاه انحنائه",
 };

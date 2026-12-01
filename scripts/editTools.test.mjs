@@ -239,3 +239,13 @@ test("dragging a rectangle fits it to the view", () => {
   assert.deepEqual([z.ox + 300 * z.s, z.oy - 550 * z.s], [400, 300]);
   assert.equal(zoomToRect(v, { x: 10, y: 10 }, { x: 12, y: 40 }, 800, 600), null, "a tiny drag is a click");
 });
+
+// SMO-46 · Inflection markers (Handbook 3.2.15).
+import { inflectionPoints } from "../src/lib/editTools.ts";
+
+test("an S-curve shows one inflection; bulges and lines none", () => {
+  const s = { closed: false, nodes: [on(0, 0), off(100, 50), off(0, 150), on(100, 200, "curve")] };
+  assert.deepEqual(inflectionPoints([s]), [{ x: 50, y: 100 }]);
+  const bulge = { closed: false, nodes: [on(0, 0), off(0, 200), off(200, 200), on(200, 0, "curve")] };
+  assert.deepEqual(inflectionPoints([bulge, sq]), []);
+});

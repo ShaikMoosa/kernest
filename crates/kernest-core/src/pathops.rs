@@ -350,6 +350,42 @@ impl Piece {
         })
     }
 
+    /// SMO-46 · Where a cubic changes the direction it bends (Handbook 3.2.15): the
+    /// parameters strictly inside the piece where the cross product of its first and
+    /// second derivatives changes sign. Quadratics have none.
+    fn inflections(&self) -> Vec<f64> {
+        let Piece::Cubic(p0, p1, p2, p3) = *self else {
+            return Vec::new();
+        };
+        let sub = |a: Pt, b: Pt| (a.0 - b.0, a.1 - b.1);
+        let cross = |a: Pt, b: Pt| a.0 * b.1 - a.1 * b.0;
+        // B'(t)/3 = a + 2ut + wt², B''(t)/6 = u + wt, so their cross product is
+        // cross(a,u) + t·cross(a,w) + t²·cross(u,w).
+        let a = sub(p1, p0);
+        let u = sub(sub(p2, p1), a);
+        let w = sub(sub(sub(p3, p2), sub(p2, p1)), u);
+        let (q2, q1, q0) = (cross(u, w), cross(a, w), cross(a, u));
+        let scale = q2.abs().max(q1.abs()).max(q0.abs());
+        if scale < 1e-9 {
+            return Vec::new();
+        }
+        let mut ts = Vec::new();
+        if q2.abs() < 1e-9 * scale {
+            if q1.abs() > 1e-12 {
+                ts.push(-q0 / q1);
+            }
+        } else {
+            let disc = q1 * q1 - 4.0 * q2 * q0;
+            // A double root touches zero without changing sign: no inflection.
+            if disc > 1e-12 * scale * scale {
+                let r = disc.sqrt();
+                ts.push((-q1 - r) / (2.0 * q2));
+                ts.push((-q1 + r) / (2.0 * q2));
+            }
+        }
+        keep_inside(ts)
+    }
+
     /// This piece's nodes after splitting it at `ts`, up to (not including) its end.
     fn split_nodes(&self, ts: &[f64]) -> Vec<Node> {
         let mut out = Vec::new();
@@ -484,6 +520,39 @@ pub fn extremes_plan(layer: &Layer, only: Option<&[usize]>) -> ExtremesPlan {
 /// extremes when it has as many as the plan, otherwise at the plan's parameters.
 /// Returns how many points were added.
 pub fn apply_extremes(layer: &mut Layer, plan: &ExtremesPlan) -> usize {
+    apply_split(layer, plan, Piece::extremes)
+}
+
+/// SMO-46 · Where the curves of a layer change the direction they bend, as an
+/// `ExtremesPlan` (path, segment, piece, parameters): `only` limits it to those paths.
+pub fn inflections_plan(layer: &Layer, only: Option<&[usize]>) -> ExtremesPlan {
+    layer_paths(layer)
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            if only.is_some_and(|o| !o.contains(&i)) {
+                return Vec::new();
+            }
+            segments(p)
+                .map(|(_, segs)| {
+                    segs.iter()
+                        .map(|s| s.pieces.iter().map(Piece::inflections).collect())
+                        .collect()
+                })
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+/// SMO-46 · Path › Add Nodes at Inflections, following `plan` (usually worked out on
+/// another master) like [`apply_extremes`]. Returns how many points were added.
+pub fn apply_inflections(layer: &mut Layer, plan: &ExtremesPlan) -> usize {
+    apply_split(layer, plan, Piece::inflections)
+}
+
+/// Splits pieces at the parameters in `plan`, or at their own (`own`) when they have
+/// as many: each master's new nodes land where that master's curve calls for them.
+fn apply_split(layer: &mut Layer, plan: &ExtremesPlan, own: fn(&Piece) -> Vec<f64>) -> usize {
     let mut added = 0;
     let mut path_index = 0;
     for s in &mut layer.shapes {
@@ -514,9 +583,9 @@ pub fn apply_extremes(layer: &mut Layer, plan: &ExtremesPlan) -> usize {
                 out.extend(seg.offs.iter().copied());
             } else {
                 for (k, (piece, planned)) in seg.pieces.iter().zip(seg_plan).enumerate() {
-                    let own = piece.extremes();
-                    let ts = if own.len() == planned.len() {
-                        own
+                    let mine = own(piece);
+                    let ts = if mine.len() == planned.len() {
+                        mine
                     } else {
                         planned.clone()
                     };
@@ -550,6 +619,13 @@ pub fn apply_extremes(layer: &mut Layer, plan: &ExtremesPlan) -> usize {
         p.nodes = out;
     }
     added
+}
+
+/// SMO-46 · Add Nodes at Inflections on one layer: the paths in `only`, or all.
+/// Returns how many points were added.
+pub fn add_inflections(layer: &mut Layer, only: Option<&[usize]>) -> usize {
+    let plan = inflections_plan(layer, only);
+    apply_inflections(layer, &plan)
 }
 
 /// Add Extremes on one layer: the paths in `only` (indices among its paths), or all.
@@ -1746,5 +1822,115 @@ mod tests {
         }
         assert!(!round_coordinates(&mut l, None));
         assert_eq!(path(&l.shapes[0]).nodes[0].x, 0.4);
+    }
+
+    /// SMO-46: an S-shaped cubic bends one way and then the other: one inflection,
+    /// in the middle.
+    fn s_curve() -> Layer {
+        let mut l = Layer::new("m01", 300.0);
+        l.shapes = vec![Shape::Path(Path {
+            locked: false,
+            stroke: None,
+            mask: false,
+            closed: false,
+            nodes: vec![
+                node(0.0, 0.0, NodeKind::Line),
+                node(100.0, 50.0, NodeKind::OffCurve),
+                node(0.0, 150.0, NodeKind::OffCurve),
+                node(100.0, 200.0, NodeKind::Curve),
+            ],
+        })];
+        l
+    }
+
+    #[test]
+    fn s_curves_get_one_node_at_their_inflection() {
+        let mut l = s_curve();
+        let plan = inflections_plan(&l, None);
+        assert_eq!(plan[0][0][0].len(), 1);
+        assert!((plan[0][0][0][0] - 0.5).abs() < 1e-9);
+        let before = l.clone();
+        assert_eq!(add_inflections(&mut l, None), 1);
+        let p = path(&l.shapes[0]);
+        assert_eq!(p.nodes.len(), 7);
+        let mid = p.nodes[3];
+        assert_eq!(
+            (mid.x, mid.y, mid.kind, mid.smooth),
+            (50.0, 100.0, NodeKind::Curve, true)
+        );
+        // The outline is the same: the two halves trace the original curve (< 0.5 unit).
+        let at = |pts: [(f64, f64); 4], t: f64| {
+            let m = 1.0 - t;
+            let f = |i: usize, c: fn((f64, f64)) -> f64| {
+                [m * m * m, 3.0 * m * m * t, 3.0 * m * t * t, t * t * t][i] * c(pts[i])
+            };
+            (
+                (0..4).map(|i| f(i, |p| p.0)).sum::<f64>(),
+                (0..4).map(|i| f(i, |p| p.1)).sum::<f64>(),
+            )
+        };
+        let q = |n: &Node| (n.x, n.y);
+        let orig = path(&before.shapes[0]);
+        let whole = [
+            q(&orig.nodes[0]),
+            q(&orig.nodes[1]),
+            q(&orig.nodes[2]),
+            q(&orig.nodes[3]),
+        ];
+        let first = [
+            q(&p.nodes[0]),
+            q(&p.nodes[1]),
+            q(&p.nodes[2]),
+            q(&p.nodes[3]),
+        ];
+        let second = [
+            q(&p.nodes[3]),
+            q(&p.nodes[4]),
+            q(&p.nodes[5]),
+            q(&p.nodes[6]),
+        ];
+        for k in 0..=10 {
+            let t = k as f64 / 10.0;
+            let (a, b) = (at(first, t), at(whole, t / 2.0));
+            assert!((a.0 - b.0).hypot(a.1 - b.1) < 0.5);
+            let (a, b) = (at(second, t), at(whole, 0.5 + t / 2.0));
+            assert!((a.0 - b.0).hypot(a.1 - b.1) < 0.5);
+        }
+        assert_eq!(add_inflections(&mut l, None), 0, "nothing left to add");
+    }
+
+    #[test]
+    fn bulges_and_quadratics_have_no_inflections() {
+        // A curve that bends one way only.
+        assert_eq!(add_inflections(&mut bulge(200.0), None), 0);
+        // Quadratics never change the direction they bend.
+        let mut l = Layer::new("m01", 300.0);
+        l.shapes = vec![Shape::Path(Path {
+            locked: false,
+            stroke: None,
+            mask: false,
+            closed: true,
+            nodes: vec![
+                node(0.0, 0.0, NodeKind::Line),
+                node(100.0, 200.0, NodeKind::OffCurve),
+                node(200.0, 0.0, NodeKind::QCurve),
+            ],
+        })];
+        assert_eq!(add_inflections(&mut l, None), 0);
+        // A handle sitting on its node (zero length) doesn't make one either.
+        let mut l = Layer::new("m01", 300.0);
+        l.shapes = vec![Shape::Path(Path {
+            locked: false,
+            stroke: None,
+            mask: false,
+            closed: false,
+            nodes: vec![
+                node(0.0, 0.0, NodeKind::Line),
+                node(0.0, 0.0, NodeKind::OffCurve),
+                node(100.0, 100.0, NodeKind::OffCurve),
+                node(200.0, 100.0, NodeKind::Curve),
+            ],
+        })];
+        assert_eq!(add_inflections(&mut l, None), 0);
     }
 }
