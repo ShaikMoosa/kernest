@@ -214,3 +214,28 @@ test("drawing with Alt keeps the incoming handle; Ctrl keeps it on one line", ()
   assert.deepEqual(d.pendingOut, { x: 100, y: 80 });
   assert.equal(d.paths[0].nodes.at(-1).smooth, false, "Alt makes a corner");
 });
+
+// SMO-49 · The Zoom tool (Handbook 3.8.1).
+import { zoomView, zoomToRect, MAX_SCALE, MIN_SCALE } from "../src/lib/editTools.ts";
+
+test("a click zooms in 2x around the click point; Alt+click halves", () => {
+  const v = { s: 1, ox: 100, oy: 500 };
+  const inV = zoomView(v, 2, { x: 300, y: 200 });
+  assert.equal(inV.s, 2);
+  // The font point under the click stays under the click.
+  const font = { x: (300 - v.ox) / v.s, y: (v.oy - 200) / v.s };
+  assert.deepEqual([inV.ox + font.x * inV.s, inV.oy - font.y * inV.s], [300, 200]);
+  assert.equal(zoomView(v, 0.5, { x: 300, y: 200 }).s, 0.5);
+  assert.equal(zoomView({ s: 30, ox: 0, oy: 0 }, 2, { x: 0, y: 0 }).s, MAX_SCALE, "clamped at the top");
+  assert.equal(zoomView({ s: 0.03, ox: 0, oy: 0 }, 0.5, { x: 0, y: 0 }).s, MIN_SCALE, "and at the bottom");
+});
+
+test("dragging a rectangle fits it to the view", () => {
+  const v = { s: 0.5, ox: 0, oy: 600 };
+  // A 100 x 50 screen rectangle (200 x 100 font units) on an 800 x 600 canvas.
+  const z = zoomToRect(v, { x: 100, y: 300 }, { x: 200, y: 350 }, 800, 600);
+  assert.equal(z.s, 4, "the wider side fills the width: 0.5 x 800/100");
+  // Its centre (300, 550 in font units) lands in the middle of the canvas.
+  assert.deepEqual([z.ox + 300 * z.s, z.oy - 550 * z.s], [400, 300]);
+  assert.equal(zoomToRect(v, { x: 10, y: 10 }, { x: 12, y: 40 }, 800, 600), null, "a tiny drag is a click");
+});

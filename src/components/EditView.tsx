@@ -22,10 +22,11 @@ import { PixelPreviewPanel } from "./PixelPreviewPanel";
 import { PreviewDock } from "./PreviewPane";
 import { defaultPreviewText } from "../lib/previewPane";
 import { formatDistance, guideSegment } from "../lib/measureLine";
+import { zoomToRect, zoomView } from "../lib/editTools";
 import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionOnSwitch, lineToCurve, movePointsOnly, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, penInHandle, segmentKeys, stepPoint, toggleSmooth, wheelPan, type Segment } from "../lib/editTools";
 import { MasterOverlay } from "./MasterOverlay";
 
-type Tool = "select" | "pen" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "hand" | "measure";
+type Tool = "select" | "pen" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "hand" | "measure" | "zoom";
 type AnnotSub = "select" | Annotation["kind"];
 interface Pt { x: number; y: number }
 interface View { s: number; ox: number; oy: number }
@@ -44,6 +45,7 @@ const TOOLS: { id: Tool; key: string; shift?: boolean; label: string; icon: Reac
   { id: "annotate", key: "a", label: "Annotate (A)", icon: <><path d="M5 4h14v11H9l-4 4z" /><path d="M9 9h6" /></> },
   { id: "hoi", key: "i", label: "Interpolation curves (I)", icon: <><path d="M5 18C6 9 13 6 19 6" strokeDasharray="2 2" /><path d="M5 15l3 3-3 3-3-3z" /><path d="M19 3l3 3-3 3-3-3z" /></> },
   { id: "measure", key: "l", label: "Measure (L)", icon: <><path d="M4 20L20 4" /><path d="M4 15v5h5" /><path d="M20 9V4h-5" /></> },
+  { id: "zoom", key: "z", label: "Zoom (Z) · or hold Ctrl+Space", icon: <><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5 5" /><path d="M8 10.5h5M10.5 8v5" /></> },
   { id: "hand", key: "h", label: "Hand (H) · or hold Space", icon: <path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11V5a1.5 1.5 0 0 1 3 0v6V6.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2L4 15a1.5 1.5 0 0 1 2.2-2z" /> },
 ];
 
@@ -462,6 +464,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const selectHold = useRef<number | null>(null);
   const [preview, setPreview] = useState<EditPath | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
+  // Ctrl+Space held: the Zoom tool for now (SMO-49); Alt held: it zooms out.
+  const [zoomDown, setZoomDown] = useState(false);
+  const [altDown, setAltDown] = useState(false);
   const [picking, setPicking] = useState(false);
   // Choosing a corner, cap or segment glyph for a node.
   const [partPick, setPartPick] = useState<{ kind: PathPart["kind"]; path: number; node: number } | null>(null);
@@ -1167,10 +1172,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const round = (p: Pt): Pt => ({ x: snapV(p.x), y: snapV(p.y) });
 
   const zoomAt = useCallback((factor: number, sx: number, sy: number) => {
-    setView((v) => {
-      const s = Math.min(40, Math.max(0.02, v.s * factor));
-      return { s, ox: sx - ((sx - v.ox) * s) / v.s, oy: sy - ((sy - v.oy) * s) / v.s };
-    });
+    setView((v) => zoomView(v, factor, { x: sx, y: sy }));
   }, []);
 
   useEffect(() => {
@@ -1286,7 +1288,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
 
   // ---------- Pointer interaction ----------
 
-  const activeTool: Tool = spaceDown ? "hand" : tool;
+  const activeTool: Tool = zoomDown ? "zoom" : spaceDown ? "hand" : tool;
 
   function onPointerDown(e: React.PointerEvent<SVGSVGElement>) {
     if (!layer) return;
@@ -1299,6 +1301,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     const baseAnchors = anchors.map((a) => ({ ...a }));
     if (e.button === 1 || activeTool === "hand") {
       drag.current = { mode: "pan", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false, startView: view };
+      return;
+    }
+    if (activeTool === "zoom" && e.button === 0) {
+      // Zoom tool (SMO-49): a click zooms, a drag fits its rectangle.
+      drag.current = { mode: "zoom", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
       return;
     }
     if (e.button !== 0) return;
@@ -1657,6 +1664,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     } else if (d.mode === "marquee" && d.lasso) {
       d.lasso = extendLasso(d.lasso, sp);
       setLassoPts(d.lasso);
+    } else if (d.mode === "zoom") {
+      setMarquee({ x0: d.startScreen.x, y0: d.startScreen.y, x1: sp.x, y1: sp.y });
     } else if (d.mode === "marquee") {
       setMarquee({ x0: d.startScreen.x, y0: d.startScreen.y, x1: sp.x, y1: sp.y });
     } else if (d.mode === "shape") {
@@ -1679,6 +1688,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     const d = drag.current;
     drag.current = null;
     if (!d) return;
+    if (d.mode === "zoom") {
+      setMarquee(null);
+      const sp = local(e);
+      const fitted = zoomToRect(view, d.startScreen, sp, size.w, size.h);
+      setView(fitted ?? zoomView(view, e.altKey ? 0.5 : 2, d.startScreen));
+      return;
+    }
     if (d.mode === "image") {
       const off = imgDrag;
       setImgDrag(null);
@@ -1986,7 +2002,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     const onDown = (e: KeyboardEvent) => {
       if (typing(e.target)) return;
       const { paths, comps, anchors, selection, compSel, anchorSel } = latest.current;
-      if (e.key === " ") { setSpaceDown(true); e.preventDefault(); return; }
+      if (e.key === " ") {
+        // Space: the Hand tool while held; Ctrl+Space: the Zoom tool (SMO-49).
+        if (e.ctrlKey) setZoomDown(true); else setSpaceDown(true);
+        e.preventDefault();
+        return;
+      }
+      if (e.key === "Alt") setAltDown(true);
       if (e.ctrlKey && !e.altKey && !e.key.startsWith("Arrow")) {
         const k = e.key.toLowerCase();
         if (k === "a") {
@@ -2101,7 +2123,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         pen.current = { path: null, pendingOut: null };
       }
     };
-    const onUp = (e: KeyboardEvent) => { if (e.key === " ") setSpaceDown(false); };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.key === " ") { setSpaceDown(false); setZoomDown(false); }
+      if (e.key === "Control") setZoomDown(false);
+      if (e.key === "Alt") setAltDown(false);
+    };
     window.addEventListener("keydown", onDown);
     window.addEventListener("keyup", onUp);
     return () => {
@@ -2156,7 +2182,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const pendingOut = pen.current.path !== null ? pen.current.pendingOut : null;
   const penPath = pen.current.path !== null ? paths[pen.current.path] : undefined;
   const lastPen = penPath && !penPath.closed ? penPath.nodes[penPath.nodes.length - 1] : undefined;
-  const cursorStyle = activeTool === "hand" ? (drag.current?.mode === "pan" ? "grabbing" : "grab") : activeTool === "select" ? "default" : "crosshair";
+  const cursorStyle = activeTool === "hand" ? (drag.current?.mode === "pan" ? "grabbing" : "grab") : activeTool === "zoom" ? (altDown ? "zoom-out" : "zoom-in") : activeTool === "select" ? "default" : "crosshair";
   const moveComp = (i: number, dx: number, dy: number) => {
     const next = comps.map((c, j) => (j === i ? { ...c, dx: c.dx + dx, dy: c.dy + dy, align: false } : c));
     setComps(next);
@@ -3708,6 +3734,7 @@ function hint(tool: Tool, lasso = false): string {
     case "knife": return t("Drag a line across the outline to cut paths · Esc cancels");
     case "measure": return t("Drag a line across the outline to measure distances and angles · Esc clears");
     case "hand": return t("Drag to pan · Ctrl+wheel zooms");
+    case "zoom": return t("Click to zoom in · Alt+click zooms out · drag a rectangle to fill the view with it");
   }
 }
 

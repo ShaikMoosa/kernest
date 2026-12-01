@@ -2679,4 +2679,7 @@ export const es: Dict = {
   "{n} nodes": { one: "{n} nodo", other: "{n} nodos" },
   "{n} paths": { one: "{n} trazado", other: "{n} trazados" },
   "{n} handles": { one: "{n} manejador", other: "{n} manejadores" },
+  // SMO-49 · Zoom tool
+  "Zoom (Z) · or hold Ctrl+Space": "Zoom (Z) · o mantén Ctrl+Espacio",
+  "Click to zoom in · Alt+click zooms out · drag a rectangle to fill the view with it": "Haz clic para acercar · Alt+clic aleja · arrastra un rectángulo para que llene la vista",
 };

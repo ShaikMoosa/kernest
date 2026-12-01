@@ -139,6 +139,7 @@ Each glyph opens in its own tab. The toolbar has these tools, each with a one-le
 | Knife | E | Drag a line across the outline to cut paths where it crosses. |
 | Measure | L | Drag a line across the outline to measure distances and angles. |
 | Hand | H or hold Space | Drag to move around the canvas. |
+| Zoom | Z or hold Ctrl+Space | Click to zoom in 2×, Alt+click to zoom out. Drag a rectangle to fill the view with it. Holding Ctrl+Space switches to it until you let go. Zoom stays between 2% and 4000%. |
 
 - **Moving points:**
   - arrow keys nudge the selection by 1 unit, Shift+arrows by 10 and Ctrl+arrows by 100;
