@@ -167,6 +167,12 @@ Each glyph opens in its own tab. The toolbar has these tools, each with a one-le
   - Ctrl+Z undoes it in one step.
 - **Clipboard:** Ctrl+X, Ctrl+C and Ctrl+V cut, copy and paste paths and components, including between glyph tabs.
 - **Sidebearings and width:** edit the left sidebearing, advance width and right sidebearing in the panel at the bottom.
+- **Measuring in the panel at the bottom:**
+  - **One node:** type its X and Y.
+  - **One handle:** X and Y, plus **ΔX** and **ΔY** from its node and its **Length**. A length you type keeps the handle's direction.
+  - **Two points:** the distance between them (⟷), such as a stem width, with its ΔX and ΔY.
+  - **Several points:** X and Y refer to a point of the selection's box. Pick it in the 3×3 grid, which is the same choice as the Transform panel's origin. Typing a value moves the whole selection.
+  - In any of these fields, ↑ and ↓ step the value by 1, and by 10 with Shift.
 - **Path › Correct Path Direction** (Ctrl+Shift+R): makes outer contours run counter-clockwise and counters (holes) clockwise, which is what the compiler expects. It also orders contours left to right, with each counter right after its outline.
 - **Path › Add Extremes:** adds points where curves reach their horizontal and vertical extremes, on cubic and quadratic (TrueType) curves. It works on the selected paths, or on all paths if none is selected.
 - **Every master at once:** when a glyph's masters are compatible, both path commands work out the change on the master you're editing and make the same change in every master and intermediate layer, so the glyph stays compatible.

@@ -2877,4 +2877,10 @@ export const ar: Dict = {
   "Components: {problem} It was left out of the export.": "المكوّنات: {problem} استُبعد من التصدير.",
   // SMO-89 · Alternate anchors
   "The anchor this component attaches to: its plain one, or an alternate such as top_viet for stacked Vietnamese marks. Applies in every master.": "المرساة التي يلتصق بها هذا المكوّن: العادية، أو بديلة مثل top_viet للعلامات الفيتنامية المتراكبة. ينطبق على كل الماسترات.",
+  // SMO-92 · Info box measuring
+  "Length": "الطول",
+  "How long the handle is. A length you type keeps its direction.": "طول المقبض. الطول الذي تكتبه يحافظ على اتجاهه.",
+  "The handle's offset from its node": "إزاحة المقبض عن عقدته",
+  "Distance between the two selected points": "المسافة بين النقطتين المحددتين",
+  "X and Y refer to this point of the selection": "تشير X وY إلى هذه النقطة من التحديد",
 };

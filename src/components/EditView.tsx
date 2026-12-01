@@ -13,6 +13,7 @@ import { pickImage, pickPng, pickSvgDrawing } from "../lib/desktop";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { t, tn, translateMessage } from "../lib/i18n";
 import { magneticSnap } from "../lib/snap";
+import { handleInfo, referencePoint, selectedBounds, setHandleLength, setHandleOffset, stepValue, twoPointDistance } from "../lib/infoMeasure";
 import { classifyHeight, zoneRange, type ZoneMark } from "../lib/zones";
 import { combineSelection, extendLasso, insidePolygon, isLassoClick, selectModeFor, type LassoPt, type SelectMode } from "../lib/lasso";
 import { ColorGlyph } from "./ColorGlyph";
@@ -111,7 +112,7 @@ const toEdit = (c: Comp): ComponentEdit => {
 };
 const fromView = (cs: ComponentView[]): Comp[] => cs.map((c) => ({ ...c, dx: 0, dy: 0 }));
 
-function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInvalid, decimals, autoFrom }: { label: string; value: number | null; disabled?: boolean; onCommit: (v: number) => void; metricKey?: string; onKey?: (key: string | null) => void; onInvalid?: (message: string) => void; decimals?: boolean; autoFrom?: string }) {
+function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInvalid, decimals, autoFrom, title }: { label: string; value: number | null; disabled?: boolean; onCommit: (v: number) => void; metricKey?: string; onKey?: (key: string | null) => void; onInvalid?: (message: string) => void; decimals?: boolean; autoFrom?: string; title?: string }) {
   const shown = value === null ? "" : decimals ? String(Math.round(value * 10) / 10) : String(Math.round(value));
   const [text, setText] = useState(shown);
   useEffect(() => setText(shown), [shown]);
@@ -131,7 +132,7 @@ function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInv
     onCommit(v);
   };
   return (
-    <label className="info-field" title={autoFrom ? t("Taken from “{name}”, the first component. A number you type is kept as an offset such as =+10.", { name: autoFrom }) : onKey ? t("Type a number, or a metrics key such as =n, =|H or =o+10") : undefined}>
+    <label className="info-field" title={autoFrom ? t("Taken from “{name}”, the first component. A number you type is kept as an offset such as =+10.", { name: autoFrom }) : onKey ? t("Type a number, or a metrics key such as =n, =|H or =o+10") : title}>
       <span className="k-caption muted">
         {label}
         {autoFrom && <span className="metric-auto">{" "}{t("auto")}</span>}
@@ -152,6 +153,10 @@ function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInv
         onKeyDown={(e) => {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
           if (e.key === "Escape") { setText(shown); (e.target as HTMLInputElement).blur(); }
+          // Up/Down step the value by 1, with Shift by 10 (SMO-92).
+          const typed = Number(text.trim().replace("−", "-"));
+          const stepped = value === null || disabled ? null : stepValue(Number.isFinite(typed) && text.trim() !== "" ? typed : value, e.key, e.shiftKey);
+          if (stepped !== null) { e.preventDefault(); onCommit(stepped); }
         }}
       />
     </label>
@@ -2844,6 +2849,19 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             <>
               <MetricField onInvalid={onError} label="X" value={oneNode.x} onCommit={(v) => { const next = moveSelection(paths, selection, v - oneNode.x, 0); setPaths(next); commit(next); }} />
               <MetricField onInvalid={onError} label="Y" value={oneNode.y} onCommit={(v) => { const next = moveSelection(paths, selection, 0, v - oneNode.y); setPaths(next); commit(next); }} />
+              {(() => {
+                // A handle: its offset and length from its node (SMO-92).
+                const h = paths[one[0]] ? handleInfo(paths[one[0]], one[1]) : null;
+                if (!h) return null;
+                const put = (next: typeof paths) => { setPaths(next); commit(next); };
+                return (
+                  <>
+                    <MetricField onInvalid={onError} label="ΔX" title={t("The handle's offset from its node")} value={h.dx} onCommit={(v) => put(setHandleOffset(paths, one[0], one[1], v, h.dy))} />
+                    <MetricField onInvalid={onError} label="ΔY" title={t("The handle's offset from its node")} value={h.dy} onCommit={(v) => put(setHandleOffset(paths, one[0], one[1], h.dx, v))} />
+                    <MetricField onInvalid={onError} label={t("Length")} title={t("How long the handle is. A length you type keeps its direction.")} decimals value={h.length} onCommit={(v) => put(setHandleLength(paths, one[0], one[1], v))} />
+                  </>
+                );
+              })()}
             </>
           ) : oneComp ? (
             <>
@@ -2885,7 +2903,35 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               <MetricField onInvalid={onError} label="X" value={oneAnchor.x} onCommit={(v) => moveAnchorsBy([{ name: oneAnchor.name, dx: v - oneAnchor.x, dy: 0 }])} />
               <MetricField onInvalid={onError} label="Y" value={oneAnchor.y} onCommit={(v) => moveAnchorsBy([{ name: oneAnchor.name, dx: 0, dy: v - oneAnchor.y }])} />
             </>
-          ) : (
+          ) : selection.size >= 2 && compSel.size === 0 && anchorSel.size === 0 && !selGuide ? (() => {
+            // Several points (SMO-92): X and Y of a chosen point of their box, and the
+            // distance when there are two.
+            const b = selectedBounds(paths, selection);
+            if (!b) return <span className="k-caption muted info-count">{selectionLabel(selection.size, 0, 0)}</span>;
+            const ref = referencePoint(b, tf.origin);
+            const move = (dx: number, dy: number) => { const next = moveSelection(paths, selection, dx, dy); setPaths(next); commit(next); };
+            const d = twoPointDistance(paths, selection);
+            const fmt = (v: number) => String(Math.round(v * 10) / 10);
+            return (
+              <>
+                <div className="origin-picker info-origin" role="radiogroup" aria-label={t("X and Y refer to this point of the selection")} title={t("X and Y refer to this point of the selection")}>
+                  {ORIGIN_LABELS.map((label, i) => (
+                    <button key={label} type="button" role="radio" aria-checked={tf.origin === i} className={`origin-dot${tf.origin === i ? " is-active" : ""}`}
+                      title={t(label)} aria-label={t(label)} onClick={() => setTf({ ...tf, origin: i })} />
+                  ))}
+                </div>
+                <MetricField onInvalid={onError} label="X" decimals value={ref.x} onCommit={(v) => move(v - ref.x, 0)} />
+                <MetricField onInvalid={onError} label="Y" decimals value={ref.y} onCommit={(v) => move(0, v - ref.y)} />
+                {d && (
+                  <span className="info-measure" title={t("Distance between the two selected points")}>
+                    <span className="k-caption muted">⟷</span>
+                    <span className="info-measure-value">{fmt(d.distance)}</span>
+                    <span className="k-caption muted">ΔX {fmt(d.dx)} · ΔY {fmt(d.dy)}</span>
+                  </span>
+                )}
+              </>
+            );
+          })() : (
             <span className="k-caption muted info-count">{selectionLabel(selection.size, compSel.size, anchorSel.size)}</span>
           )}
         </div>
