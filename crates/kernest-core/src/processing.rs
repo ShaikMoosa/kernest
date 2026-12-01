@@ -432,6 +432,7 @@ mod tests {
             transform: crate::model::IDENTITY,
             smart: Default::default(),
             align: Default::default(),
+            anchor: None,
         });
         comp.layers.push(l);
         f.glyphs.push(comp);
@@ -517,6 +518,7 @@ mod tests {
                 transform: crate::model::IDENTITY,
                 smart: Default::default(),
                 align: Default::default(),
+                anchor: None,
             });
             g.layers.push(l);
             f.glyphs.push(g);

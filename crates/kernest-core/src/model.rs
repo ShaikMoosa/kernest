@@ -1284,6 +1284,10 @@ pub enum Shape {
         /// Whether the component is placed by its anchors (true) or by hand (false).
         #[serde(default = "yes", skip_serializing_if = "is_true")]
         align: bool,
+        /// The anchor it attaches to when that isn't the plain one, such as
+        /// `top_viet` for a mark whose own anchor is `_top` (SMO-89, Handbook 9.1.7).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        anchor: Option<String>,
     },
 }
 
@@ -1295,6 +1299,7 @@ impl Shape {
             transform,
             smart: BTreeMap::new(),
             align: true,
+            anchor: None,
         }
     }
 }

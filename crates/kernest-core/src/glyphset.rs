@@ -321,6 +321,7 @@ fn flatten(
                 transform,
                 smart,
                 align,
+                anchor,
             } => {
                 let ct = compose(t, *transform);
                 if gone.contains(inner.as_str()) {
@@ -331,6 +332,7 @@ fn flatten(
                         transform: ct,
                         smart: smart.clone(),
                         align: *align,
+                        anchor: anchor.clone(),
                     });
                 }
             }

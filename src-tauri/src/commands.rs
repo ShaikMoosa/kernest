@@ -359,6 +359,12 @@ pub struct ComponentDto {
     /// glyph (SMO-88).
     #[serde(skip_serializing_if = "Option::is_none")]
     placeholder: Option<kernest_core::badrefs::Placeholder>,
+    /// The anchor it attaches to when not its plain one, such as `top_viet` (SMO-89).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) anchor: Option<String>,
+    /// The alternate anchors before it that it could attach to instead (SMO-89).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) anchor_choices: Vec<String>,
 }
 
 /// A component as sent back by the editor (move, add or remove).
@@ -371,6 +377,9 @@ pub struct ComponentInput {
     smart: BTreeMap<String, f64>,
     #[serde(default = "aligned")]
     align: bool,
+    /// The anchor it attaches to when not its plain one (SMO-89).
+    #[serde(default)]
+    anchor: Option<String>,
 }
 
 fn aligned() -> bool {
@@ -578,9 +587,12 @@ fn layer_view_font(
     let master = font
         .master(&layer.master_id)
         .ok_or_else(|| format!("No master with id \"{}\"", layer.master_id))?;
+    // Which anchors each component could attach to (SMO-89).
+    let choices = kernest_core::anchors::anchor_choices(font, glyph, master_id).unwrap_or_default();
     let (paths, components, component_svg) = outline_views(
         font,
         glyph,
+        &choices,
         &layer.master_id,
         layer.location.as_ref(),
         layer.width,
@@ -590,6 +602,7 @@ fn layer_view_font(
         let (paths, components, component_svg) = outline_views(
             font,
             glyph,
+            &[],
             &layer.master_id,
             layer.location.as_ref(),
             layer.width,
@@ -699,6 +712,7 @@ fn layer_view_font(
 fn outline_views(
     font: &Font,
     glyph: &str,
+    choices: &[Vec<String>],
     master_id: &str,
     location: Option<&BTreeMap<String, f64>>,
     width: f64,
@@ -707,7 +721,7 @@ fn outline_views(
     let mut paths = Vec::new();
     let mut components = Vec::new();
     let mut comp_only = Layer::new(master_id, width);
-    for s in shapes {
+    for (index, s) in shapes.iter().enumerate() {
         match s {
             Shape::Path(p) => paths.push(PathDto {
                 closed: p.closed,
@@ -731,6 +745,7 @@ fn outline_views(
                 transform,
                 smart,
                 align,
+                anchor,
             } => {
                 let mut single = Layer::new(master_id, width);
                 single.location = location.cloned();
@@ -747,6 +762,8 @@ fn outline_views(
                     svg: svg_path(font, &single),
                     handles: kernest_core::smart::handles(font, base, &single, smart, transform),
                     placeholder: kernest_core::badrefs::placeholder(font, glyph, base, master_id),
+                    anchor: anchor.clone(),
+                    anchor_choices: choices.get(index).cloned().unwrap_or_default(),
                 });
                 comp_only.shapes.push(s.clone());
             }
@@ -839,6 +856,7 @@ pub(crate) fn to_component(font: &Font, glyph: &str, c: ComponentInput) -> CmdRe
         transform: c.transform,
         smart: c.smart,
         align: c.align,
+        anchor: c.anchor.filter(|a| !a.trim().is_empty()),
     })
 }
 
@@ -2708,6 +2726,7 @@ mod component_tests {
             transform: kernest_core::IDENTITY,
             smart: BTreeMap::new(),
             align: true,
+            anchor: None,
         };
         assert!(to_component(&font, "A", ok).is_ok());
         let missing = ComponentInput {
@@ -2715,6 +2734,7 @@ mod component_tests {
             transform: kernest_core::IDENTITY,
             smart: BTreeMap::new(),
             align: true,
+            anchor: None,
         };
         assert!(to_component(&font, "A", missing).is_err());
         let selfref = ComponentInput {
@@ -2722,6 +2742,7 @@ mod component_tests {
             transform: kernest_core::IDENTITY,
             smart: BTreeMap::new(),
             align: true,
+            anchor: None,
         };
         assert!(to_component(&font, "A", selfref).is_err());
         let bad = ComponentInput {
@@ -2729,6 +2750,7 @@ mod component_tests {
             transform: [1.0, 0.0, 0.0, 1.0, f64::INFINITY, 0.0],
             smart: BTreeMap::new(),
             align: true,
+            anchor: None,
         };
         assert!(to_component(&font, "A", bad).is_err());
     }
@@ -2751,6 +2773,7 @@ mod component_tests {
             transform: [1.0, 0.0, 0.0, 1.0, 10.0, 0.0],
             smart: BTreeMap::new(),
             align: false,
+            anchor: None,
         };
         assert!(to_component(&font, "A", input("deleted")).is_ok());
         assert!(to_component(&font, "H", input("deleted")).is_err());

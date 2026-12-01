@@ -290,6 +290,35 @@ fn align_layer_in_place(font: &mut Font, glyph: &str, key: &str) -> R<()> {
 /// One layer as [`align_layer`] would lay it out, without touching the font: what
 /// the editor shows for a composite whose base glyph has changed since.
 pub fn aligned_layer(font: &Font, glyph: &str, key: &str) -> R<Layer> {
+    layout(font, glyph, key, None)
+}
+
+/// Whether `name` is the anchor `plain` or one of its alternates (`top_viet`,
+/// `top_alt` for `top`); ligature slots such as `top_1` are not alternates.
+fn is_alternate_of(name: &str, plain: &str) -> bool {
+    name == plain
+        || name
+            .strip_prefix(plain)
+            .and_then(|r| r.strip_prefix('_'))
+            .is_some_and(|suffix| !suffix.is_empty() && !suffix.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// For each shape of the layer, the alternate anchors before it that the component
+/// could attach to instead of its plain one (SMO-89), such as `top_viet` for a mark
+/// with `_top`, in the order they appear. Empty for paths, the first shape and
+/// components placed by hand.
+pub fn anchor_choices(font: &Font, glyph: &str, key: &str) -> R<Vec<Vec<String>>> {
+    let mut choices = Vec::new();
+    layout(font, glyph, key, Some(&mut choices))?;
+    Ok(choices)
+}
+
+fn layout(
+    font: &Font,
+    glyph: &str,
+    key: &str,
+    mut choices: Option<&mut Vec<Vec<String>>>,
+) -> R<Layer> {
     let g = font.glyph(glyph).ok_or_else(|| no_glyph(glyph))?;
     let layer = g.layer(key).ok_or_else(|| no_layer(glyph, key))?;
     let auto = auto_metrics_base(layer).is_some();
@@ -332,26 +361,65 @@ pub fn aligned_layer(font: &Font, glyph: &str, key: &str) -> R<Layer> {
     for (i, shape) in l.shapes.iter_mut().enumerate() {
         match shape {
             Shape::Path(_) => {
+                if let Some(c) = choices.as_deref_mut() {
+                    c.push(Vec::new());
+                }
                 if !own_added {
                     available.extend(own.iter().map(|a| (a.name.clone(), a.x, a.y)));
                     own_added = true;
                 }
             }
             Shape::Component {
-                transform, align, ..
+                transform,
+                align,
+                anchor,
+                ..
             } => {
-                let Some(bl) = &bases[i] else { continue };
+                let Some(bl) = &bases[i] else {
+                    if let Some(c) = choices.as_deref_mut() {
+                        c.push(Vec::new());
+                    }
+                    continue;
+                };
+                let marks: Vec<&Anchor> = bl
+                    .anchors
+                    .iter()
+                    .filter(|a| a.name.len() > 1 && a.name.starts_with('_'))
+                    .collect();
+                if let Some(c) = choices.as_deref_mut() {
+                    let mut names: Vec<String> = Vec::new();
+                    if *align && i > 0 {
+                        for (n, _, _) in &available {
+                            if marks
+                                .iter()
+                                .any(|m| n != &m.name[1..] && is_alternate_of(n, &m.name[1..]))
+                                && !names.contains(n)
+                            {
+                                names.push(n.clone());
+                            }
+                        }
+                    }
+                    c.push(names);
+                }
                 if *align && i > 0 {
-                    for a in bl
-                        .anchors
-                        .iter()
-                        .filter(|a| a.name.len() > 1 && a.name.starts_with('_'))
-                    {
+                    // A chosen anchor (`top_viet`) takes the mark's plain one (`_top`).
+                    let chosen = anchor.as_deref().and_then(|want| {
+                        let m = marks.iter().find(|m| is_alternate_of(want, &m.name[1..]))?;
+                        let t = available.iter().rev().find(|(n, _, _)| n == want)?;
+                        Some((*m, t))
+                    });
+                    if let Some((a, (_, tx, ty))) = chosen {
                         let (ax, ay) = apply(transform, a.x, a.y);
-                        if let Some((_, tx, ty)) = find_target(&available, &a.name[1..], ax) {
-                            transform[4] += tx - ax;
-                            transform[5] += ty - ay;
-                            break;
+                        transform[4] += tx - ax;
+                        transform[5] += ty - ay;
+                    } else {
+                        for a in &marks {
+                            let (ax, ay) = apply(transform, a.x, a.y);
+                            if let Some((_, tx, ty)) = find_target(&available, &a.name[1..], ax) {
+                                transform[4] += tx - ax;
+                                transform[5] += ty - ay;
+                                break;
+                            }
                         }
                     }
                 }
@@ -367,6 +435,42 @@ pub fn aligned_layer(font: &Font, glyph: &str, key: &str) -> R<Layer> {
         l.width = width + left + right + extra;
     }
     Ok(out)
+}
+
+/// Sets which anchor the component at `index` attaches to (`None`: its plain one),
+/// in every layer of the glyph where that shape is a component of the same base, then
+/// aligns the glyph and the glyphs using it (SMO-89).
+pub fn set_component_anchor(
+    font: &Font,
+    glyph: &str,
+    key: &str,
+    index: usize,
+    anchor: Option<&str>,
+) -> R<Font> {
+    let g = font.glyph(glyph).ok_or_else(|| no_glyph(glyph))?;
+    let base = match g
+        .layer(key)
+        .ok_or_else(|| no_layer(glyph, key))?
+        .shapes
+        .get(index)
+    {
+        Some(Shape::Component { base, .. }) => base.clone(),
+        _ => return Err("There is no such component.".into()),
+    };
+    let anchor = anchor.map(str::trim).filter(|a| !a.is_empty());
+    let mut f = font.clone();
+    for l in &mut f.glyph_mut(glyph).expect("checked").layers {
+        if let Some(Shape::Component {
+            base: b, anchor: a, ..
+        }) = l.shapes.get_mut(index)
+        {
+            if *b == base {
+                *a = anchor.map(String::from);
+            }
+        }
+    }
+    let f = align_glyph(&f, glyph)?;
+    align_dependents(&f, glyph)
 }
 
 /// Lays out every composite that takes its metrics from its first component, in
@@ -1308,6 +1412,82 @@ mod tests {
         // The acute sits on the circumflex's own top anchor, not the a's.
         assert_eq!((acute[4], acute[5]), (290.0, -50.0));
         r.font.validate().unwrap();
+    }
+
+    /// SMO-89 (Handbook 9.1.7): a circumflex with `top` and `top_viet`; the acute
+    /// after it can pick `top_viet` (its own anchor is still `_top`). The ligature
+    /// slot `top_1` isn't offered as an alternate.
+    #[test]
+    fn components_can_attach_to_alternate_anchors() {
+        let f = sample_font();
+        let mut f = add_glyphs(&f, &parse_glyph_list("a circumflexcomb acutecomb").unwrap())
+            .unwrap()
+            .font;
+        let l = f.glyph_mut("a").unwrap().layer_mut("m01").unwrap();
+        l.width = 580.0;
+        l.shapes = vec![rect(0.0, 0.0, 580.0, 500.0)];
+        l.anchors = vec![Anchor {
+            name: "top".into(),
+            x: 290.0,
+            y: 500.0,
+        }];
+        let l = f
+            .glyph_mut("circumflexcomb")
+            .unwrap()
+            .layer_mut("m01")
+            .unwrap();
+        l.width = 0.0;
+        l.shapes = vec![rect(-100.0, 500.0, 100.0, 650.0)];
+        let anchor = |name: &str, x: f64, y: f64| Anchor {
+            name: name.into(),
+            x,
+            y,
+        };
+        l.anchors = vec![
+            anchor("_top", 0.0, 500.0),
+            anchor("top", 0.0, 650.0),
+            anchor("top_viet", 120.0, 600.0),
+            anchor("top_1", 0.0, 700.0),
+        ];
+        let l = f.glyph_mut("acutecomb").unwrap().layer_mut("m01").unwrap();
+        l.width = 0.0;
+        l.shapes = vec![rect(-80.0, 700.0, 80.0, 780.0)];
+        l.anchors = vec![anchor("_top", 0.0, 700.0)];
+        let f = create_composites(&f, &["acircumflexacute".into()])
+            .unwrap()
+            .font;
+        let acute = |f: &Font| match &f
+            .glyph("acircumflexacute")
+            .unwrap()
+            .layer("m01")
+            .unwrap()
+            .shapes[2]
+        {
+            Shape::Component {
+                transform, anchor, ..
+            } => (transform[4], transform[5], anchor.clone()),
+            _ => panic!(),
+        };
+        // By default the acute stacks on the circumflex's plain top.
+        assert_eq!(acute(&f), (290.0, -50.0, None));
+        let choices = anchor_choices(&f, "acircumflexacute", "m01").unwrap();
+        assert_eq!(
+            choices[0],
+            Vec::<String>::new(),
+            "the base has nothing before it"
+        );
+        assert_eq!(choices[1], Vec::<String>::new(), "the a has no alternates");
+        assert_eq!(choices[2], ["top_viet"]);
+
+        // Picking top_viet: the acute's _top goes to (290 + 120, 600).
+        let f = set_component_anchor(&f, "acircumflexacute", "m01", 2, Some("top_viet")).unwrap();
+        assert_eq!(acute(&f), (410.0, -100.0, Some("top_viet".into())));
+        // Back to the plain anchor.
+        let f = set_component_anchor(&f, "acircumflexacute", "m01", 2, None).unwrap();
+        assert_eq!(acute(&f), (290.0, -50.0, None));
+        // Only components can pick an anchor.
+        assert!(set_component_anchor(&f, "acircumflexacute", "m01", 7, None).is_err());
+        assert!(is_alternate_of("top_alt", "top") && !is_alternate_of("top_2", "top"));
     }
 
     #[test]

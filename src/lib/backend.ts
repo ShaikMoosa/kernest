@@ -181,6 +181,8 @@ export interface ComponentEdit {
   handles?: SmartHandle[];
   /** Whether anchors place this component; false once it is moved by hand (default true). */
   align?: boolean;
+  /** The anchor it attaches to when not its plain one, such as "top_viet" (SMO-89). */
+  anchor?: string;
 }
 
 /** A smart handle: where an axis' anchor sits now and at the axis' ends. */
@@ -210,6 +212,8 @@ export interface ComponentView extends ComponentEdit {
   smartAxes?: SmartAxis[];
   /** Drawn as a placeholder: the base is missing, empty in this master, or contains this glyph. */
   placeholder?: "missing" | "empty" | "circular";
+  /** Alternate anchors before it that it could attach to instead, such as "top_viet". */
+  anchorChoices?: string[];
 }
 
 /** A guide line through (x, y), at `angle` degrees from horizontal. */
@@ -1355,6 +1359,8 @@ export interface Backend {
   removeAnchors(glyph: string, masterId: string, names: string[], allMasters: boolean): Promise<LayerView>;
   setDefaultAnchors(glyphs: string[]): Promise<DefaultAnchorsResult>;
   setComponentAlign(glyph: string, masterId: string, index: number, align: boolean): Promise<LayerView>;
+  /** Which anchor a component attaches to, such as "top_viet" (null: its plain one), in every master. */
+  setComponentAnchor(glyph: string, masterId: string, index: number, anchor: string | null): Promise<LayerView>;
   createComposites(names: string[]): Promise<CompositesResult>;
   /** Paths Kernest was started with (Explorer's "Open in Kernest", "Open with"); once. */
   takeLaunchPaths(): Promise<string[]>;
@@ -1840,6 +1846,7 @@ const tauriBackend: Backend = {
   removeAnchors: (glyph, masterId, names, allMasters) => invoke("remove_anchors", { glyph, masterId, names, allMasters }),
   setDefaultAnchors: (glyphs) => invoke("set_default_anchors", { glyphs }),
   setComponentAlign: (glyph, masterId, index, align) => invoke("set_component_align", { glyph, masterId, index, align }),
+  setComponentAnchor: (glyph, masterId, index, anchor) => invoke("set_component_anchor", { glyph, masterId, index, anchor }),
   createComposites: (names) => invoke("create_composites", { names }),
   getSettings: () => invoke("get_settings"),
   setAppearance: (appearance) => invoke("set_appearance", { appearance }),
@@ -2857,6 +2864,9 @@ const mockBackend: Backend = {
     throw "Anchors need the desktop app (npm run tauri dev).";
   },
   async setComponentAlign() {
+    throw "Anchors need the desktop app (npm run tauri dev).";
+  },
+  async setComponentAnchor() {
     throw "Anchors need the desktop app (npm run tauri dev).";
   },
   async createComposites() {

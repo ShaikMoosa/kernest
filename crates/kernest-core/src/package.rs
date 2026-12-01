@@ -53,11 +53,12 @@ use crate::model::{
 /// adds variable font origins, the Export STAT switch and elidable STAT axes;
 /// version 26 adds the full ttfautohint options, family blues and stem snaps, the
 /// gasp table and per-instance Autohint; version 27 adds the legacy kern table
-/// switch.
+/// switch; version 28 adds the anchor a component attaches to (`top_viet`; older
+/// versions would drop it and attach to the plain anchor).
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 27;
+pub const FORMAT_VERSION: u32 = 28;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -339,6 +340,19 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
             .any(|v| !v.feature_parameters.is_empty());
     let has_v24 = font.instances.iter().any(|i| !i.processing.is_empty())
         || font.variable_fonts.iter().any(|v| !v.processing.is_empty());
+    let has_v28 = font.glyphs.iter().any(|g| {
+        g.layers.iter().any(|l| {
+            l.shapes.iter().any(|s| {
+                matches!(
+                    s,
+                    crate::model::Shape::Component {
+                        anchor: Some(_),
+                        ..
+                    }
+                )
+            })
+        })
+    });
     let has_v27 = font.info.export_kern_table;
     let has_v26 = font.info.hinting.as_ref().is_some_and(|h| {
         let legacy = crate::model::Hinting {
@@ -367,8 +381,10 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v27 {
+        format_version: if has_v28 {
             FORMAT_VERSION
+        } else if has_v27 {
+            27
         } else if has_v26 {
             26
         } else if has_v25 {
@@ -828,6 +844,29 @@ mod tests {
         save(&font, &path).unwrap();
         let fj = fs::read_to_string(path.join("font.json")).unwrap();
         assert!(fj.contains("\"formatVersion\": 5"), "{fj}");
+        assert_eq!(open(&path).unwrap(), font);
+    }
+
+    #[test]
+    fn component_anchor_choice_round_trips_and_gates_version() {
+        // SMO-89: a component's chosen anchor is kept, and only it raises the format
+        // to 28.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("x.kernest");
+        let mut font = sample_font();
+        let l = font.glyph_mut("H").unwrap().layer_mut("m01").unwrap();
+        l.shapes.push(Shape::component("O", crate::model::IDENTITY));
+        save(&font, &path).unwrap();
+        let fj = fs::read_to_string(path.join("font.json")).unwrap();
+        assert!(!fj.contains("\"formatVersion\": 28"), "{fj}");
+
+        let l = font.glyph_mut("H").unwrap().layer_mut("m01").unwrap();
+        if let Some(Shape::Component { anchor, .. }) = l.shapes.last_mut() {
+            *anchor = Some("top_viet".into());
+        }
+        save(&font, &path).unwrap();
+        let fj = fs::read_to_string(path.join("font.json")).unwrap();
+        assert!(fj.contains("\"formatVersion\": 28"), "{fj}");
         assert_eq!(open(&path).unwrap(), font);
     }
 

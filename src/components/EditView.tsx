@@ -106,7 +106,7 @@ const toEdit = (c: Comp): ComponentEdit => {
   const t = [...c.transform];
   t[4] += c.dx;
   t[5] += c.dy;
-  return { base: c.base, transform: t, smart: c.smart, align: c.align };
+  return { base: c.base, transform: t, smart: c.smart, align: c.align, anchor: c.anchor };
 };
 const fromView = (cs: ComponentView[]): Comp[] => cs.map((c) => ({ ...c, dx: 0, dy: 0 }));
 
@@ -703,6 +703,17 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     chain.current = chain.current.then(async () => {
       try {
         accept(await backend.setComponentAlign(glyph, masterId, index, align));
+      } catch (e) {
+        onError(e);
+      }
+    });
+  }, [glyph, masterId, accept, onError]);
+
+  // Alternate anchors (SMO-89): which anchor a component attaches to.
+  const setComponentAnchor = useCallback((index: number, anchor: string | null) => {
+    chain.current = chain.current.then(async () => {
+      try {
+        accept(await backend.setComponentAnchor(glyph, masterId, index, anchor));
       } catch (e) {
         onError(e);
       }
@@ -2840,6 +2851,16 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               </button>
               <MetricField onInvalid={onError} label="X" value={oneComp.transform[4] + oneComp.dx} onCommit={(v) => moveComp([...compSel][0], v - (oneComp.transform[4] + oneComp.dx), 0)} />
               <MetricField onInvalid={onError} label="Y" value={oneComp.transform[5] + oneComp.dy} onCommit={(v) => moveComp([...compSel][0], 0, v - (oneComp.transform[5] + oneComp.dy))} />
+              {((oneComp.anchorChoices?.length ?? 0) > 0 || oneComp.anchor) && (
+                <label className="info-field" title={t("The anchor this component attaches to: its plain one, or an alternate such as top_viet for stacked Vietnamese marks. Applies in every master.")}>
+                  <span className="k-caption muted">{t("Anchor")}</span>
+                  <select className="select component-anchor" aria-label={t("Anchor")} value={oneComp.anchor ?? ""}
+                    onChange={(e) => setComponentAnchor([...compSel][0], e.target.value === "" ? null : e.target.value)}>
+                    <option value="">{t("Default")}</option>
+                    {[...new Set([...(oneComp.anchorChoices ?? []), ...(oneComp.anchor ? [oneComp.anchor] : [])])].map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </label>
+              )}
               {(oneComp.smartAxes ?? []).map((a) => (
                 <MetricField key={a.name} onInvalid={onError} label={a.name} value={oneComp.smart?.[a.name] ?? a.min}
                   onCommit={(v) => setComponentSmart([...compSel][0], { ...(oneComp.smart ?? {}), [a.name]: v })} />

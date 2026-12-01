@@ -118,6 +118,7 @@ mod tests {
             transform: IDENTITY,
             smart: BTreeMap::new(),
             align: false,
+            anchor: None,
         }
     }
 

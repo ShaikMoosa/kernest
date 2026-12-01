@@ -94,11 +94,16 @@ fn shape(s: &Shape) -> String {
             transform,
             smart,
             align,
+            anchor,
         } => {
             let mut s = format!("{{\nref = {};\n", q(base));
             // Placed by hand: Glyphs' "Disable Automatic Alignment".
             if !align {
                 s.push_str("alignment = -1;\n");
+            }
+            // The anchor it attaches to, such as `top_viet` (SMO-89).
+            if let Some(a) = anchor {
+                s.push_str(&format!("anchor = {};\n", q(a)));
             }
             let [xx, xy, yx, yy, dx, dy] = *transform;
             if (dx, dy) != (0.0, 0.0) {

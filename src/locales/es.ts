@@ -2664,4 +2664,6 @@ export const es: Dict = {
   "\"{glyph}\" uses the component \"{base}\", but there is no glyph with that name.": "«{glyph}» usa el componente «{base}», pero no hay ningún glifo con ese nombre.",
   "\"{glyph}\" uses \"{base}\" as a component, which contains it in turn.": "«{glyph}» usa «{base}» como componente, que a su vez lo contiene.",
   "Components: {problem} It was left out of the export.": "Componentes: {problem} Se omitió en la exportación.",
+  // SMO-89 · Alternate anchors
+  "The anchor this component attaches to: its plain one, or an alternate such as top_viet for stacked Vietnamese marks. Applies in every master.": "El anclaje al que se une este componente: el normal, o uno alternativo como top_viet para marcas vietnamitas apiladas. Se aplica en todos los másteres.",
 };
