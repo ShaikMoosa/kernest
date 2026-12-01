@@ -746,6 +746,11 @@ pub fn set_instances(font: &Font, instances: Vec<Instance>) -> R<Font> {
         if i.name.is_empty() {
             return Err("Every instance needs a name.".into());
         }
+        // OS/2 and post parameters of its own (SMO-169).
+        i.custom_parameters =
+            set_custom_parameters(font, std::mem::take(&mut i.custom_parameters))?
+                .info
+                .custom_parameters;
         // A family name of its own; the font's family (or nothing) means none.
         i.family_name = i
             .family_name
@@ -1283,6 +1288,7 @@ mod tests {
             family_name: None,
             localized_family_names: Default::default(),
             disabled_masters: Vec::new(),
+            custom_parameters: Vec::new(),
         };
         let f = set_instances(&f, vec![i("Light", 300.0), i("Bold", 700.0)]).unwrap();
         assert_eq!(f.instances.len(), 2);

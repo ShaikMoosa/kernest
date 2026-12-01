@@ -643,6 +643,7 @@ mod tests {
             family_name: None,
             localized_family_names: Default::default(),
             disabled_masters: Vec::new(),
+            custom_parameters: Vec::new(),
         }
     }
 

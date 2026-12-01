@@ -711,6 +711,7 @@ mod tests {
             family_name: None,
             localized_family_names: Default::default(),
             disabled_masters: Vec::new(),
+            custom_parameters: Vec::new(),
         });
         // An instance without a family of its own doesn't need version 16.
         save(&font, &path).unwrap();
@@ -762,6 +763,7 @@ mod tests {
             family_name: None,
             localized_family_names: Default::default(),
             disabled_masters: Vec::new(),
+            custom_parameters: Vec::new(),
         });
         save(&font, &path).unwrap();
         let fj = fs::read_to_string(path.join("font.json")).unwrap();
@@ -883,6 +885,7 @@ mod tests {
             feature_parameters: Vec::new(),
             disabled_masters: Vec::new(),
             names: Default::default(),
+            custom_parameters: Vec::new(),
         });
         save(&font, &path).unwrap();
         let fj = fs::read_to_string(path.join("font.json")).unwrap();

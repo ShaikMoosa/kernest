@@ -2862,4 +2862,8 @@ export const ar: Dict = {
   "Flex hints": "تلميحات flex",
   "shallow curves in OTF exports": "المنحنيات الضحلة في تصديرات OTF",
   "Writes pairs of shallow curves, at most 20 units deep (such as cupped serifs), as flex hints, so they flatten at small sizes. OTF exports only.": "يكتب أزواج المنحنيات الضحلة، بعمق 20 وحدة على الأكثر (مثل الزوائد المقعرة)، كتلميحات flex، لتستوي في الأحجام الصغيرة. تصديرات OTF فقط.",
+  // SMO-169 · Instance OS/2 parameters
+  "OS/2 parameters": "معاملات OS/2",
+  "OS/2 parameters ({n} parameters)": { zero: "معاملات OS/2 ({n} معامل)", one: "معاملات OS/2 (معامل واحد)", two: "معاملات OS/2 (معاملان)", few: "معاملات OS/2 ({n} معاملات)", many: "معاملات OS/2 ({n} معاملًا)", other: "معاملات OS/2 ({n} معامل)" },
+  "Parameters for this instance's static fonts only. Its OS/2 values win over the master's and the font's; variable fonts don't use them.": "معاملات للخطوط الثابتة لهذه النسخة فقط. قيم OS/2 الخاصة بها تتقدم على قيم الماستر والخط؛ الخطوط المتغيرة لا تستخدمها.",
 };

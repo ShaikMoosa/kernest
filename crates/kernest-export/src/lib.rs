@@ -2107,6 +2107,7 @@ pub(crate) mod tests {
             disabled_masters: Vec::new(),
             family_name: None,
             localized_family_names: Default::default(),
+            custom_parameters: Vec::new(),
         }
     }
 
@@ -2229,6 +2230,7 @@ pub(crate) mod tests {
                 disabled_masters: Vec::new(),
                 family_name: None,
                 localized_family_names: Default::default(),
+                custom_parameters: Vec::new(),
             })
             .collect();
         f.export_presets = vec![kernest_core::presets::ExportPreset {
@@ -2498,6 +2500,7 @@ pub(crate) mod tests {
             disabled_masters: Vec::new(),
             family_name: None,
             localized_family_names: Default::default(),
+            custom_parameters: Vec::new(),
         });
         let out = tempfile::tempdir().unwrap();
         let r = export(&f, &ExportOptions::ttf(true, true, out.path())).unwrap();
@@ -2736,6 +2739,7 @@ pub(crate) mod tests {
             disabled_masters: Vec::new(),
             family_name: None,
             localized_family_names: Default::default(),
+            custom_parameters: Vec::new(),
         });
         let out2 = tempfile::tempdir().unwrap();
         let r2 = export(&f2, &ExportOptions::ttf(false, true, out2.path())).unwrap();
@@ -3537,6 +3541,53 @@ pub(crate) mod tests {
         assert_ne!(font.os2().unwrap().panose_10()[1], 11);
     }
 
+    /// SMO-169: an instance's own OS/2 and post parameters reach only its static
+    /// font, over the master's and the font's; the variable font ignores them.
+    #[test]
+    fn instance_os2_parameters_reach_only_that_instance() {
+        use kernest_core::CustomParameter;
+        let p = |name: &str, value: &str| CustomParameter {
+            name: name.into(),
+            value: value.into(),
+            disabled: false,
+        };
+        let mut f = two_masters();
+        f.info.custom_parameters = vec![p("fsType", "()")];
+        f.masters[1].custom_parameters = vec![p("strikeoutSize", "90")];
+        let mut bold = instance("Bold", 700.0, None);
+        bold.custom_parameters = vec![
+            p("fsType", "(2)"),
+            p("panose", "(2, 11, 8, 2, 4, 5, 4, 2, 2, 4)"),
+        ];
+        f.instances = vec![instance("Regular", 400.0, None), bold];
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(true, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+        let read = |pick: &dyn Fn(&ExportedFile) -> bool| {
+            let bytes = std::fs::read(&r.files.iter().find(|x| pick(x)).unwrap().path).unwrap();
+            let font = FontRef::new(&bytes).unwrap();
+            let os2 = font.os2().unwrap();
+            (
+                os2.fs_type(),
+                os2.panose_10().to_vec(),
+                os2.y_strikeout_size(),
+            )
+        };
+        let bold = read(&|x| x.style == "Bold" && x.kind == "static");
+        assert_eq!(bold.0, 4, "the instance's Preview & Print");
+        assert_eq!(bold.1, [2, 11, 8, 2, 4, 5, 4, 2, 2, 4]);
+        assert_eq!(
+            bold.2, 90,
+            "the master's strikeout, which the instance doesn't set"
+        );
+        let regular = read(&|x| x.style == "Regular" && x.kind == "static");
+        assert_eq!(regular.0, 0, "the font's installable fsType");
+        assert_ne!(regular.1[2], 8);
+        let variable = read(&|x| x.kind == "variable");
+        assert_eq!(variable.0, 0, "variable fonts ignore instance values");
+    }
+
     /// Handbook 3.5.6 (SMO-50): contextual anchors compile in static and variable
     /// fonts, with the anchor varying between masters.
     #[test]
@@ -3796,6 +3847,7 @@ pub(crate) mod tests {
             disabled_masters: Vec::new(),
             family_name: None,
             localized_family_names: Default::default(),
+            custom_parameters: Vec::new(),
         });
         f.instances.push(Instance {
             autohint: true,
@@ -3813,6 +3865,7 @@ pub(crate) mod tests {
             disabled_masters: Vec::new(),
             family_name: None,
             localized_family_names: Default::default(),
+            custom_parameters: Vec::new(),
         });
         let out = tempfile::tempdir().unwrap();
         let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
@@ -3875,6 +3928,7 @@ pub(crate) mod tests {
             disabled_masters: Vec::new(),
             family_name: family.map(String::from),
             localized_family_names: Default::default(),
+            custom_parameters: Vec::new(),
         }
     }
 
@@ -4013,6 +4067,7 @@ pub(crate) mod tests {
             family_name: None,
             localized_family_names: BTreeMap::new(),
             disabled_masters: Vec::new(),
+            custom_parameters: Vec::new(),
         };
         let mut bold = inst("Bold", 700.0);
         bold.names = kernest_core::NameOverrides {
@@ -4232,6 +4287,7 @@ pub(crate) mod tests {
             disabled_masters: Vec::new(),
             family_name: None,
             localized_family_names: Default::default(),
+            custom_parameters: Vec::new(),
         });
         f.instances.push(Instance {
             autohint: true,
@@ -4253,6 +4309,7 @@ pub(crate) mod tests {
             disabled_masters: Vec::new(),
             family_name: None,
             localized_family_names: Default::default(),
+            custom_parameters: Vec::new(),
         });
         let out = tempfile::tempdir().unwrap();
         let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
@@ -4442,6 +4499,7 @@ pub(crate) mod tests {
                 processing,
                 disabled_masters: Vec::new(),
                 names: Default::default(),
+                custom_parameters: Vec::new(),
             };
         let none = kernest_core::GlyphProcessing::default;
         f.instances = vec![
@@ -4611,6 +4669,7 @@ pub(crate) mod tests {
             feature_parameters,
             disabled_masters: Vec::new(),
             names: Default::default(),
+            custom_parameters: Vec::new(),
         };
         f.instances = vec![
             inst("Regular", Vec::new()),

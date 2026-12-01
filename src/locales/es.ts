@@ -2651,4 +2651,8 @@ export const es: Dict = {
   "Flex hints": "Indicaciones flex",
   "shallow curves in OTF exports": "curvas poco profundas en exportaciones OTF",
   "Writes pairs of shallow curves, at most 20 units deep (such as cupped serifs), as flex hints, so they flatten at small sizes. OTF exports only.": "Escribe pares de curvas poco profundas, de 20 unidades como mucho (como remates cóncavos), como indicaciones flex, para que se aplanen en tamaños pequeños. Solo exportaciones OTF.",
+  // SMO-169 · Instance OS/2 parameters
+  "OS/2 parameters": "Parámetros OS/2",
+  "OS/2 parameters ({n} parameters)": { one: "Parámetros OS/2 ({n} parámetro)", other: "Parámetros OS/2 ({n} parámetros)" },
+  "Parameters for this instance's static fonts only. Its OS/2 values win over the master's and the font's; variable fonts don't use them.": "Parámetros solo para las fuentes estáticas de esta instancia. Sus valores OS/2 prevalecen sobre los del máster y los de la fuente; las fuentes variables no los usan.",
 };

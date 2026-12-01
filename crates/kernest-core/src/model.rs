@@ -1778,6 +1778,11 @@ pub struct Instance {
     /// name table entries (Glyphs naming parameters).
     #[serde(default, skip_serializing_if = "NameOverrides::is_empty")]
     pub names: NameOverrides,
+    /// Glyphs custom parameters set on this instance, value text intact: the OS/2 and
+    /// post ones (see `os2params`), which win over the master's and the font's in
+    /// this instance's static fonts (SMO-169).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_parameters: Vec<CustomParameter>,
 }
 
 /// An instance's naming overrides. Empty fields use the names export derives.

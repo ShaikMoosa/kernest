@@ -627,6 +627,8 @@ export interface Instance extends GlyphProcessing {
   featureParameters?: CustomParameter[];
   /** Naming overrides (Glyphs naming parameters); omitted when none are set. */
   names?: NameOverrides;
+  /** OS/2 and post parameters of its own (fsType, panose…), winning over the master's and font's. */
+  customParameters?: CustomParameter[];
 }
 
 /** An instance's naming overrides; unset fields use the names export derives. */

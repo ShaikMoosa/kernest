@@ -163,6 +163,7 @@ pub fn import_designspace(path: &Path) -> Result<Imported, String> {
                 .filter(|f| !f.is_empty())
                 .map(String::from),
             localized_family_names: Default::default(),
+            custom_parameters: Vec::new(),
         })
         .collect();
 
