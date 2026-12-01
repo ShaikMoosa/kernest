@@ -2890,4 +2890,7 @@ export const ar: Dict = {
   "{n} nodes": { zero: "{n} عقدة", one: "عقدة واحدة", two: "عقدتان", few: "{n} عقد", many: "{n} عقدة", other: "{n} عقدة" },
   "{n} paths": { zero: "{n} مسار", one: "مسار واحد", two: "مساران", few: "{n} مسارات", many: "{n} مسارًا", other: "{n} مسار" },
   "{n} handles": { zero: "{n} مقبض", one: "مقبض واحد", two: "مقبضان", few: "{n} مقابض", many: "{n} مقبضًا", other: "{n} مقبض" },
+  // SMO-49 · Zoom tool
+  "Zoom (Z) · or hold Ctrl+Space": "تكبير (Z) · أو اضغط مطولًا Ctrl+مسافة",
+  "Click to zoom in · Alt+click zooms out · drag a rectangle to fill the view with it": "انقر للتكبير · Alt+نقر للتصغير · اسحب مستطيلًا ليملأ العرض",
 };

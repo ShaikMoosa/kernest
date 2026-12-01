@@ -175,6 +175,7 @@ export const DYNAMIC_KEYS = [
   "Ellipse (Shift+E)",
   "Knife (E)",
   "Measure (L)",
+  "Zoom (Z) · or hold Ctrl+Space",
   "Hand (H) · or hold Space",
   // Filter dialog titles
   "Round Corners",

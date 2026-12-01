@@ -325,3 +325,31 @@ export function wheelPan(view: View, e: { deltaX: number; deltaY: number; shiftK
   if (e.shiftKey) return { ...view, ox: view.ox - e.deltaY };
   return { ...view, ox: view.ox - e.deltaX, oy: view.oy - e.deltaY };
 }
+
+// ---------- Zooming (SMO-49, Handbook 3.8.1) ----------
+
+/** The zoom limits the canvas keeps to: 2% to 4000%. */
+export const MIN_SCALE = 0.02;
+export const MAX_SCALE = 40;
+const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
+
+/** Zooming by `factor` around the screen point `at`, which stays where it is. */
+export function zoomView(view: View, factor: number, at: Pt): View {
+  const s = clampScale(view.s * factor);
+  return { s, ox: at.x - ((at.x - view.ox) * s) / view.s, oy: at.y - ((at.y - view.oy) * s) / view.s };
+}
+
+/**
+ * The Zoom tool's drag: the view that fits the screen rectangle from `a` to `b` into
+ * a canvas `w` × `h`, centred (the longer side decides). A rectangle a few pixels
+ * across counts as a click: null.
+ */
+export function zoomToRect(view: View, a: Pt, b: Pt, w: number, h: number): View | null {
+  const rw = Math.abs(b.x - a.x), rh = Math.abs(b.y - a.y);
+  if (rw < 4 || rh < 4) return null;
+  // The rectangle's centre in font units (screen y grows downward, font y upward).
+  const cx = ((a.x + b.x) / 2 - view.ox) / view.s;
+  const cy = (view.oy - (a.y + b.y) / 2) / view.s;
+  const s = clampScale(view.s * Math.min(w / rw, h / rh));
+  return { s, ox: w / 2 - cx * s, oy: h / 2 + cy * s };
+}
