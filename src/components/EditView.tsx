@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
 import { backend, errorMessage, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
@@ -1372,7 +1373,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     if (activeTool === "select" && !editingBackground && !layer.glyphLocked) {
       // Smart handles sit on top of everything else.
       for (const [ci, c] of comps.entries()) {
-        for (const h of c.handles ?? []) {
+        for (const h of (c.handles ?? []).filter((h) => showHandle(h, compSel.has(ci), showBoundingBox))) {
           const p = toScreen(h.at[0] + c.dx, h.at[1] + c.dy);
           if (Math.hypot(p.x - sp.x, p.y - sp.y) <= HIT + 2) {
             setSmartDrag({ ci, h, value: h.value });
@@ -1517,6 +1518,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         if (!sd) return sd;
         const c = comps[sd.ci];
         const { h } = sd;
+        // A Width or Height handle follows the box edge (SMO-90).
+        if (h.edge) {
+          const along = h.edge === "left" || h.edge === "right" ? wp.x - (c?.dx ?? 0) : wp.y - (c?.dy ?? 0);
+          return { ...sd, value: Math.round(boxValue(h, along) * 10) / 10 };
+        }
         const dx = h.atMax[0] - h.atMin[0], dy = h.atMax[1] - h.atMin[1];
         const len2 = dx * dx + dy * dy;
         if (len2 < 1e-9) return sd;
@@ -2309,16 +2315,19 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               </g>
             ))}
             {/* Smart handles: drag along the axis' line to set its value. */}
-            {comps.map((c, ci) => (c.handles ?? []).map((h) => {
+            {comps.map((c, ci) => (c.handles ?? []).filter((h) => showHandle(h, compSel.has(ci), showBoundingBox)).map((h) => {
               const dragging = smartDrag && smartDrag.ci === ci && smartDrag.h.axis === h.axis ? smartDrag : null;
               const tt = dragging && h.max !== h.min ? (dragging.value - h.min) / (h.max - h.min) : null;
-              const x = (tt === null ? h.at[0] : h.atMin[0] + tt * (h.atMax[0] - h.atMin[0])) + c.dx;
-              const y = (tt === null ? h.at[1] : h.atMin[1] + tt * (h.atMax[1] - h.atMin[1])) + c.dy;
+              const boxAt = h.edge ? boxPoint(h, dragging?.value ?? h.value) : null;
+              const x = (boxAt ? boxAt[0] : tt === null ? h.at[0] : h.atMin[0] + tt * (h.atMax[0] - h.atMin[0])) + c.dx;
+              const y = (boxAt ? boxAt[1] : tt === null ? h.at[1] : h.atMin[1] + tt * (h.atMax[1] - h.atMin[1])) + c.dy;
               const r = 6 / view.s;
+              // Box handles (Width, Height) are squares on the edge; anchor handles diamonds.
+              const shape = h.edge ? `M${x - r} ${y - r}H${x + r}V${y + r}H${x - r}Z` : `M${x} ${y - r}L${x + r} ${y}L${x} ${y + r}L${x - r} ${y}Z`;
               return (
-                <g key={`sh${ci}:${h.axis}`} className="smart-handle">
+                <g key={`sh${ci}:${h.axis}`} className={`smart-handle${h.edge ? " is-box" : ""}`}>
                   {dragging && <line x1={h.atMin[0] + c.dx} y1={h.atMin[1] + c.dy} x2={h.atMax[0] + c.dx} y2={h.atMax[1] + c.dy} className="smart-track" strokeWidth={1 / view.s} />}
-                  <path d={`M${x} ${y - r}L${x + r} ${y}L${x} ${y + r}L${x - r} ${y}Z`} className="smart-diamond">
+                  <path d={shape} className="smart-diamond">
                     <title>{t("{axis}: {value} (drag to change)", { axis: h.axis, value: Math.round((dragging?.value ?? h.value) * 10) / 10 })}</title>
                   </path>
                 </g>
@@ -2591,7 +2600,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             const c = comps[smartDrag.ci];
             const { h } = smartDrag;
             const tt = h.max !== h.min ? (smartDrag.value - h.min) / (h.max - h.min) : 0;
-            const p = toScreen(h.atMin[0] + tt * (h.atMax[0] - h.atMin[0]) + (c?.dx ?? 0), h.atMin[1] + tt * (h.atMax[1] - h.atMin[1]) + (c?.dy ?? 0));
+            const [hx, hy] = h.edge ? boxPoint(h, smartDrag.value) : [h.atMin[0] + tt * (h.atMax[0] - h.atMin[0]), h.atMin[1] + tt * (h.atMax[1] - h.atMin[1])];
+            const p = toScreen(hx + (c?.dx ?? 0), hy + (c?.dy ?? 0));
             return <text x={p.x + 10} y={p.y - 10} className="smart-label">{`${h.axis} ${smartDrag.value}`}</text>;
           })()}
           {pixelDraft && layer.grid && pixelDraft.cells.map(([x, y]) => {

@@ -438,7 +438,29 @@ pub struct SmartHandle {
     pub min: f64,
     pub max: f64,
     pub value: f64,
+    /// A Width or Height handle on the component's bounding box (SMO-90): which edge
+    /// it moves. `None` for a handle placed by an anchor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edge: Option<BoxEdge>,
+    /// For a box handle: (axis value, edge position) at evenly spaced values, so a
+    /// dragged edge gives the value even when the poles aren't spaced linearly.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub samples: Vec<[f64; 2]>,
 }
+
+/// The bounding box edge a Width or Height handle moves: the side that grows with
+/// the value (the left or bottom one in a flipped component).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BoxEdge {
+    Left,
+    Right,
+    Bottom,
+    Top,
+}
+
+/// Evenly spaced values per box handle.
+const BOX_SAMPLES: usize = 32;
 
 /// The handles of a smart component: one per smart axis whose name is also the name
 /// of an anchor in the smart glyph. `owner` is the layer using the component (for
@@ -462,7 +484,8 @@ pub fn handles(
             t[1] * a.x + t[3] * a.y + t[5],
         ])
     };
-    g.smart_axes
+    let mut out: Vec<SmartHandle> = g
+        .smart_axes
         .iter()
         .filter_map(|axis| {
             let value = smart.get(&axis.name).copied().unwrap_or(axis.min);
@@ -481,9 +504,146 @@ pub fn handles(
                 min: axis.min,
                 max: axis.max,
                 value,
+                edge: None,
+                samples: Vec::new(),
+            })
+        })
+        .collect();
+    out.extend(box_handles(font, base, owner, smart, transform, &out));
+    out
+}
+
+/// Width and Height properties (SMO-90, Handbook 9.2.3): a smart axis named exactly
+/// "Width" or "Height" (and with no anchor handle of its own) gets a handle on the
+/// right or top edge of the component's bounding box. Dragging the edge sets the
+/// value that makes the box reach it.
+fn box_handles(
+    font: &Font,
+    base: &str,
+    owner: &Layer,
+    smart: &BTreeMap<String, f64>,
+    transform: &[f64; 6],
+    anchored: &[SmartHandle],
+) -> Vec<SmartHandle> {
+    let Some(g) = font.glyph(base) else {
+        return Vec::new();
+    };
+    // The component's bounds in the using glyph, at the given values.
+    let bounds_at = |vals: &BTreeMap<String, f64>| -> Option<[f64; 4]> {
+        let l = instance_for(font, base, owner, vals)?;
+        let b = crate::geometry::bounds(font, &l)?;
+        let t = transform;
+        let pts = [
+            (b.min_x, b.min_y),
+            (b.max_x, b.min_y),
+            (b.min_x, b.max_y),
+            (b.max_x, b.max_y),
+        ]
+        .map(|(x, y)| (t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5]));
+        let xs = pts.map(|p| p.0);
+        let ys = pts.map(|p| p.1);
+        Some([
+            xs.iter().copied().fold(f64::INFINITY, f64::min),
+            ys.iter().copied().fold(f64::INFINITY, f64::min),
+            xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            ys.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        ])
+    };
+    g.smart_axes
+        .iter()
+        .filter(|a| !anchored.iter().any(|h| h.axis == a.name))
+        .filter_map(|axis| {
+            let horizontal = match axis.name.as_str() {
+                "Width" => true,
+                "Height" => false,
+                _ => return None,
+            };
+            let value = smart.get(&axis.name).copied().unwrap_or(axis.min);
+            let at_value = |v: f64| {
+                let mut vals = smart.clone();
+                vals.insert(axis.name.clone(), v);
+                bounds_at(&vals)
+            };
+            // The side that moves between the axis' ends.
+            let (lo, hi) = (at_value(axis.min)?, at_value(axis.max)?);
+            let edge = if horizontal {
+                if (hi[2] - lo[2]).abs() >= (hi[0] - lo[0]).abs() {
+                    BoxEdge::Right
+                } else {
+                    BoxEdge::Left
+                }
+            } else if (hi[3] - lo[3]).abs() >= (hi[1] - lo[1]).abs() {
+                BoxEdge::Top
+            } else {
+                BoxEdge::Bottom
+            };
+            let point = |v: f64| -> Option<[f64; 2]> {
+                let b = at_value(v)?;
+                Some(match edge {
+                    BoxEdge::Right => [b[2], (b[1] + b[3]) / 2.0],
+                    BoxEdge::Left => [b[0], (b[1] + b[3]) / 2.0],
+                    BoxEdge::Top => [(b[0] + b[2]) / 2.0, b[3]],
+                    BoxEdge::Bottom => [(b[0] + b[2]) / 2.0, b[1]],
+                })
+            };
+            let samples: Vec<[f64; 2]> = (0..=BOX_SAMPLES)
+                .map(|k| {
+                    let v = axis.min + (axis.max - axis.min) * k as f64 / BOX_SAMPLES as f64;
+                    let p = point(v)?;
+                    Some([v, if horizontal { p[0] } else { p[1] }])
+                })
+                .collect::<Option<_>>()?;
+            Some(SmartHandle {
+                axis: axis.name.clone(),
+                at: point(value)?,
+                at_min: point(axis.min)?,
+                at_max: point(axis.max)?,
+                min: axis.min,
+                max: axis.max,
+                value,
+                edge: Some(edge),
+                samples,
             })
         })
         .collect()
+}
+
+/// The axis value that puts a box handle's edge at `edge` (an x for Width, a y for
+/// Height): read off the samples between their two nearest neighbours, so poles that
+/// aren't spaced linearly still give the right value. Kept within the axis.
+pub fn box_value(h: &SmartHandle, edge: f64) -> f64 {
+    let s = &h.samples;
+    if s.len() < 2 {
+        return h.value;
+    }
+    let mut best: Option<(f64, f64)> = None; // (distance from the current value, value)
+    for w in s.windows(2) {
+        let ([v0, e0], [v1, e1]) = (w[0], w[1]);
+        let (lo, hi) = if e0 <= e1 { (e0, e1) } else { (e1, e0) };
+        if edge < lo || edge > hi {
+            continue;
+        }
+        let v = if (e1 - e0).abs() < 1e-9 {
+            v0
+        } else {
+            v0 + (edge - e0) / (e1 - e0) * (v1 - v0)
+        };
+        let d = (v - h.value).abs();
+        if best.is_none_or(|(bd, _)| d < bd) {
+            best = Some((d, v));
+        }
+    }
+    let v = best.map(|(_, v)| v).unwrap_or_else(|| {
+        // Past either end: the end whose edge is nearer.
+        let first = s[0];
+        let last = s[s.len() - 1];
+        if (edge - first[1]).abs() <= (edge - last[1]).abs() {
+            first[0]
+        } else {
+            last[0]
+        }
+    });
+    v.clamp(h.min.min(h.max), h.max.max(h.min))
 }
 
 /// The axis value a handle dragged to `(x, y)` gives: the point projected onto the
@@ -666,12 +826,76 @@ mod tests {
         // Dragging to 600 high is three quarters of the way: Height 75.
         assert!((handle_value(h, 130.0, 600.0) - 75.0).abs() < 1e-9);
         assert_eq!(handle_value(h, 0.0, 9999.0), 100.0, "kept within the axis");
-        // A smart glyph without such an anchor has no handle.
+        // Without such an anchor, a "Height" axis gets a box handle instead (SMO-90).
         f.glyph_mut("_stem")
             .unwrap()
             .layers
             .iter_mut()
             .for_each(|l| l.anchors.clear());
-        assert!(handles(&f, "_stem", &owner, &BTreeMap::new(), &t).is_empty());
+        let hs = handles(&f, "_stem", &owner, &BTreeMap::new(), &t);
+        assert_eq!(hs.len(), 1);
+        assert_eq!(hs[0].edge, Some(BoxEdge::Top));
+    }
+
+    /// SMO-90 (Handbook 9.2.3): a smart axis named Height is set by dragging the top
+    /// edge of the component's box, also with poles that aren't spaced linearly and in
+    /// a flipped component. Other axis names get no box handle.
+    #[test]
+    fn width_and_height_follow_the_bounding_box() {
+        let f = with_stem();
+        let owner = f.glyph("I").unwrap().layer("m01").unwrap().clone();
+        let t = [1.0, 0.0, 0.0, 1.0, 85.0, 0.0];
+        let at50 = BTreeMap::from([("Height".into(), 50.0)]);
+        let hs = handles(&f, "_stem", &owner, &at50, &t);
+        assert_eq!(hs.len(), 1);
+        let h = &hs[0];
+        assert_eq!(h.edge, Some(BoxEdge::Top));
+        assert_eq!(
+            (h.at, h.at_min, h.at_max),
+            ([125.0, 500.0], [125.0, 300.0], [125.0, 700.0])
+        );
+        assert_eq!(h.samples.len(), BOX_SAMPLES + 1);
+        // Dragged to the pole's height: Height 100. Three quarters: 75. Past it: 100.
+        assert!((box_value(h, 700.0) - 100.0).abs() < 1e-9);
+        assert!((box_value(h, 600.0) - 75.0).abs() < 1e-9);
+        assert_eq!(box_value(h, 9999.0), 100.0);
+        assert_eq!(box_value(h, -50.0), 0.0);
+
+        // A pole at Height 50 that is already 600 tall: 600 now means 50, not 75.
+        let (mut g, mid) = add_pole(&f, "_stem", "m01", &at50).unwrap();
+        g.glyph_mut("_stem")
+            .unwrap()
+            .layer_mut(&mid)
+            .unwrap()
+            .shapes = vec![rect(0.0, 0.0, 80.0, 600.0)];
+        let h = &handles(&g, "_stem", &owner, &at50, &t)[0];
+        assert!(
+            (box_value(h, 600.0) - 50.0).abs() < 0.5,
+            "{}",
+            box_value(h, 600.0)
+        );
+        assert!(
+            (box_value(h, 650.0) - 75.0).abs() < 0.5,
+            "{}",
+            box_value(h, 650.0)
+        );
+
+        // Flipped upside down: the bottom edge moves, and dragging it down grows it.
+        let flipped = [1.0, 0.0, 0.0, -1.0, 85.0, 700.0];
+        let h = &handles(&f, "_stem", &owner, &at50, &flipped)[0];
+        assert_eq!(h.edge, Some(BoxEdge::Bottom));
+        assert!((box_value(h, 0.0) - 100.0).abs() < 1e-9);
+
+        // An axis with another name has no box handle.
+        let mut other = f.clone();
+        other.glyph_mut("_stem").unwrap().smart_axes[0].name = "Tall".into();
+        for l in &mut other.glyph_mut("_stem").unwrap().layers {
+            if let Some(s) = l.smart.as_mut() {
+                if let Some(v) = s.remove("Height") {
+                    s.insert("Tall".into(), v);
+                }
+            }
+        }
+        assert!(handles(&other, "_stem", &owner, &BTreeMap::new(), &t).is_empty());
     }
 }

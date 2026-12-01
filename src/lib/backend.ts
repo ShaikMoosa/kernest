@@ -194,6 +194,10 @@ export interface SmartHandle {
   min: number;
   max: number;
   value: number;
+  /** A Width or Height handle on the component's bounding box: the edge it moves (SMO-90). */
+  edge?: "left" | "right" | "bottom" | "top";
+  /** For a box handle: [value, edge position] at evenly spaced values. */
+  samples?: [number, number][];
 }
 
 /** An axis of a smart glyph, such as Width 0–100. */
