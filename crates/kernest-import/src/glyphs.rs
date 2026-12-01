@@ -1114,6 +1114,14 @@ fn feature_parameter(p: &glyphs_reader::Plist, name: &str) -> kernest_core::Cust
     }
 }
 
+/// The anchor a Glyphs component attaches to when it names one (`anchor = top_viet;`).
+fn component_anchor(c: &glyphs_reader::Plist) -> Option<String> {
+    c.get("anchor")
+        .and_then(|a| a.as_str())
+        .map(|a| a.trim().to_string())
+        .filter(|a| !a.is_empty())
+}
+
 /// The feature code parameters among a Glyphs instance's custom parameters.
 fn feature_parameters_of(inst: &glyphs_reader::Plist) -> Vec<kernest_core::CustomParameter> {
     inst.get("customParameters")
@@ -1395,8 +1403,9 @@ fn restore_masks(l: &mut Layer, ld: &glyphs_reader::Plist) {
     }
 }
 
-/// Glyphs' "Disable Automatic Alignment" (`alignment = -1` on a component), which
-/// glyphs-reader drops: such components are placed by hand in Kernest.
+/// Glyphs' "Disable Automatic Alignment" (`alignment = -1` on a component) and the
+/// anchor a component attaches to (`anchor = top_viet;`), which glyphs-reader drops:
+/// such components are placed by hand, or on that anchor, in Kernest.
 fn restore_alignment(l: &mut Layer, ld: &glyphs_reader::Plist) {
     let raw: Vec<&glyphs_reader::Plist> = match ld.get("shapes").and_then(|s| s.as_array()) {
         Some(list) => list.iter().filter(|s| s.get("ref").is_some()).collect(),
@@ -1410,19 +1419,22 @@ fn restore_alignment(l: &mut Layer, ld: &glyphs_reader::Plist) {
         .iter()
         .map(|c| c.get("alignment").and_then(num) == Some(-1.0))
         .collect();
-    if !manual.contains(&true) {
+    // The anchor each component attaches to, such as `top_viet` (SMO-89).
+    let picked: Vec<Option<String>> = raw.iter().map(|c| component_anchor(c)).collect();
+    if !manual.contains(&true) && picked.iter().all(Option::is_none) {
         return;
     }
-    for (align, m) in l
+    for ((align, anchor), (m, a)) in l
         .shapes
         .iter_mut()
         .filter_map(|s| match s {
-            Shape::Component { align, .. } => Some(align),
+            Shape::Component { align, anchor, .. } => Some((align, anchor)),
             _ => None,
         })
-        .zip(manual)
+        .zip(manual.into_iter().zip(picked))
     {
         *align = !m;
+        *anchor = a;
     }
 }
 
@@ -2041,6 +2053,8 @@ fn shape_v3(d: &glyphs_reader::Plist) -> Option<Shape> {
             smart: piece(d),
             // `alignment = -1` is Glyphs' "Disable Automatic Alignment".
             align: d.get("alignment").and_then(num) != Some(-1.0),
+            // The anchor it attaches to, such as `top_viet` (SMO-89).
+            anchor: component_anchor(d),
         });
     }
     let nodes = d.get("nodes")?.as_array()?;
@@ -2139,6 +2153,7 @@ fn shapes_v2(d: &glyphs_reader::Plist) -> Vec<Shape> {
             transform,
             smart: piece(c),
             align: c.get("alignment").and_then(num) != Some(-1.0),
+            anchor: component_anchor(c),
         });
     }
     out

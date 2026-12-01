@@ -394,6 +394,7 @@ fn glyphs_component_alignment_round_trip() {
             transform: [1.0, 0.0, 0.0, 1.0, 300.0, 0.0],
             smart: Default::default(),
             align: false,
+            anchor: None,
         },
     ];
     let dir = tempfile::tempdir().unwrap();
@@ -767,6 +768,42 @@ fn os2_parameters_round_trip_through_glyphs_and_ufo() {
     );
 }
 
+/// SMO-89: the anchor a component attaches to (`top_viet`) survives Save As .glyphs
+/// and reopening, in every master; components without one stay without.
+#[test]
+fn component_anchor_choice_round_trips_through_glyphs() {
+    let mut src = two_masters();
+    for l in &mut src.glyph_mut("H").unwrap().layers {
+        l.shapes.push(kernest_core::Shape::Component {
+            base: "O".into(),
+            transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            smart: BTreeMap::new(),
+            align: true,
+            anchor: Some("top_viet".into()),
+        });
+        l.shapes
+            .push(kernest_core::Shape::component("I", kernest_core::IDENTITY));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Viet.glyphs");
+    kernest_import::write_glyphs(&src, &path).unwrap();
+    let f = import(&path).unwrap().font;
+    let g = f.glyph("H").unwrap();
+    for m in &f.masters {
+        let anchors: Vec<Option<String>> = g
+            .layer(&m.id)
+            .unwrap()
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                kernest_core::Shape::Component { anchor, .. } => Some(anchor.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(anchors, [Some("top_viet".to_string()), None], "{}", m.name);
+    }
+}
+
 /// SMO-88 (Handbook 9.1.6): a Glyphs file with a component on a deleted glyph and
 /// two glyphs that use each other still opens, keeps the components, lists them as
 /// problems, and exports without them.
@@ -777,6 +814,7 @@ fn missing_and_circular_components_open_and_export() {
         transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
         smart: BTreeMap::new(),
         align: false,
+        anchor: None,
     };
     let mut src = two_masters();
     for l in &mut src.glyph_mut("H").unwrap().layers {

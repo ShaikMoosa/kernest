@@ -311,6 +311,33 @@ pub fn set_component_align(
     set_component_align_in(doc, &glyph, &master_id, index, align)
 }
 
+fn set_component_anchor_in(
+    doc: &mut Document,
+    glyph: &str,
+    key: &str,
+    index: usize,
+    anchor: Option<&str>,
+) -> CmdResult<LayerView> {
+    ensure_glyph_unlocked(&doc.font, glyph)?;
+    let next = anchors::set_component_anchor(&doc.font, glyph, key, index, anchor)?;
+    apply_edit(doc, next, glyph, key)
+}
+
+/// Sets which anchor a component attaches to, such as `top_viet` (empty: its plain
+/// one), in every master (SMO-89).
+#[tauri::command]
+pub fn set_component_anchor(
+    state: State<AppState>,
+    glyph: String,
+    master_id: String,
+    index: usize,
+    anchor: Option<String>,
+) -> CmdResult<LayerView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    set_component_anchor_in(doc, &glyph, &master_id, index, anchor.as_deref())
+}
+
 fn create_composites_in(doc: &mut Document, names: &[String]) -> CmdResult<CompositesResult> {
     let r = anchors::create_composites(&doc.font, names)?;
     if doc
@@ -357,6 +384,39 @@ mod tests {
 
     fn anchor<'a>(view: &'a LayerView, name: &str) -> &'a kernest_core::Anchor {
         view.anchors.iter().find(|a| a.name == name).unwrap()
+    }
+
+    /// SMO-89: the layer view offers the acute an alternate anchor of the A, and
+    /// picking it moves the acute there and shows it as chosen.
+    #[test]
+    fn components_offer_and_take_alternate_anchors() {
+        let mut doc = doc_with_accents();
+        let top = anchor(&layer_view_of(&doc, "A", "m01").unwrap(), "top").clone();
+        let a = doc.font.glyph_mut("A").unwrap().layer_mut("m01").unwrap();
+        a.anchors.push(Anchor {
+            name: "top_alt".into(),
+            x: top.x + 100.0,
+            y: top.y + 40.0,
+        });
+        let before = layer_view_of(&doc, "Aacute", "m01").unwrap();
+        assert_eq!(before.components[1].anchor_choices, ["top_alt"]);
+        assert!(before.components[0].anchor_choices.is_empty());
+        let at = |doc: &Document| match &doc
+            .font
+            .glyph("Aacute")
+            .unwrap()
+            .layer("m01")
+            .unwrap()
+            .shapes[1]
+        {
+            Shape::Component { transform, .. } => (transform[4], transform[5]),
+            _ => panic!(),
+        };
+        let (x0, y0) = at(&doc);
+        let after = set_component_anchor_in(&mut doc, "Aacute", "m01", 1, Some("top_alt")).unwrap();
+        assert_eq!(after.components[1].anchor.as_deref(), Some("top_alt"));
+        let (x, y) = at(&doc);
+        assert_eq!((x - x0, y - y0), (100.0, 40.0));
     }
 
     #[test]

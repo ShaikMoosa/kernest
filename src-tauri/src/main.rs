@@ -200,6 +200,7 @@ fn main() {
             anchors::remove_anchors,
             anchors::set_default_anchors,
             anchors::set_component_align,
+            anchors::set_component_anchor,
             anchors::create_composites,
             tools::set_guides,
             tools::set_guide_scope,

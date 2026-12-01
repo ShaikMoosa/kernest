@@ -2875,4 +2875,6 @@ export const ar: Dict = {
   "\"{glyph}\" uses the component \"{base}\", but there is no glyph with that name.": "«{glyph}» يستخدم المكوّن «{base}»، لكن لا يوجد حرف بهذا الاسم.",
   "\"{glyph}\" uses \"{base}\" as a component, which contains it in turn.": "«{glyph}» يستخدم «{base}» كمكوّن، وهو بدوره يحتويه.",
   "Components: {problem} It was left out of the export.": "المكوّنات: {problem} استُبعد من التصدير.",
+  // SMO-89 · Alternate anchors
+  "The anchor this component attaches to: its plain one, or an alternate such as top_viet for stacked Vietnamese marks. Applies in every master.": "المرساة التي يلتصق بها هذا المكوّن: العادية، أو بديلة مثل top_viet للعلامات الفيتنامية المتراكبة. ينطبق على كل الماسترات.",
 };

@@ -2166,6 +2166,7 @@ pub(crate) mod tests {
             transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
             smart: BTreeMap::new(),
             align: false,
+            anchor: None,
         }];
         let out = tempfile::tempdir().unwrap();
         let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
@@ -3197,6 +3198,7 @@ pub(crate) mod tests {
             transform,
             smart: BTreeMap::new(),
             align: false,
+            anchor: None,
         }
     }
 
@@ -4605,6 +4607,7 @@ pub(crate) mod tests {
                 transform: kernest_core::IDENTITY,
                 smart: Default::default(),
                 align: Default::default(),
+                anchor: None,
             });
             comp.layers.push(l);
         }
@@ -5697,6 +5700,7 @@ pub(crate) mod tests {
                 transform: [1.0, 0.0, 0.0, 1.0, 80.0, 0.0],
                 smart: BTreeMap::from([("Height".into(), h)]),
                 align: true,
+                anchor: None,
             }];
         }
         let out = tempfile::tempdir().unwrap();
