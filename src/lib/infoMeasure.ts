@@ -112,3 +112,104 @@ export function stepValue(value: number, keyName: string, shift: boolean): numbe
 
 /** Selection keys of every point, for tests and callers that build selections. */
 export const pointKey = key;
+
+/**
+ * SMO-44 · The selected points scaled by `sx`, `sy` around `origin`. Handles of a
+ * selected node scale with it even when they aren't selected themselves, so a
+ * curve keeps its shape.
+ */
+export function scaleSelection(
+  paths: EditPath[], selection: Set<string>, sx: number, sy: number, origin: { x: number; y: number },
+): EditPath[] {
+  const moving = new Set<string>();
+  for (const k of selection) {
+    const [pi, ni] = parse(k);
+    const p = paths[pi];
+    if (!p?.nodes[ni]) continue;
+    moving.add(k);
+    if (isOn(p.nodes[ni])) {
+      for (const dir of [-1, 1] as const) {
+        const j = neighbour(p, ni, dir);
+        if (j >= 0 && !isOn(p.nodes[j])) moving.add(key(pi, j));
+      }
+    }
+  }
+  return paths.map((p, pi) => ({
+    ...p,
+    nodes: p.nodes.map((n, ni) => (moving.has(key(pi, ni))
+      ? { ...n, x: origin.x + (n.x - origin.x) * sx, y: origin.y + (n.y - origin.y) * sy }
+      : n)),
+  }));
+}
+
+/** SMO-44 · How many nodes (on-curve), handles and paths a selection touches. */
+export function selectionCounts(paths: EditPath[], selection: Set<string>): { nodes: number; handles: number; paths: number } {
+  let nodes = 0;
+  let handles = 0;
+  const touched = new Set<number>();
+  for (const k of selection) {
+    const [pi, ni] = parse(k);
+    const n = paths[pi]?.nodes[ni];
+    if (!n) continue;
+    touched.add(pi);
+    if (isOn(n)) nodes++;
+    else handles++;
+  }
+  return { nodes, handles, paths: touched.size };
+}
+
+/**
+ * SMO-44 · A typed field value with arithmetic: a number or an expression
+ * (`300+20`, `(1+2)*3`), or an operation on the current value (`+10`, `*2`, `/2`).
+ * A leading minus is a negative number, as typed. Null when it can't be read.
+ */
+export function evalField(text: string, current: number): number | null {
+  const s = text.replace(/[−–]/g, "-").replace(/[×]/g, "*").replace(/÷/g, "/").replace(/\s+/g, "");
+  if (s === "") return null;
+  const relative = /^[+*/]/.test(s);
+  const expr = relative ? `${current}${s}` : s;
+  if (!/^[-+*/().0-9]+$/.test(expr)) return null;
+  // A small recursive-descent parser: no eval.
+  let i = 0;
+  const peek = () => expr[i];
+  const num = (): number | null => {
+    if (peek() === "(") {
+      i++;
+      const v = sum();
+      if (peek() !== ")") return null;
+      i++;
+      return v;
+    }
+    if (peek() === "-" || peek() === "+") {
+      const sign = expr[i++] === "-" ? -1 : 1;
+      const v = num();
+      return v === null ? null : sign * v;
+    }
+    const m = /^\d*\.?\d+|^\d+\./.exec(expr.slice(i));
+    if (!m) return null;
+    i += m[0].length;
+    return Number(m[0]);
+  };
+  const product = (): number | null => {
+    let v = num();
+    while (v !== null && (peek() === "*" || peek() === "/")) {
+      const op = expr[i++];
+      const r = num();
+      if (r === null) return null;
+      v = op === "*" ? v * r : v / r;
+    }
+    return v;
+  };
+  const sum = (): number | null => {
+    let v = product();
+    while (v !== null && (peek() === "+" || peek() === "-")) {
+      const op = expr[i++];
+      const r = product();
+      if (r === null) return null;
+      v = op === "+" ? v + r : v - r;
+    }
+    return v;
+  };
+  const v = sum();
+  return v !== null && i === expr.length && Number.isFinite(v) ? v : null;
+}
