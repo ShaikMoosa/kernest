@@ -383,6 +383,10 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .metric-input:disabled { background: var(--k-bg-app); color: var(--k-text-muted); }
 .info-sep { width: 1px; align-self: stretch; background: var(--k-border-default); margin: 0 var(--k-space-4); }
 .info-count { min-width: 136px; padding-bottom: 7px; }
+/* SMO-92: the reference point picker and the two-point distance in the info panel. */
+.info-origin { align-self: flex-end; margin-bottom: 4px; }
+.info-measure { display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px; align-self: flex-end; white-space: nowrap; }
+.info-measure-value { font: 600 14px var(--k-font-code); font-variant-numeric: tabular-nums; }
 
 /* ---------- Components & picker ---------- */
 .component-fill { cursor: pointer; }

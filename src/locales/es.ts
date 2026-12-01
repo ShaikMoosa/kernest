@@ -2666,4 +2666,10 @@ export const es: Dict = {
   "Components: {problem} It was left out of the export.": "Componentes: {problem} Se omitió en la exportación.",
   // SMO-89 · Alternate anchors
   "The anchor this component attaches to: its plain one, or an alternate such as top_viet for stacked Vietnamese marks. Applies in every master.": "El anclaje al que se une este componente: el normal, o uno alternativo como top_viet para marcas vietnamitas apiladas. Se aplica en todos los másteres.",
+  // SMO-92 · Info box measuring
+  "Length": "Longitud",
+  "How long the handle is. A length you type keeps its direction.": "La longitud del manejador. Una longitud que escribas mantiene su dirección.",
+  "The handle's offset from its node": "El desplazamiento del manejador respecto a su nodo",
+  "Distance between the two selected points": "Distancia entre los dos puntos seleccionados",
+  "X and Y refer to this point of the selection": "X e Y se refieren a este punto de la selección",
 };
