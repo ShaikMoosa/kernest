@@ -2,13 +2,14 @@
 //! 6.1.6 and 6.2.6): `fsType`, `panose`, `unicodeRanges`, `codePageRanges`,
 //! `isFixedPitch`, and the strikeout, subscript and superscript sizes and offsets.
 //!
-//! They can sit on the font and on each master; a master's value wins. Numbers are
+//! They can sit on the font, on each master and on each instance (SMO-169); an
+//! instance's value wins over its master's, which wins over the font's. Numbers are
 //! interpolated between masters for instances; lists and switches come from the master
 //! at the instance's location, else the default master, else the font.
 
 use std::collections::BTreeMap;
 
-use crate::model::{CustomParameter, Font};
+use crate::model::{CustomParameter, Font, Instance};
 
 /// The number parameters, by their Glyphs names.
 pub const METRICS: [&str; 10] = [
@@ -234,8 +235,13 @@ fn overlay(under: Os2Params, over: Os2Params) -> Os2Params {
 
 /// The settings for an export at `location`: the font's, then the master's there (or
 /// the default master's), with numbers interpolated between the masters when every
-/// master has them. Problems are reported once per parameter list.
-pub fn at(font: &Font, location: &BTreeMap<String, f64>) -> (Os2Params, Vec<String>) {
+/// master has them, then the instance's own (for a static instance). Problems are
+/// reported once per parameter list.
+pub fn at(
+    font: &Font,
+    location: &BTreeMap<String, f64>,
+    instance: Option<&Instance>,
+) -> (Os2Params, Vec<String>) {
     let mut problems = Vec::new();
     let base = read(&font.info.custom_parameters, &mut problems);
     let per_master: Vec<Os2Params> = font
@@ -269,6 +275,10 @@ pub fn at(font: &Font, location: &BTreeMap<String, f64>) -> (Os2Params, Vec<Stri
             }
         }
     }
+    if let Some(i) = instance {
+        let own = read(&i.custom_parameters, &mut problems);
+        out = overlay(out, own);
+    }
     problems.sort();
     problems.dedup();
     (out, problems)
@@ -277,7 +287,13 @@ pub fn at(font: &Font, location: &BTreeMap<String, f64>) -> (Os2Params, Vec<Stri
 /// Everything an export would report about these parameters, for Font Info.
 pub fn check(font: &Font) -> Vec<String> {
     let loc = crate::interpolate::default_master(font).location.clone();
-    at(font, &loc).1
+    let mut problems = at(font, &loc, None).1;
+    for i in &font.instances {
+        let mut own = Vec::new();
+        read(&i.custom_parameters, &mut own);
+        problems.extend(own.into_iter().map(|p| format!("{}: {p}", i.name)));
+    }
+    problems
 }
 
 #[cfg(test)]
@@ -376,7 +392,7 @@ mod tests {
         let bold_i = f.masters.iter().position(|m| m.id == bold).unwrap();
         f.masters[bold_i].custom_parameters =
             vec![param("strikeoutSize", "90"), param("fsType", "(2)")];
-        let at_w = |w: f64| at(&f, &BTreeMap::from([("wght".to_string(), w)]));
+        let at_w = |w: f64| at(&f, &BTreeMap::from([("wght".to_string(), w)]), None);
         let (regular, problems) = at_w(400.0);
         assert!(problems.is_empty());
         assert_eq!(
@@ -395,5 +411,48 @@ mod tests {
             (Some(vec![3]), 70.0)
         );
         assert!(check(&f).is_empty());
+
+        // SMO-169: an instance's own values win over its master's and the font's;
+        // what it doesn't set still comes from them.
+        let mut inst = f
+            .instances
+            .first()
+            .cloned()
+            .unwrap_or_else(|| crate::model::Instance {
+                name: "Heavy".into(),
+                location: BTreeMap::new(),
+                export: true,
+                weight_class: None,
+                width_class: None,
+                style_link: None,
+                rename_glyphs: Vec::new(),
+                remove_glyphs: Vec::new(),
+                family_name: None,
+                localized_family_names: BTreeMap::new(),
+                feature_parameters: Vec::new(),
+                processing: Default::default(),
+                disabled_masters: Vec::new(),
+                autohint: true,
+                names: Default::default(),
+                custom_parameters: Vec::new(),
+            });
+        inst.name = "Heavy".into();
+        inst.custom_parameters = vec![param("fsType", "(8)"), param("panose", "(1, 2)")];
+        let heavy_loc = BTreeMap::from([("wght".to_string(), 700.0)]);
+        let (own, problems) = at(&f, &heavy_loc, Some(&inst));
+        assert_eq!(own.fs_type, Some(vec![8]));
+        assert_eq!(
+            own.metrics["strikeoutSize"], 90.0,
+            "the master's, unchanged"
+        );
+        assert_eq!(own.panose, None, "a bad instance value is left out");
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        // Font Info reports an instance's problems under its name.
+        f.instances = vec![inst];
+        let reported = check(&f);
+        assert!(
+            reported.len() == 1 && reported[0].starts_with("Heavy: panose:"),
+            "{reported:?}"
+        );
     }
 }

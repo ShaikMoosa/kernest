@@ -463,6 +463,23 @@ function ParamsTable({ params, onSave }: { params: CustomParameter[]; onSave: (l
   );
 }
 
+/** SMO-169 · An instance's own OS/2 and post parameters, folded like its feature code. */
+function InstanceParamsFields({ params, onChange }: { params: CustomParameter[] | undefined; onChange: (list: CustomParameter[]) => void }) {
+  const list = params ?? [];
+  const on = list.filter((p) => !p.disabled).length;
+  const save = async (next: CustomParameter[]) => { onChange(next); return true; };
+  return (
+    <details className="fi-names fi-instance-params" open={list.length > 0 ? true : undefined}>
+      <summary className="k-caption">{list.length > 0 ? tn(on, "OS/2 parameters ({n} parameter)", "OS/2 parameters ({n} parameters)") : t("OS/2 parameters")}</summary>
+      <p className="k-caption muted">{t("Parameters for this instance's static fonts only. Its OS/2 values win over the master's and the font's; variable fonts don't use them.")}</p>
+      {list.length > 0 && <ParamsTable params={list} onSave={save} />}
+      <div className="fi-row">
+        <AddOs2Param onAdd={(p) => onChange([...list, p])} />
+      </div>
+    </details>
+  );
+}
+
 export function FontInfoView({ version, onChanged, onError, onGenerateInstances }: Props) {
   const [info, setInfo] = useState<FontInfo | null>(null);
   const [group, setGroup] = useState<string>(() => { try { return localStorage.getItem("kernest.fontInfoGroup") ?? "general"; } catch { return "general"; } });
@@ -1138,6 +1155,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
               <NamingFields names={it.names} instance={it.name} onChange={(names) => patch({ names })} />
               <GlyphProcessingFields value={it} rename={it.renameGlyphs} remove={it.removeGlyphs} owner={it.name} variable={false} onChange={(p) => patch(p)} />
               <FeatureCodeFields params={it.featureParameters} owner={it.name} onChange={(featureParameters) => patch({ featureParameters })} />
+              <InstanceParamsFields params={it.customParameters} onChange={(list) => patch({ customParameters: list.length ? list : undefined })} />
             </div>
             );
           })}

@@ -56,6 +56,7 @@ fn two_masters() -> Font {
         disabled_masters: Vec::new(),
         family_name: None,
         localized_family_names: Default::default(),
+        custom_parameters: Vec::new(),
     });
     // A brace layer for H and an alternate for o.
     let (mut f, brace) =
@@ -764,6 +765,43 @@ fn os2_parameters_round_trip_through_glyphs_and_ufo() {
         bold.iter().any(|c| c.name == "fsType" && c.value == "(2)"),
         "{bold:?}"
     );
+}
+
+/// SMO-169: an instance's OS/2 parameters survive Save As .glyphs and reopening.
+#[test]
+fn instance_os2_parameters_round_trip_through_glyphs() {
+    let p = |name: &str, value: &str| kernest_core::CustomParameter {
+        name: name.into(),
+        value: value.into(),
+        disabled: false,
+    };
+    let mut src = two_masters();
+    let mut bold = src.instances.first().cloned().expect("an instance");
+    bold.name = "Bold".into();
+    bold.custom_parameters = vec![p("fsType", "(2)"), p("strikeoutSize", "90")];
+    let mut plain = bold.clone();
+    plain.name = "Light".into();
+    plain.custom_parameters.clear();
+    src.instances = vec![plain, bold];
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Inst.glyphs");
+    kernest_import::write_glyphs(&src, &path).unwrap();
+    let f = import(&path).unwrap().font;
+    let bold = f.instances.iter().find(|i| i.name == "Bold").unwrap();
+    let names: Vec<(String, String)> = bold
+        .custom_parameters
+        .iter()
+        .map(|c| (c.name.clone(), c.value.trim().replace(['\n', ' '], "")))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("fsType".to_string(), "(2)".to_string()),
+            ("strikeoutSize".to_string(), "90".to_string())
+        ]
+    );
+    let light = f.instances.iter().find(|i| i.name == "Light").unwrap();
+    assert!(light.custom_parameters.is_empty());
 }
 
 /// SMO-50: a contextual anchor's context survives Save As .glyphs and reopening.

@@ -397,6 +397,7 @@ fn named_instances(font: &FontRef, kernest_axes: &[Axis]) -> Vec<Instance> {
                 disabled_masters: Vec::new(),
                 family_name: None,
                 localized_family_names: Default::default(),
+                custom_parameters: Vec::new(),
             }
         })
         .collect()

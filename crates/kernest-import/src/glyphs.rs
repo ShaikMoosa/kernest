@@ -456,6 +456,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
             disabled_masters: Vec::new(),
             family_name: None,
             localized_family_names: Default::default(),
+            custom_parameters: Vec::new(),
         })
         .collect();
 
@@ -1202,6 +1203,11 @@ fn read_instance_swaps(root: &glyphs_reader::Plist, font: &mut Font, warnings: &
         target.family_name = family.filter(|f| *f != font_family || !others.is_empty());
         target.localized_family_names = others;
         target.feature_parameters = feature_parameters_of(inst);
+        // Its own OS/2 and post parameters (SMO-169), applied on export.
+        target.custom_parameters = custom_parameters(inst)
+            .into_iter()
+            .filter(|p| kernest_core::os2params::NAMES.contains(&p.name.as_str()))
+            .collect();
         for p in inst
             .get("customParameters")
             .and_then(|p| p.as_array())

@@ -1448,6 +1448,19 @@ pub fn glyphs_source(font: &Font) -> String {
                         ));
                     }
                     ip.extend(feature_parameters(&i.feature_parameters));
+                    // Its own OS/2 and post parameters (SMO-169), value text intact.
+                    for p in i.custom_parameters.iter().filter(|p| !p.name.trim().is_empty()) {
+                        let value = if p.value.trim().is_empty() {
+                            "\"\""
+                        } else {
+                            p.value.as_str()
+                        };
+                        let off = if p.disabled { "disabled = 1;\n" } else { "" };
+                        ip.push(format!(
+                            "{{\n{off}name = {};\nvalue = {value};\n}}",
+                            q(&p.name)
+                        ));
+                    }
                     ip.extend(processing_parameters(&i.processing));
                     if !i.autohint {
                         ip.push("{\nname = Autohint;\nvalue = 0;\n}".into());

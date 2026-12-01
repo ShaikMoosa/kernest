@@ -416,9 +416,11 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     if font.info.use_typo_metrics {
         info.open_type_os2_selection = Some(vec![7]);
     }
-    // OS/2 and post settings from Glyphs custom parameters (SMO-27). Problems are
-    // reported once for the whole export; bad values are simply left out here.
-    let (os2, _) = kernest_core::os2params::at(font, &src.location);
+    // OS/2 and post settings from Glyphs custom parameters (SMO-27), the instance's
+    // own winning (SMO-169; variable fonts have none). Problems are reported once for
+    // the whole export; bad values are simply left out here.
+    let instance = src.instance.filter(|_| !src.variable);
+    let (os2, _) = kernest_core::os2params::at(font, &src.location, instance);
     if let Some(v) = os2.fs_type {
         info.open_type_os2_type = Some(v);
     }
