@@ -183,6 +183,9 @@ pub fn preview_ttf(
     master_id: &str,
     location: Option<&Location>,
 ) -> Result<(Vec<u8>, Vec<String>), String> {
+    // Components on missing glyphs or in a cycle can't be compiled (SMO-88).
+    let unbroken = kernest_core::badrefs::without_bad_components(font);
+    let font = &unbroken;
     let src = match location {
         Some(l) => instance_source(font, "Preview", l)?,
         None => {
@@ -669,6 +672,14 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
     if opts.otf {
         report.warnings.extend(measured_stems_notes(font));
     }
+    // Components on missing glyphs or in a cycle are left out (SMO-88).
+    report.warnings.extend(
+        kernest_core::badrefs::messages(font)
+            .into_iter()
+            .map(|m| format!("Components: {m} It was left out of the export.")),
+    );
+    let unbroken = kernest_core::badrefs::without_bad_components(font);
+    let font = &unbroken;
     check_file_clashes(font, opts)?;
     // Smart components become outlines; the compiler only sees plain shapes.
     let flat = kernest_core::smart::flatten_font(font);

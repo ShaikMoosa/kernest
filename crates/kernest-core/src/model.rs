@@ -1601,7 +1601,8 @@ impl Font {
     }
 
     /// Checks structural invariants: unique names, layers reference real masters,
-    /// every glyph has a layer for every master, components point at existing glyphs.
+    /// every glyph has a layer for every master. Components may point at missing glyphs
+    /// (they are drawn as placeholders and left out of exports; see `badrefs`).
     /// The number of colours in each palette (0 without palettes).
     pub fn palette_size(&self) -> usize {
         self.palettes.first().map_or(0, Vec::len)
@@ -1700,16 +1701,6 @@ impl Font {
                         "glyph \"{}\" has a layer for unknown master \"{}\"",
                         g.name, l.master_id
                     ));
-                }
-                for s in &l.shapes {
-                    if let Shape::Component { base, .. } = s {
-                        if !names.contains(base.as_str()) {
-                            return bad(format!(
-                                "glyph \"{}\" uses missing component \"{base}\"",
-                                g.name
-                            ));
-                        }
-                    }
                 }
             }
             for m in &self.masters {

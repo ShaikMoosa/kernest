@@ -122,14 +122,15 @@ fn finish(imp: &mut Imported) {
                 master.then(|| master_ids.iter().position(|m| *m == l.master_id)),
             )
         });
-        for l in &mut g.layers {
-            l.shapes.retain(|s| match s {
-                kernest_core::Shape::Component { base, .. } if !names.contains(base) => {
-                    *missing_components.entry(base.clone()).or_default() += 1;
-                    false
+        // Components on missing glyphs are kept as placeholders (SMO-88).
+        for l in &g.layers {
+            for s in &l.shapes {
+                if let kernest_core::Shape::Component { base, .. } = s {
+                    if !names.contains(base) {
+                        *missing_components.entry(base.clone()).or_default() += 1;
+                    }
                 }
-                _ => true,
-            });
+            }
         }
     }
     missing_layers.dedup();
@@ -144,7 +145,7 @@ fn finish(imp: &mut Imported) {
     if !missing_components.is_empty() {
         let names: Vec<String> = missing_components.into_keys().collect();
         imp.warnings.push(format!(
-            "Components referring to missing glyphs were removed: {}",
+            "Components refer to missing glyphs and show as placeholders until those glyphs are added: {}",
             list(&names)
         ));
     }

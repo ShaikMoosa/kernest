@@ -268,6 +268,12 @@ interface Props {
 }
 
 /** S05 · Edit View — draw and edit one glyph layer. */
+/** Why a component is drawn as a placeholder (SMO-88): the backend says so, and a
+ * base missing from the glyph list counts too while the layer catches up. */
+function placeholderOf(c: ComponentView, glyphNames: Set<string>): ComponentView["placeholder"] {
+  return c.placeholder ?? (glyphNames.has(c.base) ? undefined : "missing");
+}
+
 export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
@@ -2307,12 +2313,20 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 </g>
               );
             }))}
-            {/* A component whose base glyph is missing: a dashed box where it would sit. */}
-            {comps.map((c, i) => glyphNames.has(c.base) ? null : (
-              <rect key={`cm${i}`} x={c.transform[4] + c.dx} y={c.transform[5] + c.dy} width={500} height={layer.metrics.capHeight} className="component-missing">
-                <title>{t("Missing glyph: {name}", { name: c.base })}</title>
-              </rect>
-            ))}
+            {/* Placeholders (SMO-88): a dashed box where a component on a missing, empty
+                or circular base would sit. */}
+            {comps.map((c, i) => {
+              const kind = placeholderOf(c, glyphNames);
+              if (!kind) return null;
+              const tip = kind === "missing" ? t("Missing glyph: {name}", { name: c.base })
+                : kind === "empty" ? t("Empty glyph: {name}. Draw it, or remove the component.", { name: c.base })
+                : t("Circular component: {name} contains this glyph. It is left out of exports.", { name: c.base });
+              return (
+                <rect key={`cm${i}`} x={c.transform[4] + c.dx} y={c.transform[5] + c.dy} width={500} height={layer.metrics.capHeight} className={`component-missing is-${kind}`}>
+                  <title>{tip}</title>
+                </rect>
+              );
+            })}
             {focusPath !== null && paths[focusPath] ? <>
               <path d={pathsToSvg(paths.filter((p, i) => i !== focusPath && !p.stroke && !enginePaths.has(i)))} className="glyph-fill is-dimmed" fillRule="nonzero" pointerEvents="none" />
               {!paths[focusPath].stroke && !enginePaths.has(focusPath) && <path d={pathsToSvg([paths[focusPath]])} className="glyph-fill" fillRule="nonzero" />}
@@ -2343,8 +2357,10 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           {/* Component labels */}
           {comps.map((c, i) => {
             const at = toScreen(c.transform[4] + c.dx, c.transform[5] + c.dy);
-            const missing = !glyphNames.has(c.base);
-            return compSel.has(i) || missing ? <text key={`cl${i}`} x={at.x + 4} y={at.y + 14} className={`component-label${missing ? " is-missing" : ""}`}>{c.base}</text> : null;
+            const kind = placeholderOf(c, glyphNames);
+            const broken = kind === "missing" || kind === "circular";
+            const note = kind === "missing" ? t("missing") : kind === "empty" ? t("empty") : kind === "circular" ? t("circular") : "";
+            return compSel.has(i) || kind ? <text key={`cl${i}`} x={at.x + 4} y={at.y + 14} className={`component-label${broken ? " is-missing" : ""}`}>{kind ? `${c.base} · ${note}` : c.base}</text> : null;
           })}
           {/* Handles and nodes */}
           {showNodes && <>
