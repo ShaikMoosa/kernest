@@ -251,6 +251,19 @@ const EDGE_EPS: f64 = 0.01;
 /// the master's stem widths. Candidates closest to a stem width win; hints on
 /// the same axis never overlap. Components are resolved first.
 pub fn auto_stems(font: &Font, layer: &Layer, horizontal: &[f64], vertical: &[f64]) -> Vec<Hint> {
+    auto_stems_near(font, layer, horizontal, vertical, (0.0, 0.0))
+}
+
+/// `auto_stems`, also taking widths up to a tolerance (a fraction, such as 0.1;
+/// horizontal, vertical) away from the stem widths. Used with stems measured from
+/// the outlines, which are typical widths rather than exact ones (SMO-71).
+pub fn auto_stems_near(
+    font: &Font,
+    layer: &Layer,
+    horizontal: &[f64],
+    vertical: &[f64],
+    tolerance: (f64, f64),
+) -> Vec<Hint> {
     let mut h_edges: Vec<f64> = Vec::new();
     let mut v_edges: Vec<f64> = Vec::new();
     for_each_path(font, layer, &IDENTITY, 0, &mut |path, t| {
@@ -311,14 +324,14 @@ pub fn auto_stems(font: &Font, layer: &Layer, horizontal: &[f64], vertical: &[f6
             }
         }
     });
-    let mut hints = pick_stems(&h_edges, horizontal, true);
-    hints.extend(pick_stems(&v_edges, vertical, false));
+    let mut hints = pick_stems(&h_edges, horizontal, true, tolerance.0);
+    hints.extend(pick_stems(&v_edges, vertical, false, tolerance.1));
     hints
 }
 
 /// Deduplicates edges, then greedily pairs them into non-overlapping stems,
 /// preferring widths closest to one of `values`.
-fn pick_stems(edges: &[f64], values: &[f64], horizontal: bool) -> Vec<Hint> {
+fn pick_stems(edges: &[f64], values: &[f64], horizontal: bool, tolerance: f64) -> Vec<Hint> {
     if values.is_empty() || edges.len() < 2 {
         return Vec::new();
     }
@@ -338,7 +351,9 @@ fn pick_stems(edges: &[f64], values: &[f64], horizontal: bool) -> Vec<Hint> {
     for (i, &a) in uniq.iter().enumerate() {
         for &b in &uniq[i + 1..] {
             let width = b - a;
-            if width < min - EDGE_EPS || width > max + EDGE_EPS {
+            if width < min * (1.0 - tolerance) - EDGE_EPS
+                || width > max * (1.0 + tolerance) + EDGE_EPS
+            {
                 continue;
             }
             let score = values
@@ -372,6 +387,132 @@ fn pick_stems(edges: &[f64], values: &[f64], horizontal: bool) -> Vec<Hint> {
     }
     picked.sort_by(|a, b| a.position.total_cmp(&b.position));
     picked
+}
+
+/// Glyphs whose straight or round stems show the font's typical vertical stem, and
+/// where (as a fraction of the glyph's height) a horizontal line crosses them.
+const VERTICAL_REFERENCES: [(&str, f64); 6] = [
+    ("I", 0.25),
+    ("l", 0.25),
+    ("H", 0.25),
+    ("n", 0.25),
+    ("o", 0.5),
+    ("O", 0.5),
+];
+
+/// Glyphs whose bars and bowls show the typical horizontal stem, and where (as a
+/// fraction of the glyph's width) a vertical line crosses them.
+const HORIZONTAL_REFERENCES: [(&str, f64); 5] =
+    [("H", 0.5), ("E", 0.5), ("e", 0.5), ("o", 0.5), ("O", 0.5)];
+
+/// The ink runs (their lengths) where a line crosses the layer's outline: a
+/// horizontal line at height `at` when `across_x`, else a vertical line at `at`.
+fn ink_runs(font: &Font, layer: &Layer, across_x: bool, at: f64) -> Vec<f64> {
+    const FAR: f64 = 1.0e6;
+    let (p0, p1) = if across_x {
+        ((-FAR, at), (FAR, at))
+    } else {
+        ((at, -FAR), (at, FAR))
+    };
+    let m = crate::measure::measure(font, layer, p0, p1);
+    m.hits
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[a, b]| (b.t - a.t) * m.length)
+        .collect()
+}
+
+/// Where a line crosses the glyph, `frac` of the way across its bounds.
+fn scan_at(font: &Font, layer: &Layer, across_x: bool, frac: f64) -> Option<f64> {
+    let b = crate::geometry::bounds(font, layer)?;
+    Some(if across_x {
+        b.min_y + (b.max_y - b.min_y) * frac
+    } else {
+        b.min_x + (b.max_x - b.min_x) * frac
+    })
+}
+
+/// The most common widths among `runs` (ignoring ones too thin or too wide to be
+/// stems): the commonest, and a second when it is at least half as common. Widths
+/// within 8% of each other count as one.
+fn dominant(mut runs: Vec<f64>, upm: f64) -> Vec<f64> {
+    runs.retain(|w| *w >= upm * 0.005 && *w <= upm * 0.4);
+    runs.sort_by(f64::total_cmp);
+    let mut groups: Vec<Vec<f64>> = Vec::new();
+    for w in runs {
+        match groups.last_mut() {
+            Some(g) if w <= g[0] * 1.08 + 1.0 => g.push(w),
+            _ => groups.push(vec![w]),
+        }
+    }
+    let mut ranked: Vec<(usize, f64)> = groups
+        .iter()
+        .map(|g| (g.len(), g[g.len() / 2].round()))
+        .collect();
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.total_cmp(&b.1)));
+    let Some(&(top, _)) = ranked.first() else {
+        return Vec::new();
+    };
+    let mut out: Vec<f64> = ranked
+        .iter()
+        .take(2)
+        .filter(|(n, _)| n * 2 >= top)
+        .map(|(_, w)| *w)
+        .collect();
+    out.sort_by(f64::total_cmp);
+    out.dedup();
+    out
+}
+
+/// Typical stem widths measured from the outlines, for masters that set none
+/// (Handbook 13.2): (horizontal, vertical). Lines are drawn through reference
+/// glyphs such as I, H, n and o; a font without them (non-Latin) is measured across
+/// all its glyphs instead. `layers` are the glyphs to measure, by name.
+pub fn measure_stems(font: &Font, layers: &[(&str, &Layer)]) -> (Vec<f64>, Vec<f64>) {
+    let upm = f64::from(font.info.units_per_em.max(1));
+    let measure = |refs: &[(&str, f64)], across_x: bool| -> Vec<f64> {
+        let mut runs = Vec::new();
+        for &(name, frac) in refs {
+            let Some((_, layer)) = layers.iter().find(|(n, _)| *n == name) else {
+                continue;
+            };
+            if let Some(at) = scan_at(font, layer, across_x, frac) {
+                runs.extend(ink_runs(font, layer, across_x, at));
+            }
+        }
+        let found = dominant(runs, upm);
+        if !found.is_empty() {
+            return found;
+        }
+        // No reference glyphs: every glyph, a quarter, half and three quarters in.
+        let mut runs = Vec::new();
+        for (name, layer) in layers {
+            if font.glyph(name).is_some_and(|g| !g.export) {
+                continue;
+            }
+            for frac in [0.25, 0.5, 0.75] {
+                if let Some(at) = scan_at(font, layer, across_x, frac) {
+                    runs.extend(ink_runs(font, layer, across_x, at));
+                }
+            }
+        }
+        dominant(runs, upm)
+    };
+    // Vertical stems are crossed by horizontal lines, and the other way round.
+    let vertical = measure(&VERTICAL_REFERENCES, true);
+    let horizontal = measure(&HORIZONTAL_REFERENCES, false);
+    (horizontal, vertical)
+}
+
+/// `measure_stems` for one master's layers.
+pub fn measure_master_stems(font: &Font, master_id: &str) -> (Vec<f64>, Vec<f64>) {
+    let layers: Vec<(&str, &Layer)> = font
+        .glyphs
+        .iter()
+        .filter_map(|g| g.layer(master_id).map(|l| (g.name.as_str(), l)))
+        .collect();
+    measure_stems(font, &layers)
 }
 
 #[cfg(test)]
@@ -631,5 +772,40 @@ mod tests {
         .is_err());
         let f = set_ps_hinting(&f, Some(PsHinting::default())).unwrap();
         assert_eq!(f.info.ps_hinting, None, "defaults are stored as None");
+    }
+
+    #[test]
+    fn stems_are_measured_from_reference_glyphs() {
+        // H: bars 100 wide, a 50-tall crossbar. O: a 100-wide ring.
+        let f = sample_font();
+        let (h, o) = (h_layer(), o_layer());
+        let (horizontal, vertical) = measure_stems(&f, &[("H", &h), ("O", &o)]);
+        assert_eq!(vertical, [100.0]);
+        // The O's ring and the H's crossbar are both common enough to keep.
+        assert_eq!(horizontal, [50.0, 100.0]);
+        // Without reference glyphs (as in a non-Latin font), every glyph is measured.
+        let (horizontal, vertical) = measure_stems(&f, &[("uni0628", &h), ("uni0629", &o)]);
+        assert_eq!(vertical, [100.0]);
+        assert!(horizontal.contains(&50.0), "{horizontal:?}");
+        // Nothing to measure: no stems.
+        assert_eq!(measure_stems(&f, &[]), (vec![], vec![]));
+    }
+
+    #[test]
+    fn measured_stems_hint_near_widths() {
+        // A 104-wide O ring: no hints at exactly 100, hints within 10% of it.
+        let f = sample_font();
+        let mut o = o_layer();
+        o.shapes.truncate(1);
+        o.shapes.push(o_layer().shapes[1].clone());
+        if let Shape::Path(p) = &mut o.shapes[1] {
+            for n in &mut p.nodes {
+                n.x = 300.0 + (n.x - 300.0) * 116.0 / 120.0;
+            }
+        }
+        assert!(auto_stems(&f, &o, &[], &[100.0]).is_empty());
+        let near = auto_stems_near(&f, &o, &[], &[100.0], (0.0, 0.1));
+        let widths: Vec<f64> = near.iter().map(|h| h.width).collect();
+        assert_eq!(widths, [104.0, 104.0]);
     }
 }

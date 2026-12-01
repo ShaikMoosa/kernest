@@ -38,6 +38,17 @@ const CALLSUBR: u8 = 10;
 const RETURN: u8 = 11;
 const ENDCHAR: u8 = 14;
 const BLEND: u8 = 16;
+/// `flex` (escape 12 35): two curves and a flex depth, 13 operands. CFF only.
+pub(crate) const FLEX: u8 = 35;
+
+/// Writes an operator: one byte, or the escape and its code for `flex`.
+fn push_op(op: u8, out: &mut Vec<u8>) {
+    if op == FLEX {
+        out.extend([12, FLEX]);
+    } else {
+        out.push(op);
+    }
+}
 
 fn zero(o: &Operand) -> bool {
     o.iter().all(|v| *v == 0)
@@ -206,6 +217,12 @@ fn encode_body(segs: &[(u8, Vec<Operand>)], format: Format, regions: usize, out:
         }
     };
     for (op, a) in segs {
+        if *op == FLEX {
+            flush(&mut run, out);
+            write_args(a, out);
+            push_op(FLEX, out);
+            continue;
+        }
         let forms = classify(*op, a);
         // Prefer extending the current run; otherwise start with the most compact form.
         let extend = run.as_ref().and_then(|(start, len, args)| {
@@ -270,7 +287,7 @@ fn pieces(g: &GlyphOps, format: Format, regions: usize, optimize: bool) -> Piece
             mv.push(RMOVETO);
             for (op, a) in &g.ops[i + 1..end] {
                 write_args(a, &mut body);
-                body.push(*op);
+                push_op(*op, &mut body);
             }
         }
         contours.push((mv, body));

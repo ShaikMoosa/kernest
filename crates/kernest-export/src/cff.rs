@@ -172,7 +172,27 @@ pub(crate) fn op(code: u8, out: &mut Vec<u8>) {
 /// The charstring for one glyph, and its points' bounds.
 /// A glyph's plain operations (rmoveto / rlineto / rrcurveto with relative, rounded
 /// operands) and the bounds of its points.
-fn glyph_ops(contours: &[Contour]) -> (Ops, Option<[i32; 4]>) {
+/// Whether two curves, as the points p0 a b p1 c d p2, form a flex (Type 1 spec,
+/// 8.3): their outer ends level (or plumb), the joint between them an extreme of
+/// that direction (its handles level with it) no more than 20 units off the line
+/// through the ends, and lying between them.
+fn is_flex(p: &[(i32, i32); 7]) -> bool {
+    let check = |along: fn((i32, i32)) -> i32, across: fn((i32, i32)) -> i32| {
+        let depth = (across(p[3]) - across(p[0])).abs();
+        let (a0, a3, a6) = (along(p[0]), along(p[3]), along(p[6]));
+        across(p[0]) == across(p[6])
+            && across(p[2]) == across(p[3])
+            && across(p[4]) == across(p[3])
+            && (1..=20).contains(&depth)
+            && ((a0 < a3 && a3 < a6) || (a0 > a3 && a3 > a6))
+    };
+    check(|q| q.0, |q| q.1) || check(|q| q.1, |q| q.0)
+}
+
+/// Flex depth: the size (in 1/100 device pixel) below which the flex is drawn flat.
+const FLEX_DEPTH: i32 = 50;
+
+fn glyph_ops(contours: &[Contour], flex: bool) -> (Ops, Option<[i32; 4]>) {
     let mut ops: Ops = Vec::new();
     let mut bounds: Option<[i32; 4]> = None;
     let mut grow = |x: i32, y: i32| {
@@ -190,12 +210,15 @@ fn glyph_ops(contours: &[Contour]) -> (Ops, Option<[i32; 4]>) {
         grow(sx, sy);
         (px, py) = (sx, sy);
         let n = c.segs.len();
-        for (i, s) in c.segs.iter().enumerate() {
+        let mut i = 0;
+        while i < n {
+            let s = &c.segs[i];
+            i += 1;
             match s {
                 Seg::Line(p) => {
                     let (x, y) = r(*p);
                     // The path closes itself with a line back to its start.
-                    if i + 1 == n && (x, y) == (sx, sy) {
+                    if i == n && (x, y) == (sx, sy) {
                         continue;
                     }
                     ops.push((5, vec![vec![x - px], vec![y - py]]));
@@ -203,6 +226,23 @@ fn glyph_ops(contours: &[Contour]) -> (Ops, Option<[i32; 4]>) {
                     (px, py) = (x, y);
                 }
                 Seg::Cubic(a, b, p) => {
+                    // Two shallow curves in a row may become one flex (SMO-71).
+                    if let (true, Some(Seg::Cubic(c2, d2, p2))) = (flex, c.segs.get(i)) {
+                        let pts = [(px, py), r(*a), r(*b), r(*p), r(*c2), r(*d2), r(*p2)];
+                        if is_flex(&pts) {
+                            let mut args = Vec::with_capacity(13);
+                            for &(x, y) in &pts[1..] {
+                                args.push(vec![x - px]);
+                                args.push(vec![y - py]);
+                                grow(x, y);
+                                (px, py) = (x, y);
+                            }
+                            args.push(vec![FLEX_DEPTH]);
+                            ops.push((charstring::FLEX, args));
+                            i += 1;
+                            continue;
+                        }
+                    }
                     let mut args = Vec::with_capacity(6);
                     for q in [*a, *b, *p] {
                         let (x, y) = r(q);
@@ -350,6 +390,11 @@ pub(crate) fn build_cff_with(
         })
         .unwrap_or_default();
     let hint_map = crate::cffhint::glyph_hints(ufo);
+    let flex = ufo
+        .lib
+        .get("com.kernest.flex")
+        .and_then(|v| v.as_boolean())
+        .unwrap_or(false);
     for (gid, name) in order.iter().enumerate() {
         let source = to_source.get(name).unwrap_or(name);
         let g = ufo
@@ -357,7 +402,7 @@ pub(crate) fn build_cff_with(
             .ok_or_else(|| format!("glyph \"{source}\" is missing from the source"))?;
         let mut cs = Vec::new();
         contours(ufo, g, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], 0, &mut cs);
-        let (ops, b) = glyph_ops(&cs);
+        let (ops, b) = glyph_ops(&cs, flex);
         if let Some(b) = b {
             let bb = bbox.get_or_insert(b);
             *bb = [

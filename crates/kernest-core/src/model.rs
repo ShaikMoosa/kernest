@@ -297,6 +297,10 @@ pub struct PsHinting {
     /// StemSnapV, in place of the masters' vertical stems. Empty uses the stems.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stem_snap_v: Vec<f64>,
+    /// Flex hints: shallow curve pairs (at most 20 units deep, such as cupped serifs)
+    /// are written as flex, so they flatten at small sizes (Handbook 13.2.1). CFF only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flex: bool,
 }
 
 impl Default for PsHinting {
@@ -309,6 +313,7 @@ impl Default for PsHinting {
             family_other_blues: Vec::new(),
             stem_snap_h: Vec::new(),
             stem_snap_v: Vec::new(),
+            flex: false,
         }
     }
 }

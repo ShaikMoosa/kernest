@@ -277,6 +277,10 @@ fn open_type_category(font: &Font, gname: &str, layer: &Layer) -> Option<&'stati
     None
 }
 
+/// How far (a fraction) a stem may differ from a measured stem width and still be
+/// hinted: measured widths are typical values, not exact ones.
+const MEASURED_TOLERANCE: f64 = 0.1;
+
 pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     let font = src.font;
     let mut ufo = norad::Font::new();
@@ -475,22 +479,48 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     // Per-glyph stem hints: a glyph's manual hints win; otherwise they are generated
     // from its outline within the master's stem ranges. The CFF builder reads them back
     // from this lib key and places them at the start of each charstring.
-    let h_stems: Vec<f64> = master
-        .stems
-        .iter()
-        .filter(|s| s.horizontal)
-        .map(|s| s.value)
-        .collect();
-    let v_stems: Vec<f64> = master
-        .stems
-        .iter()
-        .filter(|s| !s.horizontal)
-        .map(|s| s.value)
-        .collect();
+    // A master without stems on an axis uses Font Info's stem snaps, else stems
+    // measured from the outlines, which also become the stem snaps (SMO-71).
+    let master_stems = |horizontal: bool| -> Vec<f64> {
+        master
+            .stems
+            .iter()
+            .filter(|s| s.horizontal == horizontal)
+            .map(|s| s.value)
+            .collect()
+    };
+    let (mut h_stems, mut v_stems) = (master_stems(true), master_stems(false));
+    let ps = font.info.ps_hinting.as_ref();
+    if h_stems.is_empty() {
+        h_stems = ps.map(|p| p.stem_snap_h.clone()).unwrap_or_default();
+    }
+    if v_stems.is_empty() {
+        v_stems = ps.map(|p| p.stem_snap_v.clone()).unwrap_or_default();
+    }
+    let mut tolerance = (0.0, 0.0);
+    if h_stems.is_empty() || v_stems.is_empty() {
+        let layers: Vec<(&str, &kernest_core::Layer)> =
+            src.layers.iter().map(|(n, l)| (n.as_str(), l)).collect();
+        let (h, v) = kernest_core::hinting::measure_stems(font, &layers);
+        if h_stems.is_empty() && !h.is_empty() {
+            tolerance.0 = MEASURED_TOLERANCE;
+            info.postscript_stem_snap_h.get_or_insert_with(|| h.clone());
+            h_stems = h;
+        }
+        if v_stems.is_empty() && !v.is_empty() {
+            tolerance.1 = MEASURED_TOLERANCE;
+            info.postscript_stem_snap_v.get_or_insert_with(|| v.clone());
+            v_stems = v;
+        }
+    }
+    if ps.is_some_and(|p| p.flex) {
+        ufo.lib
+            .insert("com.kernest.flex".into(), plist::Value::Boolean(true));
+    }
     let mut hints_lib = plist::Dictionary::new();
     for (gname, layer) in &src.layers {
         let hints = if layer.hints.is_empty() {
-            kernest_core::hinting::auto_stems(font, layer, &h_stems, &v_stems)
+            kernest_core::hinting::auto_stems_near(font, layer, &h_stems, &v_stems, tolerance)
         } else {
             layer.hints.clone()
         };

@@ -401,9 +401,9 @@ export const DYNAMIC_KEYS = [
   "Family other blues",
   "The family's zones below the baseline as bottom, top pairs.",
   "Stem snap H",
-  "Horizontal stem widths for StemSnapH. Empty uses the masters' horizontal stems.",
+  "Horizontal stem widths for StemSnapH. Empty uses the masters' horizontal stems, or measures them from the glyphs.",
   "Stem snap V",
-  "Vertical stem widths for StemSnapV. Empty uses the masters' vertical stems.",
+  "Vertical stem widths for StemSnapV. Empty uses the masters' vertical stems, or measures them from the glyphs.",
   // SMO-83 · Undo step names
   "Edit Outlines",
   "Edit Anchors",

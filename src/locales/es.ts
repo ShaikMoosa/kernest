@@ -2551,9 +2551,9 @@ export const es: Dict = {
   "Family other blues": "Otros azules de familia",
   "The family's zones below the baseline as bottom, top pairs.": "Las zonas de la familia bajo la línea base como pares inferior, superior.",
   "Stem snap H": "Stem snap H",
-  "Horizontal stem widths for StemSnapH. Empty uses the masters' horizontal stems.": "Grosores de trazo horizontales para StemSnapH. Vacío usa los trazos horizontales de los másteres.",
+  "Horizontal stem widths for StemSnapH. Empty uses the masters' horizontal stems, or measures them from the glyphs.": "Grosores de trazo horizontales para StemSnapH. Vacío usa los trazos horizontales de los másteres, o los mide en los glifos.",
   "Stem snap V": "Stem snap V",
-  "Vertical stem widths for StemSnapV. Empty uses the masters' vertical stems.": "Grosores de trazo verticales para StemSnapV. Vacío usa los trazos verticales de los másteres.",
+  "Vertical stem widths for StemSnapV. Empty uses the masters' vertical stems, or measures them from the glyphs.": "Grosores de trazo verticales para StemSnapV. Vacío usa los trazos verticales de los másteres, o los mide en los glifos.",
   "The hinting limit must be 0 (no limit) or at least the largest hinted size.": "El límite de hinting debe ser 0 (sin límite) o al menos el tamaño máximo con hinting.",
   "Stem width mode \"{mode}\" needs three letters, each n (natural), q (quantized) or s (strong), such as qsq.": "El modo de grosor de trazo \"{mode}\" necesita tres letras, cada una n (natural), q (cuantizado) o s (fuerte), como qsq.",
   "\"{name}\" isn't a script tag; use four lowercase letters such as latn, or none.": "\"{name}\" no es una etiqueta de escritura; usa cuatro letras minúsculas como latn, o none.",
@@ -2647,4 +2647,8 @@ export const es: Dict = {
   "Context": "Contexto",
   "Context of {name}": "Contexto de {name}",
   "Where marks attach to {name} instead of {plain}: glyph names around *, which stands for this glyph, such as “f *”. Separate several contexts with ;": "Dónde se enganchan las marcas a {name} en lugar de {plain}: nombres de glifos alrededor de *, que representa este glifo, como “f *”. Separa varios contextos con ;",
+  // SMO-71 · PostScript autohinting and flex
+  "Flex hints": "Indicaciones flex",
+  "shallow curves in OTF exports": "curvas poco profundas en exportaciones OTF",
+  "Writes pairs of shallow curves, at most 20 units deep (such as cupped serifs), as flex hints, so they flatten at small sizes. OTF exports only.": "Escribe pares de curvas poco profundas, de 20 unidades como mucho (como remates cóncavos), como indicaciones flex, para que se aplanen en tamaños pequeños. Solo exportaciones OTF.",
 };
