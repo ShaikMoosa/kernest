@@ -592,6 +592,49 @@ fn write_out(dir: &Path, file: &str, bytes: &[u8]) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// For OTF: masters without stems get them measured from their glyphs for the
+/// PostScript hints (SMO-71). Says what was measured, for the export log.
+fn measured_stems_notes(font: &Font) -> Vec<String> {
+    let ps = font.info.ps_hinting.as_ref();
+    let snap_h = ps.is_some_and(|p| !p.stem_snap_h.is_empty());
+    let snap_v = ps.is_some_and(|p| !p.stem_snap_v.is_empty());
+    let list = |v: &[f64]| {
+        v.iter()
+            .map(|x| x.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut out = Vec::new();
+    for m in &font.masters {
+        let need_h = !snap_h && !m.stems.iter().any(|s| s.horizontal);
+        let need_v = !snap_v && !m.stems.iter().any(|s| !s.horizontal);
+        if !need_h && !need_v {
+            continue;
+        }
+        let (h, v) = kernest_core::hinting::measure_master_stems(font, &m.id);
+        let mut parts = Vec::new();
+        if need_h && !h.is_empty() {
+            parts.push(format!("horizontal {}", list(&h)));
+        }
+        if need_v && !v.is_empty() {
+            parts.push(format!("vertical {}", list(&v)));
+        }
+        out.push(if parts.is_empty() {
+            format!(
+                "PostScript hints: master \"{}\" has no stems and none could be measured, so its glyphs have no stem hints.",
+                m.name
+            )
+        } else {
+            format!(
+                "PostScript hints: master \"{}\" has no stems, so they were measured from the glyphs ({}).",
+                m.name,
+                parts.join("; ")
+            )
+        });
+    }
+    out
+}
+
 /// Builds the requested fonts into `opts.out_dir`. Targets that fail are listed in
 /// `problems`; the others are still written.
 pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
@@ -622,6 +665,9 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
                 p.name
             ));
         }
+    }
+    if opts.otf {
+        report.warnings.extend(measured_stems_notes(font));
     }
     check_file_clashes(font, opts)?;
     // Smart components become outlines; the compiler only sees plain shapes.
@@ -5259,6 +5305,149 @@ pub(crate) mod tests {
             .map(|g| g.0)
             .collect();
         assert_eq!(w, widths.iter().map(|w| f64::from(*w)).collect::<Vec<_>>());
+    }
+
+    /// Exports `f` as a static OTF; returns the report, the CFF table and the glyph
+    /// names in order.
+    fn otf_cff(f: &Font) -> (ExportReport, Vec<u8>, Vec<String>) {
+        let out = tempfile::tempdir().unwrap();
+        let mut opts = ExportOptions::ttf(false, true, out.path());
+        opts.ttf = false;
+        opts.otf = true;
+        let r = export(f, &opts).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let bytes =
+            std::fs::read(&r.files.iter().find(|x| x.format == "otf").unwrap().path).unwrap();
+        let font = FontRef::new(&bytes).unwrap();
+        let n = font.maxp().unwrap().num_glyphs();
+        let post = font.post().unwrap();
+        let order: Vec<String> = (0..n)
+            .map(|g| {
+                post.glyph_name(write_fonts::types::GlyphId16::new(g))
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+        let cff = font
+            .table_data(write_fonts::types::Tag::new(b"CFF "))
+            .unwrap()
+            .as_bytes()
+            .to_vec();
+        (r, cff, order)
+    }
+
+    /// SMO-71 · Handbook 13.2: a master without stems still gets stem hints, from
+    /// stems measured in its glyphs, and the export log says what was measured.
+    #[test]
+    fn otf_without_stems_hints_measured_stems() {
+        use write_fonts::read::ps::cff::CffFontRef;
+        let mut f = hinted_font();
+        f.masters[0].stems.clear();
+        // Only H and O are drawn, so the measured stems are known.
+        for g in &mut f.glyphs {
+            if g.name != "H" && g.name != "O" {
+                g.layers[0].shapes.clear();
+            }
+        }
+        let m = f.masters[0].clone();
+        let ufo = to_ufo(&master_source(&f, &m, "Regular", true)).unwrap();
+        assert_eq!(
+            ufo.font_info.postscript_stem_snap_h,
+            Some(vec![50.0, 100.0])
+        );
+        assert_eq!(ufo.font_info.postscript_stem_snap_v, Some(vec![100.0]));
+
+        let (report, table, order) = otf_cff(&f);
+        assert!(
+            report.warnings.iter().any(|w| w.contains(
+                "has no stems, so they were measured from the glyphs (horizontal 50, 100; vertical 100)"
+            )),
+            "{:?}",
+            report.warnings
+        );
+        let cff = CffFontRef::new_cff(&table, 0, None).unwrap();
+        let cs = |name: &str| {
+            let gid = order.iter().position(|g| g == name).unwrap();
+            cff.charstrings().get(gid).unwrap().to_vec()
+        };
+        // The same hints as with the stems set: hstem 330 50; vstem 80 100 240 100.
+        let h = cs("H");
+        let want = [247u8, 222, 189, 1, 219, 239, 247, 132, 239, 3];
+        assert!(h.windows(want.len()).any(|w| w == want), "{h:?}");
+        let o = cs("O");
+        let want = [129u8, 239, 248, 156, 239, 1, 219, 239, 247, 132, 239, 3];
+        assert!(o.windows(want.len()).any(|w| w == want), "{o:?}");
+
+        // Stems set in the master need no measuring, and the log stays quiet.
+        let (report, _, _) = otf_cff(&hinted_font());
+        assert!(
+            !report
+                .warnings
+                .iter()
+                .any(|w| w.contains("PostScript hints")),
+            "{:?}",
+            report.warnings
+        );
+    }
+
+    /// SMO-71 · Handbook 13.2.1: with flex on, a shallow pair of curves (a cupped
+    /// bottom 10 units deep) is written as one `flex`; a deeper one isn't. Either way
+    /// the outline draws the same.
+    #[test]
+    fn flex_hints_for_shallow_curves() {
+        use kernest_core::{Node, Path, PsHinting};
+        use write_fonts::read::ps::cff::CffFontRef;
+        let cupped = |depth: f64| {
+            let nodes = [
+                (0.0, 200.0, NodeKind::Line),
+                (0.0, 0.0, NodeKind::Line),
+                (100.0, 0.0, NodeKind::OffCurve),
+                (200.0, -depth, NodeKind::OffCurve),
+                (300.0, -depth, NodeKind::Curve),
+                (400.0, -depth, NodeKind::OffCurve),
+                (500.0, 0.0, NodeKind::OffCurve),
+                (600.0, 0.0, NodeKind::Curve),
+                (600.0, 200.0, NodeKind::Line),
+            ];
+            Shape::Path(Path {
+                closed: true,
+                locked: false,
+                stroke: None,
+                mask: false,
+                nodes: nodes.iter().map(|&(x, y, k)| Node::new(x, y, k)).collect(),
+            })
+        };
+        let build = |flex: bool| {
+            let mut f = sample_font();
+            f.glyph_mut("H").unwrap().layers[0].shapes = vec![cupped(10.0)];
+            f.glyph_mut("I").unwrap().layers[0].shapes = vec![cupped(30.0)];
+            f.info.ps_hinting = Some(PsHinting {
+                flex,
+                ..Default::default()
+            });
+            otf_cff(&f)
+        };
+        let flex_op = [12u8, 35];
+        let (_, with, order) = build(true);
+        let (_, without, order2) = build(false);
+        assert_eq!(order, order2);
+        let cs = |table: &[u8], name: &str| {
+            let cff = CffFontRef::new_cff(table, 0, None).unwrap();
+            let gid = order.iter().position(|g| g == name).unwrap();
+            cff.charstrings().get(gid).unwrap().to_vec()
+        };
+        let has_flex = |b: Vec<u8>| b.windows(2).any(|w| w == flex_op);
+        assert!(has_flex(cs(&with, "H")), "10 units deep: a flex");
+        assert!(
+            !has_flex(cs(&with, "I")),
+            "30 units deep: too deep for flex"
+        );
+        assert!(!has_flex(cs(&without, "H")), "flex is off by default");
+        let n = order.len() as u16;
+        assert_eq!(
+            cff_glyphs(&with, false, 0.0, n),
+            cff_glyphs(&without, false, 0.0, n)
+        );
     }
 
     #[test]

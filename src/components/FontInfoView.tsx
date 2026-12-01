@@ -1441,8 +1441,8 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
             {([
               ["familyBlues", "Family blues", "The family's top zones and baseline as bottom, top pairs, such as -10, 0, 700, 710. All styles then round them alike at small sizes."],
               ["familyOtherBlues", "Family other blues", "The family's zones below the baseline as bottom, top pairs."],
-              ["stemSnapH", "Stem snap H", "Horizontal stem widths for StemSnapH. Empty uses the masters' horizontal stems."],
-              ["stemSnapV", "Stem snap V", "Vertical stem widths for StemSnapV. Empty uses the masters' vertical stems."],
+              ["stemSnapH", "Stem snap H", "Horizontal stem widths for StemSnapH. Empty uses the masters' horizontal stems, or measures them from the glyphs."],
+              ["stemSnapV", "Stem snap V", "Vertical stem widths for StemSnapV. Empty uses the masters' vertical stems, or measures them from the glyphs."],
             ] as const).map(([key, en, hintEn]) => { const label = t(en); return (
               <label key={key} className="info-field" title={t(hintEn)}><span className="k-caption muted">{label}</span>
                 <Field label={label} value={(info.psHinting[key] ?? []).join(", ")} width={150} numeric={false} placeholder={key.startsWith("stem") ? t("From stems") : ""} onCommit={(v) => {
@@ -1453,6 +1453,11 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
               </label>
             ); })}
           </div>
+          <label className="check-row" title={t("Writes pairs of shallow curves, at most 20 units deep (such as cupped serifs), as flex hints, so they flatten at small sizes. OTF exports only.")}>
+            <input type="checkbox" checked={!!info.psHinting.flex} onChange={(e) => apply(() => backend.setPsHinting({ ...info.psHinting, flex: e.target.checked || undefined }))} />
+            <span className="k-body">{t("Flex hints")}</span>
+            <span className="k-caption muted">{t("shallow curves in OTF exports")}</span>
+          </label>
           <h3 className="k-label fi-sub">{t("Control instructions")}</h3>
           <p className="k-caption muted">{t("TTFAutohint control instructions, applied when exporting TrueType. One instruction per line.")}</p>
           <textarea

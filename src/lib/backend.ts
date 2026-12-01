@@ -816,6 +816,8 @@ export interface PsHinting {
   stemSnapH?: number[];
   /** StemSnapV in place of the masters' vertical stems. */
   stemSnapV?: number[];
+  /** Flex hints for shallow curve pairs in OTF exports (SMO-71). */
+  flex?: boolean;
 }
 
 export const DEFAULT_PS_HINTING: PsHinting = { blueScale: 0.039625, blueShift: 7, blueFuzz: 1 };

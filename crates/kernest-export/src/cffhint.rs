@@ -210,12 +210,22 @@ pub(crate) fn font_private_hinting(font: &kernest_core::Font, out: &mut Vec<u8>)
     let master = kernest_core::interpolate::default_master(font);
     let (blue, other) = kernest_core::hinting::blues_from_zones(&master.alignment_zones);
     let ps = font.info.ps_hinting.as_ref();
+    // Without stems on an axis, the default master's glyphs are measured (SMO-71).
+    let measured = std::cell::OnceCell::new();
     let snaps = |own: Option<&Vec<f64>>, horizontal: bool| {
-        Some(
-            own.filter(|s| !s.is_empty())
-                .cloned()
-                .unwrap_or_else(|| kernest_core::hinting::stem_snaps(&master.stems, horizontal)),
-        )
+        Some(own.filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| {
+            let s = kernest_core::hinting::stem_snaps(&master.stems, horizontal);
+            if !s.is_empty() {
+                return s;
+            }
+            let (h, v) = measured
+                .get_or_init(|| kernest_core::hinting::measure_master_stems(font, &master.id));
+            if horizontal {
+                h.clone()
+            } else {
+                v.clone()
+            }
+        }))
     };
     let info = norad::FontInfo {
         postscript_blue_values: Some(blue),

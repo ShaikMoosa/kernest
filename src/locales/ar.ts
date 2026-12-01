@@ -2762,9 +2762,9 @@ export const ar: Dict = {
   "Family other blues": "مناطق العائلة الزرقاء الأخرى",
   "The family's zones below the baseline as bottom, top pairs.": "مناطق العائلة تحت خط الأساس كأزواج أسفل وأعلى.",
   "Stem snap H": "Stem snap H",
-  "Horizontal stem widths for StemSnapH. Empty uses the masters' horizontal stems.": "عروض الجذوع الأفقية لـ StemSnapH. الفارغ يستخدم الجذوع الأفقية للماسترات.",
+  "Horizontal stem widths for StemSnapH. Empty uses the masters' horizontal stems, or measures them from the glyphs.": "عروض الجذوع الأفقية لـ StemSnapH. الفارغ يستخدم الجذوع الأفقية للماسترات، أو يقيسها من الحروف.",
   "Stem snap V": "Stem snap V",
-  "Vertical stem widths for StemSnapV. Empty uses the masters' vertical stems.": "عروض الجذوع العمودية لـ StemSnapV. الفارغ يستخدم الجذوع العمودية للماسترات.",
+  "Vertical stem widths for StemSnapV. Empty uses the masters' vertical stems, or measures them from the glyphs.": "عروض الجذوع العمودية لـ StemSnapV. الفارغ يستخدم الجذوع العمودية للماسترات، أو يقيسها من الحروف.",
   "The hinting limit must be 0 (no limit) or at least the largest hinted size.": "يجب أن يكون حد التلميح 0 (بلا حد) أو على الأقل أكبر حجم مُلمَّح.",
   "Stem width mode \"{mode}\" needs three letters, each n (natural), q (quantized) or s (strong), such as qsq.": "وضع عرض الجذع \"{mode}\" يحتاج ثلاثة أحرف، كل منها n (طبيعي) أو q (مُكمَّم) أو s (قوي)، مثل qsq.",
   "\"{name}\" isn't a script tag; use four lowercase letters such as latn, or none.": "\"{name}\" ليس وسم نظام كتابة؛ استخدم أربعة أحرف صغيرة مثل latn، أو none.",
@@ -2858,4 +2858,8 @@ export const ar: Dict = {
   "Context": "السياق",
   "Context of {name}": "سياق {name}",
   "Where marks attach to {name} instead of {plain}: glyph names around *, which stands for this glyph, such as “f *”. Separate several contexts with ;": "حيث تلتصق العلامات بـ {name} بدلًا من {plain}: أسماء حروف حول *، الذي يمثل هذا الحرف، مثل “f *”. افصل بين عدة سياقات بـ ;",
+  // SMO-71 · PostScript autohinting and flex
+  "Flex hints": "تلميحات flex",
+  "shallow curves in OTF exports": "المنحنيات الضحلة في تصديرات OTF",
+  "Writes pairs of shallow curves, at most 20 units deep (such as cupped serifs), as flex hints, so they flatten at small sizes. OTF exports only.": "يكتب أزواج المنحنيات الضحلة، بعمق 20 وحدة على الأكثر (مثل الزوائد المقعرة)، كتلميحات flex، لتستوي في الأحجام الصغيرة. تصديرات OTF فقط.",
 };
