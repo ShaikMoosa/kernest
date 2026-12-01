@@ -1108,7 +1108,8 @@ pub fn set_glyph_hints(
     layer_view_of(doc, &glyph, &master_id)
 }
 
-/// Path › Correct Path Direction ("correct-direction") or Add Extremes ("add-extremes"),
+/// Path › Correct Path Direction ("correct-direction"), Add Extremes ("add-extremes")
+/// or Add Nodes at Inflections ("add-inflections"),
 /// as one undoable step. The change is worked out on `master_id`'s layer and, when the
 /// glyph's masters are compatible, applied to every master the same way so they stay
 /// compatible. `paths` limits Add Extremes to those paths.
@@ -1162,6 +1163,16 @@ pub fn path_operation(
             for id in &targets {
                 if let Some(l) = ng.layer_mut(id) {
                     pathops::apply_extremes(l, &plan);
+                }
+            }
+        }
+        // SMO-46: Path › Add Nodes at Inflections, in every compatible master alike.
+        "add-inflections" => {
+            let plan =
+                pathops::inflections_plan(current, paths.as_deref().filter(|p| !p.is_empty()));
+            for id in &targets {
+                if let Some(l) = ng.layer_mut(id) {
+                    pathops::apply_inflections(l, &plan);
                 }
             }
         }

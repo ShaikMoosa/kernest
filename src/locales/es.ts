@@ -2682,4 +2682,8 @@ export const es: Dict = {
   // SMO-49 · Zoom tool
   "Zoom (Z) · or hold Ctrl+Space": "Zoom (Z) · o mantén Ctrl+Espacio",
   "Click to zoom in · Alt+click zooms out · drag a rectangle to fill the view with it": "Haz clic para acercar · Alt+clic aleja · arrastra un rectángulo para que llene la vista",
+  // SMO-46 · Inflections
+  "Add Nodes at Inflections": "Añadir nodos en las inflexiones",
+  "Show Inflections": "Mostrar inflexiones",
+  "Inflection: the curve changes the direction it bends here": "Inflexión: la curva cambia aquí el sentido en que se dobla",
 };
