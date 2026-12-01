@@ -509,6 +509,7 @@ The Kerning window's **Actions** menu tidies the pairs of the current master, or
 Open **Font Info** (Ctrl+I) to set:
 
 - **Family:** the family name, units per em and version.
+- **Date:** when the font was made, in UTC. Pick a date and time, or click **Now**; **×** clears it. Export writes it into the `head` table as the creation date, while the modified date is always the export time. Left empty, both are the export time. Fonts can't store dates before 1904. Glyphs files keep it as `date` (a Glyphs date with a time zone is turned into UTC) and UFOs as `openTypeHeadCreated`; opening a compiled font reads its creation date. A font with a date saves at format version 29.
 - **Hinting:** the settings for autohinting on export (see [Export](#export)):
   - **Smallest size** and **Largest size:** the range of text sizes, in pixels per em, that gets hinting instructions (8 to 50 by default).
   - **Increase x-height up to:** at sizes up to this one, the x-height is rounded up so lowercase letters stay legible (14 by default; 0 turns it off).

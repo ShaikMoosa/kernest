@@ -1783,6 +1783,24 @@ pub(crate) mod tests {
         (used, types.len())
     }
 
+    /// SMO-32: Font Info › Date goes into head.created; head.modified stays the
+    /// export time.
+    #[test]
+    fn creation_date_goes_into_head_created() {
+        let mut f = sample_font();
+        f.info.date = Some(kernest_core::fontdate::parse("2026-01-01").unwrap());
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let bytes = std::fs::read(&r.files[0].path).unwrap();
+        let head = FontRef::new(&bytes).unwrap().head().unwrap();
+        // 2026-01-01T00:00:00Z in seconds since 1904-01-01.
+        assert_eq!(head.created().as_secs(), 3_850_070_400);
+        assert!(head.modified().as_secs() > 3_850_070_400, "export time");
+        let back = kernest_core::fontdate::from_1904_seconds(head.created().as_secs());
+        assert_eq!(back.as_deref(), Some("2026-01-01T00:00:00Z"));
+    }
+
     #[test]
     fn standalone_lookups_and_optional_closing_names_compile() {
         let mut f = sample_font();

@@ -91,6 +91,8 @@ pub struct FontInfoView {
     version_major: u16,
     version_minor: u16,
     names: FontNames,
+    /// When the font was made, in UTC (`2026-01-01T00:00:00Z`); `None`: the export time.
+    date: Option<String>,
     /// Designer notes, saved with the font but never exported.
     notes: String,
     axes: Vec<Axis>,
@@ -139,6 +141,7 @@ fn info_view(doc: &Document) -> FontInfoView {
         version_major: f.info.version_major,
         version_minor: f.info.version_minor,
         names: FontNames::from_info(&f.info),
+        date: f.info.date.clone(),
         notes: f.notes.clone(),
         axes: f.axes.clone(),
         masters: f
@@ -225,6 +228,21 @@ pub fn set_font_names(state: State<AppState>, names: FontNames) -> CmdResult<Fon
     edit(&state, |f| {
         let mut next = f.clone();
         names.apply(&mut next.info);
+        Ok(next)
+    })
+}
+
+/// Font Info › Date (SMO-32): when the font was made, written to `head.created`.
+/// Any date form the sources use is accepted and kept in UTC; empty clears it.
+#[tauri::command]
+pub fn set_font_date(state: State<AppState>, date: Option<String>) -> CmdResult<FontInfoView> {
+    let date = match date.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
+        Some(d) => Some(kernest_core::fontdate::parse(d)?),
+        None => None,
+    };
+    edit(&state, |f| {
+        let mut next = f.clone();
+        next.info.date = date.clone();
         Ok(next)
     })
 }

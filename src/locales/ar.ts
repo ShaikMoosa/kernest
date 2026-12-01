@@ -2897,4 +2897,11 @@ export const ar: Dict = {
   "Add Nodes at Inflections": "إضافة عقد عند نقاط الانعطاف",
   "Show Inflections": "إظهار نقاط الانعطاف",
   "Inflection: the curve changes the direction it bends here": "نقطة انعطاف: هنا يغيّر المنحنى اتجاه انحنائه",
+  // SMO-32 · Creation date
+  "Date": "التاريخ",
+  "Now": "الآن",
+  "Clear date": "مسح التاريخ",
+  "Date: when the font was made, in UTC. It goes into the head table as the creation date; empty uses the export time.": "التاريخ: وقت صنع الخط بتوقيت UTC. يُكتب في جدول head تاريخًا للإنشاء؛ إن تُرك فارغًا يُستخدم وقت التصدير.",
+  "\"{value}\" isn't a date such as 2026-01-31 or 2026-01-31 14:30.": "«{value}» ليس تاريخًا مثل 2026-01-31 أو 2026-01-31 14:30.",
+  "Fonts can't store dates before 1904.": "لا يمكن للخطوط حفظ تواريخ قبل 1904.",
 };

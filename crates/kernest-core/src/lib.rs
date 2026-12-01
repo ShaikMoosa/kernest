@@ -30,6 +30,7 @@ pub mod featureprune;
 pub mod features;
 pub mod featuretokens;
 pub mod filters;
+pub mod fontdate;
 pub mod geometry;
 pub mod glyphdata;
 pub mod glyphprops;

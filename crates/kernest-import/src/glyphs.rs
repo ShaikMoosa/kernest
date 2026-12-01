@@ -125,6 +125,11 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         description: g.get_default_name("descriptions").map(String::from),
         trademark: g.get_default_name("trademarks").map(String::from),
         sample_text: g.get_default_name("sampleTexts").map(String::from),
+        // SMO-32: Glyphs keeps the local time with its offset; Kernest keeps UTC.
+        date: g
+            .date
+            .as_deref()
+            .and_then(|d| kernest_core::fontdate::parse(d).ok()),
         hinting: None,
         ps_hinting: None,
         control_instructions: String::new(),

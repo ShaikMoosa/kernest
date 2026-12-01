@@ -475,6 +475,11 @@ fn font_info(font: &FontRef, upem: u16) -> FontInfo {
         description: s(StringId::DESCRIPTION),
         trademark: s(StringId::TRADEMARK),
         sample_text: s(StringId::SAMPLE_TEXT),
+        // head.created counts seconds from 1904-01-01 (SMO-32).
+        date: font
+            .head()
+            .ok()
+            .and_then(|h| kernest_core::fontdate::from_1904_seconds(h.created().as_secs())),
         hinting: None,
         grid: None,
         use_typo_metrics: false,

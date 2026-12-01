@@ -409,6 +409,9 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .component-missing { fill: none; stroke: var(--k-status-danger); stroke-width: 1.2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .component-label.is-missing { fill: var(--k-text-danger); }
 .component-missing.is-empty { stroke: var(--k-text-muted); }
+/* SMO-32: Font Info › Date. */
+.fi-date-row { display: inline-flex; gap: 6px; align-items: center; }
+.fi-date-row input { width: 200px; }
 /* SMO-46: inflection markers. */
 .inflection-mark { fill: none; stroke: var(--k-status-warning, #d98a1c); pointer-events: visibleStroke; }
 .align-toggle {

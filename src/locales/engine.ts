@@ -9,6 +9,8 @@
  * the dictionaries (npm run check:i18n lists what's missing).
  */
 export const ENGINE_MESSAGES = [
+  "\"{value}\" isn't a date such as 2026-01-31 or 2026-01-31 14:30.",
+  "Fonts can't store dates before 1904.",
   "\"{name}\" can't be used as a glyph name: use letters, digits, . _ and -, starting with a letter or _.",
   "There is already a glyph named \"{name}\".",
   "A selected path is locked. Unlock it first.",

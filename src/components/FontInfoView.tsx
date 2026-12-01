@@ -362,6 +362,27 @@ function numberList(v: string): number[] | null {
   return nums.every(Number.isFinite) ? nums : null;
 }
 
+/** Font Info › Date (SMO-32): a UTC date and time with a Now button; empty means the export time. */
+function DateField({ value, onCommit }: { value: string | null; onCommit: (v: string | null) => unknown }) {
+  // datetime-local wants "YYYY-MM-DDTHH:MM:SS"; the stored value adds a Z.
+  const shown = value ? value.replace(/Z$/, "") : "";
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => setDraft(shown), [shown]);
+  const commit = (v: string) => { if (v !== shown) onCommit(v ? `${v}Z` : null); };
+  return (
+    <div className="info-field fi-date" title={t("Date: when the font was made, in UTC. It goes into the head table as the creation date; empty uses the export time.")}>
+      <span className="k-caption muted">{t("Date")} (UTC)</span>
+      <span className="fi-date-row">
+        <input type="datetime-local" step={1} className="input input-sm" aria-label={t("Date")} value={draft}
+          onChange={(e) => setDraft(e.target.value)} onBlur={(e) => commit(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") commit((e.target as HTMLInputElement).value); if (e.key === "Escape") setDraft(shown); }} />
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onCommit(new Date().toISOString().slice(0, 19) + "Z")}>{t("Now")}</button>
+        {value && <button type="button" className="btn btn-ghost btn-sm" aria-label={t("Clear date")} title={t("Clear date")} onClick={() => onCommit(null)}>×</button>}
+      </span>
+    </div>
+  );
+}
+
 function Field({ value, onCommit, width = 72, mono = true, label, numeric = true, placeholder }: {
   /** Returning (a promise of) false means the value was refused: the field shows the old one again. */
   value: string | number; onCommit: (v: string) => unknown; width?: number; mono?: boolean; label: string; numeric?: boolean;
@@ -633,6 +654,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                 return apply(() => backend.setFontInfo(info.familyName, upm, info.versionMajor, info.versionMinor));
               }} />
             </label>
+            <DateField value={info.date ?? null} onCommit={(v) => apply(() => backend.setFontDate(v))} />
             <label className="info-field"><span className="k-caption muted">{t("Version")}</span>
               <Field label={t("Version")} value={`${info.versionMajor}.${String(info.versionMinor).padStart(3, "0")}`} numeric={false}
                 onCommit={(v) => {
