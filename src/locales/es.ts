@@ -2686,4 +2686,11 @@ export const es: Dict = {
   "Add Nodes at Inflections": "Añadir nodos en las inflexiones",
   "Show Inflections": "Mostrar inflexiones",
   "Inflection: the curve changes the direction it bends here": "Inflexión: la curva cambia aquí el sentido en que se dobla",
+  // SMO-32 · Creation date
+  "Date": "Fecha",
+  "Now": "Ahora",
+  "Clear date": "Borrar fecha",
+  "Date: when the font was made, in UTC. It goes into the head table as the creation date; empty uses the export time.": "Fecha: cuándo se hizo la fuente, en UTC. Va a la tabla head como fecha de creación; vacía usa la hora de exportación.",
+  "\"{value}\" isn't a date such as 2026-01-31 or 2026-01-31 14:30.": "«{value}» no es una fecha como 2026-01-31 o 2026-01-31 14:30.",
+  "Fonts can't store dates before 1904.": "Las fuentes no pueden guardar fechas anteriores a 1904.",
 };

@@ -862,6 +862,8 @@ export interface FontInfo {
   versionMajor: number;
   versionMinor: number;
   names: FontNames;
+  /** When the font was made (head.created), in UTC like "2026-01-01T00:00:00Z"; null: the export time. */
+  date?: string | null;
   /** Designer notes, saved with the font but never exported. */
   notes: string;
   axes: Axis[];
@@ -1130,6 +1132,8 @@ export interface Backend {
   /** Sets the naming fields (Font Info › General). */
   setFontNames(names: FontNames): Promise<FontInfo>;
   /** Sets the designer notes (saved, never exported). */
+  /** Font Info › Date (SMO-32); null or "" clears it. */
+  setFontDate(date: string | null): Promise<FontInfo>;
   setNotes(text: string): Promise<FontInfo>;
   /** The Features editor: hand-written text, generated code and diagnostics. */
   features(): Promise<FeaturesView>;
@@ -1704,6 +1708,7 @@ const tauriBackend: Backend = {
   fontInfo: () => invoke("font_info"),
   setFontInfo: (familyName, unitsPerEm, versionMajor, versionMinor) => invoke("set_font_info", { familyName, unitsPerEm, versionMajor, versionMinor }),
   setFontNames: (names) => invoke("set_font_names", { names }),
+  setFontDate: (date) => invoke("set_font_date", { date }),
   setNotes: (text) => invoke("set_notes", { text }),
   features: () => invoke("features"),
   setFeatures: (text) => invoke("set_features", { text }),
@@ -1969,6 +1974,7 @@ interface MockMeta {
   versionMajor: number;
   versionMinor: number;
   names: FontNames;
+  date?: string | null;
   notes: string;
   axes: Axis[];
   masters: MasterView[];
@@ -2169,7 +2175,7 @@ function undoStep(d: MockDoc, c: MockChange, forward: boolean): UndoResult {
 
 const metaCopy = (m: MockMeta): MockMeta => JSON.parse(JSON.stringify({
   familyName: m.familyName, unitsPerEm: m.unitsPerEm, versionMajor: m.versionMajor, versionMinor: m.versionMinor,
-  names: m.names, notes: m.notes, axes: m.axes, masters: m.masters, instances: m.instances, variableFonts: m.variableFonts, exportPresets: m.exportPresets, hinting: m.hinting, controlInstructions: m.controlInstructions, psHinting: m.psHinting, gasp: m.gasp, grid: m.grid,
+  names: m.names, date: m.date ?? null, notes: m.notes, axes: m.axes, masters: m.masters, instances: m.instances, variableFonts: m.variableFonts, exportPresets: m.exportPresets, hinting: m.hinting, controlInstructions: m.controlInstructions, psHinting: m.psHinting, gasp: m.gasp, grid: m.grid,
 }));
 
 function mockInfo(d: MockDoc): FontInfo {
@@ -2289,6 +2295,14 @@ const mockBackend: Backend = {
   async setFontNames(names) {
     const trim = Object.fromEntries(Object.entries(names).map(([k, v]) => [k, v.trim()])) as unknown as FontNames;
     return editMeta(need(), (m) => { m.names = trim; });
+  },
+  async setFontDate(date) {
+    const d = (date ?? "").trim();
+    const m = d.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?Z?$/);
+    if (d && !m) throw `"${d}" isn't a date such as 2026-01-31 or 2026-01-31 14:30.`;
+    if (m && Number(m[1]) < 1904) throw "Fonts can't store dates before 1904.";
+    const iso = m ? `${m[1]}-${m[2]}-${m[3]}T${m[4] ?? "00"}:${m[5] ?? "00"}:${m[6] ?? "00"}Z` : null;
+    return editMeta(need(), (meta) => { meta.date = iso; });
   },
   async setNotes(text) {
     return editMeta(need(), (m) => { m.notes = text; });

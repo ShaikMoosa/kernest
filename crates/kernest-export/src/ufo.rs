@@ -301,6 +301,12 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     info.italic_angle = Some(-src.metrics.italic_angle);
     info.copyright = font.info.copyright.clone();
     info.open_type_name_designer = font.info.designer.clone();
+    // SMO-32: head.created; head.modified stays the export time.
+    info.open_type_head_created = font
+        .info
+        .date
+        .as_deref()
+        .map(kernest_core::fontdate::to_ufo);
     info.open_type_name_designer_url = font.info.designer_url.clone();
     info.open_type_name_manufacturer = font.info.manufacturer.clone();
     info.open_type_name_manufacturer_url = font.info.manufacturer_url.clone();

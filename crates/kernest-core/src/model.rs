@@ -102,6 +102,10 @@ pub struct FontInfo {
     pub trademark: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sample_text: Option<String>,
+    /// When the font was made (Font Info › Date, SMO-32), in UTC as
+    /// `YYYY-MM-DDTHH:MM:SSZ`; written to `head.created`. `None`: the export time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
     /// TrueType autohinting settings; `None` means the defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hinting: Option<Hinting>,
@@ -1568,6 +1572,7 @@ impl Font {
                 description: None,
                 trademark: None,
                 sample_text: None,
+                date: None,
                 hinting: None,
                 ps_hinting: None,
                 control_instructions: String::new(),

@@ -560,6 +560,10 @@ fn build(
         description: fi.open_type_name_description.clone(),
         trademark: fi.trademark.clone(),
         sample_text: fi.open_type_name_sample_text.clone(),
+        date: fi
+            .open_type_head_created
+            .as_deref()
+            .and_then(|d| kernest_core::fontdate::parse(d).ok()),
         hinting: None,
         ps_hinting: ps_hinting(fi),
         control_instructions: String::new(),

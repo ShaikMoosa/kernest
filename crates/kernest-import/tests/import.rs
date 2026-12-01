@@ -381,6 +381,28 @@ fn glyphs_disable_masters_round_trip() {
     );
 }
 
+/// The creation date (Glyphs `date`) survives a trip through `.glyphs` (SMO-32).
+#[test]
+fn glyphs_date_round_trip() {
+    let mut src = two_masters();
+    src.info.date = Some("2026-01-01T09:30:00Z".into());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Date.glyphs");
+    kernest_import::write_glyphs(&src, &path).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(
+        text.contains("date = \"2026-01-01 09:30:00 +0000\";"),
+        "{text}"
+    );
+    let f = import(&path).unwrap().font;
+    assert_eq!(f.info.date.as_deref(), Some("2026-01-01T09:30:00Z"));
+    // Glyphs' own local time with an offset reads as UTC.
+    let text = text.replace("2026-01-01 09:30:00 +0000", "2026-01-01 11:30:00 +0200");
+    std::fs::write(&path, text).unwrap();
+    let f = import(&path).unwrap().font;
+    assert_eq!(f.info.date.as_deref(), Some("2026-01-01T09:30:00Z"));
+}
+
 /// Glyphs' "Disable Automatic Alignment" (`alignment = -1`) is a component placed by
 /// hand in Kernest, both ways (SMO-86).
 #[test]

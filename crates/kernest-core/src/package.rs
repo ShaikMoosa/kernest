@@ -54,11 +54,12 @@ use crate::model::{
 /// version 26 adds the full ttfautohint options, family blues and stem snaps, the
 /// gasp table and per-instance Autohint; version 27 adds the legacy kern table
 /// switch; version 28 adds the anchor a component attaches to (`top_viet`; older
-/// versions would drop it and attach to the plain anchor).
+/// versions would drop it and attach to the plain anchor); version 29 adds the
+/// creation date (Font Info › Date, written to `head.created`).
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 28;
+pub const FORMAT_VERSION: u32 = 29;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -353,6 +354,7 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
             })
         })
     });
+    let has_v29 = font.info.date.is_some();
     let has_v27 = font.info.export_kern_table;
     let has_v26 = font.info.hinting.as_ref().is_some_and(|h| {
         let legacy = crate::model::Hinting {
@@ -381,8 +383,10 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v28 {
+        format_version: if has_v29 {
             FORMAT_VERSION
+        } else if has_v28 {
+            28
         } else if has_v27 {
             27
         } else if has_v26 {
@@ -867,6 +871,23 @@ mod tests {
         save(&font, &path).unwrap();
         let fj = fs::read_to_string(path.join("font.json")).unwrap();
         assert!(fj.contains("\"formatVersion\": 28"), "{fj}");
+        assert_eq!(open(&path).unwrap(), font);
+    }
+
+    #[test]
+    fn creation_date_round_trips_and_gates_version() {
+        // SMO-32: the creation date is kept, and only it raises the format to 29.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("x.kernest");
+        let mut font = sample_font();
+        save(&font, &path).unwrap();
+        let fj = fs::read_to_string(path.join("font.json")).unwrap();
+        assert!(!fj.contains("\"formatVersion\": 29"), "{fj}");
+        font.info.date = Some("2026-01-01T00:00:00Z".into());
+        save(&font, &path).unwrap();
+        let fj = fs::read_to_string(path.join("font.json")).unwrap();
+        assert!(fj.contains("\"formatVersion\": 29"), "{fj}");
+        assert!(fj.contains("\"date\": \"2026-01-01T00:00:00Z\""), "{fj}");
         assert_eq!(open(&path).unwrap(), font);
     }
 

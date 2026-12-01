@@ -99,6 +99,7 @@ fn main() {
             fontinfo::set_export_presets,
             fontinfo::set_glyph_order,
             fontinfo::set_font_names,
+            fontinfo::set_font_date,
             fontinfo::set_notes,
             fontinfo::compatibility,
             features::features,

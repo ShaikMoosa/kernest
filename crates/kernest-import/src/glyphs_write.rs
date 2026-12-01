@@ -1030,6 +1030,10 @@ pub fn glyphs_source(font: &Font) -> String {
         let _ = writeln!(s, "axes = (\n{}\n);", axes.join(",\n"));
     }
 
+    // SMO-32: the creation date, in Glyphs' own form.
+    if let Some(d) = &info.date {
+        let _ = writeln!(s, "date = {};", q(&kernest_core::fontdate::to_glyphs(d)));
+    }
     // Names: familyName is always top-level; the rest live in properties.
     let _ = writeln!(s, "familyName = {};", q(&info.family_name));
     let mut props: Vec<String> = Vec::new();
