@@ -44,6 +44,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+          # setup-node v5+ caches npm by default; keep it off when Dependabot upgrades.
+          package-manager-cache: false
 
       # Installs the toolchain pinned in rust-toolchain.toml, plus the target.
       - name: Install Rust toolchain
