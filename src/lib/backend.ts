@@ -1131,9 +1131,9 @@ export interface Backend {
   setFontInfo(familyName: string, unitsPerEm: number, versionMajor: number, versionMinor: number): Promise<FontInfo>;
   /** Sets the naming fields (Font Info › General). */
   setFontNames(names: FontNames): Promise<FontInfo>;
-  /** Sets the designer notes (saved, never exported). */
   /** Font Info › Date (SMO-32); null or "" clears it. */
   setFontDate(date: string | null): Promise<FontInfo>;
+  /** Sets the designer notes (saved, never exported). */
   setNotes(text: string): Promise<FontInfo>;
   /** The Features editor: hand-written text, generated code and diagnostics. */
   features(): Promise<FeaturesView>;
