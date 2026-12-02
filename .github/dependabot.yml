@@ -6,6 +6,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # Wait a week after a release before proposing it, so a bad release is
+    # usually caught first.
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
