@@ -20,6 +20,8 @@ jobs:
   windows:
     name: Test (Windows x64)
     runs-on: windows-latest
+    # Usually 3–5 minutes; a hang fails here instead of after 6 hours.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
