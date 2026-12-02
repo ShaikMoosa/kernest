@@ -1,0 +1,32 @@
+name: OpenQodex
+
+# Scanners only (secrets, security, dependencies, lint, workflow files) on every
+# pull request. No AI review and no API key: the code review runs locally with ocr.
+# Findings show in the job summary and in the Security tab (code scanning).
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+# A newer push to the same pull request cancels the older run.
+concurrency:
+  group: openqodex-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Scan (OpenQodex)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The scan needs the pull request's base commit.
+          fetch-depth: 0
+
+      # Pinned: OpenQodex is pre-1.0 and can change between minor releases.
+      - uses: openqodex/openqodex@v0.27.0
+        with:
+          review: "off"
