@@ -20,13 +20,14 @@ jobs:
   scan:
     name: Scan (OpenQodex)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # The scan needs the pull request's base commit.
           fetch-depth: 0
 
-      # Pinned: OpenQodex is pre-1.0 and can change between minor releases.
-      - uses: openqodex/openqodex@v0.27.0
+      # Pinned to a commit: OpenQodex is pre-1.0 and tags can be moved.
+      - uses: openqodex/openqodex@e7f57c4ac2a387f9b8f93a5fba444904e8c22e90 # v0.27.0
         with:
           review: "off"
