@@ -56,6 +56,11 @@ export function FeaturesSection({ version, onChanged, onError }: Props) {
   const [snippets, setSnippets] = useState<FeatureSnippet[] | null>(null);
   const [updated, setUpdated] = useState<string | null>(null);
   const snippetsRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // Opening the menu puts focus on its first snippet, so it works from the keyboard.
+  useEffect(() => {
+    if (snippets) menuRef.current?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")?.focus();
+  }, [snippets]);
   useEffect(() => {
     if (!snippets) return;
     const close = (e: MouseEvent) => { if (!snippetsRef.current?.contains(e.target as Node)) setSnippets(null); };
@@ -122,6 +127,15 @@ export function FeaturesSection({ version, onChanged, onError }: Props) {
     if (snippets) { setSnippets(null); return; }
     backend.featureSnippets().then(setSnippets, onError);
   };
+  const menuKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") { setSnippets(null); areaRef.current?.focus(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)")];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = e.key === "ArrowDown" ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
+    items[next]?.focus();
+  };
   const insert = (code: string) => {
     const el = areaRef.current;
     const at = el ? [el.selectionStart, el.selectionEnd] : [text.length, text.length];
@@ -144,7 +158,7 @@ export function FeaturesSection({ version, onChanged, onError }: Props) {
         <div className="fea-snippets" ref={snippetsRef}>
           <button type="button" className="btn btn-secondary btn-sm" aria-haspopup="menu" aria-expanded={snippets !== null} onClick={openSnippets}>{t("Snippets")} ▾</button>
           {snippets && (
-            <div className="menu fea-snippet-menu" role="menu" onKeyDown={(e) => { if (e.key === "Escape") { setSnippets(null); areaRef.current?.focus(); } }}>
+            <div className="menu fea-snippet-menu" role="menu" tabIndex={-1} ref={menuRef} onKeyDown={menuKey}>
               {snippets.map((sn, i) => (
                 <button key={i} type="button" role="menuitem" className="menu-item" disabled={!!sn.error}
                   title={sn.error ? translateMessage(sn.error) : sn.code}
@@ -156,7 +170,7 @@ export function FeaturesSection({ version, onChanged, onError }: Props) {
             </div>
           )}
         </div>
-        {updated && <span className="k-caption muted" role="status">{updated}</span>}
+        {updated && <output className="k-caption muted">{updated}</output>}
       </div>
       {view.available.length === 0 && view.handwritten.length === 0 ? (
         <p className="k-caption muted">{t("No features yet. Name glyph alternates like a.ss01 or ligatures like f_i and they appear here.")}</p>
@@ -165,23 +179,26 @@ export function FeaturesSection({ version, onChanged, onError }: Props) {
           {view.available.length > 0 && (
             <div className="fea-auto" aria-label={t("Automatic features, in the order they are written. Drag to reorder, or Alt+arrow keys.")}>
               {view.available.map((tag, i) => (
-                <label key={tag} className={`check-row fea-auto-item${dragTag === tag ? " is-dragging" : ""}`}
-                  title={t("Generate this feature from the glyph names. Drag to change the order.")}
-                  draggable
-                  onDragStart={(e) => { e.dataTransfer.setData("text/plain", tag); e.dataTransfer.effectAllowed = "move"; setDragTag(tag); }}
-                  onDragEnd={() => setDragTag(null)}
-                  onDragOver={(e) => { if (dragTag) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
-                  onDrop={(e) => { e.preventDefault(); if (dragTag) reorder(view.available.indexOf(dragTag), i); setDragTag(null); }}>
-                  <span className="fea-grip" aria-hidden="true">⋮⋮</span>
-                  <input type="checkbox" checked={view.automatic.includes(tag)} onChange={(e) => toggle(tag, e.target.checked)}
+                <span key={tag} className={`check-row fea-auto-item${dragTag === tag ? " is-dragging" : ""}`}>
+                  <input type="checkbox" aria-label={tag} title={t("Generate this feature from the glyph names")}
+                    checked={view.automatic.includes(tag)} onChange={(e) => toggle(tag, e.target.checked)} />
+                  <button type="button" className="fea-move" draggable
+                    aria-label={t("Move {tag}", { tag })}
+                    title={t("Drag to change the order, or press Alt with the arrow keys.")}
+                    onDragStart={(e) => { e.dataTransfer.setData("text/plain", tag); e.dataTransfer.effectAllowed = "move"; setDragTag(tag); }}
+                    onDragEnd={() => setDragTag(null)}
+                    onDragOver={(e) => { if (dragTag) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
+                    onDrop={(e) => { e.preventDefault(); if (dragTag) reorder(view.available.indexOf(dragTag), i); setDragTag(null); }}
                     onKeyDown={(e) => {
                       if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
                       e.preventDefault();
                       const back = e.key === "ArrowUp" || e.key === (document.dir === "rtl" ? "ArrowRight" : "ArrowLeft");
                       reorder(i, back ? i - 1 : i + 1);
-                    }} />
-                  <span className="k-body fea-tag">{tag}</span>
-                </label>
+                    }}>
+                    <span className="fea-grip" aria-hidden="true">⋮⋮</span>
+                    <span className="k-body fea-tag">{tag}</span>
+                  </button>
+                </span>
               ))}
             </div>
           )}

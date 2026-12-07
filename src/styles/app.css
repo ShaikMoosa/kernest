@@ -684,7 +684,9 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .fea-snippet-menu { max-height: 320px; overflow-y: auto; min-width: 280px; }
 .fea-snippet-menu .menu-item { height: auto; min-height: 28px; padding-block: var(--k-space-4); }
 .fea-snippet-menu .menu-shortcut { white-space: nowrap; }
-.fea-auto-item { cursor: grab; padding-inline-end: var(--k-space-4); border-radius: var(--k-radius-sm); }
+.fea-auto-item { padding-inline-end: var(--k-space-4); border-radius: var(--k-radius-sm); }
+.fea-move { display: inline-flex; align-items: center; gap: var(--k-space-4); border: 0; background: none; padding: 0 var(--k-space-4); height: 24px; border-radius: var(--k-radius-sm); cursor: grab; color: inherit; }
+.fea-move:hover { background: var(--k-bg-hover); }
 .fea-auto-item.is-dragging { opacity: 0.5; }
 .fea-grip { color: var(--k-text-muted); font-size: 14px; line-height: 1; letter-spacing: -3px; padding-inline-end: 3px; }
 .fea-generated-wrap summary { cursor: pointer; color: var(--k-text-muted); }
