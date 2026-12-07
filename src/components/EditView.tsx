@@ -2099,7 +2099,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         // segments and opens the path, or deletes nodes plainly (SMO-45). Selected
         // handles always use the plain delete.
         const handles = [...selection].some((k) => { const [pi, ni] = parseKey(k); const n = paths[pi]?.nodes[ni]; return !!n && !isOn(n); });
-        const shaped = handles ? null : e.altKey ? deleteSegments(paths, selection) : deleteKeepingShape(paths, selection);
+        let shaped: typeof paths | null = null;
+        if (!handles) shaped = e.altKey ? deleteSegments(paths, selection) : deleteKeepingShape(paths, selection);
         const next = shaped ?? deleteSelection(paths, selection);
         const nextComps = comps.filter((_, i) => !compSel.has(i));
         setSelection(new Set());
