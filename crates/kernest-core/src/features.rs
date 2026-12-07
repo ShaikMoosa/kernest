@@ -369,6 +369,12 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
                 continue;
             }
             let alt = |s: &str| format!("{base}.{s}");
+            if let Some(lang) = locl_language(suf) {
+                locl.entry((locl_script(font, base), lang.to_string()))
+                    .or_default()
+                    .push((base.to_string(), name.to_string()));
+                continue;
+            }
             match suf {
                 "numr" | "numerator" => put(&mut blocks, "numr", base, name),
                 "dnom" | "denominator" => put(&mut blocks, "dnom", base, name),
@@ -434,12 +440,6 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
                 "vert" => {
                     put(&mut blocks, "vert", base, name);
                     put(&mut blocks, "vrt2", base, name);
-                }
-                s if locl_language(s).is_some() => {
-                    let lang = locl_language(s).expect("checked");
-                    locl.entry((locl_script(font, base), lang.to_string()))
-                        .or_default()
-                        .push((base.to_string(), name.to_string()));
                 }
                 "sups" => put(&mut blocks, "sups", base, name),
                 "subs" => put(&mut blocks, "subs", base, name),
