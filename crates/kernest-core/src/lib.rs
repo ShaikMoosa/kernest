@@ -28,6 +28,7 @@ pub mod fea_import;
 pub mod featureedits;
 pub mod featureprune;
 pub mod features;
+pub mod featuresnippets;
 pub mod featuretokens;
 pub mod filters;
 pub mod fontdate;

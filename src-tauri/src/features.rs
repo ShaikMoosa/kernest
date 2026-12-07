@@ -9,7 +9,8 @@ use std::collections::HashMap;
 use kernest_core::bidi::{self, TextDirection};
 use kernest_core::designspace::Location;
 use kernest_core::fea_import::merge_features;
-use kernest_core::features::{available, check, generate, handwritten_tags};
+use kernest_core::features::{available_in_order, check, generate, handwritten_tags, pending};
+use kernest_core::featuresnippets::{self, Snippet};
 use kernest_core::geometry::svg_path;
 use kernest_core::interpolate::Interpolator;
 use kernest_core::{Font, Layer, Metrics};
@@ -36,8 +37,11 @@ pub struct FeaturesView {
     generated: String,
     /// The automatic features currently switched on.
     automatic: Vec<String>,
-    /// Every feature Kernest could generate from the glyph names.
+    /// Every feature Kernest could generate from the glyph names, in the order they
+    /// are generated (the designer's order first, SMO-24).
     available: Vec<String>,
+    /// Available features neither on nor switched off: what Update would add.
+    pending: Vec<String>,
     /// Features the designer wrote by hand (never generated).
     handwritten: Vec<String>,
     diagnostics: Vec<DiagnosticView>,
@@ -50,7 +54,8 @@ fn view(doc: &Document) -> FeaturesView {
         text: f.features.clone(),
         generated: generate(f),
         automatic: f.feature_settings.automatic.iter().cloned().collect(),
-        available: available(f).into_iter().collect(),
+        available: available_in_order(f),
+        pending: pending(f),
         handwritten: handwritten_tags(f).into_iter().collect(),
         diagnostics: check(f)
             .into_iter()
@@ -124,9 +129,85 @@ pub fn set_automatic_features(
 ) -> CmdResult<FeaturesView> {
     edit(&state, |f| {
         let mut next = f.clone();
-        next.feature_settings.automatic = automatic.into_iter().collect();
+        kernest_core::features::set_automatic(&mut next, automatic.into_iter().collect());
         Ok(next)
     })
+}
+
+/// Features › Update (SMO-24): switches on every automatic feature the glyph names
+/// now allow, except the ones switched off.
+#[tauri::command]
+pub fn update_features(state: State<AppState>) -> CmdResult<FeaturesView> {
+    edit(&state, |f| {
+        let mut next = f.clone();
+        kernest_core::features::update(&mut next);
+        Ok(next)
+    })
+}
+
+/// The order the generated features are written in (SMO-24), dragged in the list.
+#[tauri::command]
+pub fn set_feature_order(state: State<AppState>, order: Vec<String>) -> CmdResult<FeaturesView> {
+    edit(&state, |f| {
+        let mut next = f.clone();
+        kernest_core::features::set_order(&mut next, order);
+        Ok(next)
+    })
+}
+
+/// One entry of the Snippets menu: a snippet, or a file that couldn't be read.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnippetView {
+    title: String,
+    code: String,
+    /// The file it came from; empty for Kernest's own.
+    source: String,
+    /// Why the file couldn't be read; the entry then has no code.
+    error: Option<String>,
+}
+
+/// The Snippets menu (SMO-24, Handbook 18.4): Kernest's own snippets, then those
+/// in `FeatureSnippets*.json` / `.plist` files in the Kernest data folder.
+#[tauri::command]
+pub fn feature_snippets() -> Vec<SnippetView> {
+    snippet_views(&crate::settings::kernest_dir())
+}
+
+fn snippet_views(dir: &std::path::Path) -> Vec<SnippetView> {
+    let own = |s: Snippet, source: &str| SnippetView {
+        title: s.title,
+        code: s.code,
+        source: source.to_string(),
+        error: None,
+    };
+    let mut out: Vec<SnippetView> = featuresnippets::builtin()
+        .into_iter()
+        .map(|s| own(s, ""))
+        .collect();
+    let mut files: Vec<_> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| featuresnippets::is_snippet_file(&e.file_name().to_string_lossy()))
+        .collect();
+    files.sort_by_key(|e| e.file_name());
+    for entry in files {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let read = std::fs::read(entry.path())
+            .map_err(|_| format!("{name} couldn't be read."))
+            .and_then(|bytes| featuresnippets::parse(&name, &bytes));
+        match read {
+            Ok(snippets) => out.extend(snippets.into_iter().map(|s| own(s, &name))),
+            Err(message) => out.push(SnippetView {
+                title: name.clone(),
+                code: String::new(),
+                source: name,
+                error: Some(message),
+            }),
+        }
+    }
+    out
 }
 
 // ---------- Import features from a .fea file ----------
@@ -452,8 +533,43 @@ pub fn shape_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kernest_core::features::available;
     use kernest_core::sample::sample_font;
     use kernest_core::Glyph;
+
+    #[test]
+    fn snippets_menu_lists_builtins_files_and_errors() {
+        // SMO-24: a file with two entries shows both; a broken file shows its error.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("FeatureSnippets.json"),
+            r#"[{"title":"Alt a","code":"sub a by a.alt;"},{"title":"Alt b","code":"sub b by b.alt;"}]"#,
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("FeatureSnippets-broken.json"), "{oops").unwrap();
+        std::fs::write(dir.path().join("notes.json"), "[]").unwrap();
+        let views = snippet_views(dir.path());
+        let builtins = featuresnippets::builtin().len();
+        assert!(views[..builtins]
+            .iter()
+            .all(|v| v.source.is_empty() && v.error.is_none()));
+        let files: Vec<_> = views[builtins..].iter().collect();
+        assert_eq!(
+            files.len(),
+            3,
+            "two snippets and one error, notes.json ignored"
+        );
+        assert!(files[0]
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("isn't valid JSON"));
+        assert_eq!(
+            (files[1].title.as_str(), files[1].code.as_str()),
+            ("Alt a", "sub a by a.alt;")
+        );
+        assert_eq!(files[2].title, "Alt b");
+    }
 
     fn doc_with_alternates() -> Document {
         let mut f = sample_font();

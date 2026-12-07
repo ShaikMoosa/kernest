@@ -65,11 +65,18 @@ pub struct Font {
 pub struct FeatureSettings {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub automatic: BTreeSet<String>,
+    /// Automatic features the designer switched off, so Update leaves them off (SMO-24).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub off: BTreeSet<String>,
+    /// The designer's order for the generated features; tags not listed follow in
+    /// Kernest's own order (SMO-24). Empty: Kernest's order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<String>,
 }
 
 impl FeatureSettings {
     pub fn is_empty(&self) -> bool {
-        self.automatic.is_empty()
+        self.automatic.is_empty() && self.off.is_empty() && self.order.is_empty()
     }
 }
 

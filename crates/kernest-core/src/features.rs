@@ -457,17 +457,95 @@ pub fn available(font: &Font) -> BTreeSet<String> {
         .collect()
 }
 
+/// Every tag Kernest can generate, in the order they are written: the designer's
+/// order first (SMO-24), then the rest in Kernest's own order.
+pub fn ordered_tags(font: &Font) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for tag in &font.feature_settings.order {
+        if ORDER.contains(&tag.as_str()) && !out.contains(tag) {
+            out.push(tag.clone());
+        }
+    }
+    for tag in ORDER {
+        if !out.iter().any(|t| t == tag) {
+            out.push((*tag).to_string());
+        }
+    }
+    out
+}
+
+/// The available automatic features, in the order they are generated.
+pub fn available_in_order(font: &Font) -> Vec<String> {
+    let available = available(font);
+    ordered_tags(font)
+        .into_iter()
+        .filter(|t| available.contains(t))
+        .collect()
+}
+
+/// Switches automatic features on or off, remembering the ones switched off so
+/// Update leaves them off (SMO-24).
+pub fn set_automatic(font: &mut Font, automatic: BTreeSet<String>) {
+    let settings = &mut font.feature_settings;
+    for tag in settings.automatic.difference(&automatic) {
+        settings.off.insert(tag.clone());
+    }
+    for tag in &automatic {
+        settings.off.remove(tag);
+    }
+    settings.automatic = automatic;
+}
+
+/// The available automatic features that are neither on nor switched off: what
+/// Update would add.
+pub fn pending(font: &Font) -> Vec<String> {
+    let s = &font.feature_settings;
+    available_in_order(font)
+        .into_iter()
+        .filter(|t| !s.automatic.contains(t) && !s.off.contains(t))
+        .collect()
+}
+
+/// Glyphs' Update (Handbook 6.4): switches on every automatic feature the glyph
+/// names now allow, except the ones the designer switched off. Generated code
+/// always follows the current glyphs, so nothing else goes stale. Returns the
+/// tags it switched on.
+pub fn update(font: &mut Font) -> Vec<String> {
+    let added = pending(font);
+    font.feature_settings
+        .automatic
+        .extend(added.iter().cloned());
+    added
+}
+
+/// Sets the designer's order of the generated features. Unknown and repeated tags
+/// are dropped; the order matching Kernest's own is stored as empty.
+pub fn set_order(font: &mut Font, order: Vec<String>) {
+    let mut kept: Vec<String> = Vec::new();
+    for tag in order {
+        if ORDER.contains(&tag.as_str()) && !kept.contains(&tag) {
+            kept.push(tag);
+        }
+    }
+    font.feature_settings.order = kept;
+    let default: Vec<String> = ORDER.iter().map(|t| t.to_string()).collect();
+    if ordered_tags(font) == default {
+        font.feature_settings.order.clear();
+    }
+}
+
 /// The generated code for the automatic features that are switched on. Tags the
 /// designer wrote by hand are never generated, so hand-written code always wins.
 pub fn generate(font: &Font) -> String {
     let blocks = collect(font);
     let hand = handwritten_tags(font);
     let mut out = String::new();
-    for tag in ORDER {
-        if !font.feature_settings.automatic.contains(*tag) || hand.contains(*tag) {
+    for tag in ordered_tags(font) {
+        let tag = tag.as_str();
+        if !font.feature_settings.automatic.contains(tag) || hand.contains(tag) {
             continue;
         }
-        let Some(lines) = blocks.get(*tag) else {
+        let Some(lines) = blocks.get(tag) else {
             continue;
         };
         if lines.is_empty() {
@@ -688,6 +766,52 @@ mod tests {
 
     fn enable_all(f: &mut Font) {
         f.feature_settings.automatic = available(f);
+    }
+
+    #[test]
+    fn update_adds_new_features_but_not_switched_off_ones() {
+        // SMO-24: after adding a.sc, Update switches on smcp; ss01 stays off.
+        let mut f = font_with(&["a", "a.ss01", "f", "i", "f_i"]);
+        set_automatic(&mut f, ["liga".to_string(), "ss01".to_string()].into());
+        set_automatic(&mut f, ["liga".to_string()].into());
+        assert!(f.feature_settings.off.contains("ss01"));
+        // aalt (Access All Alternates) comes with the alternates.
+        assert_eq!(update(&mut f), vec!["aalt".to_string()]);
+        assert!(update(&mut f).is_empty(), "nothing new yet");
+        f.glyphs.push(crate::model::Glyph::new("a.sc", vec![]));
+        assert_eq!(pending(&f), vec!["smcp".to_string()]);
+        assert_eq!(update(&mut f), vec!["smcp".to_string()]);
+        assert!(f.feature_settings.automatic.contains("smcp"));
+        assert!(!f.feature_settings.automatic.contains("ss01"));
+        assert!(generate(&f).contains("feature smcp {\n  sub a by a.sc;"));
+        // Switching it back on forgets that it was off.
+        let mut on = f.feature_settings.automatic.clone();
+        on.insert("ss01".to_string());
+        set_automatic(&mut f, on);
+        assert!(f.feature_settings.off.is_empty());
+    }
+
+    #[test]
+    fn update_keeps_hand_written_features() {
+        let mut f = font_with(&["a", "a.sc"]);
+        f.features = "feature smcp {\n  sub a by a.sc;\n} smcp;\n".into();
+        assert!(update(&mut f).is_empty(), "smcp is written by hand");
+        assert!(!generate(&f).contains("feature smcp"));
+    }
+
+    #[test]
+    fn designer_order_decides_generated_order() {
+        let mut f = font_with(&["a", "a.ss01", "f", "i", "f_i"]);
+        enable_all(&mut f);
+        let g = generate(&f);
+        assert!(g.find("feature liga").unwrap() < g.find("feature ss01").unwrap());
+        set_order(&mut f, vec!["ss01".into(), "liga".into()]);
+        assert_eq!(available_in_order(&f), vec!["ss01", "liga", "aalt"]);
+        let g = generate(&f);
+        assert!(g.find("feature ss01").unwrap() < g.find("feature liga").unwrap());
+        // Unknown and repeated tags are dropped; Kernest's own order stores nothing.
+        set_order(&mut f, vec!["xxxx".into(), "ccmp".into(), "ccmp".into()]);
+        assert!(f.feature_settings.order.is_empty());
     }
 
     /// A font with encoded base glyphs and their positional forms.

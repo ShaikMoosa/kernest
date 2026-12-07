@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { backend, type DocStatus, type FeaturesView } from "../lib/backend";
+import { backend, type DocStatus, type FeatureSnippet, type FeaturesView } from "../lib/backend";
+import { insertSnippet, moveItem } from "../lib/featureList";
 import { t, translateMessage } from "../lib/i18n";
 
 /** Must match the line-height of .fea-gutter and .fea-area in app.css. */
@@ -50,6 +51,17 @@ export function FeaturesSection({ version, onChanged, onError }: Props) {
   // Alt+click on a token ($padding, ${padding*2}, $[case == upper]) explains it.
   const [tokenInfo, setTokenInfo] = useState<{ token: string; text: string; error: boolean } | null>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
+  // SMO-24: the dragged automatic feature, the Snippets menu and Update's result.
+  const [dragTag, setDragTag] = useState<string | null>(null);
+  const [snippets, setSnippets] = useState<FeatureSnippet[] | null>(null);
+  const [updated, setUpdated] = useState<string | null>(null);
+  const snippetsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!snippets) return;
+    const close = (e: MouseEvent) => { if (!snippetsRef.current?.contains(e.target as Node)) setSnippets(null); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [snippets]);
 
   const reload = useCallback(() => backend.features().then(
     (v) => { setView(v); setUnavailable(null); },
@@ -93,21 +105,81 @@ export function FeaturesSection({ version, onChanged, onError }: Props) {
   };
   const toggle = (tag: string, on: boolean) => {
     const next = on ? [...view.automatic, tag] : view.automatic.filter((x) => x !== tag);
+    setUpdated(null);
     apply(() => backend.setAutomaticFeatures(next));
+  };
+  const reorder = (from: number, to: number) => {
+    const next = moveItem(view.available, from, to);
+    if (next.some((tag, i) => tag !== view.available[i])) { setUpdated(null); apply(() => backend.setFeatureOrder(next)); }
+  };
+  const update = async () => {
+    const added = view.pending;
+    if (await apply(() => backend.updateFeatures())) {
+      setUpdated(added.length > 0 ? t("Switched on: {tags}.", { tags: added.join(", ") }) : t("Features are up to date."));
+    }
+  };
+  const openSnippets = () => {
+    if (snippets) { setSnippets(null); return; }
+    backend.featureSnippets().then(setSnippets, onError);
+  };
+  const insert = (code: string) => {
+    const el = areaRef.current;
+    const at = el ? [el.selectionStart, el.selectionEnd] : [text.length, text.length];
+    const r = insertSnippet(text, at[0], at[1], code);
+    setDraft(r.text);
+    setSnippets(null);
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(r.caret, r.caret); });
   };
 
   return (
     <section className="fi-section" aria-labelledby="fi-features">
       {head}
+      <div className="fea-toolbar">
+        <button type="button" className="btn btn-secondary btn-sm" onClick={update}
+          title={view.pending.length > 0
+            ? t("Switch on the automatic features the glyph names now allow: {tags}", { tags: view.pending.join(", ") })
+            : t("Switch on the automatic features the glyph names now allow. Features you switched off stay off.")}>
+          {t("Update")}{view.pending.length > 0 ? ` (${view.pending.length})` : ""}
+        </button>
+        <div className="fea-snippets" ref={snippetsRef}>
+          <button type="button" className="btn btn-secondary btn-sm" aria-haspopup="menu" aria-expanded={snippets !== null} onClick={openSnippets}>{t("Snippets")} ▾</button>
+          {snippets && (
+            <div className="menu fea-snippet-menu" role="menu" onKeyDown={(e) => { if (e.key === "Escape") { setSnippets(null); areaRef.current?.focus(); } }}>
+              {snippets.map((sn, i) => (
+                <button key={i} type="button" role="menuitem" className="menu-item" disabled={!!sn.error}
+                  title={sn.error ? translateMessage(sn.error) : sn.code}
+                  onClick={() => insert(sn.code)}>
+                  <span>{sn.source ? sn.title : translateMessage(sn.title)}</span>
+                  {sn.source && <span className="menu-shortcut">{sn.error ? t("Can't read") : sn.source}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {updated && <span className="k-caption muted" role="status">{updated}</span>}
+      </div>
       {view.available.length === 0 && view.handwritten.length === 0 ? (
         <p className="k-caption muted">{t("No features yet. Name glyph alternates like a.ss01 or ligatures like f_i and they appear here.")}</p>
       ) : (
         <>
           {view.available.length > 0 && (
-            <div className="fea-auto">
-              {view.available.map((tag) => (
-                <label key={tag} className="check-row" title={t("Generate this feature from the glyph names")}>
-                  <input type="checkbox" checked={view.automatic.includes(tag)} onChange={(e) => toggle(tag, e.target.checked)} />
+            <div className="fea-auto" aria-label={t("Automatic features, in the order they are written. Drag to reorder, or Alt+arrow keys.")}>
+              {view.available.map((tag, i) => (
+                <label key={tag} className={`check-row fea-auto-item${dragTag === tag ? " is-dragging" : ""}`}
+                  title={t("Generate this feature from the glyph names. Drag to change the order.")}
+                  draggable
+                  onDragStart={(e) => { e.dataTransfer.setData("text/plain", tag); e.dataTransfer.effectAllowed = "move"; setDragTag(tag); }}
+                  onDragEnd={() => setDragTag(null)}
+                  onDragOver={(e) => { if (dragTag) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
+                  onDrop={(e) => { e.preventDefault(); if (dragTag) reorder(view.available.indexOf(dragTag), i); setDragTag(null); }}>
+                  <span className="fea-grip" aria-hidden="true">⋮⋮</span>
+                  <input type="checkbox" checked={view.automatic.includes(tag)} onChange={(e) => toggle(tag, e.target.checked)}
+                    onKeyDown={(e) => {
+                      if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+                      e.preventDefault();
+                      const back = e.key === "ArrowUp" || e.key === (document.dir === "rtl" ? "ArrowRight" : "ArrowLeft");
+                      reorder(i, back ? i - 1 : i + 1);
+                    }} />
                   <span className="k-body fea-tag">{tag}</span>
                 </label>
               ))}
