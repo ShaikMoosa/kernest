@@ -4410,6 +4410,141 @@ pub(crate) mod tests {
         tags
     }
 
+    /// Shapes `text` with HarfBuzz's rules (rustybuzz) and returns the glyph names.
+    fn shape(bytes: &[u8], text: &str, script: &[u8; 4], vertical: bool) -> Vec<String> {
+        let face = rustybuzz::Face::from_slice(bytes, 0).unwrap();
+        let mut buf = rustybuzz::UnicodeBuffer::new();
+        buf.push_str(text);
+        buf.set_script(
+            rustybuzz::Script::from_iso15924_tag(rustybuzz::ttf_parser::Tag::from_bytes(script))
+                .unwrap(),
+        );
+        if vertical {
+            buf.set_direction(rustybuzz::Direction::TopToBottom);
+        }
+        let out = rustybuzz::shape(&face, &[], buf);
+        out.glyph_infos()
+            .iter()
+            .map(|g| {
+                face.glyph_name(rustybuzz::ttf_parser::GlyphId(g.glyph_id as u16))
+                    .unwrap_or("?")
+                    .to_string()
+            })
+            .collect()
+    }
+
+    fn named_glyphs(f: &mut Font, glyphs: &[(&str, Option<u32>)]) {
+        let mid = f.masters[0].id.clone();
+        for (name, cp) in glyphs {
+            let cps = cp.map(kernest_core::model::Codepoint).into_iter().collect();
+            let mut g = kernest_core::Glyph::new(*name, cps);
+            g.layers.push(Layer::new(&mid, 600.0));
+            f.glyphs.push(g);
+        }
+    }
+
+    /// SMO-22: generated Indic features shape a Devanagari conjunct, reph and half
+    /// form the way HarfBuzz does, under the dev2 script.
+    #[test]
+    fn devanagari_features_shape_conjuncts() {
+        let mut f = Font::new("Deva", std::iter::empty());
+        named_glyphs(
+            &mut f,
+            &[
+                ("ka-deva", Some(0x0915)),
+                ("ssa-deva", Some(0x0937)),
+                ("ra-deva", Some(0x0930)),
+                ("ta-deva", Some(0x0924)),
+                ("halant-deva", Some(0x094D)),
+                ("k_ssa-deva", None),
+                ("reph-deva", None),
+                ("k-deva", None),
+            ],
+        );
+        kernest_core::features::update(&mut f);
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let bytes = std::fs::read(&r.files[0].path).unwrap();
+        // ka + virama + ssa → the akhand ligature.
+        assert_eq!(
+            shape(&bytes, "\u{915}\u{94D}\u{937}", b"Deva", false),
+            ["k_ssa-deva"]
+        );
+        // ra + virama + ta → ta with a reph (drawn after it).
+        assert_eq!(
+            shape(&bytes, "\u{930}\u{94D}\u{924}", b"Deva", false),
+            ["ta-deva", "reph-deva"]
+        );
+        // ka + virama + ta → half ka, then ta.
+        assert_eq!(
+            shape(&bytes, "\u{915}\u{94D}\u{924}", b"Deva", false),
+            ["k-deva", "ta-deva"]
+        );
+    }
+
+    /// SMO-22: `.vert` alternates replace their base in vertical text.
+    #[test]
+    fn vert_alternates_shape_in_vertical_text() {
+        let mut f = Font::new("Vert", std::iter::empty());
+        named_glyphs(
+            &mut f,
+            &[("parenleft", Some(0x28)), ("parenleft.vert", None)],
+        );
+        kernest_core::features::update(&mut f);
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let bytes = std::fs::read(&r.files[0].path).unwrap();
+        assert_eq!(shape(&bytes, "(", b"Latn", true), ["parenleft.vert"]);
+        assert_eq!(shape(&bytes, "(", b"Latn", false), ["parenleft"]);
+    }
+
+    /// SMO-22: a `.loclJAN` alternate of a Han glyph is used for Japanese text only,
+    /// and the Turkish dotted i still works beside it.
+    #[test]
+    fn cjk_locl_alternates_shape_by_language() {
+        let mut f = Font::new("Locl", std::iter::empty());
+        named_glyphs(
+            &mut f,
+            &[
+                ("uni9AA8", Some(0x9AA8)),
+                ("uni9AA8.loclJAN", None),
+                ("i", Some(0x69)),
+                ("idotaccent", None),
+                // No OpenType script: written under `script DFLT`.
+                ("dollar", Some(0x24)),
+                ("dollar.loclJAN", None),
+            ],
+        );
+        kernest_core::features::update(&mut f);
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let bytes = std::fs::read(&r.files[0].path).unwrap();
+        let face = rustybuzz::Face::from_slice(&bytes, 0).unwrap();
+        let run = |text: &str, script: &[u8; 4], lang: &str| -> String {
+            let mut buf = rustybuzz::UnicodeBuffer::new();
+            buf.push_str(text);
+            buf.set_script(
+                rustybuzz::Script::from_iso15924_tag(rustybuzz::ttf_parser::Tag::from_bytes(
+                    script,
+                ))
+                .unwrap(),
+            );
+            buf.set_language(lang.parse().unwrap());
+            let out = rustybuzz::shape(&face, &[], buf);
+            let gid = out.glyph_infos()[0].glyph_id as u16;
+            face.glyph_name(rustybuzz::ttf_parser::GlyphId(gid))
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(run("\u{9AA8}", b"Hani", "ja"), "uni9AA8.loclJAN");
+        assert_eq!(run("\u{9AA8}", b"Hani", "zh"), "uni9AA8");
+        assert_eq!(run("i", b"Latn", "tr"), "idotaccent");
+        assert_eq!(run("$", b"Zyyy", "ja"), "dollar.loclJAN");
+    }
+
     #[test]
     fn generated_features_compile_into_gsub() {
         let mut f = feature_font();

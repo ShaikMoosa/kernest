@@ -18,3 +18,7 @@ write-fonts = "0.55"
 brotli = "9"
 flate2 = "1"
 tilvisan = { version = "0.2.1", default-features = false, features = ["control"] }
+
+[dev-dependencies]
+# Shaping checks of exported fonts (SMO-22); the app already uses it.
+rustybuzz = "0.20"
