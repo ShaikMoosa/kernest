@@ -678,6 +678,15 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .control-area { min-height: 72px; max-height: 240px; overflow: auto; font-family: var(--k-font-code); font-size: 12px; line-height: 1.6; }
 .fea-auto { display: flex; flex-wrap: wrap; gap: var(--k-space-8) var(--k-space-16); }
 .fea-tag { font-family: var(--k-font-code); }
+/* SMO-24: Update, Snippets and the draggable automatic features. */
+.fea-toolbar { display: flex; align-items: center; gap: var(--k-space-8); flex-wrap: wrap; }
+.fea-snippets { position: relative; }
+.fea-snippet-menu { max-height: 320px; overflow-y: auto; min-width: 280px; }
+.fea-snippet-menu .menu-item { height: auto; min-height: 28px; padding-block: var(--k-space-4); }
+.fea-snippet-menu .menu-shortcut { white-space: nowrap; }
+.fea-auto-item { cursor: grab; padding-inline-end: var(--k-space-4); border-radius: var(--k-radius-sm); }
+.fea-auto-item.is-dragging { opacity: 0.5; }
+.fea-grip { color: var(--k-text-muted); font-size: 14px; line-height: 1; letter-spacing: -3px; padding-inline-end: 3px; }
 .fea-generated-wrap summary { cursor: pointer; color: var(--k-text-muted); }
 .fea-generated { margin: var(--k-space-8) 0 0; padding: var(--k-space-8); max-height: 220px; overflow: auto; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); background: var(--k-bg-app); font: 400 12px/20px var(--k-font-code); white-space: pre; }
 .fea-editor { display: flex; height: 260px; border: 1px solid var(--k-border-strong); border-radius: var(--k-radius-md); background: var(--k-bg-app); overflow: hidden; }

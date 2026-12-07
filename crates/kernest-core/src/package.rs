@@ -55,11 +55,12 @@ use crate::model::{
 /// gasp table and per-instance Autohint; version 27 adds the legacy kern table
 /// switch; version 28 adds the anchor a component attaches to (`top_viet`; older
 /// versions would drop it and attach to the plain anchor); version 29 adds the
-/// creation date (Font Info › Date, written to `head.created`).
+/// creation date (Font Info › Date, written to `head.created`); version 30 adds
+/// the generated features' order and the automatic features switched off.
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 29;
+pub const FORMAT_VERSION: u32 = 30;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -354,6 +355,7 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
             })
         })
     });
+    let has_v30 = !font.feature_settings.off.is_empty() || !font.feature_settings.order.is_empty();
     let has_v29 = font.info.date.is_some();
     let has_v27 = font.info.export_kern_table;
     let has_v26 = font.info.hinting.as_ref().is_some_and(|h| {
@@ -383,8 +385,10 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v29 {
+        format_version: if has_v30 {
             FORMAT_VERSION
+        } else if has_v29 {
+            29
         } else if has_v28 {
             28
         } else if has_v27 {
@@ -888,6 +892,25 @@ mod tests {
         let fj = fs::read_to_string(path.join("font.json")).unwrap();
         assert!(fj.contains("\"formatVersion\": 29"), "{fj}");
         assert!(fj.contains("\"date\": \"2026-01-01T00:00:00Z\""), "{fj}");
+        assert_eq!(open(&path).unwrap(), font);
+    }
+
+    #[test]
+    fn feature_order_and_switched_off_round_trip_and_gate_version() {
+        // SMO-24: the generated features' order and the ones switched off are kept,
+        // and only they raise the format to 30.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("x.kernest");
+        let mut font = sample_font();
+        font.feature_settings.automatic.insert("liga".into());
+        save(&font, &path).unwrap();
+        let fj = fs::read_to_string(path.join("font.json")).unwrap();
+        assert!(!fj.contains("\"formatVersion\": 30"), "{fj}");
+        font.feature_settings.order = vec!["ss01".into(), "liga".into()];
+        font.feature_settings.off.insert("smcp".into());
+        save(&font, &path).unwrap();
+        let fj = fs::read_to_string(path.join("font.json")).unwrap();
+        assert!(fj.contains("\"formatVersion\": 30"), "{fj}");
         assert_eq!(open(&path).unwrap(), font);
     }
 

@@ -992,12 +992,24 @@ export interface FeaturesView {
   /** The code generated from the automatic features that are switched on. */
   generated: string;
   automatic: string[];
-  /** Every feature Kernest could generate from the glyph names. */
+  /** Every feature Kernest could generate from the glyph names, in the order they are generated. */
   available: string[];
+  /** Available features neither on nor switched off: what Update would switch on. */
+  pending: string[];
   /** Features the designer wrote by hand (never generated). */
   handwritten: string[];
   diagnostics: FeatureDiagnostic[];
   status: DocStatus;
+}
+
+/** One entry of the feature Snippets menu (SMO-24). */
+export interface FeatureSnippet {
+  title: string;
+  code: string;
+  /** The FeatureSnippets file it came from; "" for Kernest's own. */
+  source: string;
+  /** Why that file couldn't be read; the entry then has no code. */
+  error?: string | null;
 }
 
 /** What importing a .fea file would change, shown before applying. */
@@ -1139,6 +1151,12 @@ export interface Backend {
   features(): Promise<FeaturesView>;
   setFeatures(text: string): Promise<FeaturesView>;
   setAutomaticFeatures(automatic: string[]): Promise<FeaturesView>;
+  /** Features › Update: switches on every newly available automatic feature, except those switched off. */
+  updateFeatures(): Promise<FeaturesView>;
+  /** The order the generated features are written in (dragged in the list). */
+  setFeatureOrder(order: string[]): Promise<FeaturesView>;
+  /** Kernest's snippets plus FeatureSnippets*.json/.plist files in the Kernest data folder. */
+  featureSnippets(): Promise<FeatureSnippet[]>;
   /** Warnings for export-specific feature code parameters against the font's code; empty when all apply. */
   checkFeatureParameters(parameters: CustomParameter[]): Promise<string[]>;
   /** Warnings for an export's glyph processing (renames, patterns, filters); empty when all apply. */
@@ -1713,6 +1731,9 @@ const tauriBackend: Backend = {
   features: () => invoke("features"),
   setFeatures: (text) => invoke("set_features", { text }),
   setAutomaticFeatures: (automatic) => invoke("set_automatic_features", { automatic }),
+  updateFeatures: () => invoke("update_features"),
+  setFeatureOrder: (order) => invoke("set_feature_order", { order }),
+  featureSnippets: () => invoke("feature_snippets"),
   checkFeatureParameters: (parameters) => invoke("check_feature_parameters", { parameters }),
   checkGlyphProcessing: (renameGlyphs, removeGlyphs, processing) => invoke("check_glyph_processing", { renameGlyphs, removeGlyphs, processing }),
   previewFeatureImport: (path) => invoke("preview_feature_import", { path }),
@@ -2315,6 +2336,15 @@ const mockBackend: Backend = {
   },
   async setAutomaticFeatures() {
     throw "The Features editor needs the desktop app (npm run tauri dev).";
+  },
+  async updateFeatures() {
+    throw "The Features editor needs the desktop app (npm run tauri dev).";
+  },
+  async setFeatureOrder() {
+    throw "The Features editor needs the desktop app (npm run tauri dev).";
+  },
+  async featureSnippets() {
+    return [];
   },
   async checkFeatureParameters() {
     return [];
