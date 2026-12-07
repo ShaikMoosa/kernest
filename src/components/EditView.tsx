@@ -23,6 +23,7 @@ import { PreviewDock } from "./PreviewPane";
 import { defaultPreviewText } from "../lib/previewPane";
 import { formatDistance, guideSegment } from "../lib/measureLine";
 import { inflectionPoints, zoomToRect, zoomView } from "../lib/editTools";
+import { deleteKeepingShape, deleteSegments, wholePaths, withCopies } from "../lib/eraseNodes";
 import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionOnSwitch, lineToCurve, movePointsOnly, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, penInHandle, segmentKeys, stepPoint, toggleSmooth, wheelPan, type Segment } from "../lib/editTools";
 import { MasterOverlay } from "./MasterOverlay";
 
@@ -1405,6 +1406,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       const gh = ah || hit ? null : hitGuide(sp);
       const seg: Segment | null = ah || hit || gh || layer.glyphLocked || !showNodes ? null : hitSegment(paths, wp, (HIT * nodeScale) / view.s);
       const comp = ah || hit || gh || seg ? null : hitComponent(wp);
+      if (seg && e.altKey && wholePaths(paths, selection, 0)?.includes(seg.pi)) {
+        // Alt-dragging a selected whole path by its outline duplicates it (SMO-45).
+        drag.current = { mode: "move", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
+        return;
+      }
       if (seg && e.altKey) {
         // Alt+click on a straight segment: a curve with handles at thirds (SMO-91).
         const next = lineToCurve(paths, seg);
@@ -1629,10 +1635,17 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           if (r.lineX !== undefined || r.lineY !== undefined) setSnapLine({ x: r.lineX, y: r.lineY });
         }
       }
-      // Alt+drag moves the points without their handles (SMO-91).
-      d.lastPaths = e.altKey ? movePointsOnly(d.base, selection, dx, dy) : moveSelection(d.base, selection, dx, dy);
+      // Alt+drag of whole paths or components duplicates them: the selection moves and
+      // a copy stays behind (SMO-45). Of single points, it moves them without their
+      // handles (SMO-91).
+      const copies = e.altKey && (dx !== 0 || dy !== 0) ? wholePaths(d.base, selection, compSel.size) : null;
+      d.lastPaths = e.altKey && !copies ? movePointsOnly(d.base, selection, dx, dy) : moveSelection(d.base, selection, dx, dy);
       // Moving a component by hand takes it off its anchors.
       d.lastComps = d.baseComps.map((c, i) => (compSel.has(i) && (dx !== 0 || dy !== 0) ? { ...c, dx: c.dx + dx, dy: c.dy + dy, align: false } : c));
+      if (copies) {
+        d.lastPaths = withCopies(d.lastPaths, d.base, copies, (p) => ({ ...p, nodes: p.nodes.map((n) => ({ ...n })) }));
+        d.lastComps = withCopies(d.lastComps, d.baseComps, compSel, (c) => ({ ...c }));
+      }
       setPaths(d.lastPaths);
       setComps(d.lastComps);
     } else if (d.mode === "guide" && d.scope && d.gi !== undefined) {
@@ -2043,7 +2056,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         if (next) { setSelection(next); e.preventDefault(); return; }
       }
       // Alt+arrows move the selected points without their handles (SMO-91).
-      if (e.altKey) {
+      // Alt+arrows move points without handles; Alt+Delete goes on to the delete below.
+      if (e.altKey && e.key !== "Delete" && e.key !== "Backspace") {
         const altStep = nudgeStep(e.key, { shift: e.shiftKey, ctrl: e.ctrlKey });
         if (altStep && selection.size) {
           const next = movePointsOnly(paths, selection, altStep[0], altStep[1]);
@@ -2081,7 +2095,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         return;
       }
       if (!e.ctrlKey && (e.key === "Delete" || e.key === "Backspace") && (selection.size || compSel.size)) {
-        const next = deleteSelection(paths, selection);
+        // Delete keeps the curve's shape where nodes go; Alt+Delete removes the selected
+        // segments and opens the path, or deletes nodes plainly (SMO-45). Selected
+        // handles always use the plain delete.
+        const handles = [...selection].some((k) => { const [pi, ni] = parseKey(k); const n = paths[pi]?.nodes[ni]; return !!n && !isOn(n); });
+        const shaped = handles ? null : e.altKey ? deleteSegments(paths, selection) : deleteKeepingShape(paths, selection);
+        const next = shaped ?? deleteSelection(paths, selection);
         const nextComps = comps.filter((_, i) => !compSel.has(i));
         setSelection(new Set());
         setCompSel(new Set());
@@ -2184,7 +2203,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const pendingOut = pen.current.path !== null ? pen.current.pendingOut : null;
   const penPath = pen.current.path !== null ? paths[pen.current.path] : undefined;
   const lastPen = penPath && !penPath.closed ? penPath.nodes[penPath.nodes.length - 1] : undefined;
-  const cursorStyle = activeTool === "hand" ? (drag.current?.mode === "pan" ? "grabbing" : "grab") : activeTool === "zoom" ? (altDown ? "zoom-out" : "zoom-in") : activeTool === "select" ? "default" : "crosshair";
+  // Alt over a selection of whole paths or components: the copy cursor (SMO-45).
+  const copyCursor = activeTool === "select" && altDown && wholePaths(paths, selection, compSel.size) !== null;
+  const cursorStyle = activeTool === "hand" ? (drag.current?.mode === "pan" ? "grabbing" : "grab") : activeTool === "zoom" ? (altDown ? "zoom-out" : "zoom-in") : copyCursor ? "copy" : activeTool === "select" ? "default" : "crosshair";
   const moveComp = (i: number, dx: number, dy: number) => {
     const next = comps.map((c, j) => (j === i ? { ...c, dx: c.dx + dx, dy: c.dy + dy, align: false } : c));
     setComps(next);
