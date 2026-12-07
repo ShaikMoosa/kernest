@@ -2708,6 +2708,7 @@ dependencies = [
  "kernest-core",
  "norad",
  "plist",
+ "rustybuzz",
  "serde",
  "tempfile",
  "tilvisan",

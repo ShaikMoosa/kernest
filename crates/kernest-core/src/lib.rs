@@ -39,6 +39,7 @@ pub mod glyphset;
 pub mod harmonize;
 pub mod hinting;
 pub mod hoi;
+mod indicfeatures;
 pub mod interpolate;
 pub mod interpolation_quality;
 pub mod kerning;

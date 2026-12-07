@@ -18,14 +18,16 @@ pub struct Diagnostic {
 }
 
 /// Order the generated blocks are emitted in, so the output is stable and readable.
-/// Composition first, then the positional forms of joining scripts in the order
-/// Glyphs writes them, then the rest.
+/// Composition first, then the Indic features in shaping order (SMO-22), then the
+/// positional forms of joining scripts in the order Glyphs writes them, then the rest.
 const ORDER: &[&str] = &[
-    "ccmp", "isol", "fina", "fin2", "fin3", "medi", "med2", "init", "liga", "locl", "smcp", "c2sc",
+    "ccmp", "nukt", "akhn", "rphf", "rkrf", "blwf", "half", "haln", "cjct", "pres", "abvs", "blws",
+    "psts", "isol", "fina", "fin2", "fin3", "medi", "med2", "init", "liga", "locl", "smcp", "c2sc",
     "case", "tnum", "onum", "lnum", "sups", "subs", "salt", "ss01", "ss02", "ss03", "ss04", "ss05",
     "ss06", "ss07", "ss08", "ss09", "ss10", "ss11", "ss12", "ss13", "ss14", "ss15", "ss16", "ss17",
     "ss18", "ss19", "ss20", "rlig", "dlig", "hlig", "pnum", "sinf", "numr", "dnom", "frac", "afrc",
-    "ordn", "zero", "titl", "swsh", "cswh", "pcap", "c2pc", "cpsp", "ornm", "hist", "aalt",
+    "ordn", "zero", "titl", "swsh", "cswh", "pcap", "c2pc", "cpsp", "ornm", "hist", "vert", "vrt2",
+    "aalt",
 ];
 
 /// The ten figures, by glyph name.
@@ -280,12 +282,62 @@ fn cpsp(font: &Font) -> Option<Vec<String>> {
 }
 
 /// Substitution lines per feature tag, including the `aalt` aggregate.
+/// The language of a `.loclXXX` suffix (`loclTRK` → `TRK`), Glyphs' naming for
+/// language-specific forms.
+fn locl_language(suffix: &str) -> Option<&str> {
+    let lang = suffix.strip_prefix("locl")?;
+    ((3..=4).contains(&lang.len())
+        && lang
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()))
+    .then_some(lang)
+}
+
+/// The OpenType script of a `.loclXXX` alternate's base glyph: Indic by suffix, CJK
+/// by code point (Han, Kana, Hangul), else the glyph's script; `None` for DFLT.
+fn locl_script(font: &Font, base: &str) -> Option<&'static str> {
+    if let Some(tag) = crate::indicfeatures::script_tag(base) {
+        return Some(tag);
+    }
+    let g = font.glyph(base)?;
+    let cp = g
+        .unicodes
+        .first()
+        .map(|c| c.0)
+        .or_else(|| crate::glyphdata::codepoint_for_name(base));
+    if let Some(cp) = cp {
+        if (0x3040..=0x30FF).contains(&cp) || (0x31F0..=0x31FF).contains(&cp) {
+            return Some("kana");
+        }
+        if (0x1100..=0x11FF).contains(&cp)
+            || (0x3130..=0x318F).contains(&cp)
+            || (0xAC00..=0xD7AF).contains(&cp)
+        {
+            return Some("hang");
+        }
+        if (0x2E80..=0x2FDF).contains(&cp)
+            || (0x3400..=0x4DBF).contains(&cp)
+            || (0x4E00..=0x9FFF).contains(&cp)
+            || (0xF900..=0xFAFF).contains(&cp)
+            || (0x20000..=0x3134F).contains(&cp)
+        {
+            return Some("hani");
+        }
+    }
+    ot_script(&g.script())
+}
+
+/// `.loclXXX` substitutions: (script, language) → (base, alternate) pairs.
+type LoclRules = BTreeMap<(Option<&'static str>, String), Vec<(String, String)>>;
+
 fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
     let mut blocks: BTreeMap<String, Vec<String>> = positional(font);
     if let Some(lines) = ccmp(font) {
         blocks.insert("ccmp".into(), lines);
     }
     let mut alternates: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    // (script, language) → (base, alternate), from `.loclXXX` names.
+    let mut locl: LoclRules = BTreeMap::new();
     let has = |n: &str| font.glyph(n).is_some();
     fn put(blocks: &mut BTreeMap<String, Vec<String>>, tag: &str, base: &str, alt: &str) {
         blocks
@@ -378,6 +430,17 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
                         put(&mut blocks, "onum", name, base);
                     }
                 }
+                // CJK vertical alternates (SMO-22): vert, and vrt2 for rotated forms.
+                "vert" => {
+                    put(&mut blocks, "vert", base, name);
+                    put(&mut blocks, "vrt2", base, name);
+                }
+                s if locl_language(s).is_some() => {
+                    let lang = locl_language(s).expect("checked");
+                    locl.entry((locl_script(font, base), lang.to_string()))
+                        .or_default()
+                        .push((base.to_string(), name.to_string()));
+                }
                 "sups" => put(&mut blocks, "sups", base, name),
                 "subs" => put(&mut blocks, "subs", base, name),
                 "alt" => {
@@ -400,7 +463,7 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
                 }
                 _ => {}
             }
-        } else if name.contains('_') {
+        } else if name.contains('_') && !crate::indicfeatures::is_indic(name) {
             let parts: Vec<&str> = name.split('_').collect();
             if parts.len() >= 2 && parts.iter().all(|p| has(p)) {
                 blocks
@@ -422,16 +485,31 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
     }
 
     if has("i") && has("idotaccent") {
-        blocks.insert(
-            "locl".to_string(),
-            vec![
-                "  script latn;".into(),
-                "  language TRK;".into(),
-                "  sub i by idotaccent;".into(),
-                "  language AZE;".into(),
-                "  sub i by idotaccent;".into(),
-            ],
-        );
+        for lang in ["TRK", "AZE"] {
+            let subs = locl.entry((Some("latn"), lang.to_string())).or_default();
+            // An `i.loclTRK` of the designer's wins over the built-in dotted i.
+            if !subs.iter().any(|(b, _)| b == "i") {
+                subs.insert(0, ("i".to_string(), "idotaccent".to_string()));
+            }
+        }
+    }
+    if !locl.is_empty() {
+        let mut lines = Vec::new();
+        let mut current: Option<Option<&str>> = None;
+        for ((script, lang), subs) in &locl {
+            if current != Some(*script) {
+                lines.push(format!("  script {};", script.unwrap_or("DFLT")));
+                current = Some(*script);
+            }
+            lines.push(format!("  language {lang};"));
+            lines.extend(subs.iter().map(|(b, a)| format!("  sub {b} by {a};")));
+        }
+        blocks.insert("locl".to_string(), lines);
+    }
+
+    // Indic conjuncts and forms (SMO-22).
+    for (tag, lines) in crate::indicfeatures::collect(font).0 {
+        blocks.entry(tag).or_default().extend(lines);
     }
 
     if !alternates.is_empty() {
@@ -576,7 +654,10 @@ pub fn generate(font: &Font) -> String {
 /// latn, plus the joining scripts the positional features use.
 fn language_header(font: &Font) -> String {
     let mut header = String::from("languagesystem DFLT dflt;\nlanguagesystem latn dflt;\n");
-    for s in positional_scripts(font) {
+    let mut scripts = positional_scripts(font);
+    // Indic features need their script declared, or shapers never apply them (SMO-22).
+    scripts.extend(crate::indicfeatures::collect(font).1);
+    for s in scripts {
         header.push_str(&format!("languagesystem {s} dflt;\n"));
     }
     header
@@ -766,6 +847,62 @@ mod tests {
 
     fn enable_all(f: &mut Font) {
         f.feature_settings.automatic = available(f);
+    }
+
+    #[test]
+    fn indic_ligatures_are_not_latin_ligatures() {
+        // SMO-22: with Latin k and t in the font, k_ssa-deva must not become liga.
+        let mut f = font_with(&["k", "t", "ka-deva", "ssa-deva", "halant-deva", "k_ssa-deva"]);
+        enable_all(&mut f);
+        let g = generate(&f);
+        assert!(!g.contains("feature liga"), "{g}");
+        assert!(
+            g.contains("sub ka-deva halant-deva ssa-deva by k_ssa-deva;"),
+            "{g}"
+        );
+        assert!(
+            g.contains("languagesystem dev2 dflt;\nlanguagesystem deva dflt;"),
+            "{g}"
+        );
+    }
+
+    #[test]
+    fn vert_and_locl_alternates_are_generated() {
+        let mut f = font_with(&[
+            "parenleft",
+            "parenleft.vert",
+            "i",
+            "i.loclNLD",
+            "orphan.vert",
+        ]);
+        enable_all(&mut f);
+        let g = generate(&f);
+        assert!(
+            g.contains("feature vert {\n  sub parenleft by parenleft.vert;\n} vert;"),
+            "{g}"
+        );
+        assert!(
+            g.contains("feature vrt2 {\n  sub parenleft by parenleft.vert;\n} vrt2;"),
+            "{g}"
+        );
+        assert!(
+            !g.contains("orphan"),
+            "a .vert with no base is skipped: {g}"
+        );
+        assert!(
+            g.contains("  script latn;\n  language NLD;\n  sub i by i.loclNLD;"),
+            "{g}"
+        );
+    }
+
+    #[test]
+    fn hand_written_indic_feature_wins() {
+        let mut f = font_with(&["ka-deva", "ssa-deva", "halant-deva", "k_ssa-deva"]);
+        f.features =
+            "feature akhn {\n  sub ka-deva halant-deva ssa-deva by k_ssa-deva;\n} akhn;\n".into();
+        enable_all(&mut f);
+        assert!(!available(&f).contains("akhn"));
+        assert!(!generate(&f).contains("feature akhn"));
     }
 
     #[test]
