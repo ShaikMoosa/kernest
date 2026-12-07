@@ -145,7 +145,9 @@ Each glyph opens in its own tab. The toolbar has these tools, each with a one-le
   - arrow keys nudge the selection by 1 unit, Shift+arrows by 10 and Ctrl+arrows by 100;
   - **Alt**+arrows, and dragging with **Alt** held, move the selected points without their handles;
   - Enter, or double-clicking a node, switches between smooth and corner;
-  - Delete removes them.
+  - **Delete** removes them and keeps the shape: the curve between the nodes on either side is refitted to the old outline, keeping the direction it leaves and arrives in (a straight line where everything removed was straight). Removing the end of an open path shortens it. Selected handles, and paths with quadratic curves, are deleted without refitting;
+  - **Alt+Delete** removes the segments whose two nodes are selected (click a segment to select both): a closed path opens there and an open path splits in two. With no whole segment selected, it deletes the nodes without refitting.
+- **Duplicating by dragging:** hold **Alt** while dragging whole selected paths or components (double-click the outline to select a path) and a copy stays where they were; the selection moves on. The cursor shows a plus while Alt is held over such a selection. With only some points of a path selected, Alt-dragging moves them without their handles instead.
 - **Drawing with modifiers:** while dragging out handles with the Draw tool, hold **Alt** to move only the next segment's handle, which makes a corner. Hold **Ctrl** to keep both handles on one line while giving them different lengths.
 - **Magnetic snapping:** a node or anchor you drag snaps when it comes within a few pixels of:
   - another node's x or y, including handles;
