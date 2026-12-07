@@ -215,7 +215,9 @@ fn collect_script(
     for base in &bases_with_parts(exporting, &suffix_part) {
         let parts: Vec<&str> = base.split('_').collect();
         let lig = g(base);
-        let (last, init) = parts.split_last().expect("split gives at least one part");
+        let Some((last, init)) = parts.split_last() else {
+            continue;
+        };
         if init.is_empty() {
             continue;
         }
