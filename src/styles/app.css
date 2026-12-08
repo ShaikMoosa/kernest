@@ -1233,7 +1233,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 /* Fit Curve and Dimensions palette sections (SMO-48). */
 .fit-curve-body .metric-field { display: flex; flex-direction: column; gap: var(--k-space-4); }
 .fit-curve-body .metric-input { width: 64px; }
-.fit-curve-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--k-space-4); width: 100%; }
+.fit-curve-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--k-space-4); width: 100%; border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .fit-curve-grid .btn.is-selected { border-color: var(--k-editor-selection); color: var(--k-text-primary); }
 .fit-curve-status { width: 100%; }
 .dimensions-body { display: flex; flex-direction: column; gap: var(--k-space-8); padding: 0 var(--k-space-12) var(--k-space-8); }

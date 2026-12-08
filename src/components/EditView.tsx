@@ -3274,12 +3274,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                   <input className="metric-input" type="number" min={1} max={150} value={fitRange.max} aria-label={t("Highest tension (%)")}
                     onChange={(e) => setFitRange({ ...fitRange, max: clampPercent(Number(e.target.value)) })} />
                 </label>
-                <div className="fit-curve-grid" role="group" aria-label={t("Curve tension presets")}>
+                <fieldset className="fit-curve-grid" aria-label={t("Curve tension presets")}>
                   {presets.map((n, i) => (
                     <button key={i} type="button" className={`btn btn-secondary btn-sm${now && !now.mixed && now.percent === n ? " is-selected" : ""}`} disabled={disabled}
                       title={t("Set the handles to {n}% of the way to where they would meet", { n })} onClick={() => apply(n)}>{n}%</button>
                   ))}
-                </div>
+                </fieldset>
                 <output className="k-caption muted fit-curve-status">{status}</output>
               </div>
             );
