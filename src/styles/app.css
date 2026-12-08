@@ -78,6 +78,12 @@ button { cursor: default; }
 }
 .search:focus-within { border-color: var(--k-border-focus); }
 .search input { border: 0; outline: 0; background: none; flex: 1; min-width: 0; color: var(--k-text-primary); }
+.search-regex {
+  flex: none; height: 22px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--k-radius-sm);
+  background: none; color: var(--k-text-muted); font-family: var(--k-font-code); font-size: 11px; line-height: 1;
+}
+.search-regex:hover { background: var(--k-bg-hover); color: var(--k-text-primary); }
+.search-regex.is-on { background: var(--k-bg-selected); border-color: var(--k-border-strong); color: var(--k-text-accent); }
 .field { display: flex; flex-direction: column; gap: var(--k-space-6); border: 0; padding: 0; margin: 0; }
 .field input:not([type]) , .field input[type="text"] {
   height: var(--k-control-lg); padding: 0 var(--k-space-8); border: 1px solid var(--k-border-strong);
@@ -150,6 +156,16 @@ button { cursor: default; }
 .list-item:hover { background: var(--k-bg-hover); }
 .list-item.is-selected { background: var(--k-bg-selected); color: var(--k-text-accent); font-weight: 600; }
 .list-meta { margin-inline-start: auto; color: var(--k-text-muted); font-size: 11px; font-weight: 400; }
+/* Category and filter-folder rows (SMO-56): a chevron in front, children indented. */
+.tree-label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tree-chevron {
+  flex: none; width: 0; height: 0; border-left: 4px solid currentColor;
+  border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent; transition: transform 0.12s;
+}
+.tree-chevron.is-open { transform: rotate(90deg); }
+[dir="rtl"] .tree-chevron { transform: scaleX(-1); }
+[dir="rtl"] .tree-chevron.is-open { transform: scaleX(-1) rotate(90deg); }
+.list-nested { padding-inline-start: var(--k-space-12); }
 .glyph-info { border-top: 1px solid var(--k-border-default); padding-top: var(--k-space-12); display: flex; flex-direction: column; gap: var(--k-space-8); }
 .vertical-metrics { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--k-space-4); }
 .vertical-metrics legend { padding: 0; margin-bottom: var(--k-space-4); }

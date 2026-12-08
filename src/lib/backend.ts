@@ -179,6 +179,8 @@ export interface GlyphFilter {
   kind: "smart" | "list";
   rules?: FilterRuleGroup;
   glyphs?: string[];
+  /** The sidebar folder this filter sits in (SMO-56); absent for the top level. */
+  folder?: string;
 }
 
 /** A component reference: base glyph name and affine transform [xx, xy, yx, yy, dx, dy]. */

@@ -689,6 +689,7 @@ mod tests {
                 ..Default::default()
             },
             glyphs: Vec::new(),
+            folder: None,
         };
         assert_eq!(evaluate(&f, &filter(true)), ["O"]);
         assert!(!evaluate(&f, &filter(false)).contains(&"O".to_string()));

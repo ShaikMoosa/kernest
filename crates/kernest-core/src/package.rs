@@ -56,11 +56,12 @@ use crate::model::{
 /// switch; version 28 adds the anchor a component attaches to (`top_viet`; older
 /// versions would drop it and attach to the plain anchor); version 29 adds the
 /// creation date (Font Info › Date, written to `head.created`); version 30 adds
-/// the generated features' order and the automatic features switched off.
+/// the generated features' order and the automatic features switched off; version 31
+/// adds a glyph's last-change time; version 32 adds the sidebar folder a filter sits in.
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 31;
+pub const FORMAT_VERSION: u32 = 32;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -356,6 +357,7 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
         })
     });
     let has_v31 = font.glyphs.iter().any(|g| g.last_change.is_some());
+    let has_v32 = font.filters.iter().any(|f| f.folder.is_some());
     let has_v30 = !font.feature_settings.off.is_empty() || !font.feature_settings.order.is_empty();
     let has_v29 = font.info.date.is_some();
     let has_v27 = font.info.export_kern_table;
@@ -386,8 +388,10 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v31 {
+        format_version: if has_v32 {
             FORMAT_VERSION
+        } else if has_v31 {
+            31
         } else if has_v30 {
             30
         } else if has_v29 {
@@ -934,6 +938,28 @@ mod tests {
     }
 
     #[test]
+    fn filter_folders_round_trip_and_gate_version() {
+        // SMO-56: a filter's folder is kept, and only it raises the format to 32.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("x.kernest");
+        let mut font = sample_font();
+        save(&font, &path).unwrap();
+        let fj = fs::read_to_string(path.join("font.json")).unwrap();
+        assert!(!fj.contains("\"formatVersion\": 32"), "{fj}");
+        font.filters = vec![crate::smartfilter::Filter {
+            name: "Unfinished".into(),
+            kind: crate::smartfilter::FilterKind::Smart,
+            rules: crate::smartfilter::RuleGroup::default(),
+            glyphs: Vec::new(),
+            folder: Some("Work".into()),
+        }];
+        save(&font, &path).unwrap();
+        let fj = fs::read_to_string(path.join("font.json")).unwrap();
+        assert!(fj.contains("\"formatVersion\": 32"), "{fj}");
+        assert_eq!(open(&path).unwrap(), font);
+    }
+
+    #[test]
     fn measurement_guides_round_trip_and_gate_version() {
         // SMO-37: a measurement guide is kept, and only it raises the format to 22.
         let dir = tempfile::tempdir().unwrap();
@@ -1116,12 +1142,14 @@ mod tests {
                     ..Default::default()
                 },
                 glyphs: Vec::new(),
+                folder: None,
             },
             Filter {
                 name: "Picked".into(),
                 kind: FilterKind::List,
                 rules: RuleGroup::default(),
                 glyphs: vec!["H".into(), "I".into()],
+                folder: None,
             },
         ];
         save(&font, &path).unwrap();
