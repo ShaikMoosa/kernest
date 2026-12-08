@@ -490,18 +490,23 @@ pub struct BackgroundView {
     anchors: Vec<Anchor>,
 }
 
-/// The glyph id each glyph exports with, in glyph order (SMO-275). `.notdef` is
-/// always id 0, so a font without one leaves id 0 to the generated glyph; a glyph
-/// that doesn't export, or has no layer in this master, takes no id at all.
+/// The glyph id each glyph exports with, in glyph order (SMO-275). The export puts
+/// `.notdef` at id 0 wherever the source lists it (and generates one when the font
+/// has none), so every other glyph counts from 1; a glyph that doesn't export, or
+/// has no layer in this master, takes no id at all.
 fn export_glyph_ids<'a>(font: &'a Font, master_id: &str) -> HashMap<&'a str, u32> {
     let mut ids = HashMap::new();
-    let mut next = u32::from(font.glyph(".notdef").is_none());
+    let mut next = 1;
     for g in &font.glyphs {
         if !g.export || g.layer(master_id).is_none() {
             continue;
         }
-        ids.insert(g.name.as_str(), next);
-        next += 1;
+        if g.name == ".notdef" {
+            ids.insert(g.name.as_str(), 0);
+        } else {
+            ids.insert(g.name.as_str(), next);
+            next += 1;
+        }
     }
     ids
 }
@@ -3299,6 +3304,25 @@ mod path_edit_tests {
         // Only the layer's own components, in layer order.
         assert_eq!(by("bar").components, ["l", "H"]);
         assert!(by("l").components.is_empty());
+    }
+
+    /// The export makes `.notdef` glyph id 0 even when the source lists it later
+    /// (kernest-export's `notdef_mid_list_still_exports_first`), so the list does too.
+    #[test]
+    fn glyph_ids_put_a_listed_notdef_first() {
+        let mut font = sample::sample_font();
+        let mut nd = font.glyph("H").unwrap().clone();
+        nd.name = ".notdef".into();
+        nd.unicodes.clear();
+        font.glyphs.insert(3, nd);
+        let doc = Document::new(font, None);
+        let fv = font_view_of(&doc, None).unwrap();
+        let by = |name: &str| fv.glyphs.iter().find(|g| g.name == name).unwrap();
+        assert_eq!(by(".notdef").glyph_id, Some(0));
+        let others = fv.glyphs.iter().filter(|g| g.name != ".notdef");
+        for (i, g) in others.enumerate() {
+            assert_eq!(g.glyph_id, Some(i as u32 + 1), "{}", g.name);
+        }
     }
 }
 
