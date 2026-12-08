@@ -126,7 +126,7 @@ export function SmartFilterDialog({ initial, folders, onCancel, onSave }: Props)
           <label className="field">
             <span className="k-label">{t("Folder")}</span>
             <input className="text-input" value={folder} list="filter-folders" placeholder={t("No folder")} onChange={(e) => setFolder(e.target.value)} />
-            <datalist id="filter-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
+            <datalist id="filter-folders">{folders.map((f) => <option key={f} value={f}>{f}</option>)}</datalist>
           </label>
           {isList ? (
             <p className="k-body muted">{tn(initial?.glyphs?.length ?? 0, "{n} glyph in this list", "{n} glyphs in this list")}</p>

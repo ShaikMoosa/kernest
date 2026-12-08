@@ -81,9 +81,10 @@ The **Font** tab shows every glyph as a cell. Switch between **Grid** and **List
 
 ### The sidebar: categories, languages, filters
 
-- **Categories** groups glyphs by what they are (Uppercase, Lowercase, Number, Punctuation, Symbol, Separator…).
+- **Search** at the top finds glyphs by name, Unicode value (`0041` or `U+0041`) or the character itself, ignoring case. Turn on **.\*** beside the field to search names with a regular expression instead: `^a\.` finds every `a.` alternate, `.*\.sc$` the small caps, `^[A-Z]$` the single capitals. A regular expression is case-sensitive, so write `[aA]` for both cases, and it ignores spaces at either end. A pattern that isn't valid, is longer than 200 characters, or could take too long to run (a repeated group that itself repeats or has alternatives, such as `(a+)+` or `(a|b)+`) shows a message under the field and finds nothing. Kernest remembers whether regular expressions are on.
+- **Categories** groups glyphs by what they are (Uppercase, Lowercase, Number, Punctuation, Symbol, Separator…). Click a category with an arrow to unfold its subcategories, each with its count, and click a subcategory to narrow the category to it; clicking the category again folds it and shows the whole category.
 - **Languages** shows, per language, how many of its characters the font already has (`95 / 574`). Click a language to see the missing characters and **Add Missing** to add them all in one undo step.
-- **Filters** holds saved smart filters and lists (below). Click one to show only its glyphs; click again to show all.
+- **Filters** holds saved smart filters and lists (below). Click one to show only its glyphs; click again to show all. Give a filter a **Folder** in its dialog (existing folders are suggested) to group it: folders sort by name under the loose filters and unfold with a click. The **×** on a folder moves its filters back to the top level without deleting them; a folder with no filters left disappears. A font with a filter in a folder saves as file format 32, which Kernest 2.17.0 and older can't open.
 
 ### Smart filters
 
