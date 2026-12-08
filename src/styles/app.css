@@ -860,6 +860,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 }
 .measure-line { stroke: var(--k-editor-measure); stroke-width: 1.5; }
 .knife-line { stroke: var(--k-editor-guide-global); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.pencil-stroke { fill: none; stroke: var(--k-editor-selection); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .node-start-arrow { fill: var(--k-editor-handle); }
 .node-duplicate { fill: none; stroke: var(--k-editor-guide-global); stroke-width: 1.5; }
 .measure-hit { fill: var(--k-bg-surface); stroke: var(--k-editor-measure); stroke-width: 1.5; }

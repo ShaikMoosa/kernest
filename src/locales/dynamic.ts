@@ -173,6 +173,7 @@ export const DYNAMIC_KEYS = [
   "Pen (P)",
   "Rectangle (F)",
   "Ellipse (Shift+E)",
+  "Pencil (Shift+P)",
   "Knife (E)",
   "Measure (L)",
   "Zoom (Z) · or hold Ctrl+Space",

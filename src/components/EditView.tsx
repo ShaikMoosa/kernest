@@ -24,10 +24,11 @@ import { defaultPreviewText } from "../lib/previewPane";
 import { formatDistance, guideSegment } from "../lib/measureLine";
 import { inflectionPoints, zoomToRect, zoomView } from "../lib/editTools";
 import { deleteKeepingShape, deleteSegments, wholePaths, withCopies } from "../lib/eraseNodes";
+import { fitStroke } from "../lib/pencil";
 import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionOnSwitch, lineToCurve, movePointsOnly, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, penInHandle, segmentKeys, stepPoint, toggleSmooth, wheelPan, type Segment } from "../lib/editTools";
 import { MasterOverlay } from "./MasterOverlay";
 
-type Tool = "select" | "pen" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "hand" | "measure" | "zoom";
+type Tool = "select" | "pen" | "pencil" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "hand" | "measure" | "zoom";
 type AnnotSub = "select" | Annotation["kind"];
 interface Pt { x: number; y: number }
 interface View { s: number; ox: number; oy: number }
@@ -39,6 +40,7 @@ interface GuideRef { scope: GuideScope; index: number }
 const TOOLS: { id: Tool; key: string; shift?: boolean; label: string; icon: React.ReactNode }[] = [
   { id: "select", key: "v", label: "Select (V)", icon: <path d="M6 3l12 9-6 1-3 6z" /> },
   { id: "pen", key: "p", label: "Pen (P)", icon: <><path d="M12 3l6 10-6 8-6-8z" /><circle cx="12" cy="12" r="1.6" /></> },
+  { id: "pencil", key: "p", shift: true, label: "Pencil (Shift+P)", icon: <><path d="M4 20l1.2-4.6L15.8 4.8a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z" /><path d="M14 6.6l3.4 3.4" /></> },
   { id: "rect", key: "f", label: "Rectangle (F)", icon: <rect x="5" y="6" width="14" height="12" rx="1" /> },
   { id: "ellipse", key: "e", shift: true, label: "Ellipse (Shift+E)", icon: <ellipse cx="12" cy="12" rx="7.5" ry="6.5" /> },
   { id: "knife", key: "e", label: "Knife (E)", icon: <><path d="M4 20l9-9" /><path d="M13 11l3.2-5.4a2.1 2.1 0 0 1 3.6 2.1L15 13z" /></> },
@@ -523,6 +525,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     return () => { live = false; };
   }, [showGuides, globalGuides, localGuides, glyph, masterId, layerRev]);
   const [knifeLine, setKnifeLine] = useState<{ p0: Pt; p1: Pt } | null>(null);
+  // Pencil tool (SMO-47): the raw stroke on screen while drawing.
+  const [pencilPts, setPencilPts] = useState<Pt[] | null>(null);
   // Pixel tool: the cells painted (or erased) during the current drag.
   const [pixelDraft, setPixelDraft] = useState<{ on: boolean; cells: [number, number][] } | null>(null);
   const [askPixelGlyph, setAskPixelGlyph] = useState(false);
@@ -538,7 +542,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const fitted = useRef(false);
-  const drag = useRef<null | { mode: string; startScreen: Pt; startWorld: Pt; base: EditPath[]; baseComps: Comp[]; baseAnchors: LayerView["anchors"]; moved: boolean; anchor?: string; selMode?: SelectMode; lasso?: LassoPt[]; pi?: number; ni?: number; startView?: View; lastPaths?: EditPath[]; lastComps?: Comp[]; lastAnchors?: LayerView["anchors"]; scope?: GuideScope; gi?: number; angle?: number; baseLocal?: Guide[]; baseGlobal?: Guide[]; lastGuide?: Guide; lastIn?: Pt }>(null);
+  const drag = useRef<null | { mode: string; startScreen: Pt; startWorld: Pt; base: EditPath[]; baseComps: Comp[]; baseAnchors: LayerView["anchors"]; moved: boolean; anchor?: string; selMode?: SelectMode; lasso?: LassoPt[]; stroke?: Pt[]; pi?: number; ni?: number; startView?: View; lastPaths?: EditPath[]; lastComps?: Comp[]; lastAnchors?: LayerView["anchors"]; scope?: GuideScope; gi?: number; angle?: number; baseLocal?: Guide[]; baseGlobal?: Guide[]; lastGuide?: Guide; lastIn?: Pt }>(null);
   const pen = useRef<{ path: number | null; pendingOut: Pt | null }>({ path: null, pendingOut: null });
   // View › Show Master Compatibility / Show All Masters: every layer, fetched again
   // whenever the drawing changes.
@@ -1496,6 +1500,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       return;
     }
 
+    if (activeTool === "pencil") {
+      drag.current = { mode: "pencil", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false, stroke: [wp] };
+      setPencilPts([sp]);
+      return;
+    }
+
     if (activeTool === "rect" || activeTool === "ellipse") {
       drag.current = { mode: "shape", startScreen: sp, startWorld: round(wp), base, baseComps, baseAnchors, moved: false };
       return;
@@ -1539,6 +1549,16 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     setCursor(round(wp));
     const d = drag.current;
     if (!d) return;
+    if (d.mode === "pencil" && d.stroke) {
+      // Every sample the pointer reported since the last event (pens and high-rate
+      // mice report several per frame).
+      const events = e.nativeEvent.getCoalescedEvents?.() ?? [];
+      const screen = events.length ? events.map((ev) => local(ev)) : [sp];
+      for (const q of screen) d.stroke.push(toWorld(q.x, q.y));
+      d.moved = true;
+      setPencilPts((pts) => (pts ? [...pts, ...screen] : screen));
+      return;
+    }
     if (!d.moved && Math.hypot(sp.x - d.startScreen.x, sp.y - d.startScreen.y) < 3) return;
     d.moved = true;
 
@@ -1814,6 +1834,19 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         setCompSel(new Set());
       }
       setPreview(null);
+    } else if (d.mode === "pencil") {
+      // Fit within 1.5 screen pixels (never tighter than 1.5 units); a stroke that
+      // ends within 12 pixels of its start closes.
+      const s = latest.current.view.s;
+      const shape = d.stroke ? fitStroke([...d.stroke, toWorld(sp.x, sp.y)], { tolerance: Math.max(1.5, 1.5 / s), closeWithin: 12 / s }) : null;
+      if (shape) {
+        const next = [...latest.current.paths, shape];
+        setPaths(next);
+        commit(next);
+        setSelection(new Set(shape.nodes.map((_, ni) => nodeKey(next.length - 1, ni))));
+        setCompSel(new Set());
+      }
+      setPencilPts(null);
     } else if (d.mode === "pen") {
       commit(d.lastPaths ?? d.base);
       rerender((n) => n + 1);
@@ -2129,6 +2162,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         setMeasurement(null);
         setKnifeLine(null);
         setGuideDraft(null);
+        if (drag.current?.mode === "pencil") { drag.current = null; setPencilPts(null); }
         rerender((n) => n + 1);
         return;
       }
@@ -2733,6 +2767,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           })()}
           {snapLine?.x !== undefined && <line x1={toScreen(snapLine.x, 0).x} x2={toScreen(snapLine.x, 0).x} y1={0} y2={size.h} className="snap-line" pointerEvents="none" />}
           {snapLine?.y !== undefined && <line x1={0} x2={size.w} y1={toScreen(0, snapLine.y).y} y2={toScreen(0, snapLine.y).y} className="snap-line" pointerEvents="none" />}
+          {pencilPts && pencilPts.length > 1 && <polyline className="pencil-stroke" points={pencilPts.map((p) => `${p.x},${p.y}`).join(" ")} pointerEvents="none" />}
           {lassoPts && lassoPts.length > 1 && <polygon className="marquee" points={lassoPts.map((p) => `${p.x},${p.y}`).join(" ")} pointerEvents="none" />}
           {marquee && <rect className="marquee" x={Math.min(marquee.x0, marquee.x1)} y={Math.min(marquee.y0, marquee.y1)} width={Math.abs(marquee.x1 - marquee.x0)} height={Math.abs(marquee.y1 - marquee.y0)} />}
         </svg>
@@ -3759,6 +3794,7 @@ function hint(tool: Tool, lasso = false): string {
       ? t("Draw around nodes to select them · Shift adds, Ctrl removes · Alt+drag for a rectangle · drag to move · Shift+V switches")
       : t("Click or drag to select · Shift adds, Ctrl removes · Alt+drag for a lasso · drag to move · arrows nudge (Shift ×10) · Enter smooth/corner · Delete removes");
     case "pen": return t("Click for corners, drag for curves · click the first point to close · Esc ends the path");
+    case "pencil": return t("Draw freehand to make a path · end near the start to close it · Esc cancels");
     case "rect": return t("Drag to draw a rectangle · Shift for a square");
     case "pixel": return t("Click a grid cell to add or remove a pixel · drag to paint");
     case "annotate": return t("Pick a mark in the palette and click to place it · select to move or delete");

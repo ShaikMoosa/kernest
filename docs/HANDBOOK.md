@@ -134,12 +134,15 @@ Each glyph opens in its own tab. The toolbar has these tools, each with a one-le
 |---|---|---|
 | Select | V | Click or drag to select nodes; drag to move them. Shift+V switches to lasso selection and back. |
 | Pen | P | Click to add corner points, drag to add curve points. Click the first point to close the path. |
+| Pencil | Shift+P | Draw freehand; when you let go the stroke becomes a path with few nodes. End near the start to close it. |
 | Rectangle | F | Drag to draw a rectangle. |
 | Ellipse | Shift+E | Drag to draw an ellipse. |
 | Knife | E | Drag a line across the outline to cut paths where it crosses. |
 | Measure | L | Drag a line across the outline to measure distances and angles. |
 | Hand | H or hold Space | Drag to move around the canvas. |
 | Zoom | Z or hold Ctrl+Space | Click to zoom in 2×, Alt+click to zoom out. Drag a rectangle to fill the view with it. Holding Ctrl+Space switches to it until you let go. Zoom stays between 2% and 4000%. |
+
+**Pencil (Shift+P).** Drag to draw; the raw stroke shows while you draw. When you let go, Kernest fits the stroke with as few nodes as it can: straight stretches become lines, sharp turns stay corners, and the rest becomes smooth curves that stay within 1.5 screen pixels of what you drew (never tighter than 1.5 units). A stroke that ends within 12 screen pixels of its start closes; a drawn circle comes out as about four or five smooth nodes. Strokes shorter than a few units draw nothing, pen pressure is ignored, and Esc cancels a stroke in progress. The new path is selected, so you can adjust it at once, and Ctrl+Z removes it.
 
 - **Moving points:**
   - arrow keys nudge the selection by 1 unit, Shift+arrows by 10 and Ctrl+arrows by 100;
@@ -886,6 +889,7 @@ Every command is in the menu bar: File, Edit, Glyph, Path, Filter, View, Script,
 | Tidy up Paths | Ctrl+Shift+T |
 | Repeat Last Filter | Ctrl+Shift+F |
 | Knife / Ellipse tool | E / Shift+E |
+| Pen / Pencil tool | P / Shift+P |
 | Select / Lasso Select tool | V / Shift+V |
 | Harmonize / Super-smooth nodes | Ctrl+Shift+H / Alt+Shift+Enter |
 | Align Selection | Ctrl+Alt+Shift+A |

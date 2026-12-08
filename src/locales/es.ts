@@ -856,6 +856,7 @@ export const es: Dict = {
   "Pen (P)": "Pluma (P)",
   "Rectangle (F)": "Rectángulo (F)",
   "Ellipse (Shift+E)": "Elipse (Shift+E)",
+  "Pencil (Shift+P)": "Lápiz (Shift+P)",
   "Knife (E)": "Cuchilla (E)",
   "Hand (H) · or hold Space": "Mano (H) · o mantén pulsada la barra espaciadora",
   "Group": "Grupo",
@@ -1321,6 +1322,7 @@ export const es: Dict = {
   "Locked {n} glyphs": { one: "{n} glifo bloqueado", other: "{n} glifos bloqueados" },
   "Unlocked {n} glyphs": { one: "{n} glifo desbloqueado", other: "{n} glifos desbloqueados" },
   "Drag a line across the outline to cut paths · Esc cancels": "Arrastra una línea sobre el contorno para cortar trazados · Esc cancela",
+  "Draw freehand to make a path · end near the start to close it · Esc cancels": "Dibuja a mano alzada para crear un trazado · termina cerca del inicio para cerrarlo · Esc cancela",
 
   // Filter menu and dialogs
   "Filter": "Filtro",

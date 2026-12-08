@@ -954,6 +954,7 @@ export const ar: Dict = {
   "Pen (P)": "قلم (P)",
   "Rectangle (F)": "مستطيل (F)",
   "Ellipse (Shift+E)": "شكل بيضاوي (Shift+E)",
+  "Pencil (Shift+P)": "قلم رصاص (Shift+P)",
   "Knife (E)": "سكين (E)",
   "Hand (H) · or hold Space": "يد (H) · أو اضغط مع الاستمرار على Space",
   "Group": "مجموعة",
@@ -1474,6 +1475,7 @@ export const ar: Dict = {
     zero: "تم فتح قفل {n} حرف", one: "تم فتح قفل حرف واحد", two: "تم فتح قفل حرفين", few: "تم فتح قفل {n} أحرف", many: "تم فتح قفل {n} حرفًا", other: "تم فتح قفل {n} حرف",
   },
   "Drag a line across the outline to cut paths · Esc cancels": "اسحب خطًا عبر المخطط لقطع المسارات · Esc يلغي",
+  "Draw freehand to make a path · end near the start to close it · Esc cancels": "ارسم بحرية لإنشاء مسار · انتهِ قرب البداية لإغلاقه · Esc يلغي",
 
   // Filter menu and dialogs
   "Filter": "مرشح",
