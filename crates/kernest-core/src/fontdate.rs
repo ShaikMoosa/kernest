@@ -127,6 +127,26 @@ pub fn from_1904_seconds(secs: i64) -> Option<String> {
     })
 }
 
+/// A moment as seconds since 1970-01-01 UTC, stored as `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn from_unix_seconds(unix: i64) -> String {
+    let (y, m, d) = civil_from_days(unix.div_euclid(86_400));
+    let r = unix.rem_euclid(86_400);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        r / 3600,
+        r % 3600 / 60,
+        r % 60
+    )
+}
+
+/// The current moment as a stored date (UTC, whole seconds).
+pub fn now() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    from_unix_seconds(secs)
+}
+
 /// The UFO `openTypeHeadCreated` form of a stored date: `YYYY/MM/DD HH:MM:SS`.
 pub fn to_ufo(iso: &str) -> String {
     iso.trim_end_matches('Z')
@@ -142,6 +162,14 @@ pub fn to_glyphs(iso: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unix_seconds_become_stored_dates() {
+        assert_eq!(from_unix_seconds(0), "1970-01-01T00:00:00Z");
+        assert_eq!(from_unix_seconds(1_700_000_000), "2023-11-14T22:13:20Z");
+        let now = now();
+        assert_eq!(parse(&now).unwrap(), now, "now() is a valid stored date");
+    }
 
     #[test]
     fn dates_read_in_every_source_form() {

@@ -235,6 +235,32 @@ fn with_tags(font: &Font, name: &str, tags: &[String]) -> Result<Font, String> {
     Ok(next)
 }
 
+/// Sets a glyph's note, as typed in Font View's list (SMO-55; empty clears it).
+/// One undoable step.
+#[tauri::command]
+pub fn set_glyph_note(state: State<AppState>, glyph: String, note: String) -> CmdResult<DocStatus> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let next = with_note(&doc.font, &glyph, &note)?;
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(status(doc))
+}
+
+fn with_note(font: &Font, name: &str, note: &str) -> Result<Font, String> {
+    let mut next = font.clone();
+    let g = next
+        .glyph_mut(name)
+        .ok_or_else(|| format!("There is no glyph named \"{name}\"."))?;
+    g.note = Some(note.trim_end().to_string()).filter(|n| !n.trim().is_empty());
+    Ok(next)
+}
+
 /// Sets a glyph's production name, as typed in the info box (empty clears it).
 /// One undoable step.
 #[tauri::command]
@@ -556,13 +582,19 @@ mod tests {
         set_glyph_export_in(&mut doc, &all, false).unwrap();
         assert_eq!(doc.revision, rev);
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
         assert!(!doc.history.can_undo());
 
         let bad = vec!["H".to_string(), "nope".to_string()];
         let err = set_glyph_export_in(&mut doc, &bad, false).unwrap_err();
         assert_eq!(err, "There is no glyph named \"nope\".");
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]

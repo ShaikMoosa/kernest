@@ -143,6 +143,15 @@ pub struct GlyphSummary {
     /// The name this glyph exports under when production names are used.
     #[serde(skip_serializing_if = "Option::is_none")]
     production_name: Option<String>,
+    /// The glyph's note, when set (SMO-55).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
+    /// When the glyph last changed, as `YYYY-MM-DDTHH:MM:SSZ` (SMO-55).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_change: Option<String>,
+    /// Metrics keys of the glyph's layer in the shown master (SMO-55).
+    #[serde(skip_serializing_if = "kernest_core::MetricsKeys::is_empty")]
+    metrics_keys: kernest_core::MetricsKeys,
     /// Writing direction set on the glyph (LTR, RTL, BIDI); absent means automatic.
     #[serde(skip_serializing_if = "Option::is_none")]
     direction: Option<&'static str>,
@@ -513,6 +522,9 @@ fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> 
                 right_group: g.right_group.clone(),
                 tags: g.tags.clone(),
                 production_name: g.production_name.clone(),
+                note: g.note.clone(),
+                last_change: g.last_change.clone(),
+                metrics_keys: layer.map(|l| l.metrics_keys.clone()).unwrap_or_default(),
                 direction: g.direction.map(|d| d.as_str()),
                 vertical: layer.map(|l| {
                     let (origin, advance) = kernest_core::vertical::origin_and_advance(master, l);
@@ -2478,6 +2490,17 @@ pub fn redo(state: State<AppState>) -> CmdResult<Option<UndoResult>> {
     step(&state, true)
 }
 
+/// The font without its glyphs' last-change times (SMO-55), which every edit, undo
+/// and redo sets: for tests that compare whole fonts across undo.
+#[cfg(test)]
+pub(crate) fn plain(font: &Font) -> Font {
+    let mut f = font.clone();
+    for g in &mut f.glyphs {
+        g.last_change = None;
+    }
+    f
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2877,7 +2900,10 @@ mod path_edit_tests {
         assert!(r.layer.paths.len() > before);
         assert!(r.layer.status.can_undo && r.layer.status.dirty);
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]
@@ -2905,7 +2931,10 @@ mod path_edit_tests {
             assert!(l.paths[0].nodes[ni].g2, "{}", m.id);
         }
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
         // A handle can't be super-smooth; Harmonize with no picks takes every smooth node.
         assert!(path_edit_in(
             &mut doc,
@@ -2955,7 +2984,10 @@ mod path_edit_tests {
         for _ in 0..5 {
             doc.history.undo(&mut doc.font);
         }
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]
@@ -2985,7 +3017,10 @@ mod path_edit_tests {
         );
         assert!(r.layer.paths.len() > 3);
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]
@@ -2996,7 +3031,10 @@ mod path_edit_tests {
         assert!(path_edit_in(&mut doc, "H", "m01", "knife", None, &[], &[]).is_err());
         assert!(path_edit_in(&mut doc, "H", "m01", "connect-nodes", None, &[[0, 0]], &[]).is_err());
         assert!(path_edit_in(&mut doc, "nope", "m01", "tidy-up", None, &[], &[]).is_err());
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     /// Handbook 5.5.4 (Filters): a filter over every drawn glyph, non-exporting ones
@@ -3038,14 +3076,20 @@ mod path_edit_tests {
         let info = doc.history.undo_info().unwrap();
         assert_eq!(info.glyph.as_deref(), Some("I"));
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font.glyph("I"), original.glyph("I"));
+        assert_eq!(
+            crate::commands::plain(&doc.font).glyph("I"),
+            crate::commands::plain(&original).glyph("I")
+        );
         assert_ne!(doc.font.glyph("H"), original.glyph("H"));
 
         // In Font View, one Undo takes back the rest.
         doc.history.set_context(kernest_core::edit::Scope::Font);
         assert_eq!(doc.history.undo_info().unwrap().glyphs, r.changed.len());
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]
@@ -3072,7 +3116,10 @@ mod path_edit_tests {
         assert!(r.layer.status.can_undo);
         assert!(r.layer.paths.iter().all(|p| p.nodes.len() > 4));
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font.glyph("H"), original.glyph("H"));
+        assert_eq!(
+            crate::commands::plain(&doc.font).glyph("H"),
+            crate::commands::plain(&original).glyph("H")
+        );
     }
 
     #[test]
@@ -3101,7 +3148,10 @@ mod path_edit_tests {
         }
         // One undo step restores the whole run; the lock was its own step before it.
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]
@@ -3132,7 +3182,10 @@ mod path_edit_tests {
             original.glyph("H").unwrap().layer("m02").unwrap()
         );
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]
@@ -3174,7 +3227,10 @@ mod path_edit_tests {
             serde_json::to_value(&stored.paths).unwrap()
         );
         // The document itself is untouched: no edit, no undo step.
-        assert_eq!(doc.font, before);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&before)
+        );
         assert_eq!(doc.revision, rev);
         assert!(!doc.history.can_undo());
         let bad = FilterParams {

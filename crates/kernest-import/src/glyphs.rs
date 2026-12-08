@@ -767,6 +767,9 @@ fn read_extras(
                 g.note = Some(note.to_string());
             }
         }
+        if let Some(when) = d.get("lastChange").and_then(|v| v.as_str()) {
+            g.last_change = kernest_core::fontdate::parse(when).ok();
+        }
         if d.get("locked").and_then(num).is_some_and(|v| v != 0.0) {
             g.locked = true;
         }

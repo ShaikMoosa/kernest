@@ -2518,6 +2518,7 @@ fn glyphs_round_trip_keeps_guides_backgrounds_metrics_and_colour() {
     let g = src.glyph_mut("H").unwrap();
     g.tags = vec!["latin".into(), "upper case".into()];
     g.note = Some("Check the crossbar".into());
+    g.last_change = Some("2026-12-08T09:30:15Z".into());
     g.locked = true;
     let l = g.layer_mut("m01").unwrap();
     l.guides = vec![Guide {
@@ -2547,6 +2548,13 @@ fn glyphs_round_trip_keeps_guides_backgrounds_metrics_and_colour() {
     assert_eq!(f.master_palettes, src.master_palettes);
     let (a, b) = (f.glyph("H").unwrap(), src.glyph("H").unwrap());
     assert_eq!((&a.tags, &a.note, a.locked), (&b.tags, &b.note, b.locked));
+    // SMO-55: written as Glyphs' `lastChange = "2026-12-08 09:30:15 +0000"`.
+    assert_eq!(a.last_change, b.last_change);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        text.contains("lastChange = \"2026-12-08 09:30:15 +0000\";"),
+        "lastChange missing"
+    );
     let (la, lb) = (a.layer("m01").unwrap(), b.layer("m01").unwrap());
     assert_eq!(la.guides, lb.guides);
     assert_eq!(la.background, lb.background);

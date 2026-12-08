@@ -272,6 +272,17 @@ const MAX_UNDO: usize = 500;
 /// Maximum undo steps kept per glyph; the oldest go first.
 const MAX_GLYPH_UNDO: usize = 200;
 
+/// Marks glyphs as changed just now (SMO-55: Font View's Last change column). The
+/// time is metadata, not part of the undo history.
+fn touch<'a>(font: &mut Font, names: impl IntoIterator<Item = &'a str>) {
+    let now = crate::fontdate::now();
+    for name in names {
+        if let Some(g) = font.glyph_mut(name) {
+            g.last_change = Some(now.clone());
+        }
+    }
+}
+
 fn push_capped(stack: &mut Vec<Step>, step: Step, max: usize) {
     stack.push(step);
     if stack.len() > max {
@@ -555,6 +566,7 @@ impl History {
             before: Box::new(before),
             after: Box::new(after),
         }]);
+        touch(font, [glyph]);
         Ok(true)
     }
 
@@ -618,6 +630,7 @@ impl History {
             },
             "Kerning Groups",
         );
+        touch(font, [glyph]);
         Ok(true)
     }
 
@@ -632,9 +645,25 @@ impl History {
         let mut after = after;
         if let Some(changes) = layer_only_changes(font, &mut after) {
             *font = after;
+            let mut touched: Vec<String> = Vec::new();
+            for c in &changes {
+                if let Change::Layer { glyph, .. } = c {
+                    if !touched.contains(glyph) {
+                        touched.push(glyph.clone());
+                    }
+                }
+            }
             self.record_layers(changes);
+            touch(font, touched.iter().map(String::as_str));
             return Ok(true);
         }
+        // Glyphs that are new or differ in any way (layers, properties, groups).
+        let touched: Vec<String> = after
+            .glyphs
+            .iter()
+            .filter(|g| font.glyph(&g.name) != Some(*g))
+            .map(|g| g.name.clone())
+            .collect();
         let action = font_action(font, &after);
         let before = std::mem::replace(font, after.clone());
         let kept: std::collections::HashSet<&str> =
@@ -648,6 +677,7 @@ impl History {
             },
             action,
         );
+        touch(font, touched.iter().map(String::as_str));
         Ok(true)
     }
 
@@ -672,6 +702,7 @@ impl History {
                     return None;
                 }
                 *slot = (**to).clone();
+                touch(font, [glyph.as_str()]);
                 Some(Affected::Layer {
                     glyph: glyph.clone(),
                     master_id: master_id.clone(),
@@ -701,6 +732,7 @@ impl History {
                 let to = if forward { after } else { before };
                 g.left_group = to.0.clone();
                 g.right_group = to.1.clone();
+                touch(font, [glyph.as_str()]);
                 Some(Affected::Groups {
                     glyph: glyph.clone(),
                 })
@@ -822,6 +854,17 @@ impl History {
     }
 }
 
+/// The font without its last-change times (SMO-55), which every edit, undo and
+/// redo sets: for tests that compare whole fonts across undo.
+#[cfg(test)]
+pub(crate) fn plain(font: &Font) -> Font {
+    let mut f = font.clone();
+    for g in &mut f.glyphs {
+        g.last_change = None;
+    }
+    f
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -871,6 +914,43 @@ mod tests {
     }
 
     #[test]
+    fn edits_mark_the_glyphs_they_change() {
+        // SMO-55: layer edits, glyph-level edits and kerning groups set the glyph's
+        // last-change time; other glyphs keep theirs.
+        let mut f = sample_font();
+        let mut h = History::default();
+        let l = with_metric(&f, "H", "m01", MetricEdit::Lsb(100.0)).unwrap();
+        h.apply(&mut f, "H", "m01", l).unwrap();
+        let stamp = f
+            .glyph("H")
+            .unwrap()
+            .last_change
+            .clone()
+            .expect("H is marked");
+        assert_eq!(crate::fontdate::parse(&stamp).unwrap(), stamp);
+        assert!(f
+            .glyphs
+            .iter()
+            .filter(|g| g.name != "H")
+            .all(|g| g.last_change.is_none()));
+
+        let mut next = f.clone();
+        next.glyph_mut("I").unwrap().tags = vec!["stem".into()];
+        h.apply_font(&mut f, next).unwrap();
+        assert!(f.glyph("I").unwrap().last_change.is_some());
+        assert!(f.glyph("A").unwrap().last_change.is_none());
+
+        h.apply_groups(&mut f, "A", (Some("A".into()), None))
+            .unwrap();
+        assert!(f.glyph("A").unwrap().last_change.is_some());
+
+        // A no-op edit marks nothing.
+        let same = f.glyph("T").unwrap().layer("m01").unwrap().clone();
+        assert!(!h.apply(&mut f, "T", "m01", same).unwrap());
+        assert!(f.glyph("T").unwrap().last_change.is_none());
+    }
+
+    #[test]
     fn undo_redo() {
         let mut f = sample_font();
         let original = f.clone();
@@ -885,10 +965,10 @@ mod tests {
                 master_id: "m01".into()
             })
         );
-        assert_eq!(f, original);
+        assert_eq!(plain(&f), plain(&original));
         assert!(h.can_redo());
         h.redo(&mut f);
-        assert_eq!(f, edited);
+        assert_eq!(plain(&f), plain(&edited));
         // A new edit clears redo.
         h.undo(&mut f);
         let l = with_metric(&f, "I", "m01", MetricEdit::Width(300.0)).unwrap();
@@ -901,7 +981,7 @@ mod tests {
                 master_id: "m01".into()
             })
         );
-        assert_eq!(f, original);
+        assert_eq!(plain(&f), plain(&original));
         assert_eq!(h.undo(&mut f), None);
     }
 
@@ -1022,7 +1102,7 @@ mod history_tests {
                 master_id: "m01".into()
             })
         );
-        assert_eq!(f, original);
+        assert_eq!(plain(&f), plain(&original));
         h.redo(&mut f);
         assert_eq!(
             crate::kerning::pair_value(&f, "m01", "H", "H").map(|v| v.0),
@@ -1046,7 +1126,7 @@ mod font_history_tests {
         assert!(h.apply_font(&mut f, next).unwrap());
         assert_eq!(f.info.family_name, "Renamed");
         assert_eq!(h.undo(&mut f), Some(Affected::Font));
-        assert_eq!(f, original);
+        assert_eq!(plain(&f), plain(&original));
         let mut broken = f.clone();
         broken.masters.clear();
         assert!(h.apply_font(&mut f, broken).is_err());
@@ -1129,7 +1209,7 @@ mod glyph_history_tests {
         // Font View undoes the rest in one step; I's own undo isn't repeated.
         h.set_context(Scope::Font);
         assert_eq!(h.undo(&mut f), Some(Affected::Font));
-        assert_eq!(f, original);
+        assert_eq!(plain(&f), plain(&original));
         // Redo from Font View brings all five back, I included.
         h.redo(&mut f);
         for n in names {
@@ -1139,7 +1219,7 @@ mod glyph_history_tests {
         h.undo(&mut f);
         h.set_context(Scope::Glyph("H".into()));
         assert_eq!(h.undo(&mut f), None);
-        assert_eq!(f, original);
+        assert_eq!(plain(&f), plain(&original));
     }
 
     #[test]

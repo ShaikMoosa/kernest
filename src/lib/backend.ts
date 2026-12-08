@@ -66,6 +66,12 @@ export interface GlyphSummary {
   tags: string[];
   /** The name this glyph exports under when production names are used. */
   productionName?: string;
+  /** The glyph's note (SMO-55). */
+  note?: string;
+  /** When the glyph last changed, as `YYYY-MM-DDTHH:MM:SSZ` (SMO-55). */
+  lastChange?: string;
+  /** Metrics keys of the glyph's layer in the shown master (SMO-55). */
+  metricsKeys?: { left?: string; right?: string; width?: string };
   /** The glyph's colour label, and its layer's in the shown master (SMO-52). */
   colorLabel?: ColorLabel;
   layerColorLabel?: ColorLabel;
@@ -1298,6 +1304,8 @@ export interface Backend {
   setGlyphExport(names: string[], exportGlyph: boolean): Promise<DocStatus>;
   /** Replaces one glyph's tags (trimmed, deduped). One undoable step. */
   setGlyphTags(glyph: string, tags: string[]): Promise<DocStatus>;
+  /** Sets a glyph's note (empty clears it). One undoable step. */
+  setGlyphNote(glyph: string, note: string): Promise<DocStatus>;
   setGlyphUnicodes(glyph: string, unicodes: string, take: boolean): Promise<DocStatus>;
   /** Sets a glyph's production name (empty clears it). One undoable step. */
   setProductionName(glyph: string, name: string): Promise<DocStatus>;
@@ -1815,6 +1823,7 @@ const tauriBackend: Backend = {
   duplicateGlyphs: (names) => invoke("duplicate_glyphs", { names }),
   setGlyphExport: (names, exportGlyph) => invoke("set_glyph_export", { names, export: exportGlyph }),
   setGlyphTags: (glyph, tags) => invoke("set_glyph_tags", { glyph, tags }),
+  setGlyphNote: (glyph, note) => invoke("set_glyph_note", { glyph, note }),
   setGlyphUnicodes: (glyph, unicodes, take) => invoke("set_glyph_unicodes", { glyph, unicodes, take }),
   setProductionName: (glyph, name) => invoke("set_production_name", { glyph, name }),
   setColorLabel: (glyphs, layer, label) => invoke("set_color_label", { glyphs, layer, label }),
@@ -1980,7 +1989,12 @@ interface MockGlyph extends Snapshot {
   category: string;
   leftGroup: string | null;
   rightGroup: string | null;
+  note?: string;
+  lastChange?: string;
 }
+
+/** The current moment as stored (UTC, whole seconds), like kernest_core::fontdate::now. */
+const nowStamp = () => new Date().toISOString().slice(0, 19) + "Z";
 
 type MockChange =
   | { kind: "layer"; glyph: string; before: Snapshot; after: Snapshot }
@@ -2082,7 +2096,7 @@ function mockFontView(d: MockDoc, masterId?: string): FontView {
     metrics: master.metrics,
     status: status(d),
     filters: [],
-    glyphs: d.glyphs.map((g) => ({ name: g.name, unicode: g.unicode, unicodes: g.unicode ? [g.unicode] : [], character: g.character, category: g.category, subcategory: "", script: "Latin", export: true, width: g.width, ...sb(d, g), leftGroup: null, rightGroup: null, tags: [], svg: pathsToSvg(resolved(d, g)), compatible: true })),
+    glyphs: d.glyphs.map((g) => ({ name: g.name, unicode: g.unicode, unicodes: g.unicode ? [g.unicode] : [], character: g.character, category: g.category, subcategory: "", script: "Latin", export: true, width: g.width, ...sb(d, g), leftGroup: null, rightGroup: null, tags: [], note: g.note, lastChange: g.lastChange, svg: pathsToSvg(resolved(d, g)), compatible: true })),
   };
 }
 
@@ -2127,6 +2141,7 @@ function mockApply(d: MockDoc, g: MockGlyph, next: Snapshot) {
   const after = snap(next.hints === undefined ? { ...next, hints: g.hints } : next);
   if (JSON.stringify(before) === JSON.stringify(after)) return;
   Object.assign(g, after);
+  g.lastChange = nowStamp();
   record(d, { kind: "layer", glyph: g.name, before, after });
 }
 
@@ -2663,6 +2678,15 @@ const mockBackend: Backend = {
   },
   async setGlyphTags() {
     throw "Tags need the desktop app (npm run tauri dev).";
+  },
+  async setGlyphNote(glyph, note) {
+    // The preview keeps the note but leaves it out of undo.
+    const d = need();
+    const g = findGlyph(d, glyph);
+    g.note = note.trim() ? note.trimEnd() : undefined;
+    g.lastChange = nowStamp();
+    d.revision++;
+    return status(d);
   },
   async setGlyphUnicodes() {
     throw "Unicode values need the desktop app (npm run tauri dev).";

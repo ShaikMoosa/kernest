@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { COLUMNS, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns } from "../src/lib/listColumns.ts";
+
+const glyph = (name, extra = {}) => ({
+  name, unicode: null, unicodes: [], character: null, category: "Letter", subcategory: "", script: "Latin",
+  export: true, width: 500, lsb: 50, rsb: 50, leftGroup: null, rightGroup: null, tags: [], svg: "", compatible: true, ...extra,
+});
+const names = (list) => list.map((g) => g.name);
+
+test("the new columns start hidden; Glyph and Name can't be hidden", () => {
+  const prefs = parsePrefs(null);
+  const keys = visibleColumns(prefs).map((c) => c.key);
+  for (const k of ["lsbKey", "rsbKey", "widthKey", "note", "lastChange"]) assert.ok(!keys.includes(k), k);
+  for (const k of ["glyph", "name", "unicode", "leftGroup", "rightGroup", "export", "colorLabel"]) assert.ok(keys.includes(k), k);
+  assert.equal(toggleColumn(prefs, "name"), prefs);
+  assert.equal(isShown(toggleColumn(prefs, "name"), "name"), true);
+});
+
+test("toggling shows and hides a column, in the table's own order", () => {
+  let prefs = toggleColumn(parsePrefs(null), "note");
+  assert.equal(isShown(prefs, "note"), true);
+  const keys = visibleColumns(prefs).map((c) => c.key);
+  assert.ok(keys.indexOf("note") > keys.indexOf("export") && keys.indexOf("note") < keys.indexOf("tags"));
+  prefs = toggleColumn(prefs, "leftGroup");
+  assert.equal(isShown(prefs, "leftGroup"), false);
+});
+
+test("stored preferences survive a round trip and junk is dropped", () => {
+  let prefs = toggleColumn(parsePrefs(null), "lastChange");
+  prefs = setWidth(prefs, "name", 220);
+  const back = parsePrefs(JSON.stringify(prefs));
+  assert.deepEqual(back, prefs);
+  assert.deepEqual(parsePrefs("not json"), { shown: {}, widths: {} });
+  assert.deepEqual(parsePrefs(JSON.stringify({ shown: { bogus: true, name: false, note: "yes" }, widths: { tags: "wide", unicode: 5 } })), { shown: {}, widths: { unicode: 40 } });
+});
+
+test("widths are clamped, reset, and drive the grid template and table width", () => {
+  let prefs = setWidth(parsePrefs(null), "name", 9999);
+  assert.equal(prefs.widths.name, 600);
+  prefs = setWidth(prefs, "name", null);
+  assert.equal(prefs.widths.name, undefined);
+  prefs = setWidth(prefs, "glyph", 80);
+  const cols = visibleColumns(prefs);
+  const tpl = gridTemplate(cols, prefs);
+  assert.match(tpl, /^80px /);
+  assert.match(tpl, / minmax\(\d+px, 1fr\)$/);
+  const sum = cols.reduce((s, c) => s + (prefs.widths[c.key] ?? c.width), 0);
+  assert.equal(tableWidth(cols, prefs), sum);
+});
+
+test("sorting by Left group orders glyphs by group, empty groups last", () => {
+  const list = [glyph("o", { leftGroup: "o" }), glyph("x"), glyph("H", { leftGroup: "H" }), glyph("n", { leftGroup: "H" })];
+  assert.deepEqual(names(sortGlyphs(list, "leftGroup", 1)), ["H", "n", "o", "x"]);
+  assert.deepEqual(names(sortGlyphs(list, "leftGroup", -1)), ["o", "H", "n", "x"]);
+});
+
+test("metric keys, notes and last change sort; numbers sort as numbers", () => {
+  const list = [
+    glyph("a", { metricsKeys: { left: "=o" }, note: "b note", lastChange: "2026-12-08T09:00:00Z", lsb: 120 }),
+    glyph("b", { metricsKeys: { left: "=n" }, lastChange: "2025-01-01T00:00:00Z", lsb: 9 }),
+    glyph("c", { note: "a note", lsb: null }),
+  ];
+  assert.deepEqual(names(sortGlyphs(list, "lsbKey", 1)), ["b", "a", "c"]);
+  assert.deepEqual(names(sortGlyphs(list, "note", 1)), ["c", "a", "b"]);
+  assert.deepEqual(names(sortGlyphs(list, "lastChange", -1)), ["a", "b", "c"]);
+  assert.deepEqual(names(sortGlyphs(list, "lsb", 1)), ["b", "a", "c"]);
+});
+
+test("every column sorts without throwing", () => {
+  const list = [glyph("a"), glyph("b", { colorLabel: 3, tags: ["x"] })];
+  for (const c of COLUMNS) assert.equal(sortGlyphs(list, c.key, 1).length, 2, c.key);
+});
+
+test("last change shows as a local date, or a dash", () => {
+  assert.equal(formatLastChange(undefined), "—");
+  assert.equal(formatLastChange("garbage"), "—");
+  const s = formatLastChange("2026-12-08T09:30:00Z", "en-GB");
+  assert.match(s, /2026/);
+  assert.match(s, /Dec/);
+});
