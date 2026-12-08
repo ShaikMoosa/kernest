@@ -1834,6 +1834,8 @@ export const ar: Dict = {
   "Subcategory": "الفئة الفرعية",
   "Case": "حالة الأحرف",
   "Components": "المكوّنات",
+  "ID": "المعرّف",
+  "Char": "حرف",
   "Anchors": "المراسي",
   "Unicode": "يونيكود",
   "Compatibility": "التوافق",

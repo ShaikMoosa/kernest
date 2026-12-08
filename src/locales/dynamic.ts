@@ -179,6 +179,8 @@ export const DYNAMIC_KEYS = [
   "Width key",
   "Note",
   "Last change",
+  "ID",
+  "Char",
   "Knife (E)",
   "Measure (L)",
   "Zoom (Z) · or hold Ctrl+Space",

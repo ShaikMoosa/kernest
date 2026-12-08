@@ -6,7 +6,7 @@
 import type { GlyphSummary } from "./backend";
 
 export type ColumnKey =
-  | "glyph" | "name" | "colorLabel" | "unicode" | "category" | "subcategory" | "script"
+  | "glyph" | "name" | "id" | "char" | "components" | "colorLabel" | "unicode" | "category" | "subcategory" | "script"
   | "lsb" | "rsb" | "width" | "lsbKey" | "rsbKey" | "widthKey"
   | "leftGroup" | "rightGroup" | "export" | "note" | "lastChange" | "tags";
 
@@ -27,6 +27,9 @@ export interface Column {
 export const COLUMNS: Column[] = [
   { key: "glyph", label: "Glyph", width: 52, fixed: true, shown: true },
   { key: "name", label: "Name", width: 150, edit: "name", fixed: true, shown: true },
+  { key: "id", label: "ID", width: 60, shown: false },
+  { key: "char", label: "Char", width: 60, shown: false },
+  { key: "components", label: "Components", width: 160, shown: false },
   { key: "colorLabel", label: "Colour", width: 56, shown: true },
   { key: "unicode", label: "Unicode", width: 90, edit: "unicodes", shown: true },
   { key: "category", label: "Category", width: 96, shown: true },
@@ -125,6 +128,9 @@ export function sortValue(g: GlyphSummary, key: ColumnKey): string | number | nu
     case "lsbKey": return g.metricsKeys?.left ?? null;
     case "rsbKey": return g.metricsKeys?.right ?? null;
     case "widthKey": return g.metricsKeys?.width ?? null;
+    case "id": return g.glyphId ?? null;
+    case "char": return g.character ?? null;
+    case "components": return g.components?.[0] ?? null;
     case "note": return g.note ?? null;
     case "lastChange": return g.lastChange ?? null;
     case "glyph": case "name": return g.sortName ?? g.name;
@@ -155,4 +161,10 @@ export function formatLastChange(iso: string | undefined, locale?: string): stri
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(d);
+}
+
+/** The Char column's text: a combining mark stands on a dotted circle so it shows. */
+export function charText(character: string | null | undefined): string {
+  if (!character) return "";
+  return /^\p{Mark}/u.test(character) ? `◌${character}` : character;
 }
