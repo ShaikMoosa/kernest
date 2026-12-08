@@ -39,6 +39,24 @@ test("parallel or diverging handles are skipped", () => {
   assert.equal(setTension([away], keys("0:0", "0:3"), 70), null);
 });
 
+test("handles that only meet far away are left alone (half of a two-node circle)", () => {
+  // A circle of radius 100 drawn with two nodes: each segment is a half circle whose
+  // handles are nearly parallel (4/3 of the radius long, slightly tilted).
+  const k = 133;
+  const half = { closed: false, nodes: [on(100, 0), off(100, k), off(-97, k), on(-100, 0, "curve")] };
+  assert.equal(setTension([half], keys("0:0", "0:3"), 55), null);
+  assert.equal(currentTension([half], keys("0:0", "0:3")), null);
+  // A 120-degree arc still has a usable corner.
+  const r = 100, a0 = 0, a1 = (2 * Math.PI) / 3, h = (4 / 3) * Math.tan((a1 - a0) / 4) * r;
+  const arc = { closed: false, nodes: [
+    on(r, 0),
+    off(r, h),
+    off(r * Math.cos(a1) + h * Math.sin(a1), r * Math.sin(a1) - h * Math.cos(a1)),
+    on(r * Math.cos(a1), r * Math.sin(a1), "curve"),
+  ] };
+  assert.ok(setTension([arc], keys("0:0", "0:3"), 70));
+});
+
 test("nothing selected, a locked path, or no change gives null", () => {
   assert.equal(setTension([quarter()], keys(), 70), null);
   assert.equal(setTension([{ ...quarter(), locked: true }], keys("0:0", "0:3"), 70), null);

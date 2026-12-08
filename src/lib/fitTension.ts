@@ -32,9 +32,18 @@ function cubics(paths: EditPath[]): CubicRef[] {
 }
 
 /**
+ * A corner further than this many times the segment's chord from either end point is
+ * no real corner: the handles are close to parallel, as on half of a two-node circle
+ * (about 150° of arc stays within it). Scaling handles toward such a corner would
+ * throw the curve far off, so those segments are left alone.
+ */
+export const MAX_CORNER_REACH = 2;
+
+/**
  * Where the line from `a` through `h1` meets the line from `b` through `h2`, as
  * the fractions along each handle (1 = the handle's own length). Null when the
- * handles are parallel or point away from each other, so there is no corner.
+ * handles are parallel, point away from each other, or meet too far away
+ * ([`MAX_CORNER_REACH`]), so there is no corner to measure against.
  */
 function crossing(a: P, h1: P, h2: P, b: P): { s: number; t: number } | null {
   const d1 = { x: h1.x - a.x, y: h1.y - a.y }, d2 = { x: h2.x - b.x, y: h2.y - b.y };
@@ -45,6 +54,9 @@ function crossing(a: P, h1: P, h2: P, b: P): { s: number; t: number } | null {
   const s = (w.x * d2.y - w.y * d2.x) / den;
   const t = (w.x * d1.y - w.y * d1.x) / den;
   if (!(s > 0) || !(t > 0)) return null;
+  const chord = Math.hypot(w.x, w.y);
+  const reach = Math.max(s * Math.hypot(d1.x, d1.y), t * Math.hypot(d2.x, d2.y));
+  if (!chord || reach > MAX_CORNER_REACH * chord) return null;
   return { s, t };
 }
 
@@ -57,7 +69,8 @@ function picked(sel: ReadonlySet<string>, c: CubicRef): boolean {
 /**
  * Fit Curve: the selected cubic segments with each handle set to `percent` of the
  * way from its end point to the corner where the handle lines cross. Segments with
- * parallel or diverging handles are left as they are. Null when nothing changes.
+ * parallel or diverging handles, or handles that would meet far beyond the segment,
+ * are left as they are. Null when nothing changes.
  */
 export function setTension(paths: EditPath[], selection: ReadonlySet<string>, percent: number): EditPath[] | null {
   const f = percent / 100;
