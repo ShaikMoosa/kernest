@@ -5,9 +5,9 @@
 
 use crate::error::{Error, Result};
 use crate::geometry::bounds;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use crate::model::{Font, KernPair, Layer, Shape};
+use crate::model::{Font, Glyph, KernPair, Layer, Shape};
 
 /// Moves everything in a layer horizontally (outlines, components, anchors).
 pub fn translate_x(layer: &mut Layer, dx: f64) {
@@ -274,12 +274,21 @@ const MAX_GLYPH_UNDO: usize = 200;
 
 /// Marks glyphs as changed just now (SMO-55: Font View's Last change column). The
 /// time is metadata, not part of the undo history.
-fn touch<'a>(font: &mut Font, names: impl IntoIterator<Item = &'a str>) {
+/// One pass over the glyphs, so batch edits of large fonts stay linear.
+fn touch(font: &mut Font, names: &HashSet<String>) {
+    if names.is_empty() {
+        return;
+    }
     let now = crate::fontdate::now();
-    for name in names {
-        if let Some(g) = font.glyph_mut(name) {
-            g.last_change = Some(now.clone());
-        }
+    for g in font.glyphs.iter_mut().filter(|g| names.contains(&g.name)) {
+        g.last_change = Some(now.clone());
+    }
+}
+
+/// [`touch`] for a single glyph.
+fn touch_one(font: &mut Font, name: &str) {
+    if let Some(g) = font.glyph_mut(name) {
+        g.last_change = Some(crate::fontdate::now());
     }
 }
 
@@ -566,7 +575,7 @@ impl History {
             before: Box::new(before),
             after: Box::new(after),
         }]);
-        touch(font, [glyph]);
+        touch_one(font, glyph);
         Ok(true)
     }
 
@@ -630,7 +639,7 @@ impl History {
             },
             "Kerning Groups",
         );
-        touch(font, [glyph]);
+        touch_one(font, glyph);
         Ok(true)
     }
 
@@ -645,23 +654,25 @@ impl History {
         let mut after = after;
         if let Some(changes) = layer_only_changes(font, &mut after) {
             *font = after;
-            let mut touched: Vec<String> = Vec::new();
-            for c in &changes {
-                if let Change::Layer { glyph, .. } = c {
-                    if !touched.contains(glyph) {
-                        touched.push(glyph.clone());
-                    }
-                }
-            }
+            let touched: HashSet<String> = changes
+                .iter()
+                .filter_map(|c| match c {
+                    Change::Layer { glyph, .. } => Some(glyph.clone()),
+                    _ => None,
+                })
+                .collect();
             self.record_layers(changes);
-            touch(font, touched.iter().map(String::as_str));
+            touch(font, &touched);
             return Ok(true);
         }
-        // Glyphs that are new or differ in any way (layers, properties, groups).
-        let touched: Vec<String> = after
+        // Glyphs that are new or differ in any way (layers, properties, groups),
+        // found through a name index so large fonts stay linear.
+        let current: HashMap<&str, &Glyph> =
+            font.glyphs.iter().map(|g| (g.name.as_str(), g)).collect();
+        let touched: HashSet<String> = after
             .glyphs
             .iter()
-            .filter(|g| font.glyph(&g.name) != Some(*g))
+            .filter(|g| current.get(g.name.as_str()) != Some(g))
             .map(|g| g.name.clone())
             .collect();
         let action = font_action(font, &after);
@@ -677,7 +688,7 @@ impl History {
             },
             action,
         );
-        touch(font, touched.iter().map(String::as_str));
+        touch(font, &touched);
         Ok(true)
     }
 
@@ -702,7 +713,7 @@ impl History {
                     return None;
                 }
                 *slot = (**to).clone();
-                touch(font, [glyph.as_str()]);
+                touch_one(font, glyph);
                 Some(Affected::Layer {
                     glyph: glyph.clone(),
                     master_id: master_id.clone(),
@@ -732,7 +743,7 @@ impl History {
                 let to = if forward { after } else { before };
                 g.left_group = to.0.clone();
                 g.right_group = to.1.clone();
-                touch(font, [glyph.as_str()]);
+                touch_one(font, glyph);
                 Some(Affected::Groups {
                     glyph: glyph.clone(),
                 })
@@ -943,6 +954,17 @@ mod tests {
         h.apply_groups(&mut f, "A", (Some("A".into()), None))
             .unwrap();
         assert!(f.glyph("A").unwrap().last_change.is_some());
+
+        // A batch edit of several glyphs' layers marks each of them once.
+        let mut next = f.clone();
+        for name in ["O", "L"] {
+            let l = with_metric(&next, name, "m01", MetricEdit::Width(700.0)).unwrap();
+            *next.glyph_mut(name).unwrap().layer_mut("m01").unwrap() = l;
+        }
+        h.apply_font(&mut f, next).unwrap();
+        assert!(f.glyph("O").unwrap().last_change.is_some());
+        assert!(f.glyph("L").unwrap().last_change.is_some());
+        assert!(f.glyph("T").unwrap().last_change.is_none());
 
         // A no-op edit marks nothing.
         let same = f.glyph("T").unwrap().layer("m01").unwrap().clone();
