@@ -93,8 +93,9 @@ export function currentTension(paths: EditPath[], selection: ReadonlySet<string>
     if (x) values.push(((1 / x.s + 1 / x.t) / 2) * 100);
   }
   if (!values.length) return null;
-  const mean = values.reduce((s, v) => s + v, 0) / values.length;
-  return { percent: Math.round(mean), mixed: Math.max(...values) - Math.min(...values) > 1 };
+  let sum = 0, lo = Infinity, hi = -Infinity;
+  for (const v of values) { sum += v; lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  return { percent: Math.round(sum / values.length), mixed: hi - lo > 1 };
 }
 
 /**

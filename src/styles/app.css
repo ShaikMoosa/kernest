@@ -1242,4 +1242,4 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .dimensions-table td { padding: var(--k-space-4) 0; display: flex; flex-wrap: wrap; gap: var(--k-space-4); }
 .dimensions-table tr:not(.is-current) th, .dimensions-table tr:not(.is-current) .stem-pill { opacity: 0.6; }
 .stem-pill { font-variant-numeric: tabular-nums; }
-.stem-pill.is-match { background: var(--k-editor-selection); color: #fff; }
+.stem-pill.is-match { background: var(--k-editor-selection); color: var(--k-text-on-accent); }
