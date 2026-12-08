@@ -454,7 +454,10 @@ mod tests {
         for _ in 0..3 {
             doc.history.undo(&mut doc.font);
         }
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]
@@ -474,7 +477,10 @@ mod tests {
         for _ in 0..3 {
             doc.history.undo(&mut doc.font);
         }
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]
@@ -498,7 +504,10 @@ mod tests {
         assert_eq!(v.width, before.width);
         assert!(v.status.can_undo);
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]
@@ -547,7 +556,10 @@ mod tests {
             doc.history.undo(&mut doc.font),
             Some(kernest_core::edit::Affected::Layer { ref glyph, .. }) if glyph == "H"
         ));
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]
@@ -576,7 +588,10 @@ mod tests {
         for _ in 0..4 {
             doc.history.undo(&mut doc.font);
         }
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]
@@ -659,6 +674,9 @@ mod tests {
         for _ in 0..3 {
             doc.history.undo(&mut doc.font);
         }
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 }

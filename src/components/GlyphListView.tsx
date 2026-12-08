@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { labelCss, labelName } from "../lib/colorLabels";
 import type { GlyphSummary } from "../lib/backend";
 import { t } from "../lib/i18n";
+import { COLUMNS, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, widthOf, type Column, type ColumnKey, type ColumnPrefs } from "../lib/listColumns";
 
 /** A cell edit, routed to the existing metric/group/tag commands by the app. */
 export type ListEdit =
@@ -9,52 +10,31 @@ export type ListEdit =
   | { kind: "groups"; glyph: string; left: string | null; right: string | null }
   | { kind: "rename"; glyph: string; name: string }
   | { kind: "tags"; glyph: string; tags: string[] }
-  | { kind: "unicodes"; glyph: string; text: string };
+  | { kind: "unicodes"; glyph: string; text: string }
+  | { kind: "note"; glyph: string; note: string }
+  | { kind: "metricsKey"; glyph: string; metric: "lsb" | "rsb" | "width"; key: string | null };
 
 /** HTML5 drag handlers shared by the Font View grid cells and list rows. */
 export type DragHandlers = React.HTMLAttributes<HTMLElement>;
 
-type ColumnKey =
-  | "glyph" | "name" | "script" | "unicode" | "category" | "subcategory" | "lsb" | "rsb" | "width"
-  | "leftGroup" | "rightGroup" | "export" | "tags" | "colorLabel";
-
-const COLUMNS: { key: ColumnKey; label: string; w: string; edit?: "number" | "text" | "tags" | "name" | "unicodes" }[] = [
-  { key: "glyph", label: "Glyph", w: "52px" },
-  { key: "name", label: "Name", w: "150px", edit: "name" },
-  { key: "colorLabel", label: "Colour", w: "56px" },
-  { key: "unicode", label: "Unicode", w: "90px", edit: "unicodes" },
-  { key: "category", label: "Category", w: "96px" },
-  { key: "subcategory", label: "Subcategory", w: "96px" },
-  { key: "script", label: "Script", w: "80px" },
-  { key: "lsb", label: "LSB", w: "60px", edit: "number" },
-  { key: "rsb", label: "RSB", w: "60px", edit: "number" },
-  { key: "width", label: "Width", w: "60px", edit: "number" },
-  { key: "leftGroup", label: "Left group", w: "96px", edit: "text" },
-  { key: "rightGroup", label: "Right group", w: "96px", edit: "text" },
-  { key: "export", label: "Export", w: "56px" },
-  { key: "tags", label: "Tags", w: "minmax(150px, 1fr)", edit: "tags" },
-];
-
-const TEMPLATE = COLUMNS.map((c) => c.w).join(" ");
 const ROW_H = 30;
 const HEAD_H = 32;
 const OVERSCAN = 6;
+const PREFS_KEY = "kernest.listColumns";
 
-function sortValue(g: GlyphSummary, key: ColumnKey): string | number {
-  switch (key) {
-    case "lsb": return g.lsb ?? Number.MAX_SAFE_INTEGER;
-    case "rsb": return g.rsb ?? Number.MAX_SAFE_INTEGER;
-    case "width": return g.width;
-    case "export": return g.export ? 1 : 0;
-    case "colorLabel": return g.colorLabel === undefined ? 99 : typeof g.colorLabel === "number" ? g.colorLabel : 50;
-    case "tags": return g.tags.join(", ");
-    case "unicode": return g.unicode ?? "";
-    case "leftGroup": return g.leftGroup ?? "";
-    case "rightGroup": return g.rightGroup ?? "";
-    case "glyph": return g.sortName ?? g.name;
-    case "name": return g.sortName ?? g.name;
-    default: return g[key];
-  }
+function loadPrefs(): ColumnPrefs {
+  try { return parsePrefs(localStorage.getItem(PREFS_KEY)); } catch { return parsePrefs(null); }
+}
+
+const KEY_METRIC: Partial<Record<ColumnKey, "lsb" | "rsb" | "width">> = { lsbKey: "lsb", rsbKey: "rsb", widthKey: "width" };
+const KEY_SIDE = { lsb: "left", rsb: "right", width: "width" } as const;
+const keyOf = (g: GlyphSummary, metric: "lsb" | "rsb" | "width") => g.metricsKeys?.[KEY_SIDE[metric]];
+
+/** The full value behind a cut-short cell: the whole note, or the stored UTC time. */
+function cellTitle(g: GlyphSummary, key: ColumnKey): string | undefined {
+  if (key === "note") return g.note || undefined;
+  if (key === "lastChange") return g.lastChange || undefined;
+  return undefined;
 }
 
 /** The glyph drawn small for the Glyph column (its character when it has no outlines yet). */
@@ -70,7 +50,11 @@ function ListGlyph({ glyph, metrics }: { glyph: GlyphSummary; metrics: { ascende
 
 const fmt = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
 
-/** S04 · Virtualised, sortable glyph table; only the visible rows are rendered. */
+/**
+ * S04 · Virtualised, sortable glyph table; only the visible rows are rendered.
+ * SMO-55: right-click a column heading to show or hide columns; drag a heading's
+ * edge to resize it. Both are remembered.
+ */
 export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, onEdit, onSetExport, dragProps, dragName, dropName }: {
   glyphs: GlyphSummary[];
   /** Vertical metrics, to draw every glyph at the same scale in the Glyph column. */
@@ -91,8 +75,18 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
   const [draft, setDraft] = useState("");
   const [scrollTop, setScrollTop] = useState(0);
   const [boxH, setBoxH] = useState(480);
+  const [prefs, setPrefsState] = useState(loadPrefs);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const cancelled = useRef(false);
+
+  const setPrefs = (next: ColumnPrefs) => {
+    setPrefsState(next);
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* not kept */ }
+  };
+  const cols = useMemo(() => visibleColumns(prefs), [prefs]);
+  const template = gridTemplate(cols, prefs);
 
   useEffect(() => {
     const el = boxRef.current;
@@ -104,30 +98,40 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
     return () => ro.disconnect();
   }, []);
 
-  const sorted = useMemo(() => {
-    if (!sort) return glyphs;
-    const { key, dir } = sort;
-    return [...glyphs].sort((a, b) => {
-      const [x, y] = [sortValue(a, key), sortValue(b, key)];
-      const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
-      return c * dir;
-    });
-  }, [glyphs, sort]);
+  // The column menu closes on a click elsewhere or Escape, and takes focus when it opens.
+  useEffect(() => {
+    if (!menu) return;
+    menuRef.current?.querySelector<HTMLElement>("[role=menuitemcheckbox]:not(:disabled)")?.focus();
+    const close = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(null); };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("keydown", key); };
+  }, [menu]);
+
+  // A hidden sort column stops sorting.
+  useEffect(() => {
+    if (sort && !isShown(prefs, sort.key)) setSort(null);
+  }, [prefs, sort]);
+
+  const sorted = useMemo(() => (sort ? sortGlyphs(glyphs, sort.key, sort.dir) : glyphs), [glyphs, sort]);
 
   // Window of rows around the scroll position; the rest of the height is a spacer.
   const first = Math.max(0, Math.floor(Math.max(0, scrollTop - HEAD_H) / ROW_H) - OVERSCAN);
   const last = Math.min(sorted.length, Math.ceil((scrollTop + boxH) / ROW_H) + OVERSCAN);
 
-  function startEdit(g: GlyphSummary, key: ColumnKey) {
-    const col = COLUMNS.find((c) => c.key === key)!;
-    if (!col.edit || key === "glyph") return;
-    setEditing({ name: g.name, key });
-    setDraft(
-      col.edit === "number" ? String(g[key] ?? "")
-        : key === "tags" ? g.tags.join(", ")
-        : key === "unicode" ? g.unicodes.join(", ")
-        : String(g[key] ?? ""),
-    );
+  function startEdit(g: GlyphSummary, col: Column) {
+    if (!col.edit) return;
+    setEditing({ name: g.name, key: col.key });
+    const metric = KEY_METRIC[col.key];
+    let text: string;
+    if (metric) text = keyOf(g, metric) ?? "";
+    else if (col.key === "note") text = g.note ?? "";
+    else if (col.edit === "number") text = String(g[col.key as "lsb" | "rsb" | "width"] ?? "");
+    else if (col.key === "tags") text = g.tags.join(", ");
+    else if (col.key === "unicode") text = g.unicodes.join(", ");
+    else text = String(g[col.key as "name" | "leftGroup" | "rightGroup"] ?? "");
+    setDraft(text);
   }
 
   function commit() {
@@ -137,7 +141,13 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
     const col = COLUMNS.find((c) => c.key === editing.key)!;
     setEditing(null);
     if (!g || !col.edit) return;
-    if (col.edit === "number") {
+    const metric = KEY_METRIC[col.key];
+    if (col.edit === "key" && metric) {
+      const key = draft.trim() || null;
+      if (key !== (keyOf(g, metric) ?? null)) onEdit({ kind: "metricsKey", glyph: g.name, metric, key });
+    } else if (col.edit === "note") {
+      if (draft !== (g.note ?? "")) onEdit({ kind: "note", glyph: g.name, note: draft });
+    } else if (col.edit === "number") {
       const v = Number(draft);
       if (draft.trim() !== "" && Number.isFinite(v)) {
         onEdit({ kind: "metric", glyph: g.name, metric: editing.key as "lsb" | "rsb" | "width", value: v });
@@ -168,40 +178,101 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
       case "lsb": return fmt(g.lsb);
       case "rsb": return fmt(g.rsb);
       case "width": return fmt(g.width);
+      case "lsbKey": return g.metricsKeys?.left ?? "—";
+      case "rsbKey": return g.metricsKeys?.right ?? "—";
+      case "widthKey": return g.metricsKeys?.width ?? "—";
       case "leftGroup": return g.leftGroup ?? "—";
       case "rightGroup": return g.rightGroup ?? "—";
+      case "note": return g.note ? g.note.split("\n")[0] : "—";
+      case "lastChange": return formatLastChange(g.lastChange);
       case "tags": return g.tags.join(", ");
       case "script": return g.script && g.script !== "Common" ? t(g.script) : "—";
       default: return g.name;
     }
   }
 
+  /** Dragging a heading's right edge resizes its column; double-click restores it. */
+  function startResize(e: React.PointerEvent<HTMLElement>, col: Column) {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX, start = widthOf(prefs, col);
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    let latest = prefs;
+    const move = (ev: PointerEvent) => {
+      // In right-to-left layouts the column grows to the left.
+      const dx = (ev.clientX - startX) * (getComputedStyle(handle).direction === "rtl" ? -1 : 1);
+      latest = setWidth(prefs, col.key, start + dx);
+      setPrefsState(latest);
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      setPrefs(latest);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+  }
+
+  function resizeHandle(c: Column) {
+    const w = widthOf(prefs, c);
+    return (
+      <span
+        className="list-resize"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t("Resize {column}", { column: t(c.label) })}
+        aria-valuenow={w}
+        tabIndex={0}
+        onPointerDown={(e) => startResize(e, c)}
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => { e.stopPropagation(); setPrefs(setWidth(prefs, c.key, null)); }}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 32 : 8;
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            e.stopPropagation();
+            setPrefs(setWidth(prefs, c.key, w + (e.key === "ArrowRight" ? step : -step)));
+          }
+        }}
+      />
+    );
+  }
+
+  const openMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY });
+  };
+
   return (
     <div
       className="glyph-list"
       role="table"
       aria-label={t("Glyph list")}
+      style={{ ["--k-list-min" as string]: `${tableWidth(cols, prefs)}px` }}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && selection.size && !editing) {
+        if (e.key === "Enter" && selection.size && !editing && !menu) {
           e.preventDefault();
           for (const g of glyphs) if (selection.has(g.name)) onOpen(g.name);
         }
       }}
     >
       <div className="glyph-list-body" ref={boxRef} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
-        <div className="glyph-list-head" role="row" style={{ gridTemplateColumns: TEMPLATE }}>
-          {COLUMNS.map((c) => c.key === "glyph" ? <span key={c.key} role="columnheader" className="list-th">{t(c.label)}</span> : (
-            <button
-              key={c.key}
-              type="button"
-              role="columnheader"
-              className="list-th"
-              aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
-              onClick={() => setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }))}
-              title={t("Sort by {column}", { column: t(c.label) })}
-            >
-              {t(c.label)}{sort?.key === c.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
-            </button>
+        <div className="glyph-list-head" role="row" style={{ gridTemplateColumns: template }} onContextMenu={openMenu}>
+          {cols.map((c) => c.key === "glyph" ? (
+            <span key={c.key} role="columnheader" className="list-th" title={t("Right-click to choose columns")}>{t(c.label)}{resizeHandle(c)}</span>
+          ) : (
+            <span key={c.key} role="columnheader" className="list-th-cell" aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+              <button
+                type="button"
+                className="list-th"
+                onClick={() => setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }))}
+                title={`${t("Sort by {column}", { column: t(c.label) })} · ${t("Right-click to choose columns")}`}
+              >
+                {t(c.label)}{sort?.key === c.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
+              </button>
+              {resizeHandle(c)}
+            </span>
           ))}
         </div>
         <div style={{ height: sorted.length * ROW_H, position: "relative" }}>
@@ -210,21 +281,22 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
               key={g.name}
               role="row"
               className={`glyph-list-row${selection.has(g.name) ? " is-selected" : ""}${rowDrag && dragName === g.name ? " is-dragging" : ""}${rowDrag && dropName === g.name && dragName !== g.name ? " is-drop" : ""}`}
-              style={{ top: (first + i) * ROW_H, gridTemplateColumns: TEMPLATE }}
+              style={{ top: (first + i) * ROW_H, gridTemplateColumns: template }}
               {...(rowDrag ? rowDrag(g.name) : {})}
               onClick={(e) => onSelect(g, e)}
               onDoubleClick={() => onOpen(g.name)}
               title={g.locked ? t("This glyph is locked. Unlock it to edit.") : undefined}
             >
-              {COLUMNS.map((c) => {
+              {cols.map((c) => {
                 const isEditing = editing?.name === g.name && editing.key === c.key;
                 return (
                   <div
                     key={c.key}
                     role="cell"
                     className={`glyph-list-cell${c.edit === "number" ? " num" : ""}${c.key === "name" ? " name" : ""}`}
+                    title={cellTitle(g, c.key)}
                     onDoubleClick={(e) => {
-                      if (c.edit) { e.stopPropagation(); startEdit(g, c.key); }
+                      if (c.edit) { e.stopPropagation(); startEdit(g, c); }
                     }}
                   >
                     {isEditing ? (
@@ -265,6 +337,26 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
           ))}
         </div>
       </div>
+      {menu && (
+        <div ref={menuRef} className="menu list-column-menu" role="menu" aria-label={t("Columns")} style={{ left: menu.x, top: menu.y }}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            e.preventDefault();
+            const items = [...(menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitemcheckbox]:not(:disabled)") ?? [])];
+            const at = items.indexOf(document.activeElement as HTMLElement);
+            items[(at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+          }}>
+          {COLUMNS.map((c) => (
+            <button key={c.key} type="button" className="menu-item" role="menuitemcheckbox" aria-checked={isShown(prefs, c.key)} disabled={c.fixed}
+              onClick={() => setPrefs(toggleColumn(prefs, c.key))}>
+              <span className="menu-check" aria-hidden="true">{isShown(prefs, c.key) ? "✓" : ""}</span>
+              {t(c.label)}
+            </button>
+          ))}
+          <div className="menu-separator" role="separator" />
+          <button type="button" className="menu-item" role="menuitem" onClick={() => { setPrefs(parsePrefs(null)); setMenu(null); }}>{t("Reset Columns")}</button>
+        </div>
+      )}
     </div>
   );
 }

@@ -932,7 +932,10 @@ mod tests {
         assert!(v.status.can_undo && v.status.dirty);
         assert!(v.text.contains("sub a by a.ss01;"));
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]

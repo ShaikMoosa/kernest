@@ -705,6 +705,10 @@ pub struct Glyph {
     pub tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// When the glyph last changed (SMO-55), in UTC as `YYYY-MM-DDTHH:MM:SSZ`; set by
+    /// every recorded edit of the glyph and kept through Glyphs' `lastChange`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_change: Option<String>,
     /// The name this glyph carries in exported fonts when production names are used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub production_name: Option<String>,
@@ -829,6 +833,7 @@ impl Glyph {
             right_group: None,
             tags: Vec::new(),
             note: None,
+            last_change: None,
             production_name: None,
             direction: None,
             category_override: None,

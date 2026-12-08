@@ -454,7 +454,10 @@ mod svg_tests {
         assert!(near(b.min_x, 0.0) && near(b.min_y, 0.0));
         assert!(near(layer.width, b.max_x + b.min_x));
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 
     #[test]
@@ -495,7 +498,10 @@ mod svg_tests {
         let r = import_svg_files_in(&mut doc, &paths, "m01", Placement::KeepSizeAtOrigin).unwrap();
         assert_eq!(r.changed.len(), 2);
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 }
 
@@ -527,6 +533,9 @@ mod metrics_tests {
             720.0
         );
         doc.history.undo(&mut doc.font);
-        assert_eq!(doc.font, original);
+        assert_eq!(
+            crate::commands::plain(&doc.font),
+            crate::commands::plain(&original)
+        );
     }
 }

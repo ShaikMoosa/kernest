@@ -759,6 +759,13 @@ fn glyph(font: &Font, g: &Glyph) -> String {
     if let Some(k) = &g.right_group {
         let _ = writeln!(s, "kernRight = {};", q(k));
     }
+    if let Some(d) = &g.last_change {
+        let _ = writeln!(
+            s,
+            "lastChange = {};",
+            q(&kernest_core::fontdate::to_glyphs(d))
+        );
+    }
     if let Some(p) = &g.production_name {
         let _ = writeln!(s, "production = {};", q(p));
     }
