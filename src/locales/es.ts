@@ -595,6 +595,8 @@ export const es: Dict = {
   "such as =n on sidebearings": "como =n en los márgenes laterales",
   "Autohint": "Hinting automático",
   "sharper TTF and WOFF2 text on Windows (settings in Font Info)": "texto TTF y WOFF2 más nítido en Windows (ajustes en Información de la fuente)",
+  "Write AFM": "Escribir AFM",
+  "an Adobe Font Metrics file next to each static font": "un archivo de métricas de fuentes de Adobe junto a cada fuente estática",
   "Use production names": "Usar nombres de producción",
   "the glyph names written into the font file": "los nombres de glifo escritos en el archivo de fuente",
   "Destination folder": "Carpeta de destino",

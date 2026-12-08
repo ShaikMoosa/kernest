@@ -1554,7 +1554,7 @@ export interface ExportPreset {
   name: string;
   formats: ("ttf" | "otf" | "woff2" | "woff")[];
   instances: string[];
-  options: { variable: boolean; statics: boolean; removeOverlaps: boolean; applyMetricsKeys: boolean; autohint: boolean; productionNames: boolean };
+  options: { variable: boolean; statics: boolean; removeOverlaps: boolean; applyMetricsKeys: boolean; autohint: boolean; productionNames: boolean; afm: boolean };
   folder: string;
 }
 
@@ -1572,6 +1572,8 @@ export interface ExportFormats {
   autohint: boolean;
   /** Name glyphs in the compiled fonts by their production names. */
   productionNames: boolean;
+  /** Write an Adobe Font Metrics (.afm) file next to each static font (SMO-65). */
+  afm: boolean;
 }
 
 /** Choices for exporting editable UFO sources (File › Export › UFO…). */

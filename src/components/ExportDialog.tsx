@@ -28,7 +28,7 @@ function saveDir(dir: string) {
 const WOFF_LABEL = "WOFF";
 
 const FORMATS_KEY = "kernest.exportFormats";
-const DEFAULT_FORMATS: ExportFormats = { ttf: true, otf: false, woff2: false, woff: false, removeOverlaps: true, applyMetricsKeys: true, autohint: true, productionNames: false };
+const DEFAULT_FORMATS: ExportFormats = { ttf: true, otf: false, woff2: false, woff: false, removeOverlaps: true, applyMetricsKeys: true, autohint: true, productionNames: false, afm: false };
 
 function loadFormats(): ExportFormats {
   try {
@@ -105,7 +105,7 @@ export function ExportDialog({ fontPath, version, onChanged, onClose, onExported
     try {
       const preset: ExportPreset = {
         name, formats: (["ttf", "otf", "woff2", "woff"] as const).filter(f => formats[f]), instances: allInstances ? [] : selectedInstances,
-        options: { variable: wantVariable, statics, removeOverlaps: formats.removeOverlaps, applyMetricsKeys: formats.applyMetricsKeys, autohint: formats.autohint, productionNames: formats.productionNames },
+        options: { variable: wantVariable, statics, removeOverlaps: formats.removeOverlaps, applyMetricsKeys: formats.applyMetricsKeys, autohint: formats.autohint, productionNames: formats.productionNames, afm: formats.afm },
         folder: !dirEdited ? info.exportPresets.find(p => p.name === selectedPreset)?.folder ?? dir.trim() : dir.trim(),
       };
       const list = info.exportPresets.filter(p => p.name !== selectedPreset);
@@ -240,6 +240,7 @@ export function ExportDialog({ fontPath, version, onChanged, onClose, onExported
             <label className="check-row"><input type="checkbox" checked={formats.applyMetricsKeys} onChange={(e) => setFormat("applyMetricsKeys", e.target.checked)} /> <span className="k-body">{t("Apply metrics keys")}</span> <span className="k-caption muted">{t("such as =n on sidebearings")}</span></label>
             <label className="check-row"><input type="checkbox" checked={formats.autohint} disabled={!formats.ttf && !formats.woff2 && !formats.woff} onChange={(e) => setFormat("autohint", e.target.checked)} /> <span className="k-body">{t("Autohint")}</span> <span className="k-caption muted">{t("sharper TTF and WOFF2 text on Windows (settings in Font Info)")}</span></label>
             <label className="check-row"><input type="checkbox" checked={formats.productionNames} onChange={(e) => setFormat("productionNames", e.target.checked)} /> <span className="k-body">{t("Use production names")}</span> <span className="k-caption muted">{t("the glyph names written into the font file")}</span></label>
+            <label className="check-row"><input type="checkbox" checked={formats.afm} disabled={!statics} onChange={(e) => setFormat("afm", e.target.checked)} /> <span className="k-body">{t("Write AFM")}</span> <span className="k-caption muted">{t("an Adobe Font Metrics file next to each static font")}</span></label>
           </fieldset>
           <label className="field">
             <span className="k-label">{t("Destination folder")}</span>

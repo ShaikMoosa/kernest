@@ -2073,6 +2073,7 @@ fn export_static(src: &Font, dir: &Path, fmt: &str) -> std::path::PathBuf {
         apply_metrics_keys: true,
         autohint: false,
         production_names: false,
+        afm: false,
         out_dir: dir.to_path_buf(),
         assets_dir: None,
     };
@@ -2172,6 +2173,7 @@ fn compiled_variable_avar_round_trip() {
         apply_metrics_keys: true,
         autohint: false,
         production_names: false,
+        afm: false,
         out_dir: dir.path().to_path_buf(),
         assets_dir: None,
     };
@@ -2360,6 +2362,7 @@ fn compiled_variable_stat_round_trip() {
         apply_metrics_keys: true,
         autohint: false,
         production_names: false,
+        afm: false,
         out_dir: dir.path().to_path_buf(),
         assets_dir: None,
     };

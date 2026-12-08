@@ -32,6 +32,12 @@ enum Action {
             help = "Write production names (such as uni0628) into the fonts"
         )]
         production_names: bool,
+        #[arg(
+            long,
+            conflicts_with = "preset",
+            help = "Also write an Adobe Font Metrics (.afm) file next to each static font"
+        )]
+        afm: bool,
         #[arg(long)]
         out: Option<PathBuf>,
         #[arg(long)]
@@ -168,6 +174,7 @@ fn run(args: &Args) -> Result<u8, String> {
             format,
             variable,
             production_names,
+            afm,
             out,
             preset,
         } => {
@@ -200,6 +207,7 @@ fn run(args: &Args) -> Result<u8, String> {
                         apply_metrics_keys: true,
                         autohint: true,
                         production_names: *production_names,
+                        afm: *afm,
                         out_dir: out.unwrap_or(full_path(Path::new("build"))?),
                         assets_dir: source.parent().map(Path::to_path_buf),
                     },
