@@ -1,7 +1,8 @@
 /**
  * SMO-45 (Handbook 3.2.9, 3.2.10): duplicating by Alt-dragging, deleting nodes while
  * keeping the curve's shape, and deleting segments to open a path. Kept apart from
- * the component so the Node test runner can load it (type-only imports).
+ * the component so the Node test runner can load it (type-only imports besides
+ * fitCurve.ts, which has none).
  */
 import type { EditNode, EditPath } from "./outline";
 import { bezierAt, fitPoints, sub, unit, type P } from "./fitCurve.ts";
