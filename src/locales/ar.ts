@@ -644,6 +644,8 @@ export const ar: Dict = {
   "such as =n on sidebearings": "مثل ‎=n على الهوامش الجانبية",
   "Autohint": "التلميح التلقائي",
   "sharper TTF and WOFF2 text on Windows (settings in Font Info)": "نص TTF وWOFF2 أوضح على Windows (الإعدادات في معلومات الخط)",
+  "Write AFM": "كتابة AFM",
+  "an Adobe Font Metrics file next to each static font": "ملف مقاييس خطوط Adobe بجانب كل خط ثابت",
   "Use production names": "استخدام أسماء الإنتاج",
   "the glyph names written into the font file": "أسماء الحروف المكتوبة في ملف الخط",
   "Destination folder": "مجلد الوجهة",

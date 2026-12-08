@@ -24,6 +24,7 @@ pub async fn export_font(
     apply_metrics_keys: Option<bool>,
     autohint: Option<bool>,
     production_names: Option<bool>,
+    afm: Option<bool>,
     instances: Option<Vec<String>>,
 ) -> CmdResult<ExportReport> {
     if !variable && !statics {
@@ -65,6 +66,7 @@ pub async fn export_font(
                 apply_metrics_keys: apply_metrics_keys.unwrap_or(true),
                 autohint: autohint.unwrap_or(false),
                 production_names: production_names.unwrap_or(false),
+                afm: afm.unwrap_or(false),
                 out_dir,
                 assets_dir,
             },

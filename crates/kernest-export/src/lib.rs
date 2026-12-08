@@ -5,6 +5,7 @@
 //! a designspace of all masters. Static instances that sit between masters are
 //! interpolated by Kernest first (same variation model as the editor's previews).
 
+pub mod afm;
 pub mod bitmap;
 pub mod cff;
 pub mod cff2;
@@ -56,6 +57,8 @@ pub struct ExportOptions {
     pub autohint: bool,
     /// Name glyphs in the compiled fonts by their production names.
     pub production_names: bool,
+    /// Write an Adobe Font Metrics (`.afm`) file next to each static font (SMO-65).
+    pub afm: bool,
     pub out_dir: PathBuf,
     /// The folder of the font file: sbix pictures and SVG files are found relative
     /// to it.
@@ -76,6 +79,7 @@ impl ExportOptions {
             apply_metrics_keys: true,
             autohint: false,
             production_names: false,
+            afm: false,
             out_dir: out_dir.into(),
             assets_dir: None,
         }
@@ -140,6 +144,7 @@ pub fn export_preset(
             apply_metrics_keys: options.apply_metrics_keys,
             autohint: options.autohint,
             production_names: options.production_names,
+            afm: false,
             out_dir: destination,
             assets_dir: Some(source_dir.to_path_buf()),
         },
@@ -1270,6 +1275,34 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
                             Err(e) => report.problems.push(format!("{style} (WOFF): {e}")),
                         }
                     }
+                    // "Write AFM": metrics for legacy workflows (SMO-65).
+                    if opts.afm {
+                        let master = font
+                            .masters
+                            .iter()
+                            .find(|m| m.location == *location)
+                            .or(font.masters.first())
+                            .expect("a font has a master");
+                        let weight = inst
+                            .and_then(|i| i.weight_class)
+                            .map(u32::from)
+                            .unwrap_or_else(|| ufo::weight_class(font, location, style));
+                        let font_name = format!("{}-{}", file_stem(inst_family), file_stem(style));
+                        let name_of = |n: &str| {
+                            font.glyph(n)
+                                .and_then(|g| g.production_name.clone())
+                                .unwrap_or_else(|| n.to_string())
+                        };
+                        let text = afm::afm(font, master, &font_name, style, weight, &name_of)?;
+                        emit(
+                            &mut report,
+                            "static",
+                            "afm",
+                            style,
+                            format!("{stem}.afm"),
+                            text.as_bytes(),
+                        )?;
+                    }
                 }
                 Err(e) => report.problems.push(if e.starts_with(style.as_str()) {
                     e
@@ -1596,6 +1629,70 @@ pub(crate) mod tests {
     use kernest_core::sample::sample_font;
     use kernest_core::{structure, Axis, Instance, NodeKind, Shape};
     use write_fonts::read::{FontRef, TableProvider};
+
+    /// Handbook 7.1.4 (SMO-65): "Write AFM" puts a `Font-Regular.afm` next to each
+    /// static font, and its KPX count is the flattened kerning.
+    #[test]
+    fn afm_is_written_next_to_the_static_font() {
+        let mut f = sample_font();
+        // sample_font kerns T–o (-60) and L–T (-80).
+        let out = tempfile::tempdir().unwrap();
+        let r = export(
+            &f,
+            &ExportOptions {
+                afm: true,
+                ..ExportOptions::ttf(false, true, out.path())
+            },
+        )
+        .unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let afm = r.files.iter().find(|x| x.format == "afm").expect("an AFM");
+        assert!(afm.path.ends_with("-Regular.afm"), "{}", afm.path);
+        let text = std::fs::read_to_string(&afm.path).unwrap();
+        assert!(text.starts_with("StartFontMetrics 4.1"), "{text}");
+        assert!(text.contains("FontName KernestSample-Regular"), "{text}");
+        assert_eq!(text.matches("\nKPX ").count(), 2, "{text}");
+        assert!(text.contains("KPX L T -80"), "{text}");
+        assert!(text.contains("KPX T o -60"), "{text}");
+        assert!(text.contains("C 72 ; WX 680 ; N H ; B "), "{text}");
+        assert!(text.contains("EndFontMetrics"), "{text}");
+        // The count in the header matches the KPX lines.
+        let declared: usize = text
+            .lines()
+            .find(|l| l.starts_with("StartKernPairs "))
+            .and_then(|l| l.rsplit(' ').next())
+            .and_then(|n| n.parse().ok())
+            .expect("a pair count");
+        assert_eq!(declared, text.matches("\nKPX ").count());
+
+        // Without the option, nothing is written.
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+        assert!(!r.files.iter().any(|x| x.format == "afm"));
+        f.info.family_name.clear();
+    }
+
+    /// An unencoded glyph takes `C -1`, as the AFM spec says.
+    #[test]
+    fn afm_gives_unencoded_glyphs_c_minus_one() {
+        let mut f = sample_font();
+        f.glyph_mut("H").unwrap().unicodes.clear();
+        let ident = |n: &str| n.to_string();
+        let afm = afm::afm(
+            &f,
+            f.masters.first().unwrap(),
+            "KernestSample-Regular",
+            "Regular",
+            400,
+            &ident,
+        )
+        .unwrap();
+        let line = afm
+            .lines()
+            .find(|l| l.contains(" N H ;"))
+            .expect("H's metrics");
+        assert!(line.contains("C -1 ;"), "{line}");
+    }
 
     fn advance(bytes: &[u8], ch: char) -> u16 {
         let f = FontRef::new(bytes).expect("a valid font");
