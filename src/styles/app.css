@@ -1071,8 +1071,9 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .list-th-cell { position: relative; display: flex; align-items: center; min-width: 0; height: 100%; }
 .list-th-cell .list-th { flex: 1; min-width: 0; height: 100%; }
 span.list-th { position: relative; display: flex; align-items: center; height: 100%; cursor: default; }
-.list-resize { position: absolute; inset-block: 6px; inset-inline-end: 0; width: 6px; cursor: col-resize; border-inline-end: 1px solid var(--k-border-default); }
+.list-resize { position: absolute; inset-block: 6px; inset-inline-end: 0; width: 6px; padding: 0; background: none; border: 0; cursor: col-resize; border-inline-end: 1px solid var(--k-border-default); }
 .list-resize:hover, .list-resize:focus-visible { border-inline-end: 2px solid var(--k-accent-default); outline: none; }
+hr.menu-separator { border: 0; }
 .list-column-menu { position: fixed; z-index: 60; min-width: 180px; max-height: 70vh; overflow: auto; }
 /* Sum of the column minimums, so header and rows keep the same tracks when narrow. */
 .glyph-list-row { position: absolute; inset-inline: 0; min-width: var(--k-list-min); display: grid; height: 30px; align-items: center; border-bottom: 1px solid var(--k-border-default); background: var(--k-bg-app); }

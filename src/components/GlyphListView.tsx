@@ -69,8 +69,6 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
   dropName?: string | null;
 }) {
   const [sort, setSort] = useState<{ key: ColumnKey; dir: 1 | -1 } | null>(null);
-  // A column sort rearranges the rows, so dragging would fight it: disable drag while sorted.
-  const rowDrag = sort ? null : dragProps;
   const [editing, setEditing] = useState<{ name: string; key: ColumnKey } | null>(null);
   const [draft, setDraft] = useState("");
   const [scrollTop, setScrollTop] = useState(0);
@@ -109,12 +107,11 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
     return () => { window.removeEventListener("mousedown", close); window.removeEventListener("keydown", key); };
   }, [menu]);
 
-  // A hidden sort column stops sorting.
-  useEffect(() => {
-    if (sort && !isShown(prefs, sort.key)) setSort(null);
-  }, [prefs, sort]);
-
-  const sorted = useMemo(() => (sort ? sortGlyphs(glyphs, sort.key, sort.dir) : glyphs), [glyphs, sort]);
+  // A hidden column doesn't sort the rows.
+  const activeSort = sort && isShown(prefs, sort.key) ? sort : null;
+  // A column sort rearranges the rows, so dragging would fight it: disable drag while sorted.
+  const rowDrag = activeSort ? null : dragProps;
+  const sorted = useMemo(() => (activeSort ? sortGlyphs(glyphs, activeSort.key, activeSort.dir) : glyphs), [glyphs, activeSort]);
 
   // Window of rows around the scroll position; the rest of the height is a spacer.
   const first = Math.max(0, Math.floor(Math.max(0, scrollTop - HEAD_H) / ROW_H) - OVERSCAN);
@@ -217,13 +214,10 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
   function resizeHandle(c: Column) {
     const w = widthOf(prefs, c);
     return (
-      <span
+      <button
+        type="button"
         className="list-resize"
-        role="separator"
-        aria-orientation="vertical"
         aria-label={t("Resize {column}", { column: t(c.label) })}
-        aria-valuenow={w}
-        tabIndex={0}
         onPointerDown={(e) => startResize(e, c)}
         onClick={(e) => e.stopPropagation()}
         onDoubleClick={(e) => { e.stopPropagation(); setPrefs(setWidth(prefs, c.key, null)); }}
@@ -338,7 +332,7 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
         </div>
       </div>
       {menu && (
-        <div ref={menuRef} className="menu list-column-menu" role="menu" aria-label={t("Columns")} style={{ left: menu.x, top: menu.y }}
+        <div ref={menuRef} className="menu list-column-menu" role="menu" tabIndex={-1} aria-label={t("Columns")} style={{ left: menu.x, top: menu.y }}
           onKeyDown={(e) => {
             if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
             e.preventDefault();
@@ -353,7 +347,7 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
               {t(c.label)}
             </button>
           ))}
-          <div className="menu-separator" role="separator" />
+          <hr className="menu-separator" />
           <button type="button" className="menu-item" role="menuitem" onClick={() => { setPrefs(parsePrefs(null)); setMenu(null); }}>{t("Reset Columns")}</button>
         </div>
       )}
