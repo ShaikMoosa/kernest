@@ -233,18 +233,19 @@ fn flattened_kerning(
         .collect()
 }
 
-/// The OS/2 weight class as an AFM `Weight` name.
+/// The OS/2 weight class as an AFM `Weight` name: each name covers its own hundred
+/// (100 Thin … 400 Regular, 700 Bold … 900 Black), rounded to the nearest.
 fn weight_name(class: u32) -> &'static str {
     match class {
-        0..=150 => "Thin",
-        151..=250 => "ExtraLight",
-        251..=350 => "Light",
-        351..=450 => "Book",
-        451..=550 => "Regular",
-        551..=650 => "Medium",
-        651..=750 => "Semibold",
-        751..=850 => "Bold",
-        851..=950 => "Black",
+        0..=149 => "Thin",
+        150..=249 => "ExtraLight",
+        250..=349 => "Light",
+        350..=449 => "Regular",
+        450..=549 => "Medium",
+        550..=649 => "SemiBold",
+        650..=749 => "Bold",
+        750..=849 => "ExtraBold",
+        850..=949 => "Black",
         _ => "ExtraBlack",
     }
 }
@@ -374,6 +375,44 @@ mod tests {
         }
         assert!(kpx(&text).contains(&"KPX I O -40"), "{text}");
         assert!(kpx(&text).contains(&"KPX H O -20"), "{text}");
+    }
+
+    /// The OS/2 weight class names the weight: 400 Regular, 700 Bold, and the values
+    /// between round to the nearest hundred (550 SemiBold, 549 Medium).
+    #[test]
+    fn weight_names_follow_the_weight_class() {
+        for (class, name) in [
+            (100, "Thin"),
+            (200, "ExtraLight"),
+            (300, "Light"),
+            (400, "Regular"),
+            (500, "Medium"),
+            (549, "Medium"),
+            (550, "SemiBold"),
+            (600, "SemiBold"),
+            (700, "Bold"),
+            (800, "ExtraBold"),
+            (900, "Black"),
+            (950, "ExtraBlack"),
+        ] {
+            assert_eq!(weight_name(class), name, "{class}");
+        }
+        let text = afm(
+            &source(&sample_font()),
+            &AfmHeader {
+                weight: 700,
+                ..header()
+            },
+            &|n| n.to_string(),
+        );
+        assert!(
+            text.contains(
+                "
+Weight Bold
+"
+            ),
+            "{text}"
+        );
     }
 
     /// An unencoded glyph takes `C -1`, as the AFM spec says.
