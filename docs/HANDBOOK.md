@@ -381,7 +381,7 @@ With the select arrow in the palette, click a mark to select it, drag to move it
 
 ### Editor sidebar
 
-The **Variation preview**, **Layers**, **Transform**, **Hints** and **Pixel preview** panels sit in a sidebar beside the canvas. Variation preview (in fonts with axes and two or more masters) draws the glyph anywhere on the axes as you drag the sliders, and names the nearest instance. The status bar under the canvas shows the layer, how many nodes are selected, the pointer position and the zoom, with − and + buttons. The sidebar is on the right, or on the left in Arabic. Each panel keeps its own collapse arrow, and the sidebar scrolls when the open panels grow taller than the window. **View › Show Sidebar**, or the sidebar button at the end of the editor toolbar, shows or hides the whole sidebar; Kernest remembers the choice between sessions. With the sidebar hidden the canvas gets the full width.
+The **Variation preview**, **Layers**, **Transform**, **Fit Curve**, **Dimensions**, **Hints** and **Pixel preview** panels sit in a sidebar beside the canvas. Variation preview (in fonts with axes and two or more masters) draws the glyph anywhere on the axes as you drag the sliders, and names the nearest instance. The status bar under the canvas shows the layer, how many nodes are selected, the pointer position and the zoom, with − and + buttons. The sidebar is on the right, or on the left in Arabic. Each panel keeps its own collapse arrow, and the sidebar scrolls when the open panels grow taller than the window. **View › Show Sidebar**, or the sidebar button at the end of the editor toolbar, shows or hides the whole sidebar; Kernest remembers the choice between sessions. With the sidebar hidden the canvas gets the full width.
 
 ### Preview area and preview window
 
@@ -394,6 +394,12 @@ The **Variation preview**, **Layers**, **Transform**, **Hints** and **Pixel prev
 - The area's height, size, colours and the master or instance are remembered.
 
 **Window › Preview Window** (Ctrl+Alt+Shift+P), or **Open in Window** in the preview area, opens the same preview in a separate window, for example on a second display. It mirrors the current tab: the preview text of a glyph tab, or the text of a text tab. It is empty while another tab, or no font, is open. **Keep on Top** keeps it in front of the main window. The window has its own master or instance, size and colour choices, and it closes when Kernest closes.
+
+### Fit Curve and Dimensions panels
+
+**Fit Curve** sets how full the selected curves are. A curve segment counts as selected when both of its end points, or either of its handles, are selected. Each button moves both handles of every selected segment to that percentage of the way from its end point to the corner where the two handle lines meet: lower values give flatter, rounder curves, higher values squarer ones (a circle is about 55%). **From** and **To** set the range the eight buttons span, 55% to 85% at first; Kernest remembers them. Under the buttons the panel shows the selection's current tension, or "mixed" when the selected segments differ. Segments whose handles are parallel or point away from each other have no corner and are left as they are. Each click is one undoable step.
+
+**Dimensions** lists every master's standard stems from **Font Info › Masters**, with the master you're editing at full strength. Select two nodes and it shows the distance between them across (↔) and up and down (↕); a vertical stem that equals the distance across, or a horizontal stem that equals the distance up and down, is marked with ✓ (within half a unit). With no stems set, the panel says where to add them.
 
 ### Transform panel
 

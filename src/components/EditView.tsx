@@ -25,6 +25,7 @@ import { formatDistance, guideSegment } from "../lib/measureLine";
 import { inflectionPoints, zoomToRect, zoomView } from "../lib/editTools";
 import { deleteKeepingShape, deleteSegments, wholePaths, withCopies } from "../lib/eraseNodes";
 import { fitStroke } from "../lib/pencil";
+import { currentTension, selectionSpan, setTension, stemMatches, tensionPresets, type StemLike } from "../lib/fitTension";
 import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionOnSwitch, lineToCurve, movePointsOnly, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, penInHandle, segmentKeys, stepPoint, toggleSmooth, wheelPan, type Segment } from "../lib/editTools";
 import { MasterOverlay } from "./MasterOverlay";
 
@@ -55,6 +56,16 @@ const TOOLS: { id: Tool; key: string; shift?: boolean; label: string; icon: Reac
 /** The Select tool's lasso icon, shown in the toolbar while lasso selection is on. */
 const LASSO_ICON = <><path d="M12 5c4.4 0 8 2 8 4.6S16.4 14.2 12 14.2 4 12.2 4 9.6 7.6 5 12 5z" strokeDasharray="2.6 2" /><path d="M6.5 12.6c-.8 1.6.2 3.4 2 3.4 1.4 0 1.6 1.6.6 2.6" /></>;
 const SELECT_SHAPE_KEY = "kernest.selectShape";
+/** Fit Curve's preset range (SMO-48), kept between sessions. */
+const FIT_CURVE_KEY = "kernest.fitCurve";
+function storedFitRange(): { min: number; max: number } {
+  try {
+    const v = JSON.parse(localStorage.getItem(FIT_CURVE_KEY) ?? "null") as { min?: unknown; max?: unknown } | null;
+    if (v && typeof v.min === "number" && typeof v.max === "number") return { min: v.min, max: v.max };
+  } catch { /* defaults */ }
+  return { min: 55, max: 85 };
+}
+const clampPercent = (v: number) => Math.max(1, Math.min(150, Math.round(v) || 1));
 function storedSelectShape(): "rect" | "lasso" {
   try { return localStorage.getItem(SELECT_SHAPE_KEY) === "lasso" ? "lasso" : "rect"; } catch { return "rect"; }
 }
@@ -531,6 +542,25 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const [pixelDraft, setPixelDraft] = useState<{ on: boolean; cells: [number, number][] } | null>(null);
   const [askPixelGlyph, setAskPixelGlyph] = useState(false);
   const [transformOpen, setTransformOpen] = useState(false);
+  // Fit Curve and Dimensions palette sections (SMO-48).
+  const [fitOpen, setFitOpen] = useState(false);
+  const [fitRange, setFitRangeState] = useState(storedFitRange);
+  const setFitRange = (r: { min: number; max: number }) => {
+    setFitRangeState(r);
+    try { localStorage.setItem(FIT_CURVE_KEY, JSON.stringify(r)); } catch { /* not kept */ }
+  };
+  const [dimensionsOpen, setDimensionsOpen] = useState(false);
+  const [masterStems, setMasterStems] = useState<{ id: string; name: string; stems: StemLike[] }[] | null>(null);
+  // Dimensions: every master's stems, read again whenever the font changes.
+  useEffect(() => {
+    if (!dimensionsOpen) return;
+    let live = true;
+    backend.fontInfo().then(
+      (info) => { if (live) setMasterStems(info.masters.map((m) => ({ id: m.id, name: m.name, stems: m.stems }))); },
+      () => { if (live) setMasterStems([]); },
+    );
+    return () => { live = false; };
+  }, [dimensionsOpen, version]);
   const [layersOpen, setLayersOpen] = useState(true);
   const [hintsOpen, setHintsOpen] = useState(false);
   const [strokeOpen, setStrokeOpen] = useState(true);
@@ -3216,6 +3246,83 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               </div>
             </div>
           )}
+        </div>
+        <div className="transform-panel fit-curve-panel">
+          <button type="button" className="transform-head" aria-expanded={fitOpen} onClick={() => setFitOpen((o) => !o)}>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+            {t("Fit Curve")}
+          </button>
+          {fitOpen && (() => {
+            const now = currentTension(paths, selection);
+            const disabled = layer.glyphLocked || !now;
+            const presets = tensionPresets(fitRange.min, fitRange.max);
+            const apply = (percent: number) => {
+              const next = setTension(paths, selection, percent);
+              if (next) { setPaths(next); commit(next); }
+            };
+            let status = t("Select curve segments to set how full they are.");
+            if (now) status = now.mixed ? t("Selection: mixed, about {n}%", { n: now.percent }) : t("Selection: {n}%", { n: now.percent });
+            return (
+              <div className="transform-body fit-curve-body">
+                <label className="metric-field">
+                  <span className="k-caption muted">{t("From")}</span>
+                  <input className="metric-input" type="number" min={1} max={150} value={fitRange.min} aria-label={t("Lowest tension (%)")}
+                    onChange={(e) => setFitRange({ ...fitRange, min: clampPercent(Number(e.target.value)) })} />
+                </label>
+                <label className="metric-field">
+                  <span className="k-caption muted">{t("To")}</span>
+                  <input className="metric-input" type="number" min={1} max={150} value={fitRange.max} aria-label={t("Highest tension (%)")}
+                    onChange={(e) => setFitRange({ ...fitRange, max: clampPercent(Number(e.target.value)) })} />
+                </label>
+                <div className="fit-curve-grid" role="group" aria-label={t("Curve tension presets")}>
+                  {presets.map((n, i) => (
+                    <button key={i} type="button" className={`btn btn-secondary btn-sm${now && !now.mixed && now.percent === n ? " is-selected" : ""}`} disabled={disabled}
+                      title={t("Set the handles to {n}% of the way to where they would meet", { n })} onClick={() => apply(n)}>{n}%</button>
+                  ))}
+                </div>
+                <output className="k-caption muted fit-curve-status">{status}</output>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="transform-panel dimensions-panel">
+          <button type="button" className="transform-head" aria-expanded={dimensionsOpen} onClick={() => setDimensionsOpen((o) => !o)}>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+            {t("Dimensions")}
+          </button>
+          {dimensionsOpen && (() => {
+            const span = selectionSpan(paths, selection);
+            if (!masterStems) return <p className="k-caption muted stroke-note">{t("Loading…")}</p>;
+            const anyStems = masterStems.some((m) => m.stems.length > 0);
+            if (!anyStems) return <p className="k-caption muted stroke-note">{t("No stems yet. Add them in Font Info › Masters.")}</p>;
+            return (
+              <div className="dimensions-body">
+                <table className="dimensions-table">
+                  <tbody>
+                    {masterStems.map((m) => (
+                      <tr key={m.id} className={m.id === master ? "is-current" : undefined}>
+                        <th scope="row" className="k-caption">{m.name}</th>
+                        <td>
+                          {m.stems.map((st, i) => {
+                            const match = m.id === master && stemMatches(st, span);
+                            return (
+                              <span key={i} className={`pill stem-pill${match ? " is-match" : ""}`}
+                                title={`${st.name} · ${st.horizontal ? t("horizontal") : t("vertical")}${match ? ` · ${t("matches the selection")}` : ""}`}>
+                                {st.horizontal ? "H" : "V"} {st.value}{match ? " ✓" : ""}
+                              </span>
+                            );
+                          })}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <output className="k-caption muted">
+                  {span ? t("Selection: ↔ {dx} · ↕ {dy}", { dx: Math.round(span.dx * 10) / 10, dy: Math.round(span.dy * 10) / 10 }) : t("Select two nodes to compare their distance with the stems.")}
+                </output>
+              </div>
+            );
+          })()}
         </div>
         {(layer.parts ?? []).length > 0 && (
         <div className="transform-panel parts-panel">

@@ -1229,3 +1229,17 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .glyph-prop-reset { margin-inline-start: var(--k-space-4); }
 .field-error { color: var(--k-text-danger); margin: var(--k-space-4) 0 0; }
 .component-from-selection { width: min(440px, calc(100vw - 32px)); }
+
+/* Fit Curve and Dimensions palette sections (SMO-48). */
+.fit-curve-body .metric-field { display: flex; flex-direction: column; gap: var(--k-space-4); }
+.fit-curve-body .metric-input { width: 64px; }
+.fit-curve-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--k-space-4); width: 100%; }
+.fit-curve-grid .btn.is-selected { border-color: var(--k-editor-selection); color: var(--k-text-primary); }
+.fit-curve-status { width: 100%; }
+.dimensions-body { display: flex; flex-direction: column; gap: var(--k-space-8); padding: 0 var(--k-space-12) var(--k-space-8); }
+.dimensions-table { border-collapse: collapse; width: 100%; }
+.dimensions-table th { text-align: start; font-weight: normal; padding: var(--k-space-4) var(--k-space-8) var(--k-space-4) 0; white-space: nowrap; vertical-align: top; }
+.dimensions-table td { padding: var(--k-space-4) 0; display: flex; flex-wrap: wrap; gap: var(--k-space-4); }
+.dimensions-table tr:not(.is-current) th, .dimensions-table tr:not(.is-current) .stem-pill { opacity: 0.6; }
+.stem-pill { font-variant-numeric: tabular-nums; }
+.stem-pill.is-match { background: var(--k-editor-selection); color: #fff; }
