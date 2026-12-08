@@ -169,3 +169,35 @@ test("a jittery mouse loop (±1 screen pixel at 47%) still gives a few smooth no
   assert.equal(path?.closed, true);
   assert.ok(onCurve(path).length <= 8, `${onCurve(path).length} nodes`);
 });
+
+test("a drawn circle gets nodes on its extremes, not two nodes with long handles", () => {
+  // The stroke from testing 2.18.0 at 57% zoom: radius 70 screen pixels, started at
+  // the right; before the fix it came out as two smooth nodes.
+  const s = 0.57, R = 70 / s;
+  const samples = Array.from({ length: 91 }, (_, i) => {
+    const a = (i / 90) * Math.PI * 2;
+    return { x: R * Math.cos(a), y: R * Math.sin(a) };
+  });
+  const path = fitStroke(samples, { tolerance: Math.max(1.5, 1.5 / s), closeWithin: 12 / s });
+  assert.equal(path?.closed, true);
+  const nodes = onCurve(path);
+  assert.ok(nodes.length >= 4 && nodes.length <= 6, `${nodes.length} nodes`);
+  // Every node sits at an extreme (top, bottom, left or right), within one sample's
+  // spacing (here about 9 units), since nodes land on samples ...
+  const step = (2 * Math.PI * R) / 90;
+  for (const n of nodes) {
+    const onX = Math.abs(Math.abs(n.x) - R) <= 3 && Math.abs(n.y) <= step;
+    const onY = Math.abs(Math.abs(n.y) - R) <= 3 && Math.abs(n.x) <= step;
+    assert.ok(onX || onY, `node ${n.x},${n.y} is not at an extreme`);
+  }
+  // ... with its handles lying flat, so it is the extreme of the drawn curve.
+  path.nodes.forEach((n, i) => {
+    if (n.kind === "offcurve") return;
+    for (const j of [i - 1, i + 1]) {
+      const h = path.nodes[(j + path.nodes.length) % path.nodes.length];
+      if (h.kind !== "offcurve") continue;
+      assert.ok(h.x === n.x || h.y === n.y, `handle ${h.x},${h.y} of ${n.x},${n.y} isn't level`);
+    }
+  });
+  assert.ok(deviation(samples, path) <= Math.max(1.5, 1.5 / s), `deviation ${deviation(samples, path)}`);
+});
