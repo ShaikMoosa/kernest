@@ -177,8 +177,10 @@ function findCorners(pts: P[], reach: number, ring: boolean): number[] {
 function offLine(pts: P[]): number {
   const a = pts[0], b = pts[pts.length - 1];
   const d = sub(b, a), l = len(d);
-  if (l < 1e-9) return Math.max(...pts.map((p) => len(sub(p, a))));
-  return Math.max(...pts.map((p) => Math.abs((p.x - a.x) * d.y - (p.y - a.y) * d.x) / l));
+  // A loop, not Math.max(...): long strokes can pass the argument limit.
+  let most = 0;
+  for (const p of pts) most = Math.max(most, l < 1e-9 ? len(sub(p, a)) : Math.abs((p.x - a.x) * d.y - (p.y - a.y) * d.x) / l);
+  return most;
 }
 
 /**
@@ -244,7 +246,8 @@ function toPath(runs: Run[], closed: boolean, smoothSeam = false): EditPath | nu
   const closing = kept[kept.length - 1].piece;
   // A closed path's first node carries its closing segment's kind, and that
   // segment's handles come last.
-  nodes.push({ ...first, kind: closed ? (closing.line ? "line" : "curve") : "line", smooth: seamSmooth });
+  const firstKind: EditNode["kind"] = closed && !closing.line ? "curve" : "line";
+  nodes.push({ ...first, kind: firstKind, smooth: seamSmooth });
   kept.forEach(({ piece, smoothEnd }, k) => {
     const isLast = k === kept.length - 1;
     if (!piece.line) nodes.push(handle(piece.cubic.c1), handle(piece.cubic.c2));
