@@ -1146,13 +1146,13 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
                 let ufo = to_ufo(&src)?;
                 ufo.save(&path)
                     .map_err(|e| format!("could not write a UFO: {e}"))?;
-                Ok((compile(&path)?, ufo))
+                Ok((compile(&path)?, ufo, src))
             });
             report
                 .warnings
                 .extend(filter_warnings.into_iter().map(|w| format!("{style}: {w}")));
             match built {
-                Ok((bytes, ufo)) => {
+                Ok((bytes, ufo, src)) => {
                     let stem = static_stem(font, style, *inst);
                     let inst_family = inst.map_or(font.info.family_name.as_str(), |i| {
                         i.family(&font.info.family_name)
@@ -1277,12 +1277,8 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
                     }
                     // "Write AFM": metrics for legacy workflows (SMO-65).
                     if opts.afm {
-                        let master = font
-                            .masters
-                            .iter()
-                            .find(|m| m.location == *location)
-                            .or(font.masters.first())
-                            .expect("a font has a master");
+                        // From the same source as the static: interpolated between
+                        // masters, with the instance's filters applied.
                         let weight = inst
                             .and_then(|i| i.weight_class)
                             .map(u32::from)
@@ -1293,7 +1289,14 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
                                 .and_then(|g| g.production_name.clone())
                                 .unwrap_or_else(|| n.to_string())
                         };
-                        let text = afm::afm(font, master, &font_name, style, weight, &name_of)?;
+                        let v = ufo::vertical_at(font, location);
+                        let header = afm::AfmHeader {
+                            font_name: &font_name,
+                            style,
+                            weight,
+                            underline: (v.underline_position, v.underline_thickness),
+                        };
+                        let text = afm::afm(&src, &header, &name_of);
                         emit(
                             &mut report,
                             "static",
@@ -1634,7 +1637,7 @@ pub(crate) mod tests {
     /// static font, and its KPX count is the flattened kerning.
     #[test]
     fn afm_is_written_next_to_the_static_font() {
-        let mut f = sample_font();
+        let f = sample_font();
         // sample_font kerns T–o (-60) and L–T (-80).
         let out = tempfile::tempdir().unwrap();
         let r = export(
@@ -1669,29 +1672,31 @@ pub(crate) mod tests {
         let out = tempfile::tempdir().unwrap();
         let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
         assert!(!r.files.iter().any(|x| x.format == "afm"));
-        f.info.family_name.clear();
     }
 
-    /// An unencoded glyph takes `C -1`, as the AFM spec says.
+    /// A style between two masters gets its own interpolated widths in the AFM, the
+    /// same as the compiled font, not the first master's.
     #[test]
-    fn afm_gives_unencoded_glyphs_c_minus_one() {
-        let mut f = sample_font();
-        f.glyph_mut("H").unwrap().unicodes.clear();
-        let ident = |n: &str| n.to_string();
-        let afm = afm::afm(
+    fn afm_of_a_style_between_masters_is_interpolated() {
+        let mut f = two_masters();
+        let regular = f.glyph("H").unwrap().layer("m01").unwrap().width;
+        // Bold's H is 100 wider; Medium sits halfway (wght 550 of 400–700).
+        f.instances = vec![weight_instance("Medium", 550.0, true)];
+        let out = tempfile::tempdir().unwrap();
+        let r = export(
             &f,
-            f.masters.first().unwrap(),
-            "KernestSample-Regular",
-            "Regular",
-            400,
-            &ident,
+            &ExportOptions {
+                afm: true,
+                ..ExportOptions::ttf(false, true, out.path())
+            },
         )
         .unwrap();
-        let line = afm
-            .lines()
-            .find(|l| l.contains(" N H ;"))
-            .expect("H's metrics");
-        assert!(line.contains("C -1 ;"), "{line}");
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let afm = r.files.iter().find(|x| x.format == "afm").expect("an AFM");
+        let text = std::fs::read_to_string(&afm.path).unwrap();
+        let line = text.lines().find(|l| l.contains(" N H ;")).expect("H");
+        let want = (regular + 50.0).round() as i32;
+        assert!(line.contains(&format!("WX {want} ;")), "{line}");
     }
 
     fn advance(bytes: &[u8], ch: char) -> u16 {
