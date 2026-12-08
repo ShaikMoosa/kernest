@@ -18,6 +18,13 @@ export interface PencilOptions {
 /** A turn sharper than this (in degrees) over the corner window is a corner. */
 const CORNER_DEGREES = 60;
 
+/**
+ * A stretch that turns further than this (in degrees) is split even when one cubic
+ * would fit it, so a drawn circle gets a node at each extreme instead of two nodes
+ * with very long handles (SMO-47 follow-up). Splits land on the nearest extreme.
+ */
+const MAX_TURN_DEGREES = 100;
+
 type Piece = { line: true; a: P; b: P } | { line: false; cubic: Cubic };
 /** Pieces from one corner (or the start) to the next, joined smoothly inside. */
 type Run = Piece[];
@@ -55,7 +62,9 @@ export function fitStroke(samples: P[], opts: PencilOptions): EditPath | null {
   if (corners.length === 0) {
     // One smooth loop: start anywhere, with the tangent through the start point.
     const even = smooth(ring, true);
-    const tStart = tangentThrough(even, 0, reach, true);
+    // Level at the start too when it is nearly so (a loop begun at an extreme).
+    const through = tangentThrough(even, 0, reach, true);
+    const tStart = through && snapToAxis(through);
     const loop = [...even, even[0]];
     const run = fitRun(loop, tStart, tStart ? { x: -tStart.x, y: -tStart.y } : null, reach, fitTol);
     return toPath([run], true, true);
@@ -206,15 +215,64 @@ function endTangent(pts: P[], i: number, step: 1 | -1, reach: number): P | null 
 
 function split(pts: P[], t1: P, t2: P, reach: number, tol: number, depth: number): Run {
   const fit = fitPoints(pts, t1, t2);
-  if (fit.error <= tol || pts.length < 4 || depth > 16) return [{ line: false, cubic: fit.cubic }];
-  const at = Math.min(pts.length - 2, Math.max(1, fit.at));
   const local = Math.min(reach, pathLength(pts) / 4);
+  const tans = pts.map((_, i) => tangentThrough(pts, i, local, false));
+  const turn = cumulativeTurn(tans);
+  const curvy = pts.length >= 8 && turn[turn.length - 1] > MAX_TURN_DEGREES;
+  if ((fit.error <= tol && !curvy) || pts.length < 4 || depth > 16) return [{ line: false, cubic: fit.cubic }];
+  const at = curvy ? extremeNearMiddle(tans, turn) : Math.min(pts.length - 2, Math.max(1, fit.at));
   const back = walk(pts, at, -1, local, false), ahead = walk(pts, at, 1, local, false);
-  const tc = unit(sub(pts[back], pts[ahead])) ?? unit(sub(pts[at - 1], pts[at + 1])) ?? { x: -t1.x, y: -t1.y };
+  let tc = unit(sub(pts[back], pts[ahead])) ?? unit(sub(pts[at - 1], pts[at + 1])) ?? { x: -t1.x, y: -t1.y };
+  // At an extreme the handles lie flat (horizontal or vertical), as type designers draw them.
+  if (curvy) tc = snapToAxis(tc);
   return [
     ...split(pts.slice(0, at + 1), t1, tc, reach, tol, depth + 1),
     ...split(pts.slice(at), { x: -tc.x, y: -tc.y }, t2, reach, tol, depth + 1),
   ];
+}
+
+/** How far the tangent has turned, in degrees, by each sample (absolute, cumulative). */
+function cumulativeTurn(tans: (P | null)[]): number[] {
+  const out: number[] = [];
+  let acc = 0;
+  let prev: P | null = null;
+  for (const t of tans) {
+    if (prev && t) acc += Math.abs(Math.atan2(prev.x * t.y - prev.y * t.x, prev.x * t.x + prev.y * t.y)) * (180 / Math.PI);
+    if (t) prev = t;
+    out.push(acc);
+  }
+  return out;
+}
+
+/** How far a direction is from horizontal or vertical: 0 on an axis, about 0.7 at 45°. */
+const offAxis = (t: P) => Math.min(Math.abs(t.x), Math.abs(t.y));
+
+/**
+ * Where to split a stretch that turns too far: the sample in its middle half of the
+ * turn whose tangent is closest to horizontal or vertical (an extreme), nearest the
+ * middle on a tie; the middle of the turn when no extreme is near.
+ */
+function extremeNearMiddle(tans: (P | null)[], turn: number[]): number {
+  const n = tans.length;
+  const total = turn[n - 1];
+  let middle = 1;
+  while (middle < n - 2 && turn[middle] < total / 2) middle++;
+  let best = -1, bestScore = Infinity;
+  for (let i = 1; i < n - 1; i++) {
+    const t = tans[i];
+    if (!t || turn[i] < total * 0.25 || turn[i] > total * 0.75) continue;
+    const score = offAxis(t) + Math.abs(turn[i] - total / 2) / (total * 100);
+    if (score < bestScore) { bestScore = score; best = i; }
+  }
+  // Within about 20° of an axis counts as an extreme.
+  return best >= 0 && offAxis(tans[best]!) < 0.34 ? best : middle;
+}
+
+/** A direction within about 10° of an axis, put exactly on it. */
+function snapToAxis(t: P): P {
+  if (Math.abs(t.x) < 0.17) return { x: 0, y: Math.sign(t.y) || 1 };
+  if (Math.abs(t.y) < 0.17) return { x: Math.sign(t.x) || 1, y: 0 };
+  return t;
 }
 
 // ---------- Path ----------
