@@ -402,12 +402,7 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     if !v.is_empty() {
         info.postscript_stem_snap_v = Some(v);
     }
-    // Line spacing and underline: the master at this location; between masters, values
-    // every master sets are interpolated, the rest come from the default master.
-    let v = &match at_master {
-        Some(m) => m.vertical,
-        None => interpolated_vertical(font, &src.location).unwrap_or(master.vertical),
-    };
+    let v = &vertical_at(font, &src.location);
     let int = |x: Option<f64>| x.map(|x| x.round() as i32);
     info.open_type_os2_typo_ascender = int(v.typo_ascender);
     info.open_type_os2_typo_descender = int(v.typo_descender);
@@ -745,6 +740,17 @@ fn feature_writers() -> plist::Value {
 
 /// The masters' line spacing and underline values at `location`: each value every
 /// master sets is interpolated; the others are the default master's.
+/// Line spacing and underline values at a design-space location: the master there;
+/// between masters, values every master sets are interpolated, the rest come from
+/// the default master. Shared by the UFO and the AFM export (SMO-65).
+pub fn vertical_at(font: &Font, location: &BTreeMap<String, f64>) -> kernest_core::VerticalMetrics {
+    match font.masters.iter().find(|m| m.location == *location) {
+        Some(m) => m.vertical,
+        None => interpolated_vertical(font, location)
+            .unwrap_or(kernest_core::interpolate::default_master(font).vertical),
+    }
+}
+
 fn interpolated_vertical(
     font: &Font,
     location: &BTreeMap<String, f64>,
