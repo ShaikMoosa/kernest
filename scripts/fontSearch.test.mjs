@@ -32,6 +32,14 @@ test("regex matches names only, and is case-sensitive", () => {
   assert.deepEqual(names(list, "^0061$", true), []);
 });
 
+test("spaces around a regex are trimmed, as in plain text", () => {
+  const list = [glyph("a.sc"), glyph("a.scx"), glyph("b")];
+  assert.deepEqual(names(list, "^a\. ", true), ["a.sc", "a.scx"]);
+  assert.deepEqual(names(list, "  \.sc$", true), ["a.sc"]);
+  // Only the ends are trimmed; the length limit counts the trimmed pattern.
+  assert.equal(compileSearch(` ${"a".repeat(MAX_PATTERN_LENGTH)} `, true).kind, "regex");
+});
+
 test("an invalid pattern reports an error and matches nothing", () => {
   const s = compileSearch("a(", true);
   assert.equal(s.kind, "error");

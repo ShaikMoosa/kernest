@@ -80,12 +80,14 @@ export function compileSearch(query: string, useRegex: boolean): CompiledSearch 
   const text = query.trim();
   if (!text) return { kind: "empty" };
   if (!useRegex) return { kind: "text", text };
-  if (query.length > MAX_PATTERN_LENGTH) return { kind: "error", code: "tooLong" };
-  if (riskyPattern(query)) return { kind: "error", code: "unsafe" };
+  // Trimmed like plain text: glyph names have no spaces, so a stray space typed or
+  // pasted at either end would otherwise match nothing, without an error.
+  if (text.length > MAX_PATTERN_LENGTH) return { kind: "error", code: "tooLong" };
+  if (riskyPattern(text)) return { kind: "error", code: "unsafe" };
   try {
     // Case-sensitive, as a regex field should be: `[A-Z]` means uppercase, and a class
     // like `[aA]` asks for both. Plain text search stays case-insensitive.
-    return { kind: "regex", re: new RegExp(query) };
+    return { kind: "regex", re: new RegExp(text) };
   } catch {
     return { kind: "error", code: "invalid" };
   }
