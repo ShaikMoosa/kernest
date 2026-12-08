@@ -4,7 +4,7 @@
 //! views shaped for each screen and sends edits back as whole-layer updates.
 //! Errors are returned as user-facing strings.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
@@ -152,6 +152,12 @@ pub struct GlyphSummary {
     /// Metrics keys of the glyph's layer in the shown master (SMO-55).
     #[serde(skip_serializing_if = "kernest_core::MetricsKeys::is_empty")]
     metrics_keys: kernest_core::MetricsKeys,
+    /// The glyph id this glyph exports with (SMO-275); absent when it doesn't export.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    glyph_id: Option<u32>,
+    /// Names of the components in the shown master's layer (SMO-275).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    components: Vec<String>,
     /// Writing direction set on the glyph (LTR, RTL, BIDI); absent means automatic.
     #[serde(skip_serializing_if = "Option::is_none")]
     direction: Option<&'static str>,
@@ -484,6 +490,22 @@ pub struct BackgroundView {
     anchors: Vec<Anchor>,
 }
 
+/// The glyph id each glyph exports with, in glyph order (SMO-275). `.notdef` is
+/// always id 0, so a font without one leaves id 0 to the generated glyph; a glyph
+/// that doesn't export, or has no layer in this master, takes no id at all.
+fn export_glyph_ids<'a>(font: &'a Font, master_id: &str) -> HashMap<&'a str, u32> {
+    let mut ids = HashMap::new();
+    let mut next = u32::from(font.glyph(".notdef").is_none());
+    for g in &font.glyphs {
+        if !g.export || g.layer(master_id).is_none() {
+            continue;
+        }
+        ids.insert(g.name.as_str(), next);
+        next += 1;
+    }
+    ids
+}
+
 fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> {
     let font = &doc.font;
     let master = match master_id {
@@ -492,6 +514,7 @@ fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> 
             .ok_or_else(|| format!("No master with id \"{id}\""))?,
         None => &font.masters[0],
     };
+    let ids = export_glyph_ids(font, &master.id);
     let glyphs = font
         .glyphs
         .iter()
@@ -525,6 +548,18 @@ fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> 
                 note: g.note.clone(),
                 last_change: g.last_change.clone(),
                 metrics_keys: layer.map(|l| l.metrics_keys.clone()).unwrap_or_default(),
+                glyph_id: ids.get(g.name.as_str()).copied(),
+                components: layer
+                    .map(|l| {
+                        l.shapes
+                            .iter()
+                            .filter_map(|s| match s {
+                                Shape::Component { base, .. } => Some(base.clone()),
+                                Shape::Path(_) => None,
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
                 direction: g.direction.map(|d| d.as_str()),
                 vertical: layer.map(|l| {
                     let (origin, advance) = kernest_core::vertical::origin_and_advance(master, l);
@@ -3238,6 +3273,32 @@ mod path_edit_tests {
             ..Default::default()
         };
         assert!(filter_preview_in(&doc, "H", "m01", "round-corners", &bad).is_err());
+    }
+
+    /// Handbook 5.3.14 and 5.3.17 (SMO-275): the Font View list shows the glyph id a
+    /// glyph exports with, and the components of its layer in the shown master.
+    #[test]
+    fn summaries_carry_glyph_ids_and_components() {
+        let mut font = sample::sample_font();
+        font.glyph_mut("bar").unwrap().layers[0].shapes = vec![
+            Shape::component("l", [1.0, 0.0, 0.0, 1.0, 10.0, -100.0]),
+            Shape::component("H", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]),
+        ];
+        font.glyph_mut("H").unwrap().export = false;
+        let doc = Document::new(font, None);
+        let fv = font_view_of(&doc, None).unwrap();
+        let by = |name: &str| fv.glyphs.iter().find(|g| g.name == name).unwrap();
+
+        // The sample font has no `.notdef`, so a generated one takes glyph id 0.
+        let exporting = fv.glyphs.iter().filter(|g| g.name != "H");
+        for (i, g) in exporting.enumerate() {
+            assert_eq!(g.glyph_id, Some(i as u32 + 1), "{}", g.name);
+        }
+        // A glyph that doesn't export is left out of the font, so it has no id.
+        assert_eq!(by("H").glyph_id, None);
+        // Only the layer's own components, in layer order.
+        assert_eq!(by("bar").components, ["l", "H"]);
+        assert!(by("l").components.is_empty());
     }
 }
 

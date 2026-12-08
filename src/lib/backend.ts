@@ -72,6 +72,10 @@ export interface GlyphSummary {
   lastChange?: string;
   /** Metrics keys of the glyph's layer in the shown master (SMO-55). */
   metricsKeys?: { left?: string; right?: string; width?: string };
+  /** The glyph id this glyph exports with (SMO-275); absent when it doesn't export. */
+  glyphId?: number;
+  /** Names of the components in the shown master's layer (SMO-275). */
+  components?: string[];
   /** The glyph's colour label, and its layer's in the shown master (SMO-52). */
   colorLabel?: ColorLabel;
   layerColorLabel?: ColorLabel;

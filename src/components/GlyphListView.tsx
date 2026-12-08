@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { labelCss, labelName } from "../lib/colorLabels";
 import type { GlyphSummary } from "../lib/backend";
 import { t } from "../lib/i18n";
-import { COLUMNS, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, widthOf, type Column, type ColumnKey, type ColumnPrefs } from "../lib/listColumns";
+import { COLUMNS, charText, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, widthOf, type Column, type ColumnKey, type ColumnPrefs } from "../lib/listColumns";
 
 /** A cell edit, routed to the existing metric/group/tag commands by the app. */
 export type ListEdit =
@@ -169,6 +169,9 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
 
   function cellText(g: GlyphSummary, key: ColumnKey): string {
     switch (key) {
+      case "id": return g.glyphId === undefined ? "—" : String(g.glyphId);
+      case "char": return charText(g.character);
+      case "components": return g.components?.join(", ") ?? "";
       case "unicode": return g.unicode ? `U+${g.unicode}${g.unicodes.length > 1 ? ` +${g.unicodes.length - 1}` : ""}` : "—";
       case "category": return t(g.category);
       case "subcategory": return g.subcategory ? t(g.subcategory) : "—";

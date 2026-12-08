@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { COLUMNS, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns } from "../src/lib/listColumns.ts";
+import { COLUMNS, charText, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns } from "../src/lib/listColumns.ts";
 
 const glyph = (name, extra = {}) => ({
   name, unicode: null, unicodes: [], character: null, category: "Letter", subcategory: "", script: "Latin",
@@ -78,4 +78,42 @@ test("last change shows as a local date, or a dash", () => {
   const s = formatLastChange("2026-12-08T09:30:00Z", "en-GB");
   assert.match(s, /2026/);
   assert.match(s, /Dec/);
+});
+
+test("ID, Char and Components start hidden and can be turned on", () => {
+  const prefs = parsePrefs(null);
+  const hidden = visibleColumns(prefs).map((c) => c.key);
+  for (const k of ["id", "char", "components"]) assert.ok(!hidden.includes(k), k);
+  const on = ["id", "char", "components"].reduce((p, k) => toggleColumn(p, k), prefs);
+  assert.deepEqual(visibleColumns(on).map((c) => c.key).slice(0, 5), ["glyph", "name", "id", "char", "components"]);
+});
+
+test("ID sorts as a number, so id 11 comes after id 2", () => {
+  const list = [glyph("b", { glyphId: 7 }), glyph("a", { glyphId: 2 }), glyph("c", { glyphId: 11 })];
+  assert.deepEqual(names(sortGlyphs(list, "id", 1)), ["a", "b", "c"]);
+  assert.deepEqual(names(sortGlyphs(list, "id", -1)), ["c", "b", "a"]);
+});
+
+test("Char sorts by the character and leaves unencoded glyphs last", () => {
+  const list = [glyph("z", { character: "z" }), glyph("unencoded"), glyph("a", { character: "a" })];
+  assert.deepEqual(names(sortGlyphs(list, "char", 1)), ["a", "z", "unencoded"]);
+  assert.deepEqual(names(sortGlyphs(list, "char", -1)), ["z", "a", "unencoded"]);
+});
+
+test("Components sort by the first component, keeping the same base together", () => {
+  const list = [
+    glyph("bbar", { components: ["b"] }),
+    glyph("Aacute", { components: ["A", "acutecomb"] }),
+    glyph("plain"),
+    glyph("Agrave", { components: ["A", "gravecomb"] }),
+  ];
+  assert.deepEqual(names(sortGlyphs(list, "components", 1)), ["Aacute", "Agrave", "bbar", "plain"]);
+  assert.deepEqual(names(sortGlyphs(list, "components", -1)), ["bbar", "Aacute", "Agrave", "plain"]);
+});
+
+test("a combining mark is shown on a dotted circle; unencoded glyphs show nothing", () => {
+  assert.equal(charText("a"), "a");
+  assert.equal(charText("́"), "◌́");
+  assert.equal(charText(null), "");
+  assert.equal(charText(undefined), "");
 });

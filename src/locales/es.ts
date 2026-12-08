@@ -1635,6 +1635,8 @@ export const es: Dict = {
   "Subcategory": "Subcategoría",
   "Case": "Mayúscula/minúscula",
   "Components": "Componentes",
+  "ID": "ID",
+  "Char": "Carácter",
   "Anchors": "Anclas",
   "Unicode": "Unicode",
   "Compatibility": "Compatibilidad",
