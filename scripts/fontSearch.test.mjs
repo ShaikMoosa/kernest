@@ -33,9 +33,9 @@ test("regex matches names only, and is case-sensitive", () => {
 });
 
 test("spaces around a regex are trimmed, as in plain text", () => {
-  const list = [glyph("a.sc"), glyph("a.scx"), glyph("b")];
-  assert.deepEqual(names(list, "^a\. ", true), ["a.sc", "a.scx"]);
-  assert.deepEqual(names(list, "  \.sc$", true), ["a.sc"]);
+  const list = [glyph("a.sc"), glyph("a.scx"), glyph("ab"), glyph("bxsc")];
+  assert.deepEqual(names(list, "^a\\. ", true), ["a.sc", "a.scx"]);
+  assert.deepEqual(names(list, "  \\.sc$", true), ["a.sc"]);
   // Only the ends are trimmed; the length limit counts the trimmed pattern.
   assert.equal(compileSearch(` ${"a".repeat(MAX_PATTERN_LENGTH)} `, true).kind, "regex");
 });
