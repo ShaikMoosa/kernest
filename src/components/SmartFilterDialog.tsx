@@ -6,6 +6,8 @@ import { t, tn } from "../lib/i18n";
 interface Props {
   /** The filter being edited, or null for a new smart filter. */
   initial: GlyphFilter | null;
+  /** Folder names already in the sidebar, offered as suggestions (SMO-56). */
+  folders: string[];
   onCancel: () => void;
   onSave: (filter: GlyphFilter) => Promise<void>;
 }
@@ -63,9 +65,10 @@ function defaultRule(type: RuleType): FilterRule {
 const emptyGroup = (): FilterRuleGroup => ({ all: true, rules: [defaultRule("category")], groups: [] });
 
 /** S35 · Smart filter rule builder with a live match count, and list-filter renaming. */
-export function SmartFilterDialog({ initial, onCancel, onSave }: Props) {
+export function SmartFilterDialog({ initial, folders, onCancel, onSave }: Props) {
   const isList = initial?.kind === "list";
   const [name, setName] = useState(initial?.name ?? "");
+  const [folder, setFolder] = useState(initial?.folder ?? "");
   const [group, setGroup] = useState<FilterRuleGroup>(initial?.rules ?? emptyGroup());
   const [count, setCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +103,7 @@ export function SmartFilterDialog({ initial, onCancel, onSave }: Props) {
         name: name.trim(),
         kind: isList ? "list" : "smart",
         ...(isList ? { glyphs: initial?.glyphs ?? [] } : { rules: group }),
+        ...(folder.trim() ? { folder: folder.trim() } : {}),
       });
     } catch (err) {
       setError(errorMessage(err));
@@ -118,6 +122,11 @@ export function SmartFilterDialog({ initial, onCancel, onSave }: Props) {
           <label className="field">
             <span className="k-label">{t("Filter name")}</span>
             <input ref={ref} className="text-input" value={name} onChange={(e) => { setName(e.target.value); setError(null); }} />
+          </label>
+          <label className="field">
+            <span className="k-label">{t("Folder")}</span>
+            <input className="text-input" value={folder} list="filter-folders" placeholder={t("No folder")} onChange={(e) => setFolder(e.target.value)} />
+            <datalist id="filter-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
           </label>
           {isList ? (
             <p className="k-body muted">{tn(initial?.glyphs?.length ?? 0, "{n} glyph in this list", "{n} glyphs in this list")}</p>

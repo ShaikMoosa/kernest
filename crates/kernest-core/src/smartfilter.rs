@@ -33,6 +33,9 @@ pub struct Filter {
     pub rules: RuleGroup,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub glyphs: Vec<String>,
+    /// The sidebar folder this filter sits in (SMO-56); absent for the top level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
 }
 
 /// All/Any over rules and nested groups. An empty group matches every glyph.
@@ -151,6 +154,11 @@ pub fn set_filters(font: &Font, filters: Vec<Filter>) -> R<Font> {
         if f.name.is_empty() {
             return Err("Every filter needs a name.".into());
         }
+        // A blank folder puts the filter back at the top level of the sidebar.
+        f.folder = f
+            .folder
+            .map(|d| d.trim().to_string())
+            .filter(|d| !d.is_empty());
         if !seen.insert(f.name.to_lowercase()) {
             return Err(format!("Two filters can't both be called \"{}\".", f.name));
         }
@@ -262,6 +270,7 @@ mod tests {
                 ..Default::default()
             },
             glyphs: Vec::new(),
+            folder: None,
         }
     }
 
@@ -323,6 +332,7 @@ mod tests {
                 }],
             },
             glyphs: Vec::new(),
+            folder: None,
         };
         let mut names = evaluate(&font, &nested);
         names.sort();
@@ -412,6 +422,7 @@ mod tests {
             kind: FilterKind::List,
             rules: RuleGroup::default(),
             glyphs: vec!["H".into(), "I".into(), "gone".into()],
+            folder: None,
         };
         assert_eq!(evaluate(&font, &list), ["H", "I"]);
         let f = smart("Rules", vec![Rule::Compatible { value: true }]);
@@ -458,6 +469,7 @@ mod tests {
             kind: FilterKind::List,
             rules: RuleGroup::default(),
             glyphs: vec!["A".into()],
+            folder: None,
         };
         let json = serde_json::to_string(&list).unwrap();
         assert!(!json.contains("rules"), "{json}");
@@ -466,5 +478,26 @@ mod tests {
         let minimal: Filter = serde_json::from_str("{\"name\":\"M\"}").unwrap();
         assert_eq!(minimal.kind, FilterKind::Smart);
         assert!(minimal.rules.all);
+    }
+
+    /// Handbook 5.6.6 (SMO-56): a filter can sit in a sidebar folder. The folder name
+    /// is trimmed, and a blank one puts the filter back at the top level.
+    #[test]
+    fn filters_keep_their_folder() {
+        let font = sample_font();
+        let in_folder = Filter {
+            folder: Some("  Work  ".into()),
+            ..smart("In a folder", vec![Rule::Compatible { value: true }])
+        };
+        let blank = Filter {
+            folder: Some("   ".into()),
+            ..smart("Blank folder", vec![Rule::Compatible { value: true }])
+        };
+        let saved = set_filters(&font, vec![in_folder, blank]).unwrap();
+        assert_eq!(saved.filters[0].folder.as_deref(), Some("Work"));
+        assert_eq!(saved.filters[1].folder, None);
+        // A filter with no folder writes nothing extra, so older files stay readable.
+        let json = serde_json::to_string(&smart("Plain", vec![])).unwrap();
+        assert!(!json.contains("folder"), "{json}");
     }
 }

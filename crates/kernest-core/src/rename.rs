@@ -199,6 +199,7 @@ mod tests {
             kind: crate::smartfilter::FilterKind::List,
             rules: Default::default(),
             glyphs: vec!["H".into(), "A".into()],
+            folder: None,
         });
         font.features =
             "feature kern {\n  pos H A -20;\n  @H = [H A];\n  sub H' by H.alt;\n} kern;\n".into();

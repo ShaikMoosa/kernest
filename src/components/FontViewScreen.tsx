@@ -9,8 +9,17 @@ import { GlyphListView, type DragHandlers, type ListEdit } from "./GlyphListView
 import { SmartFilterDialog } from "./SmartFilterDialog";
 import { BatchMenu } from "./BatchMenu";
 import { clickSelection, commandSelection } from "../lib/glyphSelection";
+import { compileSearch, matchesSearch } from "../lib/fontSearch";
+import { categoryTree, groupFilters } from "../lib/fontSidebar";
 
 const CATEGORY_ORDER = ["Uppercase", "Lowercase", "Letter", "Number", "Punctuation", "Symbol", "Separator", "Mark", "Other"];
+
+/** Why a regex search isn't running (SMO-56). */
+function searchErrorMessage(code: "invalid" | "unsafe" | "tooLong"): string {
+  if (code === "invalid") return t("That regular expression isn't valid.");
+  if (code === "unsafe") return t("That regular expression could be too slow to run.");
+  return t("That search pattern is too long.");
+}
 
 /** Rows drawn above and below the visible part of the grid. */
 const GRID_OVERSCAN = 3;
@@ -116,9 +125,16 @@ function GlyphCell({ glyph, font, selected, onSelect, onOpen, drag, dragging, dr
 /** S03 · Font View — grid of glyphs with category sidebar and glyph info. */
 export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyphs, onSetExport, onSetFilters, onSetTags, onSetProductionName, onSetUnicodes, onSetGroups, onRenameGlyphs, onBatch, onReorder, onSetMetric, onRenameGlyph, onAddMissing, onAddNamed, onSetDirection, onSetVertical, onSetGlyphProperty, onSetColorLabel, onSetNote, onSetMetricsKey }: { font: FontView; onOpenGlyph: (name: string) => void; onSelectionChange?: (names: string[]) => void; onAddGlyphs?: () => void; onSetExport?: (names: string[], exportGlyph: boolean) => void; onSetFilters?: (filters: GlyphFilter[]) => Promise<void>; onSetTags?: (glyph: string, tags: string[]) => Promise<void>; onSetProductionName?: (glyph: string, name: string) => Promise<void>; onSetUnicodes?: (glyph: string, text: string) => Promise<void>; onSetGroups?: (glyph: string, left: string | null, right: string | null) => Promise<void>; onRenameGlyphs?: () => void; onBatch?: (operation: string) => void; onReorder?: (order: string[]) => void; onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>; onRenameGlyph?: (glyph: string, name: string) => void; onAddMissing?: (language: string) => Promise<void>; onAddNamed?: (name: string) => void; onSetDirection?: (glyph: string, direction: string) => Promise<void>; onSetVertical?: (glyph: string, which: "advance" | "tsb" | "bsb" | "reset", value: number | null) => Promise<void>; onSetGlyphProperty?: (names: string[], property: GlyphProperty, value: string) => Promise<void>; onSetColorLabel?: (names: string[], layer: string | null, label: ColorLabel | null) => Promise<void>; onSetNote?: (glyph: string, note: string) => Promise<void>; onSetMetricsKey?: (glyph: string, metric: "lsb" | "rsb" | "width", key: string | null) => Promise<void> }) {
   const [category, setCategory] = useState<string>("All");
+  // A subcategory narrows the chosen category (SMO-56, Handbook 5.6.2).
+  const [subcategory, setSubcategory] = useState<string | null>(null);
+  // Which category's subcategories are unfolded, and which filter folder is open.
+  const [openCategory, setOpenCategory] = useState<string | null>(null);
+  const [openFolder, setOpenFolder] = useState<string | null>(null);
   // Sidebar › Colours: show only glyphs with this label (glyph or layer).
   const [colorFilter, setColorFilter] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  // Search with a regular expression (SMO-56, Handbook 5.6.1, 18.2); remembered.
+  const [useRegex, setUseRegex] = useState(() => localStorage.getItem("kernest.searchRegex") === "1");
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [mode, setMode] = useState<"grid" | "list">(() => (localStorage.getItem("kernest.fontViewMode") === "list" ? "list" : "grid"));
   const [cellSize, setCellSize] = useState(() => Math.min(160, Math.max(64, Number(localStorage.getItem("kernest.cellSize")) || 84)));
@@ -173,24 +189,24 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
 
   const incompatibleCount = useMemo(() => font.glyphs.filter((g) => !g.compatible).length, [font.glyphs]);
   const warningCount = useMemo(() => font.glyphs.filter((g) => g.compatible && g.interpolationWarnings).length, [font.glyphs]);
-  const counts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const g of font.glyphs) m.set(g.category, (m.get(g.category) ?? 0) + 1);
-    return CATEGORY_ORDER.filter((c) => m.has(c)).map((c) => [c, m.get(c)!] as const);
-  }, [font.glyphs]);
+  const tree = useMemo(() => categoryTree(font.glyphs, CATEGORY_ORDER), [font.glyphs]);
+  const filterGroups = useMemo(() => groupFilters(font.filters), [font.filters]);
+  const search = useMemo(() => compileSearch(query, useRegex), [query, useRegex]);
+  const searchError = search.kind === "error" ? search.code : null;
 
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return font.glyphs.filter((g) => {
       if (filterMatch && !filterMatch.has(g.name)) return false;
       if (colorFilter !== null && ![g.colorLabel, g.layerColorLabel].some((c) => c !== undefined && labelKey(c) === colorFilter)) return false;
       if (category === "Incompatible") { if (g.compatible) return false; }
       else if (category === "Interpolation warnings") { if (!g.compatible || !g.interpolationWarnings) return false; }
-      else if (category !== "All" && g.category !== category) return false;
-      if (!q) return true;
-      return g.name.toLowerCase().includes(q) || g.unicode?.toLowerCase() === q.replace(/^u\+/, "") || g.character === query.trim();
+      else if (category !== "All") {
+        if (g.category !== category) return false;
+        if (subcategory && g.subcategory !== subcategory) return false;
+      }
+      return matchesSearch(g, search);
     });
-  }, [font.glyphs, category, query, filterMatch, colorFilter]);
+  }, [font.glyphs, category, subcategory, search, filterMatch, colorFilter]);
   // The labels in use, for Sidebar › Colours: key, label, how many glyphs carry it.
   const colorCounts = useMemo(() => {
     const m = new Map<string, { label: ColorLabel; n: number }>();
@@ -342,6 +358,21 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
     setActiveFilter(saved.name);
   }
 
+  const renderFilter = (f: GlyphFilter) => (
+    <li key={f.name} className="filter-item">
+      <button className={`list-item${activeFilter === f.name ? " is-selected" : ""}`} onClick={() => setActiveFilter(activeFilter === f.name ? null : f.name)} title={f.kind === "list" ? t("List filter") : t("Smart filter")}>
+        <span>{f.name}</span>
+        <span className="list-meta">{f.kind === "list" ? t("list") : t("smart")}</span>
+      </button>
+      <button type="button" className="icon-btn" aria-label={t("Edit filter {name}", { name: f.name })} onClick={() => setFilterDialog({ initial: f })}>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" /></svg>
+      </button>
+      <button type="button" className="icon-btn" aria-label={t("Delete filter {name}", { name: f.name })} onClick={() => saveFilters(font.filters.filter((x) => x.name !== f.name)).catch(() => {})}>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </li>
+  );
+
   const glyphInfo = (
     <section className="glyph-info" aria-label={t("Glyph info")}>
       {one ? (
@@ -486,20 +517,69 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
   return (
     <div className={`fontview${mode === "list" ? " is-list" : ""}`}>
       <aside className="sidebar">
-        <label className="search">
+        <div className="search">
           <SearchIcon />
-          <input ref={searchRef} placeholder={t("Search name, Unicode, character")} value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
+          <input ref={searchRef} placeholder={t("Search name, Unicode, character")} aria-label={t("Search name, Unicode, character")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <button type="button" className={`search-regex${useRegex ? " is-on" : ""}`} aria-pressed={useRegex}
+            aria-label={t("Search with a regular expression")} title={t("Search with a regular expression")}
+            onClick={() => { const on = !useRegex; setUseRegex(on); try { localStorage.setItem("kernest.searchRegex", on ? "1" : "0"); } catch { /* not kept */ } }}>
+            .*
+          </button>
+        </div>
+        {searchError && <p className="notice notice-danger k-caption sidebar-notice" role="alert">{searchErrorMessage(searchError)}</p>}
         <p className="k-overline muted sidebar-heading">{t("Categories")}</p>
         <ul className="list">
-          {[["All", font.glyphs.length] as const, ...counts, ...(incompatibleCount ? [["Incompatible", incompatibleCount] as const] : []), ...(warningCount ? [["Interpolation warnings", warningCount] as const] : [])].map(([c, n]) => (
-            <li key={c}>
-              <button className={`list-item${category === c ? " is-selected" : ""}`} onClick={() => setCategory(c)}>
-                <span>{t(c)}</span>
-                <span className="list-meta">{n}</span>
+          <li>
+            <button className={`list-item${category === "All" ? " is-selected" : ""}`} onClick={() => { setCategory("All"); setSubcategory(null); }}>
+              <span>{t("All")}</span>
+              <span className="list-meta">{font.glyphs.length}</span>
+            </button>
+          </li>
+          {tree.map((node) => (
+            <li key={node.category}>
+              <button className={`list-item${category === node.category ? " is-selected" : ""}`} aria-expanded={node.subcategories.length ? openCategory === node.category : undefined}
+                onClick={() => {
+                  setCategory(node.category);
+                  setSubcategory(null);
+                  setOpenCategory(node.subcategories.length === 0 || openCategory === node.category ? null : node.category);
+                }}>
+                <span className="tree-label">
+                  {node.subcategories.length > 0 && <span className={`tree-chevron${openCategory === node.category ? " is-open" : ""}`} aria-hidden="true" />}
+                  {t(node.category)}
+                </span>
+                <span className="list-meta">{node.count}</span>
               </button>
+              {openCategory === node.category && (
+                <ul className="list list-nested">
+                  {node.subcategories.map((s) => (
+                    <li key={s.name}>
+                      <button className={`list-item${category === node.category && subcategory === s.name ? " is-selected" : ""}`}
+                        onClick={() => { setCategory(node.category); setSubcategory(s.name); }}>
+                        <span>{t(s.name)}</span>
+                        <span className="list-meta">{s.count}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
+          {incompatibleCount > 0 && (
+            <li>
+              <button className={`list-item${category === "Incompatible" ? " is-selected" : ""}`} onClick={() => { setCategory("Incompatible"); setSubcategory(null); }}>
+                <span>{t("Incompatible")}</span>
+                <span className="list-meta">{incompatibleCount}</span>
+              </button>
+            </li>
+          )}
+          {warningCount > 0 && (
+            <li>
+              <button className={`list-item${category === "Interpolation warnings" ? " is-selected" : ""}`} onClick={() => { setCategory("Interpolation warnings"); setSubcategory(null); }}>
+                <span>{t("Interpolation warnings")}</span>
+                <span className="list-meta">{warningCount}</span>
+              </button>
+            </li>
+          )}
         </ul>
         {colorCounts.length > 0 && <>
           <p className="k-overline muted sidebar-heading">{t("Colours")}</p>
@@ -550,18 +630,24 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
           <>
             <p className="k-overline muted sidebar-heading">{t("Filters")}</p>
             <ul className="list">
-              {font.filters.map((f) => (
-                <li key={f.name} className="filter-item">
-                  <button className={`list-item${activeFilter === f.name ? " is-selected" : ""}`} onClick={() => setActiveFilter(activeFilter === f.name ? null : f.name)} title={f.kind === "list" ? t("List filter") : t("Smart filter")}>
-                    <span>{f.name}</span>
-                    <span className="list-meta">{f.kind === "list" ? t("list") : t("smart")}</span>
-                  </button>
-                  <button type="button" className="icon-btn" aria-label={t("Edit filter {name}", { name: f.name })} onClick={() => setFilterDialog({ initial: f })}>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" /></svg>
-                  </button>
-                  <button type="button" className="icon-btn" aria-label={t("Delete filter {name}", { name: f.name })} onClick={() => saveFilters(font.filters.filter((x) => x.name !== f.name)).catch(() => {})}>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-                  </button>
+              {filterGroups.loose.map(renderFilter)}
+              {filterGroups.folders.map((folder) => (
+                <li key={`folder:${folder.name}`}>
+                  <div className="filter-item">
+                    <button type="button" className="list-item" aria-expanded={openFolder === folder.name}
+                      onClick={() => setOpenFolder(openFolder === folder.name ? null : folder.name)}>
+                      <span className="tree-label">
+                        <span className={`tree-chevron${openFolder === folder.name ? " is-open" : ""}`} aria-hidden="true" />
+                        {folder.name}
+                      </span>
+                      <span className="list-meta">{folder.filters.length}</span>
+                    </button>
+                    <button type="button" className="icon-btn" aria-label={t("Delete folder {name}", { name: folder.name })}
+                      onClick={() => saveFilters(font.filters.map((x) => (x.folder?.trim() === folder.name ? { ...x, folder: undefined } : x))).catch(() => {})}>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                    </button>
+                  </div>
+                  {openFolder === folder.name && <ul className="list list-nested">{folder.filters.map(renderFilter)}</ul>}
                 </li>
               ))}
             </ul>
@@ -661,7 +747,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
         <span>{t("Master: {master}", { master: font.masters.find((m) => m.id === font.masterId)?.name ?? "" })} · {font.path ?? t("Not saved yet")}</span>
       </footer>
       {filterDialog && onSetFilters && (
-        <SmartFilterDialog initial={filterDialog.initial} onCancel={() => setFilterDialog(null)} onSave={saveFromDialog} />
+        <SmartFilterDialog initial={filterDialog.initial} folders={filterGroups.folders.map((f) => f.name)} onCancel={() => setFilterDialog(null)} onSave={saveFromDialog} />
       )}
     </div>
   );
