@@ -1293,3 +1293,12 @@ hr.menu-separator { border: 0; }
 .font-palette-row { align-items: center; gap: var(--k-space-6); }
 .font-palette .metric-input { width: 100%; }
 .glyph-props .font-palette { border-top: 0; }
+/* The palette's origin picker: real radio buttons drawn like the editor's dots. */
+.origin-fieldset { margin: 0; min-width: 0; }
+.origin-radio {
+  appearance: none; width: 14px; height: 14px; margin: 0; border-radius: 3px; cursor: pointer;
+  background: radial-gradient(circle, var(--k-border-strong) 3px, transparent 3.5px);
+}
+.origin-radio:hover { background: radial-gradient(circle, var(--k-text-muted) 3px, transparent 3.5px); }
+.origin-radio:checked { background: radial-gradient(circle, var(--k-accent-default) 3px, transparent 3.5px); }
+.origin-radio:focus-visible { outline: 2px solid var(--k-border-focus); outline-offset: 1px; }

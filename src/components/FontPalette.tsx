@@ -91,12 +91,12 @@ export function FontPalette({ count, masters, onTransform, onSetMetrics }: {
                 onClick={() => setTf({ ...tf, mv: !tf.mv })}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M3 12h18" strokeDasharray="2 2" /><path d="M8 8l4-4 4 4" /><path d="M8 16l4 4 4-4" /></svg>
               </button>
-              <div className="origin-picker" role="radiogroup" aria-label={t("Transform origin")} title={t("Each glyph turns around this point of its own box")}>
+              <fieldset className="origin-picker origin-fieldset" aria-label={t("Transform origin")} title={t("Each glyph turns around this point of its own box")}>
                 {ORIGIN_LABELS.map((label, i) => (
-                  <button key={label} type="button" role="radio" aria-checked={tf.origin === i} className={`origin-dot${tf.origin === i ? " is-active" : ""}`}
-                    title={t(label)} aria-label={t(label)} onClick={() => setTf({ ...tf, origin: i })} />
+                  <input key={label} type="radio" name="font-palette-origin" className="origin-radio" checked={tf.origin === i}
+                    title={t(label)} aria-label={t(label)} onChange={() => setTf({ ...tf, origin: i })} />
                 ))}
-              </div>
+              </fieldset>
               <span className="spacer" />
               <button type="button" className="btn btn-primary btn-sm" disabled={busy || !valid || identity || count === 0}
                 onClick={() => run(() => onTransform(paletteAffine({ ...values, mh: tf.mh, mv: tf.mv }), tf.origin, all))}>
