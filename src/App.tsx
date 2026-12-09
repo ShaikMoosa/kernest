@@ -43,6 +43,7 @@ import { CompareDialog } from "./components/CompareDialog";
 import { language, LANGUAGES, saveLanguage, t, tn, translateMessage, type Lang } from "./lib/i18n";
 import { copyGlyphsToClipboard } from "./lib/glyphClipboard";
 import { formatGlyphNames, NAME_FORMATS, type NameFormat } from "./lib/glyphNames";
+import { fileName, imageDropPlan, isImageDrop } from "./lib/imageDrop";
 
 const CLEAN: DocStatus = { dirty: false, canUndo: false, canRedo: false };
 
@@ -309,6 +310,9 @@ export default function App() {
   const [dropping, setDropping] = useState(false);
   const openAnyRef = useRef(openAny);
   openAnyRef.current = openAny;
+  // SMO-58: pictures dropped on the Font View become glyphs' images instead.
+  const [imageDropTarget, setImageDropTarget] = useState<string | null>(null);
+  const imageDropRef = useRef<{ enabled: boolean; place: (paths: string[], target: string | null) => void }>({ enabled: false, place: () => {} });
   useEffect(() => {
     if (!isTauri) return;
     backend.takeLaunchPaths().then((p) => {
@@ -317,13 +321,27 @@ export default function App() {
       else if (!showStartAtLaunch()) { const last = loadRecents()[0]; if (last) openAnyRef.current(last.path); }
     }, () => {});
     const offOpen = listen<string[]>("open-paths", (e) => { if (e.payload[0]) openAnyRef.current(e.payload[0]); });
+    // The glyph cell or list row under the pointer (positions come in physical pixels).
+    const glyphAt = (pos: { x: number; y: number }) => {
+      const r = window.devicePixelRatio || 1;
+      const el = document.elementFromPoint(pos.x / r, pos.y / r)?.closest<HTMLElement>("[data-glyph]");
+      return el?.dataset.glyph ?? null;
+    };
+    let images = false;
     const offDrop = getCurrentWebview().onDragDropEvent((e) => {
       const p = e.payload;
-      if (p.type === "enter" || p.type === "over") setDropping(true);
-      else if (p.type === "leave") setDropping(false);
-      else if (p.type === "drop") {
+      if (p.type === "enter") images = imageDropRef.current.enabled && isImageDrop(p.paths);
+      if (p.type === "enter" || p.type === "over") {
+        if (images) setImageDropTarget(glyphAt(p.position));
+        else setDropping(true);
+      } else if (p.type === "leave") {
         setDropping(false);
-        if (p.paths[0]) openAnyRef.current(p.paths[0]);
+        setImageDropTarget(null);
+      } else if (p.type === "drop") {
+        setDropping(false);
+        setImageDropTarget(null);
+        if (images) imageDropRef.current.place(p.paths, glyphAt(p.position));
+        else if (p.paths[0]) openAnyRef.current(p.paths[0]);
       }
     });
     return () => {
@@ -883,7 +901,7 @@ export default function App() {
   }, [onStructureChanged]);
 
   /** Font View › Batch: one edit over the whole selection, in a single undo step. */
-  const runBatch = useCallback(async (operation: string) => {
+  const runBatch = useCallback(async (operation: string, allMasters = false) => {
     if (!font || fontSelection.length === 0) return;
     const names = fontSelection;
     try {
@@ -903,13 +921,57 @@ export default function App() {
           : { kind: "info", text: t("Metrics updated") });
         return;
       }
-      const r = await backend.batchPathOperation(names, font.masterId, operation as BatchOperation);
+      const r = await backend.batchPathOperation(names, font.masterId, operation as BatchOperation, allMasters);
       onStructureChanged(r.status);
-      setToast({ kind: "info", text: tn(names.length, "Applied to {n} glyph", "Applied to {n} glyphs") });
+      setToast({ kind: "info", text: allMasters
+        ? tn(names.length, "Applied to {n} glyph in every master", "Applied to {n} glyphs in every master")
+        : tn(names.length, "Applied to {n} glyph", "Applied to {n} glyphs") });
     } catch (e) {
       fail(e);
     }
   }, [font, fontSelection, setAnchors, createComposites, onStructureChanged, fail]);
+
+  /** Font View palette (SMO-58): Transformations and Metrics over the selection. */
+  const batchTransform = useCallback(async (names: string[], affine: number[], origin: number, allMasters: boolean) => {
+    if (!font) return;
+    try {
+      const r = await backend.batchTransform(names, font.masterId, affine, origin, allMasters);
+      onStructureChanged(r.status);
+      setToast({ kind: "info", text: tn(names.length, "Transformed {n} glyph", "Transformed {n} glyphs") });
+    } catch (e) {
+      fail(e);
+    }
+  }, [font, onStructureChanged, fail]);
+  const batchMetrics = useCallback(async (names: string[], metrics: { lsb?: number; rsb?: number; width?: number }, allMasters: boolean) => {
+    if (!font) return;
+    try {
+      const r = await backend.batchSetMetrics(names, font.masterId, metrics, allMasters);
+      onStructureChanged(r.status);
+      setToast(r.skipped.length
+        ? { kind: "info", text: tn(r.skipped.length, "Metrics set; {n} glyph has no outlines, so its sidebearings stay: {names}", "Metrics set; {n} glyphs have no outlines, so their sidebearings stay: {names}", { names: r.skipped.slice(0, 5).join(", ") }) }
+        : { kind: "info", text: tn(names.length, "Metrics set on {n} glyph", "Metrics set on {n} glyphs") });
+    } catch (e) {
+      fail(e);
+    }
+  }, [font, onStructureChanged, fail]);
+
+  const placeImages = useCallback(async (paths: string[], target: string | null) => {
+    if (!font) return;
+    const plan = imageDropPlan(paths, font.glyphs.map((g) => g.name), target);
+    const unmatched = plan.unmatched.map((p) => t("{file}: no glyph has that name; drop a single image on a cell to choose one.", { file: fileName(p) }));
+    try {
+      const r = plan.drops.length ? await backend.dropImagesOnGlyphs(font.masterId, plan.drops) : null;
+      if (r) onStructureChanged(r.status);
+      const problems = [...(r?.problems.map((p) => translateMessage(p)) ?? []), ...unmatched];
+      const placed = r?.placed.length ?? 0;
+      setToast(problems.length
+        ? { kind: placed ? "info" : "danger", text: `${placed ? tn(placed, "Placed {n} image", "Placed {n} images") + " · " : ""}${problems.slice(0, 3).join(" ")}${problems.length > 3 ? " …" : ""}` }
+        : { kind: "info", text: placed === 1 ? t("Placed the image in {glyph}", { glyph: r!.placed[0] }) : tn(placed, "Placed {n} image", "Placed {n} images") });
+    } catch (e) {
+      fail(e);
+    }
+  }, [font, onStructureChanged, fail]);
+  imageDropRef.current = { enabled: !!font && active === null, place: placeImages };
 
   // ---------- Copy & Paste Special ----------
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -1398,7 +1460,7 @@ export default function App() {
             <button className="btn btn-secondary" onClick={openInfo} title={t("Font Info (Ctrl+I)")}>{t("Font Info")}</button>
             <button className="btn btn-primary" onClick={() => setExporting(true)} title={t("Export fonts (Ctrl+E)")}>{t("Export")}</button>
           </div>
-          {active === null && <FontViewScreen key={font.familyName + font.path} font={font} onOpenGlyph={openGlyph} onSelectionChange={setFontSelection} onAddGlyphs={showAddGlyphs} onSetExport={(names, on) => backend.setGlyphExport(names, on).then(onStructureChanged, fail)} onSetFilters={(filters) => backend.setFilters(filters).then(onStructureChanged, fail)} onSetTags={(glyph, tags) => backend.setGlyphTags(glyph, tags).then(onStructureChanged, fail)} onSetNote={(glyph, note) => backend.setGlyphNote(glyph, note).then(onStructureChanged, fail)} onSetMetricsKey={(glyph, metric, key) => backend.setMetricsKey(glyph, font.masterId, metric, key).then((r) => onStructureChanged(r.status), fail)} onSetProductionName={(glyph, name) => backend.setProductionName(glyph, name).then(onStructureChanged, fail)} onSetDirection={(glyph, direction) => backend.setWritingDirection(glyph, direction).then(onStructureChanged, fail)} onSetColorLabel={(names, layer, label) => backend.setColorLabel(names, layer, label).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetGlyphProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetVertical={(glyph, which, value) => backend.setVerticalMetric(glyph, font.masterId, which, value).then(onStructureChanged, fail)} onSetUnicodes={setUnicodes} onSetGroups={(glyph, left, right) => backend.setGlyphGroups(glyph, left, right).then(onStructureChanged, fail)} onRenameGlyphs={() => setRenameOpen(true)} onBatch={runBatch} onReorder={reorderGlyphs} onRenameGlyph={renameOne} onSetMetric={(glyph, metric, value) => backend.setMetric(glyph, font.masterId, metric, value).then((r) => onStructureChanged(r.status), fail)} onAddMissing={(language) => backend.addMissing(language).then((r) => onStructureChanged(r.status), fail)}
+          {active === null && <FontViewScreen key={font.familyName + font.path} font={font} onOpenGlyph={openGlyph} onSelectionChange={setFontSelection} onAddGlyphs={showAddGlyphs} onSetExport={(names, on) => backend.setGlyphExport(names, on).then(onStructureChanged, fail)} onSetFilters={(filters) => backend.setFilters(filters).then(onStructureChanged, fail)} onSetTags={(glyph, tags) => backend.setGlyphTags(glyph, tags).then(onStructureChanged, fail)} onSetNote={(glyph, note) => backend.setGlyphNote(glyph, note).then(onStructureChanged, fail)} onSetMetricsKey={(glyph, metric, key) => backend.setMetricsKey(glyph, font.masterId, metric, key).then((r) => onStructureChanged(r.status), fail)} onSetProductionName={(glyph, name) => backend.setProductionName(glyph, name).then(onStructureChanged, fail)} onSetDirection={(glyph, direction) => backend.setWritingDirection(glyph, direction).then(onStructureChanged, fail)} onSetColorLabel={(names, layer, label) => backend.setColorLabel(names, layer, label).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetGlyphProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetVertical={(glyph, which, value) => backend.setVerticalMetric(glyph, font.masterId, which, value).then(onStructureChanged, fail)} onSetUnicodes={setUnicodes} onSetGroups={(glyph, left, right) => backend.setGlyphGroups(glyph, left, right).then(onStructureChanged, fail)} onRenameGlyphs={() => setRenameOpen(true)} onBatch={runBatch} onBatchTransform={batchTransform} onBatchMetrics={batchMetrics} imageDropTarget={imageDropTarget} onReorder={reorderGlyphs} onRenameGlyph={renameOne} onSetMetric={(glyph, metric, value) => backend.setMetric(glyph, font.masterId, metric, value).then((r) => onStructureChanged(r.status), fail)} onAddMissing={(language) => backend.addMissing(language).then((r) => onStructureChanged(r.status), fail)}
             onAddNamed={(name) => backend.addGlyphs(name, []).then((r) => { onStructureChanged(r.status); setToast({ kind: "info", text: r.added.length ? tn(r.added.length, "Added {n} glyph", "Added {n} glyphs") : t("{name} is already in the font", { name }) }); }, fail)} />}
           {tabs.map((id) => (
             <div key={id} className="tab-panel" hidden={active !== id}>

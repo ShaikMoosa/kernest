@@ -2417,13 +2417,24 @@ pub fn batch_path_operation(
     glyphs: Vec<String>,
     master_id: String,
     operation: String,
+    all_masters: Option<bool>,
 ) -> CmdResult<BatchResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     for name in &glyphs {
         ensure_glyph_unlocked(&doc.font, name)?;
     }
-    let next = kernest_core::batch::path_operation(&doc.font, &glyphs, &master_id, &operation)?;
+    let next = kernest_core::batch::path_operation_on(
+        &doc.font,
+        &glyphs,
+        &master_id,
+        &operation,
+        all_masters.unwrap_or(false),
+    )?;
+    apply_batch(doc, next)
+}
+
+fn apply_batch(doc: &mut Document, next: kernest_core::Font) -> CmdResult<BatchResult> {
     if doc
         .history
         .apply_font(&mut doc.font, next)
@@ -2434,6 +2445,72 @@ pub fn batch_path_operation(
     Ok(BatchResult {
         status: status(doc),
     })
+}
+
+/// Font View palette › Transformations: scales, rotates, skews or mirrors every
+/// selected glyph around a point of its own box (one undoable step).
+#[tauri::command]
+pub fn batch_transform(
+    state: State<AppState>,
+    glyphs: Vec<String>,
+    master_id: String,
+    affine: [f64; 6],
+    origin: usize,
+    all_masters: bool,
+) -> CmdResult<BatchResult> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    for name in &glyphs {
+        ensure_glyph_unlocked(&doc.font, name)?;
+    }
+    let next = kernest_core::batch::transform(
+        &doc.font,
+        &glyphs,
+        &master_id,
+        &affine,
+        origin,
+        all_masters,
+    )?;
+    apply_batch(doc, next)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchMetricsResult {
+    status: DocStatus,
+    /// Glyphs whose sidebearings couldn't be set (no outlines).
+    skipped: Vec<String>,
+}
+
+/// Font View palette › Metrics: sets the given width and sidebearings on every selected
+/// glyph (one undoable step).
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn batch_set_metrics(
+    state: State<AppState>,
+    glyphs: Vec<String>,
+    master_id: String,
+    lsb: Option<f64>,
+    rsb: Option<f64>,
+    width: Option<f64>,
+    all_masters: bool,
+) -> CmdResult<BatchMetricsResult> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    for name in &glyphs {
+        ensure_glyph_unlocked(&doc.font, name)?;
+    }
+    let (next, skipped) = kernest_core::batch::set_metrics(
+        &doc.font,
+        &glyphs,
+        &master_id,
+        lsb,
+        rsb,
+        width,
+        all_masters,
+    )?;
+    let BatchResult { status } = apply_batch(doc, next)?;
+    Ok(BatchMetricsResult { status, skipped })
 }
 
 /// Font View › Batch › Update Metrics: applies metrics keys only to the selected glyphs

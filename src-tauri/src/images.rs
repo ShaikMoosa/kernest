@@ -7,11 +7,12 @@
 use std::path::{Path, PathBuf};
 
 use kernest_core::{Annotation, GlyphBitmap, GlyphSvg, LayerImage};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::commands::{
-    doc_mut, ensure_glyph_unlocked, layer_view_of, lock, AppState, CmdResult, Document, LayerView,
+    doc_mut, ensure_glyph_unlocked, layer_view_of, lock, status, AppState, CmdResult, DocStatus,
+    Document, LayerView,
 };
 
 /// Replaces one layer's annotations (one undoable step).
@@ -84,6 +85,134 @@ pub fn add_layer_image(
         locked: false,
     };
     edit_layer(doc, &glyph, &master_id, |l| l.image = Some(image))
+}
+
+/// Image files larger than this aren't placed (the editor reads the whole file).
+const MAX_DROP_BYTES: u64 = 50 * 1024 * 1024;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageDrop {
+    glyph: String,
+    file: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DropImagesResult {
+    status: DocStatus,
+    /// Glyphs that got an image.
+    placed: Vec<String>,
+    /// One line for each file that wasn't placed, and why.
+    problems: Vec<String>,
+}
+
+/// Where a dropped picture goes: one image point per font unit at the origin, like
+/// Glyph › Add Image…; a picture over twice the em tall or wide is scaled down to
+/// the master's ascender-to-descender height and set on the descender instead.
+pub(crate) fn placed_image(
+    path: String,
+    (w, h): (u32, u32),
+    upm: f64,
+    ascender: f64,
+    descender: f64,
+) -> LayerImage {
+    let (w, h) = (w as f64, h as f64);
+    let fits = w <= 2.0 * upm && h <= 2.0 * upm;
+    let height = ascender - descender;
+    let (scale, y) = if fits || h <= 0.0 || height <= 0.0 {
+        (1.0, 0.0)
+    } else {
+        (height / h, descender)
+    };
+    LayerImage {
+        path,
+        x: 0.0,
+        y,
+        scale_x: scale,
+        scale_y: scale,
+        angle: 0.0,
+        crop: None,
+        locked: false,
+    }
+}
+
+/// Font View: image files dropped on the grid become the layer images of the glyphs
+/// they're matched to (by file name, or the cell they were dropped on), on the
+/// active master, in one undoable step. Unreadable, unsupported, too large or
+/// locked ones are listed instead.
+#[tauri::command]
+pub fn drop_images_on_glyphs(
+    state: State<AppState>,
+    master_id: String,
+    drops: Vec<ImageDrop>,
+) -> CmdResult<DropImagesResult> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let (ascender, descender) = doc
+        .font
+        .master(&master_id)
+        .map(|m| (m.metrics.ascender, m.metrics.descender))
+        .ok_or("That master doesn't exist.")?;
+    let upm = doc.font.info.units_per_em as f64;
+    let mut next = doc.font.clone();
+    let mut placed = Vec::new();
+    let mut problems = Vec::new();
+    for d in drops {
+        let file = Path::new(&d.file);
+        let shown = file
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| d.file.clone());
+        let Some(g) = next.glyph_mut(&d.glyph) else {
+            problems.push(format!("{shown}: there is no glyph named \"{}\".", d.glyph));
+            continue;
+        };
+        if g.locked {
+            problems.push(format!("{shown}: \"{}\" is locked.", d.glyph));
+            continue;
+        }
+        if std::fs::metadata(file).is_ok_and(|m| m.len() > MAX_DROP_BYTES) {
+            problems.push(format!("{shown}: the file is over 50 MB."));
+            continue;
+        }
+        let size = match std::fs::read(file) {
+            Ok(bytes) => image_size(&bytes),
+            Err(e) => {
+                problems.push(format!("{shown}: couldn't read it ({e})."));
+                continue;
+            }
+        };
+        let Some(size) = size else {
+            problems.push(format!(
+                "{shown}: Kernest can show PNG, JPEG and GIF images."
+            ));
+            continue;
+        };
+        let Some(layer) = g.layer_mut(&master_id) else {
+            problems.push(format!(
+                "{shown}: \"{}\" has no layer for this master.",
+                d.glyph
+            ));
+            continue;
+        };
+        let stored = relative_to_font(doc.path.as_deref(), file);
+        layer.image = Some(placed_image(stored, size, upm, ascender, descender));
+        placed.push(d.glyph);
+    }
+    if !placed.is_empty()
+        && doc
+            .history
+            .apply_font(&mut doc.font, next)
+            .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(DropImagesResult {
+        status: status(doc),
+        placed,
+        problems,
+    })
 }
 
 #[derive(Serialize)]
@@ -485,6 +614,15 @@ fn base64(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dropped_images_keep_their_size_unless_far_bigger_than_the_em() {
+        let small = placed_image("a.png".into(), (800, 1200), 1000.0, 800.0, -200.0);
+        assert_eq!((small.scale_x, small.y), (1.0, 0.0));
+        let big = placed_image("a.png".into(), (3000, 5000), 1000.0, 800.0, -200.0);
+        assert!((big.scale_x - 0.2).abs() < 1e-12 && big.scale_y == big.scale_x);
+        assert_eq!((big.x, big.y), (0.0, -200.0));
+    }
 
     #[test]
     fn base64_matches_the_standard() {

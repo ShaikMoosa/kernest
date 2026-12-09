@@ -461,6 +461,10 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .batch-item:disabled { color: var(--k-text-muted); cursor: default; }
 .batch-separator { height: 1px; margin: var(--k-space-4) 0; background: var(--k-border-default); }
 .batch-heading { padding: var(--k-space-6) var(--k-space-8) var(--k-space-2); margin: 0; }
+.batch-check { display: flex; align-items: center; gap: var(--k-space-6); }
+.batch-checkmark { display: inline-flex; justify-content: center; align-items: center; width: 14px; height: 14px; border: 1px solid var(--k-border-strong); border-radius: 3px; font-size: 10px; }
+.batch-checkmark.is-on { background: var(--k-accent-default); border-color: var(--k-accent-default); color: var(--k-text-on-accent); }
+.batch-scope { margin-inline-start: var(--k-space-6); }
 .grid-title { display: flex; flex-direction: column; gap: 0; margin-inline-start: var(--k-space-8); min-width: 0; }
 .grid-title .k-caption { white-space: nowrap; }
 .metric-row .metric-input { width: 100%; color: var(--k-text-primary); }
@@ -1279,3 +1283,13 @@ hr.menu-separator { border: 0; }
 /* Right-to-left so the ellipsis lands at the start; <bdi> keeps the path itself in order. */
 .glyph-data-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-family: var(--k-font-code); }
 .notice-danger-text { color: var(--k-text-danger); }
+
+/* SMO-58 · Font View palette: Transformations and Metrics for the selection. */
+.font-palette { display: flex; flex-direction: column; gap: var(--k-space-8); border-top: 1px solid var(--k-border-default); padding-top: var(--k-space-12); }
+.font-palette-scope { margin: 0; }
+.font-palette .check-row { height: auto; }
+.font-palette-panel { box-shadow: none; }
+.font-palette-body { display: flex; flex-direction: column; gap: var(--k-space-8); padding: 0 var(--k-space-12) var(--k-space-8); }
+.font-palette-row { align-items: center; gap: var(--k-space-6); }
+.font-palette .metric-input { width: 100%; }
+.glyph-props .font-palette { border-top: 0; }

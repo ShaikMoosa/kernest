@@ -653,4 +653,13 @@ export const ENGINE_MESSAGES = [
   // SMO-31 · Table and format parameters
   "{name} isn't supported; that table wasn't written.",
   "{style}: the kern table holds at most 10920 pairs; {n} were left out.",
+  // SMO-58 · Font View batch on all masters, palette, images dropped on glyphs
+  "{file}: there is no glyph named \"{name}\".",
+  "{file}: \"{name}\" is locked.",
+  "{file}: the file is over 50 MB.",
+  "{file}: couldn't read it ({e}).",
+  "{file}: Kernest can show PNG, JPEG and GIF images.",
+  "{file}: \"{name}\" has no layer for this master.",
+  "The transformation has an invalid number.",
+  "A metric has an invalid number.",
 ];

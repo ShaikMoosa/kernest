@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDownIcon } from "./Icons";
 import { t } from "../lib/i18n";
 
-const OPERATIONS: { id: string; label: string }[] = [
-  { id: "correct-direction", label: "Correct Path Direction" },
-  { id: "remove-overlap", label: "Remove Overlap" },
-  { id: "tidy-up", label: "Tidy up Paths" },
-  { id: "round-coordinates", label: "Round Coordinates" },
+/** `perMaster`: the "All masters" switch changes what it does; the rest always reach every layer. */
+const OPERATIONS: { id: string; label: string; perMaster?: boolean }[] = [
+  { id: "correct-direction", label: "Correct Path Direction", perMaster: true },
+  { id: "remove-overlap", label: "Remove Overlap", perMaster: true },
+  { id: "tidy-up", label: "Tidy up Paths", perMaster: true },
+  { id: "round-coordinates", label: "Round Coordinates", perMaster: true },
   { id: "decompose", label: "Decompose Components" },
   { id: "update-metrics", label: "Update Metrics" },
   { id: "set-anchors", label: "Set Anchors" },
@@ -16,9 +17,12 @@ const OPERATIONS: { id: string; label: string }[] = [
 /**
  * Font View header "Actions" menu: Rename Glyphs… and the batch commands, which run one
  * edit over every selected glyph (they're unavailable until glyphs are selected).
+ * With several masters, "All masters" (or holding Alt while choosing) runs the path
+ * clean-ups on every master and brace layer, not only the active one.
  */
-export function BatchMenu({ count, onRun, onRename }: { count: number; onRun?: (operation: string) => void; onRename?: () => void }) {
+export function BatchMenu({ count, masters = 1, onRun, onRename }: { count: number; masters?: number; onRun?: (operation: string, allMasters: boolean) => void; onRename?: () => void }) {
   const [open, setOpen] = useState(false);
+  const [allMasters, setAllMasters] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -51,10 +55,19 @@ export function BatchMenu({ count, onRun, onRename }: { count: number; onRun?: (
             <>
               {onRename && <div className="batch-separator" role="separator" />}
               <p className="k-overline muted batch-heading">{count ? t("Selected glyphs") : t("Select glyphs to run these")}</p>
+              {masters > 1 && (
+                <button type="button" role="menuitemcheckbox" aria-checked={allMasters} className="batch-item batch-check"
+                  title={t("Run Correct Path Direction, Remove Overlap, Tidy up Paths and Round Coordinates on every master, not only the current one. Holding Alt while choosing does the same.")}
+                  onClick={() => setAllMasters((a) => !a)}>
+                  <span className={`batch-checkmark${allMasters ? " is-on" : ""}`} aria-hidden="true">{allMasters ? "✓" : ""}</span>
+                  {t("All masters")}
+                </button>
+              )}
               {OPERATIONS.map((op) => (
                 <button key={op.id} type="button" role="menuitem" className="batch-item" disabled={count === 0}
-                  onClick={() => { setOpen(false); onRun(op.id); }}>
+                  onClick={(e) => { setOpen(false); onRun(op.id, masters > 1 && (allMasters || e.altKey)); }}>
                   {t(op.label)}
+                  {op.perMaster && masters > 1 && allMasters && <span className="k-caption muted batch-scope">{t("all masters")}</span>}
                 </button>
               ))}
             </>

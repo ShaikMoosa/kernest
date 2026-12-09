@@ -56,7 +56,7 @@ const fmt = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
  * SMO-55: right-click a column heading to show or hide columns; drag a heading's
  * edge to resize it. Both are remembered.
  */
-export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, onOpen, onEdit, onSetExport, dragProps, dragName, dropName }: {
+export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, onOpen, onEdit, onSetExport, dragProps, dragName, dropName, imageDropTarget }: {
   glyphs: GlyphSummary[];
   /** Every glyph name in the font (the list may show fewer), to refuse a rename onto one. */
   allNames?: string[];
@@ -70,6 +70,8 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
   dragProps?: (name: string) => DragHandlers;
   dragName?: string | null;
   dropName?: string | null;
+  /** The row image files are being dragged over (SMO-58). */
+  imageDropTarget?: string | null;
 }) {
   const [sort, setSort] = useState<{ key: ColumnKey; dir: 1 | -1 } | null>(null);
   const [editing, setEditing] = useState<{ name: string; key: ColumnKey } | null>(null);
@@ -294,7 +296,8 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
             <div
               key={g.name}
               role="row"
-              className={`glyph-list-row${selection.has(g.name) ? " is-selected" : ""}${rowDrag && dragName === g.name ? " is-dragging" : ""}${rowDrag && dropName === g.name && dragName !== g.name ? " is-drop" : ""}`}
+              data-glyph={g.name}
+              className={`glyph-list-row${selection.has(g.name) ? " is-selected" : ""}${rowDrag && dragName === g.name ? " is-dragging" : ""}${(rowDrag && dropName === g.name && dragName !== g.name) || imageDropTarget === g.name ? " is-drop" : ""}`}
               style={{ top: (first + i) * ROW_H, gridTemplateColumns: template }}
               {...(rowDrag ? rowDrag(g.name) : {})}
               onClick={(e) => onSelect(g, e)}
