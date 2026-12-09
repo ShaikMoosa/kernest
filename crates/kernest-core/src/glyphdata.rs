@@ -17,6 +17,9 @@ pub enum Category {
     Separator,
     Mark,
     Other,
+    /// A category of the designer's own from custom glyph data, such as `Ornament`
+    /// (SMO-57): listed in Font View's sidebar after the standard ones.
+    Custom(&'static str),
 }
 
 impl Category {
@@ -39,6 +42,7 @@ impl Category {
             Category::Separator => "Separator",
             Category::Mark => "Mark",
             Category::Other => "Other",
+            Category::Custom(name) => name,
         }
     }
 }
@@ -146,6 +150,10 @@ const MARK_NAMES: &[(u32, &str)] = &[
 
 /// Production-style glyph name for a code point (`A`, `zero`, `uni0416`, …).
 pub fn name_for(cp: u32) -> String {
+    // Custom glyph data names its code points first (SMO-57).
+    if let Some(n) = crate::customdata::current().and_then(|d| d.name_for(cp).map(String::from)) {
+        return n;
+    }
     if let Some((_, n)) = ASCII_NAMES.iter().find(|(c, _)| *c == cp) {
         return (*n).to_string();
     }
@@ -162,6 +170,11 @@ pub fn name_for(cp: u32) -> String {
 /// The code point a production-style name stands for: `A`, `zero`, `uni0416`, `u1F600`,
 /// and composite names such as `Aacute`. Suffixed names such as `a.sc` have none.
 pub fn codepoint_for_name(name: &str) -> Option<u32> {
+    if let Some(cp) =
+        crate::customdata::current().and_then(|d| d.entry(name).and_then(|e| e.unicode))
+    {
+        return Some(cp);
+    }
     if let Some((cp, _)) = ASCII_NAMES.iter().find(|(_, n)| *n == name) {
         return Some(*cp);
     }

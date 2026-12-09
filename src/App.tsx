@@ -1585,6 +1585,7 @@ export default function App() {
           onSetPythonPath={setPythonPath}
           onOpenPluginsFolder={openPluginsFolder}
           onReloadPlugins={reloadPlugins}
+          onGlyphDataReloaded={() => { if (font) refreshAll(font.masterId).catch(fail); }}
         />
       )}
       {compare && (

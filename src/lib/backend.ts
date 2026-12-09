@@ -48,6 +48,14 @@ export interface UndoStep {
   glyphs: number;
 }
 
+/** A custom glyph data file read for the open font (SMO-57). */
+export interface GlyphDataFile {
+  path: string;
+  entries: number;
+  /** Why the file was skipped, when it was. */
+  error?: string;
+}
+
 export interface GlyphSummary {
   name: string;
   unicode: string | null;
@@ -1310,6 +1318,10 @@ export interface Backend {
   setGlyphExport(names: string[], exportGlyph: boolean): Promise<DocStatus>;
   /** Replaces one glyph's tags (trimmed, deduped). One undoable step. */
   setGlyphTags(glyph: string, tags: string[]): Promise<DocStatus>;
+  /** The custom GlyphData*.xml files read for the open font (SMO-57). */
+  glyphDataFiles(): Promise<GlyphDataFile[]>;
+  /** Reads the custom glyph data files again; reload Font View afterwards. */
+  reloadGlyphData(): Promise<GlyphDataFile[]>;
   /** Sets a glyph's note (empty clears it). One undoable step. */
   setGlyphNote(glyph: string, note: string): Promise<DocStatus>;
   setGlyphUnicodes(glyph: string, unicodes: string, take: boolean): Promise<DocStatus>;
@@ -1831,6 +1843,8 @@ const tauriBackend: Backend = {
   duplicateGlyphs: (names) => invoke("duplicate_glyphs", { names }),
   setGlyphExport: (names, exportGlyph) => invoke("set_glyph_export", { names, export: exportGlyph }),
   setGlyphTags: (glyph, tags) => invoke("set_glyph_tags", { glyph, tags }),
+  glyphDataFiles: () => invoke("glyph_data_files"),
+  reloadGlyphData: () => invoke("reload_glyph_data"),
   setGlyphNote: (glyph, note) => invoke("set_glyph_note", { glyph, note }),
   setGlyphUnicodes: (glyph, unicodes, take) => invoke("set_glyph_unicodes", { glyph, unicodes, take }),
   setProductionName: (glyph, name) => invoke("set_production_name", { glyph, name }),
@@ -2686,6 +2700,13 @@ const mockBackend: Backend = {
   },
   async setGlyphTags() {
     throw "Tags need the desktop app (npm run tauri dev).";
+  },
+  // The preview reads no files: custom glyph data needs the desktop app.
+  async glyphDataFiles() {
+    return [];
+  },
+  async reloadGlyphData() {
+    return [];
   },
   async setGlyphNote(glyph, note) {
     // The preview keeps the note but leaves it out of undo.

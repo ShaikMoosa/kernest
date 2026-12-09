@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "../lib/backend";
 import { CloseIcon } from "./Icons";
 import { t, tn } from "../lib/i18n";
+import { glyphNameProblem, type NameProblem } from "../lib/glyphName";
 
 interface Props {
   /** Every glyph name in the font, in glyph order. */
@@ -14,8 +15,13 @@ interface Props {
 
 type Mode = "replace" | "add" | "remove";
 
-const validName = (n: string) =>
-  n === ".notdef" || n === ".null" || (/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(n) && n.length <= 63);
+const validName = (n: string) => glyphNameProblem(n) === null;
+
+/** Why a new name can't be used, translated, or undefined when it can. */
+function nameProblemText(name: string): string | undefined {
+  const p = glyphNameProblem(name);
+  return p ? t(p.template, p.params) : undefined;
+}
 
 /** Glyph › Rename Glyphs… — find/replace (plain or regex) or add/remove a suffix,
  * over the selection or the whole font. The pattern runs here; the backend
@@ -67,12 +73,17 @@ export function RenameDialog({ allNames, selection, onCancel, onRename }: Props)
         if (next !== name) map[name] = next;
       }
     }
-    const invalid = Object.values(map).some((n) => !validName(n));
+    // The first new name that can't be used, with the reason (SMO-57).
+    let invalid: NameProblem | null = null;
+    for (const n of Object.values(map)) {
+      invalid = glyphNameProblem(n);
+      if (invalid) break;
+    }
     const seen = new Set<string>();
-    let clash = false;
+    let clash: NameProblem | null = null;
     for (const n of allNames.map((n) => map[n] ?? n)) {
       if (seen.has(n)) {
-        clash = true;
+        clash = glyphNameProblem(n, () => true);
         break;
       }
       seen.add(n);
@@ -81,7 +92,8 @@ export function RenameDialog({ allNames, selection, onCancel, onRename }: Props)
   }, [mode, targets, find, replace, regex, suffix, allNames]);
 
   const entries = Object.entries(renames);
-  const problem = badRegex || invalid || clash;
+  const nameProblem = invalid ?? clash;
+  const problem = badRegex || nameProblem !== null;
   const canApply = entries.length > 0 && !problem && !busy;
 
   async function submit(e?: React.FormEvent) {
@@ -156,7 +168,7 @@ export function RenameDialog({ allNames, selection, onCancel, onRename }: Props)
             ) : (
               <>
                 {entries.slice(0, 100).map(([old, next]) => (
-                  <div key={old} className={`rename-row${validName(next) ? "" : " is-invalid"}`}>
+                  <div key={old} className={`rename-row${validName(next) ? "" : " is-invalid"}`} title={nameProblemText(next)}>
                     <span className="rename-old">{old}</span>
                     <span className="rename-arrow">→</span>
                     <span className="rename-new">{next}</span>
@@ -167,7 +179,7 @@ export function RenameDialog({ allNames, selection, onCancel, onRename }: Props)
             )}
           </div>
           {badRegex && <p className="notice notice-danger k-label">{t("That regular expression isn’t valid.")}</p>}
-          {!badRegex && (invalid || clash) && <p className="notice notice-danger k-label">{t("Some new names aren’t valid, or two glyphs would end up with the same name.")}</p>}
+          {!badRegex && nameProblem && <p className="notice notice-danger k-label" role="alert">{t(nameProblem.template, nameProblem.params)}</p>}
           {error && <p className="notice notice-danger k-label">{error}</p>}
         </div>
         <footer className="dialog-footer">

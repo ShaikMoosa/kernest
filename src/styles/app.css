@@ -1267,3 +1267,15 @@ hr.menu-separator { border: 0; }
 .dimensions-table tr:not(.is-current) th, .dimensions-table tr:not(.is-current) .stem-pill { opacity: 0.6; }
 .stem-pill { font-variant-numeric: tabular-nums; }
 .stem-pill.is-match { background: var(--k-editor-selection); color: var(--k-text-on-accent); }
+
+/* SMO-57: why a typed glyph name can't be used, under the list's name field. */
+.list-name-warning { position: fixed; z-index: 60; max-width: 360px; margin: 0; box-shadow: var(--k-shadow-l); }
+
+/* Settings › Glyph Data (SMO-57). */
+.glyph-data-settings { display: flex; flex-direction: column; gap: var(--k-space-12); }
+.glyph-data-files { display: flex; flex-direction: column; gap: var(--k-space-4); }
+.glyph-data-file { display: flex; flex-direction: column; gap: 2px; padding: var(--k-space-6) var(--k-space-8); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-sm); }
+.glyph-data-name { font-weight: 600; }
+/* Right-to-left so the ellipsis lands at the start; <bdi> keeps the path itself in order. */
+.glyph-data-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-family: var(--k-font-code); }
+.notice-danger-text { color: var(--k-text-danger); }

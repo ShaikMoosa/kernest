@@ -17,7 +17,10 @@ export interface CategoryNode {
   subcategories: SubcategoryNode[];
 }
 
-/** The categories in `order` that the font uses, each with its subcategories. */
+/**
+ * The categories the font uses, each with its subcategories: those in `order` first,
+ * then any others (custom categories from glyph data, SMO-57) alphabetically.
+ */
 export function categoryTree(glyphs: { category: string; subcategory: string }[], order: string[]): CategoryNode[] {
   const counts = new Map<string, number>();
   const subs = new Map<string, Map<string, number>>();
@@ -28,8 +31,9 @@ export function categoryTree(glyphs: { category: string; subcategory: string }[]
     byName.set(g.subcategory, (byName.get(g.subcategory) ?? 0) + 1);
     subs.set(g.category, byName);
   }
-  return order
-    .filter((c) => counts.has(c))
+  const known = new Set(order);
+  const custom = [...counts.keys()].filter((c) => !known.has(c)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return [...order.filter((c) => counts.has(c)), ...custom]
     .map((category) => ({
       category,
       count: counts.get(category)!,

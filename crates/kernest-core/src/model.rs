@@ -902,6 +902,14 @@ impl Glyph {
     /// The category from glyph data: the first code point, or the name for unencoded
     /// glyphs. [`Glyph::category`] applies the overrides on top.
     pub fn auto_category(&self) -> Category {
+        // Custom glyph data comes before the built-in data (SMO-57).
+        if let Some(c) = self
+            .custom_entry()
+            .as_ref()
+            .and_then(crate::customdata::category_of)
+        {
+            return c;
+        }
         match self.unicodes.first() {
             Some(cp) => glyphdata::category(cp.0),
             None => glyphdata::category_for_name(&self.name),
@@ -937,16 +945,29 @@ impl Glyph {
     pub fn subcategory(&self) -> String {
         match &self.subcategory_override {
             Some(s) => s.clone(),
-            None => {
-                glyphdata::subcategory(self.unicodes.first().map(|c| c.0), &self.name).to_string()
-            }
+            None => self
+                .custom_entry()
+                .and_then(|e| e.sub_category)
+                .unwrap_or_else(|| {
+                    glyphdata::subcategory(self.unicodes.first().map(|c| c.0), &self.name)
+                        .to_string()
+                }),
         }
+    }
+
+    /// This glyph's entry in the open font's custom glyph data, if it has one.
+    pub fn custom_entry(&self) -> Option<crate::customdata::CustomEntry> {
+        crate::customdata::lookup(&self.name, self.unicodes.first().map(|c| c.0))
     }
 
     /// The script as Font View shows it ("Latin", "Arabic"): the override if set, else
     /// glyph data.
     pub fn script(&self) -> String {
-        match &self.script_override {
+        match self
+            .script_override
+            .clone()
+            .or_else(|| self.custom_entry().and_then(|e| e.script))
+        {
             Some(s) => {
                 let mut c = s.chars();
                 c.next()

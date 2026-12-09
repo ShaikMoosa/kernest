@@ -17,19 +17,52 @@ pub struct NewGlyph {
     pub codepoint: Option<u32>,
 }
 
+/// The longest glyph name, as PostScript and Glyphs allow.
+pub const MAX_NAME_LENGTH: usize = 63;
+
 /// Whether `name` can be used as a glyph name: ASCII letters, digits, `.`, `_` and `-`,
 /// not starting with a digit, `-` or `.` (except `.notdef` and `.null`).
 pub fn valid_name(name: &str) -> bool {
+    name_problem(name).is_none()
+}
+
+/// Why `name` can't be a glyph name, in a sentence, or `None` when it can (SMO-57,
+/// Handbook 5.4.3). Mirrors `glyphNameProblem` in the frontend.
+pub fn name_problem(name: &str) -> Option<String> {
     if matches!(name, ".notdef" | ".null") {
-        return true;
+        return None;
     }
     let mut chars = name.chars();
     let Some(first) = chars.next() else {
-        return false;
+        return Some("A glyph name can't be empty.".into());
     };
-    (first.is_ascii_alphabetic() || first == '_')
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-        && name.len() <= 63
+    if name.len() > MAX_NAME_LENGTH {
+        return Some(format!(
+            "\"{name}\" is longer than {MAX_NAME_LENGTH} characters."
+        ));
+    }
+    if first.is_ascii_digit() {
+        return Some(format!(
+            "\"{name}\" starts with a digit; glyph names start with a letter or _."
+        ));
+    }
+    if first == '.' || first == '-' {
+        return Some(format!(
+            "\"{name}\" starts with \"{first}\"; glyph names start with a letter or _."
+        ));
+    }
+    let bad = std::iter::once(first)
+        .filter(|c| !(c.is_ascii_alphabetic() || *c == '_'))
+        .chain(chars.filter(|c| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))))
+        .next();
+    bad.map(|c| match c {
+        ' ' => format!(
+            "\"{name}\" contains a space; use only A–Z, a–z, 0–9, period, underscore and hyphen."
+        ),
+        c => format!(
+            "\"{name}\" contains \"{c}\"; use only A–Z, a–z, 0–9, period, underscore and hyphen."
+        ),
+    })
 }
 
 /// Parses what someone types into Add Glyphs: glyph names (`A.alt`, `uni0416`), single
@@ -106,8 +139,8 @@ pub fn add_glyphs(font: &Font, glyphs: &[NewGlyph]) -> R<Added> {
     let (mut added, mut skipped) = (Vec::new(), Vec::new());
     let upm = f64::from(f.info.units_per_em);
     for ng in glyphs {
-        if !valid_name(&ng.name) {
-            return Err(format!("\"{}\" can't be used as a glyph name.", ng.name));
+        if let Some(problem) = name_problem(&ng.name) {
+            return Err(problem);
         }
         if names.contains(&ng.name) || ng.codepoint.is_some_and(|cp| cps.contains(&cp)) {
             skipped.push(ng.name.clone());
@@ -454,6 +487,34 @@ pub fn parse_swaps(text: &str) -> R<Vec<[String; 2]>> {
 
 #[cfg(test)]
 mod tests {
+
+    /// Handbook 5.4.3 (SMO-57): each refused name says why.
+    #[test]
+    fn name_problems_say_why() {
+        for ok in [
+            "a",
+            "A.sc",
+            "_part.stem",
+            "f_i",
+            "uni0416",
+            "a-b",
+            ".notdef",
+            ".null",
+        ] {
+            assert_eq!(name_problem(ok), None, "{ok}");
+        }
+        let why = |n: &str| name_problem(n).unwrap_or_default();
+        assert!(why("").contains("empty"));
+        assert!(why("1a").contains("starts with a digit"), "{}", why("1a"));
+        assert!(why(".alt").contains("starts with \".\""));
+        assert!(why("-a").contains("starts with \"-\""));
+        assert!(why("a b").contains("a space"));
+        assert!(why("é").contains("\"é\""));
+        assert!(why("a/b").contains("\"/\""));
+        assert!(why(&"a".repeat(64)).contains("longer than 63"));
+        assert_eq!(name_problem(&"a".repeat(63)), None);
+        assert!(!valid_name("1a") && valid_name("a1"));
+    }
     use super::*;
     use crate::model::{KernPair, NodeKind, IDENTITY};
     use crate::sample::sample_font;

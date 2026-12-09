@@ -9,7 +9,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::glyphset::valid_name;
 use crate::metricskeys;
 use crate::model::{Font, Shape};
 
@@ -26,8 +25,10 @@ pub fn rename_glyphs(font: &Font, renames: &BTreeMap<String, String>) -> R<(Font
         if font.glyph(old).is_none() {
             return Err(format!("There is no glyph named \"{old}\"."));
         }
-        if old != new && !valid_name(new) {
-            return Err(format!("\"{new}\" can't be used as a glyph name."));
+        if old != new {
+            if let Some(problem) = crate::glyphset::name_problem(new) {
+                return Err(problem);
+            }
         }
     }
     // The names left after the rename must stay unique (this also catches a new
