@@ -900,8 +900,10 @@ export default function App() {
     setToast({ kind: "info", text: r.built.length ? `${tn(r.built.length, "Built {n} composite", "Built {n} composites")}${skipped}` : t("Nothing built: no recipes, missing parts, or the glyphs already have outlines.") });
   }, [onStructureChanged]);
 
+  // Font View hands these to its menus and palette; they aren't hook dependencies,
+  // so they're plain functions (React Compiler can't keep a manual memo here).
   /** Font View › Batch: one edit over the whole selection, in a single undo step. */
-  const runBatch = useCallback(async (operation: string, allMasters = false) => {
+  const runBatch = async (operation: string, allMasters = false) => {
     if (!font || fontSelection.length === 0) return;
     const names = fontSelection;
     try {
@@ -929,10 +931,10 @@ export default function App() {
     } catch (e) {
       fail(e);
     }
-  }, [font, fontSelection, setAnchors, createComposites, onStructureChanged, fail]);
+  };
 
   /** Font View palette (SMO-58): Transformations and Metrics over the selection. */
-  const batchTransform = useCallback(async (names: string[], affine: number[], origin: number, allMasters: boolean) => {
+  const batchTransform = async (names: string[], affine: number[], origin: number, allMasters: boolean) => {
     if (!font) return;
     try {
       const r = await backend.batchTransform(names, font.masterId, affine, origin, allMasters);
@@ -941,8 +943,8 @@ export default function App() {
     } catch (e) {
       fail(e);
     }
-  }, [font, onStructureChanged, fail]);
-  const batchMetrics = useCallback(async (names: string[], metrics: { lsb?: number; rsb?: number; width?: number }, allMasters: boolean) => {
+  };
+  const batchMetrics = async (names: string[], metrics: { lsb?: number; rsb?: number; width?: number }, allMasters: boolean) => {
     if (!font) return;
     try {
       const r = await backend.batchSetMetrics(names, font.masterId, metrics, allMasters);
@@ -953,9 +955,9 @@ export default function App() {
     } catch (e) {
       fail(e);
     }
-  }, [font, onStructureChanged, fail]);
+  };
 
-  const placeImages = useCallback(async (paths: string[], target: string | null) => {
+  const placeImages = async (paths: string[], target: string | null) => {
     if (!font) return;
     const plan = imageDropPlan(paths, font.glyphs.map((g) => g.name), target);
     const unmatched = plan.unmatched.map((p) => t("{file}: no glyph has that name; drop a single image on a cell to choose one.", { file: fileName(p) }));
@@ -970,8 +972,11 @@ export default function App() {
     } catch (e) {
       fail(e);
     }
-  }, [font, onStructureChanged, fail]);
-  imageDropRef.current = { enabled: !!font && active === null, place: placeImages };
+  };
+  // The drag listener is set up once; after each render it reads the current handler.
+  useEffect(() => {
+    imageDropRef.current = { enabled: !!font && active === null, place: placeImages };
+  });
 
   // ---------- Copy & Paste Special ----------
   const [pasteOpen, setPasteOpen] = useState(false);
