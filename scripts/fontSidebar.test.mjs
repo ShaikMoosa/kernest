@@ -16,9 +16,10 @@ test("the tree counts glyphs per category and lists their subcategories", () => 
   ]);
 });
 
-test("categories keep the sidebar's order, and unknown ones are left out", () => {
-  const tree = categoryTree([glyph("Mark"), glyph("Uppercase"), glyph("Nonsense")], ORDER);
-  assert.deepEqual(tree.map((n) => n.category), ["Uppercase", "Mark"]);
+test("categories keep the sidebar's order, and custom ones follow alphabetically", () => {
+  const tree = categoryTree([glyph("Ornament"), glyph("Mark"), glyph("Uppercase"), glyph("Arrows"), glyph("Ornament")], ORDER);
+  assert.deepEqual(tree.map((n) => n.category), ["Uppercase", "Mark", "Arrows", "Ornament"]);
+  assert.equal(tree.find((n) => n.category === "Ornament").count, 2);
 });
 
 test("a category with no subcategories has an empty list", () => {

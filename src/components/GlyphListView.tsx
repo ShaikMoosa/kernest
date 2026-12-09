@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { labelCss, labelName } from "../lib/colorLabels";
 import type { GlyphSummary } from "../lib/backend";
 import { t } from "../lib/i18n";
+import { glyphNameProblem } from "../lib/glyphName";
 import { COLUMNS, charText, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, widthOf, type Column, type ColumnKey, type ColumnPrefs } from "../lib/listColumns";
 
 /** A cell edit, routed to the existing metric/group/tag commands by the app. */
@@ -55,8 +56,10 @@ const fmt = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
  * SMO-55: right-click a column heading to show or hide columns; drag a heading's
  * edge to resize it. Both are remembered.
  */
-export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, onEdit, onSetExport, dragProps, dragName, dropName }: {
+export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, onOpen, onEdit, onSetExport, dragProps, dragName, dropName }: {
   glyphs: GlyphSummary[];
+  /** Every glyph name in the font (the list may show fewer), to refuse a rename onto one. */
+  allNames?: string[];
   /** Vertical metrics, to draw every glyph at the same scale in the Glyph column. */
   metrics: { ascender: number; descender: number };
   selection: Set<string>;
@@ -70,6 +73,7 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
 }) {
   const [sort, setSort] = useState<{ key: ColumnKey; dir: 1 | -1 } | null>(null);
   const [editing, setEditing] = useState<{ name: string; key: ColumnKey } | null>(null);
+  const editRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
   const [scrollTop, setScrollTop] = useState(0);
   const [boxH, setBoxH] = useState(480);
@@ -131,6 +135,15 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
     setDraft(text);
   }
 
+  // A new name that can't be used shows why under the field, and isn't applied (SMO-57).
+  const nameSet = useMemo(() => new Set(allNames ?? glyphs.map((g) => g.name)), [allNames, glyphs]);
+  const nameWarning = (() => {
+    if (editing?.key !== "name") return null;
+    const next = draft.trim();
+    if (next === editing.name) return null;
+    return glyphNameProblem(next, (n) => n !== editing.name && nameSet.has(n));
+  })();
+
   function commit() {
     if (cancelled.current) { cancelled.current = false; setEditing(null); return; }
     if (!editing) return;
@@ -155,7 +168,7 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
       if (draft.trim() !== g.unicodes.join(", ")) onEdit({ kind: "unicodes", glyph: g.name, text: draft });
     } else if (col.edit === "name") {
       const next = draft.trim();
-      if (next && next !== g.name) onEdit({ kind: "rename", glyph: g.name, name: next });
+      if (next && next !== g.name && !nameWarning) onEdit({ kind: "rename", glyph: g.name, name: next });
     } else {
       const side = draft.trim() || null;
       onEdit({
@@ -298,14 +311,18 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
                   >
                     {isEditing ? (
                       <input
+                        ref={editRef}
                         className="text-input list-edit"
                         autoFocus
                         value={draft}
                         aria-label={t(c.label)}
+                        aria-invalid={c.key === "name" && nameWarning ? true : undefined}
+                        aria-describedby={c.key === "name" && nameWarning ? "list-name-warning" : undefined}
                         onChange={(e) => setDraft(e.target.value)}
                         onBlur={commit}
                         onKeyDown={(e) => {
-                          if (e.key === "Enter") e.currentTarget.blur();
+                          // Enter keeps a name that can't be used open for fixing.
+                          if (e.key === "Enter" && !(c.key === "name" && nameWarning)) e.currentTarget.blur();
                           if (e.key === "Escape") { cancelled.current = true; e.currentTarget.blur(); }
                         }}
                       />
@@ -334,6 +351,14 @@ export function GlyphListView({ glyphs, metrics, selection, onSelect, onOpen, on
           ))}
         </div>
       </div>
+      {nameWarning && editRef.current && (() => {
+        const r = editRef.current.getBoundingClientRect();
+        return (
+          <p id="list-name-warning" className="notice notice-danger k-caption list-name-warning" role="alert" style={{ left: r.left, top: r.bottom + 4 }}>
+            {t(nameWarning.template, nameWarning.params)}
+          </p>
+        );
+      })()}
       {menu && (
         <div ref={menuRef} className="menu list-column-menu" role="menu" tabIndex={-1} aria-label={t("Columns")} style={{ left: menu.x, top: menu.y }}
           onKeyDown={(e) => {

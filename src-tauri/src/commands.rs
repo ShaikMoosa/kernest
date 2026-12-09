@@ -922,10 +922,46 @@ pub(crate) fn replace_dirty(state: &AppState, font: Font) -> CmdResult<FontView>
 }
 
 fn replace(state: &AppState, doc: Document) -> CmdResult<FontView> {
+    load_custom_glyph_data(doc.path.as_deref().and_then(Path::parent));
     let mut guard = lock(state)?;
     let v = font_view_of(&doc, None)?;
     *guard = Some(doc);
     Ok(v)
+}
+
+/// Reads the custom glyph data for the font about to be open (SMO-57): the
+/// `GlyphData*.xml` files in the Kernest data folder, then those in `font_dir` (the
+/// folder the font file sits in), which win.
+pub(crate) fn load_custom_glyph_data(font_dir: Option<&Path>) {
+    let user = crate::settings::kernest_dir();
+    let paths = kernest_core::customdata::discover(Some(&user), font_dir);
+    let data = kernest_core::customdata::CustomGlyphData::load(&paths);
+    kernest_core::customdata::set(Some(data));
+}
+
+/// The custom glyph data files read for the open font, with any errors (Settings).
+#[tauri::command]
+pub fn glyph_data_files() -> Vec<kernest_core::customdata::LoadedFile> {
+    kernest_core::customdata::loaded_files()
+}
+
+/// Reads the custom glyph data files again (after adding or editing one) and returns
+/// what was read; the caller reloads Font View.
+#[tauri::command]
+pub fn reload_glyph_data(
+    state: State<AppState>,
+) -> CmdResult<Vec<kernest_core::customdata::LoadedFile>> {
+    let dir = {
+        let guard = lock(&state)?;
+        guard.as_ref().and_then(|d| {
+            d.path
+                .as_deref()
+                .and_then(Path::parent)
+                .map(Path::to_path_buf)
+        })
+    };
+    load_custom_glyph_data(dir.as_deref());
+    Ok(kernest_core::customdata::loaded_files())
 }
 
 #[tauri::command]
@@ -965,6 +1001,7 @@ pub fn new_font(
     state: State<AppState>,
     setup: kernest_core::wizard::NewFontSetup,
 ) -> CmdResult<FontView> {
+    load_custom_glyph_data(None);
     replace_dirty(&state, kernest_core::wizard::create_font(&setup)?)
 }
 

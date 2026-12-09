@@ -616,8 +616,17 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     // Production names: the compiler renames these glyphs in the compiled font.
     let mut ps_names = plist::Dictionary::new();
     for (gname, _) in &src.layers {
-        if let Some(p) = font.glyph(gname).and_then(|g| g.production_name.as_ref()) {
-            ps_names.insert(gname.clone(), plist::Value::String(p.clone()));
+        // The glyph's own production name, else custom glyph data's (SMO-57).
+        let custom = || {
+            kernest_core::customdata::current()
+                .and_then(|d| d.entry(gname).and_then(|e| e.production.clone()))
+        };
+        if let Some(p) = font
+            .glyph(gname)
+            .and_then(|g| g.production_name.clone())
+            .or_else(custom)
+        {
+            ps_names.insert(gname.clone(), plist::Value::String(p));
         }
     }
     if !ps_names.is_empty() {

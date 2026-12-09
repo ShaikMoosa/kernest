@@ -7,6 +7,7 @@ import { SHORTCUT_ACTIONS, effectiveShortcut, shortcutFromEvent } from "../lib/s
 import { CloseIcon, SearchIcon } from "./Icons";
 import { t, type Lang } from "../lib/i18n";
 import { SampleStringsSettings } from "./SampleStringsSettings";
+import { GlyphDataSettings } from "./GlyphDataSettings";
 
 interface Props {
   /** The tab to open on (Help › Keyboard Shortcuts, Window › Plugin Manager). */
@@ -26,14 +27,16 @@ interface Props {
   onSetPythonPath: (path: string | null) => void;
   onOpenPluginsFolder: () => void;
   onReloadPlugins: () => void;
+  /** Custom glyph data was read again: reload Font View (SMO-57). */
+  onGlyphDataReloaded?: () => void;
 }
 
-export type Tab = "appearance" | "updates" | "samples" | "plugins" | "shortcuts" | "python";
+export type Tab = "appearance" | "updates" | "samples" | "glyphdata" | "plugins" | "shortcuts" | "python";
 
 const TYPE_LABEL: Record<string, string> = { filter: "Filter", reporter: "Reporter", general: "General" };
 
 /** S44 · Settings: plug-ins, keyboard shortcuts and the Python runtime. */
-export function SettingsDialog({ settings, theme, language, updateInfo, onAppearance, onToggleUpdates, onCheckUpdates, plugins, onClose, onSetPluginEnabled, onSetShortcut, onResetShortcuts, onSetPythonPath, onOpenPluginsFolder, onReloadPlugins, initialTab }: Props) {
+export function SettingsDialog({ settings, theme, language, updateInfo, onAppearance, onToggleUpdates, onCheckUpdates, plugins, onClose, onSetPluginEnabled, onSetShortcut, onResetShortcuts, onSetPythonPath, onOpenPluginsFolder, onReloadPlugins, onGlyphDataReloaded, initialTab }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab ?? "appearance");
   const [shortcutQuery, setShortcutQuery] = useState("");
   const [onlyCustom, setOnlyCustom] = useState(false);
@@ -72,6 +75,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
     { id: "appearance", label: t("Appearance") },
     { id: "updates", label: t("Updates") },
     { id: "samples", label: t("Sample strings") },
+    { id: "glyphdata", label: t("Glyph Data") },
     { id: "plugins", label: t("Plugins") },
     { id: "shortcuts", label: t("Shortcuts") },
     { id: "python", label: t("Python") },
@@ -98,6 +102,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
           {tab === "appearance" && <AppearanceSettings appearance={settings.appearance} theme={theme} language={language} onChange={onAppearance} />}
           {tab === "updates" && <UpdateSettings enabled={settings.updates.enabled} info={updateInfo} onToggle={onToggleUpdates} onCheck={onCheckUpdates} />}
           {tab === "samples" && <SampleStringsSettings />}
+          {tab === "glyphdata" && <GlyphDataSettings onReloaded={onGlyphDataReloaded} />}
           {tab === "plugins" && (
             <>
               <div className="settings-row">

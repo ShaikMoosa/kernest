@@ -2,7 +2,6 @@
 //! of a glyph become a new glyph, and a component of it takes their place — in every
 //! master, intermediate and alternate layer, so the glyph still interpolates.
 
-use crate::glyphset::valid_name;
 use crate::model::{Font, Glyph, Layer, Shape};
 use crate::transform::Selection;
 
@@ -61,10 +60,8 @@ pub fn component_from_selection(
     name: &str,
 ) -> Result<Font, String> {
     let name = name.trim();
-    if !valid_name(name) {
-        return Err(format!(
-            "\"{name}\" can't be used as a glyph name: use letters, digits, . _ and -, starting with a letter or _."
-        ));
+    if let Some(problem) = crate::glyphset::name_problem(name) {
+        return Err(problem);
     }
     if font.glyph(name).is_some() {
         return Err(format!("There is already a glyph named \"{name}\"."));

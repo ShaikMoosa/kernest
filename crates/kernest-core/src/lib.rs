@@ -20,6 +20,7 @@ pub mod compare;
 pub mod compat;
 pub mod componentize;
 pub mod contextual;
+pub mod customdata;
 pub mod decompose;
 pub mod designspace;
 pub mod edit;

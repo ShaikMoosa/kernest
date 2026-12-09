@@ -114,6 +114,20 @@ The **Font** tab shows every glyph as a cell. Switch between **Grid** and **List
 - **Files:** Glyphs files keep labels as `color` on the glyph and the layer, including the RGBA colours Glyphs 3 allows, and UFOs as `public.markColor`. A font with labels saves at format version 21.
 - Glyphs files keep these as `category`, `subCategory`, `case`, `script` and `sortName`, and UFOs in the glyph lib under the keys glyphsLib uses. A font with any of them saves at format version 20.
 
+### Custom glyph data
+
+Files named `GlyphData….xml` (for example `GlyphData-Custom.xml`), in Glyphs' GlyphData format, change what Kernest knows about glyph names. Each `<glyph>` entry can give a glyph's `name`, `unicode` (hex), `category`, `subCategory`, `case`, `script`, `production` name and `altNames`.
+
+- **Where Kernest reads them:** its data folder (`%APPDATA%\Kernest`) and the folder the font file is in, both when a font opens. The font's folder wins over the data folder, and later files win over earlier ones (sorted by name).
+- **What they change:** the name Add Glyphs gives a character and the character a name stands for, the category, subcategory, case and script Font View shows and filters by, and the production name exported fonts get with **Use production names**. A glyph's own values in Glyph Properties still win over custom data.
+- **Custom categories:** a category Kernest doesn't know, such as `Ornament`, becomes a category of its own in the sidebar, listed after the standard ones.
+- **Settings › Glyph Data** lists the files read for the open font and how many glyphs each defines. A file that isn't valid is listed with the reason and skipped. After adding or editing a file, click **Reload Glyph Data**.
+- `kernest-cli` reads the same files when it exports, and reports any it skips.
+
+### Glyph names
+
+A glyph name uses only the letters A–Z and a–z, the digits 0–9, period, underscore and hyphen, starts with a letter or underscore (`.notdef` and `.null` are the exceptions), and is at most 63 characters long. Two glyphs can't share a name. Renaming in the list and in Rename Glyphs… checks a name as you type and says what is wrong with it, such as "starts with a digit" or "contains a space"; a name that can't be used isn't applied.
+
 ### Rename and batch commands
 
 - **Rename Glyphs…** (Glyph menu, the Font View button, or double-clicking a name in List) renames many glyphs at once: find and replace (plain text or a regular expression), add or remove a suffix, over the selection or the whole font. A preview shows old → new before you commit. Components, kerning, metrics keys, lists and feature code that name a renamed glyph are updated too; if feature code changes, Kernest shows you the rewritten lines. One undo step.

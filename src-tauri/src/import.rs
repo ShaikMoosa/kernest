@@ -51,6 +51,8 @@ pub async fn import_font(state: State<'_, AppState>, path: String) -> CmdResult<
     let imported = tauri::async_runtime::spawn_blocking(move || import(&src))
         .await
         .map_err(|e| format!("Import stopped unexpectedly: {e}"))??;
+    // Custom glyph data next to the source file applies, as in Glyphs (SMO-57).
+    crate::commands::load_custom_glyph_data(source.parent());
     let view = replace_dirty(&state, imported.font)?;
     Ok(ImportView {
         view,

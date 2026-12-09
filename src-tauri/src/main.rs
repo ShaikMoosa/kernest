@@ -178,6 +178,8 @@ fn main() {
             commands::run_filter,
             commands::filter_preview,
             commands::set_metrics_key,
+            commands::glyph_data_files,
+            commands::reload_glyph_data,
             commands::update_metrics,
             commands::batch_path_operation,
             commands::update_metrics_for,

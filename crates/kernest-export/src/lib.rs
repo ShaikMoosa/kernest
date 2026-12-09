@@ -2470,6 +2470,53 @@ pub(crate) mod tests {
         assert!(!without.problems.is_empty());
     }
 
+    /// SMO-57: a production name from custom glyph data reaches the compiled font when
+    /// production names are used, and a glyph's own production name still wins. (This
+    /// is the only export test that sets custom data; its glyph names occur nowhere else.)
+    #[test]
+    fn custom_glyph_data_production_names_are_exported() {
+        let mut f = sample_font();
+        for name in ["zzcustom", "zzown"] {
+            let mut g = f.glyph("H").unwrap().clone();
+            g.name = name.into();
+            g.unicodes.clear();
+            f.glyphs.push(g);
+        }
+        f.glyph_mut("zzown").unwrap().production_name = Some("zzownprod".into());
+        let mut data = kernest_core::customdata::CustomGlyphData::default();
+        data.add(
+            kernest_core::customdata::parse(
+                r#"<glyphData>
+                  <glyph name="zzcustom" production="zzcustomprod"/>
+                  <glyph name="zzown" production="zzignored"/>
+                </glyphData>"#,
+            )
+            .unwrap(),
+        );
+        kernest_core::customdata::set(Some(data));
+        let result = std::panic::catch_unwind(|| {
+            let out = tempfile::tempdir().unwrap();
+            let mut opts = ExportOptions::ttf(false, true, out.path());
+            opts.production_names = true;
+            let r = export(&f, &opts).unwrap();
+            assert!(r.problems.is_empty(), "{:?}", r.problems);
+            let bytes = std::fs::read(&r.files[0].path).unwrap();
+            let font = FontRef::new(&bytes).unwrap();
+            let post = font.post().unwrap();
+            let names: Vec<String> = (0..font.maxp().unwrap().num_glyphs())
+                .filter_map(|g| post.glyph_name(write_fonts::types::GlyphId16::new(g)))
+                .map(|n| n.to_string())
+                .collect();
+            assert!(names.contains(&"zzcustomprod".to_string()), "{names:?}");
+            assert!(names.contains(&"zzownprod".to_string()), "{names:?}");
+            assert!(!names.contains(&"zzignored".to_string()), "{names:?}");
+        });
+        kernest_core::customdata::set(None);
+        if let Err(e) = result {
+            std::panic::resume_unwind(e);
+        }
+    }
+
     #[test]
     fn production_names_reach_ufo_and_compiled_fonts() {
         let mut f = two_masters();

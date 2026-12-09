@@ -108,6 +108,7 @@ fn load(path: &Path) -> Result<(Font, PathBuf, Vec<String>), String> {
         .find(|p| recognized(p))
         .unwrap_or(&path)
         .to_path_buf();
+    load_custom_glyph_data(source.parent());
     if source
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("kernest"))
@@ -118,6 +119,24 @@ fn load(path: &Path) -> Result<(Font, PathBuf, Vec<String>), String> {
         let imported = kernest_import::import(&source)?;
         Ok((imported.font, source, imported.warnings))
     }
+}
+
+/// Custom glyph data, as the editor reads it (SMO-57): `GlyphData*.xml` in the Kernest
+/// data folder, then next to the font, which win. Files that can't be read are reported.
+fn load_custom_glyph_data(font_dir: Option<&Path>) {
+    let user = std::env::var_os("APPDATA")
+        .map(|a| PathBuf::from(a).join("Kernest"))
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".kernest")));
+    let paths = kernest_core::customdata::discover(user.as_deref(), font_dir);
+    let data = kernest_core::customdata::CustomGlyphData::load(&paths);
+    for f in data.files.iter().filter(|f| f.error.is_some()) {
+        eprintln!(
+            "WARN: glyph data {} was skipped: {}",
+            f.path,
+            f.error.as_deref().unwrap_or_default()
+        );
+    }
+    kernest_core::customdata::set(Some(data));
 }
 
 fn print_json(value: &impl serde::Serialize) -> Result<(), String> {

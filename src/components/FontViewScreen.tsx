@@ -12,6 +12,9 @@ import { clickSelection, commandSelection } from "../lib/glyphSelection";
 import { compileSearch, matchesSearch } from "../lib/fontSearch";
 import { categoryTree, groupFilters } from "../lib/fontSidebar";
 
+/** Sidebar entries that are always valid picks, whatever glyphs the font has. */
+const SPECIAL_CATEGORIES = ["All", "Incompatible", "Interpolation warnings"];
+
 const CATEGORY_ORDER = ["Uppercase", "Lowercase", "Letter", "Number", "Punctuation", "Symbol", "Separator", "Mark", "Other"];
 
 /** Why a regex search isn't running (SMO-56). */
@@ -124,9 +127,9 @@ function GlyphCell({ glyph, font, selected, onSelect, onOpen, drag, dragging, dr
 
 /** S03 · Font View — grid of glyphs with category sidebar and glyph info. */
 export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyphs, onSetExport, onSetFilters, onSetTags, onSetProductionName, onSetUnicodes, onSetGroups, onRenameGlyphs, onBatch, onReorder, onSetMetric, onRenameGlyph, onAddMissing, onAddNamed, onSetDirection, onSetVertical, onSetGlyphProperty, onSetColorLabel, onSetNote, onSetMetricsKey }: { font: FontView; onOpenGlyph: (name: string) => void; onSelectionChange?: (names: string[]) => void; onAddGlyphs?: () => void; onSetExport?: (names: string[], exportGlyph: boolean) => void; onSetFilters?: (filters: GlyphFilter[]) => Promise<void>; onSetTags?: (glyph: string, tags: string[]) => Promise<void>; onSetProductionName?: (glyph: string, name: string) => Promise<void>; onSetUnicodes?: (glyph: string, text: string) => Promise<void>; onSetGroups?: (glyph: string, left: string | null, right: string | null) => Promise<void>; onRenameGlyphs?: () => void; onBatch?: (operation: string) => void; onReorder?: (order: string[]) => void; onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>; onRenameGlyph?: (glyph: string, name: string) => void; onAddMissing?: (language: string) => Promise<void>; onAddNamed?: (name: string) => void; onSetDirection?: (glyph: string, direction: string) => Promise<void>; onSetVertical?: (glyph: string, which: "advance" | "tsb" | "bsb" | "reset", value: number | null) => Promise<void>; onSetGlyphProperty?: (names: string[], property: GlyphProperty, value: string) => Promise<void>; onSetColorLabel?: (names: string[], layer: string | null, label: ColorLabel | null) => Promise<void>; onSetNote?: (glyph: string, note: string) => Promise<void>; onSetMetricsKey?: (glyph: string, metric: "lsb" | "rsb" | "width", key: string | null) => Promise<void> }) {
-  const [category, setCategory] = useState<string>("All");
+  const [pickedCategory, setCategory] = useState<string>("All");
   // A subcategory narrows the chosen category (SMO-56, Handbook 5.6.2).
-  const [subcategory, setSubcategory] = useState<string | null>(null);
+  const [pickedSubcategory, setSubcategory] = useState<string | null>(null);
   // Which category's subcategories are unfolded, and which filter folder is open.
   const [openCategory, setOpenCategory] = useState<string | null>(null);
   const [openFolder, setOpenFolder] = useState<string | null>(null);
@@ -190,6 +193,14 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
   const incompatibleCount = useMemo(() => font.glyphs.filter((g) => !g.compatible).length, [font.glyphs]);
   const warningCount = useMemo(() => font.glyphs.filter((g) => g.compatible && g.interpolationWarnings).length, [font.glyphs]);
   const tree = useMemo(() => categoryTree(font.glyphs, CATEGORY_ORDER), [font.glyphs]);
+  // A picked category or subcategory that no glyph has any more (custom glyph data
+  // reloaded, glyphs removed or recategorised) falls back to All (SMO-57).
+  const pickedNode = tree.find((n) => n.category === pickedCategory);
+  const category = SPECIAL_CATEGORIES.includes(pickedCategory) || pickedNode ? pickedCategory : "All";
+  const subcategory = pickedNode && pickedSubcategory && pickedNode.subcategories.some((x) => x.name === pickedSubcategory)
+    ? pickedSubcategory
+    : null;
+  const allGlyphNames = useMemo(() => font.glyphs.map((g) => g.name), [font.glyphs]);
   const filterGroups = useMemo(() => groupFilters(font.filters), [font.filters]);
   const search = useMemo(() => compileSearch(query, useRegex), [query, useRegex]);
   const searchError = search.kind === "error" ? search.code : null;
@@ -683,7 +694,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
         </div>
         {shown.length ? (
           mode === "list" ? (
-            <GlyphListView glyphs={shown} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} />
+            <GlyphListView glyphs={shown} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} />
           ) : (
           <VirtualGrid glyphs={shown} cellSize={cellSize} onKeyDown={(e) => {
             // Enter opens the selected glyphs in Edit View tabs.
