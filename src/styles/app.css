@@ -1269,7 +1269,7 @@ hr.menu-separator { border: 0; }
 .stem-pill.is-match { background: var(--k-editor-selection); color: var(--k-text-on-accent); }
 
 /* SMO-57: why a typed glyph name can't be used, under the list's name field. */
-.list-name-warning { position: fixed; z-index: 60; max-width: 360px; margin: 0; box-shadow: var(--k-shadow-l); }
+.list-name-warning { position: absolute; z-index: 2; max-width: 360px; margin: 0; box-shadow: var(--k-shadow-l); }
 
 /* Settings › Glyph Data (SMO-57). */
 .glyph-data-settings { display: flex; flex-direction: column; gap: var(--k-space-12); }

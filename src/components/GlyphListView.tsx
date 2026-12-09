@@ -73,7 +73,6 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
 }) {
   const [sort, setSort] = useState<{ key: ColumnKey; dir: 1 | -1 } | null>(null);
   const [editing, setEditing] = useState<{ name: string; key: ColumnKey } | null>(null);
-  const editRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
   const [scrollTop, setScrollTop] = useState(0);
   const [boxH, setBoxH] = useState(480);
@@ -143,6 +142,11 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
     if (next === editing.name) return null;
     return glyphNameProblem(next, (n) => n !== editing.name && nameSet.has(n));
   })();
+  // Where the warning goes: under the edited row, from where the Name column starts.
+  const warningRow = nameWarning && editing ? sorted.findIndex((g) => g.name === editing.name) : -1;
+  const nameColumnStart = cols
+    .slice(0, cols.findIndex((c) => c.key === "name"))
+    .reduce((x, c) => x + widthOf(prefs, c), 0);
 
   function commit() {
     if (cancelled.current) { cancelled.current = false; setEditing(null); return; }
@@ -311,7 +315,6 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
                   >
                     {isEditing ? (
                       <input
-                        ref={editRef}
                         className="text-input list-edit"
                         autoFocus
                         value={draft}
@@ -349,16 +352,15 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
               })}
             </div>
           ))}
+          {/* Under the row being renamed, from the Name column; it scrolls with the rows. */}
+          {nameWarning && warningRow >= 0 && (
+            <p id="list-name-warning" className="notice notice-danger k-caption list-name-warning" role="alert"
+              style={{ top: (warningRow + 1) * ROW_H + 2, insetInlineStart: nameColumnStart }}>
+              {t(nameWarning.template, nameWarning.params)}
+            </p>
+          )}
         </div>
       </div>
-      {nameWarning && editRef.current && (() => {
-        const r = editRef.current.getBoundingClientRect();
-        return (
-          <p id="list-name-warning" className="notice notice-danger k-caption list-name-warning" role="alert" style={{ left: r.left, top: r.bottom + 4 }}>
-            {t(nameWarning.template, nameWarning.params)}
-          </p>
-        );
-      })()}
       {menu && (
         <div ref={menuRef} className="menu list-column-menu" role="menu" tabIndex={-1} aria-label={t("Columns")} style={{ left: menu.x, top: menu.y }}
           onKeyDown={(e) => {
