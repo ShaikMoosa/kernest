@@ -2787,4 +2787,5 @@ export const es: Dict = {
   "{file}: \"{name}\" has no layer for this master.": "{file}: «{name}» no tiene capa para este máster.",
   "The transformation has an invalid number.": "La transformación tiene un número no válido.",
   "A metric has an invalid number.": "Una métrica tiene un número no válido.",
+  "The transformation would flatten the glyphs; use a scale other than 0.": "La transformación aplanaría los glifos; usa una escala distinta de 0.",
 };

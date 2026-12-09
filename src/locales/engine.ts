@@ -662,4 +662,5 @@ export const ENGINE_MESSAGES = [
   "{file}: \"{name}\" has no layer for this master.",
   "The transformation has an invalid number.",
   "A metric has an invalid number.",
+  "The transformation would flatten the glyphs; use a scale other than 0.",
 ];

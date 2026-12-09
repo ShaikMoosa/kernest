@@ -1212,6 +1212,22 @@ mod tests {
         assert_eq!(layer_of(&g, "Aacute", "m01").width, 606.0);
     }
 
+    /// SMO-58: the Font View palette's Metrics keeps such composites following their base.
+    #[test]
+    fn batch_metrics_on_auto_composites_become_offsets() {
+        let f = aacute();
+        let names = ["Aacute".to_string()];
+        let (f, skipped) =
+            crate::batch::set_metrics(&f, &names, "m01", None, Some(25.0), None, false).unwrap();
+        assert!(skipped.is_empty());
+        let l = layer_of(&f, "Aacute", "m01");
+        assert_eq!(l.metrics_keys.right.as_deref(), Some("=+25"));
+        assert_eq!(l.width, 625.0);
+        // Still an automatic composite: the next metrics sync keeps the value.
+        let synced = sync_auto_metrics(&f, None);
+        assert_eq!(layer_of(&synced, "Aacute", "m01").width, 625.0);
+    }
+
     /// Handbook 8.1.4: typing a metric into such a composite stores it as an offset.
     #[test]
     fn metric_edits_on_auto_composites_become_offsets() {

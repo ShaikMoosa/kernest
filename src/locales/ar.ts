@@ -2998,4 +2998,5 @@ export const ar: Dict = {
   "{file}: \"{name}\" has no layer for this master.": "{file}: ليس للحرف \"{name}\" طبقة في هذه النسخة الرئيسية.",
   "The transformation has an invalid number.": "في التحويل رقم غير صالح.",
   "A metric has an invalid number.": "في أحد المقاييس رقم غير صالح.",
+  "The transformation would flatten the glyphs; use a scale other than 0.": "سيُسطّح التحويل الحروف؛ استخدم مقياسًا غير 0.",
 };
