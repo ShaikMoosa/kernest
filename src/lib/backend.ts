@@ -1288,8 +1288,15 @@ export interface Backend {
   setMetricsKey(glyph: string, masterId: string, metric: MetricName, key: string | null): Promise<LayerView>;
   /** Glyph › Update Metrics: applies every metrics key in the font. */
   updateMetrics(): Promise<{ problems: string[]; status: DocStatus }>;
-  /** Font View › Batch: applies a path operation to every selected glyph (one undo step). */
-  batchPathOperation(glyphs: string[], masterId: string, operation: BatchOperation): Promise<{ status: DocStatus }>;
+  /** Font View › Batch: applies a path operation to every selected glyph (one undo step);
+   *  `allMasters` reaches every master and brace layer, compatible or not. */
+  batchPathOperation(glyphs: string[], masterId: string, operation: BatchOperation, allMasters?: boolean): Promise<{ status: DocStatus }>;
+  /** Font View palette › Transformations: the affine around point `origin` (0–8) of each glyph's box. */
+  batchTransform(glyphs: string[], masterId: string, affine: number[], origin: number, allMasters: boolean): Promise<{ status: DocStatus }>;
+  /** Font View palette › Metrics: sets the given width and sidebearings on every selected glyph. */
+  batchSetMetrics(glyphs: string[], masterId: string, metrics: { lsb?: number; rsb?: number; width?: number }, allMasters: boolean): Promise<{ status: DocStatus; skipped: string[] }>;
+  /** Font View: image files dropped on glyphs become their layer images (one undo step). */
+  dropImagesOnGlyphs(masterId: string, drops: { glyph: string; file: string }[]): Promise<{ status: DocStatus; placed: string[]; problems: string[] }>;
   /** Font View › Batch › Update Metrics: applies metrics keys only to the selected glyphs. */
   updateMetricsFor(glyphs: string[]): Promise<{ problems: string[]; status: DocStatus }>;
   /** The named glyphs with every master's layer, for the Kernest clipboard. */
@@ -1827,8 +1834,13 @@ const tauriBackend: Backend = {
   exportUfo: (outDir, options) => invoke("export_ufo", { outDir, ...options }),
   setMetricsKey: (glyph, masterId, metric, key) => invoke("set_metrics_key", { glyph, masterId, metric, key }),
   updateMetrics: () => invoke("update_metrics"),
-  batchPathOperation: (glyphs, masterId, operation) =>
-    invoke("batch_path_operation", { glyphs, masterId, operation }),
+  batchPathOperation: (glyphs, masterId, operation, allMasters) =>
+    invoke("batch_path_operation", { glyphs, masterId, operation, allMasters: allMasters ?? false }),
+  batchTransform: (glyphs, masterId, affine, origin, allMasters) =>
+    invoke("batch_transform", { glyphs, masterId, affine, origin, allMasters }),
+  batchSetMetrics: (glyphs, masterId, metrics, allMasters) =>
+    invoke("batch_set_metrics", { glyphs, masterId, lsb: metrics.lsb ?? null, rsb: metrics.rsb ?? null, width: metrics.width ?? null, allMasters }),
+  dropImagesOnGlyphs: (masterId, drops) => invoke("drop_images_on_glyphs", { masterId, drops }),
   updateMetricsFor: (glyphs) => invoke("update_metrics_for", { glyphs }),
   copyGlyphs: (names) => invoke("copy_glyphs", { names }),
   pasteSpecial: (mode, targets, glyphs) => invoke("paste_special", { mode, targets, glyphs }),
@@ -2658,6 +2670,15 @@ const mockBackend: Backend = {
   },
   async batchPathOperation() {
     throw "Batch edits need the desktop app (npm run tauri dev).";
+  },
+  async batchTransform() {
+    throw "Batch edits need the desktop app (npm run tauri dev).";
+  },
+  async batchSetMetrics() {
+    throw "Batch edits need the desktop app (npm run tauri dev).";
+  },
+  async dropImagesOnGlyphs() {
+    throw "Images need the desktop app (npm run tauri dev).";
   },
   async updateMetricsFor() {
     throw "Metrics keys need the desktop app (npm run tauri dev).";

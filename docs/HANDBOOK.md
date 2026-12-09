@@ -132,6 +132,15 @@ A glyph name uses only the letters A–Z and a–z, the digits 0–9, period, un
 
 - **Rename Glyphs…** (Glyph menu, the Font View button, or double-clicking a name in List) renames many glyphs at once: find and replace (plain text or a regular expression), add or remove a suffix, over the selection or the whole font. A preview shows old → new before you commit. Components, kerning, metrics keys, lists and feature code that name a renamed glyph are updated too; if feature code changes, Kernest shows you the rewritten lines. One undo step.
 - **Batch** (Font View button, needs a selection) applies a command to every selected glyph at once: Correct Path Direction, Remove Overlap, Tidy up Paths, Round Coordinates, Decompose Components, Update Metrics, Set Anchors, Create Composites. One undo step for the whole batch.
+- **All masters**: in a font with several masters, tick **All masters** at the top of the batch commands, or hold **Alt** while you choose one, to run Correct Path Direction, Remove Overlap, Tidy up Paths and Round Coordinates on every master and brace layer, not only the current master. Without it, those commands still reach every master of a glyph whose masters are compatible (except Remove Overlap, which can change each master's outline differently). Decompose Components, Update Metrics, Set Anchors and Create Composites always work on every layer.
+
+### Palette for the selection
+
+With glyphs selected, the **Palette** under the glyph info (at the bottom of the sidebar in Grid, on the right in List) changes all of them at once, each as one undo step:
+
+- **Transformations** scales (X and Y, in percent), rotates, skews and mirrors each selected glyph around a point of its own outline box, picked in the 3×3 grid. Scale 110% around the bottom left, for example, makes every selected glyph 10% bigger, standing on the same spot.
+- **Metrics** sets the LSB, width and RSB of every selected glyph. Leave a field empty to keep that value as it is. Glyphs without outlines take a width but keep their sidebearings, and Kernest lists them.
+- **All masters** applies either one to every master of the selected glyphs; otherwise only the current master changes. Locked glyphs refuse the change.
 
 ### Copy and paste glyphs
 
@@ -377,6 +386,7 @@ The background is saved in the `.kernest` file and never exported into the font.
 Place a scan or a sketch behind a glyph to trace it.
 
 - **Glyph › Add Image…** picks a PNG, JPEG or GIF file. The image sits behind the outline at its own size; drag it to move it (unless it's locked).
+- **Drop image files on the Font View** to place many at once, in the current master. A file named after a glyph (`a.png`, `a.ss01.jpg`) goes to that glyph, wherever you drop it; a single file with any other name goes to the cell (or List row) you drop it on, which lights up as you drag. A picture more than twice the em tall or wide is scaled down to fit between the descender and the ascender. Files that aren't PNG, JPEG or GIF, are over 50 MB, or belong to locked glyphs are listed and left out. The whole drop is one undo step.
 - The **Image** panel in the editor sidebar sets its position (X, Y), size (W, H, in font units), rotation and lock. **Crop to Layer Bounds** shows only the part inside the glyph's width, from descender to ascender; **Reset Crop** shows all of it again. **Reveal** opens the file's folder; **Replace…** picks another file; **Remove** takes the image away.
 - Each master and layer has its own image.
 - **View › Show Image** shows or hides every image.

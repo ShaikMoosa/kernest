@@ -14,6 +14,29 @@ type R<T> = Result<T, String>;
 /// Applies `operation` to every glyph in `glyphs`. `master_id` is the active master;
 /// it decides which layer seeds a direction plan and which layer remove-overlap edits.
 pub fn path_operation(font: &Font, glyphs: &[String], master_id: &str, operation: &str) -> R<Font> {
+    path_operation_on(font, glyphs, master_id, operation, false)
+}
+
+/// The master and brace layers of a glyph: the layers "All masters" reaches.
+fn master_layers(g: &crate::model::Glyph) -> Vec<String> {
+    g.layers
+        .iter()
+        .filter(|l| l.is_master() || l.location.is_some())
+        .map(|l| l.key().to_string())
+        .collect()
+}
+
+/// [`path_operation`], with `all_masters` (Font View › Actions › All masters, or Alt)
+/// reaching every master and brace layer of each glyph even where the masters aren't
+/// compatible, and running Remove Overlap on each of them too. Each layer then gets
+/// its own direction plan unless the glyph is compatible.
+pub fn path_operation_on(
+    font: &Font,
+    glyphs: &[String],
+    master_id: &str,
+    operation: &str,
+    all_masters: bool,
+) -> R<Font> {
     match operation {
         "correct-direction" | "remove-overlap" | "tidy-up" | "round-coordinates" | "decompose" => {}
         other => return Err(format!("Unknown path operation \"{other}\"")),
@@ -35,24 +58,22 @@ pub fn path_operation(font: &Font, glyphs: &[String], master_id: &str, operation
             .ok_or_else(|| format!("\"{name}\" has no layer for that master."))?;
         // Remove-overlap can change topology differently in each master, so it stays on
         // the active layer; the other edits keep compatible masters in step.
-        let all_masters = operation != "remove-overlap"
-            && current.is_master()
-            && font.masters.len() > 1
-            && check_glyph(font, name).is_empty();
-        let targets: Vec<String> = if all_masters {
-            g.layers
-                .iter()
-                .filter(|l| l.is_master() || l.location.is_some())
-                .map(|l| l.key().to_string())
-                .collect()
+        let compatible = font.masters.len() > 1 && check_glyph(font, name).is_empty();
+        let in_step = operation != "remove-overlap" && current.is_master() && compatible;
+        let targets: Vec<String> = if in_step || all_masters {
+            master_layers(g)
         } else {
             vec![master_id.to_string()]
         };
         if operation == "correct-direction" {
-            let plan = pathops::direction_plan(current);
+            let shared = pathops::direction_plan(current);
             for id in &targets {
+                // Incompatible masters reached through "All masters": each its own plan.
+                let own = (!in_step)
+                    .then(|| g.layer(id).map(pathops::direction_plan))
+                    .flatten();
                 if let Some(l) = ng.layer_mut(id) {
-                    pathops::apply_direction(l, &plan);
+                    pathops::apply_direction(l, own.as_ref().unwrap_or(&shared));
                 }
             }
         } else {
@@ -74,6 +95,113 @@ pub fn path_operation(font: &Font, glyphs: &[String], master_id: &str, operation
         }
     }
     Ok(next)
+}
+
+/// The layers a Font View palette edit reaches in one glyph: the active master's
+/// layer, or every master and brace layer.
+fn palette_targets(g: &crate::model::Glyph, master_id: &str, all_masters: bool) -> Vec<String> {
+    if all_masters {
+        master_layers(g)
+    } else if g.layer(master_id).is_some() {
+        vec![master_id.to_string()]
+    } else {
+        Vec::new()
+    }
+}
+
+/// Font View palette › Transformations: transforms each selected glyph as a whole by
+/// `affine` around the point `origin` (0–8, row-major from the top left) of its own
+/// outline box on the active master. Every layer it reaches uses that same point, so
+/// compatible masters stay compatible. Glyphs without outlines turn around 0,0.
+pub fn transform(
+    font: &Font,
+    glyphs: &[String],
+    master_id: &str,
+    affine: &crate::transform::Affine,
+    origin: usize,
+    all_masters: bool,
+) -> R<Font> {
+    if affine.iter().any(|v| !v.is_finite()) || origin > 8 {
+        return Err("The transformation has an invalid number.".into());
+    }
+    let mut next = font.clone();
+    for name in glyphs {
+        let g = font
+            .glyph(name)
+            .ok_or_else(|| format!("There is no glyph named \"{name}\"."))?;
+        let point = g
+            .layer(master_id)
+            .and_then(|l| crate::geometry::bounds(font, l))
+            .map(|b| {
+                let xs = [b.min_x, (b.min_x + b.max_x) / 2.0, b.max_x];
+                let ys = [b.max_y, (b.min_y + b.max_y) / 2.0, b.min_y];
+                (xs[origin % 3], ys[origin / 3])
+            })
+            .unwrap_or((0.0, 0.0));
+        let ng = next.glyph_mut(name).expect("glyph exists");
+        for key in palette_targets(g, master_id, all_masters) {
+            if let Some(l) = ng.layer_mut(&key) {
+                crate::transform::apply(l, &crate::transform::Selection::default(), affine, point);
+            }
+        }
+    }
+    Ok(next)
+}
+
+/// Font View palette › Metrics: sets the width, then the left and then the right
+/// sidebearing of each selected glyph (those given). Sidebearings can't be set on a
+/// layer without outlines; such glyphs are returned as skipped.
+pub fn set_metrics(
+    font: &Font,
+    glyphs: &[String],
+    master_id: &str,
+    lsb: Option<f64>,
+    rsb: Option<f64>,
+    width: Option<f64>,
+    all_masters: bool,
+) -> R<(Font, Vec<String>)> {
+    use crate::edit::{with_metric, MetricEdit};
+    if [lsb, rsb, width].iter().flatten().any(|v| !v.is_finite()) {
+        return Err("A metric has an invalid number.".into());
+    }
+    let edits: Vec<MetricEdit> = [
+        width.map(MetricEdit::Width),
+        lsb.map(MetricEdit::Lsb),
+        rsb.map(MetricEdit::Rsb),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let mut next = font.clone();
+    let mut skipped = Vec::new();
+    for name in glyphs {
+        let g = font
+            .glyph(name)
+            .ok_or_else(|| format!("There is no glyph named \"{name}\"."))?;
+        let mut missed = false;
+        for key in palette_targets(g, master_id, all_masters) {
+            for edit in &edits {
+                let sidebearing = !matches!(edit, MetricEdit::Width(_));
+                let empty = next
+                    .glyph(name)
+                    .and_then(|g| g.layer(&key))
+                    .is_none_or(|l| crate::geometry::bounds(&next, l).is_none());
+                if sidebearing && empty {
+                    missed = true;
+                    continue;
+                }
+                let layer = with_metric(&next, name, &key, *edit).map_err(|e| e.to_string())?;
+                *next
+                    .glyph_mut(name)
+                    .and_then(|g| g.layer_mut(&key))
+                    .expect("layer exists") = layer;
+            }
+        }
+        if missed {
+            skipped.push(name.clone());
+        }
+    }
+    Ok((next, skipped))
 }
 
 #[cfg(test)]
@@ -166,6 +294,155 @@ mod tests {
         let before = f.glyph("H").unwrap().layer("m02").unwrap().clone();
         let out = path_operation(&f, &["H".into()], "m01", "remove-overlap").unwrap();
         assert_eq!(out.glyph("H").unwrap().layer("m02").unwrap(), &before);
+    }
+
+    fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Shape {
+        use crate::model::{Node, NodeKind, Path};
+        Shape::Path(Path {
+            locked: false,
+            stroke: None,
+            mask: false,
+            closed: true,
+            nodes: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+                .into_iter()
+                .map(|(x, y)| Node::new(x, y, NodeKind::Line))
+                .collect(),
+        })
+    }
+
+    /// Three masters; glyph "H" is two overlapping squares in each.
+    fn three_masters_with_overlap() -> Font {
+        let mut f = two_masters();
+        let mut m3 = f.masters[0].clone();
+        m3.id = "m03".into();
+        m3.name = "Black".into();
+        f.masters.push(m3);
+        let g = f.glyph_mut("H").unwrap();
+        let mut l3 = g.layer("m01").unwrap().clone();
+        l3.master_id = "m03".into();
+        g.layers.push(l3);
+        for l in &mut g.layers {
+            l.shapes = vec![rect(0.0, 0.0, 100.0, 100.0), rect(50.0, 50.0, 150.0, 150.0)];
+        }
+        f
+    }
+
+    #[test]
+    fn remove_overlap_on_all_masters_processes_each_master() {
+        let f = three_masters_with_overlap();
+        let out = path_operation_on(&f, &["H".into()], "m01", "remove-overlap", true).unwrap();
+        for id in ["m01", "m02", "m03"] {
+            assert_eq!(
+                out.glyph("H").unwrap().layer(id).unwrap().shapes.len(),
+                1,
+                "{id}"
+            );
+        }
+        // Without it only the active master changes.
+        let one = path_operation_on(&f, &["H".into()], "m01", "remove-overlap", false).unwrap();
+        assert_eq!(
+            one.glyph("H").unwrap().layer("m02").unwrap().shapes.len(),
+            2
+        );
+    }
+
+    #[test]
+    fn all_masters_reaches_incompatible_glyphs() {
+        let mut f = three_masters_with_overlap();
+        // m03 gets a third shape, so H's masters no longer interpolate.
+        f.glyph_mut("H")
+            .unwrap()
+            .layer_mut("m03")
+            .unwrap()
+            .shapes
+            .push(rect(300.0, 0.0, 400.5, 100.5));
+        let out = path_operation_on(&f, &["H".into()], "m01", "round-coordinates", true).unwrap();
+        let l = out.glyph("H").unwrap().layer("m03").unwrap();
+        let Shape::Path(p) = &l.shapes[2] else {
+            panic!()
+        };
+        assert!(p
+            .nodes
+            .iter()
+            .all(|n| n.x.fract() == 0.0 && n.y.fract() == 0.0));
+        let kept = path_operation_on(&f, &["H".into()], "m01", "round-coordinates", false).unwrap();
+        assert_eq!(
+            kept.glyph("H").unwrap().layer("m03"),
+            f.glyph("H").unwrap().layer("m03")
+        );
+    }
+
+    #[test]
+    fn transform_scales_every_selected_glyph_around_its_own_box() {
+        let f = three_masters_with_overlap();
+        let mut f = f;
+        let o = f.glyph("H").unwrap().layer("m01").unwrap().clone();
+        f.glyph_mut("o")
+            .unwrap()
+            .layers
+            .retain(|l| l.master_id != "m01");
+        let mut ol = o.clone();
+        ol.shapes = vec![rect(200.0, 0.0, 300.0, 100.0)];
+        f.glyph_mut("o").unwrap().layers.push(ol);
+        let s = crate::transform::scale(1.1, 1.1);
+        // Origin 6: bottom left of each glyph's box.
+        let out = transform(&f, &["H".into(), "o".into()], "m01", &s, 6, false).unwrap();
+        let b = |g: &str, id: &str| {
+            crate::geometry::bounds(&out, out.glyph(g).unwrap().layer(id).unwrap()).unwrap()
+        };
+        let h = b("H", "m01");
+        assert!((h.min_x - 0.0).abs() < 1e-9 && (h.max_x - 165.0).abs() < 1e-9);
+        let o = b("o", "m01");
+        assert!(
+            (o.min_x - 200.0).abs() < 1e-9
+                && (o.max_x - 310.0).abs() < 1e-9
+                && o.min_y.abs() < 1e-9
+        );
+        // Other masters are untouched unless all masters is on.
+        assert!((b("H", "m02").max_x - 150.0).abs() < 1e-9);
+        let all = transform(&f, &["H".into()], "m01", &s, 6, true).unwrap();
+        for id in ["m01", "m02", "m03"] {
+            let r =
+                crate::geometry::bounds(&all, all.glyph("H").unwrap().layer(id).unwrap()).unwrap();
+            assert!((r.max_x - 165.0).abs() < 1e-9, "{id}");
+        }
+        assert!(transform(
+            &f,
+            &["H".into()],
+            "m01",
+            &[f64::NAN, 0.0, 0.0, 1.0, 0.0, 0.0],
+            4,
+            false
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn metrics_set_on_every_selected_glyph_and_skip_empty_sidebearings() {
+        let mut f = three_masters_with_overlap();
+        let empty = {
+            let mut g = f.glyph("H").unwrap().clone();
+            g.name = "empty".into();
+            g.unicodes.clear();
+            for l in &mut g.layers {
+                l.shapes.clear();
+            }
+            g
+        };
+        f.glyphs.push(empty);
+        let names = ["H".to_string(), "empty".to_string()];
+        let (out, skipped) =
+            set_metrics(&f, &names, "m01", Some(20.0), Some(30.0), Some(500.0), true).unwrap();
+        assert_eq!(skipped, vec!["empty".to_string()]);
+        for id in ["m01", "m02", "m03"] {
+            let l = out.glyph("H").unwrap().layer(id).unwrap();
+            let b = crate::geometry::bounds(&out, l).unwrap();
+            assert!(
+                (b.min_x - 20.0).abs() < 1e-9 && (l.width - b.max_x - 30.0).abs() < 1e-9,
+                "{id}"
+            );
+            assert_eq!(out.glyph("empty").unwrap().layer(id).unwrap().width, 500.0);
+        }
     }
 
     #[test]
