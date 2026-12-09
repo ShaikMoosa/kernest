@@ -137,6 +137,34 @@ pub(crate) fn placed_image(
     }
 }
 
+/// How much of a picture is read to find its size: enough for the PNG and GIF headers
+/// and for JPEG frame headers behind ordinary metadata.
+const PROBE_BYTES: u64 = 1024 * 1024;
+
+/// A dropped picture's pixel size, read from the start of the file (the whole file
+/// only when a JPEG's frame header lies further in), or why it can't be placed.
+fn probe_image(file: &Path) -> Result<(u32, u32), String> {
+    use std::io::Read;
+    let len = std::fs::metadata(file)
+        .map_err(|e| format!("couldn't read it ({e})."))?
+        .len();
+    if len > MAX_DROP_BYTES {
+        return Err("the file is over 50 MB.".into());
+    }
+    let mut head = Vec::new();
+    std::fs::File::open(file)
+        .and_then(|f| f.take(PROBE_BYTES).read_to_end(&mut head))
+        .map_err(|e| format!("couldn't read it ({e})."))?;
+    let size = match image_size(&head) {
+        Some(s) => Some(s),
+        None if len > PROBE_BYTES => std::fs::read(file)
+            .map_err(|e| format!("couldn't read it ({e})."))
+            .map(|b| image_size(&b))?,
+        None => None,
+    };
+    size.ok_or_else(|| "Kernest can show PNG, JPEG and GIF images.".into())
+}
+
 /// Font View: image files dropped on the grid become the layer images of the glyphs
 /// they're matched to (by file name, or the cell they were dropped on), on the
 /// active master, in one undoable step. Unreadable, unsupported, too large or
@@ -147,6 +175,12 @@ pub fn drop_images_on_glyphs(
     master_id: String,
     drops: Vec<ImageDrop>,
 ) -> CmdResult<DropImagesResult> {
+    // The files are measured before the font is locked, so a slow disk or a big
+    // picture doesn't hold up everything else.
+    let probed: Vec<Result<(u32, u32), String>> = drops
+        .iter()
+        .map(|d| probe_image(Path::new(&d.file)))
+        .collect();
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let (ascender, descender) = doc
@@ -158,7 +192,7 @@ pub fn drop_images_on_glyphs(
     let mut next = doc.font.clone();
     let mut placed = Vec::new();
     let mut problems = Vec::new();
-    for d in drops {
+    for (d, size) in drops.into_iter().zip(probed) {
         let file = Path::new(&d.file);
         let shown = file
             .file_name()
@@ -172,22 +206,12 @@ pub fn drop_images_on_glyphs(
             problems.push(format!("{shown}: \"{}\" is locked.", d.glyph));
             continue;
         }
-        if std::fs::metadata(file).is_ok_and(|m| m.len() > MAX_DROP_BYTES) {
-            problems.push(format!("{shown}: the file is over 50 MB."));
-            continue;
-        }
-        let size = match std::fs::read(file) {
-            Ok(bytes) => image_size(&bytes),
-            Err(e) => {
-                problems.push(format!("{shown}: couldn't read it ({e})."));
+        let size = match size {
+            Ok(size) => size,
+            Err(why) => {
+                problems.push(format!("{shown}: {why}"));
                 continue;
             }
-        };
-        let Some(size) = size else {
-            problems.push(format!(
-                "{shown}: Kernest can show PNG, JPEG and GIF images."
-            ));
-            continue;
         };
         let Some(layer) = g.layer_mut(&master_id) else {
             problems.push(format!(
@@ -622,6 +646,26 @@ mod tests {
         let big = placed_image("a.png".into(), (3000, 5000), 1000.0, 800.0, -200.0);
         assert!((big.scale_x - 0.2).abs() < 1e-12 && big.scale_y == big.scale_x);
         assert_eq!((big.x, big.y), (0.0, -200.0));
+    }
+
+    #[test]
+    fn dropped_files_are_measured_or_explained() {
+        let dir = std::env::temp_dir().join(format!("kernest-probe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        png.extend(300u32.to_be_bytes());
+        png.extend(200u32.to_be_bytes());
+        std::fs::write(dir.join("a.png"), &png).unwrap();
+        std::fs::write(dir.join("b.bmp"), b"BM nope").unwrap();
+        assert_eq!(probe_image(&dir.join("a.png")), Ok((300, 200)));
+        assert_eq!(
+            probe_image(&dir.join("b.bmp")).unwrap_err(),
+            "Kernest can show PNG, JPEG and GIF images."
+        );
+        assert!(probe_image(&dir.join("missing.png"))
+            .unwrap_err()
+            .starts_with("couldn't read it"));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

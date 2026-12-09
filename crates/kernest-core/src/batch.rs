@@ -124,6 +124,12 @@ pub fn transform(
     if affine.iter().any(|v| !v.is_finite()) || origin > 8 {
         return Err("The transformation has an invalid number.".into());
     }
+    // A zero scale (or a skew of 90°) would flatten every glyph to a line.
+    if (affine[0] * affine[3] - affine[1] * affine[2]).abs() < 1e-9 {
+        return Err(
+            "The transformation would flatten the glyphs; use a scale other than 0.".into(),
+        );
+    }
     let mut next = font.clone();
     for name in glyphs {
         let g = font
@@ -188,6 +194,12 @@ pub fn set_metrics(
                     .is_none_or(|l| crate::geometry::bounds(&next, l).is_none());
                 if sidebearing && empty {
                     missed = true;
+                    continue;
+                }
+                // A composite spaced by its first component keeps following it: the
+                // value becomes an =+n offset, as when it's typed in one glyph.
+                if let Some(f) = crate::anchors::auto_metric_edit(&next, name, &key, *edit)? {
+                    next = f;
                     continue;
                 }
                 let layer = with_metric(&next, name, &key, *edit).map_err(|e| e.to_string())?;
@@ -415,6 +427,9 @@ mod tests {
             false
         )
         .is_err());
+        // Scale 0 would flatten the glyphs: refused, and nothing changes.
+        let flat = crate::transform::scale(0.0, 1.0);
+        assert!(transform(&f, &["H".into()], "m01", &flat, 4, false).is_err());
     }
 
     #[test]
