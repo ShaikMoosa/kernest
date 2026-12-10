@@ -1227,6 +1227,12 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
                     }
                     if opts.otf {
                         match cff::ttf_to_otf(&bytes, &ufo, inst_family, style)
+                            .map(|(o, notes)| {
+                                for n in notes {
+                                    report.warnings.push(format!("{style} (OTF): {n}"));
+                                }
+                                o
+                            })
                             .and_then(|o| vorg::add(&o, &bytes))
                             .map(|o| {
                                 colorize(
@@ -5497,6 +5503,112 @@ pub(crate) mod tests {
             },
         ];
         f
+    }
+
+    /// SMO-59: with a ROS set, the OTF's CFF is CID-keyed: ROS first in the Top DICT,
+    /// a charset of CIDs from the mapping, one Font DICT, and a post table without names.
+    #[test]
+    fn cid_keyed_otf_has_ros_cids_and_one_font_dict() {
+        use write_fonts::read::ps::cff::dict::{self, Entry};
+        use write_fonts::read::ps::cff::index::Index;
+        use write_fonts::read::ps::cff::CffFontRef;
+        use write_fonts::types::{Fixed, GlyphId};
+        let mut f = sample_font();
+        let mut c = kernest_core::cid::parse_ros("Adobe-Japan1-7").unwrap();
+        c.map.insert("H".into(), 1200);
+        c.map.insert("space".into(), 1);
+        f.info.cid = Some(c);
+        let out = tempfile::tempdir().unwrap();
+        let mut opts = ExportOptions::ttf(false, true, out.path());
+        opts.otf = true;
+        let r = export(&f, &opts).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        // The sample's other glyphs aren't in the mapping: numbered after 1200, and said so.
+        assert!(
+            r.warnings
+                .iter()
+                .any(|w| w.contains("no CID in the mapping, so they were numbered from 1201")),
+            "{:?}",
+            r.warnings
+        );
+        let otf = std::fs::read(&r.files.iter().find(|x| x.format == "otf").unwrap().path).unwrap();
+        let font = FontRef::new(&otf).unwrap();
+        let table = font
+            .table_data(write_fonts::types::Tag::new(b"CFF "))
+            .unwrap();
+        let table = table.as_bytes();
+
+        let hdr = usize::from(table[2]);
+        let names = Index::new(&table[hdr..], false).unwrap();
+        let top_at = hdr + names.size_in_bytes().unwrap();
+        let top_index = Index::new(&table[top_at..], false).unwrap();
+        let strings =
+            Index::new(&table[top_at + top_index.size_in_bytes().unwrap()..], false).unwrap();
+        let text = |sid: write_fonts::read::ps::Sid| -> String {
+            let i = sid.to_u16() as usize;
+            String::from_utf8(strings.get(i - 391).unwrap().to_vec()).unwrap()
+        };
+        let top: Vec<Entry> = dict::entries(top_index.get(0).unwrap(), None)
+            .filter_map(|e| e.ok())
+            .collect();
+        let Entry::Ros {
+            registry,
+            ordering,
+            supplement,
+        } = &top[0]
+        else {
+            panic!("ROS must come first: {top:?}");
+        };
+        assert_eq!(
+            (text(*registry), text(*ordering)),
+            ("Adobe".to_string(), "Japan1".to_string())
+        );
+        assert_eq!(*supplement, Fixed::from_i32(7));
+        assert!(top
+            .iter()
+            .any(|e| matches!(e, Entry::CidCount(n) if *n > 1200)));
+        assert!(
+            !top.iter().any(|e| matches!(e, Entry::PrivateDictRange(_))),
+            "the Private DICT is in the Font DICT"
+        );
+
+        let cff = CffFontRef::new_cff(table, 0, None).unwrap();
+        assert!(cff.is_cid());
+        assert_eq!(cff.num_subfonts(), 1);
+        let gid = font.cmap().unwrap().map_codepoint('H').unwrap();
+        assert_eq!(cff.subfont_index(gid), Some(0));
+        let charset = cff.charset().unwrap();
+        assert_eq!(charset.string_id(gid).unwrap().to_u16(), 1200);
+        assert_eq!(charset.string_id(GlyphId::new(0)).unwrap().to_u16(), 0);
+        let space = font.cmap().unwrap().map_codepoint(' ').unwrap();
+        assert_eq!(charset.string_id(space).unwrap().to_u16(), 1);
+        // The outlines still draw through the Font DICT's Private DICT.
+        assert!(cff.subfont(0, &[]).is_ok());
+        // post version 3: no glyph names.
+        let post = font
+            .table_data(write_fonts::types::Tag::new(b"post"))
+            .unwrap();
+        assert_eq!(&post.as_bytes()[..4], &[0, 3, 0, 0]);
+        assert_eq!(post.as_bytes().len(), 32);
+
+        // Without a ROS the font stays name-keyed.
+        f.info.cid = None;
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &opts_otf(out.path())).unwrap();
+        let otf = std::fs::read(&r.files.iter().find(|x| x.format == "otf").unwrap().path).unwrap();
+        let font = FontRef::new(&otf).unwrap();
+        let table = font
+            .table_data(write_fonts::types::Tag::new(b"CFF "))
+            .unwrap();
+        assert!(!CffFontRef::new_cff(table.as_bytes(), 0, None)
+            .unwrap()
+            .is_cid());
+    }
+
+    fn opts_otf(dir: &std::path::Path) -> ExportOptions {
+        let mut o = ExportOptions::ttf(false, true, dir);
+        o.otf = true;
+        o
     }
 
     #[test]

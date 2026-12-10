@@ -575,6 +575,7 @@ fn build(
         custom_parameters: Vec::new(),
         virtual_masters: Vec::new(),
         numbers: BTreeMap::new(),
+        cid: None,
     };
 
     // Masters, with the default one first so it is the reference for empty layers.

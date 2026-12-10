@@ -1302,3 +1302,6 @@ hr.menu-separator { border: 0; }
 .origin-radio:hover { background: radial-gradient(circle, var(--k-text-muted) 3px, transparent 3.5px); }
 .origin-radio:checked { background: radial-gradient(circle, var(--k-accent-default) 3px, transparent 3.5px); }
 .origin-radio:focus-visible { outline: 2px solid var(--k-border-focus); outline-offset: 1px; }
+
+/* SMO-59 · Font Info › CID-keyed font: the mapping line. */
+.cid-mapping { align-items: center; gap: var(--k-space-8); margin-top: var(--k-space-8); }

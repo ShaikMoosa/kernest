@@ -138,6 +138,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         custom_parameters: Vec::new(),
         virtual_masters: Vec::new(),
         numbers: BTreeMap::new(),
+        cid: None,
     };
 
     // Glyphs in the file's order, then any the order doesn't mention.
@@ -577,6 +578,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
                 }
             }
             font.info.custom_parameters = custom_parameters(&root);
+            font.info.cid = ros_parameter(&root);
             font.variable_fonts = variable_settings_from(&root, &font, &mut warnings);
             read_virtual_masters(&root, &mut font);
             read_numbers(&root, &mut font, &master_ids);
@@ -1624,6 +1626,7 @@ pub(crate) const HANDLED_PARAMETERS: &[&str] = &[
     "Axis Mappings",
     "Axis Location",
     "Use Typo Metrics",
+    "ROS",
     "Color Palettes",
     "typoAscender",
     "typoDescender",
@@ -1660,6 +1663,34 @@ pub(crate) const HANDLED_PARAMETERS: &[&str] = &[
     "trademark",
     "sampleText",
 ];
+
+/// The ROS parameter (SMO-59): a CID-keyed font's character collection, written as
+/// `Adobe-Japan1-7` or as a Registry / Ordering / Supplement dictionary.
+fn ros_parameter(root: &glyphs_reader::Plist) -> Option<kernest_core::CidSettings> {
+    let p = root
+        .get("customParameters")?
+        .as_array()?
+        .iter()
+        .find(|p| p.get("name").and_then(|n| n.as_str()) == Some("ROS"))?;
+    let v = p.get("value")?;
+    if let Some(s) = v.as_str() {
+        return kernest_core::cid::parse_ros(s);
+    }
+    let field = |k: &str| {
+        v.get(k).and_then(|x| {
+            x.as_str()
+                .map(String::from)
+                .or_else(|| num(x).map(|n| n.to_string()))
+        })
+    };
+    let supplement = v.get("Supplement").and_then(num)?;
+    Some(kernest_core::CidSettings {
+        registry: field("Registry")?,
+        ordering: field("Ordering")?,
+        supplement: supplement.max(0.0) as u32,
+        map: Default::default(),
+    })
+}
 
 /// The font's custom parameters that Kernest has no setting for, value text intact.
 fn custom_parameters(root: &glyphs_reader::Plist) -> Vec<kernest_core::CustomParameter> {

@@ -168,6 +168,20 @@ export async function pickCompareSource(): Promise<string | null> {
   return typeof picked === "string" ? picked : null;
 }
 
+/** Picks a glyph-name-to-CID mapping file (Font Info › CID-keyed font, SMO-59). */
+export async function pickCidMapping(): Promise<string | null> {
+  if (!isTauri) return null;
+  const picked = await open({
+    multiple: false,
+    title: t("Import CID mapping from"),
+    filters: [
+      { name: t("CID mapping"), extensions: ["txt", "map"] },
+      { name: t("All files"), extensions: ["*"] },
+    ],
+  });
+  return typeof picked === "string" ? picked : null;
+}
+
 /** Picks a .fea file to merge into the feature code (File › Import Features…). */
 export async function pickFeaFile(): Promise<string | null> {
   if (!isTauri) return null;

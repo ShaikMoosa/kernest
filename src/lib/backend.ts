@@ -876,6 +876,17 @@ export interface PixelPreview {
   status: DocStatus;
 }
 
+/** A CID-keyed font's collection and how many glyphs its imported mapping names. */
+export interface CidView {
+  registry: string;
+  ordering: string;
+  supplement: number;
+  /** Glyph names in the imported mapping (0: none). */
+  mapped: number;
+  /** Identity orderings number glyphs by glyph id and need no mapping. */
+  identity: boolean;
+}
+
 export interface FontInfo {
   familyName: string;
   unitsPerEm: number;
@@ -902,6 +913,10 @@ export interface FontInfo {
   gasp: GaspRange[];
   /** Write a legacy kern table into static fonts ("Export kern Table"). */
   exportKernTable: boolean;
+  /** CID-keyed font settings (SMO-59); null exports a name-keyed CFF. */
+  cid: CidView | null;
+  /** Collections offered in Font Info, such as Adobe-Japan1-7. */
+  cidPresets: string[];
   /** The edit view's snap grid, if set. */
   grid: Grid | null;
   /** Applications use the typo metrics for line spacing (OS/2 fsSelection bit 7). */
@@ -1206,6 +1221,11 @@ export interface Backend {
   setVerticalMetrics(masterId: string, vertical: VerticalMetrics): Promise<FontInfo>;
   setUseTypoMetrics(on: boolean): Promise<FontInfo>;
   setExportKernTable(on: boolean): Promise<FontInfo>;
+  /** Font Info › CID-keyed font: the collection, or null to export a name-keyed CFF. */
+  setCid(ros: { registry: string; ordering: string; supplement: number } | null): Promise<FontInfo>;
+  /** Reads a glyph-name-to-CID mapping file into the font. */
+  importCidMapping(path: string): Promise<FontInfo>;
+  clearCidMapping(): Promise<FontInfo>;
   setCustomParameters(parameters: CustomParameter[]): Promise<FontInfo>;
   /** One master's custom parameters (OS/2 values per master, SMO-27). */
   setMasterCustomParameters(masterId: string, parameters: CustomParameter[]): Promise<FontInfo>;
@@ -1786,6 +1806,9 @@ const tauriBackend: Backend = {
   setVerticalMetrics: (masterId, vertical) => invoke("set_vertical_metrics", { masterId, vertical }),
   setUseTypoMetrics: (on) => invoke("set_use_typo_metrics", { on }),
   setExportKernTable: (on) => invoke("set_export_kern_table", { on }),
+  setCid: (ros) => invoke("set_cid", { registry: ros?.registry ?? null, ordering: ros?.ordering ?? null, supplement: ros?.supplement ?? null }),
+  importCidMapping: (path) => invoke("import_cid_mapping", { path }),
+  clearCidMapping: () => invoke("clear_cid_mapping"),
   setCustomParameters: (parameters) => invoke("set_custom_parameters", { parameters }),
   setMasterCustomParameters: (masterId, parameters) => invoke("set_master_custom_parameters", { masterId, parameters }),
   setVirtualMasters: (virtualMasters) => invoke("set_virtual_masters", { virtualMasters }),
@@ -2254,7 +2277,7 @@ function mockInfo(d: MockDoc): FontInfo {
   if (d.masters.length > 1 && d.axes.length === 0) warnings.push("There are several masters but no axes. Add an axis in Font Info › Axes.");
   if (d.axes.length && !d.masters.some((m) => d.axes.every((a) => (m.location[a.tag] ?? a.default) === a.default)))
     warnings.push("No master sits at the default location of every axis; interpolation needs one.");
-  return { ...metaCopy(d), hinting: d.hinting ?? DEFAULT_HINTING, controlInstructions: d.controlInstructions ?? "", psHinting: d.psHinting ?? DEFAULT_PS_HINTING, gasp: d.gasp ?? [], exportKernTable: false, grid: d.grid ?? null, useTypoMetrics: false, customParameters: [], virtualMasters: [], numbers: {}, palettes: [], masterPalettes: {}, defaultMasterId: def.id, glyphOrder: d.glyphs.map((g) => g.name), warnings, incompatible: 0, status: status(d) };
+  return { ...metaCopy(d), hinting: d.hinting ?? DEFAULT_HINTING, controlInstructions: d.controlInstructions ?? "", psHinting: d.psHinting ?? DEFAULT_PS_HINTING, gasp: d.gasp ?? [], exportKernTable: false, cid: null, cidPresets: ["Adobe-Japan1-7", "Adobe-GB1-6", "Adobe-CNS1-7", "Adobe-Korea1-2", "Adobe-KR-9", "Adobe-Identity-0"], grid: d.grid ?? null, useTypoMetrics: false, customParameters: [], virtualMasters: [], numbers: {}, palettes: [], masterPalettes: {}, defaultMasterId: def.id, glyphOrder: d.glyphs.map((g) => g.name), warnings, incompatible: 0, status: status(d) };
 }
 
 /** Applies a font-level edit as one undoable step (mirrors History::apply_font). */
@@ -2471,6 +2494,15 @@ const mockBackend: Backend = {
   },
   async setVerticalMetrics() {
     throw "Line spacing needs the desktop app (npm run tauri dev).";
+  },
+  async setCid() {
+    throw "CID-keyed fonts need the desktop app (npm run tauri dev).";
+  },
+  async importCidMapping() {
+    throw "CID-keyed fonts need the desktop app (npm run tauri dev).";
+  },
+  async clearCidMapping() {
+    throw "CID-keyed fonts need the desktop app (npm run tauri dev).";
   },
   async setExportKernTable() {
     throw "The kern table setting needs the desktop app (npm run tauri dev).";

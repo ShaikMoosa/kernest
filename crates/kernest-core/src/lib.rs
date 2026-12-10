@@ -14,6 +14,7 @@ pub mod badrefs;
 pub mod batch;
 pub mod bidi;
 pub mod booleans;
+pub mod cid;
 pub mod clipboard;
 pub mod color;
 pub mod compare;
