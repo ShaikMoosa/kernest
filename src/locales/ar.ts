@@ -3007,7 +3007,7 @@ export const ar: Dict = {
   "Registry": "السجل",
   "Ordering": "الترتيب",
   "Supplement": "الملحق",
-  "The supplement is a whole number, 0 or more.": "الملحق عدد صحيح، 0 أو أكثر.",
+  "The supplement is a whole number from 0 to 9999.": "الملحق عدد صحيح من 0 إلى 9999.",
   "No mapping needed: glyphs are numbered in glyph order.": "لا حاجة إلى تعيين: تُرقَّم الحروف حسب ترتيبها.",
   "No mapping imported: unmapped glyphs are numbered after the highest CID, and the export lists them.": "لم يُستورد تعيين: تُرقَّم الحروف غير المعيّنة بعد أعلى CID، ويذكرها التصدير.",
   "A text file with one CID and glyph name per line, such as an AFDKO mergefonts map": "ملف نصي فيه CID واسم حرف في كل سطر، مثل خريطة mergefonts من AFDKO",

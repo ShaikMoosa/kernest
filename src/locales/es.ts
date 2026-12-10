@@ -2796,7 +2796,7 @@ export const es: Dict = {
   "Registry": "Registro",
   "Ordering": "Ordenación",
   "Supplement": "Suplemento",
-  "The supplement is a whole number, 0 or more.": "El suplemento es un número entero, 0 o mayor.",
+  "The supplement is a whole number from 0 to 9999.": "El suplemento es un número entero de 0 a 9999.",
   "No mapping needed: glyphs are numbered in glyph order.": "No hace falta mapeo: los glifos se numeran según el orden de glifos.",
   "No mapping imported: unmapped glyphs are numbered after the highest CID, and the export lists them.": "No hay mapeo importado: los glifos sin mapear se numeran después del CID más alto y la exportación los indica.",
   "A text file with one CID and glyph name per line, such as an AFDKO mergefonts map": "Un archivo de texto con un CID y un nombre de glifo por línea, como un mapa mergefonts de AFDKO",

@@ -15,6 +15,9 @@ type R<T> = Result<T, String>;
 /// The largest CID (and glyph count) a CID-keyed CFF can hold.
 pub const MAX_CID: u32 = 65535;
 
+/// The largest supplement accepted (Adobe's collections are in single digits).
+pub const MAX_SUPPLEMENT: u32 = 9999;
+
 /// Collections offered in Font Info, newest supplements as of 2026.
 pub const PRESETS: &[&str] = &[
     "Adobe-Japan1-7",
@@ -31,7 +34,11 @@ pub fn parse_ros(s: &str) -> Option<CidSettings> {
     let s = s.trim();
     let (registry, rest) = s.split_once('-')?;
     let (ordering, supplement) = rest.rsplit_once('-')?;
-    let supplement = supplement.trim().parse().ok()?;
+    let supplement = supplement
+        .trim()
+        .parse()
+        .ok()
+        .filter(|&s| s <= MAX_SUPPLEMENT)?;
     let (registry, ordering) = (registry.trim(), ordering.trim());
     if registry.is_empty() || ordering.is_empty() {
         return None;
@@ -195,6 +202,9 @@ pub fn set_ros(font: &Font, ros: Option<(String, String, u32)>) -> R<Font> {
     f.info.cid = match ros {
         None => None,
         Some((registry, ordering, supplement)) => {
+            if supplement > MAX_SUPPLEMENT {
+                return Err("The supplement is a whole number from 0 to 9999.".into());
+            }
             let (registry, ordering) = (registry.trim().to_string(), ordering.trim().to_string());
             let ok =
                 |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_graphic() && b != b'-');
@@ -257,6 +267,8 @@ mod tests {
         assert!(parse_ros("Adobe-Japan1").is_none());
         assert!(parse_ros("Adobe--3").is_none());
         assert!(parse_ros("Japan1").is_none());
+        assert!(parse_ros("Adobe-Japan1-10000").is_none());
+        assert!(parse_ros("Adobe-Japan1-99999999999").is_none());
         for p in PRESETS {
             assert_eq!(ros_string(&ros(p)), *p);
         }
@@ -354,6 +366,8 @@ mod tests {
         assert_eq!(f.info.cid.as_ref().unwrap().map.len(), 1);
         assert!(set_ros(&f, Some(("Ad obe".into(), "Japan1".into(), 6))).is_err());
         assert!(set_ros(&f, Some(("Adobe-X".into(), "Japan1".into(), 6))).is_err());
+        assert!(set_ros(&f, Some(("Adobe".into(), "Japan1".into(), 10_000))).is_err());
+        assert!(set_ros(&f, Some(("Adobe".into(), "Japan1".into(), 9999))).is_ok());
         let off = set_ros(&f, None).unwrap();
         assert!(off.info.cid.is_none());
     }

@@ -72,6 +72,13 @@ pub fn rename_glyphs(font: &Font, renames: &BTreeMap<String, String>) -> R<(Font
             }
         }
     }
+    // SMO-59: the CID mapping is keyed by glyph name; rebuilt so swaps work too.
+    if let Some(cid) = next.info.cid.as_mut() {
+        cid.map = std::mem::take(&mut cid.map)
+            .into_iter()
+            .map(|(name, c)| (renames.get(&name).cloned().unwrap_or(name), c))
+            .collect();
+    }
     for pairs in next.kerning.values_mut() {
         for pair in pairs {
             // Group references start with '@' and are never glyph-name keys.
@@ -163,6 +170,29 @@ fn rename_line(line: &str, renames: &BTreeMap<String, String>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// SMO-59: a renamed glyph keeps its CID; swapped names swap their CIDs.
+    #[test]
+    fn renames_carry_over_to_the_cid_mapping() {
+        let mut font = crate::sample::sample_font();
+        let mut c = crate::cid::parse_ros("Adobe-Japan1-7").unwrap();
+        c.map = BTreeMap::from([
+            ("A".to_string(), 34),
+            ("B".to_string(), 35),
+            ("C".to_string(), 36),
+        ]);
+        font.info.cid = Some(c);
+        let renames = BTreeMap::from([
+            ("A".to_string(), "Aalt".to_string()),
+            ("B".to_string(), "C".to_string()),
+            ("C".to_string(), "B".to_string()),
+        ]);
+        let (next, _) = rename_glyphs(&font, &renames).unwrap();
+        let map = &next.info.cid.as_ref().unwrap().map;
+        assert_eq!(map.get("Aalt"), Some(&34));
+        assert_eq!(map.get("A"), None);
+        assert_eq!((map.get("C"), map.get("B")), (Some(&35), Some(&36)));
+    }
     use crate::model::{KernPair, MetricsKeys};
     use crate::sample::sample_font;
 

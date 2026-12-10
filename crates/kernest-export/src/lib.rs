@@ -5605,6 +5605,44 @@ pub(crate) mod tests {
             .is_cid());
     }
 
+    /// SMO-59: CIDs past 32767 (the 16-bit DICT integer range) are written whole,
+    /// and so is the CIDCount after them.
+    #[test]
+    fn cid_keyed_otf_holds_cids_above_32767() {
+        use write_fonts::read::ps::cff::dict::{self, Entry};
+        use write_fonts::read::ps::cff::index::Index;
+        use write_fonts::read::ps::cff::CffFontRef;
+        let mut f = sample_font();
+        let mut c = kernest_core::cid::parse_ros("Adobe-Identity-0").unwrap();
+        c.map.insert("H".into(), 40000);
+        f.info.cid = Some(c);
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &opts_otf(out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let otf = std::fs::read(&r.files.iter().find(|x| x.format == "otf").unwrap().path).unwrap();
+        let font = FontRef::new(&otf).unwrap();
+        let table = font
+            .table_data(write_fonts::types::Tag::new(b"CFF "))
+            .unwrap();
+        let table = table.as_bytes();
+        let hdr = usize::from(table[2]);
+        let names = Index::new(&table[hdr..], false).unwrap();
+        let top_index = Index::new(&table[hdr + names.size_in_bytes().unwrap()..], false).unwrap();
+        let count = dict::entries(top_index.get(0).unwrap(), None)
+            .filter_map(|e| e.ok())
+            .find_map(|e| match e {
+                Entry::CidCount(n) => Some(n),
+                _ => None,
+            });
+        assert_eq!(count, Some(40001));
+        let cff = CffFontRef::new_cff(table, 0, None).unwrap();
+        let gid = font.cmap().unwrap().map_codepoint('H').unwrap();
+        assert_eq!(
+            cff.charset().unwrap().string_id(gid).unwrap().to_u16(),
+            40000
+        );
+    }
+
     fn opts_otf(dir: &std::path::Path) -> ExportOptions {
         let mut o = ExportOptions::ttf(false, true, dir);
         o.otf = true;
