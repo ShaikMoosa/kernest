@@ -576,10 +576,13 @@ pub struct CompareView {
 }
 
 /// What the last report compared, so a glyph in it can be shown side by side
-/// (SMO-64) without reading the other font again.
+/// (SMO-64) without reading the other font again. Shared, so a request can take a
+/// copy and let go of the lock before it locks the document: the two locks are
+/// never held together.
+#[derive(Clone)]
 enum CompareSource {
     /// The other font, read from a file.
-    File(Box<Font>),
+    File(std::sync::Arc<Font>),
     /// Two master ids of the open font.
     Masters(String, String),
 }
@@ -615,7 +618,7 @@ pub fn compare_fonts(state: State<AppState>, path: String) -> CmdResult<CompareV
         other_label: "Other font".into(),
         comparison,
     };
-    remember(CompareSource::File(Box::new(other)));
+    remember(CompareSource::File(std::sync::Arc::new(other)));
     Ok(view)
 }
 
@@ -625,24 +628,27 @@ pub fn compare_masters(state: State<AppState>, a: String, b: String) -> CmdResul
     if a == b {
         return Err("Pick two different masters.".into());
     }
-    let mut guard = lock(&state)?;
-    let f = &doc_mut(&mut guard)?.font;
-    let comparison = kernest_core::compare::compare_masters(f, &a, &b)?;
-    let name = |id: &str| {
-        f.masters
-            .iter()
-            .find(|m| m.id == id)
-            .map(|m| m.name.clone())
-            .unwrap_or_default()
+    let view = {
+        let mut guard = lock(&state)?;
+        let f = &doc_mut(&mut guard)?.font;
+        let comparison = kernest_core::compare::compare_masters(f, &a, &b)?;
+        let name = |id: &str| {
+            f.masters
+                .iter()
+                .find(|m| m.id == id)
+                .map(|m| m.name.clone())
+                .unwrap_or_default()
+        };
+        CompareView {
+            file_name: String::new(),
+            family_name: f.info.family_name.clone(),
+            mode: "masters",
+            current_label: name(&a),
+            other_label: name(&b),
+            comparison,
+        }
     };
-    let view = CompareView {
-        file_name: String::new(),
-        family_name: f.info.family_name.clone(),
-        mode: "masters",
-        current_label: name(&a),
-        other_label: name(&b),
-        comparison,
-    };
+    // The document lock is released before the comparison's own is taken.
     remember(CompareSource::Masters(a, b));
     Ok(view)
 }
@@ -680,9 +686,12 @@ fn side(font: &Font, glyph: &str, master: &str) -> Option<CompareSide> {
 /// A glyph from both sides of the last comparison, to draw them side by side.
 #[tauri::command]
 pub fn compare_glyph(state: State<AppState>, glyph: String) -> CmdResult<ComparePair> {
+    // A copy of the source (the other font is shared, not copied), so the lock is
+    // released before the document is locked.
     let last = LAST_COMPARE
         .lock()
-        .map_err(|_| "The comparison is busy; try again.".to_string())?;
+        .map_err(|_| "The comparison is busy; try again.".to_string())?
+        .clone();
     let mut guard = lock(&state)?;
     let f = &doc_mut(&mut guard)?.font;
     match last.as_ref() {

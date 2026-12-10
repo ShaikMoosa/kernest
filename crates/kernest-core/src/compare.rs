@@ -295,18 +295,36 @@ pub fn feature_blocks(code: &str) -> BTreeMap<String, String> {
     let mut prefix = String::new();
     let mut current: Option<(String, String)> = None;
     let mut depth = 0i32;
+    // `feature liga` with its `{` on the next line: the header waits for it.
+    let mut header: Option<(String, String)> = None;
     for raw in code.lines() {
         let line = raw.split('#').next().unwrap_or("").trim_end();
         if line.trim().is_empty() {
             continue;
         }
         if current.is_none() {
+            if let Some((name, first)) = header.take() {
+                if line.trim_start().starts_with('{') {
+                    current = Some((name, first));
+                    depth = 0;
+                } else {
+                    // Not a block after all: the header line is prefix.
+                    prefix.push_str(&first);
+                }
+            }
+        }
+        if current.is_none() {
             let mut words = line.split_whitespace();
             let kind = words.next().unwrap_or("");
-            if (kind == "feature" || kind == "lookup") && line.contains('{') {
-                let name = words.next().unwrap_or("").trim_end_matches('{').to_string();
-                current = Some((format!("{kind} {name}"), String::new()));
-                depth = 0;
+            if kind == "feature" || kind == "lookup" {
+                let name = words.next().unwrap_or("").trim_end_matches('{');
+                if line.contains('{') {
+                    current = Some((format!("{kind} {name}"), String::new()));
+                    depth = 0;
+                } else if !name.is_empty() && !line.contains(';') {
+                    header = Some((format!("{kind} {name}"), format!("{}\n", line.trim())));
+                    continue;
+                }
             }
         }
         match &mut current {
@@ -328,6 +346,9 @@ pub fn feature_blocks(code: &str) -> BTreeMap<String, String> {
     }
     if let Some((name, body)) = current {
         blocks.entry(name).or_default().push_str(&body);
+    }
+    if let Some((_, first)) = header {
+        prefix.push_str(&first);
     }
     if !prefix.is_empty() {
         blocks.insert("prefix".into(), prefix);
@@ -764,6 +785,18 @@ mod tests {
         assert_eq!(
             blocks["prefix"],
             "languagesystem DFLT dflt;\n@caps = [A B];\n"
+        );
+        // A brace on the line after the header opens the block too.
+        let split = feature_blocks("feature liga\n{\n  sub f i by f_i;\n} liga;\n");
+        assert_eq!(split.keys().collect::<Vec<_>>(), ["feature liga"]);
+        assert_eq!(
+            split["feature liga"],
+            "feature liga\n{\nsub f i by f_i;\n} liga;\n"
+        );
+        // `feature aalt;` on its own (a reference inside aalt) stays prefix.
+        assert_eq!(
+            feature_blocks("feature aalt;\n").keys().collect::<Vec<_>>(),
+            ["prefix"]
         );
         let mut current = sample_font();
         let mut other = sample_font();
