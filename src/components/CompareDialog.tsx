@@ -106,7 +106,8 @@ function GlyphBox({ side, label }: { side: CompareSide | null; label: string }) 
         const pad = h * 0.08;
         const w = Math.max(side.width, h * 0.3);
         return (
-          <svg viewBox={`${-pad} ${-side.ascender - pad} ${w + 2 * pad} ${h + 2 * pad}`} role="img" aria-label={label}>
+          <svg viewBox={`${-pad} ${-side.ascender - pad} ${w + 2 * pad} ${h + 2 * pad}`}>
+            <title>{label}</title>
             <rect x={0} y={-side.ascender} width={side.width} height={h} className="cmp-glyph-box" />
             <line x1={-pad} x2={w + pad} y1={0} y2={0} className="cmp-glyph-base" />
             <path d={side.svg} transform="scale(1,-1)" className="cmp-glyph-ink" />
