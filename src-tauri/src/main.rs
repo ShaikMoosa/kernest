@@ -92,6 +92,8 @@ fn main() {
             fontinfo::preview_foreign_masters,
             fontinfo::add_master_from,
             fontinfo::compare_fonts,
+            fontinfo::compare_masters,
+            fontinfo::compare_glyph,
             fontinfo::generate_instances,
             fontinfo::update_master,
             fontinfo::remove_master,

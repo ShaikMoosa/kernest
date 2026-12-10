@@ -613,7 +613,14 @@ A font with masks, annotations, images, interpolation curves, virtual masters or
 
 **Number values** (Font Info › Masters) are named numbers with a value per master, such as a `padding` of 24 in Regular and 48 in Bold. Feature code uses them as `$padding` or `${padding*2}` (see [Features](#features)). **Add number** adds one; rename it or remove it in its row. They come from and go back to Glyphs files.
 
-**File › Compare with Font…** opens a report comparing the open font with another font: family info, metrics, axes, masters, glyphs and kerning, side by side, with the differences listed. Use it to check what changed between two versions or against a reference font.
+**File › Compare with Font…** opens a report comparing the open font with another font file: Font Info, master metrics, glyphs, kerning and feature code, with only the differences listed. Use it to check what changed between two versions, or between family members such as Regular and Italic. **File › Compare Masters…** compares two masters of the open font the same way.
+
+- **Glyphs** are compared on the default masters (or the two masters you picked): glyphs on one side only, different numbers of paths, nodes or components, the same structure with points or components moved (more than half a unit), and different widths. Click a glyph to see both versions side by side; **Open in Edit View** opens it in this font.
+- **Kerning** is compared in every master the two fonts share by name; if no master names match, the two default masters are compared. **Features** are compared feature by feature and lookup by lookup (and the classes and language systems before them); click one to read both versions. Spacing inside a line doesn't count as a difference.
+- When the two fonts have different units per em, the other font's metrics, widths, outlines and kerning are scaled to this font's size first, and the report says so.
+- Type in the filter box to find a glyph, pair or field, switch sections on and off, and choose which kinds of glyph difference to list. Long sections show 200 rows at a time; **Show more** adds the next 200.
+
+The report changes neither font.
 
 Switch the master you're editing with the buttons at the top right. Previews interpolate live.
 

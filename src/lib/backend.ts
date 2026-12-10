@@ -605,27 +605,55 @@ export interface MasterDiff {
   metrics: FieldDiff[];
 }
 
-/** A glyph present on one side only, or whose default-master outline/width differs. */
+/** A glyph present on one side only, or whose structure, outline or width differs. */
 export interface GlyphDiff {
   name: string;
   onlyIn?: "current" | "other";
   paths?: [number, number];
   nodes?: [number, number];
+  components?: [number, number];
   width?: [number, number];
+  /** Same structure, but points or components sit elsewhere (SMO-64). */
+  outline?: boolean;
 }
 
 /** A kerning pair with differing values, or present on one side only. */
 export interface KernDiff {
+  /** The master it differs in (the current side's name). */
+  master: string;
   left: string;
   right: string;
   current?: number;
   other?: number;
 }
 
+/** A feature, lookup or the prefix whose code differs (SMO-64). */
+export interface FeatureDiff {
+  name: string;
+  onlyIn?: "current" | "other";
+  current?: string;
+  other?: string;
+}
+
+/** One side of a glyph in the compare report, to draw. */
+export interface CompareSide {
+  svg: string;
+  width: number;
+  ascender: number;
+  descender: number;
+}
+
 /** S42 · The compare-fonts report window payload. */
 export interface CompareView {
   fileName: string;
   familyName: string;
+  /** "fonts": the open font and a file; "masters": two masters of the open font. */
+  mode: "fonts" | "masters";
+  currentLabel: string;
+  otherLabel: string;
+  features: FeatureDiff[];
+  /** Set when units per em differ: the other side was scaled by it. */
+  scale?: number;
   info: FieldDiff[];
   masters: MasterDiff[];
   glyphs: GlyphDiff[];
@@ -1291,6 +1319,10 @@ export interface Backend {
   addMasterFrom(path: string, masterId: string, name: string, location: Location): Promise<AddMasterFromResult>;
   /** S42 · Read-only report of how another font differs from the open one. */
   compareFonts(path: string): Promise<CompareView>;
+  /** File › Compare Masters…: two masters of the open font. */
+  compareMasters(a: string, b: string): Promise<CompareView>;
+  /** A glyph from both sides of the last comparison. */
+  compareGlyph(glyph: string): Promise<{ current?: CompareSide | null; other?: CompareSide | null }>;
   /** S43 · One interpolated master per instance, opened as a new unsaved document. */
   generateInstances(): Promise<FontView>;
   updateMaster(id: string, name: string, location: Location, metrics: Metrics): Promise<FontInfo>;
@@ -1855,6 +1887,8 @@ const tauriBackend: Backend = {
   previewForeignMasters: (path) => invoke("preview_foreign_masters", { path }),
   addMasterFrom: (path, masterId, name, location) => invoke("add_master_from", { path, masterId, name, location }),
   compareFonts: (path) => invoke("compare_fonts", { path }),
+  compareMasters: (a, b) => invoke("compare_masters", { a, b }),
+  compareGlyph: (glyph) => invoke("compare_glyph", { glyph }),
   generateInstances: () => invoke("generate_instances"),
   updateMaster: (id, name, location, metrics) => invoke("update_master", { id, name, location, metrics }),
   removeMaster: (id) => invoke("remove_master", { id }),
@@ -2605,6 +2639,12 @@ const mockBackend: Backend = {
     throw "Adding masters from another font needs the desktop app (npm run tauri dev).";
   },
   async compareFonts() {
+    throw "Comparing fonts needs the desktop app (npm run tauri dev).";
+  },
+  async compareMasters() {
+    throw "Comparing fonts needs the desktop app (npm run tauri dev).";
+  },
+  async compareGlyph() {
     throw "Comparing fonts needs the desktop app (npm run tauri dev).";
   },
   async generateInstances() {
