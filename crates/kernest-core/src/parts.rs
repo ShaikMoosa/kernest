@@ -296,7 +296,8 @@ pub struct ExtraNode {
     pub y: f64,
 }
 
-/// The closed, filled paths of a layer, with their numbers among its paths.
+/// The closed, filled paths of a layer, with their numbers among its paths. Paths drawn
+/// with a pen are left out: they are centre lines, not the outline that gets filled.
 fn crossing_paths(l: &Layer) -> Vec<(usize, WPath)> {
     l.shapes
         .iter()
@@ -305,7 +306,7 @@ fn crossing_paths(l: &Layer) -> Vec<(usize, WPath)> {
             _ => None,
         })
         .enumerate()
-        .filter(|(_, p)| p.closed && !p.mask && p.nodes.len() >= 2)
+        .filter(|(_, p)| p.closed && !p.mask && p.stroke.is_none() && p.nodes.len() >= 2)
         .map(|(i, p)| (i, WPath::from(p)))
         .collect()
 }
@@ -1803,6 +1804,24 @@ mod tests {
                 "{n:?}"
             );
         }
+    }
+
+    /// A pen-stroked path is a centre line: it has no extra nodes, and a corner can't
+    /// be placed on its crossings.
+    #[test]
+    fn stroked_paths_have_no_extra_nodes() {
+        let mut f = sample_font();
+        stem_and_bar(&mut f);
+        cut_corner(&mut f);
+        if let Some(Shape::Path(bar)) = f.glyph_mut("H").unwrap().layers[0].shapes.get_mut(1) {
+            bar.stroke = Some(crate::stroke::PathStroke::default());
+        }
+        let l = f.glyph("H").unwrap().layer("m01").unwrap();
+        assert!(extra_nodes(l).is_empty());
+        assert!(locate_crossing(l, 0, 2, 1, 1).is_none());
+        let mut part = PathPart::new(PartKind::Corner, "_corner.cut", 0, 2);
+        part.crossing = Some([1, 1]);
+        assert!(add_part(&f, "H", "m01", part).is_err());
     }
 
     #[test]
