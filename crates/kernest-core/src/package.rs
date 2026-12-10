@@ -59,7 +59,8 @@ use crate::model::{
 /// the generated features' order and the automatic features switched off; version 31
 /// adds a glyph's last-change time; version 32 adds the sidebar folder a filter sits in;
 /// version 33 adds CID-keyed font settings (ROS and the glyph-to-CID mapping);
-/// version 34 adds locked components (older versions would drop the lock).
+/// version 34 adds locked components and corner components on extra nodes (older
+/// versions would drop the lock, or place the corner on a plain node).
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
@@ -364,6 +365,7 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
             l.shapes
                 .iter()
                 .any(|s| matches!(s, Shape::Component { locked: true, .. }))
+                || l.parts.iter().any(|p| p.crossing.is_some())
         })
     });
     let has_v33 = font.info.cid.is_some();

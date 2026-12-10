@@ -435,6 +435,9 @@ pub struct LayerView {
     shape_order: Vec<ShapeRef>,
     /// Corner, cap and segment components placed on this layer's paths.
     parts: Vec<kernest_core::parts::PathPart>,
+    /// Extra nodes (SMO-62): where the layer's closed paths cross.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    extra_nodes: Vec<kernest_core::parts::ExtraNode>,
     /// Review notes on the canvas.
     annotations: Vec<kernest_core::Annotation>,
     /// The placed image, if any.
@@ -725,6 +728,7 @@ fn layer_view_font(
                 .collect()
         },
         parts: layer.parts.clone(),
+        extra_nodes: kernest_core::parts::extra_nodes(layer),
         annotations: layer.annotations.clone(),
         image: layer.image.clone(),
         anchors: layer.anchors.clone(),
@@ -1676,6 +1680,16 @@ pub struct ShapeRef {
 /// Paths the engine draws: stroked ones and ones with corner, cap or segment
 /// components (counting paths only).
 fn engine_paths(layer: &Layer) -> Vec<usize> {
+    // Corners on extra nodes (SMO-62) merge the paths they join, so path numbers
+    // shift: the engine draws the whole outline.
+    if layer.parts.iter().any(|p| p.crossing.is_some()) {
+        let n = layer
+            .shapes
+            .iter()
+            .filter(|s| matches!(s, Shape::Path(_)))
+            .count();
+        return (0..n).collect();
+    }
     let mut v: Vec<usize> = layer
         .shapes
         .iter()

@@ -680,4 +680,6 @@ export const ENGINE_MESSAGES = [
   "Couldn't read the mapping file: {e}",
   // SMO-62 · Locked components
   "No component at that position.",
+  "Only corner components go on extra nodes.",
+  "Those two paths don't cross there.",
 ];

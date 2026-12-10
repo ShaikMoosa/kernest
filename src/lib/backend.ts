@@ -322,6 +322,8 @@ export interface LayerView {
   shapeOrder?: { kind: "path" | "component"; index: number }[];
   /** Corner, cap and segment components on this layer's paths. */
   parts?: PathPart[];
+  /** Extra nodes (SMO-62): where the layer's closed paths cross. */
+  extraNodes?: ExtraNode[];
   anchors: { name: string; x: number; y: number }[];
   /** Contexts of contextual anchors such as `*top`, by anchor name (SMO-50). */
   anchorContexts?: Record<string, string>;
@@ -521,6 +523,19 @@ export interface PathPart {
   scale?: [number, number];
   align?: "out" | "in" | "middle" | "unaligned";
   fit?: boolean;
+  /** Corner only: on the extra node where this path's segment ending at `node`
+   *  crosses path `crossing[0]`'s segment ending at node `crossing[1]` (SMO-62). */
+  crossing?: [number, number];
+}
+
+/** Where two closed paths cross (Glyphs' extra node): segment ends and position. */
+export interface ExtraNode {
+  path: number;
+  node: number;
+  path2: number;
+  node2: number;
+  x: number;
+  y: number;
 }
 
 /** OpenType line spacing and underline values; a missing one is worked out on export. */

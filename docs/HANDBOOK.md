@@ -275,6 +275,8 @@ Right-click an on-curve node and choose:
 
 The **Corner components** panel in the sidebar lists them. Pick another glyph, set **Width %** and **Height %**, line a corner up with the outgoing stroke (◁), the incoming stroke (▷) or halfway (◁▷), flip it (⇋), or for a cap tick **Fit to stroke width** so its height scales with its width. **×** removes one; **Decompose** turns all of the glyph's components into outline, in every master. Markers on the canvas show where they sit.
 
+**Extra nodes.** Where two closed paths cross, such as a crossbar running into a stem, there is no node to put a corner on until the overlap is removed. Turn on **View › Show Extra Nodes** to mark those crossings with small circles, then right-click one › **Add Corner Component…**, for example to cut an ink trap into the joint. The overlap stays in your drawing: wherever the glyph is drawn or exported, the two paths are merged first and the corner is fitted at the crossing. A corner on an extra node is kept as long as those two segments still cross; if they no longer do, it's left out. In `.glyphs` files it's stored the way Glyphs refers to a crossing, `origin = (path, node, path, node)` (the nodes ending the two segments).
+
 A component is added to the same node in every master and intermediate layer, and masters whose components differ are reported as incompatible. Corner components in Glyphs files stay live; Save As .glyphs writes Kernest's corner components as Glyphs corner components. Cap and segment components from Glyphs files are reported as left out (they work differently there), and Kernest's own caps and segments are written into the outline in a `.glyphs` copy.
 
 ### Path tools and filters

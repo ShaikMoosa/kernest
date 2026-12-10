@@ -95,11 +95,18 @@ pub(crate) fn compare(name: &str, reference: &Layer, ref_name: &str, layer: &Lay
         issues.push(format!("{name}: anchors differ from {ref_name}"));
     }
     // Corner, cap and segment components must sit at the same places.
-    let parts = |l: &Layer| -> Vec<(crate::parts::PartKind, String, usize, usize)> {
+    type PartPlace = (
+        crate::parts::PartKind,
+        String,
+        usize,
+        usize,
+        Option<[usize; 2]>,
+    );
+    let parts = |l: &Layer| -> Vec<PartPlace> {
         let mut v: Vec<_> = l
             .parts
             .iter()
-            .map(|p| (p.kind, p.glyph.clone(), p.path, p.node))
+            .map(|p| (p.kind, p.glyph.clone(), p.path, p.node, p.crossing))
             .collect();
         v.sort_by(|a, b| (a.2, a.3, &a.1).cmp(&(b.2, b.3, &b.1)));
         v

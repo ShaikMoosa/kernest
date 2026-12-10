@@ -67,6 +67,10 @@ pub struct PathPart {
     /// Cap only: scale the cap's height with its width, so it keeps its shape.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fit: bool,
+    /// Corner only: on the extra node where the segment ending at `node` crosses the
+    /// segment of path `crossing[0]` ending at node `crossing[1]` (SMO-62).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crossing: Option<[usize; 2]>,
 }
 
 fn unit_scale() -> [f64; 2] {
@@ -87,6 +91,7 @@ impl PathPart {
             scale: unit_scale(),
             align: CornerAlign::Out,
             fit: false,
+            crossing: None,
         }
     }
 }
@@ -274,6 +279,329 @@ fn seg(a: Point, offs: &[Point], b: Point) -> Option<PathSeg> {
 }
 
 // ---------------------------------------------------------------------------
+// Extra nodes (SMO-62, Handbook 9.3.7): where two paths cross.
+
+/// A point where two closed paths cross: the segment of `path` ending at `node`
+/// meets the segment of `path2` ending at `node2`, Glyphs' index path
+/// `[P1, N1, P2, N2]`. A corner component can sit there without the overlap being
+/// removed by hand first.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtraNode {
+    pub path: usize,
+    pub node: usize,
+    pub path2: usize,
+    pub node2: usize,
+    pub x: f64,
+    pub y: f64,
+}
+
+/// The closed, filled paths of a layer, with their numbers among its paths.
+fn crossing_paths(l: &Layer) -> Vec<(usize, WPath)> {
+    l.shapes
+        .iter()
+        .filter_map(|s| match s {
+            Shape::Path(p) => Some(p),
+            _ => None,
+        })
+        .enumerate()
+        .filter(|(_, p)| p.closed && !p.mask && p.nodes.len() >= 2)
+        .map(|(i, p)| (i, WPath::from(p)))
+        .collect()
+}
+
+/// A path's segments, each with the on-curve node that ends it.
+fn segments_of(w: &WPath) -> Vec<(usize, PathSeg)> {
+    (0..w.len())
+        .filter(|&i| w.on(i))
+        .filter_map(|i| w.prev_segment(i).map(|s| (i, raise(s))))
+        .collect()
+}
+
+fn raise(s: PathSeg) -> PathSeg {
+    match s {
+        PathSeg::Quad(q) => PathSeg::Cubic(q.raise()),
+        s => s,
+    }
+}
+
+/// Closer than this (font units) to a segment's end, a crossing is that node.
+const END_TOLERANCE: f64 = 0.01;
+
+/// Where two segments cross away from their ends, sorted along `a`.
+fn crossings(a: PathSeg, b: PathSeg) -> Vec<Point> {
+    let mut hits: Vec<(f64, Point)> = Vec::new();
+    match (a, b) {
+        (PathSeg::Line(la), PathSeg::Line(lb)) => {
+            let (d1, d2) = (la.p1 - la.p0, lb.p1 - lb.p0);
+            let den = d1.cross(d2);
+            if den.abs() > 1e-12 {
+                let w = lb.p0 - la.p0;
+                let (t, u) = (w.cross(d2) / den, w.cross(d1) / den);
+                if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
+                    hits.push((t, la.eval(t)));
+                }
+            }
+        }
+        (PathSeg::Line(l), c) | (c, PathSeg::Line(l)) => {
+            let line_first = matches!(a, PathSeg::Line(_));
+            for (tc, p) in line_curve(l, c) {
+                let t = if line_first {
+                    kurbo::ParamCurveNearest::nearest(&a, p, 1e-9).t
+                } else {
+                    tc
+                };
+                hits.push((t, p));
+            }
+        }
+        _ => {
+            let mut budget = 20_000;
+            subdivide(a, (0.0, 1.0), b, (0.0, 1.0), 0, &mut budget, &mut hits);
+        }
+    }
+    hits.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let ends = [a.start(), a.end(), b.start(), b.end()];
+    let mut out: Vec<Point> = Vec::new();
+    for (_, p) in hits {
+        if ends.iter().any(|e| e.distance(p) < END_TOLERANCE) {
+            continue;
+        }
+        if out.iter().all(|q| q.distance(p) > END_TOLERANCE) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// A line's crossings with a cubic: roots of the cubic's distance to the line.
+fn line_curve(l: Line, c: PathSeg) -> Vec<(f64, Point)> {
+    let PathSeg::Cubic(cb) = c else {
+        return Vec::new();
+    };
+    let d = l.p1 - l.p0;
+    let len2 = d.hypot2();
+    if len2 < 1e-18 {
+        return Vec::new();
+    }
+    // Signed distances of the control points, as a cubic polynomial in t.
+    let f = |p: Point| (p - l.p0).cross(d);
+    let (p0, p1, p2, p3) = (f(cb.p0), f(cb.p1), f(cb.p2), f(cb.p3));
+    let a3 = -p0 + 3.0 * p1 - 3.0 * p2 + p3;
+    let a2 = 3.0 * p0 - 6.0 * p1 + 3.0 * p2;
+    let a1 = -3.0 * p0 + 3.0 * p1;
+    let a0 = p0;
+    kurbo::common::solve_cubic(a0, a1, a2, a3)
+        .into_iter()
+        .filter(|t| (-1e-9..=1.0 + 1e-9).contains(t))
+        .filter_map(|t| {
+            let p = cb.eval(t.clamp(0.0, 1.0));
+            let s = (p - l.p0).dot(d) / len2;
+            (-1e-9..=1.0 + 1e-9).contains(&s).then_some((t, p))
+        })
+        .collect()
+}
+
+/// Curve-curve crossings by halving both until their boxes are tiny.
+fn subdivide(
+    a: PathSeg,
+    ra: (f64, f64),
+    b: PathSeg,
+    rb: (f64, f64),
+    depth: u32,
+    budget: &mut u32,
+    out: &mut Vec<(f64, Point)>,
+) {
+    use kurbo::ParamCurveExtrema;
+    if *budget == 0 {
+        return;
+    }
+    *budget -= 1;
+    let (sa, sb) = (a.subsegment(ra.0..ra.1), b.subsegment(rb.0..rb.1));
+    let (ba, bb) = (sa.bounding_box(), sb.bounding_box());
+    let eps = 1e-7;
+    if ba.x1 < bb.x0 - eps || bb.x1 < ba.x0 - eps || ba.y1 < bb.y0 - eps || bb.y1 < ba.y0 - eps {
+        return;
+    }
+    let size = |r: kurbo::Rect| r.width().max(r.height());
+    if depth >= 40 || (size(ba) < 1e-4 && size(bb) < 1e-4) {
+        let t = (ra.0 + ra.1) / 2.0;
+        out.push((t, a.eval(t)));
+        return;
+    }
+    let (ma, mb) = ((ra.0 + ra.1) / 2.0, (rb.0 + rb.1) / 2.0);
+    for ha in [(ra.0, ma), (ma, ra.1)] {
+        for hb in [(rb.0, mb), (mb, rb.1)] {
+            subdivide(a, ha, b, hb, depth + 1, budget, out);
+        }
+    }
+}
+
+/// The extra nodes of a layer: where its closed paths cross each other. Two segments
+/// that cross more than once give their first crossing (along the first path).
+pub fn extra_nodes(l: &Layer) -> Vec<ExtraNode> {
+    use kurbo::ParamCurveExtrema;
+    let paths = crossing_paths(l);
+    // Per path: its number and its segments (ending node, segment, bounds).
+    type Segs = Vec<(usize, PathSeg, kurbo::Rect)>;
+    let segs: Vec<(usize, Segs)> = paths
+        .iter()
+        .map(|(i, w)| {
+            (
+                *i,
+                segments_of(w)
+                    .into_iter()
+                    .map(|(n, s)| (n, s, s.bounding_box()))
+                    .collect(),
+            )
+        })
+        .collect();
+    let mut out = Vec::new();
+    for (x, (pa, sa)) in segs.iter().enumerate() {
+        for (pb, sb) in &segs[x + 1..] {
+            for (na, a, ba) in sa {
+                for (nb, b, bb) in sb {
+                    if ba.x1 + 0.01 < bb.x0
+                        || bb.x1 + 0.01 < ba.x0
+                        || ba.y1 + 0.01 < bb.y0
+                        || bb.y1 + 0.01 < ba.y0
+                    {
+                        continue;
+                    }
+                    if let Some(p) = crossings(*a, *b).first() {
+                        out.push(ExtraNode {
+                            path: *pa,
+                            node: *na,
+                            path2: *pb,
+                            node2: *nb,
+                            x: p.x,
+                            y: p.y,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Where the segment of `path` ending at `node` first crosses the one of `path2`
+/// ending at `node2`, if they cross.
+pub fn locate_crossing(
+    l: &Layer,
+    path: usize,
+    node: usize,
+    path2: usize,
+    node2: usize,
+) -> Option<Point> {
+    if path == path2 {
+        return None;
+    }
+    let paths = crossing_paths(l);
+    let seg_of = |pi: usize, ni: usize| {
+        let (_, w) = paths.iter().find(|(i, _)| *i == pi)?;
+        if ni >= w.len() || !w.on(ni) {
+            return None;
+        }
+        w.prev_segment(ni).map(raise)
+    };
+    crossings(seg_of(path, node)?, seg_of(path2, node2)?)
+        .first()
+        .copied()
+}
+
+/// Fits the corners that sit on extra nodes: the paths they join are merged (their
+/// overlap removed) so each crossing becomes a node of the outline, and the corner is
+/// placed there like on any other node.
+fn place_on_crossings(
+    font: &Font,
+    layer: &Layer,
+    out: &mut Layer,
+    shape_of: &[usize],
+    list: &[(&PathPart, Point)],
+) {
+    let mut involved: Vec<usize> = list
+        .iter()
+        .flat_map(|(p, _)| [p.path, p.crossing.map_or(p.path, |c| c[0])])
+        .filter_map(|pi| shape_of.get(pi).copied())
+        .collect();
+    involved.sort_unstable();
+    involved.dedup();
+    if involved.is_empty() {
+        return;
+    }
+    let mut tmp = Layer::new(layer.master_id.clone(), layer.width);
+    tmp.shapes = involved.iter().map(|&si| out.shapes[si].clone()).collect();
+    crate::overlap::remove_overlaps(&mut tmp);
+    let mut merged: Vec<WPath> = tmp
+        .shapes
+        .iter()
+        .filter_map(|s| match s {
+            Shape::Path(p) => Some(WPath::from(p)),
+            _ => None,
+        })
+        .collect();
+    let mut extra: Vec<Path> = Vec::new();
+    for (part, at) in list {
+        let Some(source) = part_layer(font, &part.glyph, &layer.master_id) else {
+            continue;
+        };
+        let Ok(component) = CornerComponent::new(&source) else {
+            continue;
+        };
+        // The merged outline's node at the crossing (positions, not numbers, so
+        // corners placed earlier don't confuse later ones).
+        let best = merged
+            .iter()
+            .enumerate()
+            .flat_map(|(k, w)| {
+                (0..w.len())
+                    .filter(|&i| w.on(i))
+                    .map(move |i| (k, i, w.nodes[i].pt))
+            })
+            .map(|(k, i, p)| (k, i, p.distance(*at)))
+            .filter(|(_, _, d)| *d <= 0.5)
+            .min_by(|x, y| x.2.total_cmp(&y.2));
+        let Some((k, idx, _)) = best else {
+            continue;
+        };
+        let here = PathPart {
+            node: idx,
+            crossing: None,
+            ..(*part).clone()
+        };
+        if let Ok((_, others)) = insert_corner(&mut merged[k], component, &here, 0) {
+            extra.extend(others);
+        }
+    }
+    let template = Path {
+        closed: true,
+        nodes: Vec::new(),
+        locked: false,
+        stroke: None,
+        mask: false,
+    };
+    let mut merged_shapes: Vec<Shape> = merged
+        .iter()
+        .map(|w| {
+            let mut p = template.clone();
+            w.write_to(&mut p);
+            Shape::Path(p)
+        })
+        .collect();
+    let first = involved[0];
+    let mut shapes = Vec::with_capacity(out.shapes.len());
+    for (i, s) in out.shapes.drain(..).enumerate() {
+        if i == first {
+            shapes.append(&mut merged_shapes);
+        } else if !involved.contains(&i) {
+            shapes.push(s);
+        }
+    }
+    shapes.extend(extra.into_iter().map(Shape::Path));
+    out.shapes = shapes;
+}
+
+// ---------------------------------------------------------------------------
 // Applying parts.
 
 /// The layer's outline with its corner, cap and segment components applied (the
@@ -301,6 +629,17 @@ pub fn apply(font: &Font, layer: &Layer) -> Layer {
         .filter(|p| p.kind == PartKind::Corner)
         .collect();
     corners.sort_by_key(|p| (p.path, p.node));
+    // Corners on extra nodes (SMO-62) are found on the outline as drawn, and fitted
+    // after everything else, on the merged outline.
+    let (on_crossings, corners): (Vec<&PathPart>, Vec<&PathPart>) =
+        corners.into_iter().partition(|p| p.crossing.is_some());
+    let crossing_points: Vec<(&PathPart, Point)> = on_crossings
+        .into_iter()
+        .filter_map(|p| {
+            let [p2, n2] = p.crossing?;
+            locate_crossing(layer, p.path, p.node, p2, n2).map(|at| (p, at))
+        })
+        .collect();
     let mut others: Vec<&PathPart> = layer
         .parts
         .iter()
@@ -352,6 +691,9 @@ pub fn apply(font: &Font, layer: &Layer) -> Layer {
         }
     }
     out.shapes.extend(extra.into_iter().map(Shape::Path));
+    if !crossing_points.is_empty() {
+        place_on_crossings(font, layer, &mut out, &shape_of, &crossing_points);
+    }
     out
 }
 
@@ -1114,11 +1456,18 @@ pub fn add_part(font: &Font, glyph: &str, key: &str, part: PathPart) -> R<Font> 
         .iter_mut()
         .filter(|l| l.color.is_none() && l.backup.is_none())
     {
-        if l.key() != key && !has_node(l, part.path, part.node) {
+        if l.key() != key
+            && (!has_node(l, part.path, part.node)
+                || part.crossing.is_some_and(|[p2, n2]| !has_node(l, p2, n2)))
+        {
             continue;
         }
-        l.parts
-            .retain(|p| !(p.path == part.path && p.node == part.node && p.kind == part.kind));
+        l.parts.retain(|p| {
+            !(p.path == part.path
+                && p.node == part.node
+                && p.kind == part.kind
+                && p.crossing == part.crossing)
+        });
         l.parts.push(part.clone());
     }
     Ok(f)
@@ -1152,11 +1501,12 @@ pub fn set_part(
         .iter_mut()
         .filter(|l| l.color.is_none() && l.backup.is_none())
     {
-        let Some(i) = l
-            .parts
-            .iter()
-            .position(|p| p.kind == old.kind && p.path == old.path && p.node == old.node)
-        else {
+        let Some(i) = l.parts.iter().position(|p| {
+            p.kind == old.kind
+                && p.path == old.path
+                && p.node == old.node
+                && p.crossing == old.crossing
+        }) else {
             continue;
         };
         match &part {
@@ -1165,6 +1515,7 @@ pub fn set_part(
                     path: old.path,
                     node: old.node,
                     kind: old.kind,
+                    crossing: old.crossing,
                     ..p.clone()
                 }
             }
@@ -1229,6 +1580,14 @@ fn check_target(font: &Font, glyph: &str, key: &str, part: &PathPart) -> R<()> {
     }
     if part.kind != PartKind::Corner && !p.closed && part.node + 1 >= p.nodes.len() {
         return Err("The last node of an open path starts no segment.".into());
+    }
+    if let Some([p2, n2]) = part.crossing {
+        if part.kind != PartKind::Corner {
+            return Err("Only corner components go on extra nodes.".into());
+        }
+        if locate_crossing(l, part.path, part.node, p2, n2).is_none() {
+            return Err("Those two paths don't cross there.".into());
+        }
     }
     Ok(())
 }
@@ -1352,6 +1711,160 @@ mod tests {
         let pts = nodes(&apply(&f, f.glyph("H").unwrap().layer("m01").unwrap()));
         assert_eq!(pts.len(), 7);
         assert!(pts.contains(&(90.0, 150.0)), "{pts:?}");
+    }
+
+    /// A stem (path 0) and a crossbar (path 1) overlapping its right edge.
+    fn stem_and_bar(f: &mut Font) {
+        let g = f.glyph_mut("H").unwrap();
+        g.layers[0].shapes = vec![
+            Shape::Path(rect(0.0, 0.0, 100.0, 700.0)),
+            Shape::Path(rect(50.0, 300.0, 400.0, 380.0)),
+        ];
+    }
+
+    fn cut_corner(f: &mut Font) {
+        add_glyph(
+            f,
+            "_corner.cut",
+            Path {
+                closed: false,
+                nodes: vec![
+                    Node::new(0.0, 20.0, NodeKind::Line),
+                    Node::new(-20.0, 0.0, NodeKind::Line),
+                ],
+                locked: false,
+                stroke: None,
+                mask: false,
+            },
+            vec![],
+        );
+    }
+
+    #[test]
+    fn extra_nodes_are_where_paths_cross() {
+        let mut f = sample_font();
+        stem_and_bar(&mut f);
+        let l = f.glyph("H").unwrap().layer("m01").unwrap();
+        let found = extra_nodes(l);
+        // The stem's right edge ends at its node 2; the bar's bottom edge at node 1
+        // and its top edge at node 3.
+        let at = |n: &ExtraNode| ((n.x * 100.0).round() / 100.0, (n.y * 100.0).round() / 100.0);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(
+            (found[0].path, found[0].node, found[0].path2, found[0].node2),
+            (0, 2, 1, 1)
+        );
+        assert_eq!(at(&found[0]), (100.0, 300.0));
+        assert_eq!(
+            (found[1].path, found[1].node, found[1].path2, found[1].node2),
+            (0, 2, 1, 3)
+        );
+        assert_eq!(at(&found[1]), (100.0, 380.0));
+        // The bar's left edge lies inside the stem and crosses nothing.
+        assert!(locate_crossing(l, 0, 2, 1, 1).is_some());
+        assert!(locate_crossing(l, 0, 1, 1, 1).is_none());
+        assert!(locate_crossing(l, 0, 2, 0, 2).is_none());
+        // Curves cross too: a circle through the stem's right edge.
+        let mut c = l.clone();
+        // A circle of radius 60 around (130, 500), crossing x = 100 mid-curve, as four cubic arcs.
+        let k = 60.0 * 0.5523;
+        let (cv, off) = (NodeKind::Curve, NodeKind::OffCurve);
+        let circle = Path {
+            closed: true,
+            nodes: vec![
+                Node::new(190.0, 500.0, cv),
+                Node::new(190.0, 500.0 + k, off),
+                Node::new(130.0 + k, 560.0, off),
+                Node::new(130.0, 560.0, cv),
+                Node::new(130.0 - k, 560.0, off),
+                Node::new(70.0, 500.0 + k, off),
+                Node::new(70.0, 500.0, cv),
+                Node::new(70.0, 500.0 - k, off),
+                Node::new(130.0 - k, 440.0, off),
+                Node::new(130.0, 440.0, cv),
+                Node::new(130.0 + k, 440.0, off),
+                Node::new(190.0, 500.0 - k, off),
+            ],
+            locked: false,
+            stroke: None,
+            mask: false,
+        };
+        c.shapes.push(Shape::Path(circle));
+        let on_circle: Vec<_> = extra_nodes(&c)
+            .into_iter()
+            .filter(|n| n.path2 == 2)
+            .collect();
+        assert_eq!(on_circle.len(), 2, "{on_circle:?}");
+        for n in on_circle {
+            // sqrt(60² − 30²) = 51.96 above and below the centre.
+            let near = |y: f64| (n.y - y).abs() < 0.2;
+            assert!(
+                (n.x - 100.0).abs() < 0.01 && (near(448.04) || near(551.96)),
+                "{n:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_corner_on_an_extra_node_cuts_the_merged_outline() {
+        let mut f = sample_font();
+        stem_and_bar(&mut f);
+        cut_corner(&mut f);
+        let mut part = PathPart::new(PartKind::Corner, "_corner.cut", 0, 2);
+        part.crossing = Some([1, 1]);
+        let f = add_part(&f, "H", "m01", part).unwrap();
+        let drawn = apply(&f, f.glyph("H").unwrap().layer("m01").unwrap());
+        let paths: Vec<Vec<(f64, f64)>> = drawn
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Path(p) => Some(p.nodes.iter().map(|n| (n.x, n.y)).collect()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(paths.len(), 1, "the stem and bar are merged: {paths:?}");
+        let pts = &paths[0];
+        assert!(
+            !pts.contains(&(100.0, 300.0)),
+            "the crossing is cut away: {pts:?}"
+        );
+        assert!(
+            pts.contains(&(100.0, 280.0)) && pts.contains(&(120.0, 300.0)),
+            "{pts:?}"
+        );
+        // The other crossing is untouched.
+        assert!(pts.contains(&(100.0, 380.0)), "{pts:?}");
+    }
+
+    #[test]
+    fn corners_need_a_real_crossing() {
+        let mut f = sample_font();
+        stem_and_bar(&mut f);
+        cut_corner(&mut f);
+        let mut part = PathPart::new(PartKind::Corner, "_corner.cut", 0, 1);
+        part.crossing = Some([1, 1]);
+        assert_eq!(
+            add_part(&f, "H", "m01", part.clone()).unwrap_err(),
+            "Those two paths don't cross there."
+        );
+        let mut cap = part.clone();
+        cap.kind = PartKind::Cap;
+        cap.node = 2;
+        assert!(add_part(&f, "H", "m01", cap).is_err());
+        // Placed, then the bar moves away: the corner is left out, nothing merges.
+        part.node = 2;
+        let mut f = add_part(&f, "H", "m01", part).unwrap();
+        if let Some(Shape::Path(bar)) = f.glyph_mut("H").unwrap().layers[0].shapes.get_mut(1) {
+            for n in &mut bar.nodes {
+                n.x += 500.0;
+            }
+        }
+        let drawn = apply(&f, f.glyph("H").unwrap().layer("m01").unwrap());
+        assert_eq!(drawn.shapes.len(), 2);
+        assert_eq!(
+            nodes(&drawn),
+            vec![(0.0, 0.0), (100.0, 0.0), (100.0, 700.0), (0.0, 700.0)]
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
-import { backend, errorMessage, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
+import { backend, errorMessage, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
 import { SmartDialog, type SmartDialogMode } from "./SmartDialog";
@@ -267,6 +267,8 @@ interface Props {
   showCompatibility?: boolean;
   /** View › Show Inflections: marks where curves change the direction they bend (SMO-46). */
   showInflections?: boolean;
+  /** View › Show Extra Nodes: where paths cross; corner components can go there (SMO-62). */
+  showExtraNodes?: boolean;
   /** View › Show All Masters (Handbook 10.8.1). */
   showAllMasters?: boolean;
   /** Edit › Keep Layer Selection in Sync (Handbook 10.8.2): keep the selection when switching layers. */
@@ -299,7 +301,7 @@ function placeholderOf(c: ComponentView, glyphNames: Set<string>): ComponentView
   return c.placeholder ?? (glyphNames.has(c.base) ? undefined : "missing");
 }
 
-export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph }: Props) {
+export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -459,7 +461,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [compSel, setCompSel] = useState<Set<number>>(new Set());
   const [anchorSel, setAnchorSel] = useState<Set<string>>(new Set());
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; wx: number; wy: number; node: [number, number] | null; path: number | null; comp: number | null } | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; wx: number; wy: number; node: [number, number] | null; path: number | null; comp: number | null; extra: ExtraNode | null } | null>(null);
   // Focus dims every path but this one, so a single contour can be worked on in peace.
   const [focusPath, setFocusPath] = useState<number | null>(null);
   const [tool, setTool] = useState<Tool>("select");
@@ -485,7 +487,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const [altDown, setAltDown] = useState(false);
   const [picking, setPicking] = useState(false);
   // Choosing a corner, cap or segment glyph for a node.
-  const [partPick, setPartPick] = useState<{ kind: PathPart["kind"]; path: number; node: number } | null>(null);
+  const [partPick, setPartPick] = useState<{ kind: PathPart["kind"]; path: number; node: number; crossing?: [number, number] } | null>(null);
   const [partsOpen, setPartsOpen] = useState(true);
   // Placed image: its picture, a live drag offset, and the panel.
   const [imageData, setImageData] = useState<ImageData | null>(null);
@@ -2371,10 +2373,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               setCompSel(new Set());
               setAnchorSel(new Set());
             }
-            const path = layer.glyphLocked || editingBackground ? null : hit ? parseKey(hit)[0] : hitPath(w);
+            // An extra node under the pointer (shown, not on a node): Add Corner Component (SMO-62).
+            const extra = layer.glyphLocked || editingBackground || hit || !showExtraNodes ? null
+              : (layer.extraNodes ?? []).find((n) => { const q = toScreen(n.x, n.y); return Math.hypot(q.x - sp.x, q.y - sp.y) <= HIT; }) ?? null;
+            const path = layer.glyphLocked || editingBackground || extra ? null : hit ? parseKey(hit)[0] : hitPath(w);
             // A component under the pointer (and no node or path): Lock/Unlock Component (SMO-62).
-            const comp = layer.glyphLocked || editingBackground || hit || path !== null ? null : hitComponent(w);
-            setCtxMenu({ x: sp.x, y: sp.y, wx: wp.x, wy: wp.y, node: hit ? parseKey(hit) : null, path, comp });
+            const comp = layer.glyphLocked || editingBackground || hit || extra || path !== null ? null : hitComponent(w);
+            setCtxMenu({ x: sp.x, y: sp.y, wx: wp.x, wy: wp.y, node: hit ? parseKey(hit) : null, path, comp, extra });
           }}
           onDoubleClick={(e) => {
             if (tool !== "select") return;
@@ -2551,8 +2556,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               );
             })}
             {paths.some((p) => p.mask) && <path d={pathsToSvg(paths.filter((p) => p.mask))} className="mask-outline" fill="none" strokeWidth={1.5 / view.s} pointerEvents="none" />}
+            {showExtraNodes && !editingBackground && (layer.extraNodes ?? []).map((n, i) => (
+              <circle key={`xn${i}`} cx={n.x} cy={n.y} r={4.5 / view.s} className="extra-node" strokeWidth={1.5 / view.s} pointerEvents="none">
+                <title>{t("Extra node: right-click to add a corner component")}</title>
+              </circle>
+            ))}
             {(layer.parts ?? []).map((pt, i) => {
-              const nd = paths[pt.path]?.nodes[pt.node];
+              const nd = pt.crossing
+                ? (layer.extraNodes ?? []).find((n) => n.path === pt.path && n.node === pt.node && n.path2 === pt.crossing![0] && n.node2 === pt.crossing![1])
+                : paths[pt.path]?.nodes[pt.node];
               if (!nd) return null;
               const r = 7 / view.s;
               return <rect key={`part${i}`} x={nd.x - r} y={nd.y - r} width={2 * r} height={2 * r} className={`part-marker is-${pt.kind}`} strokeWidth={1.5 / view.s} pointerEvents="none"><title>{pt.glyph}</title></rect>;
@@ -2971,6 +2983,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 </button>
                 <span className="ctx-sep" />
               </>}
+              {ctxMenu.extra && <>
+                <button type="button" role="menuitem" onClick={() => {
+                  const x = ctxMenu.extra!;
+                  if (glyphs.some((g) => g.name.startsWith("_corner"))) setPartPick({ kind: "corner", path: x.path, node: x.node, crossing: [x.path2, x.node2] });
+                  else onWarning?.(t("There are no {prefix} glyphs yet. Add one (for example {prefix}.serif) and draw its open path.", { prefix: "_corner" }));
+                  setCtxMenu(null);
+                }}>{t("Add Corner Component…")}</button>
+                <span className="ctx-sep" />
+              </>}
               {ctxMenu.comp !== null && comps[ctxMenu.comp] && <>
                 <button type="button" role="menuitem" onClick={() => { toggleComponentLocked(ctxMenu.comp!); setCtxMenu(null); }}>
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -3374,7 +3395,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 return (
                   <div key={i} className="part-row">
                     <div className="part-head">
-                      <span className="k-caption muted">{pt.kind === "corner" ? t("Corner") : pt.kind === "cap" ? t("Cap") : t("Segment")} · {t("node {n}", { n: pt.node + 1 })}</span>
+                      <span className="k-caption muted">{pt.kind === "corner" ? t("Corner") : pt.kind === "cap" ? t("Cap") : t("Segment")} · {pt.crossing ? t("extra node") : t("node {n}", { n: pt.node + 1 })}</span>
                       <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: pt.glyph })} title={t("Remove")} disabled={disabled}
                         onClick={() => strokeCall(() => backend.setPathPart(glyph, masterId, i, null))}><CloseIcon size={14} /></button>
                     </div>
@@ -3743,7 +3764,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         return <ComponentPicker names={names} exclude={glyph} onCancel={() => setPartPick(null)} onPick={(name) => {
           const pick = partPick;
           setPartPick(null);
-          strokeCall(() => backend.addPathPart(glyph, masterId, { kind: pick.kind, glyph: name, path: pick.path, node: pick.node }));
+          strokeCall(() => backend.addPathPart(glyph, masterId, { kind: pick.kind, glyph: name, path: pick.path, node: pick.node, crossing: pick.crossing }));
         }} />;
       })()}
       {painting && layer?.paint && (

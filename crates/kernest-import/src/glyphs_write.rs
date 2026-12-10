@@ -283,11 +283,13 @@ fn layer_body_parts(font: &Font, l: &Layer) -> String {
         .filter(|p| p.kind != PartKind::Corner)
         .map(|p| p.path)
         .collect();
-    let (live, baked): (Vec<_>, Vec<_>) = l
-        .parts
-        .iter()
-        .cloned()
-        .partition(|p| p.kind == PartKind::Corner && !baked_paths.contains(&p.path));
+    // A corner stays live unless a cap or segment on its path (or, on an extra node,
+    // on the path it crosses) has to be baked in.
+    let (live, baked): (Vec<_>, Vec<_>) = l.parts.iter().cloned().partition(|p| {
+        p.kind == PartKind::Corner
+            && !baked_paths.contains(&p.path)
+            && p.crossing.is_none_or(|[p2, _]| !baked_paths.contains(&p2))
+    });
     let mut bake = l.clone();
     bake.parts = baked;
     let mut out = kernest_core::parts::apply(font, &bake);
@@ -310,10 +312,15 @@ fn layer_body_parts(font: &Font, l: &Layer) -> String {
                 kernest_core::parts::CornerAlign::Middle => 2,
                 kernest_core::parts::CornerAlign::Unaligned => 4,
             };
+            // On an extra node (SMO-62): Glyphs' index path of a crossing,
+            // (shape, node, shape, node).
+            let origin = match p.crossing {
+                Some([p2, n2]) => format!("{si},{},{},{n2}", p.node, shape_of.get(p2)?),
+                None => format!("{si},{}", p.node),
+            };
             Some(format!(
-                "{{\nname = {};\noptions = {options};\norigin = ({si},{});\nscale = ({},{});\ntype = Corner;\n}}",
+                "{{\nname = {};\noptions = {options};\norigin = ({origin});\nscale = ({},{});\ntype = Corner;\n}}",
                 q(&p.glyph),
-                p.node,
                 num(p.scale[0]),
                 num(p.scale[1])
             ))

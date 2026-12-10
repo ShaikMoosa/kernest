@@ -1308,3 +1308,5 @@ hr.menu-separator { border: 0; }
 
 /* SMO-62 · A locked component's lock, at its origin. */
 .component-lock { fill: none; stroke: var(--k-editor-measure, var(--k-text-muted)); stroke-width: 2.4; stroke-linecap: round; pointer-events: all; }
+/* SMO-62 · Extra nodes: where paths cross. */
+.extra-node { fill: var(--k-editor-canvas, #fff); stroke: var(--k-accent-default); }
