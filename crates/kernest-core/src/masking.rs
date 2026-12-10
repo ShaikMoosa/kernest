@@ -196,6 +196,11 @@ pub fn reorder_shapes(
             if let Some(&n) = renumber.get(&p.path) {
                 p.path = n;
             }
+            if let Some(c) = &mut p.crossing {
+                if let Some(&n) = renumber.get(&c[0]) {
+                    c[0] = n;
+                }
+            }
         }
         l.shapes = shapes;
     }

@@ -938,29 +938,49 @@ fn restore_corners(l: &mut Layer, ld: &glyphs_reader::Plist) -> usize {
         let Some(name) = h.get("name").and_then(|n| n.as_str()) else {
             continue;
         };
-        let Some((si, ni)) = pair(h, "origin") else {
-            continue;
+        // `origin` is (shape, node), or (shape, node, shape, node) for an extra node:
+        // the crossing of the segments ending at those two nodes (SMO-62).
+        let origin: Vec<usize> = match h.get("origin").and_then(|o| o.as_array()) {
+            Some(a) => a.iter().filter_map(num).map(|v| v as usize).collect(),
+            None => match pair(h, "origin") {
+                Some((s, n)) => vec![s as usize, n as usize],
+                None => continue,
+            },
         };
-        let (si, ni) = (si as usize, ni as usize);
+        if origin.len() != 2 && origin.len() != 4 {
+            continue;
+        }
         // Glyphs 3 counts paths and components together; Kernest counts paths.
-        let path = if v3 {
-            let Some(list) = raw_shapes else { continue };
-            if list.get(si).and_then(|s| s.get("ref")).is_some() {
-                continue;
+        let path_of = |si: usize| -> Option<usize> {
+            if !v3 {
+                return Some(si);
             }
-            list[..si.min(list.len())]
-                .iter()
-                .filter(|s| s.get("ref").is_none())
-                .count()
-        } else {
-            si
+            let list = raw_shapes?;
+            if list.get(si).and_then(|s| s.get("ref")).is_some() {
+                return None;
+            }
+            Some(
+                list[..si.min(list.len())]
+                    .iter()
+                    .filter(|s| s.get("ref").is_none())
+                    .count(),
+            )
+        };
+        let Some(path) = path_of(origin[0]) else {
+            continue;
         };
         let mut part = kernest_core::parts::PathPart::new(
             kernest_core::parts::PartKind::Corner,
             name,
             path,
-            ni,
+            origin[1],
         );
+        if origin.len() == 4 {
+            let Some(p2) = path_of(origin[2]) else {
+                continue;
+            };
+            part.crossing = Some([p2, origin[3]]);
+        }
         if let Some((x, y)) = pair(h, "scale") {
             part.scale = [x, y];
         }

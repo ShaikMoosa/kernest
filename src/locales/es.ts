@@ -2824,4 +2824,9 @@ export const es: Dict = {
   "Locked component": "Componente bloqueado",
   "Locked component: right-click it to unlock": "Componente bloqueado: haz clic con el botón derecho para desbloquearlo",
   "No component at that position.": "No hay ningún componente en esa posición.",
+  "Show Extra Nodes": "Mostrar nodos adicionales",
+  "Extra node: right-click to add a corner component": "Nodo adicional: haz clic con el botón derecho para añadir un componente de esquina",
+  "extra node": "nodo adicional",
+  "Only corner components go on extra nodes.": "Solo los componentes de esquina van en nodos adicionales.",
+  "Those two paths don't cross there.": "Esos dos trazados no se cruzan ahí.",
 };

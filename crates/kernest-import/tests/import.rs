@@ -3328,3 +3328,67 @@ fn glyphs_round_trip_keeps_locked_components() {
         .collect();
     assert_eq!(flags, vec![true, false]);
 }
+
+/// SMO-62: a corner on an extra node is written as Glyphs' index path of a
+/// crossing, `origin = (shape, node, shape, node);`, and read back.
+#[test]
+fn glyphs_round_trip_keeps_corners_on_extra_nodes() {
+    use kernest_core::parts::{PartKind, PathPart};
+    use kernest_core::{Glyph, Layer, Node, Path};
+    let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
+        Shape::Path(Path {
+            closed: true,
+            nodes: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+                .into_iter()
+                .map(|(x, y)| Node::new(x, y, NodeKind::Line))
+                .collect(),
+            locked: false,
+            stroke: None,
+            mask: false,
+        })
+    };
+    let mut src = sample_font();
+    let m = src.masters[0].id.clone();
+    let mut corner = Glyph::new("_corner.cut", vec![]);
+    corner.export = false;
+    let mut cl = Layer::new(&m, 0.0);
+    cl.shapes.push(Shape::Path(Path {
+        closed: false,
+        nodes: vec![
+            Node::new(0.0, 20.0, NodeKind::Line),
+            Node::new(-20.0, 0.0, NodeKind::Line),
+        ],
+        locked: false,
+        stroke: None,
+        mask: false,
+    }));
+    corner.layers.push(cl);
+    src.glyphs.push(corner);
+    {
+        let l = src.glyph_mut("H").unwrap().layer_mut(&m).unwrap();
+        l.shapes = vec![
+            rect(0.0, 0.0, 100.0, 700.0),
+            rect(50.0, 300.0, 400.0, 380.0),
+        ];
+        let mut part = PathPart::new(PartKind::Corner, "_corner.cut", 0, 2);
+        part.crossing = Some([1, 1]);
+        l.parts = vec![part];
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Extra.glyphs");
+    kernest_import::write_glyphs(&src, &path).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(
+        text.contains("origin = (0,2,1,1);"),
+        "the crossing is written"
+    );
+    let imp = import(&path).unwrap();
+    let parts = &imp.font.glyph("H").unwrap().layers[0].parts;
+    assert_eq!(parts.len(), 1, "{:?}", imp.warnings);
+    assert_eq!(
+        (parts[0].path, parts[0].node, parts[0].crossing),
+        (0, 2, Some([1, 1]))
+    );
+    // The outline is kept as drawn (two paths), the corner stays live.
+    assert_eq!(imp.font.glyph("H").unwrap().layers[0].shapes.len(), 2);
+}

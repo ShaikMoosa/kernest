@@ -3035,4 +3035,9 @@ export const ar: Dict = {
   "Locked component": "مكوّن مقفل",
   "Locked component: right-click it to unlock": "مكوّن مقفل: انقر بزر الفأرة الأيمن لفتح قفله",
   "No component at that position.": "لا يوجد مكوّن في هذا الموضع.",
+  "Show Extra Nodes": "إظهار العقد الإضافية",
+  "Extra node: right-click to add a corner component": "عقدة إضافية: انقر بزر الفأرة الأيمن لإضافة مكوّن زاوية",
+  "extra node": "عقدة إضافية",
+  "Only corner components go on extra nodes.": "مكوّنات الزوايا وحدها توضع على العقد الإضافية.",
+  "Those two paths don't cross there.": "هذان المساران لا يتقاطعان هناك.",
 };
