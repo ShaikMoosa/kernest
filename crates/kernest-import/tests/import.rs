@@ -3444,6 +3444,13 @@ feature locl {\n  script latn;\n  language TRK exclude_dflt;\n  sub i by i.loclT
         "{:?}",
         first.warnings
     );
+    // Kernest's name-based features start switched off, so Update adds none.
+    assert!(
+        first.font.feature_settings.off.contains("ss01"),
+        "{:?}",
+        first.font.feature_settings
+    );
+    assert!(kernest_core::features::pending(&first.font).is_empty());
     // Round trip: export the imported font, import again, same code.
     let dir2 = tempfile::tempdir().unwrap();
     let otf2 = export_static(&first.font, dir2.path(), "otf");

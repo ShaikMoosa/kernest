@@ -503,6 +503,7 @@ export const es: Dict = {
   "Project on GitHub": "Proyecto en GitHub",
   "Imported {name}": "{name} importada",
   "{file} was converted to a Kernest font. A few things couldn’t be brought over:": "{file} se convirtió en una fuente de Kernest. Algunas cosas no se pudieron traer:",
+  "{file} was converted to a Kernest font. Here’s what was brought over and what wasn’t:": "{file} se convirtió en una fuente de Kernest. Esto es lo que se trajo y lo que no:",
   "The original file is unchanged. Use Save As to keep this font as a .kernest font.": "El archivo original no cambia. Usa Guardar como para conservar esta fuente como .kernest.",
   "OK": "Aceptar",
   "Main menu": "Menú principal",

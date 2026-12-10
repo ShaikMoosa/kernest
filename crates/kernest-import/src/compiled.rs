@@ -209,23 +209,28 @@ fn build(font: &FontRef) -> Result<Imported, String> {
     warnings.extend(decompiled.notes);
 
     let info = font_info(font, upem);
+    let mut out = Font {
+        info,
+        axes: kernest_axes,
+        masters,
+        instances,
+        glyphs,
+        kerning,
+        features: decompiled.code,
+        notes: String::new(),
+        feature_settings: Default::default(),
+        palettes: Vec::new(),
+        master_palettes: Default::default(),
+        filters: Vec::new(),
+        variable_fonts: Vec::new(),
+        export_presets: Vec::new(),
+    };
+    // The compiled font's shaping is its GSUB: Kernest's automatic features
+    // (built from glyph names) start switched off, so exporting it again doesn't
+    // add any. Kern and mark are rebuilt from the imported kerning and anchors.
+    out.feature_settings.off = kernest_core::features::available(&out);
     Ok(Imported {
-        font: Font {
-            info,
-            axes: kernest_axes,
-            masters,
-            instances,
-            glyphs,
-            kerning,
-            features: decompiled.code,
-            notes: String::new(),
-            feature_settings: Default::default(),
-            palettes: Vec::new(),
-            master_palettes: Default::default(),
-            filters: Vec::new(),
-            variable_fonts: Vec::new(),
-            export_presets: Vec::new(),
-        },
+        font: out,
         warnings,
     })
 }

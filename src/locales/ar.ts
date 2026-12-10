@@ -540,6 +540,7 @@ export const ar: Dict = {
   "Project on GitHub": "المشروع على GitHub",
   "Imported {name}": "تم استيراد {name}",
   "{file} was converted to a Kernest font. A few things couldn’t be brought over:": "تم تحويل {file} إلى خط Kernest. تعذّر نقل بعض الأشياء:",
+  "{file} was converted to a Kernest font. Here’s what was brought over and what wasn’t:": "تم تحويل {file} إلى خط Kernest. إليك ما نُقل وما لم يُنقل:",
   "The original file is unchanged. Use Save As to keep this font as a .kernest font.": "لم يتغير الملف الأصلي. استخدم «حفظ باسم» للاحتفاظ بهذا الخط كخط ‎.kernest.",
   "OK": "موافق",
   "Main menu": "القائمة الرئيسية",
