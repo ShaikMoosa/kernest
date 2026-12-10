@@ -39,7 +39,7 @@ import { AboutDialog } from "./components/AboutDialog";
 import { ScriptDialog } from "./components/ScriptDialog";
 import { PluginFilterDialog } from "./components/PluginFilterDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
-import { CompareDialog } from "./components/CompareDialog";
+import { CompareDialog, CompareMastersDialog } from "./components/CompareDialog";
 import { language, LANGUAGES, saveLanguage, t, tn, translateMessage, type Lang } from "./lib/i18n";
 import { copyGlyphsToClipboard } from "./lib/glyphClipboard";
 import { formatGlyphNames, NAME_FORMATS, type NameFormat } from "./lib/glyphNames";
@@ -695,6 +695,17 @@ export default function App() {
     }
   }, [font, fail]);
 
+  // SMO-64 · File › Compare Masters…: two masters of the open font.
+  const [pickMasters, setPickMasters] = useState(false);
+  const compareMasters = async (a: string, b: string) => {
+    try {
+      setCompare(await backend.compareMasters(a, b));
+      setPickMasters(false);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   // S43 · Expand the instances into interpolated masters in a new unsaved document.
   const generateInstances = useCallback(async () => {
     if (!font) return;
@@ -1246,6 +1257,7 @@ export default function App() {
         { label: t("Generate Instances"), onSelect: font ? generateInstances : undefined },
         { label: t("Font Info…"), shortcut: shortcutText("font-info"), onSelect: font ? openInfo : undefined, separatorBefore: true },
         { label: t("Compare with Font…"), onSelect: font ? compareFont : undefined },
+        { label: t("Compare Masters…"), onSelect: font && font.masters.length > 1 ? () => setPickMasters(true) : undefined },
         { label: t("Settings…"), shortcut: shortcutText("settings"), onSelect: () => openSettingsAt() },
         { label: t("Exit"), shortcut: "Alt+F4", onSelect: isTauri ? () => { getCurrentWindow().close().catch(fail); } : undefined, separatorBefore: true },
       ],
@@ -1658,7 +1670,10 @@ export default function App() {
         />
       )}
       {compare && (
-        <CompareDialog report={compare} currentFamily={font?.familyName ?? ""} onClose={() => setCompare(null)} />
+        <CompareDialog report={compare} currentFamily={font?.familyName ?? ""} onClose={() => setCompare(null)} onOpenGlyph={openGlyph} />
+      )}
+      {pickMasters && font && (
+        <CompareMastersDialog masters={font.masters} onCompare={(a, b) => { compareMasters(a, b).catch(() => {}); }} onClose={() => setPickMasters(false)} />
       )}
       {toast && (
         <div className={`toast toast-${toast.kind} k-label`} role="status" onClick={() => setToast(null)}>

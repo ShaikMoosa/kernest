@@ -682,4 +682,7 @@ export const ENGINE_MESSAGES = [
   "No component at that position.",
   "Only corner components go on extra nodes.",
   "Those two paths don't cross there.",
+  // SMO-64
+  "Compare two fonts or masters first.",
+  "The comparison is busy; try again.",
 ];

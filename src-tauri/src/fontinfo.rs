@@ -560,14 +560,36 @@ pub fn add_master_from(
     Ok(AddMasterFromView { info, missing })
 }
 
-/// S42 · The compare report plus the other font's identity for the window header.
+/// S42 · The compare report plus the other side's identity for the window header.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompareView {
     file_name: String,
     family_name: String,
+    /// "fonts" (the open font and a file) or "masters" (two masters of the open font).
+    mode: &'static str,
+    /// Column headings: "This font" / "Other font", or the two masters' names.
+    current_label: String,
+    other_label: String,
     #[serde(flatten)]
     comparison: kernest_core::compare::FontComparison,
+}
+
+/// What the last report compared, so a glyph in it can be shown side by side
+/// (SMO-64) without reading the other font again.
+enum CompareSource {
+    /// The other font, read from a file.
+    File(Box<Font>),
+    /// Two master ids of the open font.
+    Masters(String, String),
+}
+
+static LAST_COMPARE: std::sync::Mutex<Option<CompareSource>> = std::sync::Mutex::new(None);
+
+fn remember(source: CompareSource) {
+    if let Ok(mut last) = LAST_COMPARE.lock() {
+        *last = Some(source);
+    }
 }
 
 /// Reads another font and reports how it differs from the open one. Read-only:
@@ -576,18 +598,104 @@ pub struct CompareView {
 pub fn compare_fonts(state: State<AppState>, path: String) -> CmdResult<CompareView> {
     let trimmed = path.trim();
     let other = crate::import::load_source_font(Path::new(trimmed))?;
-    let mut guard = lock(&state)?;
-    let f = &doc_mut(&mut guard)?.font;
-    let comparison = kernest_core::compare::compare_fonts(f, &other);
+    let comparison = {
+        let mut guard = lock(&state)?;
+        let f = &doc_mut(&mut guard)?.font;
+        kernest_core::compare::compare_fonts(f, &other)
+    };
     let file_name = Path::new(trimmed)
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| trimmed.to_string());
-    Ok(CompareView {
+    let view = CompareView {
         file_name,
         family_name: other.info.family_name.clone(),
+        mode: "fonts",
+        current_label: "This font".into(),
+        other_label: "Other font".into(),
         comparison,
+    };
+    remember(CompareSource::File(Box::new(other)));
+    Ok(view)
+}
+
+/// File › Compare Masters… (SMO-64): two masters of the open font, side by side.
+#[tauri::command]
+pub fn compare_masters(state: State<AppState>, a: String, b: String) -> CmdResult<CompareView> {
+    if a == b {
+        return Err("Pick two different masters.".into());
+    }
+    let mut guard = lock(&state)?;
+    let f = &doc_mut(&mut guard)?.font;
+    let comparison = kernest_core::compare::compare_masters(f, &a, &b)?;
+    let name = |id: &str| {
+        f.masters
+            .iter()
+            .find(|m| m.id == id)
+            .map(|m| m.name.clone())
+            .unwrap_or_default()
+    };
+    let view = CompareView {
+        file_name: String::new(),
+        family_name: f.info.family_name.clone(),
+        mode: "masters",
+        current_label: name(&a),
+        other_label: name(&b),
+        comparison,
+    };
+    remember(CompareSource::Masters(a, b));
+    Ok(view)
+}
+
+/// One side of a glyph shown in the compare report.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompareSide {
+    /// Outline as SVG path data in font units (y up), components resolved.
+    svg: String,
+    width: f64,
+    ascender: f64,
+    descender: f64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComparePair {
+    current: Option<CompareSide>,
+    other: Option<CompareSide>,
+}
+
+fn side(font: &Font, glyph: &str, master: &str) -> Option<CompareSide> {
+    let layer = font.glyph(glyph)?.layer(master)?;
+    let applied = kernest_core::parts::apply(font, layer);
+    let m = font.masters.iter().find(|m| m.id == master)?;
+    Some(CompareSide {
+        svg: kernest_core::geometry::svg_path(font, &applied),
+        width: layer.width,
+        ascender: m.metrics.ascender,
+        descender: m.metrics.descender,
     })
+}
+
+/// A glyph from both sides of the last comparison, to draw them side by side.
+#[tauri::command]
+pub fn compare_glyph(state: State<AppState>, glyph: String) -> CmdResult<ComparePair> {
+    let last = LAST_COMPARE
+        .lock()
+        .map_err(|_| "The comparison is busy; try again.".to_string())?;
+    let mut guard = lock(&state)?;
+    let f = &doc_mut(&mut guard)?.font;
+    match last.as_ref() {
+        Some(CompareSource::File(other)) => Ok(ComparePair {
+            current: side(f, &glyph, &default_master(f).id),
+            other: side(other, &glyph, &default_master(other).id),
+        }),
+        Some(CompareSource::Masters(a, b)) => Ok(ComparePair {
+            current: side(f, &glyph, a),
+            other: side(f, &glyph, b),
+        }),
+        None => Err("Compare two fonts or masters first.".into()),
+    }
 }
 
 /// Generates one interpolated master per instance as a NEW unsaved document. The open
