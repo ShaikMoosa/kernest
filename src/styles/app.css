@@ -1305,3 +1305,6 @@ hr.menu-separator { border: 0; }
 
 /* SMO-59 · Font Info › CID-keyed font: the mapping line. */
 .cid-mapping { align-items: center; gap: var(--k-space-8); margin-top: var(--k-space-8); }
+
+/* SMO-62 · A locked component's lock, at its origin. */
+.component-lock { fill: none; stroke: var(--k-editor-measure, var(--k-text-muted)); stroke-width: 2.4; stroke-linecap: round; pointer-events: all; }

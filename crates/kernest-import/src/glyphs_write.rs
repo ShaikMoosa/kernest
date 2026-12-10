@@ -95,8 +95,13 @@ fn shape(s: &Shape) -> String {
             smart,
             align,
             anchor,
+            locked,
         } => {
             let mut s = format!("{{\nref = {};\n", q(base));
+            // Locked components (SMO-62): Glyphs' "Lock Component".
+            if *locked {
+                s.push_str("locked = 1;\n");
+            }
             // Placed by hand: Glyphs' "Disable Automatic Alignment".
             if !align {
                 s.push_str("alignment = -1;\n");

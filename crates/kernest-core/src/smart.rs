@@ -157,6 +157,7 @@ fn push_flat(
                 smart,
                 align,
                 anchor,
+                locked,
             } => {
                 let ct = compose(&t, transform);
                 let is_smart = font.glyph(base).is_some_and(|g| g.is_smart());
@@ -171,6 +172,7 @@ fn push_flat(
                         smart: BTreeMap::new(),
                         align: *align,
                         anchor: anchor.clone(),
+                        locked: *locked,
                     }),
                 }
             }
@@ -728,6 +730,7 @@ mod tests {
             smart: BTreeMap::from([("Height".into(), 50.0)]),
             align: true,
             anchor: None,
+            locked: false,
         }];
         // Height 50 → halfway between 300 and 700 tall.
         let b = bounds(&f, f.glyph("I").unwrap().layer("m01").unwrap()).unwrap();

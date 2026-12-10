@@ -355,6 +355,7 @@ fn flatten(
                 smart,
                 align,
                 anchor,
+                locked,
             } => {
                 let ct = compose(t, *transform);
                 if gone.contains(inner.as_str()) {
@@ -366,6 +367,7 @@ fn flatten(
                         smart: smart.clone(),
                         align: *align,
                         anchor: anchor.clone(),
+                        locked: *locked,
                     });
                 }
             }

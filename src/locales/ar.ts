@@ -3029,4 +3029,10 @@ export const ar: Dict = {
   "Turn on CID keying before importing a mapping.": "فعّل مفاتيح CID قبل استيراد تعيين.",
   "The mapping file is over 20 MB.": "حجم ملف التعيين أكبر من 20 ميغابايت.",
   "Couldn't read the mapping file: {e}": "تعذّرت قراءة ملف التعيين: {e}",
+  // SMO-62 · Locked components
+  "Lock Component": "قفل المكوّن",
+  "Unlock Component": "فتح قفل المكوّن",
+  "Locked component": "مكوّن مقفل",
+  "Locked component: right-click it to unlock": "مكوّن مقفل: انقر بزر الفأرة الأيمن لفتح قفله",
+  "No component at that position.": "لا يوجد مكوّن في هذا الموضع.",
 };

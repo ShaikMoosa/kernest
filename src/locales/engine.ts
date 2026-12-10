@@ -678,4 +678,6 @@ export const ENGINE_MESSAGES = [
   "The supplement is a whole number from 0 to 9999.",
   "The mapping file is over 20 MB.",
   "Couldn't read the mapping file: {e}",
+  // SMO-62 · Locked components
+  "No component at that position.",
 ];

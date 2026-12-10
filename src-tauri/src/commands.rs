@@ -380,6 +380,9 @@ pub struct ComponentDto {
     /// The alternate anchors before it that it could attach to instead (SMO-89).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) anchor_choices: Vec<String>,
+    /// Locked (SMO-62): the editor leaves it where it is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) locked: bool,
 }
 
 /// A component as sent back by the editor (move, add or remove).
@@ -395,6 +398,9 @@ pub struct ComponentInput {
     /// The anchor it attaches to when not its plain one (SMO-89).
     #[serde(default)]
     anchor: Option<String>,
+    /// Locked (SMO-62).
+    #[serde(default)]
+    locked: bool,
 }
 
 fn aligned() -> bool {
@@ -798,6 +804,7 @@ fn outline_views(
                 smart,
                 align,
                 anchor,
+                locked,
             } => {
                 let mut single = Layer::new(master_id, width);
                 single.location = location.cloned();
@@ -816,6 +823,7 @@ fn outline_views(
                     placeholder: kernest_core::badrefs::placeholder(font, glyph, base, master_id),
                     anchor: anchor.clone(),
                     anchor_choices: choices.get(index).cloned().unwrap_or_default(),
+                    locked: *locked,
                 });
                 comp_only.shapes.push(s.clone());
             }
@@ -909,7 +917,50 @@ pub(crate) fn to_component(font: &Font, glyph: &str, c: ComponentInput) -> CmdRe
         smart: c.smart,
         align: c.align,
         anchor: c.anchor.filter(|a| !a.trim().is_empty()),
+        locked: c.locked,
     })
+}
+
+/// A locked component keeps its placement whatever an edit sends (SMO-62): one that
+/// was locked at the same position in `old`, with the same base, gets its transform,
+/// smart values and alignment back.
+pub(crate) fn keep_locked_placements(old: &[Shape], new: &mut [Shape]) {
+    let olds: Vec<&Shape> = old
+        .iter()
+        .filter(|s| matches!(s, Shape::Component { .. }))
+        .collect();
+    for (i, s) in new
+        .iter_mut()
+        .filter(|s| matches!(s, Shape::Component { .. }))
+        .enumerate()
+    {
+        let Shape::Component {
+            base,
+            transform,
+            smart,
+            align,
+            locked: true,
+            ..
+        } = s
+        else {
+            continue;
+        };
+        if let Some(Shape::Component {
+            base: ob,
+            transform: ot,
+            smart: os,
+            align: oa,
+            locked: true,
+            ..
+        }) = olds.get(i)
+        {
+            if ob == base {
+                *transform = *ot;
+                *smart = os.clone();
+                *align = *oa;
+            }
+        }
+    }
 }
 
 // ---------- Document commands ----------
@@ -1122,6 +1173,7 @@ pub fn update_layer(
         .map(|p| to_path(p).map(Shape::Path))
         .collect::<CmdResult<Vec<_>>>()?;
     next.shapes.extend(components);
+    keep_locked_placements(&current.shapes, &mut next.shapes);
     // Super-smooth nodes follow their handles (SMO-39).
     kernest_core::harmonize::apply_layer(&mut next);
     if doc
@@ -1530,6 +1582,52 @@ pub fn path_edit(
         &nodes.unwrap_or_default(),
         &points.unwrap_or_default(),
     )
+}
+
+/// Locks or unlocks one component of a layer (the index counts components only).
+/// Locking also stops automatic alignment, so anchors don't move it either
+/// (Handbook 9.1.9). One undoable step.
+#[tauri::command]
+pub fn set_component_locked(
+    state: State<AppState>,
+    glyph: String,
+    master_id: String,
+    component: usize,
+    locked: bool,
+) -> CmdResult<LayerView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    ensure_glyph_unlocked(&doc.font, &glyph)?;
+    let mut next = doc
+        .font
+        .glyph(&glyph)
+        .and_then(|g| g.layer(&master_id))
+        .ok_or_else(|| format!("No layer for \"{glyph}\""))?
+        .clone();
+    match next
+        .shapes
+        .iter_mut()
+        .filter(|s| matches!(s, Shape::Component { .. }))
+        .nth(component)
+    {
+        Some(Shape::Component {
+            locked: l, align, ..
+        }) => {
+            *l = locked;
+            if locked {
+                *align = false;
+            }
+        }
+        _ => return Err("No component at that position.".into()),
+    }
+    if doc
+        .history
+        .apply(&mut doc.font, &glyph, &master_id, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    layer_view_of(doc, &glyph, &master_id)
 }
 
 /// Locks or unlocks one path of a layer (the path index counts paths only, not
@@ -2907,6 +3005,41 @@ mod component_tests {
     use super::*;
 
     #[test]
+    fn keep_locked_placements_restores_moved_locked_components() {
+        let mut locked = Shape::component("H", [1.0, 0.0, 0.0, 1.0, 10.0, 0.0]);
+        if let Shape::Component {
+            locked: k, align, ..
+        } = &mut locked
+        {
+            *k = true;
+            *align = false;
+        }
+        let old = vec![
+            locked.clone(),
+            Shape::component("O", kernest_core::IDENTITY),
+        ];
+        let moved = |s: &Shape| {
+            let mut s = s.clone();
+            if let Shape::Component { transform, .. } = &mut s {
+                transform[4] += 50.0;
+            }
+            s
+        };
+        let mut new = vec![moved(&old[0]), moved(&old[1])];
+        keep_locked_placements(&old, &mut new);
+        assert_eq!(new[0], locked, "the locked one is put back");
+        assert_eq!(new[1], moved(&old[1]), "the unlocked one moves");
+        // Unlocked in the edit (or another base there): the edit stands.
+        let mut unlocked = moved(&old[0]);
+        if let Shape::Component { locked: k, .. } = &mut unlocked {
+            *k = false;
+        }
+        let mut new = vec![unlocked.clone()];
+        keep_locked_placements(&old, &mut new);
+        assert_eq!(new[0], unlocked);
+    }
+
+    #[test]
     fn component_validation() {
         let font = sample::sample_font();
         let ok = ComponentInput {
@@ -2915,6 +3048,7 @@ mod component_tests {
             smart: BTreeMap::new(),
             align: true,
             anchor: None,
+            locked: false,
         };
         assert!(to_component(&font, "A", ok).is_ok());
         let missing = ComponentInput {
@@ -2923,6 +3057,7 @@ mod component_tests {
             smart: BTreeMap::new(),
             align: true,
             anchor: None,
+            locked: false,
         };
         assert!(to_component(&font, "A", missing).is_err());
         let selfref = ComponentInput {
@@ -2931,6 +3066,7 @@ mod component_tests {
             smart: BTreeMap::new(),
             align: true,
             anchor: None,
+            locked: false,
         };
         assert!(to_component(&font, "A", selfref).is_err());
         let bad = ComponentInput {
@@ -2939,6 +3075,7 @@ mod component_tests {
             smart: BTreeMap::new(),
             align: true,
             anchor: None,
+            locked: false,
         };
         assert!(to_component(&font, "A", bad).is_err());
     }
@@ -2962,6 +3099,7 @@ mod component_tests {
             smart: BTreeMap::new(),
             align: false,
             anchor: None,
+            locked: false,
         };
         assert!(to_component(&font, "A", input("deleted")).is_ok());
         assert!(to_component(&font, "H", input("deleted")).is_err());

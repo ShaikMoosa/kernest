@@ -227,8 +227,12 @@ fn shift(layer: &mut Layer, u: &Unit, dx: f64, dy: f64) {
             }
         }
         Unit::Component(ci) => {
+            // A locked component (SMO-62) stays where it is.
             if let Some(Shape::Component {
-                transform, align, ..
+                transform,
+                align,
+                locked: false,
+                ..
             }) = layer
                 .shapes
                 .iter_mut()
@@ -435,6 +439,26 @@ mod tests {
 
     fn bounds_of(font: &Font, layer: &Layer, pi: usize) -> Box2 {
         unit_box(font, layer, &Unit::Path(pi)).unwrap()
+    }
+
+    /// SMO-62: aligning leaves a locked component where it is.
+    #[test]
+    fn locked_components_are_not_aligned() {
+        let font = crate::sample::sample_font();
+        let mut layer = Layer::new("m01", 600.0);
+        let mut c = Shape::component("H", [1.0, 0.0, 0.0, 1.0, 300.0, 0.0]);
+        if let Shape::Component { locked, align, .. } = &mut c {
+            *locked = true;
+            *align = false;
+        }
+        layer.shapes = vec![rect(50.0, 0.0, 100.0, 300.0), c.clone()];
+        let sel = Selection {
+            nodes: (0..4).map(|n| (0, n)).collect(),
+            components: vec![0],
+            ..Default::default()
+        };
+        align(&font, &mut layer, &sel, Op::Left, None);
+        assert_eq!(layer.shapes[1], c);
     }
 
     fn setup() -> (Font, Layer) {

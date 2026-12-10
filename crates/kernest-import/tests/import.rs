@@ -417,6 +417,7 @@ fn glyphs_component_alignment_round_trip() {
             smart: Default::default(),
             align: false,
             anchor: None,
+            locked: false,
         },
     ];
     let dir = tempfile::tempdir().unwrap();
@@ -802,6 +803,7 @@ fn component_anchor_choice_round_trips_through_glyphs() {
             smart: BTreeMap::new(),
             align: true,
             anchor: Some("top_viet".into()),
+            locked: false,
         });
         l.shapes
             .push(kernest_core::Shape::component("I", kernest_core::IDENTITY));
@@ -837,6 +839,7 @@ fn missing_and_circular_components_open_and_export() {
         smart: BTreeMap::new(),
         align: false,
         anchor: None,
+        locked: false,
     };
     let mut src = two_masters();
     for l in &mut src.glyph_mut("H").unwrap().layers {
@@ -3295,4 +3298,33 @@ fn glyphs_ros_parameter_round_trips() {
         .cid
         .expect("ROS dictionary read");
     assert_eq!(kernest_core::cid::ros_string(&c), "Adobe-GB1-6");
+}
+
+/// SMO-62: Glyphs' "Lock Component" (`locked = 1;`) survives a .glyphs round trip.
+#[test]
+fn glyphs_round_trip_keeps_locked_components() {
+    let mut src = sample_font();
+    let m = src.masters[0].id.clone();
+    let mut c = Shape::component("H", [1.0, 0.0, 0.0, 1.0, 40.0, 0.0]);
+    if let Shape::Component { locked, align, .. } = &mut c {
+        *locked = true;
+        *align = false;
+    }
+    src.glyph_mut("A").unwrap().layer_mut(&m).unwrap().shapes =
+        vec![c, Shape::component("O", kernest_core::IDENTITY)];
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Locked.glyphs");
+    kernest_import::write_glyphs(&src, &path).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("ref = H;\nlocked = 1;"));
+    let imp = import(&path).unwrap();
+    let flags: Vec<bool> = imp.font.glyph("A").unwrap().layers[0]
+        .shapes
+        .iter()
+        .filter_map(|s| match s {
+            Shape::Component { locked, .. } => Some(*locked),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(flags, vec![true, false]);
 }

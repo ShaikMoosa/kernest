@@ -178,6 +178,7 @@ fn main() {
             commands::set_pen_width,
             commands::expand_strokes,
             commands::set_path_locked,
+            commands::set_component_locked,
             commands::set_glyph_locked,
             commands::run_filter,
             commands::filter_preview,

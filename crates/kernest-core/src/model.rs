@@ -1343,6 +1343,10 @@ pub enum Shape {
         /// `top_viet` for a mark whose own anchor is `_top` (SMO-89, Handbook 9.1.7).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         anchor: Option<String>,
+        /// Locked (SMO-62, Handbook 9.1.9): it stays where it is when the layer is
+        /// edited; it can still be selected, and unlocked again.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        locked: bool,
     },
 }
 
@@ -1355,6 +1359,7 @@ impl Shape {
             smart: BTreeMap::new(),
             align: true,
             anchor: None,
+            locked: false,
         }
     }
 }

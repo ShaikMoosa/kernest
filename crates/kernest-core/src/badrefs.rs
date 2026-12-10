@@ -119,6 +119,7 @@ mod tests {
             smart: BTreeMap::new(),
             align: false,
             anchor: None,
+            locked: false,
         }
     }
 

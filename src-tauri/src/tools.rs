@@ -373,6 +373,9 @@ fn update_background_in(
     for c in components {
         shapes.push(to_component(&doc.font, glyph, c)?);
     }
+    if let Ok(old) = background_layer(doc, glyph, key) {
+        crate::commands::keep_locked_placements(&old.shapes, &mut shapes);
+    }
     let next =
         background::updated(&doc.font, glyph, key, shapes, anchors).map_err(|e| e.to_string())?;
     let layer = next
