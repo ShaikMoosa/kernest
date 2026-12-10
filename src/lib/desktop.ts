@@ -77,9 +77,9 @@ export async function pickSvgFiles(): Promise<string[]> {
   if (!isTauri) return [];
   const picked = await open({
     multiple: true,
-    title: t("Import SVG outlines"),
+    title: t("Import outlines"),
     filters: [
-      { name: t("SVG drawing"), extensions: ["svg"] },
+      { name: t("Vector drawings"), extensions: ["svg", "pdf", "eps"] },
       { name: t("All files"), extensions: ["*"] },
     ],
   });

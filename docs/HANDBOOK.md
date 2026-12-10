@@ -52,7 +52,9 @@ A Kernest font is a **`.kernest` folder**. Inside it, `font.json` holds the font
 - **Font sources** open the same ways and are imported:
   - right-click a `.ufo` or `.glyphspackage` folder › **Open in Kernest**;
   - double-click a `.glyphs` or `.designspace` file, or use **Open with › Kernest**. Kernest only becomes their default app if no other app has claimed them.
-  - Compiled `.otf`, `.ttf` and `.woff2` fonts dropped on the window are imported too.
+  - Compiled `.otf`, `.ttf` and `.woff2` fonts dropped on the window are imported too. Their outlines, widths, kerning and mark anchors come in, and so does what can be recovered for editing:
+    - **Features:** the GSUB table is turned back into feature code (Font Info › Features): each lookup becomes a named `lookup` block with its lookup flags, and each feature lists the lookups it uses, per script and language where they differ. Single, multiple, alternate, ligature, contextual, chained contextual and reverse substitutions are all written out, so exporting again gives the same substitutions. Kerning and mark positioning come in as kerning and anchors (Kernest writes those features itself); other positioning features are listed as a comment, and the import report names them.
+    - **PostScript hints:** an `.otf` font's stem hints (ghost hints included) become each glyph's hints, and its blue zones become the masters' alignment zones.
 - **One window at a time:** if Kernest is already running, the font opens in that window, which asks first if there are unsaved changes.
 - **Export fonts here** and **Check font** on the same right-click menus build the font with the [command line](#command-line) into a `build` folder next to it (Check font then checks the result). A window shows what happened; press a key to close it.
 - **Icon and tooltip:** when Kernest saves a `.kernest` folder it draws "Aa" in the font as the folder's icon and sets its tooltip to a summary such as *Kernest Sans · 3 masters · 412 glyphs · 7 instances*. (Explorer has no preview pane for folders, so this is what shows there.) The icon and a `desktop.ini` file live inside the folder and are hidden.
@@ -819,15 +821,15 @@ More from Glyphs files:
 
 To see or change them, use **Line spacing** on a master in Font Info › Masters.
 
-### SVG outlines
+### SVG, PDF and EPS outlines
 
-**File › Import SVG…** imports one SVG file per glyph, matched by file name: `A.svg` goes to glyph `A`, and files with no matching glyph are left out. **Edit › Paste SVG…** (in a glyph tab) pastes SVG text copied from Figma, Illustrator or another vector editor into the current glyph. Both offer three placements:
+**File › Import Outlines (SVG, PDF, EPS)…** imports one file per glyph, matched by file name: `A.svg`, `A.pdf` or `A.eps` goes to glyph `A`, and files with no matching glyph are left out. You can also **drop** such files on the window: on a cell in Font View (a single file goes to that glyph whatever its name, and the cell lights up while you drag), or on a glyph's tab, where a single file goes into that glyph. **Edit › Paste SVG…** (in a glyph tab) pastes SVG or EPS text copied from Figma, Illustrator or another vector editor into the current glyph. All of them offer three placements:
 
 - **Fit cap height:** scales the drawing to the master's cap height and sits it on the baseline.
 - **Keep size at origin:** keeps the drawing's size and moves its bottom-left corner to the origin.
 - **Keep as is:** only flips the vertical axis; the coordinates stay as they are.
 
-Strokes, text and images are left out; convert them to filled outlines in your vector editor first. The glyph gets symmetric sidebearings from the drawing's bounds, and each import is one undo step.
+Strokes, text and images are left out; convert them to filled outlines in your vector editor first. From a PDF, the first page is read (including drawings it places from elsewhere in the file), and clipping paths are left out too; from an EPS, the drawing after its prolog. The glyph gets symmetric sidebearings from the drawing's bounds, and each import is one undo step.
 
 ### Metrics
 

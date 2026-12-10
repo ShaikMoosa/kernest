@@ -1,7 +1,7 @@
 //! Compiled-font import (`.otf`, `.ttf`, `.woff2`) via skrifa and read-fonts.
 //!
 //! A compiled font is a finished font, not an editable source: it has no masters,
-//! components, brace layers or feature code. We draw each glyph's outline (TrueType
+//! components or brace layers. We draw each glyph's outline (TrueType
 //! quadratics stay quadratic, CFF cubics stay cubic), read its advance width, unicode
 //! and name, and recover kerning and mark anchors from GPOS. A variable font becomes
 //! a master at the default location plus one at each axis extreme, drawn with skrifa.
@@ -116,6 +116,8 @@ fn build(font: &FontRef) -> Result<Imported, String> {
 
     let outlines = font.outline_glyphs();
     let anchors = collect_anchors(font, &mut warnings);
+    // SMO-66: PostScript stem hints and blue zones from CFF / CFF2.
+    let ps = ps_hints(font, &plans);
     let mut glyphs: Vec<Glyph> = Vec::with_capacity(count as usize);
     let mut index: HashMap<u32, usize> = HashMap::new();
     let mut drawn = 0usize;
@@ -147,6 +149,9 @@ fn build(font: &FontRef) -> Result<Imported, String> {
             if let Some(anch) = anchors.get(&gid) {
                 l.anchors = anch.clone();
             }
+            if let Some(h) = ps.as_ref().and_then(|ps| ps.hints.get(&(gid, i))) {
+                l.hints = h.clone();
+            }
             g.layers.push(l);
         }
         glyphs.push(g);
@@ -168,9 +173,25 @@ fn build(font: &FontRef) -> Result<Imported, String> {
     if drawn == 0 {
         warnings.push("No outlines could be drawn from this font.".into());
     }
+    let mut masters = masters;
+    if let Some(ps) = &ps {
+        for (m, zones) in masters.iter_mut().zip(&ps.zones) {
+            m.alignment_zones = zones.clone();
+        }
+        if ps.hinted == 1 {
+            warnings.push("PostScript hints were imported for 1 glyph.".into());
+        } else if ps.hinted > 1 {
+            warnings.push(format!(
+                "PostScript hints were imported for {} glyphs.",
+                ps.hinted
+            ));
+        }
+        if ps.zones.iter().any(|z| !z.is_empty()) {
+            warnings.push("The font's blue zones became the masters' alignment zones.".into());
+        }
+    }
     warnings.push(
-        "Compiled fonts have no editable components or feature code; outlines were imported as paths and features were left out."
-            .into(),
+        "Compiled fonts have no editable components; outlines were imported as paths.".into(),
     );
     if variable {
         warnings.push(format!(
@@ -183,6 +204,10 @@ fn build(font: &FontRef) -> Result<Imported, String> {
             .into(),
     );
 
+    // SMO-66: GSUB as feature code (GPOS kerning and anchors are imported above).
+    let decompiled = crate::feadecompile::decompile(font);
+    warnings.extend(decompiled.notes);
+
     let info = font_info(font, upem);
     Ok(Imported {
         font: Font {
@@ -192,7 +217,7 @@ fn build(font: &FontRef) -> Result<Imported, String> {
             instances,
             glyphs,
             kerning,
-            features: String::new(),
+            features: decompiled.code,
             notes: String::new(),
             feature_settings: Default::default(),
             palettes: Vec::new(),
@@ -203,6 +228,141 @@ fn build(font: &FontRef) -> Result<Imported, String> {
         },
         warnings,
     })
+}
+
+/// PostScript hinting read from a CFF or CFF2 table: stem hints per (glyph id, master
+/// plan) and each plan's blue zones.
+struct PsHints {
+    hints: HashMap<(u32, usize), Vec<kernest_core::Hint>>,
+    zones: Vec<Vec<kernest_core::Zone>>,
+    /// Glyphs with at least one hint.
+    hinted: usize,
+}
+
+/// Collects a charstring's stem hints: `hstem`/`vstem` arrive as absolute edges, and a
+/// width of -20 or -21 is a top or bottom ghost hint at the first edge.
+struct StemSink(Vec<kernest_core::Hint>);
+
+impl StemSink {
+    fn stem(&mut self, horizontal: bool, a: f64, b: f64) {
+        let w = b - a;
+        let (width, ghost_top) = match w.round() as i64 {
+            -20 => (0.0, true),
+            -21 => (0.0, false),
+            _ => (w, false),
+        };
+        let h = kernest_core::Hint {
+            horizontal,
+            position: a,
+            width,
+            ghost_top,
+        };
+        // The same stem may be declared again for a hint mask.
+        if !self.0.contains(&h) {
+            self.0.push(h);
+        }
+    }
+}
+
+impl skrifa::raw::ps::cs::CommandSink for StemSink {
+    fn move_to(&mut self, _: skrifa::raw::types::Fixed, _: skrifa::raw::types::Fixed) {}
+    fn line_to(&mut self, _: skrifa::raw::types::Fixed, _: skrifa::raw::types::Fixed) {}
+    fn curve_to(
+        &mut self,
+        _: skrifa::raw::types::Fixed,
+        _: skrifa::raw::types::Fixed,
+        _: skrifa::raw::types::Fixed,
+        _: skrifa::raw::types::Fixed,
+        _: skrifa::raw::types::Fixed,
+        _: skrifa::raw::types::Fixed,
+    ) {
+    }
+    fn close(&mut self) {}
+    fn hstem(&mut self, y: skrifa::raw::types::Fixed, dy: skrifa::raw::types::Fixed) {
+        self.stem(true, y.to_f64(), dy.to_f64());
+    }
+    fn vstem(&mut self, x: skrifa::raw::types::Fixed, dx: skrifa::raw::types::Fixed) {
+        self.stem(false, x.to_f64(), dx.to_f64());
+    }
+}
+
+/// Blue zones as Kernest alignment zones: BlueValues' first pair is the baseline
+/// overshoot (below its edge), the others top zones; OtherBlues are bottom zones.
+fn zones_from(
+    blues: &[(skrifa::raw::types::Fixed, skrifa::raw::types::Fixed)],
+    other: &[(skrifa::raw::types::Fixed, skrifa::raw::types::Fixed)],
+) -> Vec<kernest_core::Zone> {
+    let mut zones = Vec::new();
+    for (i, (a, b)) in blues.iter().enumerate() {
+        let (a, b) = (a.to_f64(), b.to_f64());
+        zones.push(if i == 0 {
+            kernest_core::Zone {
+                position: b,
+                size: a - b,
+            }
+        } else {
+            kernest_core::Zone {
+                position: a,
+                size: b - a,
+            }
+        });
+    }
+    for (a, b) in other {
+        let (a, b) = (a.to_f64(), b.to_f64());
+        zones.push(kernest_core::Zone {
+            position: b,
+            size: a - b,
+        });
+    }
+    zones
+}
+
+/// Stem hints and blue zones of a CFF (static OTF) or CFF2 (variable OTF) font, read
+/// at each master plan's location. `None` for TrueType fonts.
+fn ps_hints(font: &FontRef, plans: &[MasterPlan]) -> Option<PsHints> {
+    use skrifa::raw::ps::cff::CffFontRef;
+    let cff = match (
+        font.table_data(skrifa::raw::types::Tag::new(b"CFF ")),
+        font.table_data(skrifa::raw::types::Tag::new(b"CFF2")),
+    ) {
+        (Some(d), _) => CffFontRef::new_cff(d.as_bytes(), 0, None).ok()?,
+        (None, Some(d)) => CffFontRef::new_cff2(d.as_bytes(), None).ok()?,
+        _ => return None,
+    };
+    let mut out = PsHints {
+        hints: HashMap::new(),
+        zones: Vec::new(),
+        hinted: 0,
+    };
+    let mut hinted: std::collections::HashSet<u32> = Default::default();
+    for (i, p) in plans.iter().enumerate() {
+        let coords = p.norm.coords();
+        let zones = cff
+            .subfont_hinted(0, coords)
+            .map(|(_, params)| zones_from(params.blues.values(), params.other_blues.values()))
+            .unwrap_or_default();
+        out.zones.push(zones);
+        for gid in 0..cff.num_glyphs() {
+            let id = GlyphId::new(gid);
+            let Some(sub) = cff.subfont_index(id) else {
+                continue;
+            };
+            let Ok(subfont) = cff.subfont(sub, coords) else {
+                continue;
+            };
+            let mut sink = StemSink(Vec::new());
+            if cff
+                .evaluate_charstring(&subfont, id, coords, &mut sink)
+                .is_ok()
+                && !sink.0.is_empty()
+            {
+                hinted.insert(gid);
+                out.hints.insert((gid, i), sink.0);
+            }
+        }
+    }
+    out.hinted = hinted.len();
+    Some(out)
 }
 
 /// The default location plus each axis at its minimum and maximum (up to 2N+1
@@ -563,9 +723,13 @@ fn shapes_from(elems: &[PathElement]) -> Vec<Shape> {
                 nodes.push(Node::new(x as f64, y as f64, NodeKind::Curve));
             }
             PathElement::Close => {
-                if let (Some((sx, sy)), Some(last)) = (start, nodes.last()) {
+                if let (Some((sx, sy)), Some(last)) = (start, nodes.last().copied()) {
                     if last.on_curve() && last.x == sx && last.y == sy && nodes.len() > 1 {
+                        // The closing point is the start point: drop the copy, and the
+                        // start takes the kind of the segment arriving at it (a curve's
+                        // off-curves would otherwise be followed by a line point).
                         nodes.pop();
+                        nodes[0].kind = last.kind;
                     }
                 }
                 flush(&mut nodes, &mut shapes);

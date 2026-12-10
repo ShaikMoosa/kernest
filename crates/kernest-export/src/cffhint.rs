@@ -94,7 +94,9 @@ pub(crate) fn encode_hints(hints: &[StemHint]) -> Vec<u8> {
             };
             args.push(pos - prev_end);
             args.push(w);
-            prev_end = pos + w.max(0);
+            // Each stem counts from the previous one's y + dy, a ghost's -20 or -21
+            // included (Type 2 spec, as FreeType reads it).
+            prev_end = pos + w;
         }
         // The Type 2 stack holds 48 operands; long lists span several operators.
         for chunk in args.chunks(48) {
@@ -275,10 +277,11 @@ mod tests {
             ghost_top: true,
         };
         let bottom = stem(true, 0.0, 0.0);
-        // Sorted by position, one hstem: 0 -21 700 -20.
+        // Sorted by position, one hstem: 0 -21 721 -20. The top ghost counts from the
+        // bottom one's y + dy (0 - 21), so it lands at 700.
         assert_eq!(
             encode_hints(&[top, bottom]),
-            vec![139, 118, 249, 80, 119, 1]
+            vec![139, 118, 249, 101, 119, 1]
         );
     }
 

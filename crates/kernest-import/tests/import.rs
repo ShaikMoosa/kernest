@@ -3392,3 +3392,158 @@ fn glyphs_round_trip_keeps_corners_on_extra_nodes() {
     // The outline is kept as drawn (two paths), the corner stays live.
     assert_eq!(imp.font.glyph("H").unwrap().layers[0].shapes.len(), 2);
 }
+
+/// SMO-66: an OTF's GSUB comes back as feature code with the same substitutions, and
+/// exporting that code again gives the same GSUB (the decompiled text is a fixed point).
+#[test]
+fn compiled_gsub_is_decompiled_into_feature_code() {
+    use kernest_core::{Glyph, Layer};
+    let mut src = sample_font();
+    for name in ["f_i", "a.alt", "a.ss01", "o.alt", "i.loclTRK"] {
+        let mut g = Glyph::new(name, vec![]);
+        g.layers.push(Layer::new("m01", 500.0));
+        src.glyphs.push(g);
+    }
+    src.features =
+        "languagesystem DFLT dflt;\nlanguagesystem latn dflt;\nlanguagesystem latn TRK;\n\
+lookup ALT {\n  sub o by o.alt;\n} ALT;\n\
+feature liga {\n  sub f i by f_i;\n} liga;\n\
+feature salt {\n  sub a from [a.alt a.ss01];\n} salt;\n\
+feature ccmp {\n  sub f_i by f i;\n} ccmp;\n\
+feature calt {\n  sub [T L] o' lookup ALT;\n} calt;\n\
+feature locl {\n  script latn;\n  language TRK exclude_dflt;\n  sub i by i.loclTRK;\n} locl;\n"
+            .into();
+    let dir = tempfile::tempdir().unwrap();
+    let otf = export_static(&src, dir.path(), "otf");
+    let first = import(&otf).unwrap();
+    let code = &first.font.features;
+    for rule in [
+        "sub f i by f_i;",
+        "sub a from [a.alt a.ss01];",
+        "sub f_i by f i;",
+        "sub o by o.alt;",
+        "sub i by i.loclTRK;",
+        "languagesystem latn TRK;",
+        "language TRK exclude_dflt;",
+    ] {
+        assert!(code.contains(rule), "missing {rule:?} in:\n{code}");
+    }
+    // The contextual rule refers to the ALT lookup by its new name.
+    assert!(
+        code.lines()
+            .any(|l| (l.contains("[T L] o'") || l.contains("[L T] o'"))
+                && l.contains("lookup GSUB_")),
+        "{code}"
+    );
+    assert!(code.contains("feature liga {"), "{code}");
+    assert!(
+        first
+            .warnings
+            .iter()
+            .any(|w| w.contains("Feature code was decompiled from GSUB")),
+        "{:?}",
+        first.warnings
+    );
+    // Round trip: export the imported font, import again, same code.
+    let dir2 = tempfile::tempdir().unwrap();
+    let otf2 = export_static(&first.font, dir2.path(), "otf");
+    let second = import(&otf2).unwrap();
+    assert_eq!(second.font.features, first.font.features);
+}
+
+/// SMO-66: an OTF's PostScript stem hints (ghost hints too) come back on the glyphs,
+/// and its blue zones become the master's alignment zones.
+#[test]
+fn compiled_otf_keeps_postscript_hints() {
+    use kernest_core::{Hint, Zone};
+    let mut src = sample_font();
+    let hints = vec![
+        Hint {
+            horizontal: true,
+            position: 0.0,
+            width: 0.0,
+            ghost_top: false,
+        },
+        Hint {
+            horizontal: true,
+            position: 310.0,
+            width: 80.0,
+            ghost_top: false,
+        },
+        Hint {
+            horizontal: true,
+            position: 700.0,
+            width: 0.0,
+            ghost_top: true,
+        },
+        Hint {
+            horizontal: false,
+            position: 80.0,
+            width: 90.0,
+            ghost_top: false,
+        },
+        Hint {
+            horizontal: false,
+            position: 510.0,
+            width: 90.0,
+            ghost_top: false,
+        },
+    ];
+    src.glyph_mut("H").unwrap().layer_mut("m01").unwrap().hints = hints.clone();
+    src.masters[0].alignment_zones = vec![
+        Zone {
+            position: 0.0,
+            size: -12.0,
+        },
+        Zone {
+            position: 700.0,
+            size: 12.0,
+        },
+        Zone {
+            position: -200.0,
+            size: -10.0,
+        },
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let otf = export_static(&src, dir.path(), "otf");
+    let imp = import(&otf).unwrap();
+    let f = &imp.font;
+    let got = &f.glyph("H").unwrap().layer(&f.masters[0].id).unwrap().hints;
+    let mut want = hints.clone();
+    let key = |h: &Hint| (!h.horizontal, (h.position * 100.0) as i64);
+    want.sort_by_key(key);
+    let mut got = got.clone();
+    got.sort_by_key(key);
+    assert_eq!(got, want);
+    let mut zones = f.masters[0].alignment_zones.clone();
+    zones.sort_by(|a, b| a.position.total_cmp(&b.position));
+    assert_eq!(
+        zones,
+        vec![
+            Zone {
+                position: -200.0,
+                size: -10.0
+            },
+            Zone {
+                position: 0.0,
+                size: -12.0
+            },
+            Zone {
+                position: 700.0,
+                size: 12.0
+            },
+        ]
+    );
+    assert!(
+        imp.warnings
+            .iter()
+            .any(|w| w.contains("PostScript hints were imported")),
+        "{:?}",
+        imp.warnings
+    );
+    assert!(
+        imp.warnings.iter().any(|w| w.contains("blue zones became")),
+        "{:?}",
+        imp.warnings
+    );
+}
