@@ -1687,7 +1687,9 @@ fn ros_parameter(root: &glyphs_reader::Plist) -> Option<kernest_core::CidSetting
     Some(kernest_core::CidSettings {
         registry: field("Registry")?,
         ordering: field("Ordering")?,
-        supplement: supplement.max(0.0) as u32,
+        supplement: (supplement >= 0.0
+            && supplement <= f64::from(kernest_core::cid::MAX_SUPPLEMENT))
+        .then_some(supplement as u32)?,
         map: Default::default(),
     })
 }

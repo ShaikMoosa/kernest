@@ -61,8 +61,8 @@ export function CidSection({ info, apply }: { info: FontInfo; apply: (task: () =
             <RosField label={t("Ordering")} value={cid.ordering} width={110} onCommit={(v) => set(cid.registry, v, cid.supplement)} />
             <RosField label={t("Supplement")} value={String(cid.supplement)} width={72} onCommit={(v) => {
               const n = Number(v);
-              if (v !== "" && Number.isInteger(n) && n >= 0) set(cid.registry, cid.ordering, n);
-              else apply(() => Promise.reject(t("The supplement is a whole number, 0 or more.")));
+              if (v !== "" && Number.isInteger(n) && n >= 0 && n <= 9999) set(cid.registry, cid.ordering, n);
+              else apply(() => Promise.reject(t("The supplement is a whole number from 0 to 9999.")));
             }} />
           </div>
           <div className="row cid-mapping">

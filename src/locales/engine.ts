@@ -675,6 +675,7 @@ export const ENGINE_MESSAGES = [
   "{n} glyphs share a CID with another glyph and were renumbered: {names}",
   "The registry and ordering are plain ASCII words, such as Adobe and Japan1.",
   "Turn on CID keying before importing a mapping.",
+  "The supplement is a whole number from 0 to 9999.",
   "The mapping file is over 20 MB.",
   "Couldn't read the mapping file: {e}",
 ];

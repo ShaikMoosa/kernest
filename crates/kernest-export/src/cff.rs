@@ -531,7 +531,7 @@ pub(crate) fn build_cff_noted(
             let mut d = Vec::new();
             int(i32::from(reg_sid), &mut d);
             int(i32::from(ord_sid), &mut d);
-            int(supplement as i32, &mut d);
+            int5(supplement.min(i32::MAX as u32) as i32, &mut d);
             op(12, &mut d);
             op(30, &mut d); // ROS: must come first
             int(i32::from(full_sid), &mut d);
@@ -542,7 +542,8 @@ pub(crate) fn build_cff_noted(
                 int(v, &mut d);
             }
             op(5, &mut d); // FontBBox
-            int(cid_count as i32, &mut d);
+                           // Up to 65536: past the 16-bit range int() writes, so the five-byte form.
+            int5(cid_count as i32, &mut d);
             op(12, &mut d);
             op(34, &mut d); // CIDCount
             int5(charset_off, &mut d);
