@@ -345,6 +345,7 @@ Masks are applied when you export (fonts and UFO sources); the exported glyph ha
 ### Locks and focus
 
 - **Lock a path:** right-click an edge › **Lock Path** (or **Unlock Path**). A locked path can't be selected, moved or edited; the knife and filters leave it alone.
+- **Lock a component:** right-click the component › **Lock Component** (or **Unlock Component**). A locked component shows a small lock at its origin. You can still select it, but dragging, arrow-key nudges, the X and Y fields, Transformations and Align leave it where it is; select it with paths and the paths move without it. Locking also places it by hand, so its anchors no longer move it. Locks are kept in `.glyphs` files both ways.
 - **Lock a glyph:** **Glyph › Locked** toggles a lock on the whole glyph. A locked glyph shows a badge, refuses edits with a short notice, and is marked in the Font View. Unlock it the same way.
 - **Focus on Selected Path:** dims every other path so you can work on one contour without distraction. **Clear Focus** (or Esc) restores them. Focus is a view aid only — it changes nothing in the saved font.
 - Locks are saved in the `.kernest` file. A font that uses any lock saves at format version 6; older files without locks keep opening and saving at their own version.

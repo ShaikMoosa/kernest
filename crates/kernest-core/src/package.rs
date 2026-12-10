@@ -58,11 +58,12 @@ use crate::model::{
 /// creation date (Font Info › Date, written to `head.created`); version 30 adds
 /// the generated features' order and the automatic features switched off; version 31
 /// adds a glyph's last-change time; version 32 adds the sidebar folder a filter sits in;
-/// version 33 adds CID-keyed font settings (ROS and the glyph-to-CID mapping).
+/// version 33 adds CID-keyed font settings (ROS and the glyph-to-CID mapping);
+/// version 34 adds locked components (older versions would drop the lock).
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 33;
+pub const FORMAT_VERSION: u32 = 34;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -358,6 +359,13 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
         })
     });
     let has_v31 = font.glyphs.iter().any(|g| g.last_change.is_some());
+    let has_v34 = font.glyphs.iter().any(|g| {
+        g.layers.iter().any(|l| {
+            l.shapes
+                .iter()
+                .any(|s| matches!(s, Shape::Component { locked: true, .. }))
+        })
+    });
     let has_v33 = font.info.cid.is_some();
     let has_v32 = font.filters.iter().any(|f| f.folder.is_some());
     let has_v30 = !font.feature_settings.off.is_empty() || !font.feature_settings.order.is_empty();
@@ -390,8 +398,10 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v33 {
+        format_version: if has_v34 {
             FORMAT_VERSION
+        } else if has_v33 {
+            33
         } else if has_v32 {
             32
         } else if has_v31 {
@@ -960,6 +970,38 @@ mod tests {
         save(&font, &path).unwrap();
         let fj = fs::read_to_string(path.join("font.json")).unwrap();
         assert!(fj.contains("\"formatVersion\": 32"), "{fj}");
+        assert_eq!(open(&path).unwrap(), font);
+    }
+
+    #[test]
+    fn locked_components_round_trip_and_gate_version() {
+        // SMO-62: a locked component is kept, and only it raises the format to 34.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("x.kernest");
+        let mut font = sample_font();
+        let m = font.masters[0].id.clone();
+        font.glyph_mut("A")
+            .unwrap()
+            .layer_mut(&m)
+            .unwrap()
+            .shapes
+            .push(Shape::component("H", crate::model::IDENTITY));
+        save(&font, &path).unwrap();
+        let fj = fs::read_to_string(path.join("font.json")).unwrap();
+        assert!(!fj.contains("\"formatVersion\": 34"), "{fj}");
+        if let Some(Shape::Component { locked, .. }) = font
+            .glyph_mut("A")
+            .unwrap()
+            .layer_mut(&m)
+            .unwrap()
+            .shapes
+            .last_mut()
+        {
+            *locked = true;
+        }
+        save(&font, &path).unwrap();
+        let fj = fs::read_to_string(path.join("font.json")).unwrap();
+        assert!(fj.contains("\"formatVersion\": 34"), "{fj}");
         assert_eq!(open(&path).unwrap(), font);
     }
 

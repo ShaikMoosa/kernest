@@ -147,9 +147,13 @@ pub fn apply(layer: &mut Layer, sel: &Selection, affine: &Affine, origin: (f64, 
                 pi += 1;
             }
             Shape::Component {
-                transform, align, ..
+                transform,
+                align,
+                locked,
+                ..
             } => {
-                if whole || sel.components.contains(&ci) {
+                // Locked components (SMO-62) stay where they are.
+                if (whole || sel.components.contains(&ci)) && !*locked {
                     *transform = multiply(&m, transform);
                     // Hand-transformed components stay where they were put.
                     *align = false;
@@ -225,6 +229,37 @@ mod tests {
             y: 200.0,
         }];
         l
+    }
+
+    /// SMO-62: a locked component stays put, whether it is selected or the whole
+    /// glyph is transformed; an unlocked one beside it moves.
+    #[test]
+    fn locked_components_are_not_transformed() {
+        let mut l = rect_layer();
+        let mut locked = Shape::component("H", [1.0, 0.0, 0.0, 1.0, 10.0, 20.0]);
+        if let Shape::Component { locked: k, .. } = &mut locked {
+            *k = true;
+        }
+        l.shapes.push(locked.clone());
+        l.shapes
+            .push(Shape::component("O", [1.0, 0.0, 0.0, 1.0, 10.0, 20.0]));
+        let sel = Selection {
+            components: vec![0, 1],
+            ..Default::default()
+        };
+        apply(&mut l, &sel, &scale(2.0, 2.0), (0.0, 0.0));
+        assert_eq!(l.shapes[1], locked);
+        let Shape::Component { transform, .. } = &l.shapes[2] else {
+            panic!()
+        };
+        assert_eq!(transform[4], 20.0);
+        apply(
+            &mut l,
+            &Selection::default(),
+            &translate(5.0, 0.0),
+            (0.0, 0.0),
+        );
+        assert_eq!(l.shapes[1], locked, "a whole-glyph transform leaves it too");
     }
 
     fn coords(l: &Layer) -> Vec<(f64, f64)> {

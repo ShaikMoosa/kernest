@@ -2293,6 +2293,7 @@ pub(crate) mod tests {
             smart: BTreeMap::new(),
             align: false,
             anchor: None,
+            locked: false,
         }];
         let out = tempfile::tempdir().unwrap();
         let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
@@ -3372,6 +3373,7 @@ pub(crate) mod tests {
             smart: BTreeMap::new(),
             align: false,
             anchor: None,
+            locked: false,
         }
     }
 
@@ -4916,6 +4918,7 @@ pub(crate) mod tests {
                 smart: Default::default(),
                 align: Default::default(),
                 anchor: None,
+                locked: false,
             });
             comp.layers.push(l);
         }
@@ -6153,6 +6156,7 @@ pub(crate) mod tests {
                 smart: BTreeMap::from([("Height".into(), h)]),
                 align: true,
                 anchor: None,
+                locked: false,
             }];
         }
         let out = tempfile::tempdir().unwrap();

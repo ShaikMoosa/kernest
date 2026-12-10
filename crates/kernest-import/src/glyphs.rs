@@ -1413,9 +1413,15 @@ fn restore_masks(l: &mut Layer, ld: &glyphs_reader::Plist) {
     }
 }
 
-/// Glyphs' "Disable Automatic Alignment" (`alignment = -1` on a component) and the
-/// anchor a component attaches to (`anchor = top_viet;`), which glyphs-reader drops:
-/// such components are placed by hand, or on that anchor, in Kernest.
+/// Whether a component entry is locked (`locked = 1;`, Glyphs' "Lock Component").
+fn is_locked(c: &glyphs_reader::Plist) -> bool {
+    c.get("locked").and_then(num).is_some_and(|v| v != 0.0)
+}
+
+/// Glyphs' "Disable Automatic Alignment" (`alignment = -1` on a component), the
+/// anchor a component attaches to (`anchor = top_viet;`) and "Lock Component"
+/// (`locked = 1;`), which glyphs-reader drops: such components are placed by hand,
+/// on that anchor, or locked in Kernest.
 fn restore_alignment(l: &mut Layer, ld: &glyphs_reader::Plist) {
     let raw: Vec<&glyphs_reader::Plist> = match ld.get("shapes").and_then(|s| s.as_array()) {
         Some(list) => list.iter().filter(|s| s.get("ref").is_some()).collect(),
@@ -1431,20 +1437,27 @@ fn restore_alignment(l: &mut Layer, ld: &glyphs_reader::Plist) {
         .collect();
     // The anchor each component attaches to, such as `top_viet` (SMO-89).
     let picked: Vec<Option<String>> = raw.iter().map(|c| component_anchor(c)).collect();
-    if !manual.contains(&true) && picked.iter().all(Option::is_none) {
+    let locks: Vec<bool> = raw.iter().map(|c| is_locked(c)).collect();
+    if !manual.contains(&true) && picked.iter().all(Option::is_none) && !locks.contains(&true) {
         return;
     }
-    for ((align, anchor), (m, a)) in l
+    for ((align, anchor, locked), ((m, a), k)) in l
         .shapes
         .iter_mut()
         .filter_map(|s| match s {
-            Shape::Component { align, anchor, .. } => Some((align, anchor)),
+            Shape::Component {
+                align,
+                anchor,
+                locked,
+                ..
+            } => Some((align, anchor, locked)),
             _ => None,
         })
-        .zip(manual.into_iter().zip(picked))
+        .zip(manual.into_iter().zip(picked).zip(locks))
     {
         *align = !m;
         *anchor = a;
+        *locked = k;
     }
 }
 
@@ -2096,6 +2109,8 @@ fn shape_v3(d: &glyphs_reader::Plist) -> Option<Shape> {
             align: d.get("alignment").and_then(num) != Some(-1.0),
             // The anchor it attaches to, such as `top_viet` (SMO-89).
             anchor: component_anchor(d),
+            // Glyphs' "Lock Component" (SMO-62).
+            locked: is_locked(d),
         });
     }
     let nodes = d.get("nodes")?.as_array()?;
@@ -2195,6 +2210,7 @@ fn shapes_v2(d: &glyphs_reader::Plist) -> Vec<Shape> {
             smart: piece(c),
             align: c.get("alignment").and_then(num) != Some(-1.0),
             anchor: component_anchor(c),
+            locked: is_locked(c),
         });
     }
     out

@@ -433,6 +433,7 @@ mod tests {
             smart: Default::default(),
             align: Default::default(),
             anchor: None,
+            locked: false,
         });
         comp.layers.push(l);
         f.glyphs.push(comp);
@@ -519,6 +520,7 @@ mod tests {
                 smart: Default::default(),
                 align: Default::default(),
                 anchor: None,
+                locked: false,
             });
             g.layers.push(l);
             f.glyphs.push(g);

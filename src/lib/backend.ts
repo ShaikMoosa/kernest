@@ -203,6 +203,8 @@ export interface ComponentEdit {
   align?: boolean;
   /** The anchor it attaches to when not its plain one, such as "top_viet" (SMO-89). */
   anchor?: string;
+  /** Locked (SMO-62): dragging, nudging and transforms leave it where it is. */
+  locked?: boolean;
 }
 
 /** A smart handle: where an axis' anchor sits now and at the axis' ends. */
@@ -1382,6 +1384,8 @@ export interface Backend {
   pathEdit(glyph: string, masterId: string, operation: PathEditOperation, opts?: { paths?: number[]; nodes?: [number, number][]; points?: [number, number][] }): Promise<PathEditResult>;
   /** Locks or unlocks one path (index among the layer's paths, not components). */
   setPathLocked(glyph: string, masterId: string, path: number, locked: boolean): Promise<LayerView>;
+  /** Locks or unlocks one component (index among components); locking places it by hand. */
+  setComponentLocked(glyph: string, masterId: string, component: number, locked: boolean): Promise<LayerView>;
   setPathStroke(glyph: string, masterId: string, path: number, stroke: PathStroke | null): Promise<LayerView>;
   setPenWidth(glyph: string, masterId: string, path: number, node: number, width: number | null): Promise<LayerView>;
   expandStrokes(glyph: string, masterId: string): Promise<LayerView>;
@@ -1898,6 +1902,7 @@ const tauriBackend: Backend = {
   pathOperation: (glyph, masterId, operation, paths) => invoke("path_operation", { glyph, masterId, operation, paths }),
   pathEdit: (glyph, masterId, operation, opts) => invoke("path_edit", { glyph, masterId, operation, paths: opts?.paths, nodes: opts?.nodes, points: opts?.points }),
   setPathLocked: (glyph, masterId, path, locked) => invoke("set_path_locked", { glyph, masterId, path, locked }),
+  setComponentLocked: (glyph, masterId, component, locked) => invoke("set_component_locked", { glyph, masterId, component, locked }),
   setPathStroke: (glyph, masterId, path, stroke) => invoke("set_path_stroke", { glyph, masterId, path, stroke }),
   setPenWidth: (glyph, masterId, path, node, width) => invoke("set_pen_width", { glyph, masterId, path, node, width }),
   expandStrokes: (glyph, masterId) => invoke("expand_strokes", { glyph, masterId }),
@@ -2931,6 +2936,9 @@ const mockBackend: Backend = {
   },
   async setPathLocked() {
     throw "Locking paths needs the desktop app (npm run tauri dev).";
+  },
+  async setComponentLocked() {
+    throw "Locking components needs the desktop app (npm run tauri dev).";
   },
   async setGlyphLocked() {
     throw "Locking glyphs needs the desktop app (npm run tauri dev).";

@@ -2818,4 +2818,10 @@ export const es: Dict = {
   "Turn on CID keying before importing a mapping.": "Activa las claves CID antes de importar un mapeo.",
   "The mapping file is over 20 MB.": "El archivo de mapeo pesa más de 20 MB.",
   "Couldn't read the mapping file: {e}": "No se pudo leer el archivo de mapeo: {e}",
+  // SMO-62 · Locked components
+  "Lock Component": "Bloquear componente",
+  "Unlock Component": "Desbloquear componente",
+  "Locked component": "Componente bloqueado",
+  "Locked component: right-click it to unlock": "Componente bloqueado: haz clic con el botón derecho para desbloquearlo",
+  "No component at that position.": "No hay ningún componente en esa posición.",
 };

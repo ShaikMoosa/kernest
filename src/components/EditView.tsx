@@ -124,7 +124,7 @@ const toEdit = (c: Comp): ComponentEdit => {
   const t = [...c.transform];
   t[4] += c.dx;
   t[5] += c.dy;
-  return { base: c.base, transform: t, smart: c.smart, align: c.align, anchor: c.anchor };
+  return { base: c.base, transform: t, smart: c.smart, align: c.align, anchor: c.anchor, locked: c.locked };
 };
 const fromView = (cs: ComponentView[]): Comp[] => cs.map((c) => ({ ...c, dx: 0, dy: 0 }));
 
@@ -459,7 +459,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [compSel, setCompSel] = useState<Set<number>>(new Set());
   const [anchorSel, setAnchorSel] = useState<Set<string>>(new Set());
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; wx: number; wy: number; node: [number, number] | null; path: number | null } | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; wx: number; wy: number; node: [number, number] | null; path: number | null; comp: number | null } | null>(null);
   // Focus dims every path but this one, so a single contour can be worked on in peace.
   const [focusPath, setFocusPath] = useState<number | null>(null);
   const [tool, setTool] = useState<Tool>("select");
@@ -813,6 +813,18 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       }
     });
   }, [glyph, masterId, accept, onError, onWarning]);
+
+  /** Locks or unlocks one component (SMO-62): it stays selectable but can't be moved. */
+  const toggleComponentLocked = useCallback((ci: number) => {
+    chain.current = chain.current.then(async () => {
+      try {
+        const locked = !(latest.current.comps[ci]?.locked ?? false);
+        accept(await backend.setComponentLocked(glyph, masterId, ci, locked));
+      } catch (e) {
+        onError(e);
+      }
+    });
+  }, [glyph, masterId, accept, onError]);
 
   /** Locks or unlocks one path; a locked path can't be selected or edited. */
   const togglePathLocked = useCallback((pi: number) => {
@@ -1691,10 +1703,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       const copies = e.altKey && (dx !== 0 || dy !== 0) ? wholePaths(d.base, selection, compSel.size) : null;
       d.lastPaths = e.altKey && !copies ? movePointsOnly(d.base, selection, dx, dy) : moveSelection(d.base, selection, dx, dy);
       // Moving a component by hand takes it off its anchors.
-      d.lastComps = d.baseComps.map((c, i) => (compSel.has(i) && (dx !== 0 || dy !== 0) ? { ...c, dx: c.dx + dx, dy: c.dy + dy, align: false } : c));
+      // Locked components (SMO-62) stay where they are, and aren't copied.
+      d.lastComps = d.baseComps.map((c, i) => (compSel.has(i) && !c.locked && (dx !== 0 || dy !== 0) ? { ...c, dx: c.dx + dx, dy: c.dy + dy, align: false } : c));
       if (copies) {
         d.lastPaths = withCopies(d.lastPaths, d.base, copies, (p) => ({ ...p, nodes: p.nodes.map((n) => ({ ...n })) }));
-        d.lastComps = withCopies(d.lastComps, d.baseComps, compSel, (c) => ({ ...c }));
+        d.lastComps = withCopies(d.lastComps, d.baseComps, [...compSel].filter((i) => !d.baseComps[i]?.locked), (c) => ({ ...c }));
       }
       setPaths(d.lastPaths);
       setComps(d.lastComps);
@@ -2140,7 +2153,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       if (step && (selection.size || compSel.size)) {
         const [dx, dy] = step;
         const next = moveSelection(paths, selection, dx, dy);
-        const nextComps = comps.map((c, i) => (compSel.has(i) ? { ...c, dx: c.dx + dx, dy: c.dy + dy, align: false } : c));
+        const nextComps = comps.map((c, i) => (compSel.has(i) && !c.locked ? { ...c, dx: c.dx + dx, dy: c.dy + dy, align: false } : c));
         setPaths(next);
         setComps(nextComps);
         commit(next, nextComps);
@@ -2359,7 +2372,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               setAnchorSel(new Set());
             }
             const path = layer.glyphLocked || editingBackground ? null : hit ? parseKey(hit)[0] : hitPath(w);
-            setCtxMenu({ x: sp.x, y: sp.y, wx: wp.x, wy: wp.y, node: hit ? parseKey(hit) : null, path });
+            // A component under the pointer (and no node or path): Lock/Unlock Component (SMO-62).
+            const comp = layer.glyphLocked || editingBackground || hit || path !== null ? null : hitComponent(w);
+            setCtxMenu({ x: sp.x, y: sp.y, wx: wp.x, wy: wp.y, node: hit ? parseKey(hit) : null, path, comp });
           }}
           onDoubleClick={(e) => {
             if (tool !== "select") return;
@@ -2562,7 +2577,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             const kind = placeholderOf(c, glyphNames);
             const broken = kind === "missing" || kind === "circular";
             const note = kind === "missing" ? t("missing") : kind === "empty" ? t("empty") : kind === "circular" ? t("circular") : "";
-            return compSel.has(i) || kind ? <text key={`cl${i}`} x={at.x + 4} y={at.y + 14} className={`component-label${broken ? " is-missing" : ""}`}>{kind ? `${c.base} · ${note}` : c.base}</text> : null;
+            const label = compSel.has(i) || kind ? <text x={at.x + (c.locked ? 18 : 4)} y={at.y + 14} className={`component-label${broken ? " is-missing" : ""}`}>{kind ? `${c.base} · ${note}` : c.base}</text> : null;
+            // Locked components (SMO-62) carry a small lock at their origin.
+            const lock = c.locked ? (
+              <g transform={`translate(${at.x + 3} ${at.y + 3}) scale(0.5)`} className="component-lock" aria-label={t("Locked component")}>
+                <title>{t("Locked component: right-click it to unlock")}</title>
+                <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
+              </g>
+            ) : null;
+            return label || lock ? <g key={`cl${i}`}>{lock}{label}</g> : null;
           })}
           {/* Handles and nodes */}
           {showNodes && <>
@@ -2948,6 +2971,16 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 </button>
                 <span className="ctx-sep" />
               </>}
+              {ctxMenu.comp !== null && comps[ctxMenu.comp] && <>
+                <button type="button" role="menuitem" onClick={() => { toggleComponentLocked(ctxMenu.comp!); setCtxMenu(null); }}>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <rect x="5" y="11" width="14" height="9" rx="2" />
+                    {comps[ctxMenu.comp].locked ? <path d="M8 11V7a4 4 0 0 1 7.5-2" /> : <path d="M8 11V7a4 4 0 0 1 8 0v4" />}
+                  </svg>
+                  {comps[ctxMenu.comp].locked ? t("Unlock Component") : t("Lock Component")}
+                </button>
+                <span className="ctx-sep" />
+              </>}
               {!editingBackground && <button type="button" role="menuitem" onClick={() => { addAnchorAt(ctxMenu.wx, ctxMenu.wy); setCtxMenu(null); }}>{t("Add Anchor")}</button>}
               <button type="button" role="menuitem" onClick={() => { addGuideAt(ctxMenu.wx, ctxMenu.wy, 0); setCtxMenu(null); }}>{t("Add Horizontal Guide")}</button>
               <button type="button" role="menuitem" onClick={() => { addGuideAt(ctxMenu.wx, ctxMenu.wy, 90); setCtxMenu(null); }}>{t("Add Vertical Guide")}</button>
@@ -3047,16 +3080,16 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 <button type="button" className="info-comp info-comp-link k-label" title={t("Open “{name}” (or double-click the component)", { name: oneComp.base })}
                   onClick={() => onOpenGlyph(oneComp.base)}>◇ {oneComp.base} ↗</button>
               ) : <span className="info-comp k-label" title={t("Selected component")}>◇ {oneComp.base}</span>}
-              <button type="button" className={`align-toggle${oneComp.align ? " is-auto" : " is-manual"}`} aria-pressed={oneComp.align}
-                title={oneComp.align ? t("Placed by its anchors. Click to place it by hand.") : t("Placed by hand. Click to place it by its anchors.")}
+              <button type="button" className={`align-toggle${oneComp.align ? " is-auto" : " is-manual"}`} aria-pressed={oneComp.align} disabled={oneComp.locked}
+                title={oneComp.locked ? t("Locked component: right-click it to unlock") : oneComp.align ? t("Placed by its anchors. Click to place it by hand.") : t("Placed by hand. Click to place it by its anchors.")}
                 onClick={() => setComponentAlign([...compSel][0], !oneComp.align)}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                   <rect x="5" y="11" width="14" height="9" rx="2" />
                   {oneComp.align ? <path d="M8 11V7a4 4 0 0 1 8 0v4" /> : <path d="M8 11V7a4 4 0 0 1 7.5-2" />}
                 </svg>
               </button>
-              <MetricField onInvalid={onError} label="X" value={oneComp.transform[4] + oneComp.dx} onCommit={(v) => moveComp([...compSel][0], v - (oneComp.transform[4] + oneComp.dx), 0)} />
-              <MetricField onInvalid={onError} label="Y" value={oneComp.transform[5] + oneComp.dy} onCommit={(v) => moveComp([...compSel][0], 0, v - (oneComp.transform[5] + oneComp.dy))} />
+              <MetricField onInvalid={onError} label="X" disabled={oneComp.locked} value={oneComp.transform[4] + oneComp.dx} onCommit={(v) => moveComp([...compSel][0], v - (oneComp.transform[4] + oneComp.dx), 0)} />
+              <MetricField onInvalid={onError} label="Y" disabled={oneComp.locked} value={oneComp.transform[5] + oneComp.dy} onCommit={(v) => moveComp([...compSel][0], 0, v - (oneComp.transform[5] + oneComp.dy))} />
               {((oneComp.anchorChoices?.length ?? 0) > 0 || oneComp.anchor) && (
                 <label className="info-field" title={t("The anchor this component attaches to: its plain one, or an alternate such as top_viet for stacked Vietnamese marks. Applies in every master.")}>
                   <span className="k-caption muted">{t("Anchor")}</span>
