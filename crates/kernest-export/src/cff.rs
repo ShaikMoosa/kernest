@@ -349,6 +349,58 @@ pub(crate) fn build_cff_with(
     family_name: &str,
     optimize: bool,
 ) -> Result<Vec<u8>, String> {
+    build_cff_noted(
+        ufo,
+        order,
+        widths,
+        ps_name,
+        full_name,
+        family_name,
+        optimize,
+    )
+    .map(|(t, _)| t)
+}
+
+/// The CID-keyed settings the UFO carries (`com.kernest.cid`, SMO-59), if any.
+fn cid_settings(ufo: &norad::Font) -> Option<kernest_core::CidSettings> {
+    let d = ufo.lib.get("com.kernest.cid")?.as_dictionary()?;
+    let text = |k: &str| d.get(k).and_then(|v| v.as_string()).map(String::from);
+    let map = d
+        .get("map")
+        .and_then(|v| v.as_dictionary())
+        .map(|m| {
+            m.iter()
+                .filter_map(|(k, v)| {
+                    let n = v.as_unsigned_integer()?;
+                    Some((k.clone(), u32::try_from(n).ok()?))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(kernest_core::CidSettings {
+        registry: text("registry")?,
+        ordering: text("ordering")?,
+        supplement: d
+            .get("supplement")
+            .and_then(|v| v.as_unsigned_integer())
+            .and_then(|n| u32::try_from(n).ok())?,
+        map,
+    })
+}
+
+/// [`build_cff_with`], also returning notes for the export report (glyphs that had
+/// to be given a CID). With CID settings in the UFO the table is CID-keyed: a ROS in
+/// the Top DICT, a charset of CIDs, and one Font DICT (FDArray / FDSelect) holding
+/// the Private DICT.
+pub(crate) fn build_cff_noted(
+    ufo: &norad::Font,
+    order: &[String],
+    widths: &[u16],
+    ps_name: &str,
+    full_name: &str,
+    family_name: &str,
+    optimize: bool,
+) -> Result<(Vec<u8>, Vec<String>), String> {
     // Strings: standard names use their built-in ids; others get ids from 391 up.
     let standard = standard_sids();
     let mut strings: Vec<Vec<u8>> = Vec::new();
@@ -361,6 +413,38 @@ pub(crate) fn build_cff_with(
     };
     let full_sid = sid(full_name);
     let family_sid = sid(family_name);
+    // With production names the compiled font's names differ from the UFO's;
+    // public.postscriptNames maps UFO name → compiled name, so invert it for lookups.
+    let to_source: HashMap<String, String> = ufo
+        .lib
+        .get("public.postscriptNames")
+        .and_then(|v| v.as_dictionary())
+        .map(|d| {
+            d.iter()
+                .filter_map(|(k, v)| v.as_string().map(|s| (s.to_string(), k.clone())))
+                .collect()
+        })
+        .unwrap_or_default();
+    // SMO-59: CID keying. Each glyph's CID comes from the Kernest glyph name.
+    let cid = cid_settings(ufo);
+    let (cids, notes) = match &cid {
+        Some(c) => {
+            let names: Vec<String> = order
+                .iter()
+                .map(|n| to_source.get(n).unwrap_or(n).clone())
+                .collect();
+            kernest_core::cid::assign(&names, c)?
+        }
+        None => (Vec::new(), Vec::new()),
+    };
+    let ros_sids = cid.as_ref().map(|c| {
+        (
+            sid(&c.registry),
+            sid(&c.ordering),
+            c.supplement,
+            sid(ps_name),
+        )
+    });
 
     // The most common width is the default (left out of charstrings) and the base
     // the others are written relative to.
@@ -377,18 +461,6 @@ pub(crate) fn build_cff_with(
     let mut glyphs = Vec::with_capacity(order.len());
     let mut glyph_sids = Vec::with_capacity(order.len());
     let mut bbox: Option<[i32; 4]> = None;
-    // With production names the compiled font's names differ from the UFO's;
-    // public.postscriptNames maps UFO name → compiled name, so invert it for lookups.
-    let to_source: HashMap<String, String> = ufo
-        .lib
-        .get("public.postscriptNames")
-        .and_then(|v| v.as_dictionary())
-        .map(|d| {
-            d.iter()
-                .filter_map(|(k, v)| v.as_string().map(|s| (s.to_string(), k.clone())))
-                .collect()
-        })
-        .unwrap_or_default();
     let hint_map = crate::cffhint::glyph_hints(ufo);
     let flex = ufo
         .lib
@@ -421,12 +493,18 @@ pub(crate) fn build_cff_with(
                 .map(|h| crate::cffhint::encode_hints(h))
                 .unwrap_or_default(),
         });
-        if gid > 0 {
+        if gid > 0 && cid.is_none() {
             glyph_sids.push(sid(name));
         }
     }
     let (charstrings, subrs) = charstring::encode(&glyphs, Format::Cff, 0, optimize);
-    let charset = charset_ranges(&glyph_sids);
+    let charset = if cid.is_some() {
+        // In a CID-keyed font the charset maps glyph ids to CIDs.
+        let c: Vec<u16> = cids.iter().skip(1).map(|&c| c as u16).collect();
+        charset_ranges(&c)
+    } else {
+        charset_ranges(&glyph_sids)
+    };
     let bbox = bbox.unwrap_or([0, 0, 0, 0]);
 
     // Private DICT: widths, and the local subroutines placed right after it.
@@ -446,6 +524,95 @@ pub(crate) fn build_cff_with(
     } else {
         index(&subrs)
     };
+
+    if let Some((reg_sid, ord_sid, supplement, font_name_sid)) = ros_sids {
+        let cid_count = cids.iter().max().map_or(1, |m| m + 1);
+        let top = |charset_off: i32, fdselect_off: i32, cs_off: i32, fdarray_off: i32| {
+            let mut d = Vec::new();
+            int(i32::from(reg_sid), &mut d);
+            int(i32::from(ord_sid), &mut d);
+            int(supplement as i32, &mut d);
+            op(12, &mut d);
+            op(30, &mut d); // ROS: must come first
+            int(i32::from(full_sid), &mut d);
+            op(2, &mut d); // FullName
+            int(i32::from(family_sid), &mut d);
+            op(3, &mut d); // FamilyName
+            for v in bbox {
+                int(v, &mut d);
+            }
+            op(5, &mut d); // FontBBox
+            int(cid_count as i32, &mut d);
+            op(12, &mut d);
+            op(34, &mut d); // CIDCount
+            int5(charset_off, &mut d);
+            op(15, &mut d); // charset
+            int5(cs_off, &mut d);
+            op(17, &mut d); // CharStrings
+            int5(fdarray_off, &mut d);
+            op(12, &mut d);
+            op(36, &mut d); // FDArray
+            int5(fdselect_off, &mut d);
+            op(12, &mut d);
+            op(37, &mut d); // FDSelect
+            d
+        };
+        // One Font DICT for every glyph: its name and the Private DICT.
+        let fd = |priv_off: i32| {
+            let mut d = Vec::new();
+            int(i32::from(font_name_sid), &mut d);
+            op(12, &mut d);
+            op(38, &mut d); // FontName
+            int5(private.len() as i32, &mut d);
+            int5(priv_off, &mut d);
+            op(18, &mut d); // Private
+            d
+        };
+        // FDSelect format 3: one range, every glyph in Font DICT 0.
+        let n = order.len() as u16;
+        let mut fdselect = vec![3u8];
+        fdselect.extend(1u16.to_be_bytes());
+        fdselect.extend(0u16.to_be_bytes());
+        fdselect.push(0);
+        fdselect.extend(n.to_be_bytes());
+
+        let header = [1u8, 0, 4, 4];
+        let name_index = index(&[ps_name.as_bytes().to_vec()]);
+        let string_index = index(&strings);
+        let gsubrs = index(&[]);
+        let charstrings_index = index(&charstrings);
+        let top_len = index(&[top(0, 0, 0, 0)]).len();
+        let charset_off =
+            header.len() + name_index.len() + top_len + string_index.len() + gsubrs.len();
+        let fdselect_off = charset_off + charset.len();
+        let cs_off = fdselect_off + fdselect.len();
+        let fdarray_off = cs_off + charstrings_index.len();
+        let fdarray_len = index(&[fd(0)]).len();
+        let priv_off = fdarray_off + fdarray_len;
+        let top_index = index(&[top(
+            charset_off as i32,
+            fdselect_off as i32,
+            cs_off as i32,
+            fdarray_off as i32,
+        )]);
+        debug_assert_eq!(top_index.len(), top_len);
+        let fdarray = index(&[fd(priv_off as i32)]);
+        debug_assert_eq!(fdarray.len(), fdarray_len);
+
+        let mut out = Vec::with_capacity(priv_off + private.len() + subrs_index.len());
+        out.extend(header);
+        out.extend(name_index);
+        out.extend(top_index);
+        out.extend(string_index);
+        out.extend(gsubrs);
+        out.extend(charset);
+        out.extend(fdselect);
+        out.extend(charstrings_index);
+        out.extend(fdarray);
+        out.extend(private);
+        out.extend(subrs_index);
+        return Ok((out, notes));
+    }
 
     let top = |charset_off: i32, cs_off: i32, priv_off: i32| -> Vec<u8> {
         let mut d = Vec::new();
@@ -488,7 +655,7 @@ pub(crate) fn build_cff_with(
     out.extend(charstrings_index);
     out.extend(private);
     out.extend(subrs_index);
-    Ok(out)
+    Ok((out, notes))
 }
 
 /// A PostScript name: printable ASCII without spaces or `[](){}<>/%`, at most 63 bytes.
@@ -505,13 +672,14 @@ pub fn ps_name(s: &str) -> String {
     }
 }
 
-/// Turns a static TrueType font compiled from `ufo` into a CFF-flavoured OpenType font.
+/// Turns a static TrueType font compiled from `ufo` into a CFF-flavoured OpenType font,
+/// with notes for the export report (CID-keyed fonts: glyphs that had to be numbered).
 pub fn ttf_to_otf(
     ttf: &[u8],
     ufo: &norad::Font,
     family: &str,
     style: &str,
-) -> Result<Vec<u8>, String> {
+) -> Result<(Vec<u8>, Vec<String>), String> {
     let font = FontRef::new(ttf).map_err(|e| format!("could not read the compiled font: {e}"))?;
     let num_glyphs = font
         .maxp()
@@ -552,7 +720,8 @@ pub fn ttf_to_otf(
                 .map(|r| r.string.clone())
         })
         .unwrap_or_else(|| format!("{family} {style}"));
-    let cff = build_cff(ufo, &order, &widths, &ps, &full, family)?;
+    let (cff, notes) = build_cff_noted(ufo, &order, &widths, &ps, &full, family, true)?;
+    let cid_keyed = ufo.lib.contains_key("com.kernest.cid");
     // maxp version 0.5: just the glyph count.
     let mut maxp = vec![0x00, 0x00, 0x50, 0x00];
     maxp.extend(num_glyphs.to_be_bytes());
@@ -572,5 +741,15 @@ pub fn ttf_to_otf(
     }
     b.add_raw(Tag::new(b"CFF "), cff);
     b.add_raw(Tag::new(b"maxp"), maxp);
-    Ok(b.build())
+    if cid_keyed {
+        // CID-keyed fonts carry no glyph names: post version 3 (the 32-byte header).
+        if let Some(post) = font.table_data(Tag::new(b"post")) {
+            let mut p = post.as_bytes().get(..32).unwrap_or_default().to_vec();
+            if p.len() == 32 {
+                p[..4].copy_from_slice(&0x0003_0000u32.to_be_bytes());
+                b.add_raw(Tag::new(b"post"), p);
+            }
+        }
+    }
+    Ok((b.build(), notes))
 }

@@ -1171,6 +1171,12 @@ pub fn glyphs_source(font: &Font) -> String {
     if info.use_typo_metrics {
         params.push("{\nname = \"Use Typo Metrics\";\nvalue = 1;\n}".to_string());
     }
+    if let Some(c) = &info.cid {
+        params.push(format!(
+            "{{\nname = \"ROS\";\nvalue = {};\n}}",
+            q(&kernest_core::cid::ros_string(c))
+        ));
+    }
     if !font.palettes.is_empty() {
         params.push(format!(
             "{{\nname = \"Color Palettes\";\nvalue = {};\n}}",

@@ -718,6 +718,16 @@ Exporting the same source twice gives the same tables. To get byte-identical fil
 
 When the export finishes, the window lists anything that went wrong (a format that couldn't be built, or a font exported without hinting or colour) and, separately, things worth a look in fonts that were built: metrics keys that couldn't be applied, and glyphs that may not interpolate cleanly.
 
+### CID-keyed fonts
+
+Large CJK fonts are often built as CID-keyed fonts: instead of glyph names, each glyph carries a number (a CID) in a character collection such as Adobe-Japan1, which apps and printing workflows know.
+
+- In **Font Info › General › CID-keyed font**, tick **Export OTF as a CID-keyed font** and pick a collection (Adobe-Japan1-7, Adobe-GB1-6, Adobe-CNS1-7, Adobe-Korea1-2, Adobe-KR-9 or Adobe-Identity-0), or type your own registry, ordering and supplement.
+- **Import Mapping…** reads which CID each glyph gets: a text file with a CID and a glyph name on each line (either order), such as an AFDKO `mergefonts` map. Blank lines and `#` comments are skipped. **Clear Mapping** removes it.
+- A glyph not in the mapping uses the number in a `cid01234` style name. In an Identity collection, the rest follow the glyph order; in other collections they're numbered after the highest CID in use, and the export lists them. So do glyphs that ask for a CID another glyph already has.
+
+OTF exports then get a CFF table of CIDFontType 0 with the collection (ROS) in its Top DICT, one Font DICT for all glyphs, and a `post` table without glyph names. TTF, WOFF2, WOFF and variable fonts aren't affected. A CID-keyed font holds at most 65,535 glyphs. Glyphs' ROS parameter is read from `.glyphs` files and written back by Save As .glyphs.
+
 ### Trying fonts in other apps
 
 The Export window can also put the font where other apps see it. Each builds its own fonts, without changing the export settings:

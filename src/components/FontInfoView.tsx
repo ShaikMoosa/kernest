@@ -8,6 +8,7 @@ import { FeaturesSection } from "./FeaturesSection";
 import { NotesPreview } from "./NotesPreview";
 import { FS_TYPE_BITS, OS2_PARAMS, fsTypeBits, toggleFsType } from "../lib/os2Params";
 import { ForeignMasterDialog } from "./ForeignMasterDialog";
+import { CidSection } from "./CidSection";
 import { t, tn, translateMessage } from "../lib/i18n";
 
 const AXIS_PRESETS: Axis[] = [
@@ -686,6 +687,8 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
           </div>
           <p className="k-caption muted">{t("These names go into the exported font's name table. Leave a field empty to leave it out.")}</p>
         </section>
+
+        <CidSection info={info} apply={apply} />
 
         <section className="fi-section" data-group="axes" aria-labelledby="fi-axes">
           <div className="fi-head">

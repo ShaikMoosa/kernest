@@ -663,4 +663,18 @@ export const ENGINE_MESSAGES = [
   "The transformation has an invalid number.",
   "A metric has an invalid number.",
   "The transformation would flatten the glyphs; use a scale other than 0.",
+  // SMO-59 · CID-keyed fonts
+  "Line {line}: expected a CID and a glyph name.",
+  "Line {line}: CID {cid} is above 65535.",
+  "The mapping file lists no glyphs.",
+  "A CID-keyed font holds at most 65535 glyphs; this one has {n}.",
+  "The glyphs need CIDs above 65535; map fewer glyphs to high CIDs.",
+  "1 glyph has no CID in the mapping, so it was numbered {cid}: {names}",
+  "{n} glyphs have no CID in the mapping, so they were numbered from {cid}: {names}",
+  "1 glyph shares a CID with another glyph and was renumbered: {names}",
+  "{n} glyphs share a CID with another glyph and were renumbered: {names}",
+  "The registry and ordering are plain ASCII words, such as Adobe and Japan1.",
+  "Turn on CID keying before importing a mapping.",
+  "The mapping file is over 20 MB.",
+  "Couldn't read the mapping file: {e}",
 ];

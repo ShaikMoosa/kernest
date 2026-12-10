@@ -520,6 +520,25 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
         ufo.lib
             .insert("com.kernest.flex".into(), plist::Value::Boolean(true));
     }
+    // SMO-59: a CID-keyed font's collection and glyph-to-CID mapping, for the CFF
+    // builder (keyed by Kernest glyph names).
+    if let Some(c) = &font.info.cid {
+        let mut d = plist::Dictionary::new();
+        d.insert("registry".into(), c.registry.clone().into());
+        d.insert("ordering".into(), c.ordering.clone().into());
+        d.insert(
+            "supplement".into(),
+            plist::Value::Integer(c.supplement.into()),
+        );
+        let map: plist::Dictionary = c
+            .map
+            .iter()
+            .map(|(k, v)| (k.clone(), plist::Value::Integer((*v).into())))
+            .collect();
+        d.insert("map".into(), plist::Value::Dictionary(map));
+        ufo.lib
+            .insert("com.kernest.cid".into(), plist::Value::Dictionary(d));
+    }
     let mut hints_lib = plist::Dictionary::new();
     for (gname, layer) in &src.layers {
         let hints = if layer.hints.is_empty() {

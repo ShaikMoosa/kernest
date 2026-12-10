@@ -3258,3 +3258,41 @@ fn colour_labels_round_trip() {
     assert!(text.contains("color = (10,20,30,255);"));
     check(&import(&glyphs).unwrap().font);
 }
+
+/// SMO-59: Glyphs' ROS parameter is read into the CID settings and written back,
+/// in its string form or as a Registry / Ordering / Supplement dictionary.
+#[test]
+fn glyphs_ros_parameter_round_trips() {
+    let mut src = sample_font();
+    src.info.cid = kernest_core::cid::parse_ros("Adobe-Japan1-7");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Cid.glyphs");
+    kernest_import::write_glyphs(&src, &path).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("name = \"ROS\";\nvalue = Adobe-Japan1-7;"));
+    let imp = import(&path).unwrap();
+    let c = imp.font.info.cid.expect("ROS read back");
+    assert_eq!(kernest_core::cid::ros_string(&c), "Adobe-Japan1-7");
+    // Not also kept as an unhandled custom parameter.
+    assert!(!imp
+        .font
+        .info
+        .custom_parameters
+        .iter()
+        .any(|p| p.name == "ROS"));
+
+    // The dictionary form Glyphs may write.
+    let dict = text.replace(
+        "value = Adobe-Japan1-7;",
+        "value = {\nRegistry = Adobe;\nOrdering = GB1;\nSupplement = 6;\n};",
+    );
+    assert!(dict != text, "the ROS value was written as a string");
+    fs::write(&path, dict).unwrap();
+    let c = import(&path)
+        .unwrap()
+        .font
+        .info
+        .cid
+        .expect("ROS dictionary read");
+    assert_eq!(kernest_core::cid::ros_string(&c), "Adobe-GB1-6");
+}

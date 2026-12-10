@@ -151,6 +151,24 @@ pub struct FontInfo {
     /// by master id. A master without a value uses 0.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub numbers: BTreeMap<String, BTreeMap<String, f64>>,
+    /// CID-keyed font (SMO-59): the character collection and each glyph's CID.
+    /// `None` exports a name-keyed CFF.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cid: Option<CidSettings>,
+}
+
+/// A CID-keyed CFF's Registry-Ordering-Supplement and glyph-to-CID mapping
+/// (Handbook 5.4.6), such as Adobe-Japan1-7.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CidSettings {
+    pub registry: String,
+    pub ordering: String,
+    pub supplement: u32,
+    /// Glyph name → CID, from an imported mapping file. Glyphs not in it use the CID
+    /// in a `cid01234` name, or (Identity orderings) their glyph id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub map: BTreeMap<String, u32>,
 }
 
 /// A virtual master: a name and a location on the font's axes (design units).
@@ -1614,6 +1632,7 @@ impl Font {
                 custom_parameters: Vec::new(),
                 virtual_masters: Vec::new(),
                 numbers: BTreeMap::new(),
+                cid: None,
             },
             axes: Vec::new(),
             masters: vec![master],

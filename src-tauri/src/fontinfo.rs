@@ -109,6 +109,10 @@ pub struct FontInfoView {
     ps_hinting: PsHinting,
     gasp: Vec<kernest_core::GaspRange>,
     export_kern_table: bool,
+    /// CID-keyed font settings (SMO-59), without the mapping itself.
+    cid: Option<CidView>,
+    /// The collections offered in Font Info, such as Adobe-Japan1-7.
+    cid_presets: Vec<String>,
     /// The edit view's snap grid, if set.
     grid: Option<Grid>,
     /// OS/2 fsSelection bit 7: applications use the typo metrics for line spacing.
@@ -166,6 +170,17 @@ fn info_view(doc: &Document) -> FontInfoView {
         ps_hinting: f.info.ps_hinting.clone().unwrap_or_default(),
         gasp: f.info.gasp.clone(),
         export_kern_table: f.info.export_kern_table,
+        cid: f.info.cid.as_ref().map(|c| CidView {
+            registry: c.registry.clone(),
+            ordering: c.ordering.clone(),
+            supplement: c.supplement,
+            mapped: c.map.len(),
+            identity: kernest_core::cid::is_identity(c),
+        }),
+        cid_presets: kernest_core::cid::PRESETS
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
         grid: f.info.grid,
         use_typo_metrics: f.info.use_typo_metrics,
         custom_parameters: f.info.custom_parameters.clone(),
@@ -384,6 +399,60 @@ pub fn describe_feature_token(state: State<AppState>, token: String) -> CmdResul
     let mut guard = crate::commands::lock(&state)?;
     let doc = crate::commands::doc_mut(&mut guard)?;
     kernest_core::featuretokens::describe(&doc.font, &token)
+}
+
+/// A CID-keyed font's collection and how many glyphs its mapping names.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CidView {
+    registry: String,
+    ordering: String,
+    supplement: u32,
+    /// Glyph names in the imported mapping (0: none imported).
+    mapped: usize,
+    /// Identity orderings number glyphs by glyph id, so they need no mapping.
+    identity: bool,
+}
+
+/// Font Info › CID-keyed font (SMO-59): sets the Registry-Ordering-Supplement, or
+/// with `None` exports a name-keyed CFF again (and drops the mapping).
+#[tauri::command]
+pub fn set_cid(
+    state: State<AppState>,
+    registry: Option<String>,
+    ordering: Option<String>,
+    supplement: Option<u32>,
+) -> CmdResult<FontInfoView> {
+    let ros = match (registry, ordering, supplement) {
+        (Some(r), Some(o), Some(s)) => Some((r, o, s)),
+        _ => None,
+    };
+    edit(&state, |f| kernest_core::cid::set_ros(f, ros))
+}
+
+/// Mapping files above this size aren't read (Adobe-Japan1's is under 1 MB).
+const MAX_MAPPING_BYTES: u64 = 20 * 1024 * 1024;
+
+/// Font Info › CID-keyed font › Import Mapping…: reads a glyph-name-to-CID file. The
+/// file is read before the font is locked.
+#[tauri::command]
+pub fn import_cid_mapping(state: State<AppState>, path: String) -> CmdResult<FontInfoView> {
+    let len = std::fs::metadata(&path)
+        .map_err(|e| format!("Couldn't read the mapping file: {e}"))?
+        .len();
+    if len > MAX_MAPPING_BYTES {
+        return Err("The mapping file is over 20 MB.".into());
+    }
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("Couldn't read the mapping file: {e}"))?;
+    let map = kernest_core::cid::parse_mapping(&text)?;
+    edit(&state, |f| kernest_core::cid::set_map(f, map))
+}
+
+/// Font Info › CID-keyed font › Clear Mapping.
+#[tauri::command]
+pub fn clear_cid_mapping(state: State<AppState>) -> CmdResult<FontInfoView> {
+    edit(&state, |f| kernest_core::cid::set_map(f, BTreeMap::new()))
 }
 
 /// Turns "Use Typo Metrics" on or off.
