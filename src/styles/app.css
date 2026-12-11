@@ -1359,3 +1359,5 @@ hr.menu-separator { border: 0; }
 
 /* Master icons in the master switcher (SMO-68) */
 .segment .master-icon { height: 16px; width: auto; max-width: 28px; margin-inline-end: var(--k-space-4); vertical-align: -3px; fill: currentColor; }
+/* Check rows whose help text may wrap (SMO-68): they grow with it. */
+.check-row-wrap { height: auto; min-height: 32px; flex-wrap: wrap; column-gap: var(--k-space-8); row-gap: 2px; padding-block: var(--k-space-4); }

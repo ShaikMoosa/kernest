@@ -83,7 +83,10 @@ fn glyphs_2_root_keys_are_read() {
     let dir = tempfile::tempdir().unwrap();
     let v3 = dir.path().join("v3.glyphs");
     write_glyphs(&sample_font(), &v3).unwrap();
-    let text = fs::read_to_string(&v3).unwrap();
+    // Without the Glyphs 3 settings, which would win.
+    let text = fs::read_to_string(&v3)
+        .unwrap()
+        .replace("settings = {\ngridLength = 0;\n};\n", "");
     let path = dir.path().join("v2keys.glyphs");
     let end = text.rfind('}').unwrap();
     fs::write(
@@ -110,13 +113,34 @@ fn glyphs_2_root_keys_are_read() {
 }
 
 #[test]
-fn a_font_without_settings_writes_none() {
+fn the_grid_maps_to_glyphs_defaults() {
     let dir = tempfile::tempdir().unwrap();
+    // No grid in Kernest is `gridLength = 0` in Glyphs, and comes back as none.
     let path = dir.path().join("Plain.glyphs");
     write_glyphs(&sample_font(), &path).unwrap();
     let text = fs::read_to_string(&path).unwrap();
-    assert!(!text.contains("settings = {"), "{text}");
+    assert!(text.contains("settings = {\ngridLength = 0;\n};"), "{text}");
     let f = import(&path).unwrap().font;
     assert_eq!(f.info.grid, None);
     assert_eq!(f.info.keyboard_increments, None);
+
+    // A Glyphs file that doesn't set the grid snaps to whole units, as in Glyphs, and
+    // that grid of 1 is left out again when saved.
+    let bare = dir.path().join("Bare.glyphs");
+    fs::write(
+        &bare,
+        text.replace("settings = {\ngridLength = 0;\n};\n", ""),
+    )
+    .unwrap();
+    let g = import(&bare).unwrap().font;
+    assert_eq!(
+        g.info.grid,
+        Some(Grid {
+            spacing: 1,
+            subdivision: 1
+        })
+    );
+    let again = dir.path().join("Again.glyphs");
+    write_glyphs(&g, &again).unwrap();
+    assert!(!fs::read_to_string(&again).unwrap().contains("gridLength"));
 }

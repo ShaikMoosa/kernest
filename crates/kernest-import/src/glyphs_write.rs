@@ -1106,10 +1106,16 @@ fn glyphs_source_text(font: &Font) -> String {
     if info.disables_nice_names {
         set.push("disablesNiceNames = 1;".into());
     }
-    if let Some(g) = info.grid {
-        set.push(format!("gridLength = {};", g.spacing));
-        if g.subdivision != 1 {
-            set.push(format!("gridSubDivision = {};", g.subdivision));
+    // Glyphs' default is a grid of 1 (whole units); no grid in Kernest is
+    // `gridLength = 0` there.
+    match info.grid.filter(|g| g.step().is_some()) {
+        None => set.push("gridLength = 0;".into()),
+        Some(g) if g.spacing == 1 && g.subdivision == 1 => {}
+        Some(g) => {
+            set.push(format!("gridLength = {};", g.spacing));
+            if g.subdivision != 1 {
+                set.push(format!("gridSubDivision = {};", g.subdivision));
+            }
         }
     }
     if let Some(k) = info.keyboard_increments {
