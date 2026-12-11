@@ -2914,4 +2914,6 @@ export const es: Dict = {
   "No project is open.": "No hay ningún proyecto abierto.",
   "\"{path}\" isn't a full path.": "\"{path}\" no es una ruta completa.",
   "could not save \"{path}\": {e}": "no se pudo guardar \"{path}\": {e}",
+  "The weight class of \"{name}\" must be between 1 and 1000.": "La clase de peso de \"{name}\" debe estar entre 1 y 1000.",
+  "The width class of \"{name}\" must be between 1 and 9.": "La clase de anchura de \"{name}\" debe estar entre 1 y 9.",
 };

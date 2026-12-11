@@ -176,6 +176,18 @@ pub fn set_instances(p: &mut Project, instances: Vec<Instance>) -> CmdResult<()>
         if i.name.trim().is_empty() {
             return Err("Every instance needs a name.".into());
         }
+        if i.weight_class.is_some_and(|w| !(1..=1000).contains(&w)) {
+            return Err(format!(
+                "The weight class of \"{}\" must be between 1 and 1000.",
+                i.name.trim()
+            ));
+        }
+        if i.width_class.is_some_and(|w| !(1..=9).contains(&w)) {
+            return Err(format!(
+                "The width class of \"{}\" must be between 1 and 9.",
+                i.name.trim()
+            ));
+        }
         let key = (i.family_name.clone(), i.name.trim().to_string());
         if !seen.insert(key) {
             return Err(format!("Two instances are named \"{}\".", i.name.trim()));
@@ -377,6 +389,24 @@ mod tests {
         let mut other = named("A");
         other.family_name = Some("Other".into());
         set_instances(&mut p, vec![named("A"), other]).unwrap();
+    }
+
+    #[test]
+    fn classes_must_be_in_range() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut p = new_project(&source(dir.path())).unwrap();
+        let mut a = named("A");
+        a.weight_class = Some(0);
+        assert!(set_instances(&mut p, vec![a.clone()])
+            .unwrap_err()
+            .contains("weight class"));
+        a.weight_class = Some(1000);
+        a.width_class = Some(10);
+        assert!(set_instances(&mut p, vec![a.clone()])
+            .unwrap_err()
+            .contains("width class"));
+        a.width_class = Some(9);
+        set_instances(&mut p, vec![a]).unwrap();
     }
 
     #[test]
