@@ -94,6 +94,7 @@ fn build(font: &FontRef) -> Result<Imported, String> {
             stems: Vec::new(),
             vertical: Default::default(),
             custom_parameters: Vec::new(),
+            icon_name: None,
         })
         .collect();
 
@@ -654,6 +655,9 @@ fn font_info(font: &FontRef, upem: u16) -> FontInfo {
         virtual_masters: Vec::new(),
         numbers: BTreeMap::new(),
         cid: None,
+        keyboard_increments: None,
+        disables_automatic_alignment: false,
+        disables_nice_names: false,
     }
 }
 

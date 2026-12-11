@@ -135,6 +135,18 @@ pub struct FontInfo {
     /// Snap grid for the edit view; `None` (or spacing 0) means no grid.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grid: Option<Grid>,
+    /// How far the arrow keys move a selection (SMO-68): plain, with Shift and with
+    /// Ctrl. `None` is 1, 10 and 100.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyboard_increments: Option<KeyboardIncrements>,
+    /// "Disable Automatic Alignment" (SMO-68): components added from now on are
+    /// placed by hand; each component's own setting still decides for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disables_automatic_alignment: bool,
+    /// "Disable Nice Names" (SMO-68): the glyph names are the names in the exported
+    /// fonts; production names aren't used.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disables_nice_names: bool,
     /// Sets OS/2 fsSelection bit 7 so applications use the typo metrics for line
     /// spacing ("Use Typo Metrics" in Glyphs).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -189,6 +201,25 @@ pub struct CustomParameter {
     /// Switched off in Glyphs (kept, but not applied there either).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disabled: bool,
+}
+
+/// Arrow-key steps in font units (Glyphs' `keyboardIncrement`, `…Big`, `…Huge`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyboardIncrements {
+    pub small: f64,
+    pub big: f64,
+    pub huge: f64,
+}
+
+impl Default for KeyboardIncrements {
+    fn default() -> Self {
+        Self {
+            small: 1.0,
+            big: 10.0,
+            huge: 100.0,
+        }
+    }
 }
 
 /// A snap grid in font units: nodes snap to `spacing / subdivision` steps.
@@ -553,6 +584,10 @@ pub struct Master {
     /// kept for Save As .glyphs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_parameters: Vec<CustomParameter>,
+    /// Glyphs' stock master icon (`iconName`, such as `Bold`), kept for Save As
+    /// .glyphs. A glyph drawn as the icon is the "Master Icon Glyph Name" parameter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_name: Option<String>,
 }
 
 /// OpenType vertical metrics for one master. Values left unset are worked out by the
@@ -1599,6 +1634,7 @@ impl Font {
             stems: Vec::new(),
             vertical: Default::default(),
             custom_parameters: Vec::new(),
+            icon_name: None,
         };
         let glyphs = codepoints
             .into_iter()
@@ -1638,6 +1674,9 @@ impl Font {
                 virtual_masters: Vec::new(),
                 numbers: BTreeMap::new(),
                 cid: None,
+                keyboard_increments: None,
+                disables_automatic_alignment: false,
+                disables_nice_names: false,
             },
             axes: Vec::new(),
             masters: vec![master],

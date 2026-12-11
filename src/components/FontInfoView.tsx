@@ -872,6 +872,9 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                 <label className="info-field"><span className="k-caption muted">{t("Name")}</span>
                   <Field label={t("Master name")} value={m.name} width={160} mono={false} numeric={false} onCommit={(v) => updateMaster(m, { name: v })} />
                 </label>
+                <label className="info-field" title={t("A glyph drawn as this master's icon in the master switcher")}><span className="k-caption muted">{t("Icon glyph")}</span>
+                  <Field label={t("Icon glyph of {name}", { name: m.name })} value={m.iconGlyph ?? ""} width={80} mono={false} numeric={false} onCommit={(v) => apply(() => backend.setMasterIcon(m.id, v.trim() || null))} />
+                </label>
                 {locFields(m.location, (loc) => updateMaster(m, { location: loc }), `${m.name}`)}
                 <span className="info-sep" />
                 {(["ascender", "capHeight", "xHeight", "descender", "italicAngle"] as const).map((k) => (
@@ -1539,6 +1542,41 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
               }} />
             </label>
           </div>
+        </section>
+
+        <section className="fi-section" data-group="other" aria-labelledby="fi-keys">
+          <div className="fi-head">
+            <h2 id="fi-keys" className="k-subtitle">{t("Keyboard increments")}</h2>
+            <span className="k-caption muted">{t("How far the arrow keys move a selection in the edit view, in font units.")}</span>
+          </div>
+          <div className="fi-row">
+            {([["small", t("Arrow keys")], ["big", t("With Shift")], ["huge", t("With Ctrl")]] as const).map(([key, label]) => (
+              <label key={key} className="info-field">
+                <span className="k-caption muted">{label}</span>
+                <Field label={t("Keyboard increment: {which}", { which: label })} value={info.keyboardIncrements[key]} onCommit={(v) => {
+                  const n = num(v);
+                  if (!Number.isFinite(n) || n <= 0 || n > 10000) { onError(t("{name}: enter a number above 0, up to 10000.", { name: label })); return false; }
+                  return apply(() => backend.setKeyboardIncrements({ ...info.keyboardIncrements, [key]: n }));
+                }} />
+              </label>
+            ))}
+          </div>
+        </section>
+
+        <section className="fi-section" data-group="other" aria-labelledby="fi-switches">
+          <div className="fi-head">
+            <h2 id="fi-switches" className="k-subtitle">{t("Components and names")}</h2>
+          </div>
+          <label className="check-row">
+            <input type="checkbox" checked={info.disablesAutomaticAlignment} onChange={(e) => apply(() => backend.setOtherSwitches(e.target.checked, info.disablesNiceNames))} />
+            <span className="k-body">{t("Disable automatic alignment")}</span>
+            <span className="k-caption muted">{t("New components are placed by hand, not by their anchors. Components already in the font keep their own setting.")}</span>
+          </label>
+          <label className="check-row">
+            <input type="checkbox" checked={info.disablesNiceNames} onChange={(e) => apply(() => backend.setOtherSwitches(info.disablesAutomaticAlignment, e.target.checked))} />
+            <span className="k-body">{t("Disable nice names")}</span>
+            <span className="k-caption muted">{t("Exported fonts keep these glyph names; production names aren't used.")}</span>
+          </label>
         </section>
 
         <section className="fi-section" data-group="other" aria-labelledby="fi-palettes">

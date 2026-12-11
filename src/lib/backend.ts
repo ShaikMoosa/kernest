@@ -21,7 +21,26 @@ export interface GlyphSetInfo {
 export interface MasterInfo {
   id: string;
   name: string;
+  /** The master's icon glyph drawn in this master (SMO-68). */
+  icon?: MasterIcon;
 }
+
+/** A master icon: SVG path data in font units (y up) and the box to show it in. */
+export interface MasterIcon {
+  svg: string;
+  width: number;
+  ascender: number;
+  descender: number;
+}
+
+/** Arrow-key steps in font units: plain, with Shift and with Ctrl (SMO-68). */
+export interface KeyboardIncrements {
+  small: number;
+  big: number;
+  huge: number;
+}
+
+export const DEFAULT_INCREMENTS: KeyboardIncrements = { small: 1, big: 10, huge: 100 };
 
 export interface Metrics {
   ascender: number;
@@ -360,6 +379,10 @@ export interface LayerView {
   background?: BackgroundView;
   /** The font's snap grid, if set. */
   grid?: Grid;
+  /** Arrow-key steps (missing in the browser preview: the defaults). */
+  keyboardIncrements?: KeyboardIncrements;
+  /** New components are placed by hand (Disable Automatic Alignment). */
+  disablesAutomaticAlignment?: boolean;
   status: DocStatus;
 }
 
@@ -563,6 +586,10 @@ export interface MasterView {
   vertical?: VerticalMetrics;
   /** Glyphs custom parameters set on this master. */
   customParameters?: CustomParameter[];
+  /** Glyphs' stock icon name, kept for Save As .glyphs (SMO-68). */
+  iconName?: string | null;
+  /** The glyph the master's icon is drawn from. */
+  iconGlyph?: string | null;
 }
 
 /** A current glyph whose incoming layer from another font can't interpolate. */
@@ -964,6 +991,12 @@ export interface FontInfo {
   cidPresets: string[];
   /** The edit view's snap grid, if set. */
   grid: Grid | null;
+  /** Arrow-key steps (SMO-68). */
+  keyboardIncrements: KeyboardIncrements;
+  /** Components added from now on are placed by hand. */
+  disablesAutomaticAlignment: boolean;
+  /** The glyph names are the exported names; production names aren't used. */
+  disablesNiceNames: boolean;
   /** Applications use the typo metrics for line spacing (OS/2 fsSelection bit 7). */
   useTypoMetrics: boolean;
   /** Source parameters Kernest keeps but doesn't use (written back to .glyphs). */
@@ -1261,6 +1294,12 @@ export interface Backend {
   setGasp(gasp: GaspRange[]): Promise<FontInfo>;
   /** Sets (or clears, with null) the edit view's snap grid. */
   setGrid(grid: Grid | null): Promise<FontInfo>;
+  /** Sets the arrow-key steps (SMO-68). */
+  setKeyboardIncrements(increments: KeyboardIncrements): Promise<FontInfo>;
+  /** Disable Automatic Alignment and Disable Nice Names (SMO-68). */
+  setOtherSwitches(noAlignment: boolean, noNiceNames: boolean): Promise<FontInfo>;
+  /** Sets (or clears, with null) the glyph a master's icon is drawn from (SMO-68). */
+  setMasterIcon(masterId: string, glyph: string | null): Promise<FontInfo>;
   /** Replaces a master's global guides, drawn in every glyph of that master. */
   setMasterGuides(masterId: string, guides: Guide[]): Promise<FontInfo>;
   setVerticalMetrics(masterId: string, vertical: VerticalMetrics): Promise<FontInfo>;
@@ -1854,6 +1893,9 @@ const tauriBackend: Backend = {
   setPsHinting: (ps) => invoke("set_ps_hinting", { psHinting: ps }),
   setGasp: (gasp) => invoke("set_gasp", { gasp }),
   setGrid: (grid) => invoke("set_grid", { grid }),
+  setKeyboardIncrements: (increments) => invoke("set_keyboard_increments", { increments }),
+  setOtherSwitches: (noAlignment, noNiceNames) => invoke("set_other_switches", { noAlignment, noNiceNames }),
+  setMasterIcon: (masterId, glyph) => invoke("set_master_icon", { masterId, glyph }),
   setMasterGuides: (masterId, guides) => invoke("set_master_guides", { masterId, guides }),
   setVerticalMetrics: (masterId, vertical) => invoke("set_vertical_metrics", { masterId, vertical }),
   setUseTypoMetrics: (on) => invoke("set_use_typo_metrics", { on }),
@@ -2332,7 +2374,7 @@ function mockInfo(d: MockDoc): FontInfo {
   if (d.masters.length > 1 && d.axes.length === 0) warnings.push("There are several masters but no axes. Add an axis in Font Info › Axes.");
   if (d.axes.length && !d.masters.some((m) => d.axes.every((a) => (m.location[a.tag] ?? a.default) === a.default)))
     warnings.push("No master sits at the default location of every axis; interpolation needs one.");
-  return { ...metaCopy(d), hinting: d.hinting ?? DEFAULT_HINTING, controlInstructions: d.controlInstructions ?? "", psHinting: d.psHinting ?? DEFAULT_PS_HINTING, gasp: d.gasp ?? [], exportKernTable: false, cid: null, cidPresets: ["Adobe-Japan1-7", "Adobe-GB1-6", "Adobe-CNS1-7", "Adobe-Korea1-2", "Adobe-KR-9", "Adobe-Identity-0"], grid: d.grid ?? null, useTypoMetrics: false, customParameters: [], virtualMasters: [], numbers: {}, palettes: [], masterPalettes: {}, defaultMasterId: def.id, glyphOrder: d.glyphs.map((g) => g.name), warnings, incompatible: 0, status: status(d) };
+  return { ...metaCopy(d), hinting: d.hinting ?? DEFAULT_HINTING, controlInstructions: d.controlInstructions ?? "", psHinting: d.psHinting ?? DEFAULT_PS_HINTING, gasp: d.gasp ?? [], exportKernTable: false, cid: null, cidPresets: ["Adobe-Japan1-7", "Adobe-GB1-6", "Adobe-CNS1-7", "Adobe-Korea1-2", "Adobe-KR-9", "Adobe-Identity-0"], grid: d.grid ?? null, keyboardIncrements: DEFAULT_INCREMENTS, disablesAutomaticAlignment: false, disablesNiceNames: false, useTypoMetrics: false, customParameters: [], virtualMasters: [], numbers: {}, palettes: [], masterPalettes: {}, defaultMasterId: def.id, glyphOrder: d.glyphs.map((g) => g.name), warnings, incompatible: 0, status: status(d) };
 }
 
 /** Applies a font-level edit as one undoable step (mirrors History::apply_font). */
@@ -2546,6 +2588,15 @@ const mockBackend: Backend = {
   },
   async setMasterGuides() {
     throw "Guides need the desktop app (npm run tauri dev).";
+  },
+  async setKeyboardIncrements() {
+    throw "These settings need the desktop app (npm run tauri dev).";
+  },
+  async setOtherSwitches() {
+    throw "These settings need the desktop app (npm run tauri dev).";
+  },
+  async setMasterIcon() {
+    throw "These settings need the desktop app (npm run tauri dev).";
   },
   async setVerticalMetrics() {
     throw "Line spacing needs the desktop app (npm run tauri dev).";

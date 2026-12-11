@@ -171,7 +171,7 @@ Each glyph opens in its own tab. The toolbar has these tools, each with a one-le
 **Pencil (Shift+P).** Drag to draw; the raw stroke shows while you draw. When you let go, Kernest fits the stroke with as few nodes as it can: straight stretches become lines, sharp turns stay corners, and the rest becomes smooth curves that stay within 1.5 screen pixels of what you drew (never tighter than 1.5 units). A stroke that ends within 12 screen pixels of its start closes. Curves that turn far are split at their extremes, with level handles there, so a drawn circle comes out as four or five smooth nodes at its top, bottom and sides. Strokes shorter than a few units draw nothing, pen pressure is ignored, and Esc cancels a stroke in progress. The new path is selected, so you can adjust it at once, and Ctrl+Z removes it.
 
 - **Moving points:**
-  - arrow keys nudge the selection by 1 unit, Shift+arrows by 10 and Ctrl+arrows by 100;
+  - arrow keys nudge the selection by 1 unit, Shift+arrows by 10 and Ctrl+arrows by 100 (change these steps in Font Info › Other › Keyboard increments);
   - **Alt**+arrows, and dragging with **Alt** held, move the selected points without their handles;
   - Enter, or double-clicking a node, switches between smooth and corner;
   - **Delete** removes them and keeps the shape: the curve between the nodes on either side is refitted to the old outline, keeping the direction it leaves and arrives in (a straight line where everything removed was straight). Removing the end of an open path shortens it. Selected handles, and paths with quadratic curves, are deleted without refitting;
@@ -472,7 +472,12 @@ With the **Measure** tool (L), drag a line across the outline. Kernest marks whe
 
 ### Grid and view toggles
 
-- **Grid:** Font Info › General › Grid has **Spacing** and **Subdivision**. Points snap to a grid of Spacing ÷ Subdivision units while drawing and dragging. Spacing 0 turns the grid off.
+- **Grid:** Font Info › Other › Grid has **Spacing** and **Subdivision**. Points snap to a grid of Spacing ÷ Subdivision units while drawing and dragging. Spacing 0 turns the grid off.
+- **Other settings** (Font Info › Other), kept in the font and in `.glyphs` files as Glyphs keeps them:
+  - **Keyboard increments:** how far the arrow keys move a selection — plain, with Shift and with Ctrl (1, 10 and 100 unless set).
+  - **Disable automatic alignment:** components you add from now on are placed by hand instead of by their anchors. Components already in the font keep their own setting (change one with the anchor-lock button next to its name in the info bar).
+  - **Disable nice names:** the exported fonts keep the glyph names as they are; production names (the glyph's own or from custom glyph data) aren't used, and Export's **Use production names** is off.
+- **Master icons:** in Font Info › Masters, **Icon glyph** names a glyph that is drawn, in each master, next to the master's name in the master switcher (Glyphs' "Master Icon Glyph Name" parameter). Glyphs' stock icons are kept for Save As .glyphs.
 - **View menu:** Show Nodes, Show Anchors, Show Guides, Show Background and Show Bounding Box (the rectangle around the outline) each switch their drawing on or off. **Nodes, Metrics, Anchors, Guides, Zones** and **Background** are also toggles at the right of the editor toolbar. Kernest remembers these choices between sessions.
 - **Alignment zones** (View › Show Alignment Zones, or **Zones** in the toolbar) shade the master's zones (Font Info › Masters) and mark nodes by height, so overshoots are easy to check:
   - **Gold diamond:** the node sits exactly on a metric line (baseline, x-height, cap height, ascender or descender).

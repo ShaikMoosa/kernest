@@ -81,6 +81,10 @@ pub struct MasterView {
     stems: Vec<Stem>,
     vertical: kernest_core::VerticalMetrics,
     custom_parameters: Vec<kernest_core::CustomParameter>,
+    /// Glyphs' stock icon name, kept for Save As .glyphs (SMO-68).
+    icon_name: Option<String>,
+    /// The glyph the master's icon is drawn from, if it is in the font.
+    icon_glyph: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -115,6 +119,10 @@ pub struct FontInfoView {
     cid_presets: Vec<String>,
     /// The edit view's snap grid, if set.
     grid: Option<Grid>,
+    /// Arrow-key steps: plain, Shift and Ctrl (SMO-68).
+    keyboard_increments: kernest_core::KeyboardIncrements,
+    disables_automatic_alignment: bool,
+    disables_nice_names: bool,
     /// OS/2 fsSelection bit 7: applications use the typo metrics for line spacing.
     use_typo_metrics: bool,
     custom_parameters: Vec<kernest_core::CustomParameter>,
@@ -160,6 +168,8 @@ fn info_view(doc: &Document) -> FontInfoView {
                 stems: m.stems.clone(),
                 vertical: m.vertical,
                 custom_parameters: m.custom_parameters.clone(),
+                icon_name: m.icon_name.clone(),
+                icon_glyph: structure::master_icon_glyph(f, m).map(str::to_string),
             })
             .collect(),
         instances: f.instances.clone(),
@@ -182,6 +192,9 @@ fn info_view(doc: &Document) -> FontInfoView {
             .map(|s| s.to_string())
             .collect(),
         grid: f.info.grid,
+        keyboard_increments: f.info.keyboard_increments.unwrap_or_default(),
+        disables_automatic_alignment: f.info.disables_automatic_alignment,
+        disables_nice_names: f.info.disables_nice_names,
         use_typo_metrics: f.info.use_typo_metrics,
         custom_parameters: f.info.custom_parameters.clone(),
         os2_warnings: kernest_core::os2params::check(f),
@@ -325,6 +338,41 @@ pub fn set_ps_hinting(
 ) -> CmdResult<FontInfoView> {
     edit(&state, |f| {
         kernest_core::hinting::set_ps_hinting(f, ps_hinting)
+    })
+}
+
+/// Sets the arrow-key steps (Font Info › Other, SMO-68); the defaults clear them.
+#[tauri::command]
+pub fn set_keyboard_increments(
+    state: State<AppState>,
+    increments: kernest_core::KeyboardIncrements,
+) -> CmdResult<FontInfoView> {
+    edit(&state, |f| {
+        structure::set_keyboard_increments(f, Some(increments))
+    })
+}
+
+/// Disable Automatic Alignment and Disable Nice Names (Font Info › Other, SMO-68).
+#[tauri::command]
+pub fn set_other_switches(
+    state: State<AppState>,
+    no_alignment: bool,
+    no_nice_names: bool,
+) -> CmdResult<FontInfoView> {
+    edit(&state, |f| {
+        structure::set_other_switches(f, no_alignment, no_nice_names)
+    })
+}
+
+/// Sets or clears the glyph a master's icon is drawn from (SMO-68).
+#[tauri::command]
+pub fn set_master_icon(
+    state: State<AppState>,
+    master_id: String,
+    glyph: Option<String>,
+) -> CmdResult<FontInfoView> {
+    edit(&state, |f| {
+        structure::set_master_icon(f, &master_id, glyph.as_deref())
     })
 }
 

@@ -1356,3 +1356,6 @@ hr.menu-separator { border: 0; }
 .project-list-tools { flex-wrap: wrap; gap: var(--k-space-4); }
 .project-editor { display: flex; flex-direction: column; gap: var(--k-space-12); }
 .project-editor .text-input { flex: none; width: 100%; box-sizing: border-box; }
+
+/* Master icons in the master switcher (SMO-68) */
+.segment .master-icon { height: 16px; width: auto; max-width: 28px; margin-inline-end: var(--k-space-4); vertical-align: -3px; fill: currentColor; }

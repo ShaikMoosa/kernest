@@ -576,6 +576,9 @@ fn build(
         virtual_masters: Vec::new(),
         numbers: BTreeMap::new(),
         cid: None,
+        keyboard_increments: None,
+        disables_automatic_alignment: false,
+        disables_nice_names: false,
     };
 
     // Masters, with the default one first so it is the reference for empty layers.
@@ -597,6 +600,7 @@ fn build(
                 stems,
                 vertical: vertical_metrics(&sources[i].2.font_info),
                 custom_parameters: os2_parameters(&sources[i].2.font_info),
+                icon_name: None,
             }
         })
         .collect();

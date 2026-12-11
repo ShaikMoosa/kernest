@@ -266,11 +266,14 @@ export function movePointsOnly(paths: EditPath[], selection: ReadonlySet<string>
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
-/** How far an arrow key moves the selection: 1 unit, 10 with Shift, 100 with Ctrl. */
-export function nudgeStep(key: string, mods: { shift: boolean; ctrl: boolean }): [number, number] | null {
+/**
+ * How far an arrow key moves the selection: the font's keyboard increments (SMO-68),
+ * by default 1 unit, 10 with Shift and 100 with Ctrl.
+ */
+export function nudgeStep(key: string, mods: { shift: boolean; ctrl: boolean }, steps = { small: 1, big: 10, huge: 100 }): [number, number] | null {
   const d = ARROWS[key];
   if (!d) return null;
-  const m = mods.ctrl ? 100 : mods.shift ? 10 : 1;
+  const m = mods.ctrl ? steps.huge : mods.shift ? steps.big : steps.small;
   return [d[0] * m, d[1] * m];
 }
 

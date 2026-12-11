@@ -105,6 +105,11 @@ test("3.2.3 Moving: arrow keys move by 1, Shift by 10, Ctrl by 100", () => {
   assert.deepEqual(nudgeStep("ArrowDown", { shift: false, ctrl: true }), [0, -100]);
   assert.deepEqual(nudgeStep("ArrowRight", { shift: true, ctrl: true }), [100, 0]);
   assert.equal(nudgeStep("a", { shift: false, ctrl: false }), null);
+  // The font's own increments (SMO-68).
+  const steps = { small: 2, big: 25, huge: 250 };
+  assert.deepEqual(nudgeStep("ArrowRight", { shift: false, ctrl: false }, steps), [2, 0]);
+  assert.deepEqual(nudgeStep("ArrowUp", { shift: true, ctrl: false }, steps), [0, 25]);
+  assert.deepEqual(nudgeStep("ArrowLeft", { shift: false, ctrl: true }, steps), [-250, 0]);
 });
 
 test("3.2.3 Moving: a node takes its handles along; a handle moves alone", () => {

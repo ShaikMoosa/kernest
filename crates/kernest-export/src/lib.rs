@@ -690,9 +690,16 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
     let flat = kernest_core::smart::flatten_font(font);
     // Components sit where their anchors say, so exported positions are current.
     let mut aligned = kernest_core::anchors::align_all(&flat);
-    if !opts.production_names {
+    // "Disable Nice Names" (SMO-68): the glyph names are the final names.
+    if !opts.production_names || font.info.disables_nice_names {
+        let custom = kernest_core::customdata::current();
         for g in &mut aligned.glyphs {
-            g.production_name = None;
+            // Custom glyph data would otherwise supply a production name (SMO-57);
+            // naming the glyph after itself keeps it.
+            let from_data = custom
+                .as_ref()
+                .is_some_and(|d| d.entry(&g.name).is_some_and(|e| e.production.is_some()));
+            g.production_name = from_data.then(|| g.name.clone());
         }
     }
     let font = &aligned;
@@ -2480,8 +2487,12 @@ pub(crate) mod tests {
     /// SMO-57: a production name from custom glyph data reaches the compiled font when
     /// production names are used, and a glyph's own production name still wins. (This
     /// is the only export test that sets custom data; its glyph names occur nowhere else.)
+    /// Custom glyph data is process-wide: tests that set it take turns.
+    static CUSTOM_DATA: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn custom_glyph_data_production_names_are_exported() {
+        let _guard = CUSTOM_DATA.lock().unwrap_or_else(|e| e.into_inner());
         let mut f = sample_font();
         for name in ["zzcustom", "zzown"] {
             let mut g = f.glyph("H").unwrap().clone();
@@ -2517,6 +2528,59 @@ pub(crate) mod tests {
             assert!(names.contains(&"zzcustomprod".to_string()), "{names:?}");
             assert!(names.contains(&"zzownprod".to_string()), "{names:?}");
             assert!(!names.contains(&"zzignored".to_string()), "{names:?}");
+        });
+        kernest_core::customdata::set(None);
+        if let Err(e) = result {
+            std::panic::resume_unwind(e);
+        }
+    }
+
+    #[test]
+    fn disabled_nice_names_keep_the_glyph_names() {
+        let _guard = CUSTOM_DATA.lock().unwrap_or_else(|e| e.into_inner());
+        let mut f = sample_font();
+        for name in ["zznice", "zzdata"] {
+            let mut g = f.glyph("H").unwrap().clone();
+            g.name = name.into();
+            g.unicodes.clear();
+            f.glyphs.push(g);
+        }
+        f.glyph_mut("zznice").unwrap().production_name = Some("zzniceprod".into());
+        let mut data = kernest_core::customdata::CustomGlyphData::default();
+        data.add(
+            kernest_core::customdata::parse(
+                r#"<glyphData><glyph name="zzdata" production="zzdataprod"/></glyphData>"#,
+            )
+            .unwrap(),
+        );
+        kernest_core::customdata::set(Some(data));
+        let result = std::panic::catch_unwind(|| {
+            let names = |f: &Font, production: bool| {
+                let out = tempfile::tempdir().unwrap();
+                let mut opts = ExportOptions::ttf(false, true, out.path());
+                opts.production_names = production;
+                let r = export(f, &opts).unwrap();
+                let bytes = std::fs::read(&r.files[0].path).unwrap();
+                let font = FontRef::new(&bytes).unwrap();
+                let post = font.post().unwrap();
+                (0..font.maxp().unwrap().num_glyphs())
+                    .filter_map(|g| post.glyph_name(write_fonts::types::GlyphId16::new(g)))
+                    .map(|n| n.to_string())
+                    .collect::<Vec<_>>()
+            };
+            let used = names(&f, true);
+            assert!(used.contains(&"zzniceprod".to_string()), "{used:?}");
+            assert!(used.contains(&"zzdataprod".to_string()), "{used:?}");
+            // Without production names, custom glyph data doesn't rename either.
+            let off = names(&f, false);
+            assert!(off.contains(&"zzdata".to_string()), "{off:?}");
+            assert!(!off.contains(&"zzdataprod".to_string()), "{off:?}");
+            let mut kept = f.clone();
+            kept.info.disables_nice_names = true;
+            let kept = names(&kept, true);
+            assert!(kept.contains(&"zznice".to_string()), "{kept:?}");
+            assert!(kept.contains(&"zzdata".to_string()), "{kept:?}");
+            assert!(!kept.contains(&"zzdataprod".to_string()), "{kept:?}");
         });
         kernest_core::customdata::set(None);
         if let Err(e) = result {

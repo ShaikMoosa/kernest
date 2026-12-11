@@ -477,6 +477,7 @@ pub fn add_master_at(font: &Font, location: &Location, name: &str) -> Result<Fon
         stems: dflt.stems.clone(),
         vertical: dflt.vertical,
         custom_parameters: dflt.custom_parameters.clone(),
+        icon_name: None,
     });
     Ok(f)
 }
@@ -559,6 +560,7 @@ mod tests {
             stems: Vec::new(),
             vertical: Default::default(),
             custom_parameters: Vec::new(),
+            icon_name: None,
         });
         for g in &mut f.glyphs {
             let mut l = g.layers[0].clone();

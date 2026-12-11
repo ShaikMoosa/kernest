@@ -1924,7 +1924,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     setPicking(false);
     const { paths, comps, layer } = latest.current;
     if (!layer) return;
-    const next = [...comps, { base, transform: [1, 0, 0, 1, 0, 0], align: true, svg: "", dx: 0, dy: 0 }];
+    // Disable Automatic Alignment (SMO-68): new components are placed by hand.
+    const next = [...comps, { base, transform: [1, 0, 0, 1, 0, 0], align: !layer.disablesAutomaticAlignment, svg: "", dx: 0, dy: 0 }];
     // An empty glyph takes the width of its first component (e.g. building Á from A).
     const empty = paths.length === 0 && comps.length === 0;
     const baseWidth = glyphs.find((g) => g.name === base)?.width;
@@ -2136,7 +2137,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       // Alt+arrows move the selected points without their handles (SMO-91).
       // Alt+arrows move points without handles; Alt+Delete goes on to the delete below.
       if (e.altKey && e.key !== "Delete" && e.key !== "Backspace") {
-        const altStep = nudgeStep(e.key, { shift: e.shiftKey, ctrl: e.ctrlKey });
+        const altStep = nudgeStep(e.key, { shift: e.shiftKey, ctrl: e.ctrlKey }, layer?.keyboardIncrements);
         if (altStep && selection.size) {
           const next = movePointsOnly(paths, selection, altStep[0], altStep[1]);
           setPaths(next);
@@ -2145,7 +2146,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         }
         return;
       }
-      const step = nudgeStep(e.key, { shift: e.shiftKey, ctrl: e.ctrlKey });
+      const step = nudgeStep(e.key, { shift: e.shiftKey, ctrl: e.ctrlKey }, layer?.keyboardIncrements);
       if (step && showAnchors && anchorSel.size) {
         const [dx, dy] = step;
         moveAnchorsBy([...anchorSel].map((name) => ({ name, dx, dy })));

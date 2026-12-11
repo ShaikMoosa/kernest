@@ -102,6 +102,31 @@ pub struct GlyphSetInfo {
 pub struct MasterInfo {
     id: String,
     name: String,
+    /// The master's icon (SMO-68): its icon glyph drawn in this master.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    icon: Option<MasterIcon>,
+}
+
+/// A master icon: SVG path data in font units (y up) and the box to show it in.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MasterIcon {
+    svg: String,
+    width: f64,
+    ascender: f64,
+    descender: f64,
+}
+
+/// A master's icon glyph drawn in that master, if it has one.
+fn master_icon(font: &Font, m: &kernest_core::Master) -> Option<MasterIcon> {
+    let name = kernest_core::structure::master_icon_glyph(font, m)?;
+    let layer = font.glyph(name)?.layer(&m.id)?;
+    Some(MasterIcon {
+        svg: svg_path(font, layer),
+        width: layer.width,
+        ascender: m.metrics.ascender,
+        descender: m.metrics.descender,
+    })
 }
 
 #[derive(Serialize)]
@@ -486,6 +511,10 @@ pub struct LayerView {
     /// The font's snap grid, if set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) grid: Option<Grid>,
+    /// Arrow-key steps: plain, Shift and Ctrl (SMO-68).
+    pub(crate) keyboard_increments: kernest_core::KeyboardIncrements,
+    /// New components are placed by hand (Disable Automatic Alignment, SMO-68).
+    pub(crate) disables_automatic_alignment: bool,
     pub(crate) status: DocStatus,
 }
 
@@ -605,6 +634,7 @@ fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> 
             .map(|m| MasterInfo {
                 id: m.id.clone(),
                 name: m.name.clone(),
+                icon: master_icon(font, m),
             })
             .collect(),
         master_id: master.id.clone(),
@@ -765,6 +795,8 @@ fn layer_view_font(
         master_guides: master.guides.clone(),
         background,
         grid: font.info.grid,
+        keyboard_increments: font.info.keyboard_increments.unwrap_or_default(),
+        disables_automatic_alignment: font.info.disables_automatic_alignment,
         status: status(doc),
     })
 }
@@ -3167,6 +3199,7 @@ mod path_edit_tests {
             stems: Vec::new(),
             vertical: Default::default(),
             custom_parameters: Vec::new(),
+            icon_name: None,
         });
         for g in &mut f.glyphs {
             let mut l = g.layers[0].clone();
