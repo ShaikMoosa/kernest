@@ -1567,12 +1567,12 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
           <div className="fi-head">
             <h2 id="fi-switches" className="k-subtitle">{t("Components and names")}</h2>
           </div>
-          <label className="check-row">
+          <label className="check-row check-row-wrap">
             <input type="checkbox" checked={info.disablesAutomaticAlignment} onChange={(e) => apply(() => backend.setOtherSwitches(e.target.checked, info.disablesNiceNames))} />
             <span className="k-body">{t("Disable automatic alignment")}</span>
             <span className="k-caption muted">{t("New components are placed by hand, not by their anchors. Components already in the font keep their own setting.")}</span>
           </label>
-          <label className="check-row">
+          <label className="check-row check-row-wrap">
             <input type="checkbox" checked={info.disablesNiceNames} onChange={(e) => apply(() => backend.setOtherSwitches(info.disablesAutomaticAlignment, e.target.checked))} />
             <span className="k-body">{t("Disable nice names")}</span>
             <span className="k-caption muted">{t("Exported fonts keep these glyph names; production names aren't used.")}</span>

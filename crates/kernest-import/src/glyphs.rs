@@ -1512,17 +1512,18 @@ fn read_other_settings(root: &glyphs_reader::Plist, font: &mut Font) {
     let get = |key: &str| settings.and_then(|s| s.get(key)).or_else(|| root.get(key));
     let number = |key: &str| get(key).and_then(num);
     let on = |key: &str| number(key).is_some_and(|v| v != 0.0);
-    if let Some(len) = number("gridLength") {
-        let sub = number("gridSubDivision").unwrap_or(1.0);
-        let whole = |v: f64| (v >= 0.0 && v.fract() == 0.0 && v <= 65535.0).then_some(v as u16);
-        if let (Some(spacing), Some(subdivision)) = (whole(len), whole(sub)) {
-            font.info.grid = Some(kernest_core::Grid {
-                spacing,
-                subdivision,
-            })
-            .filter(|g| g.step().is_some());
-        }
-    }
+    // Glyphs snaps to whole units unless told otherwise; `gridLength = 0` is no grid.
+    let len = number("gridLength").unwrap_or(1.0);
+    let sub = number("gridSubDivision").unwrap_or(1.0);
+    let whole = |v: f64| (v >= 0.0 && v.fract() == 0.0 && v <= 65535.0).then_some(v as u16);
+    font.info.grid = match (whole(len), whole(sub)) {
+        (Some(spacing), Some(subdivision)) => Some(kernest_core::Grid {
+            spacing,
+            subdivision,
+        })
+        .filter(|g| g.step().is_some()),
+        _ => None,
+    };
     let d = kernest_core::KeyboardIncrements::default();
     let step = |key: &str, dflt: f64| {
         number(key)
