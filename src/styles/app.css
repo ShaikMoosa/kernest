@@ -1339,3 +1339,20 @@ hr.menu-separator { border: 0; }
 /* A native <dialog open> drawn like the app's other dialogs (inside its scrim). */
 .dialog-native { position: static; inset: auto; margin: 0; padding: 0; border: 0; color: inherit; max-height: none; }
 .dialog-native > form { display: contents; }
+
+/* ---------- Project window (SMO-67) ---------- */
+.project-dialog { width: 820px; max-width: 94vw; }
+.project-dialog .dialog-body { max-height: 68vh; display: flex; flex-direction: column; gap: var(--k-space-12); }
+.project-tabs { align-self: flex-start; margin: var(--k-space-12) var(--k-space-24) 0; }
+.project-settings { display: flex; flex-direction: column; gap: var(--k-space-16); }
+.project-settings fieldset { border: 0; padding: 0; margin: 0; }
+.project-instances { display: grid; grid-template-columns: 260px 1fr; gap: var(--k-space-16); min-height: 320px; }
+.project-list { display: flex; flex-direction: column; gap: var(--k-space-8); min-height: 0; }
+.project-list ul { list-style: none; margin: 0; padding: var(--k-space-4); flex: 1; overflow: auto; max-height: 360px; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); }
+.project-item { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: var(--k-space-6) var(--k-space-8); border: 0; border-radius: var(--k-radius-sm); background: none; color: inherit; text-align: start; cursor: pointer; }
+.project-item:hover { background: var(--k-bg-subtle); }
+.project-item.is-selected { background: var(--k-accent-subtle); }
+.project-item.muted { opacity: 0.6; }
+.project-list-tools { flex-wrap: wrap; gap: var(--k-space-4); }
+.project-editor { display: flex; flex-direction: column; gap: var(--k-space-12); }
+.project-editor .text-input { flex: none; width: 100%; box-sizing: border-box; }

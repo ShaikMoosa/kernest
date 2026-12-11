@@ -1420,233 +1420,8 @@ pub fn glyphs_source(font: &Font) -> String {
     // Instances: the static instances with their class and style-link overrides, then
     // one "Variable Font Setting" per variable font (its file name and glyph list; axis
     // ranges have no Glyphs equivalent and are left out).
-    if !font.instances.is_empty() || !font.variable_fonts.is_empty() {
-        let mut insts: Vec<String> =
-            font.instances
-                .iter()
-                .map(|i| {
-                    let vals: Vec<String> =
-                        font.axes
-                            .iter()
-                            .map(|a| {
-                                num(i.location.get(&a.tag).copied().unwrap_or_else(|| {
-                                    kernest_core::designspace::design_bounds(a).1
-                                }))
-                            })
-                            .collect();
-                    let mut e = format!("{{\naxesValues = (\n{}\n);\n", vals.join(",\n"));
-                    if !i.export {
-                        e.push_str("exports = 0;\n");
-                    }
-                    if let Some(w) = i.weight_class {
-                        let _ = writeln!(e, "weightClass = {w};");
-                    }
-                    if let Some(w) = i.width_class {
-                        let _ = writeln!(e, "widthClass = {w};");
-                    }
-                    if let Some(link) = &i.style_link {
-                        if link.bold {
-                            e.push_str("isBold = 1;\n");
-                        }
-                        if link.italic {
-                            e.push_str("isItalic = 1;\n");
-                        }
-                        if !link.base.is_empty() {
-                            let _ = writeln!(e, "linkStyle = {};", q(&link.base));
-                        }
-                    }
-                    let mut ip: Vec<String> = Vec::new();
-                    if !i.rename_glyphs.is_empty() {
-                        let v: Vec<String> = i
-                            .rename_glyphs
-                            .iter()
-                            .map(|[a, b]| q(&format!("{a}={b}")))
-                            .collect();
-                        ip.push(format!(
-                            "{{\nname = \"Rename Glyphs\";\nvalue = (\n{}\n);\n}}",
-                            v.join(",\n")
-                        ));
-                    }
-                    if !i.remove_glyphs.is_empty() {
-                        let v: Vec<String> = i.remove_glyphs.iter().map(|g| q(g)).collect();
-                        ip.push(format!(
-                            "{{\nname = \"Remove Glyphs\";\nvalue = (\n{}\n);\n}}",
-                            v.join(",\n")
-                        ));
-                    }
-                    if !i.disabled_masters.is_empty() {
-                        let v: Vec<String> = i.disabled_masters.iter().map(|m| q(m)).collect();
-                        ip.push(format!(
-                            "{{\nname = \"Disable Masters\";\nvalue = (\n{}\n);\n}}",
-                            v.join(",\n")
-                        ));
-                    }
-                    ip.extend(feature_parameters(&i.feature_parameters));
-                    // Its own OS/2 and post parameters (SMO-169), value text intact.
-                    for p in i.custom_parameters.iter().filter(|p| !p.name.trim().is_empty()) {
-                        let value = if p.value.trim().is_empty() {
-                            "\"\""
-                        } else {
-                            p.value.as_str()
-                        };
-                        let off = if p.disabled { "disabled = 1;\n" } else { "" };
-                        ip.push(format!(
-                            "{{\n{off}name = {};\nvalue = {value};\n}}",
-                            q(&p.name)
-                        ));
-                    }
-                    ip.extend(processing_parameters(&i.processing));
-                    if !i.autohint {
-                        ip.push("{\nname = Autohint;\nvalue = 0;\n}".into());
-                    }
-                    for tag in &i.names.elidable_stat_axes {
-                        ip.push(format!(
-                            "{{
-name = \"Elidable STAT Axis Value Name\";
-value = {};
-}}",
-                            q(tag)
-                        ));
-                    }
-                    if let Some(f) = &i.names.file_name {
-                        ip.push(format!("{{\nname = fileName;\nvalue = {};\n}}", q(f)));
-                    }
-                    for r in &i.names.records {
-                        ip.push(format!(
-                            "{{\nname = \"Name Table Entry\";\nvalue = {};\n}}",
-                            q(&r.to_glyphs())
-                        ));
-                    }
-                    if !ip.is_empty() {
-                        let _ = writeln!(e, "customParameters = (\n{}\n);", ip.join(",\n"));
-                    }
-                    let _ = writeln!(e, "name = {};", q(&i.name));
-                    // The instance's own family name, and its other languages.
-                    let mut names: Vec<String> = Vec::new();
-                    if let Some(f) = i.family_name.as_deref().filter(|f| !f.trim().is_empty()) {
-                        names.push(format!(
-                            "{{\nlanguage = dflt;\nvalue = {};\n}}",
-                            q(f.trim())
-                        ));
-                    }
-                    for (lang, f) in &i.localized_family_names {
-                        names.push(format!(
-                            "{{\nlanguage = {};\nvalue = {};\n}}",
-                            q(lang),
-                            q(f)
-                        ));
-                    }
-                    // Naming properties, in Glyphs' key order.
-                    let mut props: Vec<String> = Vec::new();
-                    let localized = |key: &str, v: &str| {
-                        format!(
-                            "{{\nkey = {key};\nvalues = (\n{{\nlanguage = dflt;\nvalue = {};\n}}\n);\n}}",
-                            q(v)
-                        )
-                    };
-                    if let Some(v) = &i.names.compatible_full_name {
-                        props.push(localized("compatibleFullNames", v));
-                    }
-                    if !names.is_empty() {
-                        props.push(format!(
-                            "{{\nkey = familyNames;\nvalues = (\n{}\n);\n}}",
-                            names.join(",\n")
-                        ));
-                    }
-                    if let Some(v) = &i.names.postscript_font_name {
-                        props.push(format!("{{\nkey = postscriptFontName;\nvalue = {};\n}}", q(v)));
-                    }
-                    if let Some(v) = &i.names.full_name {
-                        props.push(localized("postscriptFullNames", v));
-                    }
-                    if let Some(v) = &i.names.style_map_family_name {
-                        props.push(localized("styleMapFamilyNames", v));
-                    }
-                    if !props.is_empty() {
-                        let _ = writeln!(e, "properties = (\n{}\n);", props.join(",\n"));
-                    }
-                    e.push('}');
-                    e
-                })
-                .collect();
-        for vf in &font.variable_fonts {
-            let mut vp = vec![format!(
-                "{{\nname = fileName;\nvalue = {};\n}}",
-                q(&vf.file_name)
-            )];
-            if !vf.rename_glyphs.is_empty() {
-                let v: Vec<String> = vf
-                    .rename_glyphs
-                    .iter()
-                    .map(|[a, b]| q(&format!("{a}={b}")))
-                    .collect();
-                vp.push(format!(
-                    "{{\nname = \"Rename Glyphs\";\nvalue = (\n{}\n);\n}}",
-                    v.join(",\n")
-                ));
-            }
-            if !vf.disabled_masters.is_empty() {
-                let v: Vec<String> = vf.disabled_masters.iter().map(|m| q(m)).collect();
-                vp.push(format!(
-                    "{{\nname = \"Disable Masters\";\nvalue = (\n{}\n);\n}}",
-                    v.join(",\n")
-                ));
-            }
-            vp.extend(feature_parameters(&vf.feature_parameters));
-            vp.extend(processing_parameters(&vf.processing));
-            // Glyphs names the origin by master id.
-            if let Some(o) = vf.origin.as_deref().filter(|o| !o.trim().is_empty()) {
-                let id = font
-                    .masters
-                    .iter()
-                    .find(|m| m.name == o || m.id == o)
-                    .map_or(o, |m| m.id.as_str());
-                vp.push(format!(
-                    "{{
-name = \"Variable Font Origin\";
-value = {};
-}}",
-                    q(id)
-                ));
-            }
-            if !vf.export_stat {
-                vp.push(
-                    "{
-name = \"Export STAT Table\";
-value = 0;
-}"
-                    .into(),
-                );
-            }
-            if !vf.glyphs.is_empty() {
-                let names: Vec<String> = vf.glyphs.iter().map(|g| q(g)).collect();
-                vp.push(format!(
-                    "{{\nname = \"Keep Glyphs\";\nvalue = (\n{}\n);\n}}",
-                    names.join(",\n")
-                ));
-            }
-            for r in &vf.name_records {
-                vp.push(format!(
-                    "{{\nname = \"Name Table Entry\";\nvalue = {};\n}}",
-                    q(&r.to_glyphs())
-                ));
-            }
-            let props = vf
-                .family_name
-                .as_ref()
-                .map(|f| {
-                    format!(
-                        "properties = (\n{{\nkey = familyNames;\nvalues = (\n{{\nlanguage = dflt;\nvalue = {};\n}}\n);\n}}\n);\n",
-                        q(f)
-                    )
-                })
-                .unwrap_or_default();
-            insts.push(format!(
-                "{{\ncustomParameters = (\n{}\n);\nname = {};\n{props}type = variable;\n}}",
-                vp.join(",\n"),
-                q(&vf.name)
-            ));
-        }
+    let insts = instance_entries(font);
+    if !insts.is_empty() {
         let _ = writeln!(s, "instances = (\n{}\n);", insts.join(",\n"));
     }
 
@@ -1703,4 +1478,248 @@ value = 0;
     let _ = writeln!(s, "glyphs = (\n{}\n);", glyphs.join(",\n"));
     s.push_str("}\n");
     s
+}
+
+/// The Glyphs `instances` entries for the font's static instances and variable font
+/// settings (also written into `.glyphsproject` files, SMO-67).
+pub(crate) fn instance_entries(font: &Font) -> Vec<String> {
+    if font.instances.is_empty() && font.variable_fonts.is_empty() {
+        return Vec::new();
+    }
+    let mut insts: Vec<String> = font
+        .instances
+        .iter()
+        .map(|i| {
+            let vals: Vec<String> = font
+                .axes
+                .iter()
+                .map(|a| {
+                    num(i
+                        .location
+                        .get(&a.tag)
+                        .copied()
+                        .unwrap_or_else(|| kernest_core::designspace::design_bounds(a).1))
+                })
+                .collect();
+            let mut e = format!("{{\naxesValues = (\n{}\n);\n", vals.join(",\n"));
+            if !i.export {
+                e.push_str("exports = 0;\n");
+            }
+            if let Some(w) = i.weight_class {
+                let _ = writeln!(e, "weightClass = {w};");
+            }
+            if let Some(w) = i.width_class {
+                let _ = writeln!(e, "widthClass = {w};");
+            }
+            if let Some(link) = &i.style_link {
+                if link.bold {
+                    e.push_str("isBold = 1;\n");
+                }
+                if link.italic {
+                    e.push_str("isItalic = 1;\n");
+                }
+                if !link.base.is_empty() {
+                    let _ = writeln!(e, "linkStyle = {};", q(&link.base));
+                }
+            }
+            let mut ip: Vec<String> = Vec::new();
+            if !i.rename_glyphs.is_empty() {
+                let v: Vec<String> = i
+                    .rename_glyphs
+                    .iter()
+                    .map(|[a, b]| q(&format!("{a}={b}")))
+                    .collect();
+                ip.push(format!(
+                    "{{\nname = \"Rename Glyphs\";\nvalue = (\n{}\n);\n}}",
+                    v.join(",\n")
+                ));
+            }
+            if !i.remove_glyphs.is_empty() {
+                let v: Vec<String> = i.remove_glyphs.iter().map(|g| q(g)).collect();
+                ip.push(format!(
+                    "{{\nname = \"Remove Glyphs\";\nvalue = (\n{}\n);\n}}",
+                    v.join(",\n")
+                ));
+            }
+            if !i.disabled_masters.is_empty() {
+                let v: Vec<String> = i.disabled_masters.iter().map(|m| q(m)).collect();
+                ip.push(format!(
+                    "{{\nname = \"Disable Masters\";\nvalue = (\n{}\n);\n}}",
+                    v.join(",\n")
+                ));
+            }
+            ip.extend(feature_parameters(&i.feature_parameters));
+            // Its own OS/2 and post parameters (SMO-169), value text intact.
+            for p in i
+                .custom_parameters
+                .iter()
+                .filter(|p| !p.name.trim().is_empty())
+            {
+                let value = if p.value.trim().is_empty() {
+                    "\"\""
+                } else {
+                    p.value.as_str()
+                };
+                let off = if p.disabled { "disabled = 1;\n" } else { "" };
+                ip.push(format!(
+                    "{{\n{off}name = {};\nvalue = {value};\n}}",
+                    q(&p.name)
+                ));
+            }
+            ip.extend(processing_parameters(&i.processing));
+            if !i.autohint {
+                ip.push("{\nname = Autohint;\nvalue = 0;\n}".into());
+            }
+            for tag in &i.names.elidable_stat_axes {
+                ip.push(format!(
+                    "{{
+name = \"Elidable STAT Axis Value Name\";
+value = {};
+}}",
+                    q(tag)
+                ));
+            }
+            if let Some(f) = &i.names.file_name {
+                ip.push(format!("{{\nname = fileName;\nvalue = {};\n}}", q(f)));
+            }
+            for r in &i.names.records {
+                ip.push(format!(
+                    "{{\nname = \"Name Table Entry\";\nvalue = {};\n}}",
+                    q(&r.to_glyphs())
+                ));
+            }
+            if !ip.is_empty() {
+                let _ = writeln!(e, "customParameters = (\n{}\n);", ip.join(",\n"));
+            }
+            let _ = writeln!(e, "name = {};", q(&i.name));
+            // The instance's own family name, and its other languages.
+            let mut names: Vec<String> = Vec::new();
+            if let Some(f) = i.family_name.as_deref().filter(|f| !f.trim().is_empty()) {
+                names.push(format!(
+                    "{{\nlanguage = dflt;\nvalue = {};\n}}",
+                    q(f.trim())
+                ));
+            }
+            for (lang, f) in &i.localized_family_names {
+                names.push(format!(
+                    "{{\nlanguage = {};\nvalue = {};\n}}",
+                    q(lang),
+                    q(f)
+                ));
+            }
+            // Naming properties, in Glyphs' key order.
+            let mut props: Vec<String> = Vec::new();
+            let localized = |key: &str, v: &str| {
+                format!(
+                    "{{\nkey = {key};\nvalues = (\n{{\nlanguage = dflt;\nvalue = {};\n}}\n);\n}}",
+                    q(v)
+                )
+            };
+            if let Some(v) = &i.names.compatible_full_name {
+                props.push(localized("compatibleFullNames", v));
+            }
+            if !names.is_empty() {
+                props.push(format!(
+                    "{{\nkey = familyNames;\nvalues = (\n{}\n);\n}}",
+                    names.join(",\n")
+                ));
+            }
+            if let Some(v) = &i.names.postscript_font_name {
+                props.push(format!(
+                    "{{\nkey = postscriptFontName;\nvalue = {};\n}}",
+                    q(v)
+                ));
+            }
+            if let Some(v) = &i.names.full_name {
+                props.push(localized("postscriptFullNames", v));
+            }
+            if let Some(v) = &i.names.style_map_family_name {
+                props.push(localized("styleMapFamilyNames", v));
+            }
+            if !props.is_empty() {
+                let _ = writeln!(e, "properties = (\n{}\n);", props.join(",\n"));
+            }
+            e.push('}');
+            e
+        })
+        .collect();
+    for vf in &font.variable_fonts {
+        let mut vp = vec![format!(
+            "{{\nname = fileName;\nvalue = {};\n}}",
+            q(&vf.file_name)
+        )];
+        if !vf.rename_glyphs.is_empty() {
+            let v: Vec<String> = vf
+                .rename_glyphs
+                .iter()
+                .map(|[a, b]| q(&format!("{a}={b}")))
+                .collect();
+            vp.push(format!(
+                "{{\nname = \"Rename Glyphs\";\nvalue = (\n{}\n);\n}}",
+                v.join(",\n")
+            ));
+        }
+        if !vf.disabled_masters.is_empty() {
+            let v: Vec<String> = vf.disabled_masters.iter().map(|m| q(m)).collect();
+            vp.push(format!(
+                "{{\nname = \"Disable Masters\";\nvalue = (\n{}\n);\n}}",
+                v.join(",\n")
+            ));
+        }
+        vp.extend(feature_parameters(&vf.feature_parameters));
+        vp.extend(processing_parameters(&vf.processing));
+        // Glyphs names the origin by master id.
+        if let Some(o) = vf.origin.as_deref().filter(|o| !o.trim().is_empty()) {
+            let id = font
+                .masters
+                .iter()
+                .find(|m| m.name == o || m.id == o)
+                .map_or(o, |m| m.id.as_str());
+            vp.push(format!(
+                "{{
+name = \"Variable Font Origin\";
+value = {};
+}}",
+                q(id)
+            ));
+        }
+        if !vf.export_stat {
+            vp.push(
+                "{
+name = \"Export STAT Table\";
+value = 0;
+}"
+                .into(),
+            );
+        }
+        if !vf.glyphs.is_empty() {
+            let names: Vec<String> = vf.glyphs.iter().map(|g| q(g)).collect();
+            vp.push(format!(
+                "{{\nname = \"Keep Glyphs\";\nvalue = (\n{}\n);\n}}",
+                names.join(",\n")
+            ));
+        }
+        for r in &vf.name_records {
+            vp.push(format!(
+                "{{\nname = \"Name Table Entry\";\nvalue = {};\n}}",
+                q(&r.to_glyphs())
+            ));
+        }
+        let props = vf
+            .family_name
+            .as_ref()
+            .map(|f| {
+                format!(
+                    "properties = (\n{{\nkey = familyNames;\nvalues = (\n{{\nlanguage = dflt;\nvalue = {};\n}}\n);\n}}\n);\n",
+                    q(f)
+                )
+            })
+            .unwrap_or_default();
+        insts.push(format!(
+            "{{\ncustomParameters = (\n{}\n);\nname = {};\n{props}type = variable;\n}}",
+            vp.join(",\n"),
+            q(&vf.name)
+        ));
+    }
+    insts
 }

@@ -94,6 +94,7 @@ fn load(path: &Path) -> Result<(Font, PathBuf, Vec<String>), String> {
                 "kernest",
                 "glyphs",
                 "glyphspackage",
+                "glyphsproject",
                 "ufo",
                 "designspace",
                 "ttf",
@@ -119,6 +120,28 @@ fn load(path: &Path) -> Result<(Font, PathBuf, Vec<String>), String> {
         let imported = kernest_import::import(&source)?;
         Ok((imported.font, source, imported.warnings))
     }
+}
+
+/// For a `.glyphsproject` (SMO-67): the project's export folder when `--out` isn't
+/// given, and its font's folder for assets. Other fonts: `out` and their own folder.
+fn project_folders(
+    source: &Path,
+    out: Option<PathBuf>,
+) -> Result<(Option<PathBuf>, Option<PathBuf>), String> {
+    let is_project = source
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("glyphsproject"));
+    if !is_project {
+        return Ok((out, source.parent().map(Path::to_path_buf)));
+    }
+    let p = kernest_import::read_project(source)?;
+    let out = out.or_else(|| {
+        p.export_folder
+            .as_deref()
+            .map(|f| kernest_import::resolve(source, f))
+    });
+    let font = kernest_import::resolve(source, &p.source);
+    Ok((out, font.parent().map(Path::to_path_buf)))
 }
 
 /// Custom glyph data, as the editor reads it (SMO-57): `GlyphData*.xml` in the Kernest
@@ -199,11 +222,13 @@ fn run(args: &Args) -> Result<u8, String> {
         } => {
             let (font, source, warnings) = load(font)?;
             let out = out.as_deref().map(full_path).transpose()?;
+            // A project (SMO-67) exports to its own folder, with the assets next to its font.
+            let (out, assets_dir) = project_folders(&source, out)?;
             let report = if let Some(name) = preset {
                 kernest_export::export_preset(
                     &font,
                     name,
-                    source.parent().unwrap_or(Path::new(".")),
+                    assets_dir.as_deref().unwrap_or(Path::new(".")),
                     out.as_deref(),
                 )?
             } else {
@@ -228,7 +253,7 @@ fn run(args: &Args) -> Result<u8, String> {
                         production_names: *production_names,
                         afm: *afm,
                         out_dir: out.unwrap_or(full_path(Path::new("build"))?),
-                        assets_dir: source.parent().map(Path::to_path_buf),
+                        assets_dir,
                     },
                 )?
             };
