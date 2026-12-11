@@ -2,6 +2,15 @@ import { useEffect } from "react";
 import { CloseIcon } from "./Icons";
 import { t, translateMessage } from "../lib/i18n";
 
+/** Notes that report what an import brought over rather than what it left out (SMO-66);
+ * they match the start of the messages in kernest-import (compiled.rs, feadecompile.rs). */
+const BROUGHT_OVER = [
+  "Feature code was decompiled from GSUB",
+  "PostScript hints were imported",
+  "The font's blue zones became",
+];
+const isBroughtOver = (note: string) => BROUGHT_OVER.some((p) => note.startsWith(p));
+
 /** Shown after an import that left something out, so nothing disappears silently. */
 export function ImportNotesDialog({ source, familyName, warnings, onClose }: { source: string; familyName: string; warnings: string[]; onClose: () => void }) {
   useEffect(() => {
@@ -10,6 +19,8 @@ export function ImportNotesDialog({ source, familyName, warnings, onClose }: { s
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   const file = source.split(/[\\/]/).pop() ?? source;
+  const kept = warnings.filter(isBroughtOver);
+  const lost = warnings.filter((w) => !isBroughtOver(w));
   return (
     <div className="scrim" role="presentation">
       <div className="dialog import-dialog" role="dialog" aria-modal="true" aria-labelledby="import-title">
@@ -19,9 +30,12 @@ export function ImportNotesDialog({ source, familyName, warnings, onClose }: { s
         </header>
         <div className="dialog-body">
           <p className="k-body">
-            {t("{file} was converted to a Kernest font. A few things couldn’t be brought over:", { file })}
+            {kept.length > 0
+              ? t("{file} was converted to a Kernest font. Here’s what was brought over and what wasn’t:", { file })
+              : t("{file} was converted to a Kernest font. A few things couldn’t be brought over:", { file })}
           </p>
-          {warnings.map((w) => <p key={w} className="notice notice-warning k-label">⚠ {translateMessage(w)}</p>)}
+          {kept.map((w) => <p key={w} className="notice notice-success k-label">✓ {translateMessage(w)}</p>)}
+          {lost.map((w) => <p key={w} className="notice notice-warning k-label">⚠ {translateMessage(w)}</p>)}
           <p className="k-caption muted">{t("The original file is unchanged. Use Save As to keep this font as a .kernest font.")}</p>
         </div>
         <footer className="dialog-footer">

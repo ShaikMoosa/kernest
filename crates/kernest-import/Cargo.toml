@@ -17,6 +17,7 @@ skrifa = "0.47"
 serde.workspace = true
 serde_json.workspace = true
 usvg = { version = "0.50.0", default-features = false }
+lopdf = { version = "0.48", default-features = false }
 
 [dev-dependencies]
 kernest-export = { path = "../kernest-export" }

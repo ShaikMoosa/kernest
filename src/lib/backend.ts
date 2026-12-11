@@ -1379,7 +1379,8 @@ export interface Backend {
   /** Pastes SVG text into one glyph's layer as one undo step. */
   importSvgText(glyph: string, masterId: string, svg: string, placement: SvgPlacement): Promise<SvgTextResult>;
   /** Imports one SVG file per glyph, matched by file name, as one undo step. */
-  importSvgFiles(paths: string[], masterId: string, placement: SvgPlacement): Promise<SvgFilesResult>;
+  /** SVG, PDF or EPS files, one per glyph by name; a single unmatched file goes to `target`. */
+  importSvgFiles(paths: string[], masterId: string, placement: SvgPlacement, target?: string): Promise<SvgFilesResult>;
   /** Reads a metrics source (AFM or another font) without changing the open font. */
   readMetricsSource(path: string): Promise<MetricsSourceInfo>;
   /** Imports widths/sidebearings/kerning from a source into one master, as one undo step. */
@@ -1923,7 +1924,7 @@ const tauriBackend: Backend = {
   importFont: (path) => invoke("import_font", { path }),
   saveGlyphs: (path) => invoke("save_glyphs", { path }),
   importSvgText: (glyph, masterId, svg, placement) => invoke("import_svg_text", { glyph, masterId, svg, placement }),
-  importSvgFiles: (paths, masterId, placement) => invoke("import_svg_files", { paths, masterId, placement }),
+  importSvgFiles: (paths, masterId, placement, target) => invoke("import_svg_files", { paths, masterId, placement, target: target ?? null }),
   readMetricsSource: (path) => invoke("read_metrics_source", { path }),
   importMetrics: (path, masterId, sourceMasterId, keep, widths, kerning) => invoke("import_metrics", { path, masterId, sourceMasterId, keep, widths, kerning }),
   addGlyphs: (text, glyphSets) => invoke("add_glyphs", { text, glyphSets }),

@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use kernest_core::{geometry, Font, Shape};
 use kernest_import::{
-    apply_metrics, from_font, import, parse_afm, svg_shapes, write_glyphs, KeepSide, Placement,
-    EXTENSIONS,
+    apply_metrics, from_font, import, parse_afm, vector_shapes, write_glyphs, KeepSide, Placement,
+    VectorKind, EXTENSIONS,
 };
 use serde::Serialize;
 use tauri::State;
@@ -158,7 +158,14 @@ fn import_svg_text_in(
         return Err(format!("\"{glyph}\" has no layer \"{key}\""));
     }
     let cap = cap_height(&doc.font, glyph, key);
-    let (shapes, warnings) = svg_shapes(svg, placement, cap)?;
+    // Pasted text is SVG, or EPS (PostScript) when it starts with %! (SMO-66).
+    let kind = VectorKind::of("", svg.as_bytes()).unwrap_or(VectorKind::Svg);
+    let kind = if kind == VectorKind::Pdf {
+        VectorKind::Svg
+    } else {
+        kind
+    };
+    let (shapes, warnings) = vector_shapes(kind, svg.as_bytes(), placement, cap)?;
     let mut next = doc.font.clone();
     place_shapes(&mut next, glyph, key, shapes);
     if doc
@@ -187,28 +194,56 @@ pub fn import_svg_text(
     import_svg_text_in(doc, &glyph, &master_id, &svg, parse_placement(&placement)?)
 }
 
-/// Imports one SVG file per glyph, matching each file's name to a glyph, as a single
-/// undoable step. Unmatched, unreadable or locked files are reported and left out.
+/// Vector files above this size aren't read.
+const MAX_VECTOR_BYTES: u64 = 50 * 1024 * 1024;
+
+/// The files' contents, read before the font is locked.
+fn read_vector_files(paths: &[String]) -> Vec<(String, Result<Vec<u8>, String>)> {
+    paths
+        .iter()
+        .map(|path| {
+            let bytes = match std::fs::metadata(path) {
+                Ok(m) if m.len() > MAX_VECTOR_BYTES => Err("the file is over 50 MB.".to_string()),
+                Ok(_) => std::fs::read(path).map_err(|e| e.to_string()),
+                Err(e) => Err(e.to_string()),
+            };
+            (path.clone(), bytes)
+        })
+        .collect()
+}
+
+/// Imports one SVG, PDF or EPS file per glyph, matching each file's name to a glyph,
+/// as a single undoable step. A single file whose name matches no glyph goes to
+/// `target` (the glyph it was dropped on). Unmatched, unreadable or locked files are
+/// reported and left out.
 fn import_svg_files_in(
     doc: &mut Document,
-    paths: &[String],
+    files: Vec<(String, Result<Vec<u8>, String>)>,
     master_id: &str,
     placement: Placement,
+    target: Option<&str>,
 ) -> CmdResult<SvgFilesResult> {
     let mut next = doc.font.clone();
     let mut changed: Vec<String> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
     let mut skipped_locked = false;
-    for path in paths {
-        let p = Path::new(path);
+    let single = files.len() == 1;
+    for (path, bytes) in files {
+        let p = Path::new(&path);
         let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else {
             warnings.push(format!("\"{path}\" has no usable file name."));
             continue;
         };
-        let Some(g) = next.glyph(stem) else {
-            warnings.push(format!("No glyph named \"{stem}\"; the file was left out."));
-            continue;
+        let stem = match (next.glyph(stem), target) {
+            (Some(_), _) => stem.to_string(),
+            (None, Some(t)) if single && next.glyph(t).is_some() => t.to_string(),
+            _ => {
+                warnings.push(format!("No glyph named \"{stem}\"; the file was left out."));
+                continue;
+            }
         };
+        let stem = stem.as_str();
+        let g = next.glyph(stem).expect("checked");
         if g.locked {
             skipped_locked = true;
             continue;
@@ -219,15 +254,22 @@ fn import_svg_files_in(
             ));
             continue;
         }
-        let svg = match std::fs::read_to_string(p) {
-            Ok(s) => s,
+        let bytes = match bytes {
+            Ok(b) => b,
             Err(e) => {
                 warnings.push(format!("\"{path}\" couldn't be read: {e}"));
                 continue;
             }
         };
+        let file_name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let Some(kind) = VectorKind::of(file_name, &bytes) else {
+            warnings.push(format!(
+                "{stem}: Kernest imports outlines from SVG, PDF and EPS files."
+            ));
+            continue;
+        };
         let cap = cap_height(&next, stem, master_id);
-        match svg_shapes(&svg, placement, cap) {
+        match vector_shapes(kind, &bytes, placement, cap) {
             Ok((shapes, mut w)) => {
                 place_shapes(&mut next, stem, master_id, shapes);
                 changed.push(stem.to_string());
@@ -262,10 +304,13 @@ pub fn import_svg_files(
     paths: Vec<String>,
     master_id: String,
     placement: String,
+    target: Option<String>,
 ) -> CmdResult<SvgFilesResult> {
+    let placement = parse_placement(&placement)?;
+    let files = read_vector_files(&paths);
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    import_svg_files_in(doc, &paths, &master_id, parse_placement(&placement)?)
+    import_svg_files_in(doc, files, &master_id, placement, target.as_deref())
 }
 
 // ---------- Import metrics (S24) ----------
@@ -478,7 +523,14 @@ mod svg_tests {
         std::fs::write(&nope, RECT).unwrap();
         let mut doc = Document::new(sample_font(), None);
         let paths = vec![a.display().to_string(), nope.display().to_string()];
-        let r = import_svg_files_in(&mut doc, &paths, "m01", Placement::FitCapHeight).unwrap();
+        let r = import_svg_files_in(
+            &mut doc,
+            read_vector_files(&paths),
+            "m01",
+            Placement::FitCapHeight,
+            None,
+        )
+        .unwrap();
         assert_eq!(r.changed, vec!["A".to_string()]);
         assert!(r
             .warnings
@@ -497,7 +549,14 @@ mod svg_tests {
         let mut doc = Document::new(sample_font(), None);
         let original = doc.font.clone();
         let paths = vec![a.display().to_string(), h.display().to_string()];
-        let r = import_svg_files_in(&mut doc, &paths, "m01", Placement::KeepSizeAtOrigin).unwrap();
+        let r = import_svg_files_in(
+            &mut doc,
+            read_vector_files(&paths),
+            "m01",
+            Placement::KeepSizeAtOrigin,
+            None,
+        )
+        .unwrap();
         assert_eq!(r.changed.len(), 2);
         doc.history.undo(&mut doc.font);
         assert_eq!(

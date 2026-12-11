@@ -13,6 +13,14 @@ export function isImagePath(path: string): boolean {
   return IMAGE_EXT.test(path);
 }
 
+/** Vector files whose outlines can be imported into glyphs (SMO-66). */
+const VECTOR_EXT = /\.(svg|pdf|eps)$/i;
+
+/** True when every dropped path is an SVG, PDF or EPS file. */
+export function isVectorDrop(paths: string[]): boolean {
+  return paths.length > 0 && paths.every((p) => VECTOR_EXT.test(p));
+}
+
 /** True when every dropped path is a picture (a mixed drop is opened as before). */
 export function isImageDrop(paths: string[]): boolean {
   return paths.length > 0 && paths.every(isImagePath);

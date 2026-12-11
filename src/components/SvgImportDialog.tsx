@@ -54,7 +54,7 @@ export function SvgImportDialog({ mode, files = [], glyph, onCancel, onApply }: 
     }
   }
 
-  const title = mode === "files" ? t("Import SVG outlines") : t("Paste SVG");
+  const title = mode === "files" ? t("Import outlines") : t("Paste SVG");
 
   return (
     <div className="scrim" role="presentation">
@@ -66,14 +66,15 @@ export function SvgImportDialog({ mode, files = [], glyph, onCancel, onApply }: 
         <div className="dialog-body">
           {mode === "files" ? (
             <p className="k-caption muted">
-              {tn(files.length, "{n} SVG file selected.", "{n} SVG files selected.")}{" "}
+              {tn(files.length, "{n} file selected (SVG, PDF or EPS).", "{n} files selected (SVG, PDF or EPS).")}{" "}
               {t("Each file is matched to a glyph by its name; files with no matching glyph are left out.")}
+              {glyph && files.length === 1 ? ` ${t("A file whose name matches no glyph goes into {glyph}.", { glyph })}` : ""}
             </p>
           ) : (
             <label className="field">
-              <span className="k-label">{t("SVG text")}</span>
-              <textarea className="text-input svg-paste" rows={8} value={text} aria-label={t("SVG text")}
-                placeholder={t("Paste SVG copied from Figma, Illustrator or another vector editor.")}
+              <span className="k-label">{t("SVG or EPS text")}</span>
+              <textarea className="text-input svg-paste" rows={8} value={text} aria-label={t("SVG or EPS text")}
+                placeholder={t("Paste SVG or EPS copied from Figma, Illustrator or another vector editor.")}
                 onChange={(e) => setText(e.target.value)} />
             </label>
           )}

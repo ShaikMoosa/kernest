@@ -7,17 +7,20 @@
 //! non-kerning groups…) is left out and listed in [`Imported::warnings`].
 
 mod compiled;
+mod feadecompile;
 mod glyphs;
 mod glyphs_write;
 mod metrics;
 mod svg;
 mod ufo;
+mod vector;
 mod woff2;
 
 pub use glyphs::ttfautohint_options;
 pub use glyphs_write::{glyphs_source, write_glyphs};
 pub use metrics::{apply_metrics, from_font, parse_afm, KeepSide, SourceMetrics};
 pub use svg::{svg_shapes, Placement};
+pub use vector::{eps_to_svg, pdf_to_svg, vector_shapes, VectorKind};
 pub use woff2::decode as decode_woff2;
 
 /// Checks that `text` is a value Glyphs can read (a number, a string, a list in

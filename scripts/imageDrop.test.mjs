@@ -34,3 +34,10 @@ test("several unnamed files, or no cell, are left unmatched", () => {
   // A target that isn't a glyph (stale) doesn't take it either.
   assert.deepEqual(imageDropPlan(["C:/s/x.png"], ["c"], "gone").unmatched, ["C:/s/x.png"]);
 });
+
+test("SVG, PDF and EPS drops are outline drops", async () => {
+  const { isVectorDrop } = await import("../src/lib/imageDrop.ts");
+  assert.equal(isVectorDrop(["C:/a/logo.PDF", "C:/a/b.svg", "C:/a/c.eps"]), true);
+  assert.equal(isVectorDrop(["C:/a/logo.pdf", "C:/a/scan.png"]), false);
+  assert.equal(isVectorDrop([]), false);
+});

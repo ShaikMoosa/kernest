@@ -607,6 +607,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .glyph-incompatible { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--k-status-danger); box-shadow: 0 0 0 2px var(--k-bg-surface); }
 .glyph-locked { position: absolute; top: 4px; inset-inline-start: 6px; display: grid; place-items: center; color: var(--k-text-warning); }
 .notice-warning { background: var(--k-status-warning-subtle); color: var(--k-text-warning); }
+.notice-success { background: var(--k-status-success-subtle); color: var(--k-text-success); }
 .fontinfo { flex: 1; display: flex; min-height: 0; background: var(--k-bg-app); }
 .fontinfo-scroll { flex: 1; overflow: auto; padding: var(--k-space-24) var(--k-space-32); display: flex; flex-direction: column; gap: var(--k-space-20); }
 .fi-warnings { display: flex; flex-direction: column; gap: var(--k-space-8); }

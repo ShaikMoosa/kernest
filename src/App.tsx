@@ -43,7 +43,7 @@ import { CompareDialog, CompareMastersDialog } from "./components/CompareDialog"
 import { language, LANGUAGES, saveLanguage, t, tn, translateMessage, type Lang } from "./lib/i18n";
 import { copyGlyphsToClipboard } from "./lib/glyphClipboard";
 import { formatGlyphNames, NAME_FORMATS, type NameFormat } from "./lib/glyphNames";
-import { fileName, imageDropPlan, isImageDrop } from "./lib/imageDrop";
+import { fileName, imageDropPlan, isImageDrop, isVectorDrop } from "./lib/imageDrop";
 
 const CLEAN: DocStatus = { dirty: false, canUndo: false, canRedo: false };
 
@@ -314,6 +314,8 @@ export default function App() {
   // SMO-58: pictures dropped on the Font View become glyphs' images instead.
   const [imageDropTarget, setImageDropTarget] = useState<string | null>(null);
   const imageDropRef = useRef<{ enabled: boolean; place: (paths: string[], target: string | null) => void }>({ enabled: false, place: () => {} });
+  // SMO-66: SVG, PDF or EPS files dropped on a glyph cell, or on an open glyph.
+  const vectorDropRef = useRef<{ enabled: boolean; inGlyph: string | null; drop: (paths: string[], target: string | null) => void }>({ enabled: false, inGlyph: null, drop: () => {} });
   useEffect(() => {
     if (!isTauri) return;
     backend.takeLaunchPaths().then((p) => {
@@ -329,11 +331,18 @@ export default function App() {
       return el?.dataset.glyph ?? null;
     };
     let images = false;
+    let vectors = false;
     const offDrop = getCurrentWebview().onDragDropEvent((e) => {
       const p = e.payload;
-      if (p.type === "enter") images = imageDropRef.current.enabled && isImageDrop(p.paths);
+      if (p.type === "enter") {
+        images = imageDropRef.current.enabled && isImageDrop(p.paths);
+        vectors = vectorDropRef.current.enabled && isVectorDrop(p.paths);
+      }
+      // The glyph a drop would go to: the cell under the pointer, or the open glyph.
+      const target = (pos: { x: number; y: number }) => vectorDropRef.current.inGlyph ?? glyphAt(pos);
       if (p.type === "enter" || p.type === "over") {
         if (images) setImageDropTarget(glyphAt(p.position));
+        else if (vectors) setImageDropTarget(target(p.position));
         else setDropping(true);
       } else if (p.type === "leave") {
         setDropping(false);
@@ -342,6 +351,7 @@ export default function App() {
         setDropping(false);
         setImageDropTarget(null);
         if (images) imageDropRef.current.place(p.paths, glyphAt(p.position));
+        else if (vectors) vectorDropRef.current.drop(p.paths, target(p.position));
         else if (p.paths[0]) openAnyRef.current(p.paths[0]);
       }
     });
@@ -613,6 +623,15 @@ export default function App() {
 
   // ---------- Import SVG outlines (S23) ----------
   const [svgDialog, setSvgDialog] = useState<{ mode: "files" | "paste"; files?: string[]; glyph?: string } | null>(null);
+  // Dropped outline files open the same dialog; a single file can go to the glyph
+  // it was dropped on (the dialog's `glyph`).
+  useEffect(() => {
+    vectorDropRef.current = {
+      enabled: !!font,
+      inGlyph: active?.startsWith("g:") ? active.slice(2) : null,
+      drop: (paths, target) => setSvgDialog({ mode: "files", files: paths, glyph: target ?? undefined }),
+    };
+  });
 
   const importSvgFiles = useCallback(async () => {
     if (!font) return;
@@ -627,11 +646,12 @@ export default function App() {
   const applySvg = useCallback(async (placement: SvgPlacement, svgText: string | null) => {
     if (!font || !svgDialog) return;
     if (svgDialog.mode === "files") {
-      const r = await backend.importSvgFiles(svgDialog.files ?? [], font.masterId, placement);
+      const target = svgDialog.glyph;
+      const r = await backend.importSvgFiles(svgDialog.files ?? [], target ? layerOf[target] ?? font.masterId : font.masterId, placement, target);
       setSvgDialog(null);
       onStructureChanged(r.status);
       const notes = r.warnings.map((w) => translateMessage(w));
-      if (r.changed.length) notes.unshift(tn(r.changed.length, "Imported SVG into {n} glyph.", "Imported SVG into {n} glyphs."));
+      if (r.changed.length) notes.unshift(tn(r.changed.length, "Imported outlines into {n} glyph.", "Imported outlines into {n} glyphs."));
       if (notes.length) setToast({ kind: "info", text: notes.join(" ") });
     } else {
       const glyph = svgDialog.glyph ?? "";
@@ -1239,7 +1259,7 @@ export default function App() {
         { label: t("Open Sample Font"), onSelect: openSample },
         { label: t("Import…"), shortcut: shortcutText("import"), onSelect: () => importSource(false), separatorBefore: true },
         { label: t("Import Folder…"), onSelect: () => importSource(true) },
-        { label: t("Import SVG…"), onSelect: font ? importSvgFiles : undefined },
+        { label: t("Import Outlines (SVG, PDF, EPS)…"), onSelect: font ? importSvgFiles : undefined },
         { label: t("Import Metrics…"), onSelect: font ? importMetrics : undefined },
         { label: t("Import Features…"), onSelect: font ? importFeatures : undefined },
         { label: t("Save"), shortcut: shortcutText("save"), onSelect: font ? save : undefined, separatorBefore: true },
