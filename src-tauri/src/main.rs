@@ -15,6 +15,7 @@ mod launch;
 mod layers;
 mod preferences;
 mod preview;
+mod project;
 mod quality;
 mod script;
 mod settings;
@@ -35,6 +36,7 @@ fn main() {
         .manage(commands::AppState::default())
         .manage(settings::SettingsState::default())
         .manage(script::ScriptState::default())
+        .manage(project::ProjectState::default())
         .manage(launch::LaunchPaths(std::sync::Mutex::new(launch_paths)))
         .on_window_event(windows::on_window_event)
         .invoke_handler(tauri::generate_handler![
@@ -118,6 +120,16 @@ fn main() {
             features::import_features,
             features::shape_text,
             export::export_font,
+            project::project_new,
+            project::project_open,
+            project::project_view,
+            project::project_set_source,
+            project::project_revert,
+            project::project_set_instances,
+            project::project_set_export_folder,
+            project::project_save,
+            project::project_close,
+            project::project_export,
             export::export_preset,
             quality::check_fonts,
             quality::save_quality_report,

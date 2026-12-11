@@ -704,4 +704,17 @@ export const ENGINE_MESSAGES = [
   "this isn't an EPS (PostScript) file.",
   "{name}: Kernest imports outlines from SVG, PDF and EPS files.",
   "the file is over 50 MB.",
+  // SMO-67 · Glyphs projects
+  "the project's font \"{path}\" doesn't exist. It may have been moved, renamed or deleted.",
+  "The project's font \"{path}\" doesn't exist. It may have been moved, renamed or deleted.",
+  "the project doesn't name its font.",
+  "a project's font can't be another project.",
+  "this project is in the Glyphs 2 format; Kernest reads those only with a Glyphs 2 .glyphs font. Save it in Glyphs 3 first.",
+  "could not read the project's instances: {e}",
+  "Two instances are named \"{name}\".",
+  "Choose where to save the project.",
+  "Choose at least one format to export.",
+  "No project is open.",
+  "\"{path}\" isn't a full path.",
+  "could not save \"{path}\": {e}",
 ];

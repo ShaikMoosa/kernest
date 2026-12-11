@@ -11,6 +11,7 @@ mod feadecompile;
 mod glyphs;
 mod glyphs_write;
 mod metrics;
+mod project;
 mod svg;
 mod ufo;
 mod vector;
@@ -19,6 +20,10 @@ mod woff2;
 pub use glyphs::ttfautohint_options;
 pub use glyphs_write::{glyphs_source, write_glyphs};
 pub use metrics::{apply_metrics, from_font, parse_afm, KeepSide, SourceMetrics};
+pub use project::{
+    open_project, open_source, project_source, read_project, relative_path, resolve, write_project,
+    GlyphsProject, OpenedProject,
+};
 pub use svg::{svg_shapes, Placement};
 pub use vector::{eps_to_svg, pdf_to_svg, vector_shapes, VectorKind};
 pub use woff2::decode as decode_woff2;
@@ -46,9 +51,10 @@ pub struct Imported {
 }
 
 /// File types that can be imported, for file dialogs.
-pub const EXTENSIONS: [&str; 7] = [
+pub const EXTENSIONS: [&str; 8] = [
     "glyphs",
     "glyphspackage",
+    "glyphsproject",
     "ufo",
     "designspace",
     "otf",
@@ -72,8 +78,11 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         "ufo" => ufo::import_ufo(path)?,
         "designspace" => ufo::import_designspace(path)?,
         "otf" | "ttf" | "woff2" => compiled::import_compiled(path)?,
+        // SMO-67: a project opens its font with the project's instances.
+        // (its font was checked when it was imported).
+        "glyphsproject" => return project::open_project(path).map(|p| p.imported),
         _ => {
-            let kinds = ".glyphs, .glyphspackage, .ufo, .designspace, .otf, .ttf and .woff2";
+            let kinds = ".glyphs, .glyphspackage, .glyphsproject, .ufo, .designspace, .otf, .ttf and .woff2";
             return Err(format!(
                 "Kernest can import {kinds} files, not \"{}\".",
                 path.display()

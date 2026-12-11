@@ -763,6 +763,18 @@ After exporting, **Check font** runs [Fontspector](https://github.com/fonttools/
 - **File › Export › UFO…** writes editable sources instead of compiled fonts: one `.ufo` per chosen master, plus a `.designspace` tying them together, for editing in other font tools. Guides (per glyph and per master) and backgrounds (in the `public.background` layer) are included; strokes are written as the outlines they draw. Tick the masters to write (the default one is marked), and choose whether to **decompose smart components** (flatten smart glyphs to outlines; otherwise they stay plain components) and write **colour layers** as named UFO layers.
 - **File › Save As .glyphs…** writes a Glyphs 3 `.glyphs` copy of the open font, including guides, backgrounds, glyph tags, notes and locks, line spacing values, colour palettes and colour layers, backup layers, strokes, custom parameters and variable font settings (their file names and glyph lists; axis ranges have no Glyphs equivalent). An opaque solid colour becomes a palette colour layer; see-through colours and gradients become full-colour layers. This is a copy out: the working document stays a `.kernest` font, since some things have no Glyphs equivalent (a radial gradient's separate focus point, smart filters, export presets).
 
+### Projects
+
+A **project** (`.glyphsproject`, as in Glyphs) keeps a list of instances and an export folder apart from the font they come from, so one font can have several projects — say one for a web family and one for print — without changing the font file.
+
+- **File › New Project…** asks for the font (`.glyphs`, a file inside a `.glyphspackage` or `.ufo` folder, or `.designspace`) and starts with the font's own instances. **File › Open Project…** opens a saved project; dropping a `.glyphsproject` on the window or opening it from Explorer does the same.
+- The **Instances** tab lists the project's instances. **+** adds one at the default location, **−** removes the selected one, **Duplicate** copies it, **↑** and **↓** change the order, and **Use the font's instances** replaces the list with the font's own. On the right, edit the selected instance's name, family name, whether it exports, its axis location and its weight and width classes. Its other settings (naming, custom parameters, glyph changes) are kept as they are.
+- The **Settings** tab shows the linked **Font** (**Choose…** links another one; the instances stay), the **Export destination** folder and the formats to export: OTF, TTF, WOFF2 and a variable font.
+- **Save** writes the project. The font and the export folder are stored relative to the project file when they're on the same drive, so a folder with the font and its projects can be moved together. If the font has been moved, renamed or deleted, the project says so when it opens; choose it again in Settings.
+- **Export** writes the project's instances, built from the font's masters, into the export destination. Save the project first. The font doesn't need to be open, and it is never changed.
+
+The command line exports projects too: `kernest-cli export web.glyphsproject --format otf` writes into the project's export folder unless `--out` is given. Glyphs doesn't document the project file's keys; Kernest writes the font's path as `fontPath` and the folder as `exportPath`, and reads a few other likely names.
+
 ## Colour fonts
 
 Kernest makes colour fonts in the **COLRv1** format: glyphs built from coloured layers, each filled with a palette colour or a gradient. Windows 11, current browsers and design apps show them in colour. The glyph's normal outline is the black-and-white fallback for apps that don't support colour.

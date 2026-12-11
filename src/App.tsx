@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, open as pickFile } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
@@ -40,6 +40,8 @@ import { ScriptDialog } from "./components/ScriptDialog";
 import { PluginFilterDialog } from "./components/PluginFilterDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { CompareDialog, CompareMastersDialog } from "./components/CompareDialog";
+import { ProjectDialog } from "./components/ProjectDialog";
+import { isProjectPath, project, type ProjectView } from "./lib/project";
 import { language, LANGUAGES, saveLanguage, t, tn, translateMessage, type Lang } from "./lib/i18n";
 import { copyGlyphsToClipboard } from "./lib/glyphClipboard";
 import { formatGlyphNames, NAME_FORMATS, type NameFormat } from "./lib/glyphNames";
@@ -150,6 +152,8 @@ export default function App() {
   useEffect(() => applyCanvasColors(settings.appearance, theme), [settings.appearance, theme]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [compare, setCompare] = useState<CompareView | null>(null);
+  // SMO-67: the open Glyphs project, if any.
+  const [projectView, setProjectView] = useState<ProjectView | null>(null);
   const [scriptDialog, setScriptDialog] = useState<{ mode: "macro" | "script"; name?: string } | null>(null);
   const [scriptOutput, setScriptOutput] = useState<OutputLine[]>([]);
   const [scriptRunning, setScriptRunning] = useState(false);
@@ -298,13 +302,51 @@ export default function App() {
     if (path) await importPath(path, true);
   }, [confirmDiscard, importPath, fail]);
 
+  /** SMO-67: opens a .glyphsproject in the Project window. */
+  const openProjectAt = useCallback(async (path: string) => {
+    try {
+      setProjectView(await project.open(path));
+    } catch (e) {
+      fail(t("Couldn't open the project: {reason}", { reason: translateMessage(errorMessage(e)) }));
+    }
+  }, [fail]);
+
+  const openProject = useCallback(async () => {
+    if (!isTauri) return fail(t("Projects need the desktop app."));
+    const picked = await pickFile({ multiple: false, title: t("Open a Glyphs project"), filters: [{ name: t("Glyphs project"), extensions: ["glyphsproject"] }] });
+    if (typeof picked === "string") await openProjectAt(picked);
+  }, [fail, openProjectAt]);
+
+  /** A new project starts from a font and takes its instances. */
+  const newProject = useCallback(async () => {
+    if (!isTauri) return fail(t("Projects need the desktop app."));
+    const picked = await pickFile({ multiple: false, title: t("Choose the project's font"), filters: [{ name: t("Font sources"), extensions: ["glyphs", "designspace", "plist"] }] });
+    if (typeof picked !== "string") return;
+    try {
+      setProjectView(await project.create(picked));
+    } catch (e) {
+      fail(t("Couldn't open the project: {reason}", { reason: translateMessage(errorMessage(e)) }));
+    }
+  }, [fail]);
+
+  const closeProject = useCallback(async () => {
+    if (projectView?.dirty) {
+      const msg = t("Close the project without saving your changes?");
+      const ok = isTauri ? await ask(msg, { title: t("Project"), kind: "warning", okLabel: t("Close"), cancelLabel: t("Cancel") }) : window.confirm(msg);
+      if (!ok) return;
+    }
+    await project.close().catch(() => {});
+    setProjectView(null);
+  }, [projectView]);
+
   /** Opens a .kernest font or imports a source or compiled font, from Explorer or a drop on the window. */
   const openAny = useCallback(async (path: string) => {
+    if (isProjectPath(path)) return openProjectAt(path);
     const kind = classifyPath(path);
     if (kind === "kernest") return openPath(kernestRoot(path));
     if (kind === "source" || kind === "compiled") return importPath(path);
-    fail(t("Kernest opens .kernest fonts and imports .glyphs, .glyphspackage, .ufo, .designspace, .otf, .ttf and .woff2 fonts."));
-  }, [openPath, importPath, fail]);
+    fail(t("Kernest opens .kernest fonts and .glyphsproject projects, and imports .glyphs, .glyphspackage, .ufo, .designspace, .otf, .ttf and .woff2 fonts."));
+  }, [openPath, importPath, fail, openProjectAt]);
 
   // Fonts from outside: the paths Kernest was started with, paths from a second launch
   // ("Open in Kernest" while it's running), and files dropped on the window.
@@ -1257,6 +1299,8 @@ export default function App() {
           ? recents.filter((r, i) => recents.findIndex((x) => x.path.replace(/\\/g, "/").toLowerCase() === r.path.replace(/\\/g, "/").toLowerCase()) === i).slice(0, 10).map((r) => ({ label: `${r.familyName} — ${r.path.split(/[\\/]/).pop()}`, onSelect: () => { openPath(r.path).catch(fail); } }))
           : [{ label: t("No recent fonts") }] },
         { label: t("Open Sample Font"), onSelect: openSample },
+        { label: t("New Project…"), onSelect: () => { newProject().catch(fail); }, separatorBefore: true },
+        { label: t("Open Project…"), onSelect: () => { openProject().catch(fail); } },
         { label: t("Import…"), shortcut: shortcutText("import"), onSelect: () => importSource(false), separatorBefore: true },
         { label: t("Import Folder…"), onSelect: () => importSource(true) },
         { label: t("Import Outlines (SVG, PDF, EPS)…"), onSelect: font ? importSvgFiles : undefined },
@@ -1692,6 +1736,7 @@ export default function App() {
       {compare && (
         <CompareDialog report={compare} currentFamily={font?.familyName ?? ""} onClose={() => setCompare(null)} onOpenGlyph={openGlyph} />
       )}
+      {projectView && <ProjectDialog view={projectView} onChange={setProjectView} onClose={() => { closeProject().catch(fail); }} />}
       {pickMasters && font && (
         <CompareMastersDialog masters={font.masters} onCompare={(a, b) => { compareMasters(a, b).catch(() => {}); }} onClose={() => setPickMasters(false)} />
       )}
