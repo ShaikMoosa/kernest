@@ -719,4 +719,6 @@ export const ENGINE_MESSAGES = [
   "could not save \"{path}\": {e}",
   "The weight class of \"{name}\" must be between 1 and 1000.",
   "The width class of \"{name}\" must be between 1 and 9.",
+  // SMO-68 · Font Info › Other
+  "Keyboard increments must be numbers above 0, up to 10000.",
 ];

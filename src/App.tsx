@@ -1534,6 +1534,11 @@ export default function App() {
               {font.masters.map((m) => (
                 <button key={m.id} role="radio" aria-checked={m.id === font.masterId} className={`segment${m.id === font.masterId ? " is-selected" : ""}`}
                   onClick={() => backend.fontView(m.id).then(show, fail)}>
+                  {m.icon && (
+                    <svg className="master-icon" aria-hidden="true" viewBox={`0 ${-m.icon.ascender} ${Math.max(m.icon.width, 1)} ${Math.max(m.icon.ascender - m.icon.descender, 1)}`}>
+                      <path d={m.icon.svg} transform="scale(1,-1)" />
+                    </svg>
+                  )}
                   {m.name}
                 </button>
               ))}

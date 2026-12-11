@@ -98,6 +98,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
             stems: Vec::new(),
             vertical: vertical_metrics(&m.custom_parameters, &g.custom_parameters),
             custom_parameters: Vec::new(),
+            icon_name: None,
         })
         .collect();
 
@@ -139,6 +140,9 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         virtual_masters: Vec::new(),
         numbers: BTreeMap::new(),
         cid: None,
+        keyboard_increments: None,
+        disables_automatic_alignment: false,
+        disables_nice_names: false,
     };
 
     // Glyphs in the file's order, then any the order doesn't mention.
@@ -539,6 +543,12 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         }
         Err(e) => warnings.push(format!("Alignment zones and stems couldn't be read: {e}")),
     }
+    // The font's own settings first: Disable Automatic Alignment decides how the
+    // components below are read (SMO-68).
+    let root = read_root(path);
+    if let Ok(r) = &root {
+        read_other_settings(r, &mut font);
+    }
     match read_glyph_dicts(path) {
         Ok(dicts) => {
             if font.glyphs.iter().any(|g| g.is_smart()) {
@@ -557,7 +567,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
             "Guides, backgrounds and tags couldn't be read: {e}"
         )),
     }
-    match read_root(path) {
+    match root {
         Ok(root) => {
             for m in root
                 .get("fontMaster")
@@ -575,6 +585,11 @@ pub fn import(path: &Path) -> Result<Imported, String> {
                     // The master's own parameters Kernest has no setting for (the OS/2
                     // ones are applied on export).
                     km.custom_parameters = custom_parameters(m);
+                    km.icon_name = m
+                        .get("iconName")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string)
+                        .filter(|v| !v.is_empty());
                 }
             }
             font.info.custom_parameters = custom_parameters(&root);
@@ -753,6 +768,7 @@ fn read_extras(
     master_ids: &HashMap<String, String>,
 ) -> usize {
     let mut skipped_parts = 0;
+    let no_auto = font.info.disables_automatic_alignment;
     for g in &mut font.glyphs {
         let Some(d) = dicts.get(&g.name) else {
             continue;
@@ -826,7 +842,7 @@ fn read_extras(
             skipped_parts += restore_corners(l, ld);
             restore_strokes(l, ld);
             restore_masks(l, ld);
-            restore_alignment(l, ld);
+            restore_alignment(l, ld, no_auto);
             l.anchor_contexts = anchor_contexts_in(ld);
             l.annotations = annotations_in(ld);
             l.image = image_in(ld);
@@ -1441,8 +1457,9 @@ fn is_locked(c: &glyphs_reader::Plist) -> bool {
 /// Glyphs' "Disable Automatic Alignment" (`alignment = -1` on a component), the
 /// anchor a component attaches to (`anchor = top_viet;`) and "Lock Component"
 /// (`locked = 1;`), which glyphs-reader drops: such components are placed by hand,
-/// on that anchor, or locked in Kernest.
-fn restore_alignment(l: &mut Layer, ld: &glyphs_reader::Plist) {
+/// on that anchor, or locked in Kernest. In a font with automatic alignment off
+/// (`no_auto`), only components set to `alignment = 1` are aligned.
+fn restore_alignment(l: &mut Layer, ld: &glyphs_reader::Plist, no_auto: bool) {
     let raw: Vec<&glyphs_reader::Plist> = match ld.get("shapes").and_then(|s| s.as_array()) {
         Some(list) => list.iter().filter(|s| s.get("ref").is_some()).collect(),
         None => ld
@@ -1453,7 +1470,14 @@ fn restore_alignment(l: &mut Layer, ld: &glyphs_reader::Plist) {
     };
     let manual: Vec<bool> = raw
         .iter()
-        .map(|c| c.get("alignment").and_then(num) == Some(-1.0))
+        .map(|c| {
+            let a = c.get("alignment").and_then(num);
+            if no_auto {
+                a != Some(1.0)
+            } else {
+                a == Some(-1.0)
+            }
+        })
         .collect();
     // The anchor each component attaches to, such as `top_viet` (SMO-89).
     let picked: Vec<Option<String>> = raw.iter().map(|c| component_anchor(c)).collect();
@@ -1479,6 +1503,40 @@ fn restore_alignment(l: &mut Layer, ld: &glyphs_reader::Plist) {
         *anchor = a;
         *locked = k;
     }
+}
+
+/// Font Info › Other (SMO-68): grid, keyboard increments and the alignment and nice
+/// name switches, from Glyphs 3's `settings` or the root keys of Glyphs 2.
+fn read_other_settings(root: &glyphs_reader::Plist, font: &mut Font) {
+    let settings = root.get("settings");
+    let get = |key: &str| settings.and_then(|s| s.get(key)).or_else(|| root.get(key));
+    let number = |key: &str| get(key).and_then(num);
+    let on = |key: &str| number(key).is_some_and(|v| v != 0.0);
+    if let Some(len) = number("gridLength") {
+        let sub = number("gridSubDivision").unwrap_or(1.0);
+        let whole = |v: f64| (v >= 0.0 && v.fract() == 0.0 && v <= 65535.0).then_some(v as u16);
+        if let (Some(spacing), Some(subdivision)) = (whole(len), whole(sub)) {
+            font.info.grid = Some(kernest_core::Grid {
+                spacing,
+                subdivision,
+            })
+            .filter(|g| g.step().is_some());
+        }
+    }
+    let d = kernest_core::KeyboardIncrements::default();
+    let step = |key: &str, dflt: f64| {
+        number(key)
+            .filter(|v| v.is_finite() && *v > 0.0 && *v <= 10_000.0)
+            .unwrap_or(dflt)
+    };
+    let inc = kernest_core::KeyboardIncrements {
+        small: step("keyboardIncrement", d.small),
+        big: step("keyboardIncrementBig", d.big),
+        huge: step("keyboardIncrementHuge", d.huge),
+    };
+    font.info.keyboard_increments = (inc != d).then_some(inc);
+    font.info.disables_automatic_alignment = on("disablesAutomaticAlignment");
+    font.info.disables_nice_names = on("disablesNiceNames");
 }
 
 /// A layer's annotations (Glyphs 3 names the type; Glyphs 2 numbers it).

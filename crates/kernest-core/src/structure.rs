@@ -132,6 +132,69 @@ pub fn set_grid(font: &Font, grid: Option<crate::Grid>) -> R<Font> {
     Ok(f)
 }
 
+/// The font's arrow-key steps (SMO-68); the defaults (1, 10, 100) are stored as
+/// none. Each step must be a positive number up to 10 000.
+pub fn set_keyboard_increments(font: &Font, inc: Option<crate::KeyboardIncrements>) -> R<Font> {
+    if let Some(i) = inc {
+        for v in [i.small, i.big, i.huge] {
+            if !(v.is_finite() && v > 0.0 && v <= 10_000.0) {
+                return Err("Keyboard increments must be numbers above 0, up to 10000.".into());
+            }
+        }
+    }
+    let mut f = font.clone();
+    f.info.keyboard_increments = inc.filter(|i| *i != crate::KeyboardIncrements::default());
+    Ok(f)
+}
+
+/// Glyphs' "Disable Automatic Alignment" and "Disable Nice Names" (SMO-68).
+pub fn set_other_switches(font: &Font, no_alignment: bool, no_nice_names: bool) -> R<Font> {
+    let mut f = font.clone();
+    f.info.disables_automatic_alignment = no_alignment;
+    f.info.disables_nice_names = no_nice_names;
+    Ok(f)
+}
+
+/// The custom parameter Glyphs uses for a master icon drawn from a glyph.
+pub const MASTER_ICON_PARAMETER: &str = "Master Icon Glyph Name";
+
+/// The glyph a master's icon is drawn from (SMO-68), if it names one in the font.
+pub fn master_icon_glyph<'a>(font: &'a Font, master: &'a crate::Master) -> Option<&'a str> {
+    let p = master
+        .custom_parameters
+        .iter()
+        .find(|p| p.name == MASTER_ICON_PARAMETER && !p.disabled)?;
+    let name = p.value.trim().trim_matches('"');
+    font.glyph(name).map(|g| g.name.as_str())
+}
+
+/// Sets (or, with `None` or an empty name, removes) the glyph a master's icon is
+/// drawn from: Glyphs' "Master Icon Glyph Name" parameter.
+pub fn set_master_icon(font: &Font, master_id: &str, glyph: Option<&str>) -> R<Font> {
+    let glyph = glyph.map(str::trim).filter(|g| !g.is_empty());
+    if let Some(g) = glyph {
+        if font.glyph(g).is_none() {
+            return Err(format!("No glyph named \"{g}\""));
+        }
+    }
+    let mut f = font.clone();
+    let m = f
+        .masters
+        .iter_mut()
+        .find(|m| m.id == master_id)
+        .ok_or_else(|| format!("No master with id \"{master_id}\""))?;
+    m.custom_parameters
+        .retain(|p| p.name != MASTER_ICON_PARAMETER);
+    if let Some(g) = glyph {
+        m.custom_parameters.push(crate::CustomParameter {
+            name: MASTER_ICON_PARAMETER.into(),
+            value: format!("\"{}\"", g.replace('\\', "\\\\").replace('"', "\\\"")),
+            disabled: false,
+        });
+    }
+    Ok(f)
+}
+
 /// Replaces a master's global guides, drawn in every glyph of that master.
 pub fn set_master_guides(font: &Font, master_id: &str, guides: Vec<crate::Guide>) -> R<Font> {
     check_guides(&guides)?;
@@ -533,6 +596,7 @@ pub fn add_master(
         stems: src.stems.clone(),
         vertical: src.vertical,
         custom_parameters: src.custom_parameters.clone(),
+        icon_name: None,
     });
     Ok((f, id))
 }
@@ -683,6 +747,7 @@ pub fn add_master_from(
         stems: src.stems.clone(),
         vertical: src.vertical,
         custom_parameters: src.custom_parameters.clone(),
+        icon_name: None,
     });
     Ok((f, missing))
 }
@@ -933,6 +998,44 @@ pub fn warnings(font: &Font) -> Vec<String> {
     // Components on missing glyphs or in a cycle (SMO-88).
     w.extend(crate::badrefs::messages(font));
     w
+}
+
+#[cfg(test)]
+mod other_settings_tests {
+    use super::*;
+    use crate::sample::sample_font;
+
+    #[test]
+    fn keyboard_increments_are_checked_and_defaults_stored_as_none() {
+        let f = sample_font();
+        let inc = crate::KeyboardIncrements {
+            small: 2.0,
+            big: 20.0,
+            huge: 200.0,
+        };
+        let g = set_keyboard_increments(&f, Some(inc)).unwrap();
+        assert_eq!(g.info.keyboard_increments, Some(inc));
+        let d = set_keyboard_increments(&g, Some(Default::default())).unwrap();
+        assert_eq!(d.info.keyboard_increments, None);
+        let bad = crate::KeyboardIncrements { small: 0.0, ..inc };
+        assert!(set_keyboard_increments(&f, Some(bad)).is_err());
+    }
+
+    #[test]
+    fn master_icon_is_the_glyphs_parameter() {
+        let f = sample_font();
+        let id = f.masters[0].id.clone();
+        let g = set_master_icon(&f, &id, Some("n")).unwrap();
+        assert_eq!(master_icon_glyph(&g, &g.masters[0]), Some("n"));
+        let p = &g.masters[0].custom_parameters;
+        assert_eq!(
+            p.iter().filter(|p| p.name == MASTER_ICON_PARAMETER).count(),
+            1
+        );
+        assert!(set_master_icon(&g, &id, Some("nonexistent")).is_err());
+        let h = set_master_icon(&g, &id, None).unwrap();
+        assert_eq!(master_icon_glyph(&h, &h.masters[0]), None);
+    }
 }
 
 #[cfg(test)]

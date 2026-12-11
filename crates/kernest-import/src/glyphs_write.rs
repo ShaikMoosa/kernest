@@ -67,6 +67,12 @@ fn node_type(kind: NodeKind, smooth: bool) -> &'static str {
     }
 }
 
+thread_local! {
+    /// The font being written has automatic alignment off (SMO-68); set by
+    /// [`glyphs_source`] for the components it writes.
+    static NO_AUTO_ALIGN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// One path or component as a Glyphs 3 `shapes` entry.
 fn shape(s: &Shape) -> String {
     match s {
@@ -102,8 +108,13 @@ fn shape(s: &Shape) -> String {
             if *locked {
                 s.push_str("locked = 1;\n");
             }
-            // Placed by hand: Glyphs' "Disable Automatic Alignment".
-            if !align {
+            // Placed by hand: Glyphs' "Disable Automatic Alignment". In a font with
+            // automatic alignment off (SMO-68), the aligned ones are marked instead.
+            if NO_AUTO_ALIGN.get() {
+                if *align {
+                    s.push_str("alignment = 1;\n");
+                }
+            } else if !align {
                 s.push_str("alignment = -1;\n");
             }
             // The anchor it attaches to, such as `top_viet` (SMO-89).
@@ -1029,6 +1040,13 @@ fn hinting_options(h: &kernest_core::Hinting) -> String {
 
 /// The full `.glyphs` plist text for a font.
 pub fn glyphs_source(font: &Font) -> String {
+    NO_AUTO_ALIGN.set(font.info.disables_automatic_alignment);
+    let text = glyphs_source_text(font);
+    NO_AUTO_ALIGN.set(false);
+    text
+}
+
+fn glyphs_source_text(font: &Font) -> String {
     let info = &font.info;
     let mut s = String::from("{\n.appVersion = \"3260\";\n.formatVersion = 3;\n");
 
@@ -1078,6 +1096,29 @@ pub fn glyphs_source(font: &Font) -> String {
     prop("vendorID", &info.vendor_id);
     if !props.is_empty() {
         let _ = writeln!(s, "properties = (\n{}\n);", props.join(",\n"));
+    }
+
+    // Font Info › Other (SMO-68): grid, keyboard increments and the switches.
+    let mut set: Vec<String> = Vec::new();
+    if info.disables_automatic_alignment {
+        set.push("disablesAutomaticAlignment = 1;".into());
+    }
+    if info.disables_nice_names {
+        set.push("disablesNiceNames = 1;".into());
+    }
+    if let Some(g) = info.grid {
+        set.push(format!("gridLength = {};", g.spacing));
+        if g.subdivision != 1 {
+            set.push(format!("gridSubDivision = {};", g.subdivision));
+        }
+    }
+    if let Some(k) = info.keyboard_increments {
+        set.push(format!("keyboardIncrement = {};", num(k.small)));
+        set.push(format!("keyboardIncrementBig = {};", num(k.big)));
+        set.push(format!("keyboardIncrementHuge = {};", num(k.huge)));
+    }
+    if !set.is_empty() {
+        let _ = writeln!(s, "settings = {{\n{}\n}};", set.join("\n"));
     }
 
     // Custom parameters: glyph order, the default master, vendor ID and hinting.
@@ -1328,6 +1369,9 @@ pub fn glyphs_source(font: &Font) -> String {
                 q(master_gid(m)),
                 mvals.join(",\n")
             );
+            if let Some(icon) = &m.icon_name {
+                let _ = writeln!(e, "iconName = {};", q(icon));
+            }
             if !stem_defs.is_empty() {
                 let sv: Vec<String> = stem_defs
                     .iter()

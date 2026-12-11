@@ -422,6 +422,7 @@ mod tests {
             stems: Vec::new(),
             vertical: Default::default(),
             custom_parameters: Vec::new(),
+            icon_name: None,
         });
         for g in &mut f.glyphs {
             let mut l = g.layers[0].clone();

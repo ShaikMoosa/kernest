@@ -342,6 +342,7 @@ mod tests {
             stems: Vec::new(),
             vertical: Default::default(),
             custom_parameters: Vec::new(),
+            icon_name: None,
         };
         bold.metrics = f.masters[0].metrics;
         f.masters.push(bold);

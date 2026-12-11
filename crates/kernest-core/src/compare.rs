@@ -870,6 +870,7 @@ mod tests {
             stems: Vec::new(),
             vertical: Default::default(),
             custom_parameters: Vec::new(),
+            icon_name: None,
         });
         let r = compare_fonts(&current, &other);
         assert!(r
