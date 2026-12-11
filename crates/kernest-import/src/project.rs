@@ -330,11 +330,6 @@ fn top_level_value(text: &str, key: &str) -> Option<std::ops::Range<usize>> {
                     want_key = false;
                 }
             }
-            b'/' if b.get(i + 1) == Some(&b'/') => {
-                while i < b.len() && b[i] != b'\n' {
-                    i += 1;
-                }
-            }
             b'{' | b'(' => {
                 depth += 1;
                 if depth == 1 {
@@ -388,6 +383,16 @@ mod tests {
         assert!(inst.starts_with('(') && inst.ends_with(')'), "{inst}");
         assert_eq!(&t[top_level_value(t, "z").unwrap()], "(1,2)");
         assert!(top_level_value(t, "name").is_none());
+    }
+
+    #[test]
+    fn unquoted_urls_are_values_not_comments() {
+        let t = "{\nfontPath = file:///C:/Fonts/A.glyphs;\ninstances = ();\n}";
+        assert_eq!(
+            &t[top_level_value(t, "fontPath").unwrap()],
+            "file:///C:/Fonts/A.glyphs"
+        );
+        assert_eq!(&t[top_level_value(t, "instances").unwrap()], "()");
     }
 
     #[test]

@@ -717,4 +717,6 @@ export const ENGINE_MESSAGES = [
   "No project is open.",
   "\"{path}\" isn't a full path.",
   "could not save \"{path}\": {e}",
+  "The weight class of \"{name}\" must be between 1 and 1000.",
+  "The width class of \"{name}\" must be between 1 and 9.",
 ];

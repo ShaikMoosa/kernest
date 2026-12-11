@@ -24,6 +24,12 @@ function savedFormats(): ProjectFormats {
   return { ttf: false, otf: true, woff2: false, variable: false };
 }
 
+/** A typed weight or width class: empty is automatic; anything not a number is ignored. */
+const classValue = (text: string): number | undefined | null => {
+  if (text.trim() === "") return undefined;
+  const v = Number(text);
+  return Number.isFinite(v) ? Math.round(v) : null;
+};
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 const parentFolder = (path: string) => path.replace(/[\\/][^\\/]*$/, "");
 
@@ -40,7 +46,11 @@ export function ProjectDialog({ view, onChange, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
 
-  useEffect(() => setDraft(view.instances), [view.instances]);
+  useEffect(() => {
+    setDraft(view.instances);
+    // A shorter list (the font's instances, another font) keeps a valid selection.
+    setSelected((i) => Math.max(0, Math.min(i, view.instances.length - 1)));
+  }, [view.instances]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
     window.addEventListener("keydown", onKey);
@@ -191,9 +201,9 @@ export function ProjectDialog({ view, onChange, onClose }: Props) {
                     </label>
                   ))}
                   <label className="field"><span className="k-caption muted">{t("Weight class")}</span><input className="text-input" type="number" min={1} max={1000} value={current.weightClass ?? ""} placeholder={t("Automatic")} disabled={busy}
-                    onChange={(e) => edit({ weightClass: e.target.value === "" ? undefined : Math.round(Number(e.target.value)) }, false)} onBlur={() => commit(draft)} /></label>
+                    onChange={(e) => { const v = classValue(e.target.value); if (v !== null) edit({ weightClass: v }, false); }} onBlur={() => commit(draft)} /></label>
                   <label className="field"><span className="k-caption muted">{t("Width class")}</span><input className="text-input" type="number" min={1} max={9} value={current.widthClass ?? ""} placeholder={t("Automatic")} disabled={busy}
-                    onChange={(e) => edit({ widthClass: e.target.value === "" ? undefined : Math.round(Number(e.target.value)) }, false)} onBlur={() => commit(draft)} /></label>
+                    onChange={(e) => { const v = classValue(e.target.value); if (v !== null) edit({ widthClass: v }, false); }} onBlur={() => commit(draft)} /></label>
                   <p className="k-caption muted">{t("Other instance settings (naming, custom parameters, glyph changes) are kept as they are; edit them in the font's Font Info › Exports and use the font's instances again.")}</p>
                 </div>
               ) : <div className="project-editor" />}

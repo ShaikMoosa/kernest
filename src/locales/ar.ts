@@ -3117,4 +3117,6 @@ export const ar: Dict = {
   "No project is open.": "لا يوجد مشروع مفتوح.",
   "\"{path}\" isn't a full path.": "\"{path}\" ليس مسارًا كاملًا.",
   "could not save \"{path}\": {e}": "تعذّر حفظ \"{path}\": {e}",
+  "The weight class of \"{name}\" must be between 1 and 1000.": "يجب أن تكون فئة الوزن لـ \"{name}\" بين 1 و1000.",
+  "The width class of \"{name}\" must be between 1 and 9.": "يجب أن تكون فئة العرض لـ \"{name}\" بين 1 و9.",
 };
