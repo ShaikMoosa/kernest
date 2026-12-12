@@ -300,6 +300,13 @@ The **Filter** menu opens a dialog with a live preview drawn over the glyph befo
 - **Round Corners…:** rounds every corner by a radius you set.
 - **Offset Curve…:** grows or shrinks the outline by a horizontal and vertical offset (make a stroke, or thin a shape).
 - **Transformations…:** moves, scales, rotates or skews by exact amounts.
+- **Extrude…:** sweeps the outline a **Distance** in a direction (**Angle**, 0° is to the right, 90° up), like a shadow or a 3D block, and merges the drawing, its moved copy and the sides into one shape. A square extruded at 45° becomes a hexagon.
+- **Hatch Outline…:** fills the outline with parallel bars, **Thickness** thick and one every **Spacing** units, at an **Angle**.
+- **Roughen…:** redraws the outline as straight segments about **Segment length** long and moves each point at random by up to the **Horizontal** and **Vertical** amounts. Each glyph gets its own pattern, the same every time you apply it.
+- **Rounded Font…:** rounds every corner, outside and inside, with the **Radius**, as if the drawing were traced with a round pen. Parts thinner than twice the radius disappear.
+- **Transform Metrics…:** scales the advance **Width** by a percentage, keeping the drawing centred, then adds units to the left and right sidebearings. Everything on the layer moves along.
+- **Interpolate with Background…:** moves the outline part of the way towards the background layer (0% keeps it, 100% makes it the background). The background must match the outline point for point; glyphs whose background doesn't are left as they are and listed.
+- Extrude, Hatch Outline, Roughen and Rounded Font rebuild the outline, so masters usually stop matching: with **All masters** on, they change only the current master where the others would no longer interpolate, and say so. They work on filled paths; stroked paths, masks, open paths and components stay as they are. Transform Metrics and Interpolate with Background keep every point and change all masters.
 - Each dialog has an **All masters** switch and, when several glyphs are selected in the Font View, a **Selected glyphs (n)** switch so one filter run edits them all as a single undo step.
 - **Repeat Last Filter (Ctrl+Shift+F):** re-applies the last filter and its settings to the current target.
 - Locked glyphs are skipped: the dialog shows a notice and disables Apply until you unlock them.
@@ -602,6 +609,7 @@ Open **Font Info** (Ctrl+I) to set:
     - `OffsetCurve;10;10` offsets outlines horizontally and vertically; add `;1` to make a stroke instead.
     - `Transformations;Slant:8` slants outlines. It also takes `OffsetX`, `OffsetY`, `Scale`, `ScaleX` and `ScaleY`, joined with `;`.
     - `RemoveOverlap` removes overlaps.
+    - `Extrude;30;45` extrudes 30 units at 45°; `HatchOutline;20;8;45` hatches with 8-unit bars every 20 units at 45°; `Roughen;20;5;5` roughens with 20-unit segments moving up to 5 units each way; `RoundedFont;20` rounds every corner by 20; `TransformMetrics;110;10;10` makes the width 110% and adds 10 units to each sidebearing; `InterpolateWithBackground;50` blends halfway to the background. Glyphs doesn't document names for these, so they are Kernest's own.
     - End a line with `;include:A,B` or `;exclude:A,B` to choose the glyphs a filter works on.
     - PreFilter runs before overlaps are removed, Filter after.
   - Untick **Remove overlaps** to keep that instance's overlaps even when the export removes them.

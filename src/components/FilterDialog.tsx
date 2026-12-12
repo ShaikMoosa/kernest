@@ -18,9 +18,20 @@ interface Props {
 interface Values {
   radius: string; offsetX: string; offsetY: string; makeStroke: boolean;
   mx: string; my: string; sx: string; sy: string; rot: string; kx: string; ky: string; origin: number;
+  // SMO-70
+  angle: string; distance: string; spacing: string; thickness: string;
+  segment: string; jitterX: string; jitterY: string;
+  widthPercent: string; lsb: string; rsb: string; percent: string;
 }
 
-const DEFAULTS: Values = { radius: "10", offsetX: "10", offsetY: "0", makeStroke: false, mx: "0", my: "0", sx: "100", sy: "100", rot: "0", kx: "0", ky: "0", origin: 4 };
+const DEFAULTS: Values = {
+  radius: "10", offsetX: "10", offsetY: "0", makeStroke: false, mx: "0", my: "0", sx: "100", sy: "100", rot: "0", kx: "0", ky: "0", origin: 4,
+  angle: "45", distance: "30", spacing: "20", thickness: "8", segment: "20", jitterX: "5", jitterY: "5",
+  widthPercent: "100", lsb: "0", rsb: "0", percent: "50",
+};
+
+/** The default radius differs between Round Corners and Rounded Font. */
+const DEFAULT_RADIUS: Partial<Record<FilterName, string>> = { "rounded-font": "20" };
 
 const load = (name: FilterName): { values: Values; allMasters: boolean } => {
   try {
@@ -31,10 +42,23 @@ const load = (name: FilterName): { values: Values; allMasters: boolean } => {
   } catch {
     // Start from the defaults.
   }
-  return { values: DEFAULTS, allMasters: true };
+  return { values: { ...DEFAULTS, radius: DEFAULT_RADIUS[name] ?? DEFAULTS.radius }, allMasters: true };
 };
 
-const TITLES: Record<FilterName, string> = { "round-corners": "Round Corners", "offset-curve": "Offset Curve", transformations: "Transformations" };
+/** The dialog title, translated. */
+function title(name: FilterName): string {
+  switch (name) {
+    case "round-corners": return t("Round Corners");
+    case "offset-curve": return t("Offset Curve");
+    case "transformations": return t("Transformations");
+    case "extrude": return t("Extrude");
+    case "hatch-outline": return t("Hatch Outline");
+    case "roughen": return t("Roughen");
+    case "rounded-font": return t("Rounded Font");
+    case "transform-metrics": return t("Transform Metrics");
+    case "interpolate-background": return t("Interpolate with Background");
+  }
+}
 
 /**
  * S16 · A filter's settings with a live preview on the current glyph. Apply runs it
@@ -83,6 +107,30 @@ export function FilterDialog({ name, glyph, masterId, selection, onCancel, onApp
     if (name === "offset-curve") {
       const x = num(v.offsetX), y = num(v.offsetY);
       return x === null || y === null ? null : { offsetX: x, offsetY: y, makeStroke: v.makeStroke };
+    }
+    if (name === "extrude") {
+      const angle = num(v.angle), distance = num(v.distance);
+      return angle === null || distance === null ? null : { angle, distance };
+    }
+    if (name === "hatch-outline") {
+      const angle = num(v.angle), spacing = num(v.spacing), thickness = num(v.thickness);
+      return angle === null || spacing === null || thickness === null || thickness <= 0 || spacing <= thickness ? null : { angle, spacing, thickness };
+    }
+    if (name === "roughen") {
+      const segment = num(v.segment), jitterX = num(v.jitterX), jitterY = num(v.jitterY);
+      return segment === null || jitterX === null || jitterY === null || segment < 1 || jitterX < 0 || jitterY < 0 ? null : { segment, jitterX, jitterY };
+    }
+    if (name === "rounded-font") {
+      const radius = num(v.radius);
+      return radius === null || radius < 0.5 ? null : { radius };
+    }
+    if (name === "transform-metrics") {
+      const widthPercent = num(v.widthPercent), lsb = num(v.lsb), rsb = num(v.rsb);
+      return widthPercent === null || lsb === null || rsb === null || widthPercent <= 0 ? null : { widthPercent, lsb, rsb };
+    }
+    if (name === "interpolate-background") {
+      const percent = num(v.percent);
+      return percent === null ? null : { percent };
     }
     const mx = num(v.mx), my = num(v.my), sx = num(v.sx), sy = num(v.sy), rot = num(v.rot), kx = num(v.kx), ky = num(v.ky);
     if ([mx, my, sx, sy, rot, kx, ky].some((n) => n === null)) return null;
@@ -143,7 +191,7 @@ export function FilterDialog({ name, glyph, masterId, selection, onCancel, onApp
     <div className="scrim" role="presentation">
       <form className="dialog dialog-sm filter-dialog" role="dialog" aria-modal="true" aria-labelledby="filter-title" onSubmit={submit}>
         <header className="dialog-header">
-          <h2 id="filter-title" className="k-subtitle">{t(TITLES[name])} · {glyph}</h2>
+          <h2 id="filter-title" className="k-subtitle">{title(name)} · {glyph}</h2>
           <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onCancel}><CloseIcon /></button>
         </header>
         <div className="dialog-body">
@@ -152,7 +200,19 @@ export function FilterDialog({ name, glyph, masterId, selection, onCancel, onApp
             {name === "round-corners" && t("Rounds sharp corners with a curve of this radius. Every master keeps the same number of nodes.")}
             {name === "offset-curve" && t("Moves the outline outwards or inwards. Make stroke turns a path into a filled band.")}
             {name === "transformations" && t("Moves, scales, rotates and skews the drawing. Locked paths stay put.")}
+            {name === "extrude" && t("Sweeps the outline in a direction, like a shadow or a 3D block, and merges the result.")}
+            {name === "hatch-outline" && t("Fills the outline with parallel bars instead of a solid shape.")}
+            {name === "roughen" && t("Redraws the outline as short straight segments and moves each point a little at random. Each glyph gets its own pattern, the same every time.")}
+            {name === "rounded-font" && t("Rounds every corner, outside and inside, with this radius. Parts thinner than twice the radius disappear.")}
+            {name === "transform-metrics" && t("Scales the advance width, keeping the drawing centred, then adds to the sidebearings.")}
+            {name === "interpolate-background" && t("Moves the outline towards the background layer; 0% keeps it, 100% makes it the background. The background must match the outline point for point.")}
           </p>
+          {name === "extrude" && <div className="filter-grid">{field(t("Angle"), "angle", "°")}{field(t("Distance"), "distance", t("font units"))}</div>}
+          {name === "hatch-outline" && <div className="filter-grid">{field(t("Spacing"), "spacing")}{field(t("Thickness"), "thickness")}{field(t("Angle"), "angle", "°")}</div>}
+          {name === "roughen" && <div className="filter-grid">{field(t("Segment length"), "segment")}{field(t("Horizontal"), "jitterX")}{field(t("Vertical"), "jitterY")}</div>}
+          {name === "rounded-font" && field(t("Radius"), "radius", t("font units"))}
+          {name === "transform-metrics" && <div className="filter-grid">{field(t("Width"), "widthPercent", "%")}{field(t("Add to LSB"), "lsb")}{field(t("Add to RSB"), "rsb")}</div>}
+          {name === "interpolate-background" && field(t("Towards the background"), "percent", "%")}
           {name === "round-corners" && field(t("Radius"), "radius", t("font units"))}
           {name === "offset-curve" && <>
             <div className="filter-grid">
@@ -214,8 +274,11 @@ function Preview({ baseD, previewD }: { baseD: string; previewD: string | null }
   const w = b.maxX - b.minX + pad * 2, h = b.maxY - b.minY + pad * 2;
   return (
     <svg className="filter-preview" viewBox={`${b.minX - pad} ${-(b.maxY + pad)} ${w} ${h}`} role="img" aria-label={t("Filter preview")}>
-      <path d={baseD} className="filter-preview-base" fillRule="nonzero" />
-      {previewD && <path d={previewD} className="filter-preview-result" fillRule="nonzero" />}
+      {/* Outlines are in font units (y up); the view box is the flipped area. */}
+      <g transform="scale(1,-1)">
+        <path d={baseD} className="filter-preview-base" fillRule="nonzero" />
+        {previewD && <path d={previewD} className="filter-preview-result" fillRule="nonzero" />}
+      </g>
     </svg>
   );
 }

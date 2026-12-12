@@ -2168,6 +2168,24 @@ pub struct FilterParams {
     pub make_stroke: bool,
     pub affine: [f64; 6],
     pub origin: [f64; 2],
+    /// Extrude and Hatch Outline: the direction in degrees (SMO-70).
+    pub angle: f64,
+    /// Extrude: how far.
+    pub distance: f64,
+    /// Hatch Outline: one bar every `spacing` units, `thickness` thick.
+    pub spacing: f64,
+    pub thickness: f64,
+    /// Roughen: segment length and the most each point moves across and up/down.
+    pub segment: f64,
+    pub jitter_x: f64,
+    pub jitter_y: f64,
+    /// Transform Metrics: the new width in percent of the old, and units added to
+    /// the sidebearings.
+    pub width_percent: f64,
+    pub lsb: f64,
+    pub rsb: f64,
+    /// Interpolate with Background: how far towards the background, in percent.
+    pub percent: f64,
 }
 
 impl Default for FilterParams {
@@ -2179,6 +2197,17 @@ impl Default for FilterParams {
             make_stroke: false,
             affine: kernest_core::IDENTITY,
             origin: [0.0, 0.0],
+            angle: 0.0,
+            distance: 0.0,
+            spacing: 0.0,
+            thickness: 0.0,
+            segment: 0.0,
+            jitter_x: 0.0,
+            jitter_y: 0.0,
+            width_percent: 100.0,
+            lsb: 0.0,
+            rsb: 0.0,
+            percent: 0.0,
         }
     }
 }
@@ -2239,14 +2268,73 @@ fn validate_filter(name: &str, params: &FilterParams) -> CmdResult<()> {
                 return Err("The transform has an invalid number.".into());
             }
         }
+        // SMO-70
+        "extrude" => {
+            if !params.angle.is_finite() || !params.distance.is_finite() {
+                return Err("The angle or distance has an invalid number.".into());
+            }
+        }
+        "hatch-outline" => {
+            if !params.angle.is_finite()
+                || !(params.thickness.is_finite() && params.thickness > 0.0)
+                || !(params.spacing.is_finite() && params.spacing > params.thickness)
+            {
+                return Err(
+                    "The bars need a thickness above 0 and a spacing larger than it.".into(),
+                );
+            }
+        }
+        "roughen" => {
+            if !(params.segment.is_finite() && params.segment >= 1.0)
+                || !(params.jitter_x.is_finite() && params.jitter_x >= 0.0)
+                || !(params.jitter_y.is_finite() && params.jitter_y >= 0.0)
+            {
+                return Err(
+                    "The segment length must be at least 1, and the amounts 0 or more.".into(),
+                );
+            }
+        }
+        "rounded-font" => {
+            if !(params.radius.is_finite() && params.radius >= 0.5) {
+                return Err("The radius must be at least 0.5.".into());
+            }
+        }
+        "transform-metrics" => {
+            if !(params.width_percent.is_finite() && params.width_percent > 0.0)
+                || !params.lsb.is_finite()
+                || !params.rsb.is_finite()
+            {
+                return Err("The width must be above 0% and the sidebearings numbers.".into());
+            }
+        }
+        "interpolate-background" => {
+            if !params.percent.is_finite() {
+                return Err("The percentage has an invalid number.".into());
+            }
+        }
         other => return Err(format!("Unknown filter \"{other}\"")),
     }
     Ok(())
 }
 
 /// Applies a filter to one layer clone, the way `run_filter_in` does per layer.
-fn apply_filter(layer: &mut Layer, name: &str, params: &FilterParams) -> bool {
+fn apply_filter(layer: &mut Layer, glyph: &str, name: &str, params: &FilterParams) -> bool {
+    use kernest_core::morefilters as more;
     match name {
+        "extrude" => more::extrude(layer, params.angle, params.distance),
+        "hatch-outline" => more::hatch(layer, params.angle, params.spacing, params.thickness),
+        "roughen" => more::roughen(
+            layer,
+            params.segment,
+            params.jitter_x,
+            params.jitter_y,
+            more::seed_for(glyph),
+        ),
+        "rounded-font" => more::rounded_font(layer, params.radius),
+        "transform-metrics" => {
+            more::transform_metrics(layer, params.width_percent, params.lsb, params.rsb)
+        }
+        "interpolate-background" => more::interpolate_with_background(layer, params.percent),
         "round-corners" => filters::round_corners(layer, params.radius, None) > 0,
         "offset-curve" => filters::offset_curve(
             layer,
@@ -2294,7 +2382,7 @@ fn filter_preview_in(
         .layer(master_id)
         .ok_or_else(|| format!("\"{glyph}\" has no layer \"{master_id}\""))?
         .clone();
-    apply_filter(&mut layer, name, params);
+    apply_filter(&mut layer, glyph, name, params);
     let mut font = doc.font.clone();
     *font
         .glyph_mut(glyph)
@@ -2339,6 +2427,7 @@ fn run_filter_in(
     let mut warnings: Vec<String> = Vec::new();
     let mut skipped_locked = false;
     let mut limited = false;
+    let mut unmatched: Vec<String> = Vec::new();
     for gname in &scope {
         let g = next
             .glyph(gname)
@@ -2360,21 +2449,31 @@ fn run_filter_in(
         } else {
             vec![base_master.clone()]
         };
+        if name == "interpolate-background"
+            && g.layer(master_id)
+                .or_else(|| g.layer(&base_master))
+                .is_some_and(|l| !kernest_core::morefilters::background_matches(l))
+        {
+            unmatched.push(gname.clone());
+        }
         let mut after: Vec<(String, Layer, bool)> = Vec::new();
         for key in &keys {
             let mut layer = g
                 .layer(key)
                 .ok_or_else(|| format!("No layer for \"{gname}\""))?
                 .clone();
-            let did = apply_filter(&mut layer, name, params);
+            let did = apply_filter(&mut layer, gname, name, params);
             after.push((key.clone(), layer, did));
         }
-        // Transformations keep every node, so they never break interpolation.
-        let stays_compatible = name == "transformations"
-            || after
-                .iter()
-                .map(|(_, l, _)| edit_structure(l))
-                .all(|s| s == edit_structure(&after[0].1));
+        // Transformations, metrics and blends keep every node, so they never break
+        // interpolation.
+        let stays_compatible = matches!(
+            name,
+            "transformations" | "transform-metrics" | "interpolate-background"
+        ) || after
+            .iter()
+            .map(|(_, l, _)| edit_structure(l))
+            .all(|s| s == edit_structure(&after[0].1));
         let base_key = if g.layer(master_id).is_some() {
             master_id
         } else {
@@ -2402,6 +2501,12 @@ fn run_filter_in(
     }
     if skipped_locked {
         warnings.push("Locked glyphs were skipped.".into());
+    }
+    if name == "interpolate-background" && !unmatched.is_empty() {
+        warnings.push(format!(
+            "Left as they are, because their background doesn't match the outline point for point: {}.",
+            unmatched.join(", ")
+        ));
     }
     if !changed.is_empty()
         && doc
@@ -3535,6 +3640,74 @@ mod path_edit_tests {
             crate::commands::plain(&doc.font),
             crate::commands::plain(&original)
         );
+    }
+
+    /// SMO-70: the new filters through the command, with undo.
+    #[test]
+    fn new_filters_run_as_one_undoable_step() {
+        let mut doc = two_master_doc();
+        let original = doc.font.clone();
+        // Transform Metrics keeps every node, so it changes every master.
+        let p = FilterParams {
+            width_percent: 110.0,
+            ..Default::default()
+        };
+        let r = run_filter_in(&mut doc, "H", "m01", &[], "transform-metrics", &p, true).unwrap();
+        assert_eq!(r.changed, vec!["H".to_string()]);
+        for m in ["m01", "m02"] {
+            let old = original.glyph("H").unwrap().layer(m).unwrap().width;
+            let new = doc.font.glyph("H").unwrap().layer(m).unwrap().width;
+            assert_eq!(new, (old * 1.1).round(), "{m}");
+        }
+        doc.history.undo(&mut doc.font);
+        // Extrude rebuilds the outline; a preview doesn't touch the document.
+        let p = FilterParams {
+            angle: 45.0,
+            distance: 30.0,
+            ..Default::default()
+        };
+        let before = doc.font.clone();
+        filter_preview_in(&doc, "H", "m01", "extrude", &p).unwrap();
+        assert_eq!(doc.font, before);
+        let r = run_filter_in(&mut doc, "H", "m01", &[], "extrude", &p, false).unwrap();
+        assert_eq!(r.changed, vec!["H".to_string()]);
+        assert_ne!(
+            doc.font.glyph("H").unwrap().layer("m01").unwrap(),
+            before.glyph("H").unwrap().layer("m01").unwrap()
+        );
+        // Without a matching background, Interpolate with Background says so.
+        let p = FilterParams {
+            percent: 50.0,
+            ..Default::default()
+        };
+        let r = run_filter_in(
+            &mut doc,
+            "H",
+            "m01",
+            &[],
+            "interpolate-background",
+            &p,
+            false,
+        )
+        .unwrap();
+        assert!(r.changed.is_empty());
+        assert!(
+            r.warnings.iter().any(|w| w.contains("background")),
+            "{:?}",
+            r.warnings
+        );
+        // Bad numbers are refused before any work.
+        let bad = FilterParams {
+            spacing: 5.0,
+            thickness: 10.0,
+            ..Default::default()
+        };
+        assert!(run_filter_in(&mut doc, "H", "m01", &[], "hatch-outline", &bad, false).is_err());
+        let bad = FilterParams {
+            segment: 0.0,
+            ..Default::default()
+        };
+        assert!(run_filter_in(&mut doc, "H", "m01", &[], "roughen", &bad, false).is_err());
     }
 
     #[test]

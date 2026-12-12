@@ -183,6 +183,9 @@ pub fn prepare(
 /// One filter of a Filter or PreFilter parameter, as Glyphs writes them:
 /// `RoundCorner;20`, `OffsetCurve;10;10`, `Transformations;Slant:8`,
 /// `RemoveOverlap`, each optionally ending in `;include:A,B` or `;exclude:A,B`.
+/// SMO-70 adds `Extrude;distance;angle`, `HatchOutline;spacing;thickness;angle`,
+/// `Roughen;segment;x;y`, `RoundedFont;radius`, `TransformMetrics;width%;lsb;rsb`
+/// and `InterpolateWithBackground;percent`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExportFilter {
     pub kind: FilterKind,
@@ -192,14 +195,47 @@ pub struct ExportFilter {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum FilterKind {
-    RoundCorner { radius: f64 },
-    OffsetCurve { h: f64, v: f64, stroke: bool },
-    Transform { affine: [f64; 6] },
+    RoundCorner {
+        radius: f64,
+    },
+    OffsetCurve {
+        h: f64,
+        v: f64,
+        stroke: bool,
+    },
+    Transform {
+        affine: [f64; 6],
+    },
     RemoveOverlap,
+    Extrude {
+        distance: f64,
+        angle: f64,
+    },
+    Hatch {
+        spacing: f64,
+        thickness: f64,
+        angle: f64,
+    },
+    Roughen {
+        segment: f64,
+        x: f64,
+        y: f64,
+    },
+    RoundedFont {
+        radius: f64,
+    },
+    TransformMetrics {
+        width_percent: f64,
+        lsb: f64,
+        rsb: f64,
+    },
+    InterpolateWithBackground {
+        percent: f64,
+    },
 }
 
 /// The filters Kernest runs, for messages and the parameter help.
-pub const FILTERS: &str = "RoundCorner, OffsetCurve, Transformations, RemoveOverlap";
+pub const FILTERS: &str = "RoundCorner, OffsetCurve, Transformations, RemoveOverlap, Extrude, HatchOutline, Roughen, RoundedFont, TransformMetrics, InterpolateWithBackground";
 
 fn number(filter: &str, text: &str) -> R<f64> {
     text.trim()
@@ -276,6 +312,46 @@ pub fn parse_filter(text: &str) -> R<ExportFilter> {
             }
         }
         "removeoverlap" => FilterKind::RemoveOverlap,
+        "extrude" => FilterKind::Extrude {
+            distance: number(name, args.first().copied().unwrap_or(""))?,
+            angle: number(name, args.get(1).copied().unwrap_or("45"))?,
+        },
+        "hatchoutline" | "hatch" => {
+            let spacing = number(name, args.first().copied().unwrap_or(""))?;
+            let thickness = number(name, args.get(1).copied().unwrap_or(""))?;
+            if thickness <= 0.0 || spacing <= thickness {
+                return Err(format!(
+                    "{name}: the spacing must be larger than the thickness, and both above 0."
+                ));
+            }
+            FilterKind::Hatch {
+                spacing,
+                thickness,
+                angle: number(name, args.get(2).copied().unwrap_or("45"))?,
+            }
+        }
+        "roughen" | "roughenizer" => {
+            let segment = number(name, args.first().copied().unwrap_or(""))?;
+            let x = number(name, args.get(1).copied().unwrap_or("0"))?;
+            let y = number(name, args.get(2).copied().unwrap_or("0"))?;
+            if segment < 1.0 || x < 0.0 || y < 0.0 {
+                return Err(format!(
+                    "{name}: the segment length must be at least 1, and the amounts 0 or more."
+                ));
+            }
+            FilterKind::Roughen { segment, x, y }
+        }
+        "roundedfont" => FilterKind::RoundedFont {
+            radius: number(name, args.first().copied().unwrap_or(""))?,
+        },
+        "transformmetrics" => FilterKind::TransformMetrics {
+            width_percent: number(name, args.first().copied().unwrap_or("100"))?,
+            lsb: number(name, args.get(1).copied().unwrap_or("0"))?,
+            rsb: number(name, args.get(2).copied().unwrap_or("0"))?,
+        },
+        "interpolatewithbackground" => FilterKind::InterpolateWithBackground {
+            percent: number(name, args.first().copied().unwrap_or(""))?,
+        },
         _ => {
             return Err(format!(
                 "There is no filter named {name}; Kernest has {FILTERS}."
@@ -295,8 +371,35 @@ impl ExportFilter {
             && !self.exclude.iter().any(|p| glob(p, glyph))
     }
 
-    fn run(&self, layer: &mut Layer) {
+    fn run(&self, glyph: &str, layer: &mut Layer) {
+        use crate::morefilters as more;
         match &self.kind {
+            FilterKind::Extrude { distance, angle } => {
+                more::extrude(layer, *angle, *distance);
+            }
+            FilterKind::Hatch {
+                spacing,
+                thickness,
+                angle,
+            } => {
+                more::hatch(layer, *angle, *spacing, *thickness);
+            }
+            FilterKind::Roughen { segment, x, y } => {
+                more::roughen(layer, *segment, *x, *y, more::seed_for(glyph));
+            }
+            FilterKind::RoundedFont { radius } => {
+                more::rounded_font(layer, *radius);
+            }
+            FilterKind::TransformMetrics {
+                width_percent,
+                lsb,
+                rsb,
+            } => {
+                more::transform_metrics(layer, *width_percent, *lsb, *rsb);
+            }
+            FilterKind::InterpolateWithBackground { percent } => {
+                more::interpolate_with_background(layer, *percent);
+            }
             FilterKind::RoundCorner { radius } => {
                 crate::filters::round_corners(layer, *radius, None);
             }
@@ -345,7 +448,7 @@ pub fn run_filters(
             Ok(f) => {
                 for (name, layer) in layers.iter_mut() {
                     if f.applies_to(name) {
-                        f.run(layer);
+                        f.run(name, layer);
                     }
                 }
             }
@@ -580,13 +683,40 @@ mod tests {
             parse_filter("OffsetCurve;10;5").unwrap().kind,
             FilterKind::OffsetCurve { h, v, stroke: false } if h == 10.0 && v == 5.0
         ));
-        assert!(parse_filter("Roughenizer;5")
+        assert!(parse_filter("Sprayer;5")
             .unwrap_err()
-            .contains("no filter named Roughenizer"));
+            .contains("no filter named Sprayer"));
         assert!(parse_filter("RoundCorner;wide")
             .unwrap_err()
             .contains("isn't a number"));
         assert!(parse_filter("Transformations;LSB:10").is_err());
+        // SMO-70
+        assert_eq!(
+            parse_filter("Extrude;30;45").unwrap().kind,
+            FilterKind::Extrude {
+                distance: 30.0,
+                angle: 45.0
+            }
+        );
+        assert_eq!(
+            parse_filter("RoundedFont;20;exclude:O").unwrap().kind,
+            FilterKind::RoundedFont { radius: 20.0 }
+        );
+        assert_eq!(
+            parse_filter("TransformMetrics;110").unwrap().kind,
+            FilterKind::TransformMetrics {
+                width_percent: 110.0,
+                lsb: 0.0,
+                rsb: 0.0
+            }
+        );
+        assert!(matches!(
+            parse_filter("HatchOutline;20;10").unwrap().kind,
+            FilterKind::Hatch { angle, .. } if angle == 45.0
+        ));
+        assert!(parse_filter("HatchOutline;5;10").is_err());
+        assert!(parse_filter("Roughen;0;5;5").is_err());
+        assert!(parse_filter("InterpolateWithBackground;50").is_ok());
 
         let f = sample_font();
         let mid = f.masters[0].id.clone();

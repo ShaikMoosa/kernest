@@ -50,6 +50,7 @@ pub mod masking;
 pub mod measure;
 pub mod metricskeys;
 pub mod model;
+pub mod morefilters;
 pub mod order;
 pub mod os2params;
 pub mod overlap;
