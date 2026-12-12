@@ -2276,11 +2276,11 @@ fn validate_filter(name: &str, params: &FilterParams) -> CmdResult<()> {
         }
         "hatch-outline" => {
             if !params.angle.is_finite()
-                || !(params.thickness.is_finite() && params.thickness > 0.0)
+                || !(params.thickness.is_finite() && params.thickness >= 1.0)
                 || !(params.spacing.is_finite() && params.spacing > params.thickness)
             {
                 return Err(
-                    "The bars need a thickness above 0 and a spacing larger than it.".into(),
+                    "The bars need a thickness of at least 1 and a spacing larger than it.".into(),
                 );
             }
         }

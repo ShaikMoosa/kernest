@@ -114,7 +114,7 @@ export function FilterDialog({ name, glyph, masterId, selection, onCancel, onApp
     }
     if (name === "hatch-outline") {
       const angle = num(v.angle), spacing = num(v.spacing), thickness = num(v.thickness);
-      return angle === null || spacing === null || thickness === null || thickness <= 0 || spacing <= thickness ? null : { angle, spacing, thickness };
+      return angle === null || spacing === null || thickness === null || thickness < 1 || spacing <= thickness ? null : { angle, spacing, thickness };
     }
     if (name === "roughen") {
       const segment = num(v.segment), jitterX = num(v.jitterX), jitterY = num(v.jitterY);
@@ -148,6 +148,22 @@ export function FilterDialog({ name, glyph, masterId, selection, onCancel, onApp
 
   const p = params();
   const key = p ? JSON.stringify(p) : null;
+
+  /** Why Apply is off, when the fields hold numbers the filter can't use. */
+  function problem(): string | null {
+    if (p) return null;
+    const n = (k: keyof Values) => num(v[k] as string);
+    if (name === "hatch-outline" && n("spacing") !== null && n("thickness") !== null && n("angle") !== null)
+      return t("The bars need a thickness of at least 1 and a spacing larger than it.");
+    if (name === "roughen" && n("segment") !== null && n("jitterX") !== null && n("jitterY") !== null)
+      return t("The segment length must be at least 1, and the amounts 0 or more.");
+    if (name === "rounded-font" && n("radius") !== null) return t("The radius must be at least 0.5.");
+    if (name === "round-corners" && n("radius") !== null) return t("The radius can't be negative.");
+    if (name === "transform-metrics" && n("widthPercent") !== null && n("lsb") !== null && n("rsb") !== null)
+      return t("The width must be above 0% and the sidebearings numbers.");
+    return t("Enter numbers in every field.");
+  }
+  const why = problem();
 
   // Live preview, a short pause after the last keystroke.
   useEffect(() => {
@@ -253,6 +269,7 @@ export function FilterDialog({ name, glyph, masterId, selection, onCancel, onApp
               </label>
             )}
           </div>
+          {why && <p className="notice notice-warning k-label" role="status">{why}</p>}
           {locked && <p className="notice notice-warning k-label">{t("This glyph is locked. Unlock it to edit.")}</p>}
           {error && <p className="notice notice-danger k-label">{error}</p>}
         </div>
