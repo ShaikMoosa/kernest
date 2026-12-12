@@ -1620,7 +1620,8 @@ export interface PathEditResult {
   warning?: string;
 }
 
-export type FilterName = "round-corners" | "offset-curve" | "transformations";
+export type FilterName = "round-corners" | "offset-curve" | "transformations"
+  | "extrude" | "hatch-outline" | "roughen" | "rounded-font" | "transform-metrics" | "interpolate-background";
 
 /** A filter's settings; each dialog only sends its own fields. */
 export interface FilterParams {
@@ -1630,6 +1631,23 @@ export interface FilterParams {
   makeStroke?: boolean;
   affine?: number[];
   origin?: [number, number];
+  /** Extrude and Hatch Outline: direction in degrees (SMO-70). */
+  angle?: number;
+  /** Extrude: how far. */
+  distance?: number;
+  /** Hatch Outline: one bar every `spacing` units, `thickness` thick. */
+  spacing?: number;
+  thickness?: number;
+  /** Roughen: segment length and the most a point moves across / up and down. */
+  segment?: number;
+  jitterX?: number;
+  jitterY?: number;
+  /** Transform Metrics: new width in % of the old, units added to the sidebearings. */
+  widthPercent?: number;
+  lsb?: number;
+  rsb?: number;
+  /** Interpolate with Background: how far towards the background, in %. */
+  percent?: number;
 }
 
 export interface FilterResult {

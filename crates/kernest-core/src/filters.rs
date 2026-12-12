@@ -302,7 +302,7 @@ fn offset_same_sign(bez: BezPath, h: f64, v: f64) -> BezPath {
     }
 }
 
-fn boolean(a: BezPath, b: BezPath, op: BinaryOp) -> BezPath {
+pub(crate) fn boolean(a: BezPath, b: BezPath, op: BinaryOp) -> BezPath {
     match binary_op(&a, &b, FillRule::NonZero, op) {
         Ok(r) => {
             let mut out = BezPath::new();
@@ -319,7 +319,7 @@ fn boolean(a: BezPath, b: BezPath, op: BinaryOp) -> BezPath {
 /// Splits a kurbo path into its subpaths, remembering which ones are closed.
 /// A subpath whose last point lands back on its first is closed even without an
 /// explicit ClosePath (kurbo's stroke output does this).
-fn subpaths(b: &BezPath) -> Vec<(BezPath, bool)> {
+pub(crate) fn subpaths(b: &BezPath) -> Vec<(BezPath, bool)> {
     let mut out: Vec<(BezPath, bool)> = Vec::new();
     let mut cur = BezPath::new();
     let mut closed = false;
