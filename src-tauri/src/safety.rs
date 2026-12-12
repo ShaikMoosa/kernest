@@ -128,7 +128,20 @@ pub fn open_kernest_folder(app: AppHandle, which: String) -> CmdResult<()> {
         .map_err(|e| format!("Could not open the {label} folder: {e}"))
 }
 
-/// A name for a font's backup folder: its file name, or its family name when unsaved.
+/// A short tag for a font's full path (FNV-1a), so fonts with the same file name in
+/// different folders keep separate backups.
+fn path_tag(path: &Path) -> String {
+    let text = path.to_string_lossy().to_lowercase().replace('\\', "/");
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in text.bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{:06x}", h & 0xff_ffff)
+}
+
+/// A name for a font's backup folder: its file name and a tag for its full path, or
+/// its family name when unsaved.
 fn folder_name(path: Option<&Path>, family: &str) -> String {
     let raw = path
         .and_then(|p| p.file_stem())
@@ -145,10 +158,14 @@ fn folder_name(path: Option<&Path>, family: &str) -> String {
         })
         .collect();
     let clean = clean.trim().trim_end_matches('.').to_string();
-    if clean.is_empty() {
-        "Untitled".into()
+    let clean = if clean.is_empty() {
+        "Untitled".to_string()
     } else {
         clean
+    };
+    match path {
+        Some(p) => format!("{clean} ({})", path_tag(p)),
+        None => clean,
     }
 }
 
@@ -275,12 +292,19 @@ mod tests {
     }
 
     #[test]
-    fn folder_names_are_safe() {
-        assert_eq!(
-            folder_name(Some(Path::new("C:/f/My:Font.kernest")), "X"),
-            "My_Font"
-        );
+    fn folder_names_are_safe_and_tell_same_named_fonts_apart() {
+        let a = folder_name(Some(Path::new("C:/f/My:Font.kernest")), "X");
+        assert!(a.starts_with("My_Font ("), "{a}");
+        assert_eq!(a.len(), "My_Font (123456)".len());
         assert_eq!(folder_name(None, "Family"), "Family");
         assert_eq!(folder_name(None, " . "), "Untitled");
+        let one = folder_name(Some(Path::new("C:/a/Regular.kernest")), "R");
+        let two = folder_name(Some(Path::new("C:/b/Regular.kernest")), "R");
+        assert_ne!(one, two);
+        // The same font always gets the same folder, whatever the slashes or case.
+        assert_eq!(
+            one,
+            folder_name(Some(Path::new("c:\\A\\Regular.kernest")), "R")
+        );
     }
 }

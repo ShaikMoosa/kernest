@@ -50,7 +50,7 @@ export function UserSettings({ user, onChange }: { user?: User; onChange: (next:
     </div>
     <div><button type="button" className="btn btn-secondary" onClick={() => open("backups")}>{t("Open Backups Folder")}</button></div>
     <h4 className="k-label">{t("Crash logs")}</h4>
-    <p className="k-caption muted">{t("If Kernest stops unexpectedly, it saves a log in the Logs folder and offers it the next time it starts. Nothing is sent anywhere; attach a log to a problem report if you like.")}</p>
+    <p className="k-caption muted">{t("If Kernest stops unexpectedly or runs into an internal error, it saves a log in the Logs folder and offers it the next time it starts. Nothing is sent anywhere; attach a log to a problem report if you like.")}</p>
     <div><button type="button" className="btn btn-secondary" onClick={() => open("logs")}>{t("Open Logs Folder")}</button></div>
     {error && <p role="alert" className="notice notice-danger">{error}</p>}
   </section>;
