@@ -398,6 +398,147 @@ pub struct Stem {
     pub value: f64,
 }
 
+/// A node a TrueType hint is attached to: its path (counting paths only) and its
+/// node index on that path.
+pub type NodeRef = [usize; 2];
+
+/// What a TrueType hint does (Glyphs' TT Instructor hint types).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TtHintKind {
+    /// Snaps a node to the pixel grid (Glyphs "TTAnchor").
+    Anchor,
+    /// Keeps the distance between two nodes, rounded consistently ("TTStem").
+    Stem,
+    /// Moves a node by the same amount as another ("TTAlign").
+    Align,
+    /// Keeps a node's relative position between two others ("TTInterpolate").
+    Interpolate,
+    /// A stem at an angle ("TTDiagonal").
+    Diagonal,
+    /// Moves a node by a set amount at chosen sizes ("TTDelta").
+    Delta,
+}
+
+impl TtHintKind {
+    /// The name Glyphs writes as the hint's `type`.
+    pub fn glyphs_name(self) -> &'static str {
+        match self {
+            TtHintKind::Anchor => "TTAnchor",
+            TtHintKind::Stem => "TTStem",
+            TtHintKind::Align => "TTAlign",
+            TtHintKind::Interpolate => "TTInterpolate",
+            TtHintKind::Diagonal => "TTDiagonal",
+            TtHintKind::Delta => "TTDelta",
+        }
+    }
+
+    pub fn from_glyphs(name: &str) -> Option<Self> {
+        Some(match name {
+            "TTAnchor" => TtHintKind::Anchor,
+            "TTStem" => TtHintKind::Stem,
+            "TTAlign" => TtHintKind::Align,
+            "TTInterpolate" => TtHintKind::Interpolate,
+            "TTDiagonal" => TtHintKind::Diagonal,
+            "TTDelta" => TtHintKind::Delta,
+            _ => return None,
+        })
+    }
+}
+
+/// How a TrueType hint rounds its node to the grid (Glyphs' `options`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TtRounding {
+    #[default]
+    Round,
+    RoundUp,
+    RoundDown,
+    DontRound,
+}
+
+impl TtRounding {
+    /// Glyphs' `options` value.
+    pub fn glyphs_value(self) -> i64 {
+        match self {
+            TtRounding::Round => 0,
+            TtRounding::RoundUp => 1,
+            TtRounding::RoundDown => 2,
+            TtRounding::DontRound => 4,
+        }
+    }
+
+    pub fn from_glyphs(v: i64) -> Self {
+        match v & 7 {
+            1 => TtRounding::RoundUp,
+            2 => TtRounding::RoundDown,
+            4 => TtRounding::DontRound,
+            _ => TtRounding::Round,
+        }
+    }
+}
+
+/// A manual TrueType hint (SMO-72, Handbook 14.4). `horizontal` hints move nodes up
+/// and down (they control y), as in Glyphs; the others move them sideways.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TtHint {
+    pub kind: TtHintKind,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub horizontal: bool,
+    /// The node the hint starts from.
+    pub origin: NodeRef,
+    /// The second node of a stem, align or diagonal hint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<NodeRef>,
+    /// Glyphs' `target = up` / `down` on an anchor: the direction it rounds to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<String>,
+    /// The reference nodes of an interpolate (or a diagonal's other pair).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other1: Option<NodeRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other2: Option<NodeRef>,
+    #[serde(default, skip_serializing_if = "is_round")]
+    pub rounding: TtRounding,
+    /// The TrueType stem it uses, by index into the font's TT stems; `None` lets
+    /// the hint measure its own (Glyphs' `stem = -2`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stem: Option<i64>,
+    /// Glyphs keys Kernest doesn't read yet (such as a delta's `settings`, `place`
+    /// and `scale`), as plist text, so they survive a trip through Kernest.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub extra: String,
+}
+
+fn is_round(r: &TtRounding) -> bool {
+    *r == TtRounding::Round
+}
+
+impl TtHint {
+    /// Every node the hint uses.
+    pub fn nodes(&self) -> impl Iterator<Item = NodeRef> + '_ {
+        std::iter::once(self.origin)
+            .chain(self.target)
+            .chain(self.other1)
+            .chain(self.other2)
+    }
+
+    /// Whether every node it uses exists on the layer.
+    pub fn is_valid_on(&self, layer: &Layer) -> bool {
+        let paths: Vec<usize> = layer
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Path(p) => Some(p.nodes.len()),
+                _ => None,
+            })
+            .collect();
+        self.nodes()
+            .all(|[p, n]| paths.get(p).is_some_and(|len| n < *len))
+    }
+}
+
 /// A manual PostScript stem hint on a layer. `width` 0 makes it a ghost hint,
 /// which snaps a single edge; `ghost_top` then picks the edge (top or right when
 /// true, bottom or left when false).
@@ -1082,6 +1223,10 @@ pub struct Layer {
     /// Manual PostScript stem hints, exported with CFF outlines.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hints: Vec<Hint>,
+    /// Manual TrueType hints (SMO-72), attached to nodes, as Glyphs' TT Instructor
+    /// places them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tt_hints: Vec<TtHint>,
     /// A reference drawing behind the outline (a previous version or a scan).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<Background>,
@@ -1239,6 +1384,7 @@ impl Layer {
             metrics_keys: MetricsKeys::default(),
             guides: Vec::new(),
             hints: Vec::new(),
+            tt_hints: Vec::new(),
             background: None,
             backup: None,
             parts: Vec::new(),

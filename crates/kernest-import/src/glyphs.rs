@@ -840,6 +840,7 @@ fn read_extras(
             };
             l.color_label = ld.get("color").and_then(color_label);
             skipped_parts += restore_corners(l, ld);
+            l.tt_hints = tt_hints_in(ld);
             restore_strokes(l, ld);
             restore_masks(l, ld);
             restore_alignment(l, ld, no_auto);
@@ -919,6 +920,111 @@ fn backup_layer(ld: &glyphs_reader::Plist, master_ids: &HashMap<String, String>)
         name
     });
     Some(l)
+}
+
+/// Plist text on one line: line breaks outside quoted strings become spaces (plists
+/// ignore them), so kept hint keys stay one per line.
+fn one_line(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let (mut quoted, mut escaped) = (false, false);
+    for c in text.chars() {
+        match c {
+            '\n' | '\r' if !quoted => out.push(' '),
+            '"' if !escaped => {
+                quoted = !quoted;
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+        escaped = c == '\\' && !escaped;
+    }
+    out
+}
+
+/// Manual TrueType hints (SMO-72): the layer's `hints` of TT types, with their
+/// nodes turned from Glyphs' (shape, node) into Kernest's (path, node). Keys Kernest
+/// doesn't read are kept as plist text. Hints on components are left out.
+fn tt_hints_in(ld: &glyphs_reader::Plist) -> Vec<kernest_core::TtHint> {
+    use kernest_core::{TtHint, TtHintKind, TtRounding};
+    let Some(hints) = ld.get("hints").and_then(|h| h.as_array()) else {
+        return Vec::new();
+    };
+    let raw_shapes = ld.get("shapes").and_then(|s| s.as_array());
+    // Glyphs 3 counts paths and components together; Kernest counts paths.
+    let path_of = |si: usize| -> Option<usize> {
+        let Some(list) = raw_shapes else {
+            return Some(si);
+        };
+        if list.get(si)?.get("ref").is_some() {
+            return None;
+        }
+        Some(list[..si].iter().filter(|s| s.get("ref").is_none()).count())
+    };
+    let node_ref = |v: &glyphs_reader::Plist| -> Option<[usize; 2]> {
+        let (s, n) = match v.as_array() {
+            Some(a) if a.len() == 2 => (num(&a[0])?, num(&a[1])?),
+            Some(_) => return None,
+            None => point(v)?,
+        };
+        if s < 0.0 || n < 0.0 {
+            return None;
+        }
+        Some([path_of(s as usize)?, n as usize])
+    };
+    const READ: &[&str] = &[
+        "type",
+        "horizontal",
+        "origin",
+        "target",
+        "other1",
+        "other2",
+        "options",
+        "stem",
+    ];
+    hints
+        .iter()
+        .filter_map(|h| {
+            let kind = TtHintKind::from_glyphs(h.get("type")?.as_str()?)?;
+            let origin = node_ref(h.get("origin")?)?;
+            let (mut target, mut direction) = (None, None);
+            if let Some(t) = h.get("target") {
+                match t.as_str() {
+                    Some(d @ ("up" | "down")) => direction = Some(d.to_string()),
+                    _ => target = Some(node_ref(t)?),
+                }
+            }
+            let other = |key: &str| h.get(key).and_then(node_ref);
+            let extra = h
+                .as_dict()
+                .map(|d| {
+                    let mut keys: Vec<_> =
+                        d.keys().filter(|k| !READ.contains(&k.as_str())).collect();
+                    keys.sort();
+                    keys.iter()
+                        .map(|k| format!("{k} = {};\n", one_line(&d[*k].to_string())))
+                        .collect::<String>()
+                })
+                .unwrap_or_default();
+            Some(TtHint {
+                kind,
+                horizontal: h.get("horizontal").and_then(num).is_some_and(|v| v != 0.0),
+                origin,
+                target,
+                direction,
+                other1: other("other1"),
+                other2: other("other2"),
+                rounding: TtRounding::from_glyphs(
+                    h.get("options").and_then(num).unwrap_or(0.0) as i64
+                ),
+                stem: h
+                    .get("stem")
+                    .and_then(num)
+                    .map(|v| v as i64)
+                    .filter(|v| *v != -2),
+                extra,
+            })
+        })
+        .collect()
 }
 
 /// Glyphs corner components as live Kernest corners: glyphs-reader has already

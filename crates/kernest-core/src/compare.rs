@@ -943,6 +943,7 @@ mod tests {
             anchor_contexts: Default::default(),
             image: None,
             hoi: Vec::new(),
+            tt_hints: Vec::new(),
         };
         assert_eq!(outline_counts(&l), (1, 4));
     }

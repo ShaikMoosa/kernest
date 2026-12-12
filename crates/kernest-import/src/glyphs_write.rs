@@ -285,7 +285,13 @@ fn background(l: &Layer) -> String {
 /// the same path so node numbers stay right.
 fn layer_body_parts(font: &Font, l: &Layer) -> String {
     if l.parts.is_empty() {
-        return layer_body(l);
+        let tt = tt_hint_entries(l, &l.shapes, &[]);
+        let body = layer_body(l);
+        return if tt.is_empty() {
+            body
+        } else {
+            format!("hints = (\n{}\n);\n{body}", tt.join(",\n"))
+        };
     }
     use kernest_core::parts::PartKind;
     let baked_paths: Vec<usize> = l
@@ -313,7 +319,7 @@ fn layer_body_parts(font: &Font, l: &Layer) -> String {
         .filter(|(_, s)| matches!(s, Shape::Path(_)))
         .map(|(i, _)| i)
         .collect();
-    let hints: Vec<String> = live
+    let mut hints: Vec<String> = live
         .iter()
         .filter_map(|p| {
             let si = shape_of.get(p.path)?;
@@ -337,12 +343,88 @@ fn layer_body_parts(font: &Font, l: &Layer) -> String {
             ))
         })
         .collect();
+    // TrueType hints on paths whose nodes changed (baked caps or segments) can't keep
+    // their node numbers, so only the others are written.
+    hints.extend(tt_hint_entries(l, &out.shapes, &baked_paths));
     let body = layer_body(&out);
     if hints.is_empty() {
         body
     } else {
         format!("hints = (\n{}\n);\n{body}", hints.join(",\n"))
     }
+}
+
+/// The layer's TrueType hints (SMO-72) as Glyphs `hints` entries, with nodes as
+/// Glyphs counts them (shape, node) in `shapes`. Hints that use a node on one of
+/// `skip_paths`, or a node that doesn't exist, are left out.
+fn tt_hint_entries(l: &Layer, shapes: &[Shape], skip_paths: &[usize]) -> Vec<String> {
+    let shape_of: Vec<usize> = shapes
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| matches!(s, Shape::Path(_)))
+        .map(|(i, _)| i)
+        .collect();
+    let index = |[p, n]: [usize; 2]| -> Option<String> {
+        if skip_paths.contains(&p) {
+            return None;
+        }
+        Some(format!("({},{n})", shape_of.get(p)?))
+    };
+    l.tt_hints
+        .iter()
+        .filter(|h| h.is_valid_on(l))
+        .filter_map(|h| {
+            let mut keys: std::collections::BTreeMap<&str, String> = Default::default();
+            if h.horizontal {
+                keys.insert("horizontal", "1".into());
+            }
+            let rounding = h.rounding.glyphs_value();
+            if rounding != 0 {
+                keys.insert("options", rounding.to_string());
+            }
+            keys.insert("origin", index(h.origin)?);
+            if let Some(o) = h.other1 {
+                keys.insert("other1", index(o)?);
+            }
+            if let Some(o) = h.other2 {
+                keys.insert("other2", index(o)?);
+            }
+            if let Some(stem) = h.stem {
+                keys.insert("stem", stem.to_string());
+            }
+            match (&h.target, &h.direction) {
+                (Some(t), _) => {
+                    keys.insert("target", index(*t)?);
+                }
+                (None, Some(d)) => {
+                    keys.insert("target", d.clone());
+                }
+                _ => {}
+            }
+            keys.insert("type", h.kind.glyphs_name().into());
+            let mut e = String::from("{\n");
+            let mut extra = h.extra.lines().peekable();
+            for (k, v) in &keys {
+                // Keys kept as they were come back in their place in the order.
+                while let Some(line) = extra.peek() {
+                    if line.split(" = ").next().is_some_and(|ek| ek < *k) {
+                        e.push_str(line);
+                        e.push('\n');
+                        extra.next();
+                    } else {
+                        break;
+                    }
+                }
+                let _ = writeln!(e, "{k} = {v};");
+            }
+            for line in extra {
+                e.push_str(line);
+                e.push('\n');
+            }
+            e.push('}');
+            Some(e)
+        })
+        .collect()
 }
 
 /// The body shared by every kind of layer: width, keys, guides, background, anchors
