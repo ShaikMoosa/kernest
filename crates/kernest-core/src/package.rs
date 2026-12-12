@@ -62,11 +62,11 @@ use crate::model::{
 /// version 34 adds locked components and corner components on extra nodes (older
 /// versions would drop the lock, or place the corner on a plain node); version 35
 /// adds keyboard increments, Disable Automatic Alignment / Nice Names and stock
-/// master icons.
+/// master icons; version 36 adds manual TrueType hints.
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 35;
+pub const FORMAT_VERSION: u32 = 36;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -370,6 +370,10 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
                 || l.parts.iter().any(|p| p.crossing.is_some())
         })
     });
+    let has_v36 = font
+        .glyphs
+        .iter()
+        .any(|g| g.layers.iter().any(|l| !l.tt_hints.is_empty()));
     let has_v35 = font.info.keyboard_increments.is_some()
         || font.info.disables_automatic_alignment
         || font.info.disables_nice_names
@@ -406,8 +410,10 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v35 {
+        format_version: if has_v36 {
             FORMAT_VERSION
+        } else if has_v35 {
+            35
         } else if has_v34 {
             34
         } else if has_v33 {
