@@ -1417,3 +1417,5 @@ hr.menu-separator { border: 0; }
 .hide-cell-unicode .glyph-unicode { display: none; }
 .toast-action { margin-inline-start: var(--k-space-12); background: transparent; color: inherit; border-color: currentColor; }
 .toast-action:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
+/* SMO-70: the note on why a filter can't be applied (an <output>, inline by default). */
+.filter-why { display: block; }
