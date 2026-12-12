@@ -1431,3 +1431,5 @@ hr.menu-separator { border: 0; }
 .tt-hints .tt-hint.is-selected .tt-line { stroke-width: 2.5; }
 .tt-hints .tt-pick { fill: none; stroke: var(--k-accent-default); stroke-width: 2; }
 .tt-hints .tt-pick-no { font: 600 11px var(--k-font-ui); fill: var(--k-accent-default); }
+/* SMO-72: the Y / X switch is a fieldset (oxlint); no fieldset frame. */
+fieldset.tt-axis { border: 0; margin: 0; min-width: 0; }
