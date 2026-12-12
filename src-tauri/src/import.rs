@@ -45,12 +45,23 @@ fn resolve(path: &Path) -> PathBuf {
 }
 
 #[tauri::command]
-pub async fn import_font(state: State<'_, AppState>, path: String) -> CmdResult<ImportView> {
+pub async fn import_font(
+    state: State<'_, AppState>,
+    settings: State<'_, crate::settings::SettingsState>,
+    path: String,
+) -> CmdResult<ImportView> {
+    let keep_names = settings
+        .0
+        .lock()
+        .map_err(|_| "Internal error: settings lock poisoned")?
+        .user
+        .keep_imported_names;
     let source = resolve(Path::new(path.trim()));
     let src = source.clone();
-    let imported = tauri::async_runtime::spawn_blocking(move || import(&src))
-        .await
-        .map_err(|e| format!("Import stopped unexpectedly: {e}"))??;
+    let imported =
+        tauri::async_runtime::spawn_blocking(move || import_with_names(&src, keep_names))
+            .await
+            .map_err(|e| format!("Import stopped unexpectedly: {e}"))??;
     // Custom glyph data next to the source file applies, as in Glyphs (SMO-57).
     crate::commands::load_custom_glyph_data(source.parent());
     let view = replace_dirty(&state, imported.font)?;
@@ -59,6 +70,24 @@ pub async fn import_font(state: State<'_, AppState>, path: String) -> CmdResult<
         warnings: imported.warnings,
         source: source.display().to_string(),
     })
+}
+
+/// Imports a font; unless `keep_names` (Settings › User, SMO-69), glyphs named by
+/// their code point (`uni0041`) get standard names, with a note.
+fn import_with_names(path: &Path, keep_names: bool) -> CmdResult<kernest_import::Imported> {
+    let mut imported = import(path)?;
+    if !keep_names {
+        let (font, n) = kernest_core::rename::standard_names(&imported.font)?;
+        if n > 0 {
+            imported.font = font;
+            imported.warnings.push(if n == 1 {
+                "1 glyph got a standard name (Keep glyph names from imported files is off in Settings › User).".into()
+            } else {
+                format!("{n} glyphs got standard names (Keep glyph names from imported files is off in Settings › User).")
+            });
+        }
+    }
+    Ok(imported)
 }
 
 /// Writes the open font as a Glyphs 3 `.glyphs` source. This is a copy out: the
@@ -463,6 +492,26 @@ pub async fn import_metrics(
 
 #[cfg(test)]
 mod tests {
+
+    /// SMO-69: Keep glyph names from imported files.
+    #[test]
+    fn imported_code_point_names_follow_the_keep_names_setting() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Names.glyphs");
+        let mut f = kernest_core::sample::sample_font();
+        f.glyph_mut("A").unwrap().name = "uni0041".into();
+        kernest_import::write_glyphs(&f, &path).unwrap();
+        let kept = import_with_names(&path, true).unwrap();
+        assert!(kept.font.glyph("uni0041").is_some());
+        let renamed = import_with_names(&path, false).unwrap();
+        assert!(renamed.font.glyph("A").is_some());
+        assert!(renamed.font.glyph("uni0041").is_none());
+        assert!(
+            renamed.warnings.iter().any(|w| w.contains("standard name")),
+            "{:?}",
+            renamed.warnings
+        );
+    }
     use super::*;
 
     #[test]

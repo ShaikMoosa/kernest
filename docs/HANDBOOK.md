@@ -926,7 +926,18 @@ code — is in [docs/PYTHON_API.md](PYTHON_API.md).
 - **Handle size** (Small / Medium / Large) scales the node and anchor handles on the canvas.
 - **Text View width** (in 1/1000 em) sets how wide a line of text may run before it wraps in the Text View.
 - **Text tabs follow the writing direction of their text** switches a text tab to right to left when its text starts with right-to-left letters, and back (on by default).
+- **Views:**
+  - **Show Unicode values in Font View cells** (on by default) shows each glyph's code point under its name.
+  - **Keep the glyph editor light in the dark theme** and **Keep text tabs light in the dark theme** keep those canvases light while the rest of Kernest is dark, using the Light canvas colours.
 - **Canvas colours** gives a Light and a Dark value for each drawing element — corner nodes, smooth nodes, hints and zones, foreground stroke, background layer, components, canvas, and negative/positive kerning. Changes apply immediately; **Restore standard appearance** resets them.
+
+### User
+
+**Window › Settings… › User** holds settings about your work rather than how Kernest looks:
+
+- **Keep glyph names from imported files** (on by default) imports glyph names exactly as they are. Turn it off to give glyphs named by their code point standard names: `uni0041` becomes `A`, `uni0041.sc` becomes `A.sc`, and `glyph12` in a compiled font becomes the name of its character. The old name becomes the glyph's production name, and the import report says how many were renamed. A name that would clash with another glyph is kept.
+- **Automatic backups:** while a font has unsaved changes, Kernest writes a backup copy every few minutes (**Back up every**, 5 by default; 0 turns backups off) to the Backups folder in the Kernest folder (`%APPDATA%\Kernest\Backups`), one folder per font. **Backups kept per font** (10 by default) deletes older ones. Backup names carry the time in UTC. Open a backup with File › Open like any `.kernest` font. If the folder can't be written, Kernest says so once. **Open Backups Folder** shows it in Explorer.
+- **Crash logs:** if Kernest stops unexpectedly, it writes a log to the Logs folder (`%APPDATA%\Kernest\Logs`) and, the next time it starts, offers to open that folder. Nothing is sent anywhere; attach a log to a problem report (Help › Report a Problem on GitHub…) if you like. **Open Logs Folder** shows the folder.
 
 ### Updates
 

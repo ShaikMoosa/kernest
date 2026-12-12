@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { backend, errorMessage, type Appearance, type PluginInfo, type PythonInfo, type Settings, type UpdateInfo } from "../lib/backend";
+import { backend, errorMessage, type Appearance, type PluginInfo, type PythonInfo, type Settings, type UpdateInfo, type UserSettings as User } from "../lib/backend";
 import { AppearanceSettings } from "./AppearanceSettings";
+import { UserSettings } from "./UserSettings";
 import { UpdateSettings } from "./UpdateSettings";
 import type { ThemePref } from "../lib/theme";
 import { SHORTCUT_ACTIONS, effectiveShortcut, shortcutFromEvent } from "../lib/shortcuts";
@@ -17,6 +18,8 @@ interface Props {
   language: Lang;
   updateInfo: UpdateInfo | null;
   onAppearance: (next: Appearance) => Promise<void>;
+  /** Settings › User changed (SMO-69). */
+  onUser: (next: User) => Promise<void>;
   onToggleUpdates: (enabled: boolean) => Promise<void>;
   onCheckUpdates: () => Promise<void>;
   plugins: PluginInfo[];
@@ -31,12 +34,12 @@ interface Props {
   onGlyphDataReloaded?: () => void;
 }
 
-export type Tab = "appearance" | "updates" | "samples" | "glyphdata" | "plugins" | "shortcuts" | "python";
+export type Tab = "appearance" | "user" | "updates" | "samples" | "glyphdata" | "plugins" | "shortcuts" | "python";
 
 const TYPE_LABEL: Record<string, string> = { filter: "Filter", reporter: "Reporter", general: "General" };
 
 /** S44 · Settings: plug-ins, keyboard shortcuts and the Python runtime. */
-export function SettingsDialog({ settings, theme, language, updateInfo, onAppearance, onToggleUpdates, onCheckUpdates, plugins, onClose, onSetPluginEnabled, onSetShortcut, onResetShortcuts, onSetPythonPath, onOpenPluginsFolder, onReloadPlugins, onGlyphDataReloaded, initialTab }: Props) {
+export function SettingsDialog({ settings, theme, language, updateInfo, onAppearance, onUser, onToggleUpdates, onCheckUpdates, plugins, onClose, onSetPluginEnabled, onSetShortcut, onResetShortcuts, onSetPythonPath, onOpenPluginsFolder, onReloadPlugins, onGlyphDataReloaded, initialTab }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab ?? "appearance");
   const [shortcutQuery, setShortcutQuery] = useState("");
   const [onlyCustom, setOnlyCustom] = useState(false);
@@ -73,6 +76,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "appearance", label: t("Appearance") },
+    { id: "user", label: t("User") },
     { id: "updates", label: t("Updates") },
     { id: "samples", label: t("Sample strings") },
     { id: "glyphdata", label: t("Glyph Data") },
@@ -100,6 +104,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
         </div>
         <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`} className="dialog-body settings-body">
           {tab === "appearance" && <AppearanceSettings appearance={settings.appearance} theme={theme} language={language} onChange={onAppearance} />}
+          {tab === "user" && <UserSettings user={settings.user} onChange={onUser} />}
           {tab === "updates" && <UpdateSettings enabled={settings.updates.enabled} info={updateInfo} onToggle={onToggleUpdates} onCheck={onCheckUpdates} />}
           {tab === "samples" && <SampleStringsSettings />}
           {tab === "glyphdata" && <GlyphDataSettings onReloaded={onGlyphDataReloaded} />}

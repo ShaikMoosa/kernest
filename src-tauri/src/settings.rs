@@ -35,6 +35,7 @@ pub struct Settings {
     pub appearance: crate::preferences::Appearance,
     pub onboarding: crate::preferences::Onboarding,
     pub updates: crate::preferences::UpdateSettings,
+    pub user: crate::preferences::UserSettings,
 }
 
 impl Settings {
@@ -65,6 +66,7 @@ pub fn load_from(path: &std::path::Path) -> Settings {
 pub fn save_to(path: &std::path::Path, settings: &Settings) -> CmdResult<()> {
     settings.appearance.validate()?;
     settings.onboarding.validate()?;
+    settings.user.validate()?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("Could not create settings folder: {e}"))?;
@@ -152,6 +154,22 @@ pub fn set_appearance(
 ) -> CmdResult<Settings> {
     change(&state, |s| {
         s.appearance = appearance;
+        Ok(())
+    })
+}
+
+/// Settings › User (SMO-69). The crash log already offered is kept as it is.
+#[tauri::command]
+pub fn set_user_settings(
+    state: State<SettingsState>,
+    user: crate::preferences::UserSettings,
+) -> CmdResult<Settings> {
+    change(&state, |s| {
+        let seen = s.user.crash_seen.take();
+        s.user = crate::preferences::UserSettings {
+            crash_seen: seen,
+            ..user
+        };
         Ok(())
     })
 }

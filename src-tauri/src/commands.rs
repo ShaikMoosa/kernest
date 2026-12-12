@@ -37,6 +37,8 @@ pub struct Document {
     /// Incremented on every change; compared with `saved_revision` for the unsaved-changes state.
     pub(crate) revision: u64,
     saved_revision: u64,
+    /// The revision last written as an automatic backup (SMO-69).
+    backup_revision: u64,
     /// Compiled preview font for the text view's feature shaping, keyed by the
     /// revision and design-space location it was built from so edits rebuild it.
     pub(crate) preview: Option<PreviewFont>,
@@ -50,8 +52,16 @@ impl Document {
             history: History::default(),
             revision: 0,
             saved_revision: 0,
+            backup_revision: 0,
             preview: None,
         }
+    }
+    /// Changes that neither a save nor an automatic backup has kept yet (SMO-69).
+    pub(crate) fn needs_backup(&self) -> bool {
+        self.dirty() && self.revision != self.backup_revision
+    }
+    pub(crate) fn backed_up(&mut self, revision: u64) {
+        self.backup_revision = revision;
     }
     fn dirty(&self) -> bool {
         self.revision != self.saved_revision

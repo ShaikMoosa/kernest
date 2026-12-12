@@ -22,6 +22,16 @@ export function applyCanvasColors(appearance: Appearance, theme: ThemePref) {
       if (value) document.documentElement.style.setProperty(field.token, value);
       else document.documentElement.style.removeProperty(field.token);
     }
+    // Canvases kept light in the dark theme (SMO-69) use the light colours chosen here.
+    let style = document.getElementById("light-canvas-colors");
+    if (!style) {
+      style = document.createElement("style");
+      style.id = "light-canvas-colors";
+      document.head.appendChild(style);
+    }
+    const custom = COLOR_FIELDS.filter((f) => /^#[0-9a-f]{6}$/i.test(appearance.colors.light[f.id] ?? ""))
+      .map((f) => `${f.token}: ${appearance.colors.light[f.id]};`);
+    style.textContent = custom.length ? `.light-editor .canvas-wrap, .light-text .text-canvas { ${custom.join(" ")} }` : "";
   };
   apply();
   media.addEventListener("change", apply);

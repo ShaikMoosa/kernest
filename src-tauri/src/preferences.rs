@@ -37,6 +37,12 @@ pub struct Appearance {
     /// line or a guide to snap to it; 0 turns magnetic snapping off (SMO-43).
     pub snap_distance: u32,
     pub colors: ThemeColors,
+    /// Font View cells show the glyph's Unicode value under its name (SMO-69).
+    pub cell_unicode: bool,
+    /// The glyph editor's canvas stays light when the app is dark (SMO-69).
+    pub light_editor: bool,
+    /// Text tabs' canvases stay light when the app is dark (SMO-69).
+    pub light_text: bool,
 }
 
 impl Default for Appearance {
@@ -49,6 +55,9 @@ impl Default for Appearance {
             auto_direction: true,
             snap_distance: 6,
             colors: ThemeColors::default(),
+            cell_unicode: true,
+            light_editor: false,
+            light_text: false,
         }
     }
 }
@@ -114,6 +123,44 @@ impl Onboarding {
                 .any(|s| !MILESTONES.contains(&s.as_str()))
         {
             return Err("The getting-started settings are invalid.".into());
+        }
+        Ok(())
+    }
+}
+
+/// Settings › User (SMO-69): importing, automatic backups and the crash log.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UserSettings {
+    /// Imported glyph names stay as they are; off renames `uni0041` and the like to
+    /// standard names.
+    pub keep_imported_names: bool,
+    /// Minutes between automatic backups of a font with changes; 0 turns them off.
+    pub backup_minutes: u32,
+    /// Backups kept per font; older ones are deleted.
+    pub keep_backups: u32,
+    /// The newest crash log already offered (its file name).
+    pub crash_seen: Option<String>,
+}
+
+impl Default for UserSettings {
+    fn default() -> Self {
+        Self {
+            keep_imported_names: true,
+            backup_minutes: 5,
+            keep_backups: 10,
+            crash_seen: None,
+        }
+    }
+}
+
+impl UserSettings {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.backup_minutes > 240 {
+            return Err("Back up every 1 to 240 minutes, or 0 for never.".into());
+        }
+        if !(1..=100).contains(&self.keep_backups) {
+            return Err("Keep between 1 and 100 backups.".into());
         }
         Ok(())
     }
