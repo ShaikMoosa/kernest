@@ -163,6 +163,16 @@ export default function App() {
   const lastScript = useRef<string | null>(loadLastScript());
   const dirtyRef = useRef(false);
   dirtyRef.current = status.dirty;
+  // SMO-72: an edit that renumbered nodes removed their TrueType hints; said once.
+  const hintEdit = status.ttHintsRemoved?.[0] ?? 0;
+  const hintCount = status.ttHintsRemoved?.[1] ?? 0;
+  const shownHintEdit = useRef(0);
+  useEffect(() => {
+    if (hintEdit > shownHintEdit.current && hintCount > 0) {
+      shownHintEdit.current = hintEdit;
+      setToast({ kind: "info", text: tn(hintCount, "Removed 1 TrueType hint: the edit renumbered its nodes. Undo brings it back.", "Removed {n} TrueType hints: the edit renumbered their nodes. Undo brings them back.") });
+    }
+  }, [hintEdit, hintCount]);
   // SMO-69: automatic backups while there are unsaved changes (Settings › User).
   const backupMinutes = settings.user?.backupMinutes ?? 5;
   const backupFailed = useRef(false);

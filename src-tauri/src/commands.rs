@@ -278,6 +278,10 @@ pub struct DocStatus {
     /// What Undo and Redo would do, for the Edit menu (SMO-83).
     pub(crate) undo: Option<StepView>,
     pub(crate) redo: Option<StepView>,
+    /// SMO-72: [edit number, count] of the latest edit that removed TrueType hints
+    /// because it renumbered their nodes; absent until one does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) tt_hints_removed: Option<(u64, usize)>,
 }
 
 /// One undo step as the Edit menu names it: "Undo Edit Outlines in “a”".
@@ -306,6 +310,7 @@ pub(crate) fn status(doc: &Document) -> DocStatus {
         can_redo: doc.history.can_redo(),
         undo: doc.history.undo_info().map(StepView::from),
         redo: doc.history.redo_info().map(StepView::from),
+        tt_hints_removed: Some(doc.history.tt_hints_removed()).filter(|(n, _)| *n > 0),
     }
 }
 

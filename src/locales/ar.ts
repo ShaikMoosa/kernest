@@ -3198,4 +3198,6 @@ export const ar: Dict = {
   "{filter}: the thickness must be at least 1, and the spacing larger than it.": "{filter}: يجب أن تكون السماكة 1 على الأقل، والتباعد أكبر منها.",
   "{filter}: the segment length must be at least 1, and the amounts 0 or more.": "{filter}: يجب أن يكون طول المقطع 1 على الأقل، والمقادير 0 أو أكثر.",
   "The radius can't be negative.": "لا يمكن أن يكون نصف القطر سالبًا.",
+  // SMO-72 · TrueType hints
+  "Removed {n} TrueType hints: the edit renumbered their nodes. Undo brings them back.": { zero: "لم يُزل أي تلميح TrueType.", one: "أُزيل تلميح TrueType واحد: أعاد التعديل ترقيم نقاطه. التراجع يعيده.", two: "أُزيل تلميحا TrueType: أعاد التعديل ترقيم نقاطهما. التراجع يعيدهما.", few: "أُزيلت {n} تلميحات TrueType: أعاد التعديل ترقيم نقاطها. التراجع يعيدها.", many: "أُزيل {n} تلميحًا TrueType: أعاد التعديل ترقيم نقاطها. التراجع يعيدها.", other: "أُزيل {n} تلميح TrueType: أعاد التعديل ترقيم نقاطها. التراجع يعيدها." },
 };

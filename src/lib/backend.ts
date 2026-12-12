@@ -57,6 +57,9 @@ export interface DocStatus {
   /** What Undo and Redo would do in the history in use, for the Edit menu. */
   undo?: UndoStep | null;
   redo?: UndoStep | null;
+  /** SMO-72: [edit number, count] of the latest edit that removed TrueType hints
+   * because it renumbered their nodes. */
+  ttHintsRemoved?: [number, number];
 }
 
 /** One undo step as the Edit menu names it (SMO-83): an action such as "Edit Outlines",
