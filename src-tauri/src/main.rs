@@ -17,6 +17,7 @@ mod preferences;
 mod preview;
 mod project;
 mod quality;
+mod safety;
 mod script;
 mod settings;
 mod spacing;
@@ -25,6 +26,8 @@ mod updates;
 mod windows;
 
 fn main() {
+    // SMO-69: a crash leaves a log in the Kernest folder (nothing is sent anywhere).
+    safety::install_crash_log();
     let launch_paths = launch::paths_from_args(std::env::args());
     tauri::Builder::default()
         // Must be first: a second launch hands its paths to the running window.
@@ -133,6 +136,10 @@ fn main() {
             project::project_save,
             project::project_close,
             project::project_export,
+            safety::take_crash_log,
+            safety::open_kernest_folder,
+            safety::backup_font,
+            settings::set_user_settings,
             export::export_preset,
             quality::check_fonts,
             quality::save_quality_report,

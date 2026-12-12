@@ -9,7 +9,9 @@ const BROUGHT_OVER = [
   "PostScript hints were imported",
   "The font's blue zones became",
 ];
-const isBroughtOver = (note: string) => BROUGHT_OVER.some((p) => note.startsWith(p));
+const isBroughtOver = (note: string) => BROUGHT_OVER.some((p) => note.startsWith(p))
+  // Glyphs given standard names on import (SMO-69).
+  || / got standard names? \(/.test(note);
 
 /** Shown after an import that left something out, so nothing disappears silently. */
 export function ImportNotesDialog({ source, familyName, warnings, onClose }: { source: string; familyName: string; warnings: string[]; onClose: () => void }) {

@@ -1536,6 +1536,14 @@ export interface Backend {
   takeLaunchPaths(): Promise<string[]>;
   getSettings(): Promise<Settings>;
   setAppearance(appearance: Appearance): Promise<Settings>;
+  /** Settings › User (SMO-69). */
+  setUserSettings(user: UserSettings): Promise<Settings>;
+  /** A crash log written since the last launch, once (its file name). */
+  takeCrashLog(): Promise<string | null>;
+  /** Opens the Logs or Backups folder in Explorer. */
+  openKernestFolder(which: "logs" | "backups"): Promise<void>;
+  /** Backs up the open font if it has changes not yet saved or backed up; the backup's path. */
+  backupFont(): Promise<string | null>;
   setOnboarding(onboarding: Onboarding): Promise<Settings>;
   recordMilestone(milestone: Milestone): Promise<Settings>;
   setUpdateCheck(enabled: boolean): Promise<Settings>;
@@ -1737,7 +1745,26 @@ export interface Appearance {
   /** Screen pixels within which dragged nodes snap; 0 turns magnetic snapping off. */
   snapDistance?: number;
   colors: { light: Partial<Record<CanvasElement, string>>; dark: Partial<Record<CanvasElement, string>> };
+  /** Font View cells show Unicode values (SMO-69); missing means yes. */
+  cellUnicode?: boolean;
+  /** The glyph editor's canvas stays light in the dark theme (SMO-69). */
+  lightEditor?: boolean;
+  /** Text tabs stay light in the dark theme (SMO-69). */
+  lightText?: boolean;
 }
+
+/** Settings › User (SMO-69). */
+export interface UserSettings {
+  /** Imported glyph names stay as they are; off gives `uni0041` and the like standard names. */
+  keepImportedNames: boolean;
+  /** Minutes between automatic backups of a font with changes; 0 is never. */
+  backupMinutes: number;
+  /** Backups kept per font. */
+  keepBackups: number;
+  crashSeen?: string | null;
+}
+
+export const DEFAULT_USER: UserSettings = { keepImportedNames: true, backupMinutes: 5, keepBackups: 10 };
 export interface Onboarding {
   welcomeDone: boolean;
   experience: "beginner" | "experienced" | null;
@@ -1761,6 +1788,7 @@ export function initialSettings(): Settings {
     appearance: { theme: null, language: null, handleSize: "medium", textWidth: 16000, autoDirection: true, snapDistance: 6, colors: { light: {}, dark: {} } },
     onboarding: { welcomeDone: false, experience: null, tourEnabled: false, tourStep: 0, completed: [] },
     updates: { enabled: false, lastChecked: null, latestVersion: null, error: null },
+    user: { ...DEFAULT_USER },
   };
 }
 
@@ -1774,6 +1802,8 @@ export interface Settings {
   appearance: Appearance;
   onboarding: Onboarding;
   updates: { enabled: boolean; lastChecked: number | null; latestVersion: string | null; error: string | null };
+  /** Missing in older settings files: the defaults. */
+  user?: UserSettings;
 }
 
 export interface PythonInfo {
@@ -2043,6 +2073,10 @@ const tauriBackend: Backend = {
   createComposites: (names) => invoke("create_composites", { names }),
   getSettings: () => invoke("get_settings"),
   setAppearance: (appearance) => invoke("set_appearance", { appearance }),
+  setUserSettings: (user) => invoke("set_user_settings", { user }),
+  takeCrashLog: () => invoke("take_crash_log"),
+  openKernestFolder: (which) => invoke("open_kernest_folder", { which }),
+  backupFont: () => invoke("backup_font"),
   setOnboarding: (onboarding) => invoke("set_onboarding", { onboarding }),
   recordMilestone: (milestone) => invoke("record_milestone", { milestone }),
   setUpdateCheck: (enabled) => invoke("set_update_check", { enabled }),
@@ -3261,6 +3295,19 @@ const mockBackend: Backend = {
   async setAppearance(appearance) {
     mockSettings.appearance = structuredClone(appearance);
     return mockSettingsView();
+  },
+  async setUserSettings(user) {
+    mockSettings.user = structuredClone(user);
+    return mockSettingsView();
+  },
+  async takeCrashLog() {
+    return null;
+  },
+  async openKernestFolder() {
+    throw "Opening folders needs the desktop app (npm run tauri dev).";
+  },
+  async backupFont() {
+    return null;
   },
   async setOnboarding(onboarding) {
     mockSettings.onboarding = structuredClone(onboarding);

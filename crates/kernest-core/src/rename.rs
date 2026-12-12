@@ -102,6 +102,67 @@ pub fn rename_glyphs(font: &Font, renames: &BTreeMap<String, String>) -> R<(Font
     Ok((next, changed))
 }
 
+/// The standard name for a glyph named by its code point (SMO-69): `uni0041` → `A`,
+/// `uni0041.sc` → `A.sc`, and `glyph12` / `gid12` (compiled fonts without glyph
+/// names) → the name of its first Unicode value. `None` when the name is already
+/// standard or isn't one of these forms.
+fn standard_name(g: &crate::Glyph) -> Option<String> {
+    let (base, suffix) = match g.name.find('.') {
+        Some(0) | None => (g.name.as_str(), ""),
+        Some(i) => (&g.name[..i], &g.name[i..]),
+    };
+    let coded = |prefix: &str, digits: std::ops::RangeInclusive<usize>| {
+        base.strip_prefix(prefix)
+            .is_some_and(|h| digits.contains(&h.len()) && h.chars().all(|c| c.is_ascii_hexdigit()))
+    };
+    let cp = if coded("uni", 4..=4) || coded("u", 5..=6) {
+        crate::glyphdata::codepoint_for_name(base)?
+    } else {
+        let numbered = ["glyph", "gid"].iter().any(|p| {
+            base.strip_prefix(p)
+                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+        });
+        if !numbered || !suffix.is_empty() {
+            return None;
+        }
+        g.unicodes.first()?.0
+    };
+    let name = format!("{}{suffix}", crate::glyphdata::name_for(cp));
+    (name != g.name).then_some(name)
+}
+
+/// Renames glyphs named by their code point to standard names, as Glyphs does on
+/// import unless "Keep glyph names from imported files" is on (SMO-69). The old name
+/// becomes the glyph's production name when it has none, so exports with production
+/// names keep it. Names that would clash are left alone. Returns the font and the
+/// number of glyphs renamed.
+pub fn standard_names(font: &Font) -> R<(Font, usize)> {
+    let mut taken: std::collections::HashSet<String> =
+        font.glyphs.iter().map(|g| g.name.clone()).collect();
+    let mut renames = BTreeMap::new();
+    for g in &font.glyphs {
+        if let Some(name) = standard_name(g) {
+            if !taken.contains(&name) && crate::glyphset::name_problem(&name).is_none() {
+                taken.insert(name.clone());
+                renames.insert(g.name.clone(), name);
+            }
+        }
+    }
+    if renames.is_empty() {
+        return Ok((font.clone(), 0));
+    }
+    let (mut next, _) = rename_glyphs(font, &renames)?;
+    let old_by_new: BTreeMap<&String, &String> = renames.iter().map(|(o, n)| (n, o)).collect();
+    for g in &mut next.glyphs {
+        if let Some(old) = old_by_new.get(&g.name) {
+            if g.production_name.is_none() {
+                g.production_name = Some((*old).clone());
+            }
+        }
+    }
+    Ok((next, renames.len()))
+}
+
 /// Rewrites glyph-name tokens in feature code, leaving class names (`@…`),
 /// comments and quoted strings alone. Returns the new code and the changed lines.
 fn rename_in_features(code: &str, renames: &BTreeMap<String, String>) -> (String, Vec<String>) {
@@ -165,6 +226,63 @@ fn rename_line(line: &str, renames: &BTreeMap<String, String>) -> String {
         i += 1;
     }
     out
+}
+
+#[cfg(test)]
+mod standard_name_tests {
+    use super::*;
+    use crate::sample::sample_font;
+
+    #[test]
+    fn code_point_names_become_standard_names() {
+        let mut f = sample_font();
+        let a = f.glyph("A").unwrap().clone();
+        for (old, new) in [("A", "uni0041"), ("B", "u00042")] {
+            f.glyph_mut(old).unwrap().name = new.into();
+        }
+        let mut sc = a.clone();
+        sc.name = "uni0041.sc".into();
+        sc.unicodes.clear();
+        f.glyphs.push(sc);
+        let mut numbered = a.clone();
+        numbered.name = "glyph99".into();
+        numbered.unicodes = vec![crate::Codepoint(0x416)];
+        f.glyphs.push(numbered);
+        // A component and a kerning pair use the old name.
+        f.glyph_mut("C").unwrap().layers[0]
+            .shapes
+            .push(crate::Shape::component("uni0041", crate::IDENTITY));
+        let (g, n) = standard_names(&f).unwrap();
+        assert_eq!(n, 4);
+        for name in ["A", "B", "A.sc", "uni0416"] {
+            assert!(g.glyph(name).is_some(), "{name}");
+        }
+        assert_eq!(
+            g.glyph("A").unwrap().production_name.as_deref(),
+            Some("uni0041")
+        );
+        let uses_a = g.glyph("C").unwrap().layers[0]
+            .shapes
+            .iter()
+            .any(|s| matches!(s, crate::Shape::Component { base, .. } if base == "A"));
+        assert!(uses_a);
+        // Standard names and clashing ones stay.
+        let (h, m) = standard_names(&g).unwrap();
+        assert_eq!(m, 0);
+        assert_eq!(h, g);
+    }
+
+    #[test]
+    fn a_clash_keeps_the_old_name() {
+        let mut f = sample_font();
+        let mut dup = f.glyph("A").unwrap().clone();
+        dup.name = "uni0041".into();
+        dup.unicodes.clear();
+        f.glyphs.push(dup);
+        let (g, n) = standard_names(&f).unwrap();
+        assert_eq!(n, 0);
+        assert!(g.glyph("uni0041").is_some());
+    }
 }
 
 #[cfg(test)]

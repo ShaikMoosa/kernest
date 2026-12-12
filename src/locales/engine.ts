@@ -721,4 +721,11 @@ export const ENGINE_MESSAGES = [
   "The width class of \"{name}\" must be between 1 and 9.",
   // SMO-68 · Font Info › Other
   "Keyboard increments must be numbers above 0, up to 10000.",
+  // SMO-69 · Importing names, backups and folders
+  "1 glyph got a standard name (Keep glyph names from imported files is off in Settings › User).",
+  "{n} glyphs got standard names (Keep glyph names from imported files is off in Settings › User).",
+  "Could not back up the font: {path} can't be written ({e}).",
+  "Could not back up the font: {e}",
+  "Could not open the {label} folder: {e}",
+  "Could not create the {label} folder: {e}",
 ];

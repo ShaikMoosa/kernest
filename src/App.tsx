@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewSource } from "./lib/previewEvents";
 import { defaultPreviewText } from "./lib/previewPane";
-import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep } from "./lib/backend";
+import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
 import { classifyPath, forgetRecent, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickMetricsSource, pickSavePath, pickScript, pickSourceToImport, pickSvgFiles, rememberRecent, showStartAtLaunch, type RecentFont } from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut } from "./lib/shortcuts";
@@ -138,7 +138,7 @@ export default function App() {
   const [showSidebar, toggleSidebar] = useViewToggle("kernest.showSidebar", true);
   const [showPreview, togglePreview] = useViewToggle("kernest.showPreview", false);
   const [importNotes, setImportNotes] = useState<{ source: string; familyName: string; warnings: string[] } | null>(null);
-  const [toast, setToast] = useState<{ kind: "info" | "danger"; text: string } | null>(null);
+  const [toast, setToast] = useState<{ kind: "info" | "danger"; text: string; action?: { label: string; run: () => void } } | null>(null);
   // ---------- Scripts, plug-ins and settings (phase 6) ----------
   const [scripts, setScripts] = useState<ScriptEntry[]>([]);
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
@@ -163,10 +163,25 @@ export default function App() {
   const lastScript = useRef<string | null>(loadLastScript());
   const dirtyRef = useRef(false);
   dirtyRef.current = status.dirty;
+  // SMO-69: automatic backups while there are unsaved changes (Settings › User).
+  const backupMinutes = settings.user?.backupMinutes ?? 5;
+  const backupFailed = useRef(false);
+  useEffect(() => {
+    if (!isTauri || backupMinutes <= 0) return;
+    const id = window.setInterval(() => {
+      if (!dirtyRef.current) return;
+      backend.backupFont().then(() => { backupFailed.current = false; }, (e) => {
+        // Said once, not every few minutes.
+        if (!backupFailed.current) setToast({ kind: "danger", text: translateMessage(errorMessage(e)) });
+        backupFailed.current = true;
+      });
+    }, backupMinutes * 60_000);
+    return () => window.clearInterval(id);
+  }, [backupMinutes]);
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.kind === "danger" ? 8000 : 3000);
+    const t = setTimeout(() => setToast(null), toast.kind === "danger" || toast.action ? 8000 : 3000);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -191,6 +206,10 @@ export default function App() {
     setSettings(s => ({ ...s, appearance: next.appearance }));
     if (appearance.theme) { saveTheme(appearance.theme); setThemeState(appearance.theme); }
     if (appearance.language) { saveLanguage(appearance.language); setLangState(appearance.language); }
+  }, []);
+  const changeUser = useCallback(async (user: UserSettings) => {
+    const next = await backend.setUserSettings(user);
+    setSettings(s => ({ ...s, user: next.user }));
   }, []);
   const changeOnboarding = useCallback(async (onboarding: Onboarding) => {
     const next = await backend.setOnboarding(onboarding);
@@ -360,6 +379,10 @@ export default function App() {
   const vectorDropRef = useRef<{ enabled: boolean; inGlyph: string | null; drop: (paths: string[], target: string | null) => void }>({ enabled: false, inGlyph: null, drop: () => {} });
   useEffect(() => {
     if (!isTauri) return;
+    // SMO-69: a crash log from the last session is offered once.
+    backend.takeCrashLog().then((log) => {
+      if (log) setToast({ kind: "info", text: t("Kernest stopped unexpectedly last time and saved a crash log."), action: { label: t("Open Logs Folder"), run: () => { backend.openKernestFolder("logs").catch(fail); } } });
+    }, () => {});
     backend.takeLaunchPaths().then((p) => {
       if (p[0]) openAnyRef.current(p[0]);
       // Start window › Show at launch turned off: reopen the most recent font instead.
@@ -1484,8 +1507,14 @@ export default function App() {
 
   const title = font ? `${font.familyName}${font.path ? ".kernest" : ""}${status.dirty ? ` • ${t("Edited")}` : ""} — Kernest` : "Kernest";
 
+  const viewClasses = [
+    settings.appearance.cellUnicode === false ? " hide-cell-unicode" : "",
+    settings.appearance.lightEditor ? " light-editor" : "",
+    settings.appearance.lightText ? " light-text" : "",
+  ].join("");
+
   return (
-    <div className="app">
+    <div className={`app${viewClasses}`}>
       <TitleBar title={title} menus={menus} />
       {updateInfo?.available && updateInfo.latestVersion !== dismissedUpdate && (settings.updates.enabled || manualUpdateCheck) && (
         <div className="update-notice" role="status">
@@ -1725,6 +1754,7 @@ export default function App() {
           language={lang}
           updateInfo={updateInfo}
           onAppearance={changeAppearance}
+          onUser={changeUser}
           onToggleUpdates={toggleUpdates}
           onCheckUpdates={checkForUpdates}
           plugins={plugins}
@@ -1748,6 +1778,9 @@ export default function App() {
       {toast && (
         <div className={`toast toast-${toast.kind} k-label`} role="status" onClick={() => setToast(null)}>
           {toast.text}
+          {toast.action && (
+            <button type="button" className="btn btn-secondary btn-sm toast-action" onClick={(e) => { e.stopPropagation(); toast.action?.run(); setToast(null); }}>{toast.action.label}</button>
+          )}
         </div>
       )}
     </div>
