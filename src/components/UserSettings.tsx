@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { backend, DEFAULT_USER, errorMessage, type UserSettings as User } from "../lib/backend";
 import { t, translateMessage } from "../lib/i18n";
 
@@ -11,8 +11,14 @@ export function UserSettings({ user, onChange }: { user?: User; onChange: (next:
   const [minutes, setMinutes] = useState(String(current.backupMinutes));
   const [keep, setKeep] = useState(String(current.keepBackups));
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => setMinutes(String(current.backupMinutes)), [current.backupMinutes]);
-  useEffect(() => setKeep(String(current.keepBackups)), [current.keepBackups]);
+  // The fields follow saved values that change elsewhere (adjusted while rendering,
+  // not in an effect).
+  const [shown, setShown] = useState({ minutes: current.backupMinutes, keep: current.keepBackups });
+  if (shown.minutes !== current.backupMinutes || shown.keep !== current.keepBackups) {
+    setShown({ minutes: current.backupMinutes, keep: current.keepBackups });
+    setMinutes(String(current.backupMinutes));
+    setKeep(String(current.keepBackups));
+  }
 
   const save = async (next: User) => {
     try { await onChange(next); setError(null); }
