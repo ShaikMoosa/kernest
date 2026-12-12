@@ -381,7 +381,7 @@ export default function App() {
     if (!isTauri) return;
     // SMO-69: a crash log from the last session is offered once.
     backend.takeCrashLog().then((log) => {
-      if (log) setToast({ kind: "info", text: t("Kernest stopped unexpectedly last time and saved a crash log."), action: { label: t("Open Logs Folder"), run: () => { backend.openKernestFolder("logs").catch(fail); } } });
+      if (log) setToast({ kind: "info", text: t("Kernest ran into an internal error last time and saved a crash log."), action: { label: t("Open Logs Folder"), run: () => { backend.openKernestFolder("logs").catch(fail); } } });
     }, () => {});
     backend.takeLaunchPaths().then((p) => {
       if (p[0]) openAnyRef.current(p[0]);

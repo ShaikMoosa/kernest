@@ -3138,7 +3138,7 @@ export const ar: Dict = {
   "off: Disable nice names is on in Font Info › Other": "معطّل: تعطيل الأسماء المقروءة مفعّل في معلومات الخط › أخرى",
   "Keyboard increments must be numbers above 0, up to 10000.": "يجب أن تكون خطوات لوحة المفاتيح أرقامًا أكبر من 0 وحتى 10000.",
   // SMO-69 · User settings, views, backups and crash logs
-  "Kernest stopped unexpectedly last time and saved a crash log.": "توقف Kernest بشكل غير متوقع في المرة الماضية وحفظ سجل الأعطال.",
+  "Kernest ran into an internal error last time and saved a crash log.": "واجه Kernest خطأً داخليًا في المرة الماضية وحفظ سجل الأعطال.",
   "Open Logs Folder": "فتح مجلد السجلات",
   "Views": "طرق العرض",
   "Show Unicode values in Font View cells": "إظهار قيم Unicode في خلايا عرض الخط",
@@ -3156,7 +3156,7 @@ export const ar: Dict = {
   "Backups kept per font": "النسخ المحفوظة لكل خط",
   "Open Backups Folder": "فتح مجلد النسخ الاحتياطية",
   "Crash logs": "سجلات الأعطال",
-  "If Kernest stops unexpectedly, it saves a log in the Logs folder and offers it the next time it starts. Nothing is sent anywhere; attach a log to a problem report if you like.": "إذا توقف Kernest بشكل غير متوقع، يحفظ سجلًا في مجلد السجلات ويعرضه في المرة التالية التي يبدأ فيها. لا يُرسل أي شيء؛ أرفق السجل ببلاغ مشكلة إن شئت.",
+  "If Kernest stops unexpectedly or runs into an internal error, it saves a log in the Logs folder and offers it the next time it starts. Nothing is sent anywhere; attach a log to a problem report if you like.": "إذا توقف Kernest بشكل غير متوقع أو واجه خطأً داخليًا، يحفظ سجلًا في مجلد السجلات ويعرضه في المرة التالية التي يبدأ فيها. لا يُرسل أي شيء؛ أرفق السجل ببلاغ مشكلة إن شئت.",
   "1 glyph got a standard name (Keep glyph names from imported files is off in Settings › User).": "حصل حرف واحد على اسم قياسي (الإبقاء على أسماء الحروف من الملفات المستوردة متوقف في الإعدادات › المستخدم).",
   "{n} glyphs got standard names (Keep glyph names from imported files is off in Settings › User).": "حصل {n} حرفًا على أسماء قياسية (الإبقاء على أسماء الحروف من الملفات المستوردة متوقف في الإعدادات › المستخدم).",
   "Could not back up the font: {path} can't be written ({e}).": "تعذّر النسخ الاحتياطي للخط: لا يمكن الكتابة في {path} ({e}).",

@@ -2935,7 +2935,7 @@ export const es: Dict = {
   "off: Disable nice names is on in Font Info › Other": "desactivado: Desactivar los nombres legibles está activo en Información de la fuente › Otros",
   "Keyboard increments must be numbers above 0, up to 10000.": "Los incrementos de teclado deben ser números mayores que 0 y hasta 10000.",
   // SMO-69 · User settings, views, backups and crash logs
-  "Kernest stopped unexpectedly last time and saved a crash log.": "Kernest se cerró inesperadamente la última vez y guardó un registro del fallo.",
+  "Kernest ran into an internal error last time and saved a crash log.": "Kernest tuvo un error interno la última vez y guardó un registro del fallo.",
   "Open Logs Folder": "Abrir la carpeta de registros",
   "Views": "Vistas",
   "Show Unicode values in Font View cells": "Mostrar los valores Unicode en las celdas de la vista de fuente",
@@ -2953,7 +2953,7 @@ export const es: Dict = {
   "Backups kept per font": "Copias conservadas por fuente",
   "Open Backups Folder": "Abrir la carpeta de copias de seguridad",
   "Crash logs": "Registros de fallos",
-  "If Kernest stops unexpectedly, it saves a log in the Logs folder and offers it the next time it starts. Nothing is sent anywhere; attach a log to a problem report if you like.": "Si Kernest se cierra inesperadamente, guarda un registro en la carpeta de registros y lo ofrece la próxima vez que se abre. No se envía nada; adjunta un registro a un informe de problema si quieres.",
+  "If Kernest stops unexpectedly or runs into an internal error, it saves a log in the Logs folder and offers it the next time it starts. Nothing is sent anywhere; attach a log to a problem report if you like.": "Si Kernest se cierra inesperadamente o tiene un error interno, guarda un registro en la carpeta de registros y lo ofrece la próxima vez que se abre. No se envía nada; adjunta un registro a un informe de problema si quieres.",
   "1 glyph got a standard name (Keep glyph names from imported files is off in Settings › User).": "1 glifo recibió un nombre estándar (Conservar los nombres de glifo de los archivos importados está desactivado en Ajustes › Usuario).",
   "{n} glyphs got standard names (Keep glyph names from imported files is off in Settings › User).": "{n} glifos recibieron nombres estándar (Conservar los nombres de glifo de los archivos importados está desactivado en Ajustes › Usuario).",
   "Could not back up the font: {path} can't be written ({e}).": "No se pudo hacer la copia de la fuente: no se puede escribir en {path} ({e}).",
