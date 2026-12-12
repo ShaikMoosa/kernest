@@ -2987,10 +2987,10 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           return (
             <div className="annot-palette hoi-panel tt-panel" role="toolbar" aria-label={t("TrueType Instructor")}>
               <span className="k-caption muted">{t("TrueType hints")}</span>
-              <div className="segmented" role="group" aria-label={t("Hint direction")}>
+              <fieldset className="segmented tt-axis" aria-label={t("Hint direction")}>
                 <button type="button" aria-pressed={horizontal} className={`segment${horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes up and down")} onClick={() => { setTtAxis("y"); setTtSelHint(null); }}>Y</button>
                 <button type="button" aria-pressed={!horizontal} className={`segment${!horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes sideways")} onClick={() => { setTtAxis("x"); setTtSelHint(null); }}>X</button>
-              </div>
+              </fieldset>
               <span className="toolbar-sep" />
               {kinds.map(([kind, label, help]) => (
                 <button key={kind} type="button" className="btn btn-secondary btn-sm" title={help} disabled={picked.length !== NODES_NEEDED[kind] || !!layer.glyphLocked} onClick={() => add(kind)}>{label}</button>
