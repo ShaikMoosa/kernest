@@ -163,12 +163,16 @@ pub fn extrude(layer: &mut Layer, angle: f64, offset: f64) -> bool {
     true
 }
 
+/// The most bars Hatch Outline draws in one layer; more would take too long.
+pub const MAX_HATCH_BARS: usize = 4000;
+
 /// Hatch Outline (Handbook 11.2.2): the drawing filled with parallel bars `thickness`
-/// thick, one every `spacing` units, at `angle` degrees.
+/// thick (at least 1 unit), one every `spacing` units, at `angle` degrees. A layer
+/// that would need more than [`MAX_HATCH_BARS`] bars is left as it is.
 pub fn hatch(layer: &mut Layer, angle: f64, spacing: f64, thickness: f64) -> bool {
     if !angle.is_finite()
         || !(spacing.is_finite() && thickness.is_finite())
-        || thickness <= 0.0
+        || thickness < 1.0
         || spacing <= thickness
     {
         return false;
@@ -180,6 +184,9 @@ pub fn hatch(layer: &mut Layer, angle: f64, spacing: f64, thickness: f64) -> boo
     let bb = bez.bounding_box();
     let centre = bb.center();
     let reach = (bb.width().hypot(bb.height())) / 2.0 + spacing;
+    if (2.0 * reach / spacing).ceil() as usize > MAX_HATCH_BARS {
+        return false;
+    }
     // Bars along the x axis around the origin, then turned and moved over the drawing.
     let mut bars = BezPath::new();
     let mut y = -reach;
@@ -461,6 +468,17 @@ mod tests {
             5.0,
             5.0
         ));
+        // Bars thinner than a unit, or too many of them, are refused quickly.
+        assert!(!hatch(
+            &mut layer_with(vec![rect(0.0, 0.0, 10.0, 10.0)]),
+            0.0,
+            0.5,
+            0.2
+        ));
+        let mut big = layer_with(vec![rect(0.0, 0.0, 9000.0, 9000.0)]);
+        let before = big.clone();
+        assert!(!hatch(&mut big, 0.0, 1.5, 1.0));
+        assert_eq!(big, before);
     }
 
     #[test]

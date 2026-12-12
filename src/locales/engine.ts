@@ -730,12 +730,12 @@ export const ENGINE_MESSAGES = [
   "Could not create the {label} folder: {e}",
   // SMO-70 · More filters
   "The angle or distance has an invalid number.",
-  "The bars need a thickness above 0 and a spacing larger than it.",
+  "The bars need a thickness of at least 1 and a spacing larger than it.",
   "The segment length must be at least 1, and the amounts 0 or more.",
   "The radius must be at least 0.5.",
   "The width must be above 0% and the sidebearings numbers.",
   "The percentage has an invalid number.",
   "Left as they are, because their background doesn't match the outline point for point: {list}.",
-  "{filter}: the spacing must be larger than the thickness, and both above 0.",
+  "{filter}: the thickness must be at least 1, and the spacing larger than it.",
   "{filter}: the segment length must be at least 1, and the amounts 0 or more.",
 ];

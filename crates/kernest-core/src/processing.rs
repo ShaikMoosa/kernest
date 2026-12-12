@@ -319,9 +319,9 @@ pub fn parse_filter(text: &str) -> R<ExportFilter> {
         "hatchoutline" | "hatch" => {
             let spacing = number(name, args.first().copied().unwrap_or(""))?;
             let thickness = number(name, args.get(1).copied().unwrap_or(""))?;
-            if thickness <= 0.0 || spacing <= thickness {
+            if thickness < 1.0 || spacing <= thickness {
                 return Err(format!(
-                    "{name}: the spacing must be larger than the thickness, and both above 0."
+                    "{name}: the thickness must be at least 1, and the spacing larger than it."
                 ));
             }
             FilterKind::Hatch {
