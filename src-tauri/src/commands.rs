@@ -480,6 +480,9 @@ pub struct LayerView {
     extra_nodes: Vec<kernest_core::parts::ExtraNode>,
     /// Review notes on the canvas.
     annotations: Vec<kernest_core::Annotation>,
+    /// Manual TrueType hints on this layer (SMO-72).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tt_hints: Vec<kernest_core::TtHint>,
     /// The placed image, if any.
     image: Option<kernest_core::LayerImage>,
     pub(crate) anchors: Vec<Anchor>,
@@ -775,6 +778,7 @@ fn layer_view_font(
         parts: layer.parts.clone(),
         extra_nodes: kernest_core::parts::extra_nodes(layer),
         annotations: layer.annotations.clone(),
+        tt_hints: layer.tt_hints.clone(),
         image: layer.image.clone(),
         anchors: layer.anchors.clone(),
         anchor_contexts: layer.anchor_contexts.clone(),
@@ -1946,6 +1950,21 @@ pub fn set_hoi(
     let doc = doc_mut(&mut guard)?;
     stroke_edit(doc, &glyph, &master_id, |f| {
         kernest_core::hoi::set_curve(f, &glyph, &master_id, &axis, path, node, kind)
+    })
+}
+
+/// The TrueType Instructor (SMO-72 part 2): replaces a layer's manual TrueType hints.
+#[tauri::command]
+pub fn set_tt_hints(
+    state: State<AppState>,
+    glyph: String,
+    master_id: String,
+    hints: Vec<kernest_core::TtHint>,
+) -> CmdResult<LayerView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    stroke_edit(doc, &glyph, &master_id, |f| {
+        kernest_core::tthints::set_hints(f, &glyph, &master_id, hints)
     })
 }
 

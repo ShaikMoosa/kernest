@@ -8,6 +8,64 @@
 
 use crate::model::{Font, Layer, Shape};
 
+/// Why a hint can't go on a layer, or `None` when it can: it needs the nodes its
+/// kind uses (a stem, align or diagonal its target; an interpolate both references;
+/// a diagonal its other pair), all of them on the layer, and different from each
+/// other.
+pub fn problem(hint: &crate::TtHint, layer: &Layer) -> Option<String> {
+    use crate::TtHintKind::*;
+    let needs = |ok: bool, what: &str| (!ok).then(|| what.to_string());
+    let missing = match hint.kind {
+        Anchor | Delta => None,
+        Stem => needs(hint.target.is_some(), "A stem hint needs two nodes."),
+        Align => needs(hint.target.is_some(), "An align hint needs two nodes."),
+        Interpolate => needs(
+            hint.other1.is_some() && hint.other2.is_some(),
+            "An interpolate hint needs a node and two reference nodes.",
+        ),
+        Diagonal => needs(
+            hint.target.is_some() && hint.other1.is_some() && hint.other2.is_some(),
+            "A diagonal hint needs four nodes.",
+        ),
+    };
+    if missing.is_some() {
+        return missing;
+    }
+    if !hint.is_valid_on(layer) {
+        return Some("A hint uses a node that isn't on this layer.".into());
+    }
+    let nodes: Vec<_> = hint.nodes().collect();
+    let mut unique = nodes.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    if unique.len() != nodes.len() {
+        return Some("A hint can't use the same node twice.".into());
+    }
+    None
+}
+
+/// Replaces a layer's TrueType hints (the Instructor tool), after checking each.
+pub fn set_hints(
+    font: &Font,
+    glyph: &str,
+    key: &str,
+    hints: Vec<crate::TtHint>,
+) -> Result<Font, String> {
+    let mut f = font.clone();
+    let layer = f
+        .glyph_mut(glyph)
+        .ok_or_else(|| format!("No glyph named \"{glyph}\""))?
+        .layer_mut(key)
+        .ok_or_else(|| format!("\"{glyph}\" has no layer \"{key}\""))?;
+    for h in &hints {
+        if let Some(p) = problem(h, layer) {
+            return Err(p);
+        }
+    }
+    layer.tt_hints = hints;
+    Ok(f)
+}
+
 /// Per path: its node positions, in order.
 fn paths(layer: &Layer) -> Vec<Vec<(i64, i64)>> {
     layer
@@ -143,6 +201,40 @@ mod tests {
             Shape::Path(p) => p,
             _ => unreachable!(),
         }
+    }
+
+    #[test]
+    fn hints_are_checked_before_they_are_set() {
+        let mut font = crate::sample::sample_font();
+        let key = font.glyph("H").unwrap().layers[0].key().to_string();
+        *font.glyph_mut("H").unwrap().layer_mut(&key).unwrap() = layer();
+        let ok = set_hints(&font, "H", &key, vec![stem(1)]).unwrap();
+        assert_eq!(
+            ok.glyph("H").unwrap().layer(&key).unwrap().tt_hints,
+            vec![stem(1)]
+        );
+        let mut half = stem(0);
+        half.target = None;
+        assert!(set_hints(&font, "H", &key, vec![half])
+            .unwrap_err()
+            .contains("two nodes"));
+        let mut twice = stem(0);
+        twice.target = Some([0, 0]);
+        assert!(set_hints(&font, "H", &key, vec![twice])
+            .unwrap_err()
+            .contains("same node"));
+        let mut far = stem(0);
+        far.target = Some([5, 0]);
+        assert!(set_hints(&font, "H", &key, vec![far])
+            .unwrap_err()
+            .contains("isn't on this layer"));
+        let mut interp = stem(0);
+        interp.kind = crate::TtHintKind::Interpolate;
+        interp.target = None;
+        interp.other1 = Some([0, 2]);
+        assert!(set_hints(&font, "H", &key, vec![interp])
+            .unwrap_err()
+            .contains("two reference"));
     }
 
     #[test]

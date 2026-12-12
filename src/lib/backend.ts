@@ -338,6 +338,8 @@ export interface LayerView {
   engineAll?: boolean;
   /** Review notes on the canvas. */
   annotations?: Annotation[];
+  /** Manual TrueType hints on this layer (SMO-72); missing when there are none. */
+  ttHints?: TtHint[];
   /** The placed image, if any. */
   image?: LayerImage | null;
   /** Drawing order of the shapes (paths and components numbered separately). */
@@ -390,6 +392,28 @@ export interface LayerView {
 }
 
 export type Location = Record<string, number>;
+
+/** A node a TrueType hint uses: [path, node] (paths counted without components). */
+export type NodeRef = [number, number];
+
+export type TtHintKind = "anchor" | "stem" | "align" | "interpolate" | "diagonal" | "delta";
+export type TtRounding = "round" | "roundUp" | "roundDown" | "dontRound";
+
+/** A manual TrueType hint (SMO-72). `horizontal` hints move nodes up and down (y). */
+export interface TtHint {
+  kind: TtHintKind;
+  horizontal?: boolean;
+  origin: NodeRef;
+  target?: NodeRef | null;
+  /** An anchor's rounding direction from Glyphs ("up" or "down"). */
+  direction?: string | null;
+  other1?: NodeRef | null;
+  other2?: NodeRef | null;
+  rounding?: TtRounding;
+  stem?: number | null;
+  /** Glyphs keys Kernest keeps but doesn't read yet. */
+  extra?: string;
+}
 
 /** A bracket layer's range on one axis: min ≤ value ≤ max; null = no limit. */
 export interface AxisRange {
@@ -1488,6 +1512,8 @@ export interface Backend {
   /** View › Show Master Compatibility / Show All Masters (Handbook 10.5.4, 10.8.1). */
   masterCompatibility(glyph: string, masterId: string): Promise<Compatibility>;
   setHoi(glyph: string, masterId: string, axis: string, path: number, node: number, kind: HoiKind | null): Promise<LayerView>;
+  /** Replaces a layer's manual TrueType hints (the TrueType Instructor, SMO-72). */
+  setTtHints(glyph: string, masterId: string, hints: TtHint[]): Promise<LayerView>;
   setAnnotations(glyph: string, masterId: string, annotations: Annotation[]): Promise<LayerView>;
   setLayerImage(glyph: string, masterId: string, image: LayerImage | null): Promise<LayerView>;
   addLayerImage(glyph: string, masterId: string, file: string): Promise<LayerView>;
@@ -2056,6 +2082,7 @@ const tauriBackend: Backend = {
   glyphsUsing: (glyph) => invoke("glyphs_using", { glyph }),
   masterCompatibility: (glyph, masterId) => invoke("master_compatibility", { glyph, masterId }),
   setHoi: (glyph, masterId, axis, path, node, kind) => invoke("set_hoi", { glyph, masterId, axis, path, node, kind }),
+  setTtHints: (glyph, masterId, hints) => invoke("set_tt_hints", { glyph, masterId, hints }),
   setAnnotations: (glyph, masterId, annotations) => invoke("set_annotations", { glyph, masterId, annotations }),
   setLayerImage: (glyph, masterId, image) => invoke("set_layer_image", { glyph, masterId, image }),
   addLayerImage: (glyph, masterId, file) => invoke("add_layer_image", { glyph, masterId, file }),
@@ -3074,6 +3101,9 @@ const mockBackend: Backend = {
   },
   async setHoi() {
     throw "Interpolation curves need the desktop app (npm run tauri dev).";
+  },
+  async setTtHints() {
+    throw "TrueType hints need the desktop app (npm run tauri dev).";
   },
   async setPathMask() {
     throw "Masks need the desktop app (npm run tauri dev).";

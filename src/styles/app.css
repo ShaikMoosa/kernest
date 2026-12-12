@@ -1419,3 +1419,15 @@ hr.menu-separator { border: 0; }
 .toast-action:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
 /* SMO-70: the note on why a filter can't be applied (an <output>, inline by default). */
 .filter-why { display: block; }
+
+/* SMO-72: the TrueType Instructor's hints and picked nodes */
+.tt-hints .tt-line { stroke: var(--k-editor-hint-color, #e8590c); stroke-width: 1.5; fill: none; }
+.tt-hints .tt-dashed { stroke-dasharray: 6 4; }
+.tt-hints .tt-dotted { stroke-dasharray: 2 3; }
+.tt-hints .tt-mark { fill: var(--k-bg-surface); stroke: var(--k-editor-hint-color, #e8590c); stroke-width: 1.5; }
+.tt-hints .tt-mark-text { font: 600 10px var(--k-font-ui); fill: var(--k-editor-hint-color, #e8590c); }
+.tt-hints .tt-hint.is-selected .tt-mark { fill: var(--k-editor-hint-color, #e8590c); }
+.tt-hints .tt-hint.is-selected .tt-mark-text { fill: var(--k-bg-surface); }
+.tt-hints .tt-hint.is-selected .tt-line { stroke-width: 2.5; }
+.tt-hints .tt-pick { fill: none; stroke: var(--k-accent-default); stroke-width: 2; }
+.tt-hints .tt-pick-no { font: 600 11px var(--k-font-ui); fill: var(--k-accent-default); }
