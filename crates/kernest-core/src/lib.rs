@@ -68,6 +68,7 @@ pub mod stroke;
 pub mod structure;
 pub mod text;
 pub mod transform;
+pub mod tthints;
 pub mod vertical;
 pub mod wizard;
 

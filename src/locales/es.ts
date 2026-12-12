@@ -2995,4 +2995,6 @@ export const es: Dict = {
   "{filter}: the thickness must be at least 1, and the spacing larger than it.": "{filter}: el grosor debe ser al menos 1, y la separación mayor que él.",
   "{filter}: the segment length must be at least 1, and the amounts 0 or more.": "{filter}: la longitud del segmento debe ser al menos 1, y las cantidades 0 o más.",
   "The radius can't be negative.": "El radio no puede ser negativo.",
+  // SMO-72 · TrueType hints
+  "Removed {n} TrueType hints: the edit renumbered their nodes. Undo brings them back.": { one: "Se quitó 1 indicación TrueType: la edición renumeró sus nodos. Deshacer la recupera.", other: "Se quitaron {n} indicaciones TrueType: la edición renumeró sus nodos. Deshacer las recupera." },
 };

@@ -265,6 +265,10 @@ pub struct History {
     font_redo: Vec<Step>,
     glyph_undo: HashMap<String, Vec<Step>>,
     glyph_redo: HashMap<String, Vec<Step>>,
+    /// SMO-72: TrueType hints the latest edits removed because they renumbered the
+    /// nodes, and a count of the edits that did, so the app says so once each.
+    tt_hints_removed: usize,
+    tt_hint_edits: u64,
 }
 
 /// Maximum undo steps kept in the font's history.
@@ -556,6 +560,7 @@ impl History {
         if after.key() != master_id {
             return Err(Error::Invalid("layer master does not match".into()));
         }
+        let mut after = after;
         let slot = font
             .glyph_mut(glyph)
             .ok_or_else(|| Error::Invalid(format!("no glyph named \"{glyph}\"")))?
@@ -565,9 +570,12 @@ impl History {
                     "glyph \"{glyph}\" has no layer for master \"{master_id}\""
                 ))
             })?;
+        // TrueType hints on renumbered nodes are removed (SMO-72).
+        let removed = crate::tthints::reconcile(slot, &mut after);
         if *slot == after {
             return Ok(false);
         }
+        self.note_removed(removed);
         let before = std::mem::replace(slot, after.clone());
         self.record_layers(vec![Change::Layer {
             glyph: glyph.into(),
@@ -577,6 +585,19 @@ impl History {
         }]);
         touch_one(font, glyph);
         Ok(true)
+    }
+
+    fn note_removed(&mut self, removed: usize) {
+        if removed > 0 {
+            self.tt_hints_removed = removed;
+            self.tt_hint_edits += 1;
+        }
+    }
+
+    /// How many TrueType hints the latest edit that removed any took away, and a
+    /// number that grows with each such edit (so it is reported once).
+    pub fn tt_hints_removed(&self) -> (u64, usize) {
+        (self.tt_hint_edits, self.tt_hints_removed)
     }
 
     /// Replaces the kerning of a master and records the change.
@@ -648,10 +669,13 @@ impl History {
     /// a font-level step, and the histories of glyphs that are gone are dropped.
     pub fn apply_font(&mut self, font: &mut Font, after: Font) -> Result<bool> {
         after.validate()?;
+        let mut after = after;
+        // TrueType hints on renumbered nodes are removed (SMO-72).
+        let removed = crate::tthints::reconcile_font(font, &mut after);
         if *font == after {
             return Ok(false);
         }
-        let mut after = after;
+        self.note_removed(removed);
         if let Some(changes) = layer_only_changes(font, &mut after) {
             *font = after;
             let touched: HashSet<String> = changes
