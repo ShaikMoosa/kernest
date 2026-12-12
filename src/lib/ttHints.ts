@@ -47,8 +47,19 @@ export function hintsFor(hints: TtHint[], horizontal: boolean): { hint: TtHint; 
   return hints.map((hint, index) => ({ hint, index })).filter(({ hint }) => !!hint.horizontal === horizontal);
 }
 
+/** What identifies a hint: its kind, direction and nodes (not its rounding). */
+const hintKey = (x: TtHint) => JSON.stringify([x.kind, !!x.horizontal, x.origin, x.target ?? null, x.other1 ?? null, x.other2 ?? null]);
+
 /** Whether an equal hint is already in the list (same kind, direction and nodes). */
 export function hasHint(hints: TtHint[], h: TtHint): boolean {
-  const key = (x: TtHint) => JSON.stringify([x.kind, !!x.horizontal, x.origin, x.target ?? null, x.other1 ?? null, x.other2 ?? null]);
-  return hints.some((x) => key(x) === key(h));
+  return indexOfHint(hints, h) >= 0;
 }
+
+/** Where a hint is in the list now (-1 when it's gone), so a selection survives undo. */
+export function indexOfHint(hints: TtHint[], h: TtHint): number {
+  const k = hintKey(h);
+  return hints.findIndex((x) => hintKey(x) === k);
+}
+
+/** The hint kinds whose marker sits on a node rather than between two. */
+export const MARKER_ON_NODE: ReadonlySet<string> = new Set(["anchor", "interpolate", "delta"]);

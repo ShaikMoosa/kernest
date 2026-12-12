@@ -17,7 +17,7 @@ import { evalField, handleInfo, referencePoint, scaleSelection, selectedBounds, 
 import { classifyHeight, zoneRange, type ZoneMark } from "../lib/zones";
 import { combineSelection, extendLasso, insidePolygon, isLassoClick, selectModeFor, type LassoPt, type SelectMode } from "../lib/lasso";
 import { ColorGlyph } from "./ColorGlyph";
-import { hasHint, hintsFor, makeHint, NODES_NEEDED, pickNode } from "../lib/ttHints";
+import { hasHint, hintsFor, indexOfHint, makeHint, MARKER_ON_NODE, NODES_NEEDED, pickNode } from "../lib/ttHints";
 import { PaintDialog } from "./PaintDialog";
 import { PixelPreviewPanel } from "./PixelPreviewPanel";
 import { PreviewDock } from "./PreviewPane";
@@ -512,7 +512,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   // SMO-72: the TrueType Instructor's direction, picked nodes and selected hint.
   const [ttAxis, setTtAxis] = useState<"y" | "x">("y");
   const [ttPicked, setTtPicked] = useState<NodeRef[]>([]);
-  const [ttSel, setTtSel] = useState<number | null>(null);
+  // The selected hint itself, found again in the list each time (it may move or go
+  // with undo); its index when it's there.
+  const [ttSelHint, setTtSelHint] = useState<TtHint | null>(null);
+  const ttSelIndex = ttSelHint ? indexOfHint(layer?.ttHints ?? [], ttSelHint) : -1;
+  const ttSel = ttSelIndex >= 0 ? ttSelIndex : null;
   const [shapesOpen, setShapesOpen] = useState(false);
   const [orderAll, setOrderAll] = useState(true);
   // A smart handle being dragged: which component, which handle, the value so far.
@@ -959,7 +963,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         e.preventDefault();
         e.stopImmediatePropagation();
         saveTt((layer?.ttHints ?? []).filter((_, i) => i !== ttSel));
-        setTtSel(null);
+        setTtSelHint(null);
       }
     };
     window.addEventListener("keydown", on, true);
@@ -1268,14 +1272,17 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
 
   // ---------- Hit testing ----------
 
-  /** Where a TrueType hint's marker sits (font units): on its node, or halfway along
-   *  a stem, align or diagonal (SMO-72). */
-  function ttMarker(h: TtHint): Pt | null {
+  /** Where a TrueType hint's marker sits on screen (SMO-72): halfway along a stem,
+   *  align or diagonal; beside the node (up and right) for the kinds on one node, so
+   *  the node itself can still be picked. */
+  function ttMarkerAt(h: TtHint): Pt | null {
     const n = (r?: NodeRef | null) => (r ? paths[r[0]]?.nodes[r[1]] : undefined);
     const o = n(h.origin);
     if (!o) return null;
     const tg = n(h.target);
-    return tg && h.kind !== "interpolate" ? { x: (o.x + tg.x) / 2, y: (o.y + tg.y) / 2 } : { x: o.x, y: o.y };
+    if (tg && !MARKER_ON_NODE.has(h.kind)) return toScreen((o.x + tg.x) / 2, (o.y + tg.y) / 2);
+    const p = toScreen(o.x, o.y);
+    return { x: p.x + 14, y: p.y - 14 };
   }
 
   function hitNode(sp: Pt): string | null {
@@ -1429,14 +1436,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
 
     if (activeTool === "tt") {
       // A hint's marker selects the hint; a node joins the picked ones.
-      for (const { hint, index } of hintsFor(layer.ttHints ?? [], ttAxis === "y")) {
-        const m = ttMarker(hint);
-        if (!m) continue;
-        const ms = toScreen(m.x, m.y);
-        if (Math.hypot(ms.x - sp.x, ms.y - sp.y) <= HIT) { setTtSel(index); return; }
+      for (const { hint } of hintsFor(layer.ttHints ?? [], ttAxis === "y")) {
+        const ms = ttMarkerAt(hint);
+        if (ms && Math.hypot(ms.x - sp.x, ms.y - sp.y) <= HIT) { setTtSelHint(hint); return; }
       }
       const hit = hitNode(sp);
-      setTtSel(null);
+      setTtSelHint(null);
       if (hit) {
         const [pi, ni] = hit.split(":").map(Number);
         setTtPicked((p) => pickNode(p, [pi, ni], e.shiftKey));
@@ -2880,9 +2885,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               <g className="tt-hints" pointerEvents="none">
                 {hintsFor(layer.ttHints ?? [], ttAxis === "y").map(({ hint, index }) => {
                   const o = at(hint.origin), tg = at(hint.target), a = at(hint.other1), b = at(hint.other2);
-                  const m = ttMarker(hint);
-                  if (!o || !m) return null;
-                  const mp = toScreen(m.x, m.y);
+                  const mp = ttMarkerAt(hint);
+                  if (!o || !mp) return null;
                   return (
                     <g key={`tt${index}`} className={`tt-hint tt-${hint.kind}${ttSel === index ? " is-selected" : ""}`}>
                       {tg && <line x1={o.x} y1={o.y} x2={tg.x} y2={tg.y} className={hint.kind === "align" ? "tt-line tt-dashed" : "tt-line"} />}
@@ -2964,11 +2968,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             if (hasHint(hints, h)) { onWarning?.(t("This hint is already there.")); return; }
             saveTt([...hints, h]);
             setTtPicked([]);
-            setTtSel(hints.length);
+            setTtSelHint(h);
           };
           const sel = ttSel !== null ? hints[ttSel] : undefined;
-          const change = (patch: Partial<TtHint>) => sel && ttSel !== null && saveTt(hints.map((h, i) => (i === ttSel ? { ...h, ...patch } : h)));
-          const remove = () => { if (ttSel === null) return; saveTt(hints.filter((_, i) => i !== ttSel)); setTtSel(null); };
+          const change = (patch: Partial<TtHint>) => {
+            if (!sel || ttSel === null) return;
+            saveTt(hints.map((h, i) => (i === ttSel ? { ...h, ...patch } : h)));
+            setTtSelHint({ ...sel, ...patch });
+          };
+          const remove = () => { if (ttSel === null) return; saveTt(hints.filter((_, i) => i !== ttSel)); setTtSelHint(null); };
           const kinds: [keyof typeof NODES_NEEDED, string, string][] = [
             ["anchor", t("Anchor"), t("Snaps the node to the pixel grid (1 node)")],
             ["stem", t("Stem"), t("Keeps the distance between two nodes even (2 nodes)")],
@@ -2980,8 +2988,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             <div className="annot-palette hoi-panel tt-panel" role="toolbar" aria-label={t("TrueType Instructor")}>
               <span className="k-caption muted">{t("TrueType hints")}</span>
               <div className="segmented" role="group" aria-label={t("Hint direction")}>
-                <button type="button" aria-pressed={horizontal} className={`segment${horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes up and down")} onClick={() => { setTtAxis("y"); setTtSel(null); }}>Y</button>
-                <button type="button" aria-pressed={!horizontal} className={`segment${!horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes sideways")} onClick={() => { setTtAxis("x"); setTtSel(null); }}>X</button>
+                <button type="button" aria-pressed={horizontal} className={`segment${horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes up and down")} onClick={() => { setTtAxis("y"); setTtSelHint(null); }}>Y</button>
+                <button type="button" aria-pressed={!horizontal} className={`segment${!horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes sideways")} onClick={() => { setTtAxis("x"); setTtSelHint(null); }}>X</button>
               </div>
               <span className="toolbar-sep" />
               {kinds.map(([kind, label, help]) => (
