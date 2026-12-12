@@ -269,7 +269,7 @@ export function FilterDialog({ name, glyph, masterId, selection, onCancel, onApp
               </label>
             )}
           </div>
-          {why && <p className="notice notice-warning k-label" role="status">{why}</p>}
+          {why && <output className="notice notice-warning k-label filter-why">{why}</output>}
           {locked && <p className="notice notice-warning k-label">{t("This glyph is locked. Unlock it to edit.")}</p>}
           {error && <p className="notice notice-danger k-label">{error}</p>}
         </div>
