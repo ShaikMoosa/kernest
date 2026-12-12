@@ -31,3 +31,15 @@ test("hints are shown per direction, and duplicates are found", () => {
   assert.equal(hasHint(list, makeHint("anchor", [[0, 1]], true)), true);
   assert.equal(hasHint(list, makeHint("anchor", [[0, 1]], false)), false);
 });
+
+test("a selected hint is found again after the list changes", async () => {
+  const { indexOfHint } = await import("../src/lib/ttHints.ts");
+  const a = makeHint("anchor", [[0, 1]], true);
+  const s = makeHint("stem", [[0, 1], [0, 2]], true);
+  assert.equal(indexOfHint([a, s], s), 1);
+  // Undo took the first one away: the stem is now first, not gone.
+  assert.equal(indexOfHint([s], s), 0);
+  // Its rounding changed: still the same hint.
+  assert.equal(indexOfHint([{ ...s, rounding: "roundUp" }], s), 0);
+  assert.equal(indexOfHint([a], s), -1);
+});
