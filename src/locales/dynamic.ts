@@ -183,6 +183,7 @@ export const DYNAMIC_KEYS = [
   "Char",
   "Knife (E)",
   "Measure (L)",
+  "TrueType Instructor (Shift+I)",
   "Zoom (Z) · or hold Ctrl+Space",
   "Hand (H) · or hold Space",
   // Filter dialog titles

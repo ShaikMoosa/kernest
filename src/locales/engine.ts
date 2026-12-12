@@ -738,4 +738,11 @@ export const ENGINE_MESSAGES = [
   "Left as they are, because their background doesn't match the outline point for point: {list}.",
   "{filter}: the thickness must be at least 1, and the spacing larger than it.",
   "{filter}: the segment length must be at least 1, and the amounts 0 or more.",
+  // SMO-72 part 2 · TrueType hints
+  "A stem hint needs two nodes.",
+  "An align hint needs two nodes.",
+  "An interpolate hint needs a node and two reference nodes.",
+  "A diagonal hint needs four nodes.",
+  "A hint uses a node that isn't on this layer.",
+  "A hint can't use the same node twice.",
 ];

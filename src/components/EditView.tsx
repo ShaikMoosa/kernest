@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
-import { backend, errorMessage, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
+import { backend, errorMessage, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
 import { SmartDialog, type SmartDialogMode } from "./SmartDialog";
@@ -17,6 +17,7 @@ import { evalField, handleInfo, referencePoint, scaleSelection, selectedBounds, 
 import { classifyHeight, zoneRange, type ZoneMark } from "../lib/zones";
 import { combineSelection, extendLasso, insidePolygon, isLassoClick, selectModeFor, type LassoPt, type SelectMode } from "../lib/lasso";
 import { ColorGlyph } from "./ColorGlyph";
+import { hasHint, hintsFor, makeHint, NODES_NEEDED, pickNode } from "../lib/ttHints";
 import { PaintDialog } from "./PaintDialog";
 import { PixelPreviewPanel } from "./PixelPreviewPanel";
 import { PreviewDock } from "./PreviewPane";
@@ -29,7 +30,7 @@ import { currentTension, selectionSpan, setTension, stemMatches, tensionPresets,
 import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionOnSwitch, lineToCurve, movePointsOnly, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, penInHandle, segmentKeys, stepPoint, toggleSmooth, wheelPan, type Segment } from "../lib/editTools";
 import { MasterOverlay } from "./MasterOverlay";
 
-type Tool = "select" | "pen" | "pencil" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "hand" | "measure" | "zoom";
+type Tool = "select" | "pen" | "pencil" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "tt" | "hand" | "measure" | "zoom";
 type AnnotSub = "select" | Annotation["kind"];
 interface Pt { x: number; y: number }
 interface View { s: number; ox: number; oy: number }
@@ -48,6 +49,7 @@ const TOOLS: { id: Tool; key: string; shift?: boolean; label: string; icon: Reac
   { id: "pixel", key: "x", label: "Pixel (X)", icon: <><rect x="4" y="4" width="7" height="7" /><rect x="13" y="13" width="7" height="7" /><rect x="4" y="13" width="7" height="7" opacity="0.4" /></> },
   { id: "annotate", key: "a", label: "Annotate (A)", icon: <><path d="M5 4h14v11H9l-4 4z" /><path d="M9 9h6" /></> },
   { id: "hoi", key: "i", label: "Interpolation curves (I)", icon: <><path d="M5 18C6 9 13 6 19 6" strokeDasharray="2 2" /><path d="M5 15l3 3-3 3-3-3z" /><path d="M19 3l3 3-3 3-3-3z" /></> },
+  { id: "tt", key: "i", shift: true, label: "TrueType Instructor (Shift+I)", icon: <><path d="M4 6h10M9 6v12" /><path d="M14 11h6M17 11v7" /><path d="M3 21h18" strokeDasharray="2 2" /></> },
   { id: "measure", key: "l", label: "Measure (L)", icon: <><path d="M4 20L20 4" /><path d="M4 15v5h5" /><path d="M20 9V4h-5" /></> },
   { id: "zoom", key: "z", label: "Zoom (Z) · or hold Ctrl+Space", icon: <><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5 5" /><path d="M8 10.5h5M10.5 8v5" /></> },
   { id: "hand", key: "h", label: "Hand (H) · or hold Space", icon: <path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11V5a1.5 1.5 0 0 1 3 0v6V6.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2L4 15a1.5 1.5 0 0 1 2.2-2z" /> },
@@ -507,6 +509,10 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const [hoiAxis, setHoiAxis] = useState("");
   const [hoiSel, setHoiSel] = useState<{ pi: number; ni: number } | null>(null);
   const [hoiDrag, setHoiDrag] = useState<{ pi: number; ni: number; x: number; y: number } | null>(null);
+  // SMO-72: the TrueType Instructor's direction, picked nodes and selected hint.
+  const [ttAxis, setTtAxis] = useState<"y" | "x">("y");
+  const [ttPicked, setTtPicked] = useState<NodeRef[]>([]);
+  const [ttSel, setTtSel] = useState<number | null>(null);
   const [shapesOpen, setShapesOpen] = useState(false);
   const [orderAll, setOrderAll] = useState(true);
   // A smart handle being dragged: which component, which handle, the value so far.
@@ -940,6 +946,26 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     });
   }, [accept, onError]);
 
+  // SMO-72: the TrueType Instructor saves the layer's whole hint list.
+  const saveTt = useCallback((list: TtHint[]) => strokeCall(() => backend.setTtHints(glyph, masterId, list)), [glyph, masterId, strokeCall]);
+
+  // SMO-72: Delete removes the selected TrueType hint.
+  useEffect(() => {
+    if (!active || tool !== "tt" || ttSel === null) return;
+    const on = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT")) return;
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        saveTt((layer?.ttHints ?? []).filter((_, i) => i !== ttSel));
+        setTtSel(null);
+      }
+    };
+    window.addEventListener("keydown", on, true);
+    return () => window.removeEventListener("keydown", on, true);
+  }, [active, tool, ttSel, layer, saveTt]);
+
   const setMetricsKey = useCallback((metric: MetricName, key: string | null) => {
     chain.current = chain.current.then(async () => {
       try {
@@ -1242,6 +1268,16 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
 
   // ---------- Hit testing ----------
 
+  /** Where a TrueType hint's marker sits (font units): on its node, or halfway along
+   *  a stem, align or diagonal (SMO-72). */
+  function ttMarker(h: TtHint): Pt | null {
+    const n = (r?: NodeRef | null) => (r ? paths[r[0]]?.nodes[r[1]] : undefined);
+    const o = n(h.origin);
+    if (!o) return null;
+    const tg = n(h.target);
+    return tg && h.kind !== "interpolate" ? { x: (o.x + tg.x) / 2, y: (o.y + tg.y) / 2 } : { x: o.x, y: o.y };
+  }
+
   function hitNode(sp: Pt): string | null {
     if (!showNodes) return null;
     let best: string | null = null;
@@ -1388,6 +1424,25 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       saveAnnotations([...list, fresh]);
       setAnnSel(list.length);
       if (annSub === "text") setAnnSub("select");
+      return;
+    }
+
+    if (activeTool === "tt") {
+      // A hint's marker selects the hint; a node joins the picked ones.
+      for (const { hint, index } of hintsFor(layer.ttHints ?? [], ttAxis === "y")) {
+        const m = ttMarker(hint);
+        if (!m) continue;
+        const ms = toScreen(m.x, m.y);
+        if (Math.hypot(ms.x - sp.x, ms.y - sp.y) <= HIT) { setTtSel(index); return; }
+      }
+      const hit = hitNode(sp);
+      setTtSel(null);
+      if (hit) {
+        const [pi, ni] = hit.split(":").map(Number);
+        setTtPicked((p) => pickNode(p, [pi, ni], e.shiftKey));
+      } else {
+        setTtPicked([]);
+      }
       return;
     }
 
@@ -2814,6 +2869,43 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               </g>
             );
           })}
+          {activeTool === "tt" && (() => {
+            // SMO-72: the hints of the chosen direction, and the picked nodes.
+            const at = (r?: NodeRef | null) => {
+              const n = r ? paths[r[0]]?.nodes[r[1]] : undefined;
+              return n ? toScreen(n.x, n.y) : null;
+            };
+            const marks: Record<string, string> = { anchor: "A", stem: "S", align: "L", interpolate: "I", diagonal: "D", delta: "Δ" };
+            return (
+              <g className="tt-hints" pointerEvents="none">
+                {hintsFor(layer.ttHints ?? [], ttAxis === "y").map(({ hint, index }) => {
+                  const o = at(hint.origin), tg = at(hint.target), a = at(hint.other1), b = at(hint.other2);
+                  const m = ttMarker(hint);
+                  if (!o || !m) return null;
+                  const mp = toScreen(m.x, m.y);
+                  return (
+                    <g key={`tt${index}`} className={`tt-hint tt-${hint.kind}${ttSel === index ? " is-selected" : ""}`}>
+                      {tg && <line x1={o.x} y1={o.y} x2={tg.x} y2={tg.y} className={hint.kind === "align" ? "tt-line tt-dashed" : "tt-line"} />}
+                      {a && <line x1={a.x} y1={a.y} x2={o.x} y2={o.y} className="tt-line tt-dotted" />}
+                      {b && hint.kind === "interpolate" && <line x1={b.x} y1={b.y} x2={o.x} y2={o.y} className="tt-line tt-dotted" />}
+                      {a && b && hint.kind === "diagonal" && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="tt-line" />}
+                      <circle cx={mp.x} cy={mp.y} r={8} className="tt-mark" />
+                      <text x={mp.x} y={mp.y + 3.5} className="tt-mark-text" textAnchor="middle">{marks[hint.kind]}</text>
+                    </g>
+                  );
+                })}
+                {ttPicked.map((r, i) => {
+                  const p = at(r);
+                  return p && (
+                    <g key={`ttp${r[0]}:${r[1]}`}>
+                      <circle cx={p.x} cy={p.y} r={9} className="tt-pick" />
+                      <text x={p.x + 11} y={p.y - 9} className="tt-pick-no">{i + 1}</text>
+                    </g>
+                  );
+                })}
+              </g>
+            );
+          })()}
           {smartDrag && (() => {
             const c = comps[smartDrag.ci];
             const { h } = smartDrag;
@@ -2858,6 +2950,53 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 {(sel.kind === "circle" || sel.kind === "text") && <MetricField onInvalid={onError} label={sel.kind === "circle" ? t("Diameter") : t("Width")} value={sel.size || (sel.kind === "circle" ? 120 : 200)} onCommit={(v) => put({ size: Math.max(1, v) })} />}
                 <button type="button" className="icon-btn" aria-label={t("Delete annotation")} title={t("Delete annotation")}
                   onClick={() => { saveAnnotations(list.filter((_, i) => i !== annSel)); setAnnSel(null); }}><CloseIcon size={14} /></button>
+              </>}
+            </div>
+          );
+        })()}
+        {activeTool === "tt" && (() => {
+          const hints = layer.ttHints ?? [];
+          const picked = ttPicked.filter((r) => paths[r[0]]?.nodes[r[1]]);
+          const horizontal = ttAxis === "y";
+          const add = (kind: keyof typeof NODES_NEEDED) => {
+            const h = makeHint(kind, picked, horizontal);
+            if (!h) return;
+            if (hasHint(hints, h)) { onWarning?.(t("This hint is already there.")); return; }
+            saveTt([...hints, h]);
+            setTtPicked([]);
+            setTtSel(hints.length);
+          };
+          const sel = ttSel !== null ? hints[ttSel] : undefined;
+          const change = (patch: Partial<TtHint>) => sel && ttSel !== null && saveTt(hints.map((h, i) => (i === ttSel ? { ...h, ...patch } : h)));
+          const remove = () => { if (ttSel === null) return; saveTt(hints.filter((_, i) => i !== ttSel)); setTtSel(null); };
+          const kinds: [keyof typeof NODES_NEEDED, string, string][] = [
+            ["anchor", t("Anchor"), t("Snaps the node to the pixel grid (1 node)")],
+            ["stem", t("Stem"), t("Keeps the distance between two nodes even (2 nodes)")],
+            ["align", t("Align"), t("Moves the second node with the first (2 nodes)")],
+            ["interpolate", t("Interpolate"), t("Keeps the first node's place between the next two (3 nodes)")],
+            ["diagonal", t("Diagonal"), t("A stem at an angle: two nodes of one edge, then two of the other (4 nodes)")],
+          ];
+          return (
+            <div className="annot-palette hoi-panel tt-panel" role="toolbar" aria-label={t("TrueType Instructor")}>
+              <span className="k-caption muted">{t("TrueType hints")}</span>
+              <div className="segmented" role="group" aria-label={t("Hint direction")}>
+                <button type="button" aria-pressed={horizontal} className={`segment${horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes up and down")} onClick={() => { setTtAxis("y"); setTtSel(null); }}>Y</button>
+                <button type="button" aria-pressed={!horizontal} className={`segment${!horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes sideways")} onClick={() => { setTtAxis("x"); setTtSel(null); }}>X</button>
+              </div>
+              <span className="toolbar-sep" />
+              {kinds.map(([kind, label, help]) => (
+                <button key={kind} type="button" className="btn btn-secondary btn-sm" title={help} disabled={picked.length !== NODES_NEEDED[kind] || !!layer.glyphLocked} onClick={() => add(kind)}>{label}</button>
+              ))}
+              {!sel && <span className="k-caption muted">{tn(picked.length, "1 node picked", "{n} nodes picked")}</span>}
+              {sel && <>
+                <span className="toolbar-sep" />
+                <select className="metric-input" aria-label={t("Rounding")} value={sel.rounding ?? "round"} onChange={(e) => change({ rounding: e.target.value as TtRounding })}>
+                  <option value="round">{t("Round")}</option>
+                  <option value="roundUp">{t("Round up")}</option>
+                  <option value="roundDown">{t("Round down")}</option>
+                  <option value="dontRound">{t("Don't round")}</option>
+                </select>
+                <button type="button" className="icon-btn" aria-label={t("Remove hint")} title={t("Remove hint (Delete)")} onClick={remove}><CloseIcon size={14} /></button>
               </>}
             </div>
           );
@@ -3961,6 +4100,7 @@ function hint(tool: Tool, lasso = false): string {
     case "pixel": return t("Click a grid cell to add or remove a pixel · drag to paint");
     case "annotate": return t("Pick a mark in the palette and click to place it · select to move or delete");
     case "hoi": return t("Drag a node's midpoint knob to curve its way to the next master · click a node to choose the curve type");
+    case "tt": return t("Click a node, Shift+click more, then add a hint in the panel · click a hint to select it · Delete removes it");
     case "ellipse": return t("Drag to draw an ellipse · Shift for a circle");
     case "knife": return t("Drag a line across the outline to cut paths · Esc cancels");
     case "measure": return t("Drag a line across the outline to measure distances and angles · Esc clears");

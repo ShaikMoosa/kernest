@@ -178,6 +178,7 @@ fn main() {
             commands::glyphs_using,
             commands::master_compatibility,
             commands::set_hoi,
+            commands::set_tt_hints,
             images::set_annotations,
             images::set_layer_image,
             images::drop_images_on_glyphs,
