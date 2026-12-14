@@ -191,19 +191,27 @@ pub fn tt_preview(
     master_id: String,
     ppem: u16,
 ) -> CmdResult<TtPreviewView> {
+    let mut guard = lock(&state)?;
+    tt_preview_in(doc_mut(&mut guard)?, &glyph, &master_id, ppem)
+}
+
+fn tt_preview_in(
+    doc: &mut Document,
+    glyph: &str,
+    master_id: &str,
+    ppem: u16,
+) -> CmdResult<TtPreviewView> {
     if ppem == 0 || ppem > 512 {
         return Err("Pixel sizes must be between 1 and 512.".into());
     }
-    let mut guard = lock(&state)?;
-    let doc = doc_mut(&mut guard)?;
-    let (bytes, order) = crate::features::preview_font(doc, &master_id, None)?;
+    let (bytes, order) = crate::features::preview_font(doc, master_id, None)?;
     let gid = order
         .iter()
-        .position(|n| *n == glyph)
+        .position(|n| n == glyph)
         .map(|i| GlyphId::new(i as u32))
         .ok_or("This glyph doesn't export, so it has no hinted preview.")?;
     let (hinted_bytes, problem) =
-        match kernest_export::hint_preview(&bytes, &doc.font, &master_id, None) {
+        match kernest_export::hint_preview(&bytes, &doc.font, master_id, None) {
             Ok(h) => (h, String::new()),
             Err(e) => (bytes.clone(), e),
         };
@@ -341,6 +349,92 @@ mod tests {
         assert!(!v.problem.is_empty());
         let g = &v.sizes[0].glyphs[0];
         assert_eq!(g.hinted, g.unhinted, "the hinted column falls back");
+    }
+
+    /// The x edges of a hinted outline (SVG path data in pixels), sorted, unique.
+    fn xs(path: &str) -> Vec<f64> {
+        let mut xs: Vec<f64> = path
+            .split(|c: char| c.is_ascii_alphabetic())
+            .filter_map(|seg| seg.split_whitespace().next()?.parse().ok())
+            .collect();
+        xs.sort_by(f64::total_cmp);
+        xs.dedup();
+        xs
+    }
+
+    /// Handbook 14.3.2 (Pixel Size, SMO-82): the TrueType Instructor's preview hints
+    /// the glyph at the chosen size, and refuses sizes it can't show.
+    #[test]
+    fn tt_preview_hints_the_glyph_at_its_pixel_size() {
+        let mut doc = hinted_doc();
+        let v = tt_preview_in(&mut doc, "H", "m01", 12).unwrap();
+        assert_eq!((v.ppem, v.units_per_em), (12, 1000));
+        assert!(v.problem.is_empty(), "{}", v.problem);
+        assert!(v.hinted.starts_with('M') && v.hinted.ends_with('Z'));
+        // Hinted at 12 px, the baseline and the cap-height zone land on whole
+        // pixels (0 and 8: 700 units is 8.4 px).
+        let ys: Vec<f64> = v
+            .hinted
+            .split(|c: char| c.is_ascii_alphabetic())
+            .filter_map(|seg| seg.split_whitespace().nth(1)?.parse().ok())
+            .collect();
+        let (top, bottom) = (
+            ys.iter().copied().fold(f64::MAX, f64::min),
+            ys.iter().copied().fold(f64::MIN, f64::max),
+        );
+        assert_eq!((top, bottom), (-8.0, 0.0), "{}", v.hinted);
+        // Twice the size, twice the advance.
+        let big = tt_preview_in(&mut doc, "H", "m01", 24).unwrap();
+        assert!((big.advance - 2.0 * v.advance).abs() <= 1.0);
+        assert!(tt_preview_in(&mut doc, "H", "m01", 0).is_err());
+        assert!(tt_preview_in(&mut doc, "H", "m01", 513).is_err());
+        doc.font.glyph_mut("H").unwrap().export = false;
+        doc.preview = None;
+        let Err(e) = tt_preview_in(&mut doc, "H", "m01", 12) else {
+            panic!("a glyph that doesn't export has no preview")
+        };
+        assert!(e.contains("doesn't export"), "{e}");
+    }
+
+    /// Handbook 14.3.6 (Hinting Preview, SMO-82): the preview shows the glyph's manual
+    /// TrueType hints. A stem hint on H's left stem makes it a whole number of pixels
+    /// wide; the snapshot is its edges at 11 px.
+    #[test]
+    fn tt_preview_shows_manual_hints() {
+        let mut doc = hinted_doc();
+        let plain = tt_preview_in(&mut doc, "H", "m01", 11).unwrap();
+        let h = doc.font.glyph("H").unwrap().layer("m01").unwrap().clone();
+        let kernest_core::Shape::Path(p) = &h.shapes[0] else {
+            panic!("H starts with a path")
+        };
+        // The two bottom nodes of the first path: its left stem's edges.
+        let mut bottom: Vec<usize> = (0..p.nodes.len())
+            .filter(|&i| p.nodes[i].y == 0.0)
+            .collect();
+        bottom.sort_by(|&a, &b| p.nodes[a].x.total_cmp(&p.nodes[b].x));
+        let hint = kernest_core::TtHint {
+            kind: kernest_core::TtHintKind::Stem,
+            horizontal: false,
+            origin: [0, bottom[0]],
+            target: Some([0, bottom[1]]),
+            direction: None,
+            other1: None,
+            other2: None,
+            rounding: kernest_core::TtRounding::Round,
+            stem: None,
+            extra: String::new(),
+        };
+        doc.font = kernest_core::tthints::set_hints(&doc.font, "H", "m01", vec![hint]).unwrap();
+        let hinted = tt_preview_in(&mut doc, "H", "m01", 11).unwrap();
+        assert!(hinted.problem.is_empty(), "{}", hinted.problem);
+        assert_ne!(
+            hinted.hinted, plain.hinted,
+            "the manual hint changes the preview"
+        );
+        // The left stem is the first contour.
+        let edges = xs(hinted.hinted.split('Z').next().unwrap());
+        let stem = (p.nodes[bottom[1]].x - p.nodes[bottom[0]].x) * 11.0 / 1000.0;
+        assert_eq!(edges[1] - edges[0], stem.round().max(1.0), "{edges:?}");
     }
 
     #[test]

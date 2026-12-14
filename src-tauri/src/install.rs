@@ -492,6 +492,43 @@ const PAGE: &str = include_str!("web_preview.html");
 mod tests {
     use super::*;
 
+    /// Handbook 14.3.7 (Web Preview, SMO-82): the local server serves the page, its
+    /// state and the exported WOFF2 files, and nothing else.
+    #[test]
+    fn web_preview_serves_the_page_state_and_fonts_only() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("fonts")).unwrap();
+        std::fs::write(state_path(dir.path()), br#"{"version":1}"#).unwrap();
+        std::fs::write(
+            dir.path().join("fonts").join("Sample-Regular.woff2"),
+            b"wOF2",
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("secret.txt"), b"no").unwrap();
+        let (kind, body) = route(dir.path(), "/").unwrap();
+        assert!(kind.starts_with("text/html"));
+        assert_eq!(body, PAGE.as_bytes());
+        // The page asks for the state, which names the fonts to load.
+        assert!(PAGE.contains("state.json"));
+        assert_eq!(
+            route(dir.path(), "/state.json").unwrap().1,
+            br#"{"version":1}"#
+        );
+        let (kind, body) = route(dir.path(), "/fonts/Sample-Regular.woff2").unwrap();
+        assert_eq!((kind, body.as_slice()), ("font/woff2", b"wOF2".as_slice()));
+        for bad in [
+            "/secret.txt",
+            "/fonts/../secret.txt",
+            "/fonts/..\\secret.txt",
+            "/fonts/C:/Windows/win.ini",
+            "/fonts/Sample-Regular.ttf",
+            "/fonts/",
+            "/fonts/Missing.woff2",
+        ] {
+            assert!(route(dir.path(), bad).is_none(), "{bad}");
+        }
+    }
+
     /// Handbook 3.14.6 (Previewing in Adobe Applications): the Export dialog offers
     /// the Adobe Fonts folder in Common Files, which Adobe apps read without installing.
     #[test]

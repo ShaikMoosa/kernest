@@ -591,3 +591,205 @@ mod tests {
         assert!(svg.contains("data:image/png;base64,"));
     }
 }
+
+/// SMO-82 · Colour-font export, one test per Glyphs Handbook section.
+#[cfg(test)]
+mod colour_format_tests {
+    use kernest_core::color::{self, Color};
+    use kernest_core::model::GlyphBitmap;
+    use kernest_core::GlyphSvg;
+    use write_fonts::read::{FontRef, TableProvider};
+    use write_fonts::types::Tag;
+
+    /// A PNG header for a picture `size` pixels square (enough for the exporter).
+    fn png(size: u32) -> Vec<u8> {
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        png.extend(size.to_be_bytes());
+        png.extend(size.to_be_bytes());
+        png.extend([8, 6, 0, 0, 0]);
+        png
+    }
+
+    fn export_with(
+        f: &kernest_core::Font,
+        assets: Option<&std::path::Path>,
+        formats: [bool; 3],
+    ) -> Vec<(String, Vec<u8>)> {
+        let out = tempfile::tempdir().unwrap();
+        let mut opts = crate::ExportOptions::ttf(false, true, out.path());
+        [opts.ttf, opts.otf, opts.woff2] = formats;
+        opts.assets_dir = assets.map(|p| p.to_path_buf());
+        let r = crate::export(f, &opts).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        r.files
+            .iter()
+            .map(|x| (x.format.to_string(), std::fs::read(&x.path).unwrap()))
+            .collect()
+    }
+
+    /// 15.4.2 Preparing Images and 15.4.3 Adding Images to Glyphs: one sbix strike
+    /// per pixel size the glyphs have pictures for, smallest first.
+    #[test]
+    fn sbix_has_one_strike_per_pixel_size() {
+        let assets = tempfile::tempdir().unwrap();
+        for size in [16u32, 32, 64] {
+            std::fs::write(assets.path().join(format!("a{size}.png")), png(size)).unwrap();
+        }
+        let mut f = kernest_core::sample::sample_font();
+        for (glyph, sizes) in [("A", [16u16, 64].as_slice()), ("B", [32u16].as_slice())] {
+            for &ppem in sizes {
+                f.glyph_mut(glyph).unwrap().bitmaps.push(GlyphBitmap {
+                    ppem,
+                    path: format!("a{ppem}.png"),
+                    x: 0.0,
+                    y: 0.0,
+                });
+            }
+        }
+        let files = export_with(&f, Some(assets.path()), [true, false, false]);
+        let font = FontRef::new(&files[0].1).unwrap();
+        let sbix = font.table_data(Tag::new(b"sbix")).expect("sbix table");
+        let sbix = sbix.as_bytes();
+        let strikes = u32::from_be_bytes(sbix[4..8].try_into().unwrap()) as usize;
+        assert_eq!(strikes, 3);
+        let ppems: Vec<u16> = (0..strikes)
+            .map(|i| {
+                let off = u32::from_be_bytes(sbix[8 + 4 * i..12 + 4 * i].try_into().unwrap());
+                u16::from_be_bytes(sbix[off as usize..off as usize + 2].try_into().unwrap())
+            })
+            .collect();
+        assert_eq!(ppems, [16, 32, 64]);
+    }
+
+    /// 15.5.2 Importing Existing SVG Files: a glyph's SVG file goes into the SVG
+    /// table under that glyph's id, placed by its position and scale.
+    #[test]
+    fn svg_files_go_into_the_svg_table() {
+        let assets = tempfile::tempdir().unwrap();
+        std::fs::write(
+            assets.path().join("o.svg"),
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="tomato"/></svg>"#,
+        )
+        .unwrap();
+        let mut f = kernest_core::sample::sample_font();
+        f.glyph_mut("O").unwrap().svg = Some(GlyphSvg {
+            path: "o.svg".into(),
+            x: 20.0,
+            y: 0.0,
+            scale: 70.0,
+        });
+        let files = export_with(&f, Some(assets.path()), [true, false, false]);
+        let bytes = &files[0].1;
+        let ids = crate::colr::glyph_ids(bytes).unwrap();
+        let font = FontRef::new(bytes).unwrap();
+        let svg = font.table_data(Tag::new(b"SVG ")).expect("SVG table");
+        let svg = String::from_utf8_lossy(svg.as_bytes()).to_string();
+        assert!(svg.contains(&format!("id=\"glyph{}\"", ids["O"])), "{svg}");
+        assert!(svg.contains("fill=\"tomato\""));
+        // 10 units tall at scale 70 is 700: its top sits at -700 in SVG space.
+        assert!(svg.contains("matrix(70 0 0 70 20 -700)"), "{svg}");
+    }
+
+    /// 15.3.1 Defining the Color Palette: every palette goes into CPAL, in order,
+    /// with its colours (and their opacity).
+    #[test]
+    fn cpal_holds_every_palette_in_order() {
+        let pal = |cs: [&str; 2]| cs.map(|c| Color::parse(c).unwrap()).to_vec();
+        let f = color::set_palettes(
+            &kernest_core::sample::sample_font(),
+            vec![pal(["#e63946", "#2a9d8f80"]), pal(["#ffffff", "#000000"])],
+        )
+        .unwrap();
+        let (f, _) = color::add_color_layer(&f, "O", "m01").unwrap();
+        let files = export_with(&f, None, [true, false, false]);
+        let font = FontRef::new(&files[0].1).unwrap();
+        let cpal = font.cpal().unwrap();
+        assert_eq!(cpal.num_palettes(), 2);
+        assert_eq!(cpal.num_palette_entries(), 2);
+        let records = cpal.color_records_array().unwrap().unwrap();
+        let first = cpal.color_record_indices()[0].get() as usize;
+        let c = records[first + 1];
+        // CPAL stores BGRA.
+        assert_eq!(
+            (c.red(), c.green(), c.blue(), c.alpha()),
+            (0x2a, 0x9d, 0x8f, 0x80)
+        );
+        let second = cpal.color_record_indices()[1].get() as usize;
+        assert_eq!(records[second].red(), 0xff);
+    }
+
+    /// 15.1.3 Exporting Color Fonts: TTF, OTF and WOFF2 all carry COLR and CPAL.
+    #[test]
+    fn every_format_carries_colr_and_cpal() {
+        let f = color::set_palettes(
+            &kernest_core::sample::sample_font(),
+            vec![vec![Color::parse("#264653").unwrap()]],
+        )
+        .unwrap();
+        let (f, _) = color::add_color_layer(&f, "O", "m01").unwrap();
+        let files = export_with(&f, None, [true, true, true]);
+        let mut formats: Vec<&str> = files.iter().map(|(fmt, _)| fmt.as_str()).collect();
+        formats.sort();
+        assert_eq!(formats, ["otf", "ttf", "woff2"]);
+        for (fmt, bytes) in &files {
+            let tags: Vec<[u8; 4]> = if fmt == "woff2" {
+                woff2_tags(bytes)
+            } else {
+                let font = FontRef::new(bytes).unwrap();
+                font.table_directory
+                    .table_records()
+                    .iter()
+                    .map(|r| r.tag().to_be_bytes())
+                    .collect()
+            };
+            for tag in [*b"COLR", *b"CPAL"] {
+                assert!(tags.contains(&tag), "{fmt} has {tag:?}");
+            }
+        }
+    }
+
+    /// The table tags in a WOFF2 file's table directory.
+    fn woff2_tags(w: &[u8]) -> Vec<[u8; 4]> {
+        assert_eq!(&w[0..4], b"wOF2");
+        let count = u16::from_be_bytes([w[12], w[13]]) as usize;
+        let mut at = 48;
+        let base128 = |at: &mut usize| {
+            let mut v = 0u32;
+            loop {
+                let b = w[*at];
+                *at += 1;
+                v = (v << 7) | u32::from(b & 0x7F);
+                if b & 0x80 == 0 {
+                    return v;
+                }
+            }
+        };
+        let mut tags = Vec::new();
+        for _ in 0..count {
+            let flags = w[at];
+            at += 1;
+            let index = usize::from(flags & 0x3F);
+            let tag = if index == 63 {
+                let t = [w[at], w[at + 1], w[at + 2], w[at + 3]];
+                at += 4;
+                t
+            } else {
+                *crate::woff2::KNOWN_TAGS[index]
+            };
+            base128(&mut at);
+            // glyf and loca carry a transformed length unless their transform is 3;
+            // other tables only when it isn't 0.
+            let version = flags >> 6;
+            let transformed = if &tag == b"glyf" || &tag == b"loca" {
+                version == 0
+            } else {
+                version != 0
+            };
+            if transformed {
+                base128(&mut at);
+            }
+            tags.push(tag);
+        }
+        tags
+    }
+}
