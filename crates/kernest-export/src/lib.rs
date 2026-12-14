@@ -17,6 +17,7 @@ mod hint;
 mod kern;
 pub mod names;
 mod stat;
+mod tt;
 pub mod ufo;
 mod vorg;
 pub mod woff;
@@ -242,22 +243,28 @@ fn compiled_order(bytes: &[u8], font: &Font) -> Option<Vec<String>> {
 }
 
 /// The preview compile with the font's TrueType hinting applied, for the edit
-/// view's pixel preview. Uses the same settings and mappings as a TTF export.
+/// view's pixel preview. Uses the same settings and mappings as a TTF export, and
+/// the glyphs' manual TrueType hints (`master_id`'s, or at `location`).
 pub fn hint_preview(
     ttf: &[u8],
     font: &Font,
+    master_id: &str,
     location: Option<&Location>,
 ) -> Result<Vec<u8>, String> {
     let tmp =
         tempfile::tempdir().map_err(|e| format!("could not create a temporary folder: {e}"))?;
-    hint::autohint(
+    let auto = hint::autohint(
         ttf,
         &font.info.hinting.clone().unwrap_or_default(),
         font,
         location,
         tmp.path(),
         "preview",
-    )
+    )?;
+    let at = location
+        .cloned()
+        .or_else(|| font.master(master_id).map(|m| m.location.clone()));
+    Ok(tt::add_manual_hints(&auto, font, at.as_ref(), None, false)?.map_or(auto, |h| h.bytes))
 }
 
 /// One master as a UFO source. For a static font (`for_static`) each glyph uses the
@@ -828,14 +835,37 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
     // The font's own gasp table ("gasp Table") replaces the autohinter's.
     let gasp =
         (!font.info.gasp.is_empty()).then(|| kernest_core::hinting::gasp_table(&font.info.gasp));
+    // `layers`: the outlines a static font was compiled from (`None` for the
+    // variable font, which is compiled from the masters).
     let truetype = |report: &mut ExportReport,
                     label: &str,
                     name: &str,
                     bytes: &[u8],
                     location: Option<&Location>,
-                    autohint: bool|
+                    autohint: bool,
+                    layers: Option<&[(String, Layer)]>|
      -> Vec<u8> {
         let tt = hinted(report, label, name, bytes, location, autohint);
+        // Manual TrueType hints replace the autohinter's for their glyphs (SMO-72).
+        let tt = if opts.ttf || opts.woff2 || opts.woff {
+            match tt::add_manual_hints(&tt, font, location, layers, layers.is_none()) {
+                Ok(Some(h)) => {
+                    report
+                        .warnings
+                        .extend(h.warnings.into_iter().map(|w| format!("{label}: {w}")));
+                    h.bytes
+                }
+                Ok(None) => tt,
+                Err(e) => {
+                    report.problems.push(format!(
+                        "{label}: {e}; exported without the manual TrueType hints."
+                    ));
+                    tt
+                }
+            }
+        } else {
+            tt
+        };
         match &gasp {
             Some(g) => match hint::put_table(&tt, b"gasp", g) {
                 Ok(b) => b,
@@ -908,7 +938,7 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
                     bytes
                 }
             };
-            let tt = truetype(report, label, file_base, &bytes, None, true);
+            let tt = truetype(report, label, file_base, &bytes, None, true, None);
             let tt = colorize(report, label, &bytes, tt, true, None);
             if opts.ttf {
                 emit(
@@ -1220,6 +1250,7 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
                         &bytes,
                         Some(location),
                         inst.is_none_or(|i| i.autohint),
+                        Some(&src.layers),
                     );
                     let tt = colorize(&mut report, style, &bytes, tt, false, Some(location));
                     if opts.ttf {

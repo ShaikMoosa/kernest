@@ -91,10 +91,11 @@ fn preview(
     let chars: Vec<char> = text.chars().take(100).collect();
 
     let (bytes, order) = crate::features::preview_font(doc, master_id, location)?;
-    let (hinted_bytes, problem) = match kernest_export::hint_preview(&bytes, &doc.font, location) {
-        Ok(h) => (h, String::new()),
-        Err(e) => (bytes.clone(), e),
-    };
+    let (hinted_bytes, problem) =
+        match kernest_export::hint_preview(&bytes, &doc.font, master_id, location) {
+            Ok(h) => (h, String::new()),
+            Err(e) => (bytes.clone(), e),
+        };
     let plain =
         FontRef::new(&bytes).map_err(|e| format!("could not read the preview font: {e}"))?;
     let hinted = FontRef::new(&hinted_bytes)

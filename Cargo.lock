@@ -2853,6 +2853,7 @@ dependencies = [
  "plist",
  "rustybuzz",
  "serde",
+ "skrifa 0.47.0",
  "tempfile",
  "tilvisan",
  "write-fonts 0.55.0",
