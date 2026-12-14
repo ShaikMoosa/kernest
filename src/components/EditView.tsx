@@ -303,6 +303,29 @@ function placeholderOf(c: ComponentView, glyphNames: Set<string>): ComponentView
   return c.placeholder ?? (glyphNames.has(c.base) ? undefined : "missing");
 }
 
+/** SMO-72 part 4 · The pixels of a hinted outline (pixel units, y down): on where
+ * the outline covers at least half of the pixel, as the Pixel preview panel draws
+ * them. */
+function pixelCells(preview: TtPreview): { cells: [number, number][]; left: number; right: number; top: number; bottom: number } | null {
+  const left = -4, right = Math.ceil(preview.advance) + 4;
+  const top = -Math.ceil(preview.ppem * 1.5), bottom = Math.ceil(preview.ppem * 0.6);
+  const canvas = document.createElement("canvas");
+  canvas.width = right - left;
+  canvas.height = bottom - top;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.translate(-left, -top);
+  ctx.fill(new Path2D(preview.hinted));
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const cells: [number, number][] = [];
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++) {
+      if (data[(y * canvas.width + x) * 4 + 3] >= 128) cells.push([x + left, y + top]);
+    }
+  }
+  return { cells, left, right, top, bottom };
+}
+
 export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
@@ -976,25 +999,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
 
   // Its pixels: on where the hinted outline covers at least half of the pixel (as
   // the Pixel preview panel draws them), in pixel units, y down.
-  const ttCells = useMemo(() => {
-    if (!ttPreview || typeof document === "undefined") return null;
-    const left = -4, right = Math.ceil(ttPreview.advance) + 4;
-    const top = -Math.ceil(ttPreview.ppem * 1.5), bottom = Math.ceil(ttPreview.ppem * 0.6);
-    const canvas = document.createElement("canvas");
-    canvas.width = right - left;
-    canvas.height = bottom - top;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.translate(-left, -top);
-    ctx.fill(new Path2D(ttPreview.hinted));
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    const cells: [number, number][] = [];
-    for (let y = 0; y < canvas.height; y++) {
-      for (let x = 0; x < canvas.width; x++) {
-        if (data[(y * canvas.width + x) * 4 + 3] >= 128) cells.push([x + left, y + top]);
-      }
-    }
-    return { cells, left, right, top, bottom };
+  const [ttCells, setTtCells] = useState<{ cells: [number, number][]; left: number; right: number; top: number; bottom: number } | null>(null);
+  useEffect(() => {
+    setTtCells(ttPreview ? pixelCells(ttPreview) : null);
   }, [ttPreview]);
 
   // SMO-72: Delete removes the selected TrueType hint.
@@ -3058,7 +3065,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           const used = new Set(shifts.map(([s]) => s));
           let newSize = ttPpem || 12;
           while (used.has(newSize) && newSize < 255) newSize++;
-          const shiftLabel = (v: number) => `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${Math.abs(v)}`;
+          const shiftLabel = (v: number) => {
+            if (v > 0) return `+${v}`;
+            if (v < 0) return `\u2212${-v}`;
+            return "0";
+          };
           const kinds: [keyof typeof NODES_NEEDED, string, string][] = [
             ["anchor", t("Anchor"), t("Snaps the node to the pixel grid (1 node)")],
             ["stem", t("Stem"), t("Keeps the distance between two nodes even (2 nodes)")],
