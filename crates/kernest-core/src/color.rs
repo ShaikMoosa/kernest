@@ -544,6 +544,61 @@ pub fn split_color_layers(font: &Font) -> (Font, Vec<ColorGlyph>) {
     (f, colored)
 }
 
+/// SMO-73 (Handbook 15.1.1) · A master's colour layers share its width. After an edit
+/// (`before` → `after`), wherever a master layer's width changed its colour layers
+/// take it; where only a colour layer's width changed, the master layer and its
+/// other colour layers take that. Returns how many layers were adjusted.
+pub fn sync_widths(before: &Font, after: &mut Font) -> usize {
+    after
+        .glyphs
+        .iter_mut()
+        .filter(|g| g.is_color())
+        .map(|g| sync_glyph_widths(before.glyph(&g.name), g))
+        .sum()
+}
+
+/// [`sync_widths`] for one glyph, against how it was (`None`: a new glyph).
+pub fn sync_glyph_widths(before: Option<&Glyph>, g: &mut Glyph) -> usize {
+    let mut masters: Vec<String> = g
+        .layers
+        .iter()
+        .filter(|l| l.color.is_some())
+        .map(|l| l.master_id.clone())
+        .collect();
+    masters.sort();
+    masters.dedup();
+    let mut adjusted = 0;
+    for m in masters {
+        // The master layer and its colour layers.
+        let group: Vec<usize> = (0..g.layers.len())
+            .filter(|&i| {
+                let l = &g.layers[i];
+                l.master_id == m && (l.color.is_some() || l.key() == m)
+            })
+            .collect();
+        let was = |l: &Layer| before.and_then(|b| b.layer(l.key())).map(|o| o.width);
+        let changed = |l: &&Layer| was(l).is_none_or(|w| w != l.width);
+        let layers: Vec<&Layer> = group.iter().map(|&i| &g.layers[i]).collect();
+        let target = layers
+            .iter()
+            .find(|l| l.key() == m && changed(l))
+            .or_else(|| {
+                layers
+                    .iter()
+                    .find(|l| l.color.is_some() && was(l).is_some() && changed(l))
+            })
+            .map(|l| l.width);
+        let Some(width) = target else { continue };
+        for i in group {
+            if g.layers[i].width != width {
+                g.layers[i].width = width;
+                adjusted += 1;
+            }
+        }
+    }
+    adjusted
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -575,6 +630,43 @@ mod tests {
             serde_json::from_str::<Vec<Vec<Color>>>(&json).unwrap(),
             red_blue()
         );
+    }
+
+    #[test]
+    fn colour_layers_keep_their_masters_width() {
+        // SMO-73: master width changes reach its colour layers, and a colour layer's
+        // width change reaches the master and its other colour layers; each is one
+        // undo step.
+        let f = set_palettes(&sample_font(), red_blue()).unwrap();
+        let (f, a) = add_color_layer(&f, "O", "m01").unwrap();
+        let (mut font, b) = add_color_layer(&f, "O", "m01").unwrap();
+        let mut history = crate::edit::History::default();
+        let widths = |f: &Font| {
+            let g = f.glyph("O").unwrap();
+            [&"m01".to_string(), &a, &b].map(|k| g.layer(k).unwrap().width)
+        };
+        let start = widths(&font)[0];
+        assert_eq!(widths(&font), [start; 3]);
+
+        let mut master = font.glyph("O").unwrap().layer("m01").unwrap().clone();
+        master.width = start + 40.0;
+        assert!(history.apply(&mut font, "O", "m01", master).unwrap());
+        assert_eq!(widths(&font), [start + 40.0; 3]);
+        history.undo(&mut font);
+        assert_eq!(widths(&font), [start; 3]);
+
+        let mut top = font.glyph("O").unwrap().layer(&b).unwrap().clone();
+        top.width = start - 10.0;
+        assert!(history.apply(&mut font, "O", &b, top).unwrap());
+        assert_eq!(widths(&font), [start - 10.0; 3]);
+
+        // A whole-font edit (a batch metrics change, say) does the same.
+        let mut next = font.clone();
+        next.glyph_mut("O").unwrap().layer_mut("m01").unwrap().width = 333.0;
+        assert!(history.apply_font(&mut font, next).unwrap());
+        assert_eq!(widths(&font), [333.0; 3]);
+        // Glyphs without colour layers are left alone.
+        assert_eq!(sync_widths(&sample_font(), &mut sample_font()), 0);
     }
 
     #[test]
