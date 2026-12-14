@@ -3230,7 +3230,6 @@ export const ar: Dict = {
   "{n} nodes picked": { zero: "لم تُختر أي عقدة", one: "عقدة واحدة مختارة", two: "عقدتان مختارتان", few: "{n} عقد مختارة", many: "{n} عقدة مختارة", other: "{n} عقدة مختارة" },
   // SMO-72 part 3: manual TrueType hints in exports
   "{label}: manual TrueType hints left out of {n} glyph{s} ({list}): {reason}.": { zero: "{label}: تُركت تلميحات TrueType اليدوية خارج {n} حرف ({list}): {reason}.", one: "{label}: تُركت تلميحات TrueType اليدوية خارج حرف واحد ({list}): {reason}.", two: "{label}: تُركت تلميحات TrueType اليدوية خارج حرفين ({list}): {reason}.", few: "{label}: تُركت تلميحات TrueType اليدوية خارج {n} أحرف ({list}): {reason}.", many: "{label}: تُركت تلميحات TrueType اليدوية خارج {n} حرفًا ({list}): {reason}.", other: "{label}: تُركت تلميحات TrueType اليدوية خارج {n} حرف ({list}): {reason}." },
-  "{label}: {n} delta hint{s} left out: delta hints aren't exported yet.": { zero: "{label}: تُرك {n} تلميح دلتا: لا تُصدَّر تلميحات دلتا بعد.", one: "{label}: تُرك تلميح دلتا واحد: لا تُصدَّر تلميحات دلتا بعد.", two: "{label}: تُرك تلميحا دلتا: لا تُصدَّر تلميحات دلتا بعد.", few: "{label}: تُركت {n} تلميحات دلتا: لا تُصدَّر تلميحات دلتا بعد.", many: "{label}: تُرك {n} تلميحًا دلتا: لا تُصدَّر تلميحات دلتا بعد.", other: "{label}: تُرك {n} تلميح دلتا: لا تُصدَّر تلميحات دلتا بعد." },
   "{label}: manual TrueType hints were left out: the font has no glyph names to find the glyphs by.": "{label}: تُركت تلميحات TrueType اليدوية: لا أسماء حروف في الخط يُعثر بها على الحروف.",
   "{label}: {e}; exported without the manual TrueType hints.": "{label}: {e}؛ صُدّر دون تلميحات TrueType اليدوية.",
   "the glyph is exported as components": "يُصدَّر الحرف مكوّناتٍ",
@@ -3243,4 +3242,18 @@ export const ar: Dict = {
   "a diagonal hint needs four nodes": "يحتاج التلميح القطري إلى أربع عقد",
   "a diagonal hint's first two nodes are in the same place": "أول عقدتين في التلميح القطري في الموضع نفسه",
   "a diagonal hint's edge is too close to the direction it moves nodes in": "حافة التلميح القطري قريبة جدًا من الاتجاه الذي يحرّك فيه العقد",
+  // SMO-72 part 4: deltas and the hinted preview
+  "This node already has a delta in this direction: select it to add sizes.": "لهذه العقدة تلميح دلتا في هذا الاتجاه: حدّده لإضافة أحجام.",
+  "Moves one node at chosen sizes only (1 node)": "يحرّك عقدة واحدة في الأحجام المختارة فقط (عقدة واحدة)",
+  "Delta": "دلتا",
+  "Shows the glyph hinted at this size, in pixels per em, as a TTF export hints it": "يعرض الحرف مُلمَّحًا بهذا الحجم، بالبكسل لكل em، كما يلمّحه تصدير TTF",
+  "Off": "متوقف",
+  "Use a size from 1 to 255.": "استخدم حجمًا من 1 إلى 255.",
+  "No sizes yet": "لا أحجام بعد",
+  "Shift at {n} px": "الإزاحة عند {n} بكسل",
+  "Remove the shift at {n} px": "إزالة الإزاحة عند {n} بكسل",
+  "Adds a shift at the preview size, or the next free size": "يضيف إزاحة عند حجم المعاينة، أو عند الحجم التالي غير المستخدم",
+  "Add {n} px": "إضافة {n} بكسل",
+  "This glyph doesn't export, so it has no hinted preview.": "هذا الحرف لا يُصدَّر، فلا معاينة مُلمَّحة له.",
+  "A delta's sizes must be 1 to 255 pixels, and its shifts at most 8 pixels either way.": "يجب أن تكون أحجام تلميح الدلتا من 1 إلى 255 بكسل، وألا تتجاوز إزاحاته 8 بكسل في أي اتجاه.",
 };

@@ -747,7 +747,6 @@ export const ENGINE_MESSAGES = [
   "A hint can't use the same node twice.",
   // SMO-72 part 3: manual TrueType hints in exports
   "{label}: manual TrueType hints left out of {n} glyph{s} ({list}): {reason}.",
-  "{label}: {n} delta hint{s} left out: delta hints aren't exported yet.",
   "{label}: manual TrueType hints were left out: the font has no glyph names to find the glyphs by.",
   "{label}: {e}; exported without the manual TrueType hints.",
   "the glyph is exported as components",
@@ -760,4 +759,7 @@ export const ENGINE_MESSAGES = [
   "a diagonal hint needs four nodes",
   "a diagonal hint's first two nodes are in the same place",
   "a diagonal hint's edge is too close to the direction it moves nodes in",
+  // SMO-72 part 4
+  "This glyph doesn't export, so it has no hinted preview.",
+  "A delta's sizes must be 1 to 255 pixels, and its shifts at most 8 pixels either way.",
 ];

@@ -16,7 +16,13 @@ pub fn problem(hint: &crate::TtHint, layer: &Layer) -> Option<String> {
     use crate::TtHintKind::*;
     let needs = |ok: bool, what: &str| (!ok).then(|| what.to_string());
     let missing = match hint.kind {
-        Anchor | Delta => None,
+        Anchor => None,
+        Delta => needs(
+            delta_shifts(hint)
+                .iter()
+                .all(|&(ppem, shift)| (1..=255).contains(&ppem) && shift.abs() <= 8.0),
+            "A delta's sizes must be 1 to 255 pixels, and its shifts at most 8 pixels either way.",
+        ),
         Stem => needs(hint.target.is_some(), "A stem hint needs two nodes."),
         Align => needs(hint.target.is_some(), "An align hint needs two nodes."),
         Interpolate => needs(
@@ -42,6 +48,97 @@ pub fn problem(hint: &crate::TtHint, layer: &Layer) -> Option<String> {
         return Some("A hint can't use the same node twice.".into());
     }
     None
+}
+
+/// A delta hint's shifts, by size: (pixels per em, pixels to move in the hint's
+/// direction), smallest size first. Read from Glyphs' `settings = { ppm = { 13 = 0.25;
+/// }; };`, where a size's value is a shift, or `{ x = …; y = …; }` with one per
+/// direction (y for horizontal hints). Sizes without a shift in this direction are
+/// left out.
+pub fn delta_shifts(hint: &crate::TtHint) -> Vec<(u16, f64)> {
+    let tokens = plist_tokens(&hint.extra);
+    let Some(start) = tokens
+        .windows(3)
+        .position(|w| w[0] == "ppm" && w[1] == "=" && w[2] == "{")
+    else {
+        return Vec::new();
+    };
+    let axis = if hint.horizontal { "y" } else { "x" };
+    let mut out = Vec::new();
+    let mut i = start + 3;
+    // size = value; ... }
+    while i + 2 < tokens.len() && tokens[i] != "}" {
+        let size = tokens[i].parse::<u16>().ok();
+        if tokens[i + 1] != "=" {
+            break;
+        }
+        i += 2;
+        let shift = if tokens[i] == "{" {
+            i += 1;
+            let mut found = None;
+            while i + 2 < tokens.len() && tokens[i] != "}" {
+                if tokens[i] == axis && tokens[i + 1] == "=" {
+                    found = tokens[i + 2].parse::<f64>().ok();
+                }
+                i += 3;
+                if tokens.get(i).is_some_and(|t| t == ";") {
+                    i += 1;
+                }
+            }
+            i += 1;
+            found
+        } else {
+            let v = tokens[i].parse::<f64>().ok();
+            i += 1;
+            v
+        };
+        if tokens.get(i).is_some_and(|t| t == ";") {
+            i += 1;
+        }
+        if let (Some(size), Some(shift)) = (size, shift) {
+            if shift.is_finite() {
+                out.push((size, shift));
+            }
+        }
+    }
+    out.sort_by_key(|&(size, _)| size);
+    out
+}
+
+/// Old-style plist text split into tokens: punctuation, and words or quoted strings
+/// (without their quotes).
+fn plist_tokens(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '{' | '}' | '=' | ';' | '(' | ')' | ',' => out.push(c.to_string()),
+            '"' => {
+                let mut w = String::new();
+                while let Some(c) = chars.next() {
+                    match c {
+                        '\\' => w.extend(chars.next()),
+                        '"' => break,
+                        _ => w.push(c),
+                    }
+                }
+                out.push(w);
+            }
+            c if c.is_whitespace() => {}
+            _ => {
+                let mut w = c.to_string();
+                while let Some(&n) = chars.peek() {
+                    if n.is_whitespace() || "{}=;(),\"".contains(n) {
+                        break;
+                    }
+                    w.push(n);
+                    chars.next();
+                }
+                out.push(w);
+            }
+        }
+    }
+    out
 }
 
 /// Replaces a layer's TrueType hints (the Instructor tool), after checking each.
@@ -156,6 +253,45 @@ pub fn reconcile_font(old: &Font, new: &mut Font) -> usize {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn delta_shifts_read_both_forms() {
+        let mut h = crate::TtHint {
+            kind: crate::TtHintKind::Delta,
+            horizontal: true,
+            origin: [0, 0],
+            target: None,
+            direction: None,
+            other1: None,
+            other2: None,
+            rounding: crate::TtRounding::Round,
+            stem: None,
+            extra: "settings = { ppm = { 14 = { x = 1; y = -0.25; }; 13 = \"0.5\"; 20 = { x = 1; }; }; };\n".into(),
+        };
+        assert_eq!(delta_shifts(&h), vec![(13, 0.5), (14, -0.25)]);
+        h.horizontal = false;
+        assert_eq!(delta_shifts(&h), vec![(13, 0.5), (14, 1.0), (20, 1.0)]);
+        h.extra = "place = (1, 2);\n".into();
+        assert!(delta_shifts(&h).is_empty());
+        // Sizes and shifts are checked.
+        h.extra = "settings = {ppm = {300 = 1;};};".into();
+        let layer = {
+            let mut l = crate::Layer::new("m", 500.0);
+            l.shapes = vec![crate::Shape::Path(crate::Path {
+                closed: true,
+                nodes: vec![crate::Node::new(0.0, 0.0, crate::NodeKind::Line)],
+                locked: false,
+                stroke: None,
+                mask: false,
+            })];
+            l
+        };
+        assert!(problem(&h, &layer).unwrap().starts_with("A delta's sizes"));
+        h.extra = "settings = {ppm = {13 = 9;};};".into();
+        assert!(problem(&h, &layer).is_some());
+        h.extra = "settings = {ppm = {13 = -2;};};".into();
+        assert_eq!(problem(&h, &layer), None);
+    }
+
     use super::*;
     use crate::model::{Node, NodeKind, Path, TtHint, TtHintKind, TtRounding};
 

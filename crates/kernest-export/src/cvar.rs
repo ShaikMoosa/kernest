@@ -311,8 +311,221 @@ pub fn repair(font: &[u8]) -> Result<(Vec<u8>, Repair), String> {
     Ok((b.build(), repair))
 }
 
+/// One variation of a `cvar` table, decoded (SMO-72 part 5): its region (F2Dot14
+/// coordinates, one per fvar axis), the CVT entries it changes and by how much.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CvtTuple {
+    pub peak: Vec<i16>,
+    /// Start and end, when the region isn't the usual one from 0 to the peak.
+    pub intermediate: Option<(Vec<i16>, Vec<i16>)>,
+    pub points: Vec<u16>,
+    pub deltas: Vec<i16>,
+}
+
+/// Packed point numbers as a list: `None` means "all points".
+fn point_list(r: &mut Reader) -> Option<Option<Vec<u16>>> {
+    let first = r.u8()?;
+    if first == 0 {
+        return Some(None);
+    }
+    let count = if first & 0x80 != 0 {
+        (usize::from(first & 0x7F) << 8) | usize::from(r.u8()?)
+    } else {
+        usize::from(first)
+    };
+    let mut out = Vec::with_capacity(count);
+    let mut last = 0u16;
+    while out.len() < count {
+        let control = r.u8()?;
+        let run = usize::from(control & 0x7F) + 1;
+        for _ in 0..run {
+            let step = if control & 0x80 != 0 {
+                r.u16()?
+            } else {
+                u16::from(r.u8()?)
+            };
+            last = last.wrapping_add(step);
+            out.push(last);
+        }
+    }
+    (out.len() == count).then_some(Some(out))
+}
+
+/// `count` packed deltas.
+fn delta_list(r: &mut Reader, count: usize) -> Option<Vec<i16>> {
+    let mut out = Vec::with_capacity(count);
+    while out.len() < count {
+        let control = r.u8()?;
+        let run = usize::from(control & 0x3F) + 1;
+        for _ in 0..run {
+            let v = match control & 0xC0 {
+                0x80 => 0,
+                0x40 => r.u16()? as i16,
+                0xC0 => {
+                    let v = i32::from_be_bytes([r.u8()?, r.u8()?, r.u8()?, r.u8()?]);
+                    v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
+                }
+                _ => i16::from(r.u8()? as i8),
+            };
+            out.push(v);
+        }
+    }
+    (out.len() == count).then_some(out)
+}
+
+/// Every variation of a `cvar` table, with "all points" spelled out for `cvt_count`
+/// entries. `None` if it can't be read.
+pub(crate) fn read_tuples(
+    cvar_data: &[u8],
+    cvt_count: usize,
+    axis_count: usize,
+) -> Option<Vec<CvtTuple>> {
+    let mut r = Reader {
+        data: cvar_data,
+        pos: 4,
+    };
+    let count_field = r.u16()?;
+    let data_offset = usize::from(r.u16()?);
+    let count = usize::from(count_field & COUNT_MASK);
+    let coords = |r: &mut Reader| -> Option<Vec<i16>> {
+        (0..axis_count).map(|_| r.u16().map(|v| v as i16)).collect()
+    };
+    let mut heads = Vec::with_capacity(count);
+    for _ in 0..count {
+        let size = usize::from(r.u16()?);
+        let index = r.u16()?;
+        if index & EMBEDDED_PEAK_TUPLE == 0 {
+            return None;
+        }
+        let peak = coords(&mut r)?;
+        let intermediate = if index & INTERMEDIATE_REGION != 0 {
+            Some((coords(&mut r)?, coords(&mut r)?))
+        } else {
+            None
+        };
+        heads.push((size, index & PRIVATE_POINT_NUMBERS != 0, peak, intermediate));
+    }
+    let all = || (0..cvt_count).map(|i| i as u16).collect::<Vec<u16>>();
+    let mut d = Reader {
+        data: cvar_data,
+        pos: data_offset,
+    };
+    let shared = if count_field & SHARED_POINT_NUMBERS != 0 {
+        Some(point_list(&mut d)?.unwrap_or_else(all))
+    } else {
+        None
+    };
+    let mut out = Vec::with_capacity(count);
+    for (size, private, peak, intermediate) in heads {
+        let start = d.pos;
+        let mut t = Reader {
+            data: cvar_data.get(..start + size)?,
+            pos: start,
+        };
+        let points = if private {
+            point_list(&mut t)?.unwrap_or_else(all)
+        } else {
+            shared.clone()?
+        };
+        let deltas = delta_list(&mut t, points.len())?;
+        out.push(CvtTuple {
+            peak,
+            intermediate,
+            points,
+            deltas,
+        });
+        d.pos = start + size;
+    }
+    Some(out)
+}
+
+/// A `cvar` table with these variations, each with its own point numbers.
+pub(crate) fn write_tuples(tuples: &[CvtTuple]) -> Vec<u8> {
+    let mut headers = Vec::new();
+    let mut data = Vec::new();
+    let mut count = 0u16;
+    for t in tuples.iter().filter(|t| !t.points.is_empty()) {
+        let mut d = Vec::new();
+        let n = t.points.len();
+        if n < 0x80 {
+            d.push(n as u8);
+        } else {
+            d.extend((0x8000 | n as u16).to_be_bytes());
+        }
+        let mut last = 0u16;
+        for run in t.points.chunks(128) {
+            d.push(0x80 | (run.len() as u8 - 1));
+            for &p in run {
+                d.extend(p.wrapping_sub(last).to_be_bytes());
+                last = p;
+            }
+        }
+        for run in t.deltas.chunks(64) {
+            d.push(0x40 | (run.len() as u8 - 1));
+            for &v in run {
+                d.extend(v.to_be_bytes());
+            }
+        }
+        let mut index = EMBEDDED_PEAK_TUPLE | PRIVATE_POINT_NUMBERS;
+        if t.intermediate.is_some() {
+            index |= INTERMEDIATE_REGION;
+        }
+        headers.extend((d.len() as u16).to_be_bytes());
+        headers.extend(index.to_be_bytes());
+        for v in &t.peak {
+            headers.extend(v.to_be_bytes());
+        }
+        if let Some((start, end)) = &t.intermediate {
+            for v in start.iter().chain(end) {
+                headers.extend(v.to_be_bytes());
+            }
+        }
+        data.extend(d);
+        count += 1;
+    }
+    let mut out = vec![0, 1, 0, 0];
+    out.extend(count.to_be_bytes());
+    out.extend(((8 + headers.len()) as u16).to_be_bytes());
+    out.extend(headers);
+    out.extend(data);
+    out
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tuples_read_back_what_was_written() {
+        let tuples = vec![
+            CvtTuple {
+                peak: vec![16384, 0],
+                intermediate: None,
+                points: vec![0, 1, 5, 300],
+                deltas: vec![10, -3, 0, 400],
+            },
+            CvtTuple {
+                peak: vec![8192, 0],
+                intermediate: Some((vec![0, 0], vec![16384, 0])),
+                points: (0..200).collect(),
+                deltas: (0..200).map(|i| i as i16 - 100).collect(),
+            },
+        ];
+        let table = write_tuples(&tuples);
+        assert_eq!(read_tuples(&table, 301, 2), Some(tuples.clone()));
+        // The autohinter's repair reads such a table too (it only reorders it).
+        let (kept, _) = repair_table(&table, 301, 2).unwrap();
+        assert!(kept.is_some());
+        // Shared point numbers saying "all points" are spelled out: one axis, one
+        // tuple (3 bytes of data, embedded peak 1.0, no private points), then the
+        // shared numbers (0: all) and a run of two byte deltas.
+        let mut t = vec![0, 1, 0, 0, 0x80, 0x01, 0, 14];
+        t.extend([0, 3, 0x80, 0x00, 0x40, 0x00]);
+        t.extend([0x00, 0x01, 0x02, 0xFE]);
+        let read = read_tuples(&t, 2, 1).unwrap();
+        assert_eq!(read[0].points, vec![0, 1]);
+        assert_eq!(read[0].deltas, vec![2, -2]);
+        assert_eq!(read[0].peak, vec![0x4000]);
+    }
+
     use super::*;
 
     /// The table the audit found (B2): one tuple, peak 1.0, "all points", no deltas.

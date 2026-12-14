@@ -1433,3 +1433,11 @@ hr.menu-separator { border: 0; }
 .tt-hints .tt-pick-no { font: 600 11px var(--k-font-ui); fill: var(--k-accent-default); }
 /* SMO-72: the Y / X switch is a fieldset (oxlint); no fieldset frame. */
 fieldset.tt-axis { border: 0; margin: 0; min-width: 0; }
+/* SMO-72 part 4: the glyph hinted at the preview size, on its pixel grid. */
+.tt-hints .tt-px { fill: var(--k-accent-default); opacity: 0.22; }
+.tt-hints .tt-grid { stroke: var(--k-text-secondary); stroke-width: 1px; opacity: 0.18; }
+.tt-hints .tt-grid.tt-baseline { opacity: 0.45; }
+.tt-hints .tt-ppem-outline { fill: none; stroke: var(--k-accent-default); stroke-width: 1.5px; }
+.tt-panel .tt-ppem-field { display: inline-flex; align-items: center; gap: 6px; }
+.tt-panel .tt-ppem-field input { width: 52px; }
+.tt-panel .tt-delta-row { display: inline-flex; align-items: center; gap: 4px; }

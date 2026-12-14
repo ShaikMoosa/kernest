@@ -168,6 +168,77 @@ fn preview(
     })
 }
 
+/// One glyph hinted at one size, for the TrueType Instructor's preview on the canvas.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TtPreviewView {
+    ppem: u16,
+    units_per_em: u16,
+    /// Advance width in pixels.
+    advance: f64,
+    /// The hinted outline: SVG path data in pixels, y down, baseline at 0.
+    hinted: String,
+    /// Why hinting could not be applied (the outline is then unhinted).
+    problem: String,
+}
+
+/// SMO-72 part 4 · `glyph` in `master_id`, hinted at `ppem` exactly as a TTF export
+/// would hint it (the autohinter, then its manual hints).
+#[tauri::command]
+pub fn tt_preview(
+    state: State<AppState>,
+    glyph: String,
+    master_id: String,
+    ppem: u16,
+) -> CmdResult<TtPreviewView> {
+    if ppem == 0 || ppem > 512 {
+        return Err("Pixel sizes must be between 1 and 512.".into());
+    }
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let (bytes, order) = crate::features::preview_font(doc, &master_id, None)?;
+    let gid = order
+        .iter()
+        .position(|n| *n == glyph)
+        .map(|i| GlyphId::new(i as u32))
+        .ok_or("This glyph doesn't export, so it has no hinted preview.")?;
+    let (hinted_bytes, problem) =
+        match kernest_export::hint_preview(&bytes, &doc.font, &master_id, None) {
+            Ok(h) => (h, String::new()),
+            Err(e) => (bytes.clone(), e),
+        };
+    let font = FontRef::new(&hinted_bytes)
+        .map_err(|e| format!("could not read the hinted preview font: {e}"))?;
+    let outlines = font.outline_glyphs();
+    let size = Size::new(f32::from(ppem));
+    let instance = problem
+        .is_empty()
+        .then(|| {
+            HintingInstance::new(&outlines, size, LocationRef::default(), HintingMode::Strong).ok()
+        })
+        .flatten();
+    let hinted = match &instance {
+        Some(inst) => draw_svg(&outlines, gid, DrawSettings::hinted(inst, false)),
+        None => draw_svg(
+            &outlines,
+            gid,
+            DrawSettings::unhinted(size, LocationRef::default()),
+        ),
+    };
+    let advance = f64::from(
+        font.glyph_metrics(size, LocationRef::default())
+            .advance_width(gid)
+            .unwrap_or(0.0),
+    );
+    Ok(TtPreviewView {
+        ppem,
+        units_per_em: doc.font.info.units_per_em,
+        advance,
+        hinted,
+        problem,
+    })
+}
+
 /// One glyph's outline as SVG path data in pixels, y down (screen space).
 fn draw_svg(
     outlines: &skrifa::outline::OutlineGlyphCollection,

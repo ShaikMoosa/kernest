@@ -3027,7 +3027,6 @@ export const es: Dict = {
   "{n} nodes picked": { one: "1 nodo elegido", other: "{n} nodos elegidos" },
   // SMO-72 part 3: manual TrueType hints in exports
   "{label}: manual TrueType hints left out of {n} glyph{s} ({list}): {reason}.": { one: "{label}: se dejaron fuera las indicaciones TrueType manuales de {n} glifo ({list}): {reason}.", other: "{label}: se dejaron fuera las indicaciones TrueType manuales de {n} glifos ({list}): {reason}." },
-  "{label}: {n} delta hint{s} left out: delta hints aren't exported yet.": { one: "{label}: se dejó fuera {n} indicación delta: las indicaciones delta aún no se exportan.", other: "{label}: se dejaron fuera {n} indicaciones delta: las indicaciones delta aún no se exportan." },
   "{label}: manual TrueType hints were left out: the font has no glyph names to find the glyphs by.": "{label}: se dejaron fuera las indicaciones TrueType manuales: la fuente no tiene nombres de glifo con los que encontrar los glifos.",
   "{label}: {e}; exported without the manual TrueType hints.": "{label}: {e}; se exportó sin las indicaciones TrueType manuales.",
   "the glyph is exported as components": "el glifo se exporta como componentes",
@@ -3040,4 +3039,18 @@ export const es: Dict = {
   "a diagonal hint needs four nodes": "una indicación diagonal necesita cuatro nodos",
   "a diagonal hint's first two nodes are in the same place": "los dos primeros nodos de una indicación diagonal están en el mismo sitio",
   "a diagonal hint's edge is too close to the direction it moves nodes in": "el borde de una indicación diagonal está demasiado cerca de la dirección en que mueve los nodos",
+  // SMO-72 part 4: deltas and the hinted preview
+  "This node already has a delta in this direction: select it to add sizes.": "Este nodo ya tiene una indicación delta en esta dirección: selecciónala para añadir tamaños.",
+  "Moves one node at chosen sizes only (1 node)": "Mueve un nodo solo en los tamaños elegidos (1 nodo)",
+  "Delta": "Delta",
+  "Shows the glyph hinted at this size, in pixels per em, as a TTF export hints it": "Muestra el glifo con hinting a este tamaño, en píxeles por em, como lo hace una exportación TTF",
+  "Off": "Desactivado",
+  "Use a size from 1 to 255.": "Usa un tamaño de 1 a 255.",
+  "No sizes yet": "Aún no hay tamaños",
+  "Shift at {n} px": "Desplazamiento a {n} px",
+  "Remove the shift at {n} px": "Quitar el desplazamiento a {n} px",
+  "Adds a shift at the preview size, or the next free size": "Añade un desplazamiento en el tamaño de vista previa, o en el siguiente tamaño libre",
+  "Add {n} px": "Añadir {n} px",
+  "This glyph doesn't export, so it has no hinted preview.": "Este glifo no se exporta, así que no tiene vista previa con hinting.",
+  "A delta's sizes must be 1 to 255 pixels, and its shifts at most 8 pixels either way.": "Los tamaños de una indicación delta deben ir de 1 a 255 píxeles, y sus desplazamientos no pueden pasar de 8 píxeles en ningún sentido.",
 };
