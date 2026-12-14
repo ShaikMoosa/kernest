@@ -47,16 +47,46 @@ fn resource_root(app: &AppHandle) -> CmdResult<PathBuf> {
 }
 
 fn resolve_python(app: &AppHandle, settings: &crate::settings::Settings) -> CmdResult<PathBuf> {
-    if let Some(p) = &settings.python_path {
+    let bundled = if cfg!(debug_assertions) || settings.python_path.is_some() {
+        None
+    } else {
+        Some(resource_root(app)?)
+    };
+    choose_python(
+        settings.python_path.as_deref(),
+        bundled.as_deref(),
+        kernest_script::find_python,
+    )
+}
+
+/// Which Python runs scripts (Handbook 16.6.1): the one set in Settings › Python;
+/// else the runtime bundled with the app (`resources`, in a shipped build); else, in
+/// development, a Python found on the computer.
+fn choose_python(
+    custom: Option<&str>,
+    resources: Option<&Path>,
+    find: impl FnOnce() -> Option<PathBuf>,
+) -> CmdResult<PathBuf> {
+    if let Some(p) = custom {
         return Ok(PathBuf::from(p));
     }
-    if cfg!(debug_assertions) {
-        kernest_script::find_python().ok_or_else(|| {
-            "Python was not found. Install Python or set its path in Settings › Python.".into()
-        })
-    } else {
-        Ok(resource_root(app)?.join("python/runtime/python.exe"))
+    if let Some(root) = resources {
+        return Ok(root.join("python/runtime/python.exe"));
     }
+    find().ok_or_else(|| {
+        "Python was not found. Install Python or set its path in Settings › Python.".into()
+    })
+}
+
+/// The version a Python reports (`3.12.1`), or `None` if it doesn't run.
+fn python_version(path: &Path) -> Option<String> {
+    std::process::Command::new(path)
+        .args(["-c", "import sys; print(sys.version.split()[0])"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 fn runner_config(app: &AppHandle, settings: &crate::settings::Settings) -> CmdResult<RunnerConfig> {
@@ -81,13 +111,7 @@ pub fn python_info(app: AppHandle, settings: State<SettingsState>) -> CmdResult<
     let s = settings_of(&settings)?;
     let path = resolve_python(&app, &s)?;
     let bundled = s.python_path.is_none() && !cfg!(debug_assertions);
-    let version = std::process::Command::new(&path)
-        .args(["-c", "import sys; print(sys.version.split()[0])"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .filter(|v| !v.is_empty());
+    let version = python_version(&path);
     Ok(PythonInfo {
         path: path.to_string_lossy().to_string(),
         version,
@@ -640,5 +664,165 @@ mod tests {
         walk_scripts(&dir, &dir, &mut out);
         assert_eq!(out.len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ---- SMO-82: scripts and plug-ins, by Glyphs Handbook section ----
+
+    use kernest_script::{run_blocking, Kind, Request, RunnerConfig, Selection};
+
+    fn samples() -> PathBuf {
+        manifest_root().join("samples")
+    }
+
+    /// A runner like the app's in development, or `None` when there's no Python.
+    fn runner() -> Option<RunnerConfig> {
+        let python = kernest_script::find_python()?;
+        Some(RunnerConfig::new(python, manifest_root().join("python")))
+    }
+
+    fn selection_of(font: &kernest_core::Font, glyphs: &[&str]) -> Selection {
+        Selection {
+            glyphs: glyphs.iter().map(|g| g.to_string()).collect(),
+            current_glyph: glyphs.first().map(|g| g.to_string()),
+            master_id: font.masters[0].id.clone(),
+            layers: vec![font.masters[0].id.clone()],
+        }
+    }
+
+    /// 16.6.1 Python version: Settings › Python wins; a shipped build uses its own
+    /// runtime; development finds one, or says how to set it.
+    #[test]
+    fn python_is_chosen_by_setting_then_bundle_then_search() {
+        let found = || Some(PathBuf::from(r"C:\Found\python.exe"));
+        let none = || None;
+        let res = Path::new(r"C:\App\resources");
+        assert_eq!(
+            choose_python(Some(r"D:\Py\python.exe"), Some(res), found).unwrap(),
+            PathBuf::from(r"D:\Py\python.exe")
+        );
+        assert_eq!(
+            choose_python(None, Some(res), none).unwrap(),
+            res.join("python/runtime/python.exe")
+        );
+        assert_eq!(
+            choose_python(None, None, found).unwrap(),
+            PathBuf::from(r"C:\Found\python.exe")
+        );
+        assert!(choose_python(None, None, none)
+            .unwrap_err()
+            .contains("Settings › Python"));
+        // The version shown in Settings › Python comes from running it.
+        if let Some(py) = kernest_script::find_python() {
+            let v = python_version(&py).expect("a found Python runs");
+            assert!(v.starts_with('3'), "{v}");
+        }
+        assert_eq!(python_version(Path::new(r"C:\nowhere\python.exe")), None);
+    }
+
+    /// 17.2.2 The Scripts Folder: the bundled samples show in the Script menu by
+    /// their MenuTitle.
+    #[test]
+    fn sample_scripts_appear_by_their_menu_titles() {
+        let dir = samples().join("scripts");
+        let mut out = Vec::new();
+        walk_scripts(&dir, &dir, &mut out);
+        let mut names: Vec<&str> = out.iter().map(|e| e.name.as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["Report Metrics Keys", "Set Sidebearings to Grid"]);
+        assert!(out.iter().all(|e| e.folder.is_empty()));
+    }
+
+    /// 17.2.1 Run Scripts: a script from the Script menu runs on the selection and
+    /// hands back the changed font (here: sidebearings snapped to a 10-unit grid).
+    #[test]
+    fn running_a_sample_script_changes_the_selected_glyphs() {
+        let Some(cfg) = runner() else {
+            eprintln!("skipping: no Python");
+            return;
+        };
+        let mut font = kernest_core::sample::sample_font();
+        let m = font.masters[0].id.clone();
+        font.glyph_mut("H").unwrap().layer_mut(&m).unwrap().width += 3.0;
+        let mut req = Request::new(Kind::Script, font.clone(), selection_of(&font, &["H"]));
+        req.path = Some(
+            samples()
+                .join("scripts/Set Sidebearings to Grid.py")
+                .display()
+                .to_string(),
+        );
+        let out = run_blocking(&cfg, &req).expect("run");
+        assert!(out.ok(), "{:?}", out.error);
+        let after = out.font.expect("a changed font");
+        let l = after.glyph("H").unwrap().layer(&m).unwrap();
+        assert_eq!(l.width % 10.0, 0.0, "{}", l.width);
+        // Only the selection: O is as it was.
+        assert_eq!(after.glyph("O"), font.glyph("O"));
+    }
+
+    /// 17.3.2 Creating Plug-ins: the samples in PYTHON_API.md are the bundled ones,
+    /// their manifests load, the filter runs with its dialog values and the reporter
+    /// draws.
+    #[test]
+    fn sdk_sample_plugins_match_the_docs_load_and_run() {
+        let doc = std::fs::read_to_string(manifest_root().join("../../docs/PYTHON_API.md"))
+            .unwrap()
+            .replace("\r\n", "\n");
+        for (folder, entry) in [
+            ("Round Widths", "filter.py"),
+            ("Show Bounds", "reporter.py"),
+        ] {
+            let dir = samples().join("plugins").join(folder);
+            let json = std::fs::read_to_string(dir.join("plugin.json")).unwrap();
+            let m = parse_manifest(&json).unwrap();
+            assert_eq!((m.name.as_str(), m.entry.as_str()), (folder, entry));
+            let code = std::fs::read_to_string(dir.join(entry))
+                .unwrap()
+                .replace("\r\n", "\n");
+            assert!(
+                doc.contains(code.trim()),
+                "PYTHON_API.md shows {folder}/{entry} as it is"
+            );
+            assert!(
+                doc.contains(json.replace("\r\n", "\n").trim()),
+                "PYTHON_API.md shows {folder}/plugin.json"
+            );
+        }
+        let Some(cfg) = runner() else {
+            eprintln!("skipping: no Python");
+            return;
+        };
+        let font = kernest_core::sample::sample_font();
+        let m = font.masters[0].id.clone();
+        let mut req = Request::new(Kind::Filter, font.clone(), selection_of(&font, &["H", "O"]));
+        req.path = Some(
+            samples()
+                .join("plugins/Round Widths/filter.py")
+                .display()
+                .to_string(),
+        );
+        req.params = serde_json::json!({ "step": 50 });
+        let out = run_blocking(&cfg, &req).expect("run");
+        assert!(out.ok(), "{:?}", out.error);
+        let after = out.font.expect("a changed font");
+        for g in ["H", "O"] {
+            let w = after.glyph(g).unwrap().layer(&m).unwrap().width;
+            assert_eq!(w % 50.0, 0.0, "{g}: {w}");
+        }
+
+        let mut req = Request::new(Kind::Reporter, font.clone(), selection_of(&font, &["H"]));
+        req.path = Some(
+            samples()
+                .join("plugins/Show Bounds/reporter.py")
+                .display()
+                .to_string(),
+        );
+        let out = run_blocking(&cfg, &req).expect("run");
+        assert!(out.ok(), "{:?}", out.error);
+        assert_eq!(
+            out.draw.len(),
+            5,
+            "four edges and a size label: {:?}",
+            out.draw
+        );
     }
 }

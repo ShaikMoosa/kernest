@@ -8,7 +8,7 @@ use std::io::Write as _;
 use write_fonts::read::FontRef;
 
 /// Tags with a one-byte code in the WOFF2 table directory, in spec order.
-const KNOWN_TAGS: [&[u8; 4]; 63] = [
+pub(crate) const KNOWN_TAGS: [&[u8; 4]; 63] = [
     b"cmap", b"head", b"hhea", b"hmtx", b"maxp", b"name", b"OS/2", b"post", b"cvt ", b"fpgm",
     b"glyf", b"loca", b"prep", b"CFF ", b"VORG", b"EBDT", b"EBLC", b"gasp", b"hdmx", b"kern",
     b"LTSH", b"PCLT", b"VDMX", b"vhea", b"vmtx", b"BASE", b"GDEF", b"GPOS", b"GSUB", b"EBSC",

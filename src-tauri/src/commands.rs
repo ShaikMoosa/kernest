@@ -3306,6 +3306,55 @@ mod component_tests {
         );
     }
 
+    /// Handbook 15.1.2 (Previewing Color Fonts, SMO-82): the editor and the text
+    /// view draw colour glyphs from the layer view: every colour layer of the master,
+    /// bottom to top, with its outline and paint, and the palette as CSS colours.
+    #[test]
+    fn layer_view_carries_colour_layers_and_the_palette() {
+        use kernest_core::color::{self, Color, Paint};
+        let f = color::set_palettes(
+            &kernest_core::sample::sample_font(),
+            vec![vec![
+                Color::parse("#e63946").unwrap(),
+                Color::parse("#2a9d8f80").unwrap(),
+            ]],
+        )
+        .unwrap();
+        let (f, bottom) = color::add_color_layer(&f, "O", "m01").unwrap();
+        let (f, top) = color::add_color_layer(&f, "O", "m01").unwrap();
+        let f = color::set_paint(
+            &f,
+            "O",
+            &top,
+            Paint::Solid {
+                color: 1,
+                alpha: 0.5,
+            },
+        )
+        .unwrap();
+        let doc = Document::new(f, None);
+        let v = layer_view_of(&doc, "O", "m01").unwrap();
+        let keys: Vec<&str> = v.color_layers.iter().map(|c| c.key.as_str()).collect();
+        assert_eq!(keys, [bottom.as_str(), top.as_str()]);
+        assert!(
+            v.color_layers[0].svg.starts_with('M'),
+            "the first copies O's outline"
+        );
+        assert_eq!(
+            v.color_layers[1].paint,
+            Paint::Solid {
+                color: 1,
+                alpha: 0.5
+            }
+        );
+        assert_eq!(v.palette, ["#e63946ff", "#2a9d8f80"]);
+        // A glyph without colour layers has none.
+        assert!(layer_view_of(&doc, "H", "m01")
+            .unwrap()
+            .color_layers
+            .is_empty());
+    }
+
     #[test]
     fn layer_view_lists_components_with_outlines() {
         let mut doc = Document::new(sample::sample_font(), None);
