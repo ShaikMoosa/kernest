@@ -151,7 +151,7 @@ export function withDeltaShifts(h: TtHint, shifts: [number, number][]): TtHint {
     if (e[other] !== undefined) keep[other] = e[other];
     if (keep[other] !== undefined) next.set(size, keep);
   }
-  for (const [size, v] of shifts) next.set(size, { ...(next.get(size) ?? {}), [axis]: v });
+  for (const [size, v] of shifts) next.set(size, { ...next.get(size), [axis]: v });
   const sizes = [...next.keys()].sort((a, b) => a - b);
   const body = sizes
     .map((s) => {
