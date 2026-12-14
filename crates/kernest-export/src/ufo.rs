@@ -806,7 +806,7 @@ fn interpolated_vertical(
 
 /// The masters' zones and stems interpolated at `location`, when every master has the
 /// same number of each, in the same order (stems also on the same axis).
-fn interpolated_hinting(
+pub(crate) fn interpolated_hinting(
     font: &Font,
     location: &BTreeMap<String, f64>,
 ) -> Option<(Vec<kernest_core::Zone>, Vec<kernest_core::Stem>)> {

@@ -1,0 +1,1163 @@
+//! Manual TrueType hints compiled into glyph instructions (SMO-72 part 3, Handbook
+//! 14.4). Runs on a compiled `.ttf` after the autohinter (if any): glyphs with manual
+//! hints get their own program in place of the autohinter's, the other glyphs keep
+//! theirs. Hints are attached to source nodes; each node is found in the compiled
+//! outline by its position (on-curve nodes keep their coordinates when fontc converts
+//! curves to quadratics).
+//!
+//! Per direction (y first, then x): anchors round a node to the grid, or to an
+//! alignment zone's edge (MIAP) when the node is in one; a stem keeps its width with
+//! at least one pixel (MIRP against the stem's control value, or MDRP when it has
+//! none), rounding its first node first if no earlier hint placed it; align keeps a
+//! node's distance to another (MDRP); interpolate keeps a node's place between two
+//! others (IP); a diagonal keeps the width of a slanted stem, measured across it.
+//! IUP then moves the nodes no hint touched. Static fonts get a control value table
+//! for zones and stems; variable fonts measure instead, until cvar (part 5) can vary
+//! those values. Delta hints come in part 4.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use kernest_core::designspace::{normalize, Location};
+use kernest_core::{Font, Layer, Master, NodeKind, Shape, TtHint, TtHintKind, TtRounding};
+use write_fonts::read::tables::glyf::Glyph;
+use write_fonts::read::{FontRef, TableProvider};
+use write_fonts::types::{GlyphId, Tag};
+use write_fonts::FontBuilder;
+
+const SVTCA_Y: u8 = 0x00;
+const SVTCA_X: u8 = 0x01;
+const SFVTCA_Y: u8 = 0x04;
+const SFVTCA_X: u8 = 0x05;
+const SDPVTL_PERP: u8 = 0x87;
+const SRP0: u8 = 0x10;
+const SRP1: u8 = 0x11;
+const SRP2: u8 = 0x12;
+const RTG: u8 = 0x18;
+const RUTG: u8 = 0x7C;
+const RDTG: u8 = 0x7D;
+const MDAP: u8 = 0x2E;
+const MIAP: u8 = 0x3E;
+const IUP_Y: u8 = 0x30;
+const IUP_X: u8 = 0x31;
+const IP: u8 = 0x39;
+const MDRP: u8 = 0xC0;
+const MIRP: u8 = 0xE0;
+/// MDAP / MIAP: round.
+const ROUND_POINT: u8 = 0x01;
+/// MDRP / MIRP: keep the minimum distance (one pixel).
+const KEEP_MIN: u8 = 0x08;
+/// MDRP / MIRP: round the distance (and, for MIRP, use the control value cut-in).
+const ROUND_DIST: u8 = 0x04;
+
+/// Whether any exported glyph has manual TrueType hints.
+pub(crate) fn has_manual_hints(font: &Font) -> bool {
+    font.glyphs.iter().any(|g| {
+        g.export
+            && font
+                .masters
+                .iter()
+                .any(|m| g.layer(&m.id).is_some_and(|l| !l.tt_hints.is_empty()))
+    })
+}
+
+/// A compiled font with the manual hints in it, and what couldn't be compiled.
+pub(crate) struct Hinted {
+    pub bytes: Vec<u8>,
+    pub warnings: Vec<String>,
+}
+
+/// Compiles the manual hints into `ttf`. `layers` are the outlines this font was
+/// compiled from, by glyph name (`None`: the default master's, as in a variable font).
+/// `variable` fonts get no control values (see the module notes). `Ok(None)` when the
+/// font has no manual hints.
+pub(crate) fn add_manual_hints(
+    ttf: &[u8],
+    font: &Font,
+    location: Option<&Location>,
+    layers: Option<&[(String, Layer)]>,
+    variable: bool,
+) -> Result<Option<Hinted>, String> {
+    if !has_manual_hints(font) {
+        return Ok(None);
+    }
+    let f = FontRef::new(ttf).map_err(|e| format!("not a valid font: {e}"))?;
+    if f.table_data(Tag::new(b"glyf")).is_none() {
+        return Ok(None);
+    }
+    let mut warnings = Vec::new();
+    let Some(order) = crate::compiled_order(ttf, font) else {
+        warnings.push(
+            "manual TrueType hints were left out: the font has no glyph names to find the glyphs by."
+                .to_string(),
+        );
+        return Ok(Some(Hinted {
+            bytes: ttf.to_vec(),
+            warnings,
+        }));
+    };
+    let gids: HashMap<&str, u32> = order
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (n.as_str(), i as u32))
+        .collect();
+    let dflt = kernest_core::interpolate::default_master(font);
+    let at_master: Option<&Master> = location.and_then(|l| {
+        let n = normalize(font, l);
+        font.masters
+            .iter()
+            .find(|m| normalize(font, &m.location) == n)
+    });
+    let hint_master = at_master.unwrap_or(dflt);
+    // Zones and stems for the control values: the master's, an instance's
+    // interpolated ones, or the default master's.
+    let (zones, stems) = match (at_master, location) {
+        (Some(m), _) => (m.alignment_zones.clone(), m.stems.clone()),
+        (None, Some(l)) => crate::ufo::interpolated_hinting(font, l)
+            .unwrap_or_else(|| (dflt.alignment_zones.clone(), dflt.stems.clone())),
+        (None, None) => (dflt.alignment_zones.clone(), dflt.stems.clone()),
+    };
+    let by_name: HashMap<&str, &Layer> = layers
+        .map(|ls| ls.iter().map(|(n, l)| (n.as_str(), l)).collect())
+        .unwrap_or_default();
+
+    let glyf = f.glyf().map_err(|e| format!("glyf: {e}"))?;
+    let loca = f.loca(None).map_err(|e| format!("loca: {e}"))?;
+    let old_cvt: Vec<i16> = f
+        .table_data(Tag::new(b"cvt "))
+        .map(|d| {
+            d.as_bytes()
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| i16::from_be_bytes(*c))
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut cvt = Cvt {
+        values: old_cvt.clone(),
+        index: HashMap::new(),
+        enabled: !variable,
+    };
+
+    let mut programs: BTreeMap<u32, Vec<u8>> = BTreeMap::new();
+    let mut max_stack = 0usize;
+    let mut skipped: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut deltas = 0usize;
+    for g in font.glyphs.iter().filter(|g| g.export) {
+        let Some(&gid) = gids.get(g.name.as_str()) else {
+            continue;
+        };
+        let own = g.layer(&hint_master.id).filter(|l| !l.tt_hints.is_empty());
+        let Some(hint_layer) = own.or_else(|| g.layer(&dflt.id).filter(|l| !l.tt_hints.is_empty()))
+        else {
+            continue;
+        };
+        let hints: Vec<&TtHint> = hint_layer
+            .tt_hints
+            .iter()
+            .filter(|h| {
+                let delta = h.kind == TtHintKind::Delta;
+                deltas += usize::from(delta);
+                !delta
+            })
+            .collect();
+        if hints.is_empty() {
+            continue;
+        }
+        let coords = by_name
+            .get(g.name.as_str())
+            .copied()
+            .or_else(|| g.layer(&hint_master.id))
+            .unwrap_or(hint_layer);
+        let mut skip = |why: &str| {
+            skipped
+                .entry(why.to_string())
+                .or_default()
+                .push(g.name.clone());
+        };
+        let simple = match loca.get_glyf(GlyphId::new(gid), &glyf) {
+            Ok(Some(Glyph::Simple(s))) => s,
+            Ok(Some(Glyph::Composite(_))) => {
+                skip("the glyph is exported as components");
+                continue;
+            }
+            _ => {
+                skip("the glyph has no outline in the font");
+                continue;
+            }
+        };
+        let points: Vec<(i16, i16, bool)> =
+            simple.points().map(|p| (p.x, p.y, p.on_curve)).collect();
+        let mut contours = Vec::new();
+        let mut start = 0usize;
+        for e in simple.end_pts_of_contours() {
+            let end = e.get() as usize + 1;
+            contours.push(start..end.min(points.len()));
+            start = end;
+        }
+        match glyph_program(&hints, coords, &points, &contours, &zones, &stems, &mut cvt) {
+            Ok((code, stack)) => {
+                max_stack = max_stack.max(stack);
+                programs.insert(gid, code);
+            }
+            Err(why) => skip(why),
+        }
+    }
+    for (why, names) in &skipped {
+        let shown: Vec<&str> = names.iter().take(8).map(String::as_str).collect();
+        warnings.push(format!(
+            "manual TrueType hints left out of {} glyph{} ({}{}): {why}.",
+            names.len(),
+            if names.len() == 1 { "" } else { "s" },
+            shown.join(", "),
+            if names.len() > 8 { ", \u{2026}" } else { "" }
+        ));
+    }
+    if deltas > 0 {
+        warnings.push(format!(
+            "{deltas} delta hint{} left out: delta hints aren't exported yet.",
+            if deltas == 1 { "" } else { "s" }
+        ));
+    }
+    if programs.is_empty() {
+        return Ok(Some(Hinted {
+            bytes: ttf.to_vec(),
+            warnings,
+        }));
+    }
+    let limit = font
+        .info
+        .hinting
+        .as_ref()
+        .and_then(|h| h.hinting_limit)
+        .unwrap_or(200);
+    let bytes = rebuild(&f, &programs, &cvt.values, max_stack, limit)?;
+    Ok(Some(Hinted { bytes, warnings }))
+}
+
+/// The control value table: the font's own entries, then ours (zones and stems).
+struct Cvt {
+    values: Vec<i16>,
+    index: HashMap<i16, usize>,
+    enabled: bool,
+}
+
+impl Cvt {
+    /// The entry holding `v` (font units), added if needed; `None` when this font gets
+    /// no control values.
+    fn entry(&mut self, v: f64) -> Option<usize> {
+        if !self.enabled {
+            return None;
+        }
+        let v = v.round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16;
+        if let Some(&i) = self.index.get(&v) {
+            return Some(i);
+        }
+        self.values.push(v);
+        let i = self.values.len() - 1;
+        self.index.insert(v, i);
+        Some(i)
+    }
+}
+
+/// TrueType bytecode, with the stack depth it needs.
+#[derive(Default)]
+struct Asm {
+    code: Vec<u8>,
+    depth: usize,
+    max_depth: usize,
+}
+
+impl Asm {
+    fn push(&mut self, vals: &[usize]) {
+        let bytes = vals.iter().all(|&v| v <= 255);
+        for chunk in vals.chunks(255) {
+            let n = chunk.len();
+            match (bytes, n <= 8) {
+                (true, true) => self.code.push(0xB0 + (n as u8 - 1)),
+                (true, false) => self.code.extend([0x40, n as u8]),
+                (false, true) => self.code.push(0xB8 + (n as u8 - 1)),
+                (false, false) => self.code.extend([0x41, n as u8]),
+            }
+            for &v in chunk {
+                if bytes {
+                    self.code.push(v as u8);
+                } else {
+                    self.code.extend((v as u16).to_be_bytes());
+                }
+            }
+        }
+        self.depth += vals.len();
+        self.max_depth = self.max_depth.max(self.depth);
+    }
+
+    fn op(&mut self, code: u8, pops: usize) {
+        self.code.push(code);
+        self.depth -= pops;
+    }
+}
+
+/// The round state a hint asks for (`None`: the usual round-to-grid).
+fn round_state(r: TtRounding, direction: Option<&str>) -> Option<u8> {
+    match direction {
+        Some("up") => return Some(RUTG),
+        Some("down") => return Some(RDTG),
+        _ => {}
+    }
+    match r {
+        TtRounding::RoundUp => Some(RUTG),
+        TtRounding::RoundDown => Some(RDTG),
+        _ => None,
+    }
+}
+
+/// One glyph's program, and the stack depth it needs. `points` are the compiled
+/// outline's points (x, y, on curve), `contours` their ranges.
+#[allow(clippy::too_many_arguments)]
+fn glyph_program(
+    hints: &[&TtHint],
+    coords: &Layer,
+    points: &[(i16, i16, bool)],
+    contours: &[std::ops::Range<usize>],
+    zones: &[kernest_core::Zone],
+    stems: &[kernest_core::Stem],
+    cvt: &mut Cvt,
+) -> Result<(Vec<u8>, usize), &'static str> {
+    let paths: Vec<&kernest_core::Path> = coords
+        .shapes
+        .iter()
+        .filter_map(|s| match s {
+            Shape::Path(p) => Some(p),
+            _ => None,
+        })
+        .collect();
+    let find = |[p, n]: [usize; 2]| -> Result<usize, &'static str> {
+        let node = paths
+            .get(p)
+            .and_then(|path| path.nodes.get(n))
+            .ok_or("a hint uses a node this style's outline doesn't have")?;
+        let on = node.kind != NodeKind::OffCurve;
+        let (x, y) = (node.x.round() as i32, node.y.round() as i32);
+        let near = |i: &usize| {
+            let (px, py, pon) = points[*i];
+            (pon == on).then(|| (i32::from(px) - x).abs().max((i32::from(py) - y).abs()))
+        };
+        let best = |range: std::ops::Range<usize>| {
+            range
+                .filter_map(|i| near(&i).filter(|d| *d <= 1).map(|d| (d, i)))
+                .min()
+                .map(|(_, i)| i)
+        };
+        contours
+            .get(p)
+            .and_then(|r| best(r.clone()))
+            .or_else(|| best(0..points.len()))
+            .ok_or(if on {
+                "a hint's node isn't in the exported outline"
+            } else {
+                "a hint is on a handle, which the TrueType outline doesn't keep"
+            })
+    };
+
+    let mut asm = Asm::default();
+    for horizontal in [true, false] {
+        let list: Vec<&&TtHint> = hints
+            .iter()
+            .filter(|h| h.horizontal == horizontal)
+            .collect();
+        if list.is_empty() {
+            continue;
+        }
+        asm.op(if horizontal { SVTCA_Y } else { SVTCA_X }, 0);
+        let mut touched: HashSet<usize> = HashSet::new();
+        let anchor = |asm: &mut Asm, cvt: &mut Cvt, p: usize, r: TtRounding, d: Option<&str>| {
+            anchor_point(asm, cvt, zones, points, horizontal, p, r, d)
+        };
+        for h in list {
+            let o = find(h.origin)?;
+            let rounding = h.rounding;
+            let state = round_state(rounding, None);
+            let round = if rounding == TtRounding::DontRound {
+                0
+            } else {
+                ROUND_DIST
+            };
+            match h.kind {
+                TtHintKind::Anchor => {
+                    anchor(&mut asm, cvt, o, rounding, h.direction.as_deref());
+                    touched.insert(o);
+                }
+                TtHintKind::Stem | TtHintKind::Align => {
+                    let t = find(h.target.ok_or("a stem or align hint has no second node")?)?;
+                    if h.kind == TtHintKind::Stem && !touched.contains(&o) {
+                        anchor(&mut asm, cvt, o, TtRounding::Round, None);
+                        touched.insert(o);
+                    }
+                    asm.push(&[o]);
+                    asm.op(SRP0, 1);
+                    if let Some(op) = state {
+                        asm.op(op, 0);
+                    }
+                    let stem_cvt = if h.kind == TtHintKind::Stem {
+                        h.stem
+                            .and_then(|i| usize::try_from(i).ok())
+                            .and_then(|i| stems.get(i))
+                            .filter(|s| s.horizontal == horizontal)
+                            .and_then(|s| cvt.entry(s.value))
+                    } else {
+                        None
+                    };
+                    let min = if h.kind == TtHintKind::Stem {
+                        KEEP_MIN
+                    } else {
+                        0
+                    };
+                    match stem_cvt {
+                        Some(c) => {
+                            asm.push(&[t, c]);
+                            asm.op(MIRP | min | round, 2);
+                        }
+                        None => {
+                            asm.push(&[t]);
+                            asm.op(MDRP | min | round, 1);
+                        }
+                    }
+                    if state.is_some() {
+                        asm.op(RTG, 0);
+                    }
+                    touched.insert(t);
+                }
+                TtHintKind::Interpolate => {
+                    let r1 = find(
+                        h.other1
+                            .ok_or("an interpolate hint has no reference nodes")?,
+                    )?;
+                    let r2 = find(
+                        h.other2
+                            .ok_or("an interpolate hint has no reference nodes")?,
+                    )?;
+                    asm.push(&[r1]);
+                    asm.op(SRP1, 1);
+                    asm.push(&[r2]);
+                    asm.op(SRP2, 1);
+                    asm.push(&[o]);
+                    asm.op(IP, 1);
+                    if rounding != TtRounding::DontRound {
+                        if let Some(op) = state {
+                            asm.op(op, 0);
+                        }
+                        asm.push(&[o]);
+                        asm.op(MDAP | ROUND_POINT, 1);
+                        if state.is_some() {
+                            asm.op(RTG, 0);
+                        }
+                    }
+                    touched.insert(o);
+                }
+                TtHintKind::Diagonal => {
+                    let t = find(h.target.ok_or("a diagonal hint needs four nodes")?)?;
+                    let mut c = find(h.other1.ok_or("a diagonal hint needs four nodes")?)?;
+                    let mut d = find(h.other2.ok_or("a diagonal hint needs four nodes")?)?;
+                    let at = |i: usize| (f64::from(points[i].0), f64::from(points[i].1));
+                    let dist = |a: usize, b: usize| {
+                        let (p, q) = (at(a), at(b));
+                        (p.0 - q.0).hypot(p.1 - q.1)
+                    };
+                    // Each node of the second edge goes with the nearer node of the first.
+                    if dist(o, d) + dist(t, c) < dist(o, c) + dist(t, d) {
+                        std::mem::swap(&mut c, &mut d);
+                    }
+                    let (a, b) = (at(o), at(t));
+                    let len = (b.0 - a.0).hypot(b.1 - a.1);
+                    if len == 0.0 {
+                        return Err("a diagonal hint's first two nodes are in the same place");
+                    }
+                    // Across the edge, nodes move along the hint's direction: that only
+                    // works when the edge isn't close to running along that direction.
+                    let across = (-(b.1 - a.1) / len, (b.0 - a.0) / len);
+                    let along = if horizontal { across.1 } else { across.0 };
+                    if along.abs() < 0.25 {
+                        return Err("a diagonal hint's edge is too close to the direction it moves nodes in");
+                    }
+                    asm.push(&[o, t]);
+                    asm.op(SDPVTL_PERP, 2);
+                    asm.op(if horizontal { SFVTCA_Y } else { SFVTCA_X }, 0);
+                    // The first edge stays where it is, but counts as placed, so IUP
+                    // doesn't move it afterwards.
+                    for p in [o, t] {
+                        asm.push(&[p]);
+                        asm.op(MDAP, 1);
+                    }
+                    for (from, to) in [(o, c), (t, d)] {
+                        asm.push(&[from]);
+                        asm.op(SRP0, 1);
+                        if let Some(op) = state {
+                            asm.op(op, 0);
+                        }
+                        asm.push(&[to]);
+                        asm.op(MDRP | KEEP_MIN | round, 1);
+                        if state.is_some() {
+                            asm.op(RTG, 0);
+                        }
+                    }
+                    asm.op(if horizontal { SVTCA_Y } else { SVTCA_X }, 0);
+                    touched.extend([o, t, c, d]);
+                }
+                TtHintKind::Delta => {}
+            }
+        }
+        asm.op(if horizontal { IUP_Y } else { IUP_X }, 0);
+    }
+    Ok((asm.code, asm.max_depth))
+}
+
+/// Rounds a point to the grid, or (y only) to the edge of the zone it's in.
+#[allow(clippy::too_many_arguments)]
+fn anchor_point(
+    asm: &mut Asm,
+    cvt: &mut Cvt,
+    zones: &[kernest_core::Zone],
+    points: &[(i16, i16, bool)],
+    horizontal: bool,
+    p: usize,
+    rounding: TtRounding,
+    direction: Option<&str>,
+) {
+    let state = round_state(rounding, direction);
+    let round = rounding != TtRounding::DontRound || direction.is_some();
+    if let Some(op) = state {
+        asm.op(op, 0);
+    }
+    let y = f64::from(points[p].1);
+    let zone = zones
+        .iter()
+        .find(|z| {
+            let (a, b) = (z.position, z.position + z.size);
+            horizontal && y >= a.min(b) && y <= a.max(b)
+        })
+        .and_then(|z| cvt.entry(z.position));
+    let flag = if round { ROUND_POINT } else { 0 };
+    match zone {
+        Some(c) => {
+            asm.push(&[p, c]);
+            asm.op(MIAP | flag, 2);
+        }
+        None => {
+            asm.push(&[p]);
+            asm.op(MDAP | flag, 1);
+        }
+    }
+    if state.is_some() {
+        asm.op(RTG, 0);
+    }
+}
+
+/// The font with the new glyph programs, control values, a `prep` (if it had none),
+/// a `gasp` (if it had none) and `maxp` limits that fit them.
+fn rebuild(
+    f: &FontRef,
+    programs: &BTreeMap<u32, Vec<u8>>,
+    cvt: &[i16],
+    max_stack: usize,
+    limit: u16,
+) -> Result<Vec<u8>, String> {
+    let num_glyphs = f.maxp().map_err(|e| format!("maxp: {e}"))?.num_glyphs();
+    let loca = f.loca(None).map_err(|e| format!("loca: {e}"))?;
+    let glyf = f
+        .table_data(Tag::new(b"glyf"))
+        .ok_or("the font has no glyf table")?;
+    let glyf = glyf.as_bytes();
+    let mut new_glyf: Vec<u8> = Vec::with_capacity(glyf.len());
+    let mut new_loca: Vec<u8> = Vec::with_capacity((usize::from(num_glyphs) + 1) * 4);
+    let mut max_instructions = 0usize;
+    for gid in 0..u32::from(num_glyphs) {
+        let (start, end) = (
+            loca.get_raw(gid as usize).unwrap_or(0) as usize,
+            loca.get_raw(gid as usize + 1).unwrap_or(0) as usize,
+        );
+        new_loca.extend((new_glyf.len() as u32).to_be_bytes());
+        let data = glyf.get(start..end).unwrap_or(&[]);
+        match programs.get(&gid) {
+            Some(code) if data.len() >= 10 && i16::from_be_bytes([data[0], data[1]]) >= 0 => {
+                let contours = i16::from_be_bytes([data[0], data[1]]) as usize;
+                let at = 10 + 2 * contours;
+                let old_len = data
+                    .get(at..at + 2)
+                    .map(|b| u16::from_be_bytes([b[0], b[1]]) as usize)
+                    .ok_or("a glyph's outline data is cut short")?;
+                let rest = data
+                    .get(at + 2 + old_len..)
+                    .ok_or("a glyph's outline data is cut short")?;
+                let len = u16::try_from(code.len()).map_err(|_| "a glyph's hints are too long")?;
+                new_glyf.extend(&data[..at]);
+                new_glyf.extend(len.to_be_bytes());
+                new_glyf.extend(code);
+                new_glyf.extend(rest);
+                max_instructions = max_instructions.max(code.len());
+            }
+            _ => new_glyf.extend(data),
+        }
+        if new_glyf.len() % 2 == 1 {
+            new_glyf.push(0);
+        }
+    }
+    new_loca.extend((new_glyf.len() as u32).to_be_bytes());
+
+    let mut head = f
+        .table_data(Tag::new(b"head"))
+        .ok_or("the font has no head table")?
+        .as_bytes()
+        .to_vec();
+    if head.len() < 54 {
+        return Err("the head table is cut short".into());
+    }
+    head[50..52].copy_from_slice(&1u16.to_be_bytes());
+
+    // A prep for fonts without one (no autohinter): dropout control, and no
+    // hinting above the size limit.
+    let prep = match f.table_data(Tag::new(b"prep")) {
+        Some(_) => None,
+        None => {
+            let mut p = Asm::default();
+            p.push(&[511]);
+            p.op(0x85, 1); // SCANCTRL
+            p.push(&[4]);
+            p.op(0x8D, 1); // SCANTYPE
+            if limit > 0 {
+                p.op(0x4B, 0); // MPPEM
+                p.depth += 1;
+                p.push(&[usize::from(limit)]);
+                p.op(0x52, 1); // GT
+                p.op(0x58, 1); // IF
+                p.push(&[1, 1]);
+                p.op(0x8E, 2); // INSTCTRL
+                p.op(0x59, 0); // EIF
+            }
+            Some(p)
+        }
+    };
+
+    let mut maxp = f
+        .table_data(Tag::new(b"maxp"))
+        .ok_or("the font has no maxp table")?
+        .as_bytes()
+        .to_vec();
+    if maxp.len() >= 32 {
+        let mut raise = |at: usize, v: usize| {
+            let old = u16::from_be_bytes([maxp[at], maxp[at + 1]]);
+            let v = old.max(u16::try_from(v).unwrap_or(u16::MAX));
+            maxp[at..at + 2].copy_from_slice(&v.to_be_bytes());
+        };
+        raise(14, 1); // maxZones
+        raise(24, max_stack.max(prep.as_ref().map_or(0, |p| p.max_depth))); // maxStackElements
+        raise(26, max_instructions); // maxSizeOfInstructions
+    }
+
+    let mut b = FontBuilder::new();
+    for r in f.table_directory.table_records() {
+        let t = r.tag();
+        if [b"glyf", b"loca", b"head", b"maxp", b"cvt "]
+            .iter()
+            .any(|x| t == Tag::new(x))
+        {
+            continue;
+        }
+        if let Some(d) = f.table_data(t) {
+            b.add_raw(t, d.as_bytes().to_vec());
+        }
+    }
+    b.add_raw(Tag::new(b"glyf"), new_glyf);
+    b.add_raw(Tag::new(b"loca"), new_loca);
+    b.add_raw(Tag::new(b"head"), head);
+    b.add_raw(Tag::new(b"maxp"), maxp);
+    if !cvt.is_empty() {
+        b.add_raw(
+            Tag::new(b"cvt "),
+            cvt.iter()
+                .flat_map(|v| v.to_be_bytes())
+                .collect::<Vec<u8>>(),
+        );
+    }
+    if let Some(p) = prep {
+        b.add_raw(Tag::new(b"prep"), p.code);
+    }
+    if f.table_data(Tag::new(b"gasp")).is_none() {
+        // Up to 8 px: smoothing only; above: grid-fitting and smoothing, symmetric.
+        b.add_raw(
+            Tag::new(b"gasp"),
+            vec![0, 1, 0, 2, 0, 8, 0, 0x0A, 0xFF, 0xFF, 0, 0x0F],
+        );
+    }
+    Ok(b.build())
+}
+
+#[cfg(test)]
+mod tests_support {
+    use super::*;
+    pub(super) use crate::{export, ExportOptions};
+    use kernest_core::{Node, Path};
+    pub(super) use skrifa::instance::{LocationRef, Size};
+    use skrifa::outline::{
+        DrawSettings, Engine, HintingInstance, HintingOptions, OutlinePen, Target,
+    };
+    use skrifa::MetadataProvider;
+
+    /// An "l" drawn with these nodes (straight lines).
+    pub(super) fn with_nodes(nodes: &[(f64, f64)], hints: Vec<TtHint>) -> Font {
+        let mut f = kernest_core::sample::sample_font();
+        let id = f.masters[0].id.clone();
+        let l = f.glyph_mut("l").unwrap().layer_mut(&id).unwrap();
+        l.shapes = vec![Shape::Path(Path {
+            closed: true,
+            nodes: nodes
+                .iter()
+                .map(|&(x, y)| Node::new(x, y, NodeKind::Line))
+                .collect(),
+            locked: false,
+            stroke: None,
+            mask: false,
+        })];
+        l.tt_hints = hints;
+        f
+    }
+
+    /// An "l": one stem from x 100 to 180 and y 0 to `top`, nodes counter-clockwise
+    /// from the bottom left.
+    pub(super) fn with_l(top: f64, hints: Vec<TtHint>) -> Font {
+        with_nodes(
+            &[(100.0, 0.0), (180.0, 0.0), (180.0, top), (100.0, top)],
+            hints,
+        )
+    }
+
+    pub(super) fn hint(
+        kind: TtHintKind,
+        horizontal: bool,
+        origin: [usize; 2],
+        target: Option<[usize; 2]>,
+    ) -> TtHint {
+        TtHint {
+            kind,
+            horizontal,
+            origin,
+            target,
+            direction: None,
+            other1: None,
+            other2: None,
+            rounding: TtRounding::Round,
+            stem: None,
+            extra: String::new(),
+        }
+    }
+
+    pub(super) fn export_ttf(f: &Font, autohint: bool) -> (Vec<u8>, Vec<String>) {
+        let out = tempfile::tempdir().unwrap();
+        let opts = ExportOptions {
+            autohint,
+            ..ExportOptions::ttf(false, true, out.path())
+        };
+        let r = export(f, &opts).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let file = r.files.iter().find(|x| x.format == "ttf").unwrap();
+        (std::fs::read(&file.path).unwrap(), r.warnings)
+    }
+
+    #[derive(Default)]
+    struct Points(Vec<(f32, f32)>);
+    impl OutlinePen for Points {
+        fn move_to(&mut self, x: f32, y: f32) {
+            self.0.push((x, y));
+        }
+        fn line_to(&mut self, x: f32, y: f32) {
+            self.0.push((x, y));
+        }
+        fn quad_to(&mut self, _: f32, _: f32, x: f32, y: f32) {
+            self.0.push((x, y));
+        }
+        fn curve_to(&mut self, _: f32, _: f32, _: f32, _: f32, x: f32, y: f32) {
+            self.0.push((x, y));
+        }
+        fn close(&mut self) {}
+    }
+
+    /// The "l"'s on-curve points at `ppem` (pixels) and `location`, hinted by the
+    /// TrueType interpreter (monochrome, so x moves too) or not.
+    pub(super) fn points_at(
+        bytes: &[u8],
+        ppem: f32,
+        hinted: bool,
+        location: LocationRef,
+    ) -> Vec<(f32, f32)> {
+        let font = skrifa::FontRef::new(bytes).unwrap();
+        let outlines = font.outline_glyphs();
+        let gid = font.charmap().map('l').unwrap();
+        let glyph = outlines.get(gid).unwrap();
+        let mut pen = Points::default();
+        let size = Size::new(ppem);
+        let instance;
+        let settings = if hinted {
+            let options = HintingOptions {
+                engine: Engine::Interpreter,
+                target: Target::Mono,
+            };
+            instance = HintingInstance::new(&outlines, size, location, options).unwrap();
+            DrawSettings::hinted(&instance, true)
+        } else {
+            DrawSettings::unhinted(size, location)
+        };
+        glyph.draw(settings, &mut pen).unwrap();
+        pen.0
+    }
+
+    pub(super) fn l_points(bytes: &[u8], ppem: f32, hinted: bool) -> Vec<(f32, f32)> {
+        points_at(bytes, ppem, hinted, LocationRef::default())
+    }
+
+    /// The "l"'s box at `ppem`: (left, bottom, right, top).
+    pub(super) fn l_box(bytes: &[u8], ppem: f32, hinted: bool) -> (f32, f32, f32, f32) {
+        let pts = l_points(bytes, ppem, hinted);
+        let xs = pts.iter().map(|p| p.0);
+        let ys = pts.iter().map(|p| p.1);
+        (
+            xs.clone().fold(f32::MAX, f32::min),
+            ys.clone().fold(f32::MAX, f32::min),
+            xs.fold(f32::MIN, f32::max),
+            ys.fold(f32::MIN, f32::max),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tests_support::*;
+    use super::*;
+    use kernest_core::Zone;
+
+    #[test]
+    fn a_stem_hint_makes_the_l_one_pixel_wide() {
+        // The acceptance check: at 11 ppem the 80-unit stem is 0.88 px unhinted; its
+        // stem hint rounds it to a whole pixel, on the grid.
+        let stem = hint(TtHintKind::Stem, false, [0, 0], Some([0, 1]));
+        let (bytes, warnings) = export_ttf(&with_l(700.0, vec![stem]), false);
+        assert!(
+            warnings.iter().all(|w| !w.contains("hints")),
+            "{warnings:?}"
+        );
+        let (l, _, r, _) = l_box(&bytes, 11.0, false);
+        // (The unhinted outline comes back rounded to 1/64 px.)
+        assert!((r - l - 0.88).abs() < 0.02, "{l} {r}");
+        let (l, _, r, _) = l_box(&bytes, 11.0, true);
+        assert_eq!((l, r), (1.0, 2.0));
+        // The glyph has a program, the font a prep and a gasp; no control values
+        // were needed.
+        let f = FontRef::new(&bytes).unwrap();
+        assert!(f.table_data(Tag::new(b"prep")).is_some());
+        assert!(f.table_data(Tag::new(b"gasp")).is_some());
+        assert!(f.table_data(Tag::new(b"cvt ")).is_none());
+        let maxp = f.maxp().unwrap();
+        assert!(maxp.max_size_of_instructions().unwrap() > 0);
+        assert!(maxp.max_stack_elements().unwrap() >= 2);
+    }
+
+    #[test]
+    fn stems_use_their_control_value_and_anchors_snap_to_zones() {
+        // A 96-unit stem whose control value is 80. Within the cut-in (17/16 px of
+        // difference) the control value sets the width: 4 px at 50 ppem, where the
+        // stem alone would round to 5 (4.8 px). Beyond it the stem keeps its own
+        // width: 10 px at 100 ppem (9.6 px against 8).
+        let mut stem = hint(TtHintKind::Stem, false, [0, 0], Some([0, 1]));
+        stem.stem = Some(0);
+        // The top (y 730) is an overshoot in a zone at 700: up to the cut-in it's
+        // drawn at 700. The bottom is anchored too, or the whole glyph would move
+        // with the top.
+        let top = hint(TtHintKind::Anchor, true, [0, 3], None);
+        let bottom = hint(TtHintKind::Anchor, true, [0, 0], None);
+        let mut f = with_l(730.0, vec![stem, bottom, top]);
+        let id = f.masters[0].id.clone();
+        if let Shape::Path(p) = &mut f.glyph_mut("l").unwrap().layer_mut(&id).unwrap().shapes[0] {
+            p.nodes[1].x = 196.0;
+            p.nodes[2].x = 196.0;
+        }
+        let m = &mut f.masters[0];
+        m.alignment_zones = vec![Zone {
+            position: 700.0,
+            size: 40.0,
+        }];
+        m.stems = vec![kernest_core::Stem {
+            name: "v".into(),
+            horizontal: false,
+            value: 80.0,
+        }];
+        let (bytes, _) = export_ttf(&f, false);
+        let cvt = FontRef::new(&bytes)
+            .unwrap()
+            .table_data(Tag::new(b"cvt "))
+            .unwrap();
+        // Zone edge and stem.
+        assert_eq!(cvt.as_bytes(), &[0x02, 0xBC, 0x00, 0x50]);
+        // At 20 ppem the top is 14.6 px: the zone takes it to 14, not 15.
+        let (_, b, _, t) = l_box(&bytes, 20.0, true);
+        assert_eq!((b, t), (0.0, 14.0));
+        let (l, _, r, _) = l_box(&bytes, 11.0, true);
+        assert_eq!(r - l, 1.0);
+        let (l, _, r, _) = l_box(&bytes, 50.0, true);
+        assert_eq!(r - l, 4.0);
+        let (l, _, r, _) = l_box(&bytes, 100.0, true);
+        assert_eq!(r - l, 10.0);
+
+        // With the autohinter, our control values follow its own; its prep leaves
+        // them alone, so the same sizes come out.
+        let (auto, _) = export_ttf(&f, true);
+        let cvt = FontRef::new(&auto)
+            .unwrap()
+            .table_data(Tag::new(b"cvt "))
+            .unwrap();
+        assert!(cvt.as_bytes().len() > 4);
+        assert_eq!(
+            &cvt.as_bytes()[cvt.as_bytes().len() - 4..],
+            &[0x02, 0xBC, 0x00, 0x50]
+        );
+        let (_, b, _, t) = l_box(&auto, 20.0, true);
+        assert_eq!((b, t), (0.0, 14.0));
+        let (l, _, r, _) = l_box(&auto, 50.0, true);
+        assert_eq!(r - l, 4.0);
+    }
+
+    #[test]
+    fn manual_hints_replace_the_autohinters_for_their_glyphs_only() {
+        let stem = hint(TtHintKind::Stem, false, [0, 0], Some([0, 1]));
+        let f = with_l(700.0, vec![stem]);
+        let (plain, _) = export_ttf(&with_l(700.0, Vec::new()), true);
+        let (bytes, warnings) = export_ttf(&f, true);
+        assert!(
+            warnings.iter().all(|w| !w.contains("hints")),
+            "{warnings:?}"
+        );
+        let program = |bytes: &[u8], ch: char| {
+            let font = FontRef::new(bytes).unwrap();
+            let gid = font.cmap().unwrap().map_codepoint(ch).unwrap();
+            let (glyf, loca) = (font.glyf().unwrap(), font.loca(None).unwrap());
+            match loca.get_glyf(gid, &glyf).unwrap().unwrap() {
+                Glyph::Simple(s) => s.instructions().to_vec(),
+                Glyph::Composite(_) => Vec::new(),
+            }
+        };
+        // H keeps the autohinter's program; l gets its own (y has no hints: x only).
+        assert_eq!(program(&bytes, 'H'), program(&plain, 'H'));
+        let l = program(&bytes, 'l');
+        assert_ne!(l, program(&plain, 'l'));
+        assert_eq!(l[0], SVTCA_X);
+        assert_eq!(l.last(), Some(&IUP_X));
+        // The autohinter's tables stay, and the stem still comes out a pixel wide.
+        let font = FontRef::new(&bytes).unwrap();
+        assert!(font.table_data(Tag::new(b"fpgm")).is_some());
+        let (l, _, r, _) = l_box(&bytes, 11.0, true);
+        assert_eq!(r - l, 1.0);
+    }
+
+    #[test]
+    fn hints_that_cant_be_compiled_are_named() {
+        // A node that isn't there (the hint was set on another outline).
+        let stem = hint(TtHintKind::Stem, false, [0, 0], Some([0, 9]));
+        let (_, warnings) = export_ttf(&with_l(700.0, vec![stem]), false);
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("manual TrueType hints left out of 1 glyph (l)")),
+            "{warnings:?}"
+        );
+        // Deltas wait for part 4; they're counted, not lost.
+        let delta = hint(TtHintKind::Delta, true, [0, 0], None);
+        let (_, warnings) = export_ttf(&with_l(700.0, vec![delta]), false);
+        assert!(
+            warnings.iter().any(|w| w.contains("1 delta hint left out")),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
+    fn bytecode_pushes_bytes_or_words() {
+        let mut a = Asm::default();
+        a.push(&[1, 2]);
+        a.op(SRP0, 1);
+        a.push(&[300]);
+        assert_eq!(a.code, vec![0xB1, 1, 2, SRP0, 0xB8, 0x01, 0x2C]);
+        assert_eq!((a.depth, a.max_depth), (2, 2));
+        let mut b = Asm::default();
+        b.push(&(0..10).collect::<Vec<_>>());
+        assert_eq!(&b.code[..2], &[0x40, 10]);
+    }
+}
+
+#[cfg(test)]
+mod more_tests {
+    use super::tests_support::*;
+    use super::*;
+    use skrifa::MetadataProvider;
+
+    #[test]
+    fn interpolate_align_and_diagonal_hints() {
+        // An "l" with a node halfway up each side: anchor the bottom and the top,
+        // interpolate the right middle node (rounding down), align the left one to it.
+        let six = [
+            (100.0, 0.0),
+            (180.0, 0.0),
+            (180.0, 400.0),
+            (180.0, 700.0),
+            (100.0, 700.0),
+            (100.0, 400.0),
+        ];
+        let mut interp = hint(TtHintKind::Interpolate, true, [0, 2], None);
+        interp.other1 = Some([0, 1]);
+        interp.other2 = Some([0, 3]);
+        interp.rounding = TtRounding::RoundDown;
+        let mut align = hint(TtHintKind::Align, true, [0, 2], Some([0, 5]));
+        align.rounding = TtRounding::DontRound;
+        let hints = vec![
+            hint(TtHintKind::Anchor, true, [0, 0], None),
+            hint(TtHintKind::Anchor, true, [0, 3], None),
+            interp,
+            align,
+        ];
+        let (bytes, warnings) = export_ttf(&with_nodes(&six, hints), false);
+        assert!(
+            warnings.iter().all(|w| !w.contains("hints")),
+            "{warnings:?}"
+        );
+        // At 11 ppem the top is 7.7 px, anchored at 8; between it and the bottom the
+        // middle (4.4 px) is interpolated to 4.57, rounded down to 4 (not up to 5),
+        // and the left middle node follows it.
+        let pts = l_points(&bytes, 11.0, true);
+        assert_eq!(pts.iter().map(|p| p.1).fold(f32::MIN, f32::max), 8.0);
+        let middle: Vec<f32> = pts
+            .iter()
+            .filter(|p| p.1 > 1.0 && p.1 < 7.0)
+            .map(|p| p.1)
+            .collect();
+        assert_eq!(middle, vec![4.0, 4.0], "{pts:?}");
+
+        // A slanted stem: the left edge from (100, 0) to (300, 700), the right one 80
+        // units further right. Across the stem that's 76.9 units, 0.85 px at 11 ppem;
+        // the diagonal hint makes it a whole pixel.
+        let slant = [(100.0, 0.0), (180.0, 0.0), (380.0, 700.0), (300.0, 700.0)];
+        let mut diag = hint(TtHintKind::Diagonal, false, [0, 0], Some([0, 3]));
+        diag.other1 = Some([0, 2]);
+        diag.other2 = Some([0, 1]);
+        let (bytes, warnings) = export_ttf(&with_nodes(&slant, vec![diag]), false);
+        assert!(
+            warnings.iter().all(|w| !w.contains("hints")),
+            "{warnings:?}"
+        );
+        let across = |pts: &[(f32, f32)]| {
+            // Distance from the right edge's nodes to the line through the left one.
+            let find = |x: f32, y: f32| {
+                *pts.iter()
+                    .min_by(|a, b| {
+                        let d = |p: &&(f32, f32)| (p.0 - x).abs() + (p.1 - y).abs();
+                        d(a).total_cmp(&d(b))
+                    })
+                    .unwrap()
+            };
+            let (a, b) = (find(1.1, 0.0), find(3.3, 7.7));
+            let (c, d) = (find(1.98, 0.0), find(4.18, 7.7));
+            let len = (b.0 - a.0).hypot(b.1 - a.1);
+            let dist =
+                |p: (f32, f32)| ((b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)).abs() / len;
+            (dist(c), dist(d))
+        };
+        let (c, d) = across(&l_points(&bytes, 11.0, false));
+        assert!(
+            (c - 0.85).abs() < 0.03 && (d - 0.85).abs() < 0.03,
+            "{c} {d}"
+        );
+        let (c, d) = across(&l_points(&bytes, 11.0, true));
+        assert!((c - 1.0).abs() < 0.03 && (d - 1.0).abs() < 0.03, "{c} {d}");
+
+        // An edge that runs along the direction the hint moves nodes in can't work.
+        let mut flat = hint(TtHintKind::Diagonal, false, [0, 0], Some([0, 1]));
+        flat.other1 = Some([0, 3]);
+        flat.other2 = Some([0, 2]);
+        let (_, warnings) = export_ttf(&with_nodes(&slant, vec![flat]), false);
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("too close to the direction")),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
+    fn variable_fonts_measure_stems_and_handles_are_named() {
+        // Regular 80 units, Bold 120. A control value from the default master would
+        // pull Bold's 2.64 px (at 22 ppem) to Regular's 2; measured, it's 3.
+        let mut stem = hint(TtHintKind::Stem, false, [0, 0], Some([0, 1]));
+        stem.stem = Some(0);
+        let mut f = with_l(700.0, vec![stem]);
+        f.masters[0].stems = vec![kernest_core::Stem {
+            name: "v".into(),
+            horizontal: false,
+            value: 80.0,
+        }];
+        let wght = kernest_core::Axis {
+            name: "Weight".into(),
+            tag: "wght".into(),
+            min: 400.0,
+            default: 400.0,
+            max: 700.0,
+            hidden: false,
+            map: Vec::new(),
+            labels: Vec::new(),
+        };
+        let f = kernest_core::structure::set_axes(&f, vec![wght]).unwrap();
+        let (mut f, bold) = kernest_core::structure::add_master(
+            &f,
+            "m01",
+            "Bold",
+            &std::collections::BTreeMap::from([("wght".into(), 700.0)]),
+        )
+        .unwrap();
+        if let Shape::Path(p) = &mut f.glyph_mut("l").unwrap().layer_mut(&bold).unwrap().shapes[0] {
+            p.nodes[1].x = 220.0;
+            p.nodes[2].x = 220.0;
+        }
+        // A hint on one of o's handles (o is drawn with cubic curves).
+        let id = f.masters[0].id.clone();
+        let o = f.glyph_mut("o").unwrap().layer_mut(&id).unwrap();
+        let Shape::Path(p) = &o.shapes[0] else {
+            panic!("o has a path")
+        };
+        assert!(p.nodes.iter().any(|n| n.kind == NodeKind::Curve));
+        let handle = p
+            .nodes
+            .iter()
+            .position(|n| n.kind == NodeKind::OffCurve)
+            .unwrap();
+        o.tt_hints = vec![hint(TtHintKind::Anchor, true, [0, handle], None)];
+
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(true, false, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        assert!(
+            r.warnings
+                .iter()
+                .any(|w| w.contains("(o): a hint is on a handle")),
+            "{:?}",
+            r.warnings
+        );
+        let file = r.files.iter().find(|x| x.kind == "variable").unwrap();
+        let bytes = std::fs::read(&file.path).unwrap();
+        assert!(FontRef::new(&bytes)
+            .unwrap()
+            .table_data(Tag::new(b"cvt "))
+            .is_none());
+        let font = skrifa::FontRef::new(&bytes).unwrap();
+        let bold = font.axes().location([("wght", 700.0)]);
+        let width = |loc: skrifa::instance::LocationRef| {
+            let pts = points_at(&bytes, 22.0, true, loc);
+            let xs = pts.iter().map(|p| p.0);
+            xs.clone().fold(f32::MIN, f32::max) - xs.fold(f32::MAX, f32::min)
+        };
+        assert_eq!(width(Default::default()), 2.0);
+        assert_eq!(width((&bold).into()), 3.0);
+    }
+}
