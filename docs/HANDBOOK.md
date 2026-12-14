@@ -871,7 +871,7 @@ To see or change them, use **Line spacing** on a master in Font Info › Masters
 - **Keep size at origin:** keeps the drawing's size and moves its bottom-left corner to the origin.
 - **Keep as is:** only flips the vertical axis; the coordinates stay as they are.
 
-Strokes, text and images are left out; convert them to filled outlines in your vector editor first. From a PDF, the first page is read (including drawings it places from elsewhere in the file), and clipping paths are left out too; from an EPS, the drawing after its prolog. The glyph gets symmetric sidebearings from the drawing's bounds, and each import is one undo step.
+Strokes, text and images are left out; convert them to filled outlines in your vector editor first. Outlines that enclose nothing (a filled line, say) are left out too. Compound paths filled even-odd, as Illustrator usually copies them, get their path directions corrected so their counters stay open in the font. Transforms, CSS classes, clip groups (as Figma copies frames) and sizes in mm, pt or in are taken into account. From a PDF, the first page is read (including drawings it places from elsewhere in the file), and clipping paths are left out too; from an EPS, the drawing after its prolog. The glyph gets symmetric sidebearings from the drawing's bounds, and each import is one undo step.
 
 ### Metrics
 

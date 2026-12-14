@@ -72,12 +72,14 @@ pub fn svg_shapes(
     let mut stroked = 0usize;
     let text = text_elements(svg);
     let mut images = 0usize;
+    let mut even_odd = false;
     walk(
         tree.root(),
         &mut contours,
         &mut bounds,
         &mut stroked,
         &mut images,
+        &mut even_odd,
     );
 
     let Some(b) = bounds else {
@@ -99,7 +101,7 @@ pub fn svg_shapes(
     }
 
     let (s, dx, dy) = placement_transform(placement, b, cap_height, &mut warnings);
-    let mut shapes = Vec::new();
+    let mut shapes: Vec<Shape> = Vec::new();
     for c in &contours {
         if let Some(path) = contour_path(c, s, dx, dy) {
             shapes.push(Shape::Path(path));
@@ -107,6 +109,15 @@ pub fn svg_shapes(
     }
     if shapes.is_empty() {
         return Err("the SVG has no filled outlines to import.".into());
+    }
+    // Fonts fill by winding, so an even-odd compound path (Illustrator's usual kind)
+    // would lose its counters where they run the same way as the outline: put the
+    // directions right (SMO-79).
+    if even_odd {
+        let mut layer = kernest_core::Layer::new("svg", 0.0);
+        layer.shapes = shapes;
+        kernest_core::pathops::correct_direction(&mut layer);
+        shapes = layer.shapes;
     }
     Ok((shapes, warnings))
 }
@@ -174,17 +185,19 @@ fn walk(
     bounds: &mut Option<Bounds>,
     stroked: &mut usize,
     images: &mut usize,
+    even_odd: &mut bool,
 ) {
     for node in group.children() {
         match node {
-            usvg::Node::Group(g) => walk(g, contours, bounds, stroked, images),
+            usvg::Node::Group(g) => walk(g, contours, bounds, stroked, images, even_odd),
             usvg::Node::Path(p) => {
-                if p.fill().is_none() {
+                let Some(fill) = p.fill() else {
                     if p.stroke().is_some() {
                         *stroked += 1;
                     }
                     continue;
-                }
+                };
+                *even_odd |= fill.rule() == usvg::FillRule::EvenOdd;
                 if let Some(bb) = p.abs_bounding_box() {
                     let e = [bb.left(), bb.top(), bb.right(), bb.bottom()];
                     *bounds = Some(match *bounds {
@@ -284,8 +297,14 @@ fn contour_path(c: &Contour, s: f64, dx: f64, dy: f64) -> Option<KPath> {
         nodes.push(Node::new(fx(*o), fy(*o), NodeKind::OffCurve));
     }
 
-    // A contour needs at least two nodes to enclose anything.
-    if nodes.len() < 2 {
+    // A contour has to enclose something: at least two nodes, and not all on one
+    // line (a filled <line>, say, which would be an outline with no inside).
+    let twice_area: f64 = nodes
+        .iter()
+        .zip(nodes.iter().cycle().skip(1))
+        .map(|(a, b)| a.x * b.y - b.x * a.y)
+        .sum();
+    if nodes.len() < 2 || twice_area.abs() < 1e-9 {
         return None;
     }
     set_smooth(&mut nodes);
@@ -447,12 +466,13 @@ mod tests {
     }
 
     #[test]
-    fn fit_cap_height_on_a_flat_svg_keeps_size() {
+    fn a_flat_svg_has_nothing_to_fill() {
+        // A path with no height encloses nothing (SMO-79): refused, not pasted as an
+        // outline with no inside.
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
             <path d="M0 50 H100 V50 Z" fill="#000"/>
         </svg>"##;
-        let (shapes, w) = svg_shapes(svg, Placement::FitCapHeight, 700.0).unwrap();
-        assert!(!shapes.is_empty());
-        assert!(w.iter().any(|x| x.contains("no height")), "{w:?}");
+        let err = svg_shapes(svg, Placement::FitCapHeight, 700.0).unwrap_err();
+        assert!(err.contains("no filled outlines"), "{err}");
     }
 }
