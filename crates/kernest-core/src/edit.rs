@@ -575,6 +575,21 @@ impl History {
         if *slot == after {
             return Ok(false);
         }
+        // A new width on a master layer or a colour layer reaches the rest of that
+        // master's colour stack (SMO-73): one step over the glyph's layers.
+        let colour_stack = after.color.is_some() || after.key() == after.master_id;
+        let new_width = slot.width != after.width;
+        if new_width && colour_stack && font.glyph(glyph).is_some_and(|g| g.is_color()) {
+            let mut next = font.clone();
+            if let Some(l) = next.glyph_mut(glyph).and_then(|g| g.layer_mut(master_id)) {
+                *l = after;
+            }
+            return self.apply_font(font, next);
+        }
+        let slot = font
+            .glyph_mut(glyph)
+            .and_then(|g| g.layer_mut(master_id))
+            .expect("found above");
         self.note_removed(removed);
         let before = std::mem::replace(slot, after.clone());
         self.record_layers(vec![Change::Layer {
@@ -672,6 +687,8 @@ impl History {
         let mut after = after;
         // TrueType hints on renumbered nodes are removed (SMO-72).
         let removed = crate::tthints::reconcile_font(font, &mut after);
+        // Colour layers keep their master's width (SMO-73).
+        crate::color::sync_widths(font, &mut after);
         if *font == after {
             return Ok(false);
         }

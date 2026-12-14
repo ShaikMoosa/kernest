@@ -6965,6 +6965,67 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn colour_layers_export_in_order_with_their_palette_colours() {
+        // SMO-73: two colour layers, the bottom one in colour 3 and the top one in
+        // colour 1, give O a COLR record with two layers in that order and those
+        // palette indices; moving the top one down swaps them.
+        use kernest_core::color::{self, Color, Paint};
+        let palette = ["#e63946", "#2a9d8f", "#264653"]
+            .map(|c| Color::parse(c).unwrap())
+            .to_vec();
+        let f = color::set_palettes(&sample_font(), vec![palette]).unwrap();
+        let (f, bottom) = color::add_color_layer(&f, "O", "m01").unwrap();
+        let (f, top) = color::add_color_layer(&f, "O", "m01").unwrap();
+        let solid = |color| Paint::Solid { color, alpha: 1.0 };
+        let f = color::set_paint(&f, "O", &bottom, solid(2)).unwrap();
+        let mut f = color::set_paint(&f, "O", &top, solid(0)).unwrap();
+        // Give the top layer an outline of its own (the first copies O's).
+        let rect = f.glyph("H").unwrap().layer("m01").unwrap().shapes.clone();
+        f.glyph_mut("O").unwrap().layer_mut(&top).unwrap().shapes = rect;
+        let layers = |f: &Font| {
+            let out = tempfile::tempdir().unwrap();
+            let r = export(f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+            assert!(r.problems.is_empty(), "{:?}", r.problems);
+            let bytes = std::fs::read(&r.files[0].path).unwrap();
+            let font = FontRef::new(&bytes).unwrap();
+            let colr = font.colr().unwrap();
+            let gid = font.cmap().unwrap().map_codepoint('O').unwrap();
+            let rec = colr
+                .base_glyph_records()
+                .unwrap()
+                .unwrap()
+                .iter()
+                .find(|r| r.glyph_id().to_u32() == gid.to_u32())
+                .copied()
+                .expect("O has a COLR record");
+            let all = colr.layer_records().unwrap().unwrap();
+            let first = rec.first_layer_index() as usize;
+            let post = font.post().unwrap();
+            all[first..first + rec.num_layers() as usize]
+                .iter()
+                .map(|l| {
+                    let name = post
+                        .glyph_name(write_fonts::types::GlyphId16::new(l.glyph_id().to_u16()))
+                        .unwrap()
+                        .to_string();
+                    (name, l.palette_index())
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            layers(&f),
+            [("O.color0".to_string(), 2), ("O.color1".to_string(), 0)]
+        );
+        let f = color::move_color_layer(&f, "O", &top, false).unwrap();
+        let got = layers(&f);
+        assert_eq!(
+            got.iter().map(|l| l.1).collect::<Vec<_>>(),
+            [0, 2],
+            "{got:?}"
+        );
+    }
+
+    #[test]
     fn variable_export_notes_interpolation_warnings() {
         let mut f = two_masters();
         let bold = f.masters[1].id.clone();
