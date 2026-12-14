@@ -43,3 +43,19 @@ test("a selected hint is found again after the list changes", async () => {
   assert.equal(indexOfHint([{ ...s, rounding: "roundUp" }], s), 0);
   assert.equal(indexOfHint([a], s), -1);
 });
+
+test("delta sizes are read in both forms and written back", async () => {
+  const { deltaShifts, withDeltaShifts, makeDelta } = await import("../src/lib/ttHints.ts");
+  const h = { kind: "delta", horizontal: true, origin: [0, 2], extra: 'place = (1, 2);\nsettings = { ppm = { 14 = { x = 1; y = -0.25; }; 13 = "0.5"; 20 = { x = 1; }; }; };\n' };
+  assert.deepEqual(deltaShifts(h), [[13, 0.5], [14, -0.25]]);
+  assert.deepEqual(deltaShifts({ ...h, horizontal: false }), [[13, 0.5], [14, 1], [20, 1]]);
+  // Changing the y shifts keeps the x ones and the other settings.
+  const changed = withDeltaShifts(h, [[14, 0.125], [16, 1]]);
+  assert.equal(changed.extra, "place = (1, 2);\nsettings = { ppm = { 14 = { x = 1; y = 0.125; }; 16 = { y = 1; }; 20 = { x = 1; }; }; };\n");
+  assert.deepEqual(deltaShifts(changed), [[14, 0.125], [16, 1]]);
+  assert.deepEqual(deltaShifts({ ...changed, horizontal: false }), [[14, 1], [20, 1]]);
+  // A new delta, and one with no sizes left.
+  const d = makeDelta([1, 3], false, 12, -0.5);
+  assert.deepEqual(d, { kind: "delta", horizontal: false, origin: [1, 3], extra: "settings = { ppm = { 12 = { x = -0.5; }; }; };\n" });
+  assert.deepEqual(withDeltaShifts(d, []), { kind: "delta", horizontal: false, origin: [1, 3] });
+});

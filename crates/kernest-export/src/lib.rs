@@ -835,20 +835,22 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
     // The font's own gasp table ("gasp Table") replaces the autohinter's.
     let gasp =
         (!font.info.gasp.is_empty()).then(|| kernest_core::hinting::gasp_table(&font.info.gasp));
-    // `layers`: the outlines a static font was compiled from (`None` for the
-    // variable font, which is compiled from the masters).
+    // `layers`: the outlines a static font was compiled from (`None` for a variable
+    // font, which is compiled from the masters of `source`: the font, or the part of
+    // it a variable-font setting exports).
     let truetype = |report: &mut ExportReport,
                     label: &str,
                     name: &str,
                     bytes: &[u8],
                     location: Option<&Location>,
                     autohint: bool,
-                    layers: Option<&[(String, Layer)]>|
+                    layers: Option<&[(String, Layer)]>,
+                    source: &Font|
      -> Vec<u8> {
         let tt = hinted(report, label, name, bytes, location, autohint);
         // Manual TrueType hints replace the autohinter's for their glyphs (SMO-72).
         let tt = if opts.ttf || opts.woff2 || opts.woff {
-            match tt::add_manual_hints(&tt, font, location, layers, layers.is_none()) {
+            match tt::add_manual_hints(&tt, source, location, layers, layers.is_none()) {
                 Ok(Some(h)) => {
                     report
                         .warnings
@@ -938,7 +940,9 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
                     bytes
                 }
             };
-            let tt = truetype(report, label, file_base, &bytes, None, true, None);
+            let tt = truetype(
+                report, label, file_base, &bytes, None, true, None, stat_font,
+            );
             let tt = colorize(report, label, &bytes, tt, true, None);
             if opts.ttf {
                 emit(
@@ -1251,6 +1255,7 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
                         Some(location),
                         inst.is_none_or(|i| i.autohint),
                         Some(&src.layers),
+                        font,
                     );
                     let tt = colorize(&mut report, style, &bytes, tt, false, Some(location));
                     if opts.ttf {

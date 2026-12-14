@@ -179,6 +179,7 @@ fn main() {
             commands::master_compatibility,
             commands::set_hoi,
             commands::set_tt_hints,
+            preview::tt_preview,
             images::set_annotations,
             images::set_layer_image,
             images::drop_images_on_glyphs,

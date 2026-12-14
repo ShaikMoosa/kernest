@@ -11,9 +11,11 @@
 //! none), rounding its first node first if no earlier hint placed it; align keeps a
 //! node's distance to another (MDRP); interpolate keeps a node's place between two
 //! others (IP); a diagonal keeps the width of a slanted stem, measured across it.
-//! IUP then moves the nodes no hint touched. Static fonts get a control value table
-//! for zones and stems; variable fonts measure instead, until cvar (part 5) can vary
-//! those values. Delta hints come in part 4.
+//! IUP then moves the nodes no hint touched, and deltas (DELTAP1) move single nodes
+//! at chosen sizes after that. The zones and stems the hints use become control
+//! values (after the autohinter's, if any). In a variable font they vary with the
+//! masters through `cvar` (part 5); when the masters' zones or stems don't match up,
+//! or the autohinter's `cvar` can't be read, variable fonts measure instead.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -42,6 +44,9 @@ const IUP_X: u8 = 0x31;
 const IP: u8 = 0x39;
 const MDRP: u8 = 0xC0;
 const MIRP: u8 = 0xE0;
+const DELTAP1: u8 = 0x5D;
+const SDB: u8 = 0x5E;
+const SDS: u8 = 0x5F;
 /// MDAP / MIAP: round.
 const ROUND_POINT: u8 = 0x01;
 /// MDRP / MIRP: keep the minimum distance (one pixel).
@@ -68,8 +73,8 @@ pub(crate) struct Hinted {
 
 /// Compiles the manual hints into `ttf`. `layers` are the outlines this font was
 /// compiled from, by glyph name (`None`: the default master's, as in a variable font).
-/// `variable` fonts get no control values (see the module notes). `Ok(None)` when the
-/// font has no manual hints.
+/// For a `variable` font, `font` is the one it was built from (its masters set the
+/// `cvar`). `Ok(None)` when the font has no manual hints.
 pub(crate) fn add_manual_hints(
     ttf: &[u8],
     font: &Font,
@@ -133,16 +138,29 @@ pub(crate) fn add_manual_hints(
                 .collect()
         })
         .unwrap_or_default();
+    // A variable font's control values vary with its masters: their zones and stems
+    // have to match up, and any cvar already there (the autohinter's) be readable
+    // so ours can join it.
+    let axis_tags: Vec<String> = f
+        .fvar()
+        .ok()
+        .and_then(|v| v.axes().ok())
+        .map(|a| a.iter().map(|x| x.axis_tag().to_string()).collect())
+        .unwrap_or_default();
+    let old_cvar = match f.table_data(Tag::new(b"cvar")) {
+        Some(d) => crate::cvar::read_tuples(d.as_bytes(), old_cvt.len(), axis_tags.len()),
+        None => Some(Vec::new()),
+    };
+    let enabled = !variable || (masters_match(font) && old_cvar.is_some());
     let mut cvt = Cvt {
         values: old_cvt.clone(),
         index: HashMap::new(),
-        enabled: !variable,
+        enabled,
     };
 
     let mut programs: BTreeMap<u32, Vec<u8>> = BTreeMap::new();
     let mut max_stack = 0usize;
     let mut skipped: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut deltas = 0usize;
     for g in font.glyphs.iter().filter(|g| g.export) {
         let Some(&gid) = gids.get(g.name.as_str()) else {
             continue;
@@ -152,18 +170,7 @@ pub(crate) fn add_manual_hints(
         else {
             continue;
         };
-        let hints: Vec<&TtHint> = hint_layer
-            .tt_hints
-            .iter()
-            .filter(|h| {
-                let delta = h.kind == TtHintKind::Delta;
-                deltas += usize::from(delta);
-                !delta
-            })
-            .collect();
-        if hints.is_empty() {
-            continue;
-        }
+        let hints: Vec<&TtHint> = hint_layer.tt_hints.iter().collect();
         let coords = by_name
             .get(g.name.as_str())
             .copied()
@@ -213,12 +220,6 @@ pub(crate) fn add_manual_hints(
             if names.len() > 8 { ", \u{2026}" } else { "" }
         ));
     }
-    if deltas > 0 {
-        warnings.push(format!(
-            "{deltas} delta hint{} left out: delta hints aren't exported yet.",
-            if deltas == 1 { "" } else { "s" }
-        ));
-    }
     if programs.is_empty() {
         return Ok(Some(Hinted {
             bytes: ttf.to_vec(),
@@ -231,31 +232,125 @@ pub(crate) fn add_manual_hints(
         .as_ref()
         .and_then(|h| h.hinting_limit)
         .unwrap_or(200);
-    let bytes = rebuild(&f, &programs, &cvt.values, max_stack, limit)?;
+    let cvar = match (variable, old_cvar) {
+        (true, Some(mut tuples)) if !cvt.index.is_empty() => {
+            tuples.extend(our_variations(font, &cvt, &axis_tags)?);
+            Some(crate::cvar::write_tuples(&tuples))
+        }
+        _ => None,
+    };
+    let bytes = rebuild(&f, &programs, &cvt.values, cvar, max_stack, limit)?;
     Ok(Some(Hinted { bytes, warnings }))
+}
+
+/// Whether every master has as many zones and stems as the others, stems on the
+/// same axes, so each control value can follow them.
+fn masters_match(font: &Font) -> bool {
+    let Some(first) = font.masters.first() else {
+        return false;
+    };
+    font.masters.iter().all(|m| {
+        m.alignment_zones.len() == first.alignment_zones.len()
+            && m.stems.len() == first.stems.len()
+            && m.stems
+                .iter()
+                .zip(&first.stems)
+                .all(|(a, b)| a.horizontal == b.horizontal)
+    })
+}
+
+/// A control value's source: a zone's position or a stem's width, by index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Source {
+    Zone(usize),
+    Stem(usize),
+}
+
+impl Source {
+    fn value(self, m: &Master) -> f64 {
+        match self {
+            Source::Zone(i) => m.alignment_zones.get(i).map_or(0.0, |z| z.position),
+            Source::Stem(i) => m.stems.get(i).map_or(0.0, |s| s.value),
+        }
+    }
+}
+
+/// The `cvar` variations for our control values: one per region of the masters'
+/// variation model, with each value's change there (font units).
+fn our_variations(
+    font: &Font,
+    cvt: &Cvt,
+    axis_tags: &[String],
+) -> Result<Vec<crate::cvar::CvtTuple>, String> {
+    let mut ours: Vec<(Source, usize)> = cvt.index.iter().map(|(s, i)| (*s, *i)).collect();
+    ours.sort_by_key(|&(_, i)| i);
+    let locations: Vec<Location> = font
+        .masters
+        .iter()
+        .map(|m| normalize(font, &m.location))
+        .collect();
+    let model = kernest_core::designspace::VariationModel::new(&locations, axis_tags)?;
+    let values: Vec<Vec<f64>> = font
+        .masters
+        .iter()
+        .map(|m| ours.iter().map(|(s, _)| s.value(m)).collect())
+        .collect();
+    let deltas = model.deltas(&values);
+    let f2dot14 = |v: f64| (v * 16384.0).round().clamp(-16384.0, 16384.0) as i16;
+    let mut out = Vec::new();
+    for (region, d) in model.supports().iter().zip(&deltas).skip(1) {
+        let rounded: Vec<i16> = d
+            .iter()
+            .map(|v| v.round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16)
+            .collect();
+        if rounded.iter().all(|&v| v == 0) {
+            continue;
+        }
+        let at = |tag: &String| region.get(tag).copied().unwrap_or((0.0, 0.0, 0.0));
+        let peak: Vec<i16> = axis_tags.iter().map(|t| f2dot14(at(t).1)).collect();
+        // The usual region runs from 0 to the peak on each axis; anything else is
+        // written out.
+        let usual = axis_tags.iter().all(|t| {
+            let (lo, pk, hi) = at(t);
+            lo == pk.min(0.0) && hi == pk.max(0.0)
+        });
+        let intermediate = (!usual).then(|| {
+            (
+                axis_tags.iter().map(|t| f2dot14(at(t).0)).collect(),
+                axis_tags.iter().map(|t| f2dot14(at(t).2)).collect(),
+            )
+        });
+        out.push(crate::cvar::CvtTuple {
+            peak,
+            intermediate,
+            points: ours.iter().map(|&(_, i)| i as u16).collect(),
+            deltas: rounded,
+        });
+    }
+    Ok(out)
 }
 
 /// The control value table: the font's own entries, then ours (zones and stems).
 struct Cvt {
     values: Vec<i16>,
-    index: HashMap<i16, usize>,
+    index: HashMap<Source, usize>,
     enabled: bool,
 }
 
 impl Cvt {
-    /// The entry holding `v` (font units), added if needed; `None` when this font gets
-    /// no control values.
-    fn entry(&mut self, v: f64) -> Option<usize> {
+    /// The entry for `source`, whose value in this font is `v` (font units), added if
+    /// needed; `None` when this font gets no control values.
+    fn entry(&mut self, source: Source, v: f64) -> Option<usize> {
         if !self.enabled {
             return None;
         }
-        let v = v.round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16;
-        if let Some(&i) = self.index.get(&v) {
+        if let Some(&i) = self.index.get(&source) {
             return Some(i);
         }
+        let v = v.round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16;
         self.values.push(v);
         let i = self.values.len() - 1;
-        self.index.insert(v, i);
+        self.index.insert(source, i);
         Some(i)
     }
 }
@@ -401,9 +496,9 @@ fn glyph_program(
                     let stem_cvt = if h.kind == TtHintKind::Stem {
                         h.stem
                             .and_then(|i| usize::try_from(i).ok())
-                            .and_then(|i| stems.get(i))
-                            .filter(|s| s.horizontal == horizontal)
-                            .and_then(|s| cvt.entry(s.value))
+                            .and_then(|i| Some((i, stems.get(i)?)))
+                            .filter(|(_, s)| s.horizontal == horizontal)
+                            .and_then(|(i, s)| cvt.entry(Source::Stem(i), s.value))
                     } else {
                         None
                     };
@@ -503,12 +598,48 @@ fn glyph_program(
                     asm.op(if horizontal { SVTCA_Y } else { SVTCA_X }, 0);
                     touched.extend([o, t, c, d]);
                 }
+                // After IUP, below.
                 TtHintKind::Delta => {}
             }
         }
         asm.op(if horizontal { IUP_Y } else { IUP_X }, 0);
+        for h in hints
+            .iter()
+            .filter(|h| h.horizontal == horizontal && h.kind == TtHintKind::Delta)
+        {
+            let p = find(h.origin)?;
+            for (ppem, shift) in kernest_core::tthints::delta_shifts(h) {
+                delta(&mut asm, p, ppem, shift);
+            }
+        }
     }
     Ok((asm.code, asm.max_depth))
+}
+
+/// Moves point `p` by `shift` pixels at `ppem` only: the size as the delta base
+/// (SDB), and the finest step (1/2 to 1/64 px, SDS) that still reaches the shift in
+/// at most 8 steps. Sizes above 255 and shifts beyond 8 px are left out (the
+/// Instructor tool doesn't allow them).
+fn delta(asm: &mut Asm, p: usize, ppem: u16, shift: f64) {
+    if ppem == 0 || ppem > 255 {
+        return;
+    }
+    let mut shift_bits = 6u8;
+    while shift_bits > 0 && (shift * f64::from(1u32 << shift_bits)).round().abs() > 8.0 {
+        shift_bits -= 1;
+    }
+    let step = (shift * f64::from(1u32 << shift_bits)).round() as i32;
+    if step == 0 || step.abs() > 8 {
+        return;
+    }
+    // Steps -8..-1 are 0..7, 1..8 are 8..15; the size is the base, so its offset is 0.
+    let code = if step < 0 { step + 8 } else { step + 7 } as usize;
+    asm.push(&[usize::from(ppem)]);
+    asm.op(SDB, 1);
+    asm.push(&[usize::from(shift_bits)]);
+    asm.op(SDS, 1);
+    asm.push(&[code, p, 1]);
+    asm.op(DELTAP1, 3);
 }
 
 /// Rounds a point to the grid, or (y only) to the edge of the zone it's in.
@@ -531,11 +662,12 @@ fn anchor_point(
     let y = f64::from(points[p].1);
     let zone = zones
         .iter()
-        .find(|z| {
+        .enumerate()
+        .find(|(_, z)| {
             let (a, b) = (z.position, z.position + z.size);
             horizontal && y >= a.min(b) && y <= a.max(b)
         })
-        .and_then(|z| cvt.entry(z.position));
+        .and_then(|(i, z)| cvt.entry(Source::Zone(i), z.position));
     let flag = if round { ROUND_POINT } else { 0 };
     match zone {
         Some(c) => {
@@ -558,6 +690,7 @@ fn rebuild(
     f: &FontRef,
     programs: &BTreeMap<u32, Vec<u8>>,
     cvt: &[i16],
+    cvar: Option<Vec<u8>>,
     max_stack: usize,
     limit: u16,
 ) -> Result<Vec<u8>, String> {
@@ -661,6 +794,7 @@ fn rebuild(
         if [b"glyf", b"loca", b"head", b"maxp", b"cvt "]
             .iter()
             .any(|x| t == Tag::new(x))
+            || (cvar.is_some() && t == Tag::new(b"cvar"))
         {
             continue;
         }
@@ -679,6 +813,9 @@ fn rebuild(
                 .flat_map(|v| v.to_be_bytes())
                 .collect::<Vec<u8>>(),
         );
+    }
+    if let Some(c) = cvar {
+        b.add_raw(Tag::new(b"cvar"), c);
     }
     if let Some(p) = prep {
         b.add_raw(Tag::new(b"prep"), p.code);
@@ -968,13 +1105,62 @@ mod tests {
                 .any(|w| w.contains("manual TrueType hints left out of 1 glyph (l)")),
             "{warnings:?}"
         );
-        // Deltas wait for part 4; they're counted, not lost.
-        let delta = hint(TtHintKind::Delta, true, [0, 0], None);
-        let (_, warnings) = export_ttf(&with_l(700.0, vec![delta]), false);
+    }
+
+    #[test]
+    fn a_delta_moves_its_node_at_that_size_only() {
+        // The ticket's check: a delta at 13 ppem moves the top right node up half a
+        // pixel at 13 ppem, and at no other size.
+        let mut delta = hint(TtHintKind::Delta, true, [0, 2], None);
+        delta.extra = "settings = { ppm = { 13 = { y = 0.5; }; 14 = \"-0.25\"; }; };\n".into();
+        let anchor = |n| hint(TtHintKind::Anchor, true, [0, n], None);
+        let hints = vec![anchor(0), anchor(2), anchor(3), delta];
+        let (bytes, warnings) = export_ttf(&with_l(700.0, hints), false);
         assert!(
-            warnings.iter().any(|w| w.contains("1 delta hint left out")),
+            warnings.iter().all(|w| !w.contains("hints")),
             "{warnings:?}"
         );
+        let top_right = |ppem: f32| {
+            let pts = l_points(&bytes, ppem, true);
+            let x = pts.iter().map(|p| p.0).fold(f32::MIN, f32::max);
+            pts.iter()
+                .filter(|p| p.0 == x)
+                .map(|p| p.1)
+                .fold(f32::MIN, f32::max)
+        };
+        let top_left = |ppem: f32| {
+            let pts = l_points(&bytes, ppem, true);
+            let x = pts.iter().map(|p| p.0).fold(f32::MAX, f32::min);
+            pts.iter()
+                .filter(|p| p.0 == x)
+                .map(|p| p.1)
+                .fold(f32::MIN, f32::max)
+        };
+        // 700 units: 8.4 px at 12 (8), 9.1 at 13 (9), 9.8 at 14 (10).
+        assert_eq!((top_left(12.0), top_right(12.0)), (8.0, 8.0));
+        assert_eq!((top_left(13.0), top_right(13.0)), (9.0, 9.5));
+        assert_eq!((top_left(14.0), top_right(14.0)), (10.0, 9.75));
+        assert_eq!((top_left(15.0), top_right(15.0)), (11.0, 11.0));
+    }
+
+    #[test]
+    fn delta_steps_reach_their_shift() {
+        let mut a = Asm::default();
+        delta(&mut a, 3, 13, 0.5);
+        // SDB 13, SDS 4 (1/16 px: 8 steps), then step 8 → code 15.
+        assert_eq!(
+            a.code,
+            vec![0xB0, 13, SDB, 0xB0, 4, SDS, 0xB2, 15, 3, 1, DELTAP1]
+        );
+        let mut b = Asm::default();
+        delta(&mut b, 3, 20, -2.0);
+        // 2 px in 8 steps of 1/4 px: SDS 2, step -8 → code 0.
+        assert_eq!(&b.code[3..5], &[0xB0, 2]);
+        assert_eq!(b.code[7], 0);
+        let mut c = Asm::default();
+        delta(&mut c, 3, 300, 1.0);
+        delta(&mut c, 3, 12, 0.001);
+        assert!(c.code.is_empty());
     }
 
     #[test]
@@ -1101,10 +1287,9 @@ mod more_tests {
         );
     }
 
-    #[test]
-    fn variable_fonts_measure_stems_and_handles_are_named() {
-        // Regular 80 units, Bold 120. A control value from the default master would
-        // pull Bold's 2.64 px (at 22 ppem) to Regular's 2; measured, it's 3.
+    /// Regular and Bold masters: the "l" stem is 80 units in Regular and 110 in
+    /// Bold; the masters' vertical stem is 80 and `bold_stem` (none: no stems).
+    fn two_master_l(bold_stem: Option<f64>) -> Font {
         let mut stem = hint(TtHintKind::Stem, false, [0, 0], Some([0, 1]));
         stem.stem = Some(0);
         let mut f = with_l(700.0, vec![stem]);
@@ -1132,10 +1317,140 @@ mod more_tests {
         )
         .unwrap();
         if let Shape::Path(p) = &mut f.glyph_mut("l").unwrap().layer_mut(&bold).unwrap().shapes[0] {
-            p.nodes[1].x = 220.0;
-            p.nodes[2].x = 220.0;
+            p.nodes[1].x = 210.0;
+            p.nodes[2].x = 210.0;
         }
+        let m = f.masters.iter_mut().find(|m| m.id == bold).unwrap();
+        m.stems = bold_stem
+            .map(|value| {
+                vec![kernest_core::Stem {
+                    name: "v".into(),
+                    horizontal: false,
+                    value,
+                }]
+            })
+            .unwrap_or_default();
+        f
+    }
+
+    fn variable_ttf(f: &Font, autohint: bool) -> (Vec<u8>, Vec<String>) {
+        let out = tempfile::tempdir().unwrap();
+        let opts = ExportOptions {
+            autohint,
+            ..ExportOptions::ttf(true, false, out.path())
+        };
+        let r = export(f, &opts).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let file = r.files.iter().find(|x| x.kind == "variable").unwrap();
+        (std::fs::read(&file.path).unwrap(), r.warnings)
+    }
+
+    /// The "l"'s width at 22 ppem, in Regular and in Bold.
+    fn widths(bytes: &[u8]) -> (f32, f32) {
+        let font = skrifa::FontRef::new(bytes).unwrap();
+        let bold = font.axes().location([("wght", 700.0)]);
+        let width = |loc: skrifa::instance::LocationRef| {
+            let pts = points_at(bytes, 22.0, true, loc);
+            let xs = pts.iter().map(|p| p.0);
+            xs.clone().fold(f32::MIN, f32::max) - xs.fold(f32::MAX, f32::min)
+        };
+        (width(Default::default()), width((&bold).into()))
+    }
+
+    #[test]
+    fn variable_fonts_vary_their_control_values() {
+        // Bold's stem control value is 120 (2.64 px at 22 ppem, so 3 px); its "l" is
+        // 110 (2.42 px), within the cut-in, so it takes the control value: 3 px.
+        // Without cvar it would take Regular's 80 (1.76 px: 2), and measured alone
+        // it would be 2 too. Regular stays 2.
+        let (bytes, _) = variable_ttf(&two_master_l(Some(120.0)), false);
+        let font = FontRef::new(&bytes).unwrap();
+        assert_eq!(
+            font.table_data(Tag::new(b"cvt ")).unwrap().as_bytes(),
+            &[0, 80]
+        );
+        let cvar = font.table_data(Tag::new(b"cvar")).unwrap();
+        let tuples = crate::cvar::read_tuples(cvar.as_bytes(), 1, 1).unwrap();
+        assert_eq!(tuples.len(), 1);
+        assert_eq!(
+            (tuples[0].peak.clone(), tuples[0].deltas.clone()),
+            (vec![16384], vec![40])
+        );
+        assert_eq!(widths(&bytes), (2.0, 3.0));
+
+        // With the autohinter: Bold still gets 3 px.
+        let (auto, _) = variable_ttf(&two_master_l(Some(120.0)), true);
+        assert_eq!(widths(&auto).1, 3.0);
+
+        // Masters whose stems don't match up: measured, so Bold is 2.
+        let (bytes, _) = variable_ttf(&two_master_l(None), false);
+        assert!(FontRef::new(&bytes)
+            .unwrap()
+            .table_data(Tag::new(b"cvt "))
+            .is_none());
+        assert_eq!(widths(&bytes), (2.0, 2.0));
+    }
+
+    #[test]
+    fn our_variations_join_a_cvar_already_there() {
+        // A variable font with two control values and a cvar the way the autohinter
+        // writes it: shared point numbers meaning "all points", deltas 5 and -5 at
+        // Bold.
+        let f = two_master_l(Some(120.0));
+        let mut plain_font = f.clone();
+        let id = plain_font.masters[0].id.clone();
+        plain_font
+            .glyph_mut("l")
+            .unwrap()
+            .layer_mut(&id)
+            .unwrap()
+            .tt_hints
+            .clear();
+        let (plain, _) = variable_ttf(&plain_font, false);
+        let with_cvt = crate::hint::put_table(&plain, b"cvt ", &[0, 100, 0, 200]).unwrap();
+        let mut cvar = vec![0, 1, 0, 0, 0x80, 0x01, 0, 14];
+        cvar.extend([0, 3, 0x80, 0x00, 0x40, 0x00]);
+        cvar.extend([0x00, 0x01, 5, 0xFB]);
+        let bytes = crate::hint::put_table(&with_cvt, b"cvar", &cvar).unwrap();
+
+        let out = add_manual_hints(&bytes, &f, None, None, true)
+            .unwrap()
+            .unwrap();
+        let font = FontRef::new(&out.bytes).unwrap();
+        assert_eq!(
+            font.table_data(Tag::new(b"cvt ")).unwrap().as_bytes(),
+            &[0, 100, 0, 200, 0, 80]
+        );
+        let tuples =
+            crate::cvar::read_tuples(font.table_data(Tag::new(b"cvar")).unwrap().as_bytes(), 3, 1)
+                .unwrap();
+        let summary: Vec<(Vec<u16>, Vec<i16>)> = tuples
+            .iter()
+            .map(|t| (t.points.clone(), t.deltas.clone()))
+            .collect();
+        assert_eq!(
+            summary,
+            vec![(vec![0, 1], vec![5, -5]), (vec![2], vec![40])]
+        );
+        assert_eq!(widths(&out.bytes), (2.0, 3.0));
+
+        // A cvar that can't be read: no control values, measured instead.
+        let broken = crate::hint::put_table(&with_cvt, b"cvar", &[0, 1, 0, 0, 0, 1]).unwrap();
+        let out = add_manual_hints(&broken, &f, None, None, true)
+            .unwrap()
+            .unwrap();
+        let font = FontRef::new(&out.bytes).unwrap();
+        assert_eq!(
+            font.table_data(Tag::new(b"cvt ")).unwrap().as_bytes(),
+            &[0, 100, 0, 200]
+        );
+        assert_eq!(widths(&out.bytes), (2.0, 2.0));
+    }
+
+    #[test]
+    fn hints_on_handles_are_named() {
         // A hint on one of o's handles (o is drawn with cubic curves).
+        let mut f = two_master_l(Some(120.0));
         let id = f.masters[0].id.clone();
         let o = f.glyph_mut("o").unwrap().layer_mut(&id).unwrap();
         let Shape::Path(p) = &o.shapes[0] else {
@@ -1148,31 +1463,12 @@ mod more_tests {
             .position(|n| n.kind == NodeKind::OffCurve)
             .unwrap();
         o.tt_hints = vec![hint(TtHintKind::Anchor, true, [0, handle], None)];
-
-        let out = tempfile::tempdir().unwrap();
-        let r = export(&f, &ExportOptions::ttf(true, false, out.path())).unwrap();
-        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let (_, warnings) = variable_ttf(&f, false);
         assert!(
-            r.warnings
+            warnings
                 .iter()
                 .any(|w| w.contains("(o): a hint is on a handle")),
-            "{:?}",
-            r.warnings
+            "{warnings:?}"
         );
-        let file = r.files.iter().find(|x| x.kind == "variable").unwrap();
-        let bytes = std::fs::read(&file.path).unwrap();
-        assert!(FontRef::new(&bytes)
-            .unwrap()
-            .table_data(Tag::new(b"cvt "))
-            .is_none());
-        let font = skrifa::FontRef::new(&bytes).unwrap();
-        let bold = font.axes().location([("wght", 700.0)]);
-        let width = |loc: skrifa::instance::LocationRef| {
-            let pts = points_at(&bytes, 22.0, true, loc);
-            let xs = pts.iter().map(|p| p.0);
-            xs.clone().fold(f32::MIN, f32::max) - xs.fold(f32::MAX, f32::min)
-        };
-        assert_eq!(width(Default::default()), 2.0);
-        assert_eq!(width((&bold).into()), 3.0);
     }
 }

@@ -967,6 +967,18 @@ export interface PixelSize {
   glyphs: PixelGlyph[];
 }
 
+/** One glyph hinted at one size, for the TrueType Instructor's preview (SMO-72). */
+export interface TtPreview {
+  ppem: number;
+  unitsPerEm: number;
+  /** Advance width in pixels. */
+  advance: number;
+  /** SVG path data in pixels, y down, baseline at 0. */
+  hinted: string;
+  /** Why hinting could not be applied (the outline is then unhinted). */
+  problem: string;
+}
+
 export interface PixelPreview {
   unitsPerEm: number;
   sizes: PixelSize[];
@@ -1514,6 +1526,8 @@ export interface Backend {
   setHoi(glyph: string, masterId: string, axis: string, path: number, node: number, kind: HoiKind | null): Promise<LayerView>;
   /** Replaces a layer's manual TrueType hints (the TrueType Instructor, SMO-72). */
   setTtHints(glyph: string, masterId: string, hints: TtHint[]): Promise<LayerView>;
+  /** The glyph hinted at `ppem` as a TTF export hints it. */
+  ttPreview(glyph: string, masterId: string, ppem: number): Promise<TtPreview>;
   setAnnotations(glyph: string, masterId: string, annotations: Annotation[]): Promise<LayerView>;
   setLayerImage(glyph: string, masterId: string, image: LayerImage | null): Promise<LayerView>;
   addLayerImage(glyph: string, masterId: string, file: string): Promise<LayerView>;
@@ -2083,6 +2097,7 @@ const tauriBackend: Backend = {
   masterCompatibility: (glyph, masterId) => invoke("master_compatibility", { glyph, masterId }),
   setHoi: (glyph, masterId, axis, path, node, kind) => invoke("set_hoi", { glyph, masterId, axis, path, node, kind }),
   setTtHints: (glyph, masterId, hints) => invoke("set_tt_hints", { glyph, masterId, hints }),
+  ttPreview: (glyph, masterId, ppem) => invoke("tt_preview", { glyph, masterId, ppem }),
   setAnnotations: (glyph, masterId, annotations) => invoke("set_annotations", { glyph, masterId, annotations }),
   setLayerImage: (glyph, masterId, image) => invoke("set_layer_image", { glyph, masterId, image }),
   addLayerImage: (glyph, masterId, file) => invoke("add_layer_image", { glyph, masterId, file }),
@@ -3103,6 +3118,9 @@ const mockBackend: Backend = {
     throw "Interpolation curves need the desktop app (npm run tauri dev).";
   },
   async setTtHints() {
+    throw "TrueType hints need the desktop app (npm run tauri dev).";
+  },
+  async ttPreview() {
     throw "TrueType hints need the desktop app (npm run tauri dev).";
   },
   async setPathMask() {
