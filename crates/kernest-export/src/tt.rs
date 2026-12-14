@@ -626,7 +626,9 @@ fn rebuild(
             if limit > 0 {
                 p.op(0x4B, 0); // MPPEM
                 p.depth += 1;
-                p.push(&[usize::from(limit)]);
+                // PUSHW is signed: above 32767 the limit would read as negative and
+                // turn hinting off at every size. No screen reaches that size.
+                p.push(&[usize::from(limit.min(0x7FFF))]);
                 p.op(0x52, 1); // GT
                 p.op(0x58, 1); // IF
                 p.push(&[1, 1]);
@@ -973,6 +975,19 @@ mod tests {
             warnings.iter().any(|w| w.contains("1 delta hint left out")),
             "{warnings:?}"
         );
+    }
+
+    #[test]
+    fn a_huge_hinting_limit_still_hints() {
+        let stem = hint(TtHintKind::Stem, false, [0, 0], Some([0, 1]));
+        let mut f = with_l(700.0, vec![stem]);
+        f.info.hinting = Some(kernest_core::Hinting {
+            hinting_limit: Some(40000),
+            ..Default::default()
+        });
+        let (bytes, _) = export_ttf(&f, false);
+        let (l, _, r, _) = l_box(&bytes, 11.0, true);
+        assert_eq!((l, r), (1.0, 2.0));
     }
 
     #[test]
