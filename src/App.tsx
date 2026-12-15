@@ -254,7 +254,10 @@ export default function App() {
     setFontStale(false);
   }, []);
 
+  // Counts fonts loaded, so a kernest:// link can tell whether its font opened.
+  const loads = useRef(0);
   const loadDocument = useCallback((view: FontView) => {
+    loads.current += 1;
     show(view);
     setTabs([]);
     setActive(null);
@@ -369,11 +372,11 @@ export default function App() {
   }, [projectView]);
 
   /** Opens a .kernest font or imports a source or compiled font, from Explorer or a drop on the window. */
-  const openAny = useCallback(async (path: string) => {
+  const openAny = useCallback(async (path: string, confirmed = false) => {
     if (isProjectPath(path)) return openProjectAt(path);
     const kind = classifyPath(path);
-    if (kind === "kernest") return openPath(kernestRoot(path));
-    if (kind === "source" || kind === "compiled") return importPath(path);
+    if (kind === "kernest") return openPath(kernestRoot(path), confirmed);
+    if (kind === "source" || kind === "compiled") return importPath(path, confirmed);
     fail(t("Kernest opens .kernest fonts and .glyphsproject projects, and imports .glyphs, .glyphspackage, .ufo, .designspace, .otf, .ttf and .woff2 fonts."));
   }, [openPath, importPath, fail, openProjectAt]);
 
@@ -523,14 +526,20 @@ export default function App() {
   // SMO-75: a kernest:// link opens its font, then a tab for each of its glyphs once
   // the font has loaded (glyphs the font doesn't have are named in a message).
   const linkGlyphs = useRef<string[] | null>(null);
-  const openLink = useCallback((link: KernestLink) => {
+  const openLink = useCallback(async (link: KernestLink) => {
     if (link.missing) {
       setToast({ kind: "danger", text: t("The file in the kernest:// link wasn't found: {path}", { path: link.path }) });
       return;
     }
+    // Unsaved changes are asked about first: Cancel leaves everything as it is.
+    if (!(await confirmDiscard())) return;
+    const before = loads.current;
     linkGlyphs.current = link.glyphs.length ? link.glyphs : null;
-    openAnyRef.current(link.path);
-  }, []);
+    await openAnyRef.current(link.path, true);
+    // The font didn't load (it couldn't be read, or a project opened instead): its
+    // glyphs mustn't open in whichever font loads next.
+    if (loads.current === before) linkGlyphs.current = null;
+  }, [confirmDiscard]);
   const openLinkRef = useRef(openLink);
   openLinkRef.current = openLink;
   useEffect(() => {

@@ -62,15 +62,17 @@ pub fn parse_link(arg: &str) -> Option<Link> {
     })
 }
 
-/// Percent-decoding (UTF-8); `+` stays a plus, as in paths.
+/// Percent-decoding (UTF-8); `+` stays a plus, as in paths. Works on the bytes, so
+/// a `%` next to a character of several bytes can't split it.
 fn decode(s: &str) -> String {
+    let hex = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
+            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                out.push(h * 16 + l);
                 i += 3;
                 continue;
             }
@@ -166,6 +168,11 @@ mod tests {
         // A file that isn't there is reported, not opened.
         let gone = parse_link("kernest://show/C:/definitely/not/here.glyphs?glyphs=a").unwrap();
         assert!(gone.missing);
+        // A % beside characters of several bytes, or not followed by two hex
+        // digits, stays as it is (no crash).
+        let odd = parse_link("kernest://show/C:/a%aé/%é/%g1/x%?glyphs=%e2%82%ac,%zz").unwrap();
+        assert_eq!(odd.path, "C:/a%aé/%é/%g1/x%");
+        assert_eq!(odd.glyphs, ["€", "%zz"]);
         // Not links.
         for bad in [
             "kernest://",
