@@ -254,10 +254,7 @@ export default function App() {
     setFontStale(false);
   }, []);
 
-  // Counts fonts loaded, so a kernest:// link can tell whether its font opened.
-  const loads = useRef(0);
   const loadDocument = useCallback((view: FontView) => {
-    loads.current += 1;
     show(view);
     setTabs([]);
     setActive(null);
@@ -298,6 +295,7 @@ export default function App() {
       const view = await backend.openFont(path);
       loadDocument(view);
       setRecents(rememberRecent(view.path ?? path, view.familyName));
+      return view;
     } catch (e) {
       fail(e);
     }
@@ -322,6 +320,7 @@ export default function App() {
       } else {
         setToast({ kind: "info", text: t("Imported {name}. Use Save As to keep it as a .kernest font.", { name: r.view.familyName }) });
       }
+      return r.view;
     } catch (e) {
       fail(e);
     }
@@ -519,9 +518,8 @@ export default function App() {
   }, []);
   const openGlyph = useCallback((name: string) => openTab(`g:${name}`), [openTab]);
 
-  // SMO-75: a kernest:// link opens its font, then a tab for each of its glyphs once
-  // the font has loaded (glyphs the font doesn't have are named in a message).
-  const linkGlyphs = useRef<string[] | null>(null);
+  // SMO-75: a kernest:// link opens its font, then a tab for each of its glyphs
+  // (glyphs the font doesn't have are named in a message).
   const openLink = useCallback(async (link: KernestLink) => {
     if (link.missing) {
       setToast({ kind: "danger", text: t("The file in the kernest:// link wasn't found: {path}", { path: link.path }) });
@@ -529,16 +527,18 @@ export default function App() {
     }
     // Unsaved changes are asked about first: Cancel leaves everything as it is.
     if (!(await confirmDiscard())) return;
-    const before = loads.current;
-    linkGlyphs.current = link.glyphs.length ? link.glyphs : null;
     const kind = classifyPath(link.path);
-    if (kind === "kernest") await openPath(kernestRoot(link.path), true);
-    else if (kind === "source" || kind === "compiled") await importPath(link.path, true);
+    let view: FontView | undefined;
+    if (kind === "kernest") view = await openPath(kernestRoot(link.path), true);
+    else if (kind === "source" || kind === "compiled") view = await importPath(link.path, true);
     else if (isProjectPath(link.path)) await openProjectAt(link.path);
-    // The font didn't load (it couldn't be read, or a project opened instead): its
-    // glyphs mustn't open in whichever font loads next.
-    if (loads.current === before) linkGlyphs.current = null;
-  }, [confirmDiscard, openPath, importPath, openProjectAt]);
+    // No font loaded (Cancel, a file that can't be read, a project): no tabs.
+    if (!view || !link.glyphs.length) return;
+    const names = new Set(view.glyphs.map((g) => g.name));
+    link.glyphs.filter((g) => names.has(g)).forEach((g) => openGlyph(g));
+    const missing = link.glyphs.filter((g) => !names.has(g));
+    if (missing.length) setToast({ kind: "info", text: t("The font has no glyph named {names}.", { names: missing.join(", ") }) });
+  }, [confirmDiscard, openPath, importPath, openProjectAt, openGlyph]);
   // kernest:// links, at launch and from a second launch.
   useEffect(() => {
     if (!isTauri) return;
@@ -546,16 +546,6 @@ export default function App() {
     const off = listen<KernestLink>("open-link", (e) => { openLink(e.payload); });
     return () => { off.then((f) => f()); };
   }, [openLink]);
-  useEffect(() => {
-    const wanted = linkGlyphs.current;
-    if (!font || !wanted) return;
-    linkGlyphs.current = null;
-    const names = new Set(font.glyphs.map((g) => g.name));
-    const found = wanted.filter((g) => names.has(g));
-    found.forEach((g) => openGlyph(g));
-    const missing = wanted.filter((g) => !names.has(g));
-    if (missing.length) setToast({ kind: "info", text: t("The font has no glyph named {names}.", { names: missing.join(", ") }) });
-  }, [font, openGlyph]);
   const textCounter = useRef(0);
   // Text tabs are named after their sample text.
   const [textTitles, setTextTitles] = useState<Record<string, string>>({});
