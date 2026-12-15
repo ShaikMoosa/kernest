@@ -580,11 +580,35 @@ impl History {
         let colour_stack = after.color.is_some() || after.key() == after.master_id;
         let new_width = slot.width != after.width;
         if new_width && colour_stack && font.glyph(glyph).is_some_and(|g| g.is_color()) {
-            let mut next = font.clone();
-            if let Some(l) = next.glyph_mut(glyph).and_then(|g| g.layer_mut(master_id)) {
+            // Only this glyph is copied: its layers that change are recorded together,
+            // the edited one first (it names the undo step).
+            let old = font.glyph(glyph).expect("found above").clone();
+            let mut next = old.clone();
+            if let Some(l) = next.layer_mut(master_id) {
                 *l = after;
             }
-            return self.apply_font(font, next);
+            crate::color::sync_glyph_widths(Some(&old), &mut next);
+            let mut changes: Vec<Change> = next
+                .layers
+                .iter()
+                .filter_map(|l| {
+                    let before = old.layer(l.key())?;
+                    (before != l).then(|| Change::Layer {
+                        glyph: glyph.into(),
+                        master_id: l.key().to_string(),
+                        before: Box::new(before.clone()),
+                        after: Box::new(l.clone()),
+                    })
+                })
+                .collect();
+            changes.sort_by_key(
+                |c| !matches!(c, Change::Layer { master_id: k, .. } if k == master_id),
+            );
+            self.note_removed(removed);
+            *font.glyph_mut(glyph).expect("found above") = next;
+            self.record_layers(changes);
+            touch_one(font, glyph);
+            return Ok(true);
         }
         let slot = font
             .glyph_mut(glyph)
