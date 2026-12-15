@@ -372,11 +372,11 @@ export default function App() {
   }, [projectView]);
 
   /** Opens a .kernest font or imports a source or compiled font, from Explorer or a drop on the window. */
-  const openAny = useCallback(async (path: string, confirmed = false) => {
+  const openAny = useCallback(async (path: string, confirmed?: boolean) => {
     if (isProjectPath(path)) return openProjectAt(path);
     const kind = classifyPath(path);
-    if (kind === "kernest") return openPath(kernestRoot(path), confirmed);
-    if (kind === "source" || kind === "compiled") return importPath(path, confirmed);
+    if (kind === "kernest") return openPath(kernestRoot(path), confirmed === true);
+    if (kind === "source" || kind === "compiled") return importPath(path, confirmed === true);
     fail(t("Kernest opens .kernest fonts and .glyphsproject projects, and imports .glyphs, .glyphspackage, .ufo, .designspace, .otf, .ttf and .woff2 fonts."));
   }, [openPath, importPath, fail, openProjectAt]);
 
@@ -526,7 +526,8 @@ export default function App() {
   // SMO-75: a kernest:// link opens its font, then a tab for each of its glyphs once
   // the font has loaded (glyphs the font doesn't have are named in a message).
   const linkGlyphs = useRef<string[] | null>(null);
-  const openLink = useCallback(async (link: KernestLink) => {
+  // A plain function: it reads refs, which React Compiler can't memoize around.
+  const openLink = async (link: KernestLink) => {
     if (link.missing) {
       setToast({ kind: "danger", text: t("The file in the kernest:// link wasn't found: {path}", { path: link.path }) });
       return;
@@ -539,9 +540,11 @@ export default function App() {
     // The font didn't load (it couldn't be read, or a project opened instead): its
     // glyphs mustn't open in whichever font loads next.
     if (loads.current === before) linkGlyphs.current = null;
-  }, [confirmDiscard]);
+  };
   const openLinkRef = useRef(openLink);
-  openLinkRef.current = openLink;
+  useEffect(() => {
+    openLinkRef.current = openLink;
+  });
   useEffect(() => {
     const wanted = linkGlyphs.current;
     if (!font || !wanted) return;
