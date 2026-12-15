@@ -161,6 +161,14 @@ export interface ColorLayerView {
   paint: Paint;
 }
 
+/** A kernest:// link (SMO-75): the font to open and the glyphs to show in tabs. */
+export interface KernestLink {
+  path: string;
+  glyphs: string[];
+  /** The file isn't there: say so instead of opening it. */
+  missing: boolean;
+}
+
 export interface FontView {
   familyName: string;
   path: string | null;
@@ -1577,6 +1585,8 @@ export interface Backend {
   createComposites(names: string[]): Promise<CompositesResult>;
   /** Paths Kernest was started with (Explorer's "Open in Kernest", "Open with"); once. */
   takeLaunchPaths(): Promise<string[]>;
+  /** kernest:// links Kernest was started with (SMO-75), once. */
+  takeLaunchLinks(): Promise<KernestLink[]>;
   getSettings(): Promise<Settings>;
   setAppearance(appearance: Appearance): Promise<Settings>;
   /** Settings › User (SMO-69). */
@@ -2122,6 +2132,7 @@ const tauriBackend: Backend = {
   addBackupLayer: (glyph, masterId, name) => invoke("add_backup_layer", { glyph, masterId, name }),
   useBackupLayer: (glyph, key) => invoke("use_backup_layer", { glyph, key }),
   takeLaunchPaths: () => invoke("take_launch_paths"),
+  takeLaunchLinks: () => invoke("take_launch_links"),
   setSmartAxes: (glyph, axes) => invoke("set_smart_axes", { glyph, axes }),
   addSmartPole: (glyph, masterId, pole) => invoke("add_smart_pole", { glyph, masterId, pole }),
   setComponentSmart: (glyph, masterId, index, values) => invoke("set_component_smart", { glyph, masterId, index, values }),
@@ -3182,6 +3193,9 @@ const mockBackend: Backend = {
     throw "Intermediate and alternate layers need the desktop app (npm run tauri dev).";
   },
   async takeLaunchPaths() {
+    return [];
+  },
+  async takeLaunchLinks() {
     return [];
   },
   async setPalettes() {

@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewSource } from "./lib/previewEvents";
 import { defaultPreviewText } from "./lib/previewPane";
-import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
+import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
 import { classifyPath, forgetRecent, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickMetricsSource, pickSavePath, pickScript, pickSourceToImport, pickSvgFiles, rememberRecent, showStartAtLaunch, type RecentFont } from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut } from "./lib/shortcuts";
@@ -399,6 +399,9 @@ export default function App() {
       else if (!showStartAtLaunch()) { const last = loadRecents()[0]; if (last) openAnyRef.current(last.path); }
     }, () => {});
     const offOpen = listen<string[]>("open-paths", (e) => { if (e.payload[0]) openAnyRef.current(e.payload[0]); });
+    // SMO-75: kernest:// links, at launch and from a second launch.
+    backend.takeLaunchLinks().then((links) => { if (links[0]) openLinkRef.current(links[0]); }, () => {});
+    const offLink = listen<KernestLink>("open-link", (e) => openLinkRef.current(e.payload));
     // The glyph cell or list row under the pointer (positions come in physical pixels).
     const glyphAt = (pos: { x: number; y: number }) => {
       const r = window.devicePixelRatio || 1;
@@ -432,6 +435,7 @@ export default function App() {
     });
     return () => {
       offOpen.then((f) => f());
+      offLink.then((f) => f());
       offDrop.then((f) => f());
     };
   }, []);
@@ -515,6 +519,30 @@ export default function App() {
     setActive(id);
   }, []);
   const openGlyph = useCallback((name: string) => openTab(`g:${name}`), [openTab]);
+
+  // SMO-75: a kernest:// link opens its font, then a tab for each of its glyphs once
+  // the font has loaded (glyphs the font doesn't have are named in a message).
+  const linkGlyphs = useRef<string[] | null>(null);
+  const openLink = useCallback((link: KernestLink) => {
+    if (link.missing) {
+      setToast({ kind: "danger", text: t("The file in the kernest:// link wasn't found: {path}", { path: link.path }) });
+      return;
+    }
+    linkGlyphs.current = link.glyphs.length ? link.glyphs : null;
+    openAnyRef.current(link.path);
+  }, []);
+  const openLinkRef = useRef(openLink);
+  openLinkRef.current = openLink;
+  useEffect(() => {
+    const wanted = linkGlyphs.current;
+    if (!font || !wanted) return;
+    linkGlyphs.current = null;
+    const names = new Set(font.glyphs.map((g) => g.name));
+    const found = wanted.filter((g) => names.has(g));
+    found.forEach((g) => openGlyph(g));
+    const missing = wanted.filter((g) => !names.has(g));
+    if (missing.length) setToast({ kind: "info", text: t("The font has no glyph named {names}.", { names: missing.join(", ") }) });
+  }, [font, openGlyph]);
   const textCounter = useRef(0);
   // Text tabs are named after their sample text.
   const [textTitles, setTextTitles] = useState<Record<string, string>>({});

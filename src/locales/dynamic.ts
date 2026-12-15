@@ -456,4 +456,14 @@ export const DYNAMIC_KEYS = [
   "superscriptYSize",
   "superscriptXOffset",
   "superscriptYOffset",
+  // SMO-75: text token help
+  "The family name (an instance's own family, if it has one)",
+  "The style being exported, such as Bold",
+  "The year of the export",
+  "The version, such as 1.002",
+  "The major version number",
+  "The minor version number",
+  "The designer",
+  "The manufacturer",
+  "The four-letter vendor ID",
 ];

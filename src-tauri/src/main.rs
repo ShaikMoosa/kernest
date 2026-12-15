@@ -29,6 +29,7 @@ fn main() {
     // SMO-69: a crash leaves a log in the Kernest folder (nothing is sent anywhere).
     safety::install_crash_log();
     let launch_paths = launch::paths_from_args(std::env::args());
+    let launch_links = launch::links_from_args(std::env::args());
     tauri::Builder::default()
         // Must be first: a second launch hands its paths to the running window.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -41,11 +42,13 @@ fn main() {
         .manage(script::ScriptState::default())
         .manage(project::ProjectState::default())
         .manage(launch::LaunchPaths(std::sync::Mutex::new(launch_paths)))
+        .manage(launch::LaunchLinks(std::sync::Mutex::new(launch_links)))
         .on_window_event(windows::on_window_event)
         .invoke_handler(tauri::generate_handler![
             windows::open_preview_window,
             commands::glyph_sets,
             launch::take_launch_paths,
+            launch::take_launch_links,
             commands::new_font,
             commands::open_sample,
             commands::open_font,

@@ -665,6 +665,18 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
     }
     // OS/2 and post parameters with values that can't be used (SMO-27).
     report.warnings.extend(kernest_core::os2params::check(font));
+    // Text tokens Kernest doesn't know stay as written (SMO-75).
+    let unknown = kernest_core::tokens::unknown_in_font(font);
+    if !unknown.is_empty() {
+        let list: Vec<String> = unknown
+            .iter()
+            .map(|(field, t)| format!("{t} ({field})"))
+            .collect();
+        report.warnings.push(format!(
+            "Unknown text tokens were left as they are: {}.",
+            list.join(", ")
+        ));
+    }
     // Contextual anchors that can't be used (SMO-50).
     report.warnings.extend(
         kernest_core::contextual::check(font)
@@ -7023,6 +7035,50 @@ pub(crate) mod tests {
             [0, 2],
             "{got:?}"
         );
+    }
+
+    #[test]
+    fn text_tokens_are_filled_in_the_name_table() {
+        // SMO-75: the ticket's check, nameID 0 with the copyright's tokens filled in,
+        // per style; an unknown token stays and is reported.
+        let mut f = two_masters();
+        f.info.copyright = Some("© {{{year}}} {{{familyName}}}".into());
+        f.info.description =
+            Some("{{{familyName}}} {{{styleName}}} {{{version}}} {{{nope}}}".into());
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        assert!(
+            r.warnings.iter().any(
+                |w| w == "Unknown text tokens were left as they are: {{{nope}}} (Description)."
+            ),
+            "{:?}",
+            r.warnings
+        );
+        let year = kernest_core::fontdate::now()[..4].to_string();
+        let family = f.info.family_name.clone();
+        let version = format!("{}.{:03}", f.info.version_major, f.info.version_minor);
+        for file in r.files.iter().filter(|x| x.format == "ttf") {
+            let bytes = std::fs::read(&file.path).unwrap();
+            let font = FontRef::new(&bytes).unwrap();
+            let name = font.name().unwrap();
+            let get = |id: u16| {
+                name.name_record()
+                    .iter()
+                    .find(|r| r.name_id().to_u16() == id && r.platform_id() == 3)
+                    .map(|r| r.string(name.string_data()).unwrap().to_string())
+            };
+            assert_eq!(get(0), Some(format!("© {year} {family}")), "{}", file.style);
+            assert_eq!(
+                get(10),
+                Some(format!(
+                    "{family} {} {version} {{{{{{nope}}}}}}",
+                    file.style
+                )),
+                "{}",
+                file.style
+            );
+        }
     }
 
     #[test]

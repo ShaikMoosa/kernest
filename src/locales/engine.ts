@@ -762,4 +762,6 @@ export const ENGINE_MESSAGES = [
   // SMO-72 part 4
   "This glyph doesn't export, so it has no hinted preview.",
   "A delta's sizes must be 1 to 255 pixels, and its shifts at most 8 pixels either way.",
+  // SMO-75
+  "Unknown text tokens were left as they are: {list}.",
 ];
