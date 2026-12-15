@@ -372,11 +372,11 @@ export default function App() {
   }, [projectView]);
 
   /** Opens a .kernest font or imports a source or compiled font, from Explorer or a drop on the window. */
-  const openAny = useCallback(async (path: string, confirmed?: boolean) => {
+  const openAny = useCallback(async (path: string) => {
     if (isProjectPath(path)) return openProjectAt(path);
     const kind = classifyPath(path);
-    if (kind === "kernest") return openPath(kernestRoot(path), confirmed === true);
-    if (kind === "source" || kind === "compiled") return importPath(path, confirmed === true);
+    if (kind === "kernest") return openPath(kernestRoot(path));
+    if (kind === "source" || kind === "compiled") return importPath(path);
     fail(t("Kernest opens .kernest fonts and .glyphsproject projects, and imports .glyphs, .glyphspackage, .ufo, .designspace, .otf, .ttf and .woff2 fonts."));
   }, [openPath, importPath, fail, openProjectAt]);
 
@@ -402,9 +402,6 @@ export default function App() {
       else if (!showStartAtLaunch()) { const last = loadRecents()[0]; if (last) openAnyRef.current(last.path); }
     }, () => {});
     const offOpen = listen<string[]>("open-paths", (e) => { if (e.payload[0]) openAnyRef.current(e.payload[0]); });
-    // SMO-75: kernest:// links, at launch and from a second launch.
-    backend.takeLaunchLinks().then((links) => { if (links[0]) openLinkRef.current(links[0]); }, () => {});
-    const offLink = listen<KernestLink>("open-link", (e) => openLinkRef.current(e.payload));
     // The glyph cell or list row under the pointer (positions come in physical pixels).
     const glyphAt = (pos: { x: number; y: number }) => {
       const r = window.devicePixelRatio || 1;
@@ -438,7 +435,6 @@ export default function App() {
     });
     return () => {
       offOpen.then((f) => f());
-      offLink.then((f) => f());
       offDrop.then((f) => f());
     };
   }, []);
@@ -526,8 +522,7 @@ export default function App() {
   // SMO-75: a kernest:// link opens its font, then a tab for each of its glyphs once
   // the font has loaded (glyphs the font doesn't have are named in a message).
   const linkGlyphs = useRef<string[] | null>(null);
-  // A plain function: it reads refs, which React Compiler can't memoize around.
-  const openLink = async (link: KernestLink) => {
+  const openLink = useCallback(async (link: KernestLink) => {
     if (link.missing) {
       setToast({ kind: "danger", text: t("The file in the kernest:// link wasn't found: {path}", { path: link.path }) });
       return;
@@ -536,15 +531,21 @@ export default function App() {
     if (!(await confirmDiscard())) return;
     const before = loads.current;
     linkGlyphs.current = link.glyphs.length ? link.glyphs : null;
-    await openAnyRef.current(link.path, true);
+    const kind = classifyPath(link.path);
+    if (kind === "kernest") await openPath(kernestRoot(link.path), true);
+    else if (kind === "source" || kind === "compiled") await importPath(link.path, true);
+    else if (isProjectPath(link.path)) await openProjectAt(link.path);
     // The font didn't load (it couldn't be read, or a project opened instead): its
     // glyphs mustn't open in whichever font loads next.
     if (loads.current === before) linkGlyphs.current = null;
-  };
-  const openLinkRef = useRef(openLink);
+  }, [confirmDiscard, openPath, importPath, openProjectAt]);
+  // kernest:// links, at launch and from a second launch.
   useEffect(() => {
-    openLinkRef.current = openLink;
-  });
+    if (!isTauri) return;
+    backend.takeLaunchLinks().then((links) => { if (links[0]) openLink(links[0]); }, () => {});
+    const off = listen<KernestLink>("open-link", (e) => { openLink(e.payload); });
+    return () => { off.then((f) => f()); };
+  }, [openLink]);
   useEffect(() => {
     const wanted = linkGlyphs.current;
     if (!font || !wanted) return;
