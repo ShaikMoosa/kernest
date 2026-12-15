@@ -9,6 +9,19 @@ import { NotesPreview } from "./NotesPreview";
 import { FS_TYPE_BITS, OS2_PARAMS, fsTypeBits, toggleFsType } from "../lib/os2Params";
 import { ForeignMasterDialog } from "./ForeignMasterDialog";
 import { CidSection } from "./CidSection";
+
+/** SMO-75 · The text tokens the export fills in (kernest_core::tokens::TOKENS). */
+const TEXT_TOKENS: [string, string][] = [
+  ["familyName", "The family name (an instance's own family, if it has one)"],
+  ["styleName", "The style being exported, such as Bold"],
+  ["year", "The year of the export"],
+  ["version", "The version, such as 1.002"],
+  ["versionMajor", "The major version number"],
+  ["versionMinor", "The minor version number"],
+  ["designer", "The designer"],
+  ["manufacturer", "The manufacturer"],
+  ["vendorID", "The four-letter vendor ID"],
+];
 import { t, tn, translateMessage } from "../lib/i18n";
 
 const AXIS_PRESETS: Axis[] = [
@@ -686,6 +699,18 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
             ); })}
           </div>
           <p className="k-caption muted">{t("These names go into the exported font's name table. Leave a field empty to leave it out.")}</p>
+          <details className="fi-tokens">
+            <summary className="k-caption">{t("Text tokens")}</summary>
+            <p className="k-caption muted">{t("Write a token in any of these fields, or in a Name Table Entry parameter, and the export fills it in for each font. Tokens it doesn't know stay as written, and the export says so. For example:")} <code>{"© {{{year}}} {{{familyName}}}"}</code></p>
+            <dl className="fi-token-list">
+              {TEXT_TOKENS.map(([token, help]) => (
+                <div key={token}>
+                  <dt><code>{`{{{${token}}}}`}</code></dt>
+                  <dd className="k-caption muted">{t(help)}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
         </section>
 
         <CidSection info={info} apply={apply} />

@@ -6,12 +6,15 @@
 ;   the fonts into a build folder next to the source (and checks them).
 ; - .glyphs and .designspace files get "Open with Kernest". Kernest only becomes
 ;   their default app if no other app has claimed them.
+; - kernest:// links (SMO-75) open Kernest with the link, which it reads like a path,
+;   for example kernest://show/C:/Fonts/My.glyphs?glyphs=a,b.
 ;
 ; SHCTX is HKCU for a per-user install and HKLM for an all-users install.
 
 !define KERNEST_EXE "$INSTDIR\${MAINBINARYNAME}.exe"
 !define KERNEST_FOLDER_VERB "Software\Classes\Directory\shell\Kernest.Open"
 !define KERNEST_PROGID "Kernest.Source"
+!define KERNEST_URL "Software\Classes\kernest"
 !define KERNEST_CLI "$INSTDIR\kernest-cli.exe"
 !define KERNEST_EXPORT_VERB "Software\Classes\Directory\shell\Kernest.Export"
 !define KERNEST_CHECK_VERB "Software\Classes\Directory\shell\Kernest.Check"
@@ -73,6 +76,12 @@
   !insertmacro KERNEST_CLAIM_EXT ".glyphs"
   !insertmacro KERNEST_CLAIM_EXT ".designspace"
 
+  ; kernest:// links.
+  WriteRegStr SHCTX "${KERNEST_URL}" "" "URL:Kernest link"
+  WriteRegStr SHCTX "${KERNEST_URL}" "URL Protocol" ""
+  WriteRegStr SHCTX "${KERNEST_URL}\DefaultIcon" "" "${KERNEST_EXE},0"
+  WriteRegStr SHCTX "${KERNEST_URL}\shell\open\command" "" '"${KERNEST_EXE}" "%1"'
+
   ; Tell Explorer that file associations changed.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
@@ -84,5 +93,6 @@
   !insertmacro KERNEST_RELEASE_EXT ".glyphs"
   !insertmacro KERNEST_RELEASE_EXT ".designspace"
   DeleteRegKey SHCTX "Software\Classes\${KERNEST_PROGID}"
+  DeleteRegKey SHCTX "${KERNEST_URL}"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend

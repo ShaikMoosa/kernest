@@ -299,22 +299,28 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     info.cap_height = Some(src.metrics.cap_height);
     info.x_height = Some(src.metrics.x_height);
     info.italic_angle = Some(-src.metrics.italic_angle);
-    info.copyright = font.info.copyright.clone();
-    info.open_type_name_designer = font.info.designer.clone();
+    // Text tokens such as {{{year}}} are filled in for this font (SMO-75).
+    let tokens = kernest_core::tokens::TokenValues::for_export(font, family, src.style_name);
+    let fill = |v: &Option<String>| {
+        v.as_deref()
+            .map(|t| kernest_core::tokens::expand(t, &tokens))
+    };
+    info.copyright = fill(&font.info.copyright);
+    info.open_type_name_designer = fill(&font.info.designer);
     // SMO-32: head.created; head.modified stays the export time.
     info.open_type_head_created = font
         .info
         .date
         .as_deref()
         .map(kernest_core::fontdate::to_ufo);
-    info.open_type_name_designer_url = font.info.designer_url.clone();
-    info.open_type_name_manufacturer = font.info.manufacturer.clone();
-    info.open_type_name_manufacturer_url = font.info.manufacturer_url.clone();
-    info.open_type_name_license = font.info.license.clone();
-    info.open_type_name_license_url = font.info.license_url.clone();
-    info.open_type_name_description = font.info.description.clone();
-    info.trademark = font.info.trademark.clone();
-    info.open_type_name_sample_text = font.info.sample_text.clone();
+    info.open_type_name_designer_url = fill(&font.info.designer_url);
+    info.open_type_name_manufacturer = fill(&font.info.manufacturer);
+    info.open_type_name_manufacturer_url = fill(&font.info.manufacturer_url);
+    info.open_type_name_license = fill(&font.info.license);
+    info.open_type_name_license_url = fill(&font.info.license_url);
+    info.open_type_name_description = fill(&font.info.description);
+    info.trademark = fill(&font.info.trademark);
+    info.open_type_name_sample_text = fill(&font.info.sample_text);
     info.open_type_os2_vendor_id = font.info.vendor_id.clone();
     let inst = src.instance;
     info.open_type_os2_weight_class = Some(
@@ -367,7 +373,7 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
                     platform_id: u32::from(r.platform_id),
                     encoding_id: u32::from(r.encoding_id),
                     language_id: u32::from(r.language_id),
-                    string: r.value,
+                    string: kernest_core::tokens::expand(&r.value, &tokens),
                 })
                 .collect(),
         );

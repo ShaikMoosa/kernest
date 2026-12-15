@@ -1441,3 +1441,9 @@ fieldset.tt-axis { border: 0; margin: 0; min-width: 0; }
 .tt-panel .tt-ppem-field { display: inline-flex; align-items: center; gap: 6px; }
 .tt-panel .tt-ppem-field input { width: 52px; }
 .tt-panel .tt-delta-row { display: inline-flex; align-items: center; gap: 4px; }
+/* SMO-75: the text token help under Font Info's names. */
+.fi-tokens { margin-top: var(--k-space-8); }
+.fi-tokens summary { cursor: pointer; }
+.fi-token-list { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 0; }
+.fi-token-list > div { display: contents; }
+.fi-token-list dd { margin: 0; }

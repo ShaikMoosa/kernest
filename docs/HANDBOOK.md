@@ -56,6 +56,7 @@ A Kernest font is a **`.kernest` folder**. Inside it, `font.json` holds the font
     - **Features:** the GSUB table is turned back into feature code (Font Info › Features): each lookup becomes a named `lookup` block with its lookup flags, and each feature lists the lookups it uses, per script and language where they differ. Single, multiple, alternate, ligature, contextual, chained contextual and reverse substitutions are all written out, so exporting again gives the same substitutions. Kerning and mark positioning come in as kerning and anchors (Kernest writes those features itself); other positioning features are listed as a comment, and the import report names them.
     - **PostScript hints:** an `.otf` font's stem hints (ghost hints included) become each glyph's hints, and its blue zones become the masters' alignment zones.
 - **One window at a time:** if Kernest is already running, the font opens in that window, which asks first if there are unsaved changes.
+- **`kernest://` links** open a font from a web page, a document or another app (the installer registers them). `kernest://show/C:/Fonts/My Font.glyphs?glyphs=a,b` opens the font and a tab for each glyph listed; `kernest://open/…` just opens the font. Spaces and other characters may be written as `%20` and so on. A link to a file that isn't there says so; glyphs the font doesn't have are named in a message.
 - **Export fonts here** and **Check font** on the same right-click menus build the font with the [command line](#command-line) into a `build` folder next to it (Check font then checks the result). A window shows what happened; press a key to close it.
 - **Icon and tooltip:** when Kernest saves a `.kernest` folder it draws "Aa" in the font as the folder's icon and sets its tooltip to a summary such as *Kernest Sans · 3 masters · 412 glyphs · 7 instances*. (Explorer has no preview pane for folders, so this is what shows there.) The icon and a `desktop.ini` file live inside the folder and are hidden.
 
@@ -698,6 +699,8 @@ These glyphs get an amber dot and are listed in the **Interpolation warnings** c
 ## Names and notes
 
 Font Info › **General** holds the names that go into the exported font's name table: designer and designer URL, manufacturer and manufacturer URL, copyright, vendor ID, license and license URL, trademark, description and sample text. Leave a field empty to leave it out of the export. The family name stays at the top of Font Info.
+
+**Text tokens** in these fields, and in Name Table Entry parameters, are filled in for each exported font: `© {{{year}}} {{{familyName}}}` becomes "© 2026 My Font". The tokens are `{{{familyName}}}` (an instance's own family name, if it has one), `{{{styleName}}}`, `{{{year}}}` (the year of the export), `{{{version}}}` (such as 1.002), `{{{versionMajor}}}`, `{{{versionMinor}}}`, `{{{designer}}}`, `{{{manufacturer}}}` and `{{{vendorID}}}`. The **Text tokens** list under the fields shows them too. A token Kernest doesn't know stays as written, and the export says which.
 
 Font Info › **Notes** is a free text box for remarks to yourself about the font. Notes are saved in the `.kernest` file and undo with Ctrl+Z, but they are never exported into the font. Switch to **Preview** to read them as Markdown: `#` headings, `**bold**`, `_italic_`, `-` lists and `[links](https://…)`.
 
