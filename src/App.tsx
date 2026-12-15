@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ask, open as pickFile } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -519,8 +519,9 @@ export default function App() {
   const openGlyph = useCallback((name: string) => openTab(`g:${name}`), [openTab]);
 
   // SMO-75: a kernest:// link opens its font, then a tab for each of its glyphs
-  // (glyphs the font doesn't have are named in a message).
-  const openLink = useCallback(async (link: KernestLink) => {
+  // (glyphs the font doesn't have are named in a message). An effect event: the
+  // listeners below always call the current one without re-registering.
+  const openLink = useEffectEvent(async (link: KernestLink) => {
     if (link.missing) {
       setToast({ kind: "danger", text: t("The file in the kernest:// link wasn't found: {path}", { path: link.path }) });
       return;
@@ -538,14 +539,14 @@ export default function App() {
     link.glyphs.filter((g) => names.has(g)).forEach((g) => openGlyph(g));
     const missing = link.glyphs.filter((g) => !names.has(g));
     if (missing.length) setToast({ kind: "info", text: t("The font has no glyph named {names}.", { names: missing.join(", ") }) });
-  }, [confirmDiscard, openPath, importPath, openProjectAt, openGlyph]);
+  });
   // kernest:// links, at launch and from a second launch.
   useEffect(() => {
     if (!isTauri) return;
     backend.takeLaunchLinks().then((links) => { if (links[0]) openLink(links[0]); }, () => {});
     const off = listen<KernestLink>("open-link", (e) => { openLink(e.payload); });
     return () => { off.then((f) => f()); };
-  }, [openLink]);
+  }, []);
   const textCounter = useRef(0);
   // Text tabs are named after their sample text.
   const [textTitles, setTextTitles] = useState<Record<string, string>>({});
