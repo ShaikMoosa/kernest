@@ -19,8 +19,10 @@ export function HeightsDrawing({ metrics, zones }: Props) {
     { key: "descender", label: t("Descender"), value: metrics.descender },
   ];
   // Heights that sit close together would print their names on top of each other.
-  const placed = [...lines].sort((a, b) => b.value - a.value).reduce<(typeof lines[number] & { textY: number })[]>(
-    (done, line) => [...done, { ...line, textY: Math.max(y(line.value) + 4, (done.at(-1)?.textY ?? -Infinity) + 14) }], []);
+  const sorted = Array.from(lines);
+  sorted.sort((first, second) => second.value - first.value);
+  const placed: ((typeof lines)[number] & { textY: number })[] = [];
+  for (const line of sorted) placed.push({ ...line, textY: Math.max(y(line.value) + 4, (placed.at(-1)?.textY ?? -Infinity) + 14) });
   return (
     <svg className="heights-drawing" viewBox="0 0 320 150" role="img" aria-label={lines.map((l) => `${l.label} ${l.value}`).join(", ")}>
       {zones.map((z, i) => <rect key={i} className="heights-zone" x={0} width={200} y={Math.min(y(z.position), y(z.position + z.size))} height={Math.abs(y(z.position) - y(z.position + z.size))} />)}

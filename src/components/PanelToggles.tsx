@@ -15,7 +15,7 @@ export function PanelToggles() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
   const button = (side: "start" | "end", label: string, bar: string) => (
-    <button type="button" className="icon-btn drawer-toggle" aria-pressed={open[side]} aria-label={label} title={label}
+    <button type="button" className={`icon-btn drawer-toggle drawer-${side}`} aria-pressed={open[side]} aria-label={label} title={label}
       onClick={() => setOpen((o) => ({ ...o, [side]: !o[side] }))}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
         <rect x="3" y="4" width="18" height="16" rx="2" />

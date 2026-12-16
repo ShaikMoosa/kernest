@@ -1673,6 +1673,9 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: no
 .drawer-toggle { display: none; }
 @media (max-width: 1199px) {
   .drawer-toggle { display: grid; }
+  /* Only where there is a panel to open. */
+  :root:not(:has(.tab-panel:not([hidden]) .edit-left)) .drawer-start { display: none; }
+  :root:not(:has(.tab-panel:not([hidden]) .edit-sidebar, .tab-panel:not([hidden]) .text-inspector, .fontview > .glyph-props)) .drawer-end { display: none; }
   .drawer-toggle[aria-pressed="true"] { background: var(--k-bg-selected); color: var(--k-text-accent); }
   .editor-columns, .textview, .fontview { position: relative; }
   .edit-left, .edit-sidebar, .text-inspector { display: none; }

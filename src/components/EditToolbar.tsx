@@ -56,9 +56,11 @@ interface ToolbarProps {
   onTool: (tool: Tool) => void;
   onSelectShape: (shape: SelectShape) => void;
   onAddComponent: () => void;
+  /** The glyph already has TrueType hints, so Simple mode keeps their tool. */
+  hasTtHints?: boolean;
 }
 
-export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent }: ToolbarProps) {
+export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, hasTtHints }: ToolbarProps) {
   const [open, setOpen] = useState<string | null>(null);
   const simple = useSimpleMode();
   const lasso = selectShape === "lasso";
@@ -73,7 +75,7 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
     { id: "shape", label: t("Shape"), entries: [entry("rect"), entry("ellipse"), { key: "component", label: t("Component…"), shortcut: "Ctrl+Shift+C", icon: COMPONENT_ICON, checked: false, pick: onAddComponent }] },
     { id: "cut", label: t("Cut"), entries: [entry("knife")] },
     { id: "measure", label: t("Measure"), entries: [entry("measure"), entry("annotate")] },
-    { id: "more", label: t("More"), entries: [entry("pixel"), ...(["hoi", "tt"] as const).filter((id) => !simple || tool === id).map(entry), entry("zoom")] },
+    { id: "more", label: t("More"), entries: [entry("pixel"), ...(["hoi", "tt"] as const).filter((id) => !simple || tool === id || (id === "tt" && hasTtHints)).map(entry), entry("zoom")] },
   ];
   // Each group button shows, and picks again, the tool last used from it.
   const [last, setLast] = useState<Record<string, string>>({});
