@@ -19,7 +19,7 @@
   /* Text */
   --k-text-primary: #020617;
   --k-text-secondary: #475569;
-  --k-text-muted: #64748b;
+  --k-text-muted: #5b6b82;
   --k-text-on-accent: #ffffff;
   --k-text-on-inverse: #ffffff;
   --k-text-accent: #4a2be4;
@@ -97,9 +97,9 @@
   --k-radius-xl: 12px;
 
   /* Control heights */
-  --k-control-sm: 24px;
-  --k-control-md: 28px;
-  --k-control-lg: 32px;
+  --k-control-sm: 32px;
+  --k-control-md: 32px;
+  --k-control-lg: 36px;
 
   /* Shadows (SegmentUI s / m / l / xl) */
   --k-shadow-s: 0 1.14px 2.72px 0 #00000005, 0 0.3px 0.51px 0 #0000000f;
@@ -232,6 +232,6 @@
 .k-body { font: 400 13px/18px var(--k-font-ui); }
 .k-body-strong { font: 600 13px/18px var(--k-font-ui); }
 .k-label { font: 500 12px/16px var(--k-font-ui); }
-.k-caption { font: 400 11px/14px var(--k-font-ui); }
-.k-overline { font: 600 10px/12px var(--k-font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+.k-caption { font: 400 12px/16px var(--k-font-ui); }
+.k-overline { font: 600 12px/16px var(--k-font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
 .k-code { font: 400 12px/18px var(--k-font-code); }

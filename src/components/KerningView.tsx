@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { backend, type DocStatus, type KernPair, type KerningList, type TextLayout } from "../lib/backend";
-import { AddIcon, ChevronDownIcon, CloseIcon, SearchIcon } from "./Icons";
+import { AddIcon, CloseIcon, SearchIcon } from "./Icons";
 import { t, tn } from "../lib/i18n";
 
 function ValueField({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
@@ -79,7 +79,6 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
   const [copied, setCopied] = useState(copiedKerning);
   const [options, setOptions] = useState<SearchOptions>(DEFAULT_OPTIONS);
   const [selected, setSelected] = useState<string | null>(null);
-  const [menu, setMenu] = useState(false);
   const tableRef = useRef<HTMLTableElement>(null);
   // Select the pair a text tab asked for, clearing any search that would hide it.
   useEffect(() => {
@@ -91,17 +90,6 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
   useEffect(() => {
     tableRef.current?.querySelector("tr.is-selected")?.scrollIntoView({ block: "nearest" });
   }, [selected, data]);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menu) return;
-    const close = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
-  }, [menu]);
-
   const reload = useCallback(() => backend.kerningList(masterId).then(setData, onError), [masterId, onError]);
   useEffect(() => { reload(); }, [reload, version]);
 
@@ -249,28 +237,19 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
           <footer className="kern-footer">
             <button type="button" className="btn btn-secondary btn-sm" disabled={!current} title={t("Delete pair")} aria-label={t("Delete the selected pair")}
               onClick={() => { if (current) set(current.left, current.right, 0).then(() => setSelected(null)); }}>−</button>
-            <div className="batch-wrap kern-actions" ref={menuRef}>
-              <button type="button" className="btn btn-secondary btn-sm" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>{t("Actions")} <ChevronDownIcon /></button>
-              {menu && (
-                <div className="batch-menu kern-actions-menu" role="menu" aria-label={t("Actions")}>
-                  <button type="button" role="menuitem" className="batch-item" title={t("Removes zero pairs, pairs naming missing glyphs or groups, and exceptions equal to their group")} onClick={() => { setMenu(false); tidy(false); }}>{t("Clean Up")}</button>
-                  <button type="button" role="menuitem" className="batch-item" title={t("Moves glyph pairs one step up to their groups (T–m → @T–m → @T–@n); real exceptions stay")} onClick={() => { setMenu(false); tidy(true); }}>{t("Compress")}</button>
-                  <label className="check-row batch-check" title={t("Compress and Clean Up work on every master")}>
-                    <input type="checkbox" checked={allMasters} onChange={(e) => setAllMasters(e.target.checked)} />
-                    <span>{t("All masters")}</span>
-                  </label>
-                  <div className="batch-separator" role="separator" />
-                  <button type="button" role="menuitem" className="batch-item" disabled={!data?.pairs.length} onClick={() => { setMenu(false); copy(); }}>{t("Copy")}</button>
-                  <button type="button" role="menuitem" className="batch-item" disabled={!copied} onClick={() => { setMenu(false); paste(true); }}>{t("Paste (Overwrite)")}</button>
-                  <button type="button" role="menuitem" className="batch-item" disabled={!copied} onClick={() => { setMenu(false); paste(false); }}>{t("Paste (Keep)")}</button>
-                  <div className="batch-separator" role="separator" />
-                  <label className="check-row batch-check" title={t("List the glyphs in each group under its name")}>
-                    <input type="checkbox" checked={showMembers} onChange={(e) => setShowMembers(e.target.checked)} />
-                    <span>{t("Show All Glyphs")}</span>
-                  </label>
-                </div>
-              )}
-            </div>
+            <button type="button" className="btn btn-secondary btn-sm" title={t("Removes zero pairs, pairs naming missing glyphs or groups, and exceptions equal to their group")} onClick={() => tidy(false)}>{t("Clean Up")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" title={t("Moves glyph pairs one step up to their groups (T–m → @T–m → @T–@n); real exceptions stay")} onClick={() => tidy(true)}>{t("Compress")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!data?.pairs.length} onClick={copy}>{t("Copy")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!copied} onClick={() => paste(true)}>{t("Paste (Overwrite)")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!copied} onClick={() => paste(false)}>{t("Paste (Keep)")}</button>
+            <label className="check-row" title={t("Compress and Clean Up work on every master")}>
+              <input type="checkbox" checked={allMasters} onChange={(e) => setAllMasters(e.target.checked)} />
+              <span className="k-caption">{t("All masters")}</span>
+            </label>
+            <label className="check-row" title={t("List the glyphs in each group under its name")}>
+              <input type="checkbox" checked={showMembers} onChange={(e) => setShowMembers(e.target.checked)} />
+              <span className="k-caption">{t("Show All Glyphs")}</span>
+            </label>
             <span className="spacer" />
             <span className="k-caption muted">
               {current ? `${t("1 selected")} · ` : ""}
@@ -291,7 +270,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
           <label className="check-row"><input type="checkbox" checked={options.exceptions} onChange={(e) => setOptions({ ...options, exceptions: e.target.checked })} /><span className="k-body">{t("Is not a group")}</span></label>
           <label className="check-row"><input type="checkbox" checked={options.left} onChange={(e) => setOptions({ ...options, left: e.target.checked })} /><span className="k-body">{t("Search left side")}</span></label>
           <label className="check-row"><input type="checkbox" checked={options.right} onChange={(e) => setOptions({ ...options, right: e.target.checked })} /><span className="k-body">{t("Search right side")}</span></label>
-          <label className="check-row" title={fontSelection.length ? undefined : t("Select glyphs in the Font tab first")}>
+          <label className="check-row" title={fontSelection.length ? undefined : t("Select glyphs in the Glyphs tab first.")}>
             <input type="checkbox" checked={options.selected} disabled={!fontSelection.length && !options.selected} onChange={(e) => setOptions({ ...options, selected: e.target.checked })} />
             <span className="k-body">{t("Only glyphs selected in the Glyphs tab")}</span>
           </label>

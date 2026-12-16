@@ -1,5 +1,6 @@
 // The editor's floating controls (SMO-508): the tool bar at the bottom centre, with
 // related tools in a flyout, and one View popover with the zoom beside it.
+import { useSimpleMode } from "../lib/mode";
 import { useEffect, useState, type ReactNode } from "react";
 import { keyText, presetToolKey, type Preset } from "../lib/preset";
 import { t } from "../lib/i18n";
@@ -59,6 +60,7 @@ interface ToolbarProps {
 
 export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent }: ToolbarProps) {
   const [open, setOpen] = useState<string | null>(null);
+  const simple = useSimpleMode();
   const lasso = selectShape === "lasso";
   const entry = (id: Tool): Entry => ({
     key: id, label: t(TOOLS.find((x) => x.id === id)!.label), shortcut: keyText(toolKey(id, preset)),
@@ -71,7 +73,7 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
     { id: "shape", label: t("Shape"), entries: [entry("rect"), entry("ellipse"), { key: "component", label: t("Component…"), shortcut: "Ctrl+Shift+C", icon: COMPONENT_ICON, checked: false, pick: onAddComponent }] },
     { id: "cut", label: t("Cut"), entries: [entry("knife")] },
     { id: "measure", label: t("Measure"), entries: [entry("measure"), entry("annotate")] },
-    { id: "more", label: t("More"), entries: [entry("pixel"), entry("hoi"), entry("tt"), entry("zoom")] },
+    { id: "more", label: t("More"), entries: [entry("pixel"), ...(["hoi", "tt"] as const).filter((id) => !simple || tool === id).map(entry), entry("zoom")] },
   ];
   // Each group button shows, and picks again, the tool last used from it.
   const [last, setLast] = useState<Record<string, string>>({});

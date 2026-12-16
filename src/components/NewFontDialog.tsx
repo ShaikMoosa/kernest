@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage, type Axis, type GlyphSetInfo, type Metrics, type NewFontSetup } from "../lib/backend";
 import { familyLayout, suggestedInstances, type FamilyMode } from "../lib/onboarding";
 import { CloseIcon } from "./Icons";
+import { HeightsDrawing } from "./HeightsDrawing";
 import { t, tn } from "../lib/i18n";
 
 interface Props {
@@ -122,6 +123,7 @@ export function NewFontDialog({ sets, onCancel, onCreate }: Props) {
                   {numberField("Ascender", metrics.ascender, n => setMetrics(m => ({ ...m, ascender: n })))}
                   {numberField("Descender", metrics.descender, n => setMetrics(m => ({ ...m, descender: n })))}
                 </div>
+                <HeightsDrawing metrics={metrics} zones={[]} />
                 <p className="notice k-caption">{t("Nothing is created until you finish the review. You can change these values later in Font settings.")}</p>
               </>}
               {step === 1 && <>
@@ -181,7 +183,7 @@ export function NewFontDialog({ sets, onCancel, onCreate }: Props) {
               </>}
               {error && <p role="alert" className="notice notice-danger k-label">{error}</p>}
             </div>
-            <footer className="wizard-footer"><span className="k-caption muted">{t("Step {step} of 4", { step: step + 1 })}</span><span className="spacer" />{step > 0 && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { setStep(step - 1); setError(null); }}>← {t("Back")}</button>}<button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t("Creating font…") : step === 3 ? t("Create Font") : step === 2 ? `${t("Next: Review")} →` : `${t("Next")} →`}</button></footer>
+            <footer className="wizard-footer"><span className="k-caption muted">{t("Step {step} of 4", { step: step + 1 })}</span><span className="spacer" />{step === 0 && <button type="button" className="btn btn-secondary" disabled={busy} onClick={onCancel}>{t("Cancel")}</button>}{step > 0 && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { setStep(step - 1); setError(null); }}>← {t("Back")}</button>}<button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t("Creating font…") : step === 3 ? t("Create Font") : step === 2 ? `${t("Next: Review")} →` : `${t("Next")} →`}</button></footer>
           </div>
         </div>
       </form>

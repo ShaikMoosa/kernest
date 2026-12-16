@@ -307,7 +307,7 @@ export function ExportDialog({ fontPath, version, onChanged, onClose, onExported
             </div>
           </section>
           {installNote && <p className="notice k-label" role="status">{installNote}</p>}
-          {busy && <p className="notice export-busy k-label" role="status"><span className="spinner" aria-hidden="true" /> {t("Compiling fonts… this can take a little while for large fonts.")}</p>}
+          {busy && <output className="notice export-busy k-label">{t("Compiling fonts… this can take a little while for large fonts.")}<progress className="busy-bar" aria-label={t("Exporting…")} /></output>}
           {error && <p className="notice notice-danger k-label">{error}</p>}
           {report && (
             <div className="export-report" role="status">

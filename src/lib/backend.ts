@@ -2903,7 +2903,7 @@ const mockBackend: Backend = {
     throw "Exporting fonts needs the desktop app (npm run tauri dev).";
   },
   async testInstall() {
-    throw "Test Install needs the desktop app (npm run tauri dev).";
+    throw "Testing in other apps needs the desktop app (npm run tauri dev).";
   },
   async testUninstall() {
     return 0;

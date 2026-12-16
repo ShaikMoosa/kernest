@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
 import { backend, errorMessage, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
@@ -372,6 +373,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   }, [layerDialog, glyph, masterId, master, onCommitted, onPickLayer]);
   // ---------- Smart glyphs ----------
   const [smartDialog, setSmartDialog] = useState<SmartDialogMode | null>(null);
+  // Simple mode keeps an expert control only where the glyph already uses it.
+  const simple = useSimpleMode();
   // Component from Selection: the name being typed and any problem with it.
   const [compFromSel, setCompFromSel] = useState<{ name: string; error: string | null; busy: boolean } | null>(null);
   const saveSmartDialog = useCallback(async (v: { axes?: { name: string; min: number; max: number }[]; pole?: Record<string, number> }) => {
@@ -2650,11 +2653,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                   })}
               </ul>
               <div className="layer-actions">
-                <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("brace", false)} title={t("Add an intermediate (brace) layer")}>{t("+ Intermediate")}</button>
-                <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("bracket", false)} title={t("Add an alternate design (bracket layers)")}>{t("+ Alternate")}</button>
-                <button className="btn btn-secondary btn-sm" onClick={addColorLayer} title={t("Add a colour layer (colour fonts): a drawing filled with a palette colour or gradient")}>{t("+ Colour")}</button>
-                <button className="btn btn-secondary btn-sm" onClick={addBackup} title={t("Save a copy of this master's drawing as a backup layer. Backups aren't exported.")}>{t("+ Backup")}</button>
-                <button className="btn btn-secondary btn-sm" onClick={() => setSmartDialog({ kind: "axes", axes: layer?.smartAxes ?? [] })} title={t("Make this a smart glyph: components of it get their own axes")}>{t("Smart…")}</button>
+                {(!simple || layerList.some((l) => l.kind === "brace")) && <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("brace", false)} title={t("Add an intermediate (brace) layer")}>{t("+ Intermediate")}</button>}
+                {(!simple || layerList.some((l) => l.kind === "bracket")) && <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("bracket", false)} title={t("Add an alternate design (bracket layers)")}>{t("+ Alternate")}</button>}
+                {(!simple || layerList.some((l) => l.kind === "color")) && <button className="btn btn-secondary btn-sm" onClick={addColorLayer} title={t("Add a colour layer (colour fonts): a drawing filled with a palette colour or gradient")}>{t("+ Colour")}</button>}
+                {(!simple || layerList.some((l) => l.kind === "backup")) && <button className="btn btn-secondary btn-sm" onClick={addBackup} title={t("Save a copy of this master's drawing as a backup layer. Backups aren't exported.")}>{t("+ Backup")}</button>}
+                {(!simple || layerList.some((l) => l.kind === "smart")) && <button className="btn btn-secondary btn-sm" onClick={() => setSmartDialog({ kind: "axes", axes: layer?.smartAxes ?? [] })} title={t("Make this a smart glyph: components of it get their own axes")}>{t("Smart…")}</button>}
                 {(layer?.smartAxes?.length ?? 0) > 0 && (
                   <button className="btn btn-secondary btn-sm" onClick={() => setSmartDialog({ kind: "pole", axes: layer?.smartAxes ?? [] })} title={t("Add the shape at another position on the smart axes")}>{t("+ Pole")}</button>
                 )}
@@ -3761,7 +3764,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             )}
           </section>
         )}
-        {strokePath !== null && strokeTarget && (
+        {strokePath !== null && strokeTarget && (!simple || !!strokeTarget.stroke) && (
         <div className="transform-panel stroke-panel">
           <button type="button" className="transform-head" aria-expanded={strokeOpen} onClick={() => setStrokeOpen((o) => !o)}>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
@@ -4074,6 +4077,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             );
           })()}
         </div>
+        {(!simple || pictures.length > 0) && (
         <div className="transform-panel pictures-panel">
           <button type="button" className="transform-head" aria-expanded={picturesOpen} onClick={() => setPicturesOpen((o) => !o)}>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
@@ -4131,6 +4135,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             );
           })()}
         </div>
+        )}
+        {(!simple || layer.hints.length > 0) && (
         <div className="transform-panel hints-panel">
           <button type="button" className="transform-head" aria-expanded={hintsOpen} onClick={() => setHintsOpen((o) => !o)}>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
@@ -4183,6 +4189,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             </div>
           )}
         </div>
+        )}
         <PixelPreviewPanel glyph={glyph} unicode={layer.unicode} master={master} version={version} active={active} />
         </details>
         </aside>

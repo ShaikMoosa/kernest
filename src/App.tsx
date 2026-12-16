@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { PanelToggles } from "./components/PanelToggles";
+import { setSimpleMode, useSimpleMode } from "./lib/mode";
 import { ask, open as pickFile } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -107,6 +109,7 @@ function useViewToggle(key: string, defaultOn: boolean): [boolean, () => void] {
 
 export default function App() {
   const [font, setFont] = useState<FontView | null>(null);
+  const simple = useSimpleMode();
   const [status, setStatus] = useState<DocStatus>(CLEAN);
   const [tabs, setTabs] = useState<string[]>([]);
   const [active, setActive] = useState<string | null>(null); // null = Font tab
@@ -446,6 +449,8 @@ export default function App() {
   }, [confirmDiscard, loadDocument, fail]);
 
   const finishWelcome = useCallback(async (action: StartAction | null, experience: "beginner" | "experienced") => {
+    // New to type design: start with the expert tools out of the way.
+    setSimpleMode(experience === "beginner");
     await changeOnboarding({ ...settings.onboarding, welcomeDone: true, experience, tourEnabled: action !== null && experience === "beginner", tourStep: 0 });
     if (action === "new") await showNewFont();
     if (action === "open") await open();
@@ -1511,6 +1516,7 @@ export default function App() {
       { label: t("Actual Size"), onSelect: inGlyph ? () => sendEditCommand("zoom-actual") : undefined },
       { label: t("Zoom to Selection"), shortcut: "Shift+2", onSelect: inGlyph ? () => sendEditCommand("zoom-selection") : undefined },
       { label: t("Full Screen"), shortcut: "F11", onSelect: isTauri ? () => { toggleFullScreen().catch(fail); } : undefined },
+      { label: t("Simple Mode"), onSelect: () => setSimpleMode(!simple), checked: simple, separatorBefore: true },
       { label: t("Show Nodes"), onSelect: toggleNodes, checked: showNodes, separatorBefore: true },
       { label: t("Show Metrics"), shortcut: shortcutText("show-metrics"), onSelect: toggleMetrics, checked: showMetrics },
       { label: t("Show Anchors"), shortcut: shortcutText("show-anchors"), onSelect: toggleAnchors, checked: showAnchors },
@@ -1632,6 +1638,7 @@ export default function App() {
               <button className="icon-btn" title={t("New Text Tab (Ctrl+T)")} aria-label={t("New Text Tab")} onClick={newTextTab}><AddIcon size={14} /></button>
             </div>
             <span className="spacer" />
+            <PanelToggles />
             {settingsReady && settings.onboarding.welcomeDone && settings.onboarding.tourEnabled && (
               <GuidedTour onboarding={settings.onboarding} onChange={changeOnboarding} onNavigate={navigateTour} editing={!!active?.startsWith("g:")} />
             )}

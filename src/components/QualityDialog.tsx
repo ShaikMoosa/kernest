@@ -85,19 +85,27 @@ export function QualityDialog({ files, familyName, glyphNames, onClose, onFontIn
       <nav className="quality-sidebar" aria-label={t("Check categories")}>{CATEGORIES.map(([id, label]) => <button key={id} type="button" className={group === id ? "is-selected" : ""} aria-pressed={group === id} onClick={() => { setGroup(id); setStatus("all"); }}><span>{t(label)}</span><small>{report?.checks.filter(c => id === "all" || category(c) === id).length ?? "—"}</small></button>)}</nav>
       <main className="quality-main">
         <p className="notice k-caption">{t("Checks run locally with Fontspector. No font data is sent anywhere.")}</p>
-        {busy && <p role="status" className="notice"><span className="spinner" aria-hidden="true" /> {t("Checking exported fonts…")}</p>}
+        {busy && <output className="notice">{t("Checking exported fonts…")}<progress className="busy-bar" aria-label={t("Checking exported fonts…")} /></output>}
         {error && <p role="alert" className="notice notice-danger">{error}</p>}
         {saved && <p role="status" className="notice">{t("Saved to {path}", { path: saved })}</p>}
         {report && <div className="quality-checks" aria-live="polite">{visible.map((check, i) => {
-          const glyph = (check.glyphs ?? []).find(g => glyphNames.includes(g));
+          const glyphs = [...new Set((check.glyphs ?? []).filter(g => glyphNames.includes(g)))];
+          const problem = check.status === "FAIL" || check.status === "WARN";
           return <article key={`${check.id}-${check.file}-${i}`} className={`quality-row quality-row-${check.status.toLowerCase()}`}>
             <span className={`quality-badge quality-${check.status.toLowerCase()}`}>{t(check.status)}</span>
             <div className="quality-description"><h3 className="k-label">{t(check.title)}</h3><p className="k-caption muted">{explanation(check)}</p>{check.file && <p className="k-caption k-code">{fileName(check.file)}</p>}
+              {problem && glyphs.length > 0 && (
+                <p className="quality-glyphs">
+                  <span className="k-caption muted">{t("Show glyph")}</span>
+                  {glyphs.slice(0, 12).map(g => <button key={g} type="button" className="btn btn-secondary btn-sm" onClick={() => onGlyph(g)}>{g}</button>)}
+                  {glyphs.length > 12 && <span className="k-caption muted">{tn(glyphs.length - 12, "and {n} more", "and {n} more")}</span>}
+                </p>
+              )}
               {check.messages.length > 0 && <details><summary className="k-caption">{t("Technical details (original checker output)")}</summary><pre>{check.messages.map(m => `${m.code ? `[${m.code}] ` : ""}${m.message}`).join("\n")}</pre></details>}
             </div>
-            {(check.status === "FAIL" || check.status === "WARN") && (glyph ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => onGlyph(glyph)}>{t("Show glyph")}</button> : <button type="button" className="btn btn-secondary btn-sm" onClick={onFontInfo}>{t("Open Font settings")}</button>)}
+            {problem && glyphs.length === 0 && <button type="button" className="btn btn-secondary btn-sm" onClick={onFontInfo}>{t("Open Font settings")}</button>}
           </article>;
-        })}{visible.length === 0 && <p className="muted">{t("No checks match these filters.")}</p>}</div>}
+        })}{visible.length === 0 && <div className="empty"><p className="muted">{t("No checks match these filters.")}</p><button type="button" className="btn btn-secondary btn-sm" onClick={() => { setGroup("all"); setStatus("all"); }}>{t("Clear filters")}</button></div>}</div>}
       </main>
     </div>
   </div></div>;

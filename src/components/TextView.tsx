@@ -107,20 +107,25 @@ function layoutRows(lines: GeomItem[][], g: { scale: number; pad: number; asc: n
 function NumField({ label, value, title, disabled, onCommit }: { label: string; value: number | null; title?: string; disabled?: boolean; onCommit: (v: number) => void }) {
   const shown = value === null ? "" : String(Math.round(value));
   const [text, setText] = useState(shown);
+  // The text that was turned down; typing something else clears the message.
+  const [rejected, setRejected] = useState<string | null>(null);
+  const invalid = rejected === text;
   useEffect(() => setText(shown), [shown]);
   const commit = (raw: string) => {
     const v = Number(raw.trim().replace("−", "-") || "0");
-    if (!Number.isFinite(v) || raw === shown) return setText(shown);
+    if (!Number.isFinite(v)) return setRejected(raw);
+    if (raw === shown) return setText(shown);
     onCommit(v);
   };
   return (
     <label className="info-field" title={title}>
       <span className="k-caption muted">{label}</span>
-      <input className="metric-input" value={text} disabled={disabled} placeholder="—" onChange={(e) => setText(e.target.value)} onBlur={(e) => commit(e.currentTarget.value)}
+      <input className="metric-input" value={text} disabled={disabled} placeholder="—" aria-invalid={invalid || undefined} onChange={(e) => setText(e.target.value)} onBlur={(e) => commit(e.currentTarget.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") { setText(shown); (e.target as HTMLInputElement).blur(); }
+          if (e.key === "Escape") { setText(shown); setRejected(null); }
         }} />
+      {invalid && <span className="k-caption field-error" role="alert">{t("Enter a number, such as 40 or -40.")}</span>}
     </label>
   );
 }
@@ -622,6 +627,21 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
     { id: "leftException", label: t("This {glyph} with all similar letters", { glyph: pair.left.name }), note: pair.left.rtl ? t("Makes an exception for the right glyph") : t("Makes an exception for the left glyph") },
     { id: "rightException", label: t("All similar letters with this {glyph}", { glyph: pair.right.name }), note: pair.left.rtl ? t("Makes an exception for the left glyph") : t("Makes an exception for the right glyph") },
   ] : [];
+  // The cursor's line at reading size, on a solid ground.
+  const sample = useMemo(() => {
+    const items = layout?.lines[cursor.line] ?? [];
+    let x = 0;
+    const paths: { d: string; x: number }[] = [];
+    for (const i of visualOrder(items.map((it) => it.rtl), paraRtl)) {
+      const it = items[i];
+      const kernBy = it.type === "glyph" && !kernOff ? it.kern : 0;
+      if (it.rtl) x += kernBy;
+      if (it.type === "glyph" && it.svg) paths.push({ d: it.svg, x });
+      x += it.type === "glyph" ? it.width : MISSING_WIDTH;
+      if (!it.rtl) x += kernBy;
+    }
+    return { paths, width: Math.max(x, 1) };
+  }, [layout, cursor.line, paraRtl, kernOff]);
   const changedOptions = shapeOn || previewing || kernPreview !== "on";
 
   return (
@@ -969,6 +989,14 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
                 <GroupField label={t("Right group")} value={current.rightGroup} disabled={previewing} onCommit={(v) => setGroups(current.name, current.leftGroup, v)} />
               </div>
             </section>
+            {!vertical && sample.paths.length > 0 && (
+              <section className="text-inspector-section">
+                <h3 className="k-body-strong">{t("Preview")}</h3>
+                <svg className="text-inspector-preview" viewBox={`0 ${-asc} ${sample.width} ${asc - desc}`} role="img" aria-label={text}>
+                  {sample.paths.map((g, i) => <path key={i} d={g.d} transform={`translate(${g.x} 0) scale(1 -1)`} />)}
+                </svg>
+              </section>
+            )}
           </>
         )}
       </aside>
