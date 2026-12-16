@@ -619,8 +619,8 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
   const applyTo: { id: KernMode; label: string; note: string }[] = pair ? [
     { id: "group", label: t("All similar letters"), note: t("Every glyph in the same groups") },
     { id: "exception", label: t("Only this pair"), note: t("Makes an exception") },
-    { id: "leftException", label: t("This {glyph} with all similar letters", { glyph: pair.left.name }), note: t("Makes an exception for the left glyph") },
-    { id: "rightException", label: t("All similar letters with this {glyph}", { glyph: pair.right.name }), note: t("Makes an exception for the right glyph") },
+    { id: "leftException", label: t("This {glyph} with all similar letters", { glyph: pair.left.name }), note: pair.left.rtl ? t("Makes an exception for the right glyph") : t("Makes an exception for the left glyph") },
+    { id: "rightException", label: t("All similar letters with this {glyph}", { glyph: pair.right.name }), note: pair.left.rtl ? t("Makes an exception for the left glyph") : t("Makes an exception for the right glyph") },
   ] : [];
   const changedOptions = shapeOn || previewing || kernPreview !== "on";
 

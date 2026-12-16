@@ -1283,6 +1283,7 @@ export default function App() {
     );
   };
 
+  const masterIcon = font?.masters.find((m) => m.id === font.masterId)?.icon;
   const tabLabel = (id: string) => (id.startsWith("g:") ? id.slice(2) : id === "kerning" ? t("Kerning") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width })) : []), [font]);
@@ -1400,8 +1401,8 @@ export default function App() {
           { label: t("Font…"), shortcut: shortcutText("export"), onSelect: font ? () => setExporting(true) : undefined },
           { label: t("UFO…"), onSelect: font ? () => setExportingUfo(true) : undefined },
           { label: t("Export All Presets"), onSelect: font ? () => { exportAllPresets(); } : undefined, separatorBefore: true },
-          { label: t("Test Install"), onSelect: font ? () => backend.testInstall().then((r) => setToast({ kind: "info", text: t("Loaded for this session: {styles}", { styles: r.installed.join(", ") }) }), fail) : undefined, separatorBefore: true },
-          { label: t("Web Preview"), onSelect: font ? () => backend.webPreview().then((url) => openExternal(url), fail) : undefined },
+          { label: t("Test in other apps"), onSelect: font ? () => backend.testInstall().then((r) => setToast({ kind: "info", text: t("Loaded for this session: {styles}", { styles: r.installed.join(", ") }) }), fail) : undefined, separatorBefore: true },
+          { label: t("Preview in browser"), onSelect: font ? () => backend.webPreview().then((url) => openExternal(url), fail) : undefined },
         ] },
         { label: t("Generate Instances"), onSelect: font ? generateInstances : undefined },
         { label: t("Font Settings…"), shortcut: shortcutText("font-info"), onSelect: font ? openInfo : undefined, separatorBefore: true },
@@ -1637,6 +1638,11 @@ export default function App() {
             {font.masters.length > 1 && (
               <label className="master-picker">
                 <span className="k-caption muted">{t("Master")}</span>
+                {masterIcon && (
+                  <svg className="master-icon" aria-hidden="true" viewBox={`0 ${-masterIcon.ascender} ${Math.max(masterIcon.width, 1)} ${Math.max(masterIcon.ascender - masterIcon.descender, 1)}`}>
+                    <path d={masterIcon.svg} transform="scale(1,-1)" />
+                  </svg>
+                )}
                 <select className="select" value={font.masterId} onChange={(e) => { backend.fontView(e.target.value).then(show, fail); }}>
                   {font.masters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>

@@ -174,7 +174,7 @@ export function ExportDialog({ fontPath, version, onChanged, onClose, onExported
       if (kind === "web") {
         const url = await backend.webPreview();
         await openExternal(url);
-        setInstallNote(t("The web preview is open at {url}. Use Web Preview again after changes; the page reloads the fonts by itself.", { url }));
+        setInstallNote(t("The web preview is open at {url}. Use Preview in browser again after changes; the page reloads the fonts by itself.", { url }));
       } else {
         const r = kind === "test" ? await backend.testInstall(instances) : await backend.installForUser(instances);
         setReport(r.report);
@@ -291,7 +291,7 @@ export function ExportDialog({ fontPath, version, onChanged, onClose, onExported
           <details className="field cache-tips">
             <summary className="k-caption">{t("Trying fonts in other apps")}</summary>
             <ol className="k-caption">
-              <li>{t("Test Install loads the fonts for this session only, so apps never keep an old copy.")}</li>
+              <li>{t("Test in other apps loads the fonts for this session only, so apps never keep an old copy.")}</li>
               <li>{t("Install for me puts them in your own fonts folder; restart the app you test in.")}</li>
               <li>{t("Adobe apps also read fonts from the Adobe Fonts folder (needs admin rights).")}</li>
               <li>{t("Browsers: press Ctrl+F5 to reload without the cache.")}</li>
