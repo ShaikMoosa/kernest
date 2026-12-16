@@ -161,7 +161,7 @@ export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, 
           onFocus={(e) => e.currentTarget.select()}
           onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = `${Math.round(zoom * 100)}%`; e.currentTarget.blur(); } }}
           onBlur={(e) => {
-            const to = Number(e.currentTarget.value.replace("%", "").trim()) / 100;
+            const to = Number(e.currentTarget.value.replace(/%/g, "").trim()) / 100;
             if (to > 0 && zoom > 0 && Math.round(to * 100) !== Math.round(zoom * 100)) onZoom(to / zoom);
             else e.currentTarget.value = `${Math.round(zoom * 100)}%`;
           }} />
