@@ -803,7 +803,7 @@ The Export window can also put the font where other apps see it. Each builds its
 - **Install for me** builds static TTFs and installs them for your Windows account (no admin rights), where they stay. Restart apps that were already open.
 - **Preview in browser** builds WOFF2 fonts and opens a page on `http://localhost:4123` with sample text, a waterfall and the CSS to use them. Use Preview in browser again after changes; an open page reloads the fonts by itself. Nothing leaves your computer.
 - **Quick destinations** fill in the destination folder: your own fonts folder, the Adobe Fonts folder that Adobe apps read (writing there needs admin rights) and the web preview folder.
-- File › Export also has **Test Install**, **Web Preview** and **Export All Presets** (every saved preset, each to its own folder).
+- File › Export also has **Test in other apps**, **Preview in browser** and **Export All Presets** (every saved preset, each to its own folder).
 
 ### Presets
 

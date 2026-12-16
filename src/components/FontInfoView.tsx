@@ -570,7 +570,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
   };
 
   report = (label) => onError(t("{name}: enter a colour such as #ff8800.", { name: label }));
-  if (!info) return <div className="fontinfo"><p className="k-caption muted editor-loading">{t("Loading Font Settings…")}</p></div>;
+  if (!info) return <div className="fontinfo"><p className="k-caption muted editor-loading">{t("Loading Font settings…")}</p></div>;
 
   const axesDraft = axes ?? info.axes;
   const curAxes = () => drafts.current.axes ?? info.axes;
