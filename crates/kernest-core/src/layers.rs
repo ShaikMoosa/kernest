@@ -290,6 +290,10 @@ pub fn reorder_layer(font: &Font, glyph: &str, key: &str, before: &str) -> R<Fon
         .iter()
         .position(|l| l.key() == key && !l.is_master())
         .ok_or("Master layers keep the order of the masters.")?;
+    // Colour layers stack in the same order in every master, so one can't move alone.
+    if g.layers[from].color.is_some() {
+        return Err("Colour layers keep the same order in every master.".into());
+    }
     let layer = g.layers.remove(from);
     let to = if before.is_empty() {
         g.layers.len()
@@ -326,6 +330,10 @@ mod tests {
         let f = reorder_layer(&f, "H", &two, "").unwrap();
         assert_eq!(names(&f), ["One", "Two"]);
         assert!(reorder_layer(&f, "H", "m01", "").is_err());
+        let palette = vec![vec![crate::color::Color::BLACK]];
+        let f = crate::color::set_palettes(&f, palette).unwrap();
+        let (f, colour) = crate::color::add_color_layer(&f, "H", "m01").unwrap();
+        assert!(reorder_layer(&f, "H", &colour, "").is_err());
     }
 
     #[test]
