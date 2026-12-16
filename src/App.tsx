@@ -1260,15 +1260,6 @@ export default function App() {
         return undoRedo(true);
       }
       const inField = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-      // Ctrl+1…9: the first to ninth master.
-      if (font && !inField && e.ctrlKey && !e.shiftKey && !e.altKey && /^Digit[1-9]$/.test(e.code)) {
-        const m = font.masters[Number(e.code.slice(5)) - 1];
-        if (m) {
-          e.preventDefault();
-          if (m.id !== font.masterId) backend.fontView(m.id).then(show, fail);
-          return;
-        }
-      }
       for (const a of SHORTCUT_ACTIONS) {
         const s = parseShortcut(effectiveShortcut(a, settings.shortcuts));
         if (!s || !matchShortcut(e, s)) continue;
@@ -1283,6 +1274,15 @@ export default function App() {
         e.preventDefault();
         fn();
         return;
+      }
+      // Ctrl+1…9: the first to ninth master, unless a shortcut of your own took the key.
+      if (font && !inField && e.ctrlKey && !e.shiftKey && !e.altKey && /^Digit[1-9]$/.test(e.code)) {
+        const m = font.masters[Number(e.code.slice(5)) - 1];
+        if (m) {
+          e.preventDefault();
+          if (m.id !== font.masterId) backend.fontView(m.id).then(show, fail);
+          return;
+        }
       }
     };
     window.addEventListener("keydown", onKey);

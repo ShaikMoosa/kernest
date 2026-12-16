@@ -158,8 +158,8 @@ export function PreviewPane({ text, masterId, version, onTextChange, onOpenGlyph
         onPointerUp={() => { pan.current = null; }}>
         <div style={{ transform: settings.flip ? "scaleX(-1)" : undefined, filter: settings.blur ? `blur(${settings.blur}px)` : undefined }}>
           {settings.allInstances && (info?.instances.length ?? 0) > 0
-            ? info?.instances.filter((i) => !hidden.has(i.name)).map((i) => (
-              <PreviewLine key={i.name} label={i.name} text={text} master={masterId} location={i.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} />
+            ? info?.instances.filter((i) => !hidden.has(i.name)).map((i, n) => (
+              <PreviewLine key={`${n}:${i.name}`} label={i.name} text={text} master={masterId} location={i.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} />
             ))
             : <PreviewLine text={text} master={target.master} location={target.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} />}
         </div>
