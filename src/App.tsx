@@ -992,7 +992,8 @@ export default function App() {
   /** Renames glyphs and updates every reference; warns about changed feature lines. */
   const applyRename = useCallback(async (renames: Record<string, string>) => {
     const r = await backend.renameGlyphs(renames);
-    onStructureChanged(r.status);
+    // Waited for, so a caller can open the glyph under its new name.
+    await onStructureChanged(r.status);
     if (r.changedFeatureLines.length) setFeatureLines(r.changedFeatureLines);
     else setToast({ kind: "info", text: tn(Object.keys(renames).length, "Renamed {n} glyph", "Renamed {n} glyphs") });
   }, [onStructureChanged]);
@@ -1270,7 +1271,7 @@ export default function App() {
     const g = font?.glyphs.find((x) => x.name === name);
     if (!g) return null;
     return (
-      <GlyphInspector key={g.name} glyph={g} onRename={(next) => renameOne(g.name, next)} onSetUnicodes={(text) => setUnicodes(g.name, text)}
+      <GlyphInspector key={g.name} glyph={g} onRename={(next) => { applyRename({ [g.name]: next }).then(() => openTab(`g:${next}`), fail); }} onSetUnicodes={(text) => setUnicodes(g.name, text)}
         onSetGroups={(left, right) => { backend.setGlyphGroups(g.name, left, right).then(onStructureChanged, fail); }}
         onSetExport={(on) => { backend.setGlyphExport([g.name], on).then(onStructureChanged, fail); }}
         onSetProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} />
