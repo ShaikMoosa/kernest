@@ -29,6 +29,9 @@ const DONE_BY: (Milestone | null)[] = [null, "drawn", "spaced", "kerned", "insta
 /** How long "Show me" keeps its target outlined. */
 const SHOWN_FOR = 3500;
 
+/** Puts the keyboard in the panel as it opens, so Esc closes it (a stable ref). */
+const focusOnOpen = (el: HTMLButtonElement | null) => el?.focus();
+
 /** One guide (SMO-514): a chip in the top bar, which covers nothing, and the checklist
  *  with the current step behind it. Steps move on when the person does the action. */
 export function GuidedTour({ onboarding, onChange, onNavigate, editing }: { onboarding: Onboarding; onChange: (next: Onboarding) => Promise<void>; onNavigate: (step: number) => void; editing: boolean }) {
@@ -88,7 +91,7 @@ export function GuidedTour({ onboarding, onChange, onNavigate, editing }: { onbo
         <dialog open className="dialog tour-panel" aria-labelledby="checklist-title" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } }}>
           <header className="dialog-header">
             <h2 id="checklist-title" className="k-subtitle">{t("Getting started")} · {t("{n} of 6", { n: count })}</h2>
-            <button type="button" className="icon-btn" aria-label={t("Close")} onClick={() => setOpen(false)}><CloseIcon /></button>
+            <button type="button" ref={focusOnOpen} className="icon-btn" aria-label={t("Close")} onClick={() => setOpen(false)}><CloseIcon /></button>
           </header>
           <div className="dialog-body">
             <progress max={6} value={count} aria-label={t("Getting-started progress")} />

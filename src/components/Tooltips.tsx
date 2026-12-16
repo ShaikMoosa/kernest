@@ -16,10 +16,14 @@ export function Tooltips() {
     let host: HTMLElement | null = null;
     let text = "";
     let timer = 0;
+    let named = false;
     const drop = () => {
       window.clearTimeout(timer);
       // Put the title back unless the app has given the element a new one meanwhile.
       if (host && !host.getAttribute("title")) host.setAttribute("title", text);
+      // The name lent while the title was away goes too, so it can't fall out of date.
+      if (named) host?.removeAttribute("aria-label");
+      named = false;
       host = null;
       setTip(null);
     };
@@ -31,7 +35,8 @@ export function Tooltips() {
       host = el;
       // An empty title, not a removed one: the system tooltip stays away.
       el.setAttribute("title", "");
-      if (!el.getAttribute("aria-label") && !el.textContent?.trim()) el.setAttribute("aria-label", text);
+      named = !el.getAttribute("aria-label") && !el.textContent?.trim();
+      if (named) el.setAttribute("aria-label", text);
       timer = window.setTimeout(() => {
         if (!el.isConnected) return;
         const r = el.getBoundingClientRect();
