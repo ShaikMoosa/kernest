@@ -1,6 +1,6 @@
 // The editor's floating controls (SMO-508): the tool bar at the bottom centre, with
 // related tools in a flyout, and one View popover with the zoom beside it.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { keyText, presetToolKey, type Preset } from "../lib/preset";
 import { t } from "../lib/i18n";
 
@@ -27,6 +27,9 @@ export const TOOLS: { id: Tool; key: string; shift?: boolean; label: string; ico
 const LASSO_ICON = <><path d="M12 5c4.4 0 8 2 8 4.6S16.4 14.2 12 14.2 4 12.2 4 9.6 7.6 5 12 5z" strokeDasharray="2.6 2" /><path d="M6.5 12.6c-.8 1.6.2 3.4 2 3.4 1.4 0 1.6 1.6.6 2.6" /></>;
 const MORE_ICON = <><circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" /></>;
 const COMPONENT_ICON = <path d="M12 3l4 4-4 4-4-4zM6 9l4 4-4 4-4-4zM18 9l4 4-4 4-4-4zM12 15l4 4-4 4-4-4z" transform="translate(0 -1)" />;
+
+/** Puts the keyboard on a flyout's first entry as it opens (a stable ref, so only then). */
+const focusFirst = (el: HTMLButtonElement | null) => el?.focus();
 
 /** The key that picks a tool, as the preset has it. */
 export function toolKey(id: Tool, preset: Preset): { key: string; shift?: boolean } {
@@ -97,10 +100,10 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
                 onClick={() => setOpen(open === g.id ? null : g.id)}>▴</button>
             )}
             {open === g.id && (
-              <div className="ctx-menu tool-flyout" role="menu" aria-label={g.label}
+              <div className="ctx-menu tool-flyout" role="menu" tabIndex={-1} aria-label={g.label}
                 onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(null); } }}>
                 {g.entries.map((e, i) => (
-                  <button key={e.key} type="button" role="menuitemradio" aria-checked={e.checked} autoFocus={i === 0} onClick={() => pick(e)}>
+                  <button key={e.key} type="button" role="menuitemradio" aria-checked={e.checked} ref={i === 0 ? focusFirst : undefined} onClick={() => pick(e)}>
                     {svg(e.icon, 14)}<span>{e.label}</span><span className="menu-shortcut">{e.shortcut}</span>
                   </button>
                 ))}
@@ -128,21 +131,31 @@ interface ViewProps {
 
 export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, showPreview, onTogglePreview, zoom, onZoom, onFit, onActualSize }: ViewProps) {
   const [open, setOpen] = useState(false);
+  // Esc closes the popover before the canvas sees it and drops the selection.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open]);
   const check = (label: string, on: boolean, change: () => void) => (
     <label key={label} className="check-row"><input type="checkbox" checked={on} onChange={change} /><span className="k-body">{label}</span></label>
   );
   return (
     <div className="view-controls">
-      <span className="zoom-control" role="group" aria-label={t("Zoom")}>
+      <fieldset className="zoom-control" aria-label={t("Zoom")}>
         <button type="button" className="icon-btn" aria-label={t("Zoom out")} title={t("Zoom out (Ctrl+−)")} onClick={() => onZoom(0.8)}>−</button>
         <span className="k-code">{Math.round(zoom * 100)}%</span>
         <button type="button" className="icon-btn" aria-label={t("Zoom in")} title={t("Zoom in (Ctrl+=)")} onClick={() => onZoom(1.25)}>+</button>
-      </span>
+      </fieldset>
       <button type="button" className="btn btn-secondary btn-sm" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{t("View")} ▾</button>
       {open && <>
         <span className="tool-menu-scrim" onPointerDown={() => setOpen(false)} />
-        <div className="view-popover" role="dialog" aria-label={t("View")}
-          onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } }}>
+        <dialog open className="view-popover" aria-label={t("View")}>
           <span className="k-body-strong">{t("Show")}</span>
           {onToggle && toggles.map((x) => check(x.label, x.on, () => onToggle(x.id)))}
           {onToggleSidebar && check(t("Side panels"), showSidebar, onToggleSidebar)}
@@ -151,7 +164,7 @@ export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, 
             <button type="button" className="btn btn-secondary btn-sm" title={t("Fit glyph (Ctrl+0)")} onClick={onFit}>{t("Zoom to fit")}</button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={onActualSize}>{t("Actual Size")}</button>
           </div>
-        </div>
+        </dialog>
       </>}
     </div>
   );

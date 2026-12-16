@@ -1537,3 +1537,10 @@ fieldset.tt-axis { border: 0; margin: 0; min-width: 0; }
 /* The buttons at the ends of a row keep their tooltip inside the panel. */
 [data-tip]:first-child::after { left: 0; transform: none; }
 [data-tip]:last-child::after { left: auto; right: 0; transform: none; }
+
+/* Groups are fieldsets and the View popover a dialog; keep the plain look. */
+fieldset.segmented { border: 0; min-width: 0; margin-block: 0; margin-inline-start: 0; }
+fieldset.zoom-control, fieldset.inspector-buttons { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.inspector-buttons { margin-bottom: var(--k-space-8); }
+fieldset.origin-picker { margin: 0; min-width: 0; }
+dialog.view-popover { margin: 0; inset-inline-start: auto; color: var(--k-text-primary); }

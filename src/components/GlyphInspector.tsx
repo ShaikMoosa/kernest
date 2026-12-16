@@ -47,7 +47,7 @@ export function GlyphInspector({ glyph, onRename, onSetUnicodes, onSetGroups, on
       </div>
       <label className="switch-row">
         <span className="k-body">{t("Export this glyph")}</span>
-        <input type="checkbox" role="switch" className="switch" checked={glyph.export} onChange={(e) => onSetExport(e.target.checked)} />
+        <input type="checkbox" role="switch" aria-checked={glyph.export} className="switch" checked={glyph.export} onChange={(e) => onSetExport(e.target.checked)} />
       </label>
       <details className="inspector-more">
         <summary className="k-caption muted">{t("Category and script")}</summary>

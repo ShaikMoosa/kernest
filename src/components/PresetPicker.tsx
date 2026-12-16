@@ -8,12 +8,12 @@ export function PresetPicker() {
   return (
     <div className="preset-picker">
       <span className="k-label">{t("Keyboard shortcuts like")}</span>
-      <div className="segmented" role="radiogroup" aria-label={t("Keyboard shortcuts like")}>
+      <fieldset className="segmented" aria-label={t("Keyboard shortcuts like")}>
         {PRESETS.map((p) => (
-          <button key={p.id} type="button" role="radio" aria-checked={preset === p.id}
+          <button key={p.id} type="button" aria-pressed={preset === p.id}
             className={`segment${preset === p.id ? " is-selected" : ""}`} onClick={() => savePreset(p.id)}>{p.name}</button>
         ))}
-      </div>
+      </fieldset>
       <span className="k-caption muted">
         {t("Rectangle {rect} · Ellipse {ellipse}", { rect: keyText(presetToolKey("rect", preset)!), ellipse: keyText(presetToolKey("ellipse", preset)!) })}
       </span>
