@@ -6,8 +6,8 @@ import { t } from "../lib/i18n";
 
 const STEPS = [
   { title: "Double-click a glyph to start drawing", text: "Every glyph lives in the Glyphs tab. Open a glyph to work on its outline.", target: '.tab-panel:not([hidden]) .glyph-cell[title^="n —"], .tab-panel:not([hidden]) .glyph-cell', view: "Glyphs" },
-  { title: "Draw your first glyph", text: "Choose the Rectangle or Pen tool and draw on the canvas. Use the selection tool to move points.", target: ".tab-panel:not([hidden]) .editor .edit-toolbar", view: "Editing" },
-  { title: "Check spacing in real words", text: "Type a test string, click a glyph and change its sidebearings or width below the text.", target: ".tab-panel:not([hidden]) .textview .text-input", view: "Text" },
+  { title: "Draw your first glyph", text: "Choose the Rectangle or Pen tool and draw on the canvas. In the sample font, A and V have a shape behind them to trace.", target: ".tab-panel:not([hidden]) .editor .edit-toolbar", view: "Editing" },
+  { title: "Check spacing in real words", text: "Type a word, click a letter and change its spacing on the right. In the sample font, try HIT: the I sits too far from the T.", target: ".tab-panel:not([hidden]) .textview .text-input", view: "Text" },
   { title: "Kern a pair", text: "Enter two glyph names, such as A and V, and a kerning value. Add the pair to see it in text.", target: ".tab-panel:not([hidden]) .kern-table .add-row", view: "Kerning" },
   { title: "Add an instance and preview it", text: "Set up a named instance in Font settings. Then choose it under Options › Show at in the Text tab.", target: ".tab-panel:not([hidden]) #fi-instances", view: "Instances" },
   { title: "Export your first font", text: "Choose a format and destination, then export. Check font reports any problems in the exported files.", target: ".export-dialog .dialog-footer", view: "Export" },

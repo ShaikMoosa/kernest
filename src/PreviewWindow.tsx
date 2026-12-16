@@ -13,17 +13,19 @@ import { PREVIEW_EVENTS, type PreviewSource } from "./lib/previewEvents";
 export function PreviewWindow() {
   const [src, setSrc] = useState<PreviewSource | null>(null);
   const [pinned, setPinned] = useState(false);
+  // A glyph window (SMO-511) stays on its glyph; only the font behind it moves on.
+  const glyph = new URLSearchParams(window.location.search).get("glyph");
 
   useEffect(() => {
     let off: (() => void) | undefined;
     let live = true;
-    listen<PreviewSource | null>(PREVIEW_EVENTS.source, (e) => setSrc(e.payload)).then((u) => {
+    listen<PreviewSource | null>(PREVIEW_EVENTS.source, (e) => setSrc((old) => (glyph ? e.payload ?? old : e.payload))).then((u) => {
       if (live) { off = u; emit(PREVIEW_EVENTS.ready); } else u();
     });
     return () => { live = false; off?.(); };
-  }, []);
+  }, [glyph]);
 
-  useEffect(() => { document.title = src?.title ? `${t("Preview")} · ${src.title}` : t("Preview"); }, [src]);
+  useEffect(() => { document.title = glyph ?? (src?.title ? `${t("Preview")} · ${src.title}` : t("Preview")); }, [src, glyph]);
 
   const togglePin = () => {
     const next = !pinned;
@@ -34,7 +36,8 @@ export function PreviewWindow() {
     <div className="preview-window">
       <PreviewPane
         place="window"
-        text={src?.text ?? ""}
+        startSize={glyph ? 192 : undefined}
+        text={glyph ? `/${glyph} ` : src?.text ?? ""}
         masterId={src?.masterId ?? ""}
         version={src?.version ?? 0}
         onOpenGlyph={(name) => emit(PREVIEW_EVENTS.openGlyph, name)}

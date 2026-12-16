@@ -285,7 +285,7 @@ export function ExportDialog({ fontPath, version, onChanged, onClose, onExported
           <div className="preset-list">{info?.exportPresets.map(p => <button key={p.name} type="button" disabled={busy} className={selectedPreset === p.name ? "is-selected" : ""} onClick={() => choosePreset(p.name)}><strong>{p.name}</strong><small>{p.formats.map(f => f.toUpperCase()).join(" + ")}{p.options.variable ? ` · ${t("Variable font")}` : ""}</small></button>)}</div>
           <label className="field"><span className="k-caption muted">{t("Preset name")}</span><input value={presetName} maxLength={64} disabled={busy} aria-label={t("Preset name")} onChange={e => setPresetName(e.target.value)} /></label>
           <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !info || nothing} onClick={() => savePreset()}>{t("Save preset")}</button>
-          <button type="button" className="btn btn-link" disabled={busy || !selectedPreset} onClick={() => savePreset(true)}>{t("Remove preset")}</button>
+          <button type="button" className="btn btn-danger btn-sm" disabled={busy || !selectedPreset} onClick={() => savePreset(true)}>{t("Remove preset")}</button>
           <p className="k-caption muted">{t("Presets are saved in this font and shared with the command line. Save preset keeps your current choices.")}</p>
           </div>
           <details className="field cache-tips">
@@ -340,7 +340,7 @@ export function ExportDialog({ fontPath, version, onChanged, onClose, onExported
           <span className="k-caption muted">{nothing ? t("Nothing to create yet.") : tn(fileCount, "{n} font will be created", "{n} fonts will be created")}</span>
           <span className="spacer" />
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>{report ? t("Done") : t("Cancel")}</button>
-          <button type="button" className="btn btn-primary" onClick={run} disabled={busy || nothing || !info}>{busy ? t("Exporting…") : t("Export")}</button>
+          <button type="button" className={`btn btn-primary${busy ? " is-busy" : ""}`} onClick={run} disabled={busy || nothing || !info}>{busy ? t("Exporting…") : t("Export")}</button>
         </footer>
       </div>
     </div>

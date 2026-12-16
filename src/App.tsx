@@ -1683,7 +1683,7 @@ export default function App() {
                   onAligned={(text) => setToast({ kind: "info", text, action: { label: t("Undo"), run: () => { undoRedo(false); } } })}
                   glyphSection={glyphSection(id.slice(2))}
                   showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[id.slice(2)]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [id.slice(2)]: text }))}
-                  onOpenPreviewWindow={isTauri ? openPreviewWindow : undefined} onOpenGlyph={openGlyph} />
+                  onOpenPreviewWindow={isTauri ? openPreviewWindow : undefined} onOpenGlyph={openGlyph} onHelp={() => openSettingsAt("shortcuts")} />
               ) : id === "info" ? (
                 <FontInfoView version={docVersion} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} />
               ) : id === "kerning" ? (
@@ -1847,6 +1847,7 @@ export default function App() {
       {tabMenu && <ContextMenu x={tabMenu.x} y={tabMenu.y} label={t("Tab")} onClose={closeTabMenu} items={[
         { label: t("Close Tab"), shortcut: shortcutText("close"), onSelect: () => closeTabRemembered(tabMenu.id) },
         { label: t("Close Other Tabs"), onSelect: tabs.length > 1 ? () => { for (const other of tabs) if (other !== tabMenu.id) closeTabRemembered(other); setActive(tabMenu.id); } : undefined },
+        ...(tabMenu.id.startsWith("g:") ? [{ label: t("Open in Window"), separatorBefore: true, onSelect: isTauri ? () => { setActive(tabMenu.id); backend.openGlyphWindow(tabMenu.id.slice(2)).catch(fail); } : undefined }] : []),
         { label: t("Preview Window"), separatorBefore: true, shortcut: shortcutText("preview-window"), onSelect: isTauri ? () => { setActive(tabMenu.id); openPreviewWindow(); } : undefined },
       ]} />}
       <ConfirmHost />

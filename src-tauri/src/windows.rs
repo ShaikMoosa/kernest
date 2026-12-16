@@ -29,11 +29,42 @@ pub async fn open_preview_window(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Closing the main window closes the preview window too, so Kernest quits.
+/// One window per glyph (SMO-511): the preview, held on that glyph while you
+/// work on others. The label spells the name in hex, as labels allow few characters.
+#[tauri::command]
+pub async fn open_glyph_window(app: AppHandle, glyph: String) -> Result<(), String> {
+    let hex: String = glyph.bytes().map(|b| format!("{b:02x}")).collect();
+    let label = format!("glyph-{hex}");
+    if let Some(w) = app.get_webview_window(&label) {
+        let _ = w.unminimize();
+        w.show().map_err(|e| e.to_string())?;
+        return w.set_focus().map_err(|e| e.to_string());
+    }
+    // Glyph names are ASCII letters, digits, dots, hyphens and underscores.
+    let query: String = glyph
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        .collect();
+    WebviewWindowBuilder::new(
+        &app,
+        label,
+        WebviewUrl::App(format!("index.html?window=preview&glyph={query}").into()),
+    )
+    .title(format!("Kernest · {glyph}"))
+    .inner_size(420.0, 480.0)
+    .min_inner_size(240.0, 240.0)
+    .build()
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Closing the main window closes the other windows too, so Kernest quits.
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
     if window.label() == "main" && matches!(event, WindowEvent::Destroyed) {
-        if let Some(p) = window.app_handle().get_webview_window(PREVIEW_LABEL) {
-            let _ = p.close();
+        for (label, w) in window.app_handle().webview_windows() {
+            if label == PREVIEW_LABEL || label.starts_with("glyph-") {
+                let _ = w.close();
+            }
         }
     }
 }

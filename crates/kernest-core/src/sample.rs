@@ -4,7 +4,7 @@
 //! Outlines are simple geometric shapes so the sample stays tiny and licence-free.
 
 use crate::glyphdata;
-use crate::model::{Codepoint, Font, Layer, Node, NodeKind, Path, Shape};
+use crate::model::{Background, Codepoint, Font, Layer, Node, NodeKind, Path, Shape};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Shape {
     // Counter-clockwise outer contour (PostScript direction).
@@ -60,6 +60,38 @@ fn ellipse(cx: f64, cy: f64, rx: f64, ry: f64, clockwise: bool) -> Shape {
         closed: true,
         nodes,
     })
+}
+
+fn polygon(points: &[(f64, f64)]) -> Shape {
+    Shape::Path(Path {
+        locked: false,
+        stroke: None,
+        mask: false,
+        closed: true,
+        nodes: points
+            .iter()
+            .map(|&(x, y)| Node::new(x, y, NodeKind::Line))
+            .collect(),
+    })
+}
+
+/// An empty glyph with a shape behind it to draw over.
+fn trace(font: &mut Font, cp: u32, width: f64, shapes: Vec<Shape>) {
+    glyph(font, cp, width, Vec::new());
+    let name = glyphdata::name_for(cp);
+    if let Some(layer) = font.glyph_mut(&name).and_then(|g| g.layers.first_mut()) {
+        layer.background = Some(Background {
+            shapes,
+            anchors: Vec::new(),
+        });
+    }
+}
+
+fn set_width(font: &mut Font, cp: u32, width: f64) {
+    let name = glyphdata::name_for(cp);
+    if let Some(layer) = font.glyph_mut(&name).and_then(|g| g.layers.first_mut()) {
+        layer.width = width;
+    }
 }
 
 fn glyph(font: &mut Font, cp: u32, width: f64, shapes: Vec<Shape>) {
@@ -203,10 +235,58 @@ pub fn sample_font() -> Font {
     font
 }
 
+/// The sample as the app opens it (SMO-514): the sample font, plus two letters to
+/// trace and a word to space.
+pub fn lesson_font() -> Font {
+    let mut font = sample_font();
+    let cap = 700.0;
+    // A and V are empty, with their shape in the background.
+    trace(
+        &mut font,
+        'A' as u32,
+        640.0,
+        vec![polygon(&[
+            (30.0, 0.0),
+            (130.0, 0.0),
+            (320.0, 560.0),
+            (510.0, 0.0),
+            (610.0, 0.0),
+            (370.0, cap),
+            (270.0, cap),
+        ])],
+    );
+    trace(
+        &mut font,
+        'V' as u32,
+        640.0,
+        vec![polygon(&[
+            (30.0, cap),
+            (270.0, 0.0),
+            (370.0, 0.0),
+            (610.0, cap),
+            (510.0, cap),
+            (320.0, 140.0),
+            (130.0, cap),
+        ])],
+    );
+    // The I of HIT sits too far from the T.
+    set_width(&mut font, 'I' as u32, 330.0);
+    font
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::geometry::{bounds, sidebearings, svg_path};
+
+    #[test]
+    fn lesson_has_letters_to_trace() {
+        let f = lesson_font();
+        f.validate().unwrap();
+        let a = f.glyph("A").unwrap().layer("m01").unwrap();
+        assert!(a.shapes.is_empty() && a.background.is_some());
+        assert_eq!(f.glyph("I").unwrap().layer("m01").unwrap().width, 330.0);
+    }
 
     #[test]
     fn sample_is_valid() {

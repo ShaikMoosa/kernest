@@ -238,7 +238,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
             <datalist id="kern-groups">{data?.groups.map((g) => <option key={g} value={`@${g}`} />)}</datalist>
           </div>
           <footer className="kern-footer">
-            <button type="button" className="btn btn-secondary btn-sm" disabled={!current} title={t("Delete pair")} aria-label={t("Delete the selected pair")}
+            <button type="button" className="btn btn-danger btn-sm" disabled={!current} title={t("Delete pair")} aria-label={t("Delete the selected pair")}
               onClick={() => { if (current) set(current.left, current.right, 0).then(() => setSelected(null)); }}>−</button>
             <button type="button" className="btn btn-secondary btn-sm" title={t("Removes zero pairs, pairs naming missing glyphs or groups, and exceptions equal to their group")} onClick={() => tidy(false)}>{t("Clean Up")}</button>
             <button type="button" className="btn btn-secondary btn-sm" title={t("Moves glyph pairs one step up to their groups (T–m → @T–m → @T–@n); real exceptions stay")} onClick={() => tidy(true)}>{t("Compress")}</button>

@@ -19,6 +19,8 @@ Kernest is a font editor for Windows. It works offline, and your fonts are plain
 
 ## Getting started
 
+In the sample font, **A** and **V** are empty with their shape in the background to trace over, and the **I** of HIT is spaced too wide for you to fix.
+
 The first time you open Kernest it shows a **Welcome** window. Pick what describes you best — *New to type design* turns on the guided tour, *I've used other font editors* skips it — then choose how to start: a new font, an existing `.kernest` font, the sample font, or an import from another app. You can reopen the Welcome window later from **Help › Welcome to Kernest**.
 
 The **Start window** lists your recent fonts by file name and folder; type in the search box and use ↑/↓ and Enter to open one. Its side panel links to this Handbook, the keyboard shortcuts and what's new, and shows "Up to date" when update checks are on. Untick **Show at launch** (here or in the Welcome window) and Kernest reopens your most recent font when it starts instead. Right-click a font to open it, show it in Explorer or remove it from the list.
@@ -160,6 +162,8 @@ With glyphs selected, **Edit › Copy Glyphs** copies them with all their layers
 The order glyphs appear in the Glyphs tab is the order they export in. Drag a cell (or a list row) onto another to move it before that glyph — one undo step. Dragging is paused while a column sort is active, since the sort rearranges the rows. You can also edit the order as text in **Font settings › Glyph order**: one name per line, every glyph exactly once; `.notdef` always stays first. Apply or discard the draft; applying is one undo step.
 
 ## Editing a glyph
+
+The list at the top of the left panel opens another glyph; **Help and shortcuts** is at the foot of the panel, and **+** by **Anchors** in the panel on the right adds one. Nodes, anchors, guides and resize handles thicken under the pointer, and a locked glyph draws them in red. Right-click a glyph tab and choose **Open in Window** to keep a large view of that glyph beside your work.
 
 Each glyph opens in its own tab. **Layers** and **Shapes** are on the left, the canvas in the middle and the **inspector** on the right. The tool bar floats at the bottom of the canvas; its six groups (Move, Draw, Shape, Cut, Measure, More) open with the small arrow or a right-click. Each tool has a one-letter shortcut:
 

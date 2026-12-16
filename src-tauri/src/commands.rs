@@ -1116,7 +1116,7 @@ pub fn new_font(
 
 #[tauri::command]
 pub fn open_sample(state: State<AppState>) -> CmdResult<FontView> {
-    replace(&state, Document::new(sample::sample_font(), None))
+    replace(&state, Document::new(sample::lesson_font(), None))
 }
 
 #[tauri::command]

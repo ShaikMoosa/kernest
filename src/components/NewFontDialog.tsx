@@ -183,7 +183,7 @@ export function NewFontDialog({ sets, onCancel, onCreate }: Props) {
               </>}
               {error && <p role="alert" className="notice notice-danger k-label">{error}</p>}
             </div>
-            <footer className="wizard-footer"><span className="k-caption muted">{t("Step {step} of 4", { step: step + 1 })}</span><span className="spacer" />{step === 0 && <button type="button" className="btn btn-secondary" disabled={busy} onClick={onCancel}>{t("Cancel")}</button>}{step > 0 && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { setStep(step - 1); setError(null); }}>← {t("Back")}</button>}<button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t("Creating font…") : step === 3 ? t("Create Font") : step === 2 ? `${t("Next: Review")} →` : `${t("Next")} →`}</button></footer>
+            <footer className="wizard-footer"><span className="k-caption muted">{t("Step {step} of 4", { step: step + 1 })}</span><span className="spacer" />{step === 0 && <button type="button" className="btn btn-secondary" disabled={busy} onClick={onCancel}>{t("Cancel")}</button>}{step > 0 && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { setStep(step - 1); setError(null); }}>← {t("Back")}</button>}<button type="submit" className={`btn btn-primary${busy ? " is-busy" : ""}`} disabled={busy}>{busy ? t("Creating font…") : step === 3 ? t("Create Font") : step === 2 ? `${t("Next: Review")} →` : `${t("Next")} →`}</button></footer>
           </div>
         </div>
       </form>
