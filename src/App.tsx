@@ -1283,7 +1283,7 @@ export default function App() {
     );
   };
 
-  const tabLabel = (id: string) => (id.startsWith("g:") ? id.slice(2) : id === "kerning" ? t("Kerning") : id === "info" ? t("Font Info")
+  const tabLabel = (id: string) => (id.startsWith("g:") ? id.slice(2) : id === "kerning" ? t("Kerning") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width })) : []), [font]);
 
@@ -1404,7 +1404,7 @@ export default function App() {
           { label: t("Web Preview"), onSelect: font ? () => backend.webPreview().then((url) => openExternal(url), fail) : undefined },
         ] },
         { label: t("Generate Instances"), onSelect: font ? generateInstances : undefined },
-        { label: t("Font Info…"), shortcut: shortcutText("font-info"), onSelect: font ? openInfo : undefined, separatorBefore: true },
+        { label: t("Font Settings…"), shortcut: shortcutText("font-info"), onSelect: font ? openInfo : undefined, separatorBefore: true },
         { label: t("Compare with Font…"), onSelect: font ? compareFont : undefined },
         { label: t("Compare Masters…"), onSelect: font && font.masters.length > 1 ? () => setPickMasters(true) : undefined },
         { label: t("Settings…"), shortcut: shortcutText("settings"), onSelect: () => openSettingsAt() },
@@ -1535,7 +1535,7 @@ export default function App() {
     {
       label: t("Window"),
       items: [
-        { label: t("Font View"), onSelect: font ? () => setActive(null) : undefined },
+        { label: t("Glyphs"), onSelect: font ? () => setActive(null) : undefined },
         { label: t("New Text Tab"), shortcut: shortcutText("new-text-tab"), onSelect: font ? newTextTab : undefined },
         { label: t("Kerning"), shortcut: shortcutText("kerning"), onSelect: font ? openKerning : undefined },
         { label: t("Preview Window"), shortcut: shortcutText("preview-window"), onSelect: isTauri ? openPreviewWindow : undefined },
@@ -1618,7 +1618,7 @@ export default function App() {
           <div className="commandbar">
             <div className="doc-tabs" role="tablist" aria-label={t("Open tabs")}>
               <button role="tab" aria-selected={active === null} className={`doc-tab${active === null ? " is-selected" : ""}`} onClick={() => setActive(null)}>
-                <span className="k-label">{t("Font")}</span>
+                <span className="k-label">{t("Glyphs")}</span>
               </button>
               {tabs.map((id) => (
                 <div key={id} role="tab" tabIndex={0} aria-selected={active === id} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setActive(id); }} onContextMenu={(e) => { e.preventDefault(); setTabMenu({ x: e.clientX, y: e.clientY, id }); }} className={`doc-tab${active === id ? " is-selected" : ""}${id.startsWith("g:") ? "" : " is-tool"}`} onClick={() => setActive(id)}>
@@ -1634,22 +1634,17 @@ export default function App() {
             {settingsReady && settings.onboarding.welcomeDone && settings.onboarding.tourEnabled && (
               <GuidedTour onboarding={settings.onboarding} onChange={changeOnboarding} onNavigate={navigateTour} editing={!!active?.startsWith("g:")} />
             )}
-            <div className="segmented" role="radiogroup" aria-label={t("Master")}>
-              {font.masters.map((m) => (
-                <button key={m.id} role="radio" aria-checked={m.id === font.masterId} className={`segment${m.id === font.masterId ? " is-selected" : ""}`}
-                  onClick={() => backend.fontView(m.id).then(show, fail)}>
-                  {m.icon && (
-                    <svg className="master-icon" aria-hidden="true" viewBox={`0 ${-m.icon.ascender} ${Math.max(m.icon.width, 1)} ${Math.max(m.icon.ascender - m.icon.descender, 1)}`}>
-                      <path d={m.icon.svg} transform="scale(1,-1)" />
-                    </svg>
-                  )}
-                  {m.name}
-                </button>
-              ))}
-            </div>
-            <button className="btn btn-secondary" title={t("Text Preview (Ctrl+T)")}
-              onClick={() => { const text = tabs.find((id) => id.startsWith("text:")); if (text) setActive(text); else newTextTab(); }}>{t("Text Preview")}</button>
-            <button className="btn btn-secondary" onClick={openInfo} title={t("Font Info (Ctrl+I)")}>{t("Font Info")}</button>
+            {font.masters.length > 1 && (
+              <label className="master-picker">
+                <span className="k-caption muted">{t("Master")}</span>
+                <select className="select" value={font.masterId} onChange={(e) => { backend.fontView(e.target.value).then(show, fail); }}>
+                  {font.masters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+              </label>
+            )}
+            <button className="btn btn-secondary" title={t("Text (Ctrl+T)")}
+              onClick={() => { const text = tabs.find((id) => id.startsWith("text:")); if (text) setActive(text); else newTextTab(); }}>{t("Text")}</button>
+            <button className="btn btn-secondary" onClick={openInfo} title={t("Font settings (Ctrl+I)")}>{t("Font settings")}</button>
             <button className="btn btn-primary" onClick={() => setExporting(true)} title={t("Export fonts (Ctrl+E)")}>{t("Export")}</button>
           </div>
           {active === null && <FontViewScreen glyphActions={{

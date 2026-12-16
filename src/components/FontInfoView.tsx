@@ -570,7 +570,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
   };
 
   report = (label) => onError(t("{name}: enter a colour such as #ff8800.", { name: label }));
-  if (!info) return <div className="fontinfo"><p className="k-caption muted editor-loading">{t("Loading Font Info…")}</p></div>;
+  if (!info) return <div className="fontinfo"><p className="k-caption muted editor-loading">{t("Loading Font Settings…")}</p></div>;
 
   const axesDraft = axes ?? info.axes;
   const curAxes = () => drafts.current.axes ?? info.axes;
@@ -621,18 +621,18 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
   return (
     <FieldError.Provider value={onError}>
     <div className="fontinfo">
-      <nav className="fi-nav" aria-label={t("Font Info sections")}>
+      <nav className="fi-nav" aria-label={t("Font settings sections")}>
+        <h1 className="fi-title">{t("Font settings")}</h1>
         <label className="search fi-filter">
           <SearchIcon />
           <input placeholder={t("Filter settings")} value={settingsFilter} onChange={(e) => setSettingsFilter(e.target.value)} aria-label={t("Filter settings")} />
         </label>
-        <p className="k-overline muted">{t("Font Info")}</p>
         {([
           ["general", t("General"), null],
           ["axes", t("Axes"), info.axes.length],
-          ["masters", t("Masters"), info.masters.length],
-          ["exports", t("Exports"), info.instances.length + info.variableFonts.length],
-          ["features", t("Features"), null],
+          ["masters", t("Weights (masters)"), info.masters.length],
+          ["exports", t("Styles (instances)"), info.instances.length + info.variableFonts.length],
+          ["features", t("OpenType features"), null],
           ["params", t("Custom parameters"), info.customParameters.length],
           ["other", t("Other"), null],
           ["notes", t("Notes"), null],
@@ -649,13 +649,14 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
           <div className="fi-warnings" role="status">
             {info.warnings.map((w) => <p key={w} className="notice notice-warning k-label">⚠ {translateMessage(w)}</p>)}
             {info.incompatible > 0 && (
-              <p className="notice notice-warning k-label">⚠ {tn(info.incompatible, "{n} glyph can't be interpolated. See the Incompatible filter in Font View.", "{n} glyphs can't be interpolated. See the Incompatible filter in Font View.")}</p>
+              <p className="notice notice-warning k-label">⚠ {tn(info.incompatible, "{n} glyph can't be interpolated. See the Incompatible filter in the Glyphs tab.", "{n} glyphs can't be interpolated. See the Incompatible filter in the Glyphs tab.")}</p>
             )}
           </div>
         )}
 
         <section className="fi-section" data-group="general" aria-labelledby="fi-general">
           <h2 id="fi-general" className="k-subtitle">{t("General")}</h2>
+          <p className="k-caption muted">{t("Names and numbers that go into the exported font.")}</p>
           <div className="fi-row">
             <label className="info-field"><span className="k-caption muted">{t("Family name")}</span>
               <Field label={t("Family name")} value={info.familyName} width={260} mono={false} numeric={false}
@@ -882,7 +883,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
 
         <section className="fi-section" data-group="masters" aria-labelledby="fi-masters">
           <div className="fi-head">
-            <h2 id="fi-masters" className="k-subtitle">{t("Masters")}</h2>
+            <h2 id="fi-masters" className="k-subtitle">{t("Weights (masters)")}</h2>
             <span className="spacer" />
             <button className="btn btn-secondary btn-sm" onClick={() => setAdding({ name: t("Master {n}", { n: info.masters.length + 1 }), copyFrom: info.defaultMasterId, location: Object.fromEntries(info.axes.map((a) => [a.tag, designBounds(a)[2]])) })}>
               <AddIcon size={14} /> {t("Add master")}
@@ -1103,7 +1104,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
 
         <section className="fi-section" data-group="exports" aria-labelledby="fi-instances">
           <div className="fi-head">
-            <h2 id="fi-instances" className="k-subtitle">{t("Instances")}</h2>
+            <h2 id="fi-instances" className="k-subtitle">{t("Styles (instances)")}</h2>
             <span className="spacer" />
             <button className="btn btn-secondary btn-sm" disabled={curInst().length === 0}
               title={t("Interpolate one master per instance and open them as a new unsaved font.")}

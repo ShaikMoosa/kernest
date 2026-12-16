@@ -151,7 +151,7 @@ impl Paint {
             _ => {}
         }
         if palette_size == 0 {
-            return Err("Add a colour palette in Font Info first.".into());
+            return Err("Add a colour palette in Font settings first.".into());
         }
         if let Some(i) = self.colors().find(|i| *i as usize >= palette_size) {
             return Err(format!("The palette has no colour {}.", i + 1));
@@ -248,7 +248,7 @@ pub fn set_palettes(font: &Font, palettes: Vec<Vec<Color>>) -> R<Font> {
 /// layer's key in `master_id`.
 pub fn add_color_layer(font: &Font, glyph: &str, master_id: &str) -> R<(Font, String)> {
     if font.palette_size() == 0 {
-        return Err("Add a colour palette in Font Info first.".into());
+        return Err("Add a colour palette in Font settings first.".into());
     }
     let mut f = font.clone();
     let masters: Vec<String> = f.masters.iter().map(|m| m.id.clone()).collect();

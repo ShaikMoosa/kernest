@@ -592,7 +592,7 @@ fn check_file_clashes(font: &Font, opts: &ExportOptions) -> Result<(), String> {
             let file = format!("{stem}.{ext}");
             if let Some((first, written)) = seen.get(&file.to_lowercase()) {
                 return Err(format!(
-                    "{first} and {who} would both be exported as {written}. Give one of them another style or family name in Font Info › Exports. Nothing was exported."
+                    "{first} and {who} would both be exported as {written}. Give one of them another style or family name in Font settings › Exports. Nothing was exported."
                 ));
             }
             seen.insert(file.to_lowercase(), (who, file));
@@ -921,7 +921,7 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
         if !warned.is_empty() {
             let shown: Vec<&str> = warned.iter().take(8).copied().collect();
             report.warnings.push(format!(
-                "{} glyph{} may not interpolate cleanly ({}{}). See Interpolation warnings in Font View.",
+                "{} glyph{} may not interpolate cleanly ({}{}). See Interpolation warnings in the Glyphs tab.",
                 warned.len(),
                 if warned.len() == 1 { "" } else { "s" },
                 shown.join(", "),
@@ -1402,7 +1402,7 @@ fn variable_otf(font: &Font, vf_ttf: &[u8]) -> Result<Vec<u8>, String> {
 fn variable(font: &Font, tmp: &Path) -> Result<Vec<u8>, String> {
     if font.masters.len() < 2 || font.axes.is_empty() {
         return Err(
-            "needs at least two masters and an axis (Font Info › Axes and Masters).".into(),
+            "needs at least two masters and an axis (Font settings › Axes and Masters).".into(),
         );
     }
     if let Some(w) = structure::warnings(font).into_iter().next() {
@@ -7100,7 +7100,7 @@ pub(crate) mod tests {
         assert!(r.problems.is_empty(), "{:?}", r.problems);
         assert_eq!(
             r.warnings,
-            ["1 glyph may not interpolate cleanly (O). See Interpolation warnings in Font View."]
+            ["1 glyph may not interpolate cleanly (O). See Interpolation warnings in the Glyphs tab."]
         );
     }
 

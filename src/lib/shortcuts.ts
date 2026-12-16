@@ -26,7 +26,7 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: "save-as", label: "Save As", default: "Ctrl+Shift+S", scope: "font" },
   { id: "close", label: "Close Tab or Font", default: "Ctrl+W", scope: "global" },
   { id: "export", label: "Export", default: "Ctrl+E", scope: "font" },
-  { id: "font-info", label: "Font Info", default: "Ctrl+I", scope: "font" },
+  { id: "font-info", label: "Font settings", default: "Ctrl+I", scope: "font" },
   { id: "undo", label: "Undo", default: "Ctrl+Z", scope: "font", allowInField: false },
   { id: "redo", label: "Redo", default: "Ctrl+Y", scope: "font", allowInField: false },
   { id: "new-text-tab", label: "New Text Tab", default: "Ctrl+T", scope: "font" },

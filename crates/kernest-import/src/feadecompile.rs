@@ -451,12 +451,12 @@ pub fn decompile(font: &FontRef) -> Decompiled {
     }
     if features.len() == 1 {
         notes.push(
-            "Feature code was decompiled from GSUB: 1 feature. Check it in Font Info › Features."
+            "Feature code was decompiled from GSUB: 1 feature. Check it in Font settings › Features."
                 .into(),
         );
     } else if features.len() > 1 {
         notes.push(format!(
-            "Feature code was decompiled from GSUB: {} features. Check it in Font Info › Features.",
+            "Feature code was decompiled from GSUB: {} features. Check it in Font settings › Features.",
             features.len()
         ));
     }

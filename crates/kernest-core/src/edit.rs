@@ -345,7 +345,7 @@ fn font_action(before: &Font, after: &Font) -> &'static str {
             "Rename Glyphs"
         }
     } else if before.info != after.info {
-        "Font Info"
+        "Font settings"
     } else if before.axes != after.axes {
         "Axes"
     } else if before.masters != after.masters {
@@ -1319,7 +1319,7 @@ mod glyph_history_tests {
         let l = widen(&f, "H", 30.0);
         h.apply(&mut f, "H", "m01", l).unwrap();
         h.set_context(Scope::Font);
-        assert_eq!(h.undo_info().map(|i| i.action), Some("Font Info"));
+        assert_eq!(h.undo_info().map(|i| i.action), Some("Font settings"));
         h.undo(&mut f);
         assert_ne!(f.info.family_name, "Renamed");
         assert_eq!(width(&f, "H"), width(&sample_font(), "H") + 30.0);

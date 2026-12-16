@@ -72,7 +72,7 @@ export function PasteSpecialDialog({ targets, onCancel, onPaste }: Props) {
                   </label>
                 ))}
               </div>
-              {needsTargets && targets.length === 0 && <p className="k-caption muted">{t("Select glyphs in Font View first.")}</p>}
+              {needsTargets && targets.length === 0 && <p className="k-caption muted">{t("Select glyphs in the Glyphs tab first.")}</p>}
             </>
           ) : (
             <p className="notice k-label">{t("The clipboard has no copied glyphs. Use Edit › Copy Glyphs first.")}</p>

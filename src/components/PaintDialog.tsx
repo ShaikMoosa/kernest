@@ -178,7 +178,7 @@ export function PaintDialog({ glyph, paint, palette, width, height, masters, onL
             </>
           )}
           <p className="k-caption muted">{scope === "all"
-            ? t("The paint applies to this colour layer in every master. Colours come from the palette in Font Info.")
+            ? t("The paint applies to this colour layer in every master. Colours come from the palette in Font settings.")
             : t("The paint applies to this colour layer in {master} only. The other masters keep their own colour.", { master: masters.find((m) => m.id === scope)?.name ?? "" })}</p>
           {error && <p className="notice notice-danger k-label">{error}</p>}
         </div>

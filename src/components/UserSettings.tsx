@@ -37,7 +37,7 @@ export function UserSettings({ user, onChange }: { user?: User; onChange: (next:
   const open = (which: "logs" | "backups") => backend.openKernestFolder(which).catch((e) => setError(translateMessage(errorMessage(e))));
 
   return <section className="appearance-settings" aria-labelledby="user-title">
-    <h3 id="user-title" className="k-title">{t("User")}</h3>
+    <h3 id="user-title" className="k-title">{t("Files and backups")}</h3>
     <h4 className="k-label">{t("Importing")}</h4>
     <label className="check-row check-row-wrap">
       <input type="checkbox" checked={current.keepImportedNames} onChange={(e) => save({ ...current, keepImportedNames: e.target.checked })} />

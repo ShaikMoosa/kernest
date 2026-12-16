@@ -85,7 +85,7 @@ impl Appearance {
             return Err("Snap distance must be between 0 and 30 pixels.".into());
         }
         if !(1000..=100000).contains(&self.text_width) {
-            return Err("Text View width must be between 1000 and 100000.".into());
+            return Err("Text line width must be between 1000 and 100000.".into());
         }
         for (key, value) in self.colors.light.iter().chain(self.colors.dark.iter()) {
             if !COLOR_ELEMENTS.contains(&key.as_str())

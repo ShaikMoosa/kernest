@@ -60,7 +60,7 @@ interface Props {
   version: number;
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
-  /** Glyphs selected in the Font View, for "Only glyphs selected in Font View". */
+  /** Glyphs selected in the Font View, for "Only glyphs selected in the Glyphs tab". */
   fontSelection?: string[];
   /** Opens a text tab, where Alt+←/→ kerns at the cursor. */
   onOpenText?: () => void;
@@ -293,7 +293,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
           <label className="check-row"><input type="checkbox" checked={options.right} onChange={(e) => setOptions({ ...options, right: e.target.checked })} /><span className="k-body">{t("Search right side")}</span></label>
           <label className="check-row" title={fontSelection.length ? undefined : t("Select glyphs in the Font tab first")}>
             <input type="checkbox" checked={options.selected} disabled={!fontSelection.length && !options.selected} onChange={(e) => setOptions({ ...options, selected: e.target.checked })} />
-            <span className="k-body">{t("Only glyphs selected in Font View")}</span>
+            <span className="k-body">{t("Only glyphs selected in the Glyphs tab")}</span>
           </label>
           <button type="button" className="btn btn-link kern-reset" onClick={() => setOptions(DEFAULT_OPTIONS)}>{t("Reset options")}</button>
           {current && ([[current.left, true], [current.right, false]] as const).filter(([side]) => side.startsWith("@")).map(([side, left]) => (
