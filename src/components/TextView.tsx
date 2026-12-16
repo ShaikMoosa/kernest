@@ -656,6 +656,10 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
           <option value="">{t("Samples…")}</option>
           {samples.map((p, i) => <option key={`${i}:${p}`} value={p}>{p}</option>)}
         </select>
+        {([[-1, "‹", t("Previous sample string")], [1, "›", t("Next sample string")]] as const).map(([step, mark, label]) => (
+          <button key={step} type="button" className="icon-btn" aria-label={label} title={label} disabled={!samples.length}
+            onClick={() => setText((old) => { const at = samples.indexOf(old); return samples[at < 0 ? (step > 0 ? 0 : samples.length - 1) : (at + step + samples.length) % samples.length]; })}>{mark}</button>
+        ))}
         <span className="toolbar-sep" />
         <div className="segmented dir-seg" role="radiogroup" aria-label={t("Writing direction")}>
           {DIRECTIONS.map((d) => (

@@ -1120,6 +1120,17 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
               onClick={() => { setPicked(instDraft.length); setInstances([...instDraft, { name: t("Instance {n}", { n: instDraft.length + 1 }), location: Object.fromEntries(info.axes.map((a) => [a.tag, designBounds(a)[1]])), export: true }]); }}>
               <AddIcon size={14} /> {t("Add instance")}
             </button>
+            <button className="btn btn-secondary btn-sm" disabled={info.axes.length === 0} title={info.axes.length === 0 ? t("Add an axis first") : t("One instance at each master that doesn't have one yet")}
+              onClick={() => {
+                const at = (loc: Location) => info.axes.map((a) => loc[a.tag]).join(" ");
+                const taken = new Set(instDraft.map((i) => at(i.location)));
+                const added = info.masters.filter((m) => !taken.has(at(m.location))).map((m) => ({ name: m.name, location: { ...m.location }, export: true }));
+                if (!added.length) return;
+                setPicked(instDraft.length);
+                setInstances([...instDraft, ...added]);
+              }}>
+              {t("Add for each master")}
+            </button>
           </div>
           {instDraft.length > 0 && (
             <ul className="fi-style-list" aria-label={t("Styles (instances)")}>
@@ -1132,6 +1143,17 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                 </li>
               ))}
             </ul>
+          )}
+          {instDraft.length > 1 && (
+            <div className="fi-row">
+              {([[-1, t("Move up")], [1, t("Move down")]] as const).map(([step, label]) => {
+                const i = Math.min(picked, instDraft.length - 1);
+                return (
+                  <button key={step} type="button" className="btn btn-secondary btn-sm" disabled={i + step < 0 || i + step >= instDraft.length}
+                    onClick={() => { const next = [...curInst()]; [next[i], next[i + step]] = [next[i + step], next[i]]; setPicked(i + step); setInstances(next); }}>{label}</button>
+                );
+              })}
+            </div>
           )}
           {instDraft.length === 0 ? (
             <p className="k-caption muted">{t("No instances. Instances are the named styles (e.g. SemiBold) that get exported.")}</p>

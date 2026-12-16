@@ -157,7 +157,14 @@ export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, 
     <div className="view-controls">
       <fieldset className="zoom-control" aria-label={t("Zoom")}>
         <button type="button" className="icon-btn" aria-label={t("Zoom out")} title={t("Zoom out (Ctrl+−)")} onClick={() => onZoom(0.8)}>−</button>
-        <span className="k-code">{Math.round(zoom * 100)}%</span>
+        <input key={Math.round(zoom * 100)} className="zoom-value k-code" aria-label={t("Zoom percent")} inputMode="numeric" defaultValue={`${Math.round(zoom * 100)}%`}
+          onFocus={(e) => e.currentTarget.select()}
+          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = `${Math.round(zoom * 100)}%`; e.currentTarget.blur(); } }}
+          onBlur={(e) => {
+            const to = Number(e.currentTarget.value.replace("%", "").trim()) / 100;
+            if (to > 0 && zoom > 0 && Math.round(to * 100) !== Math.round(zoom * 100)) onZoom(to / zoom);
+            else e.currentTarget.value = `${Math.round(zoom * 100)}%`;
+          }} />
         <button type="button" className="icon-btn" aria-label={t("Zoom in")} title={t("Zoom in (Ctrl+=)")} onClick={() => onZoom(1.25)}>+</button>
       </fieldset>
       <button type="button" className="btn btn-secondary btn-sm" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{t("View")} ▾</button>

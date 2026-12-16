@@ -2199,6 +2199,8 @@ pub struct FilterParams {
     pub angle: f64,
     /// Extrude: how far.
     pub distance: f64,
+    /// Extrude: leave the drawing in the result.
+    pub keep_original: bool,
     /// Hatch Outline: one bar every `spacing` units, `thickness` thick.
     pub spacing: f64,
     pub thickness: f64,
@@ -2226,6 +2228,7 @@ impl Default for FilterParams {
             origin: [0.0, 0.0],
             angle: 0.0,
             distance: 0.0,
+            keep_original: false,
             spacing: 0.0,
             thickness: 0.0,
             segment: 0.0,
@@ -2348,7 +2351,7 @@ fn validate_filter(name: &str, params: &FilterParams) -> CmdResult<()> {
 fn apply_filter(layer: &mut Layer, glyph: &str, name: &str, params: &FilterParams) -> bool {
     use kernest_core::morefilters as more;
     match name {
-        "extrude" => more::extrude(layer, params.angle, params.distance),
+        "extrude" => more::extrude(layer, params.angle, params.distance, params.keep_original),
         "hatch-outline" => more::hatch(layer, params.angle, params.spacing, params.thickness),
         "roughen" => more::roughen(
             layer,

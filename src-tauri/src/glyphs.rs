@@ -521,6 +521,7 @@ pub fn set_filters(state: State<AppState>, filters: Vec<Filter>) -> CmdResult<Do
 pub fn evaluate_filter(state: State<AppState>, filter: Filter) -> CmdResult<Vec<String>> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
+    smartfilter::check_predicates(&doc.font, &filter.rules)?;
     Ok(smartfilter::evaluate(&doc.font, &filter))
 }
 

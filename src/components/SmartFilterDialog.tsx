@@ -32,6 +32,18 @@ const RULE_LABELS: Record<RuleType, string> = {
   nameStarts: "Name starts with",
   nameEnds: "Name ends with",
   tagsContain: "Tag contains",
+  pathCount: "Number of paths",
+  componentCount: "Number of components",
+  containsComponent: "Contains component",
+  hasHints: "Hints",
+  hasCorners: "Corner components",
+  hasAnnotations: "Annotations",
+  hasSpecialLayers: "Special layers",
+  hasMetricsKeys: "Has metrics keys",
+  hasKerningGroups: "Kerning groups",
+  autoAligned: "Automatic alignment",
+  colorLabel: "Colour label number",
+  predicate: "Predicate",
 };
 
 const CHOICES: Partial<Record<RuleType, string[]>> = {
@@ -51,6 +63,13 @@ const BOOL_LABELS: Partial<Record<RuleType, [string, string]>> = {
   metricsKeysOutOfSync: ["Metrics keys out of sync", "Metrics keys in sync"],
   colorGlyph: ["Colour glyph", "Not a colour glyph"],
   smartGlyph: ["Smart glyph", "Not a smart glyph"],
+  hasHints: ["Has hints", "Has no hints"],
+  hasCorners: ["Has corner components", "Has no corner components"],
+  hasAnnotations: ["Has annotations", "Has no annotations"],
+  hasSpecialLayers: ["Has special layers", "Has no special layers"],
+  hasMetricsKeys: ["Has metrics keys", "Has no metrics keys"],
+  hasKerningGroups: ["In a kerning group", "In no kerning group"],
+  autoAligned: ["Aligned automatically", "Not aligned automatically"],
 };
 
 const RULE_TYPES = Object.keys(RULE_LABELS) as RuleType[];
@@ -151,9 +170,10 @@ function GroupEditor({ group, onChange, onRemove, depth }: { group: FilterRuleGr
   return (
     <div className="filter-group">
       <div className="row">
-        <select className="select" value={group.all ? "all" : "any"} aria-label={t("Match")} onChange={(e) => onChange({ ...group, all: e.target.value === "all" })}>
+        <select className="select" value={group.none ? "none" : group.all ? "all" : "any"} aria-label={t("Match")} onChange={(e) => onChange({ ...group, all: e.target.value !== "any", none: e.target.value === "none" || undefined })}>
           <option value="all">{t("All of the following")}</option>
           <option value="any">{t("Any of the following")}</option>
+          <option value="none">{t("None of the following")}</option>
         </select>
         <span className="spacer" />
         {onRemove && <button type="button" className="btn btn-secondary btn-sm" onClick={onRemove}>{t("Remove Group")}</button>}
@@ -198,7 +218,7 @@ function RuleRow({ rule, onChange, onRemove }: { rule: FilterRule; onChange: (r:
           <option value="false">{t(bools[1])}</option>
         </select>
       ) : (
-        <input className="text-input" value={rule.value as string} aria-label={t("Value")} onChange={(e) => onChange({ ...rule, value: e.target.value } as FilterRule)} />
+        <input className="text-input" value={rule.value as string} aria-label={t("Value")} placeholder={rule.type === "predicate" ? "name == \"A\"" : rule.type === "colorLabel" ? "0–11" : undefined} onChange={(e) => onChange({ ...rule, value: e.target.value } as FilterRule)} />
       )}
       <button type="button" className="icon-btn" aria-label={t("Remove rule")} onClick={onRemove}><CloseIcon /></button>
     </div>

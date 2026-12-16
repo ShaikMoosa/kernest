@@ -375,7 +375,8 @@ impl ExportFilter {
         use crate::morefilters as more;
         match &self.kind {
             FilterKind::Extrude { distance, angle } => {
-                more::extrude(layer, *angle, *distance);
+                // Filter strings keep what they built before the dialog learned to subtract.
+                more::extrude(layer, *angle, *distance, true);
             }
             FilterKind::Hatch {
                 spacing,

@@ -92,12 +92,16 @@ The panel on the right shows the selected glyph: preview, **Edit glyph**, Spacin
 
 ### The sidebar: categories, languages, filters
 
+Plain search also looks in glyph notes, and **Aa** beside the search box makes it match case.
+
 - **Search** at the top finds glyphs by name, Unicode value (`0041` or `U+0041`) or the character itself, ignoring case. Turn on **.\*** beside the field to search names with a regular expression instead: `^a\.` finds every `a.` alternate, `.*\.sc$` the small caps, `^[A-Z]$` the single capitals. A regular expression is case-sensitive, so write `[aA]` for both cases, and it ignores spaces at either end. A pattern that isn't valid, is longer than 200 characters, or could take too long to run (a repeated group that itself repeats or has alternatives, such as `(a+)+` or `(a|b)+`) shows a message under the field and finds nothing. Kernest remembers whether regular expressions are on.
 - **Categories** groups glyphs by what they are (Uppercase, Lowercase, Number, Punctuation, Symbol, Separator…). Click a category with an arrow to unfold its subcategories, each with its count, and click a subcategory to narrow the category to it; clicking the category again folds it and shows the whole category.
 - **Languages** shows, per language, how many of its characters the font already has (`95 / 574`). Click a language to see the missing characters and **Add Missing** to add them all in one undo step.
 - **Filters** holds saved smart filters and lists (below). Click one to show only its glyphs; click again to show all. Give a filter a **Folder** in its dialog (existing folders are suggested) to group it: folders sort by name under the loose filters and unfold with a click. The **×** on a folder moves its filters back to the top level without deleting them; a folder with no filters left disappears. A font with a filter in a folder saves as file format 32, which Kernest 2.17.0 and older can't open.
 
 ### Smart filters
+
+Rules can also test the number of paths or components, a component by name, hints, corner components, annotations, special layers, metrics keys, kerning groups, automatic alignment, the colour label and a predicate as used in feature code. A group can match **None of the following**.
 
 **New Filter…** builds a filter from rules: category, subcategory, case, script, name contains / starts / ends, tag contains, and yes/no rules such as has components, has anchors, has Unicode, masters compatible, exported, metrics keys out of sync, colour glyph, smart glyph. Combine rules with **All** (every rule must match) or **Any** (one is enough), and nest groups to any depth. The dialog shows a live count of matching glyphs as you edit. **Save Selection as List** saves the current selection as a plain list of names instead. Saving a filter switches the Glyphs tab to it.
 
@@ -162,6 +166,8 @@ With glyphs selected, **Edit › Copy Glyphs** copies them with all their layers
 The order glyphs appear in the Glyphs tab is the order they export in. Drag a cell (or a list row) onto another to move it before that glyph — one undo step. Dragging is paused while a column sort is active, since the sort rearranges the rows. You can also edit the order as text in **Font settings › Glyph order**: one name per line, every glyph exactly once; `.notdef` always stays first. Apply or discard the draft; applying is one undo step.
 
 ## Editing a glyph
+
+**Ctrl+F** goes to **Find a glyph**; type words from its name or its code point and press **Enter** to take the first match. In a text tab that adds it to the text. You can also type a zoom percentage into the zoom control.
 
 The list at the top of the left panel opens another glyph; **Help and shortcuts** is at the foot of the panel, and **+** by **Anchors** in the panel on the right adds one. Nodes, anchors, guides and resize handles thicken under the pointer, and a locked glyph draws them in red. Right-click a glyph tab and choose **Open in Window** to keep a large view of that glyph beside your work.
 
@@ -308,6 +314,8 @@ The **Corner components** panel in the sidebar lists them. Pick another glyph, s
 A component is added to the same node in every master and intermediate layer, and masters whose components differ are reported as incompatible. Corner components in Glyphs files stay live; Save As .glyphs writes Kernest's corner components as Glyphs corner components. Cap and segment components from Glyphs files are reported as left out (they work differently there), and Kernest's own caps and segments are written into the outline in a `.glyphs` copy.
 
 ### Path tools and filters
+
+**Extrude** now keeps only the side of the block; tick **Don't subtract the original** to keep the drawing in the result.
 
 The **Path** menu and the node right-click menu reshape existing outlines. Each change is one undoable step.
 
@@ -612,6 +620,8 @@ The buttons along the bottom of the Kerning window tidy the pairs of the current
 - A `kern` feature you write yourself doesn't replace the kerning from the Kerning window. Export applies your rules first, then the kerning pairs, so a pair kerned by both gets both values added up. Glyphs' `# Automatic Code` line isn't needed. Feature code without `languagesystem` lines gets `DFLT` and `latn` added, so your rules reach Latin text.
 
 ## Masters, axes and instances
+
+In Font settings › Styles, **Add for each master** adds an instance at every master that has none, and **Move up** / **Move down** reorder them. In a text tab, **‹** and **›** step through the sample strings.
 
 **Ctrl+1** to **Ctrl+9** switch to the first to ninth master.
 

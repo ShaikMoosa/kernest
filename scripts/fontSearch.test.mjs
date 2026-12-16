@@ -67,3 +67,11 @@ test("the regex toggle is remembered as a preference, not read from the query", 
   assert.equal(compileSearch(".*\\.sc$", false).kind, "text");
   assert.equal(compileSearch(".*\\.sc$", true).kind, "regex");
 });
+
+test("plain search can match case and looks in notes", () => {
+  const g = { name: "Aacute", note: "Check the Accent" };
+  assert.equal(matchesSearch(g, compileSearch("aac", false)), true);
+  assert.equal(matchesSearch(g, compileSearch("aac", false, true)), false);
+  assert.equal(matchesSearch(g, compileSearch("accent", false)), true);
+  assert.equal(matchesSearch(g, compileSearch("accent", false, true)), false);
+});
