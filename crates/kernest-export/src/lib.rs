@@ -707,8 +707,6 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
     Ok(report)
 }
 
-/// Builds the requested fonts into `opts.out_dir`. Targets that fail are listed in
-/// `problems`; the others are still written.
 fn with_overrides(opts: &ExportOptions, over: &exportparams::Overrides) -> ExportOptions {
     let mut o = opts.clone();
     if let Some(folder) = &over.folder {
@@ -728,6 +726,8 @@ fn with_overrides(opts: &ExportOptions, over: &exportparams::Overrides) -> Expor
     o
 }
 
+/// Builds the requested fonts into `opts.out_dir`. Targets that fail are listed in
+/// `problems`; the others are still written.
 fn build(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
     std::fs::create_dir_all(&opts.out_dir)
         .map_err(|e| format!("could not create {}: {e}", opts.out_dir.display()))?;
