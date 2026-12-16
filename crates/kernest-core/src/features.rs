@@ -21,13 +21,56 @@ pub struct Diagnostic {
 /// Composition first, then the Indic features in shaping order (SMO-22), then the
 /// positional forms of joining scripts in the order Glyphs writes them, then the rest.
 const ORDER: &[&str] = &[
-    "ccmp", "nukt", "akhn", "rphf", "rkrf", "blwf", "half", "haln", "cjct", "pres", "abvs", "blws",
-    "psts", "isol", "fina", "fin2", "fin3", "medi", "med2", "init", "liga", "locl", "smcp", "c2sc",
-    "case", "tnum", "onum", "lnum", "sups", "subs", "salt", "ss01", "ss02", "ss03", "ss04", "ss05",
-    "ss06", "ss07", "ss08", "ss09", "ss10", "ss11", "ss12", "ss13", "ss14", "ss15", "ss16", "ss17",
-    "ss18", "ss19", "ss20", "rlig", "dlig", "hlig", "pnum", "sinf", "numr", "dnom", "frac", "afrc",
-    "ordn", "zero", "titl", "swsh", "cswh", "pcap", "c2pc", "cpsp", "ornm", "hist", "vert", "vrt2",
-    "aalt",
+    "ccmp", "nukt", "akhn", "rphf", "rkrf", "pref", "blwf", "half", "pstf", "vatu", "haln", "cjct",
+    "pres", "abvs", "blws", "psts", "isol", "fina", "fin2", "fin3", "medi", "med2", "init", "liga",
+    "locl", "smcp", "c2sc", "case", "tnum", "onum", "lnum", "sups", "subs", "salt", "ss01", "ss02",
+    "ss03", "ss04", "ss05", "ss06", "ss07", "ss08", "ss09", "ss10", "ss11", "ss12", "ss13", "ss14",
+    "ss15", "ss16", "ss17", "ss18", "ss19", "ss20", "rlig", "dlig", "hlig", "pnum", "sinf", "numr",
+    "dnom", "frac", "afrc", "ordn", "zero", "ital", "titl", "swsh", "cswh", "pcap", "c2pc", "cpsp",
+    "ornm", "hist", "pwid", "fwid", "hwid", "twid", "qwid", "hkna", "vkna", "pkna", "ruby", "hojo",
+    "vert", "vrt2", "aalt",
+];
+
+/// Every tag Kernest writes, in order: `ORDER` with the character variants
+/// (`cv01`–`cv99`) after the stylistic sets.
+fn all_tags() -> Vec<String> {
+    let mut out = Vec::with_capacity(ORDER.len() + 99);
+    for tag in ORDER {
+        out.push((*tag).to_string());
+        if *tag == "ss20" {
+            out.extend((1..=99).map(|n| format!("cv{n:02}")));
+        }
+    }
+    out
+}
+
+/// Suffixes of width and kana variants, with the feature that reaches them.
+const VARIANT_TAGS: &[(&str, &str)] = &[
+    ("full", "fwid"),
+    ("fwid", "fwid"),
+    ("half", "hwid"),
+    ("hwid", "hwid"),
+    ("third", "twid"),
+    ("twid", "twid"),
+    ("quarter", "qwid"),
+    ("qwid", "qwid"),
+    ("pwid", "pwid"),
+    ("ital", "ital"),
+    ("hkna", "hkna"),
+    ("vkna", "vkna"),
+    ("pkna", "pkna"),
+    ("ruby", "ruby"),
+    ("hojo", "hojo"),
+];
+
+/// Below-base and post-base forms of Indic and Southeast Asian consonants.
+const FORM_TAGS: &[(&str, &str)] = &[
+    ("pref", "pref"),
+    ("below", "blwf"),
+    ("blwf", "blwf"),
+    ("post", "pstf"),
+    ("pstf", "pstf"),
+    ("vatu", "vatu"),
 ];
 
 /// The ten figures, by glyph name.
@@ -365,6 +408,18 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
                 }
                 continue;
             }
+            // `c_t.liga` asks for a standard ligature.
+            if suf == "liga" && base.contains('_') && !has(base) {
+                let parts: Vec<&str> = base.split('_').collect();
+                if parts.iter().all(|p| has(p)) {
+                    put_line(
+                        &mut blocks,
+                        "liga",
+                        format!("  sub {} by {name};", parts.join(" ")),
+                    );
+                }
+                continue;
+            }
             if !has(base) {
                 continue;
             }
@@ -373,6 +428,40 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
                 locl.entry((locl_script(font, base), lang.to_string()))
                     .or_default()
                     .push((base.to_string(), name.to_string()));
+                continue;
+            }
+            if suf == "urdu" {
+                locl.entry((Some("arab"), "URD".to_string()))
+                    .or_default()
+                    .push((base.to_string(), name.to_string()));
+                continue;
+            }
+            if let Some((_, tag)) = VARIANT_TAGS.iter().find(|(s, _)| *s == suf) {
+                put(&mut blocks, tag, base, name);
+                continue;
+            }
+            if let Some((_, tag)) = FORM_TAGS.iter().find(|(s, _)| *s == suf) {
+                // An Indic form follows the virama: halant + consonant → the form.
+                let halant = base
+                    .rsplit_once('-')
+                    .map(|(_, script)| format!("halant-{script}"))
+                    .filter(|h| crate::indicfeatures::is_indic(base) && has(h));
+                match halant {
+                    Some(h) => put_line(&mut blocks, tag, format!("  sub {h} {base} by {name};")),
+                    None => put(&mut blocks, tag, base, name),
+                }
+                continue;
+            }
+            if suf.len() == 4
+                && suf.starts_with("cv")
+                && suf[2..].chars().all(|c| c.is_ascii_digit())
+                && &suf[2..] != "00"
+            {
+                put(&mut blocks, suf, base, name);
+                alternates
+                    .entry(base.to_string())
+                    .or_default()
+                    .push(name.to_string());
                 continue;
             }
             match suf {
@@ -466,14 +555,45 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
         } else if name.contains('_') && !crate::indicfeatures::is_indic(name) {
             let parts: Vec<&str> = name.split('_').collect();
             if parts.len() >= 2 && parts.iter().all(|p| has(p)) {
-                blocks
-                    .entry("liga".to_string())
-                    .or_default()
-                    .push(format!("  sub {} by {name};", parts.join(" ")));
+                // As Glyphs does it: ff, fi, fl, ffi and their like are on by
+                // default, other ligatures only when asked for.
+                let tag = if parts[0] == "f" { "liga" } else { "dlig" };
+                put_line(
+                    &mut blocks,
+                    tag,
+                    format!("  sub {} by {name};", parts.join(" ")),
+                );
+            }
+        } else if let "fi" | "fl" = name {
+            let parts = [&name[..1], &name[1..]];
+            if parts.iter().all(|p| has(p)) && !has(&parts.join("_")) {
+                put_line(
+                    &mut blocks,
+                    "liga",
+                    format!("  sub {} by {name};", parts.join(" ")),
+                );
             }
         }
     }
 
+    for line in lam_alef(font) {
+        put_line(&mut blocks, "rlig", line);
+    }
+    // Ideographic and ordinary space swap with the width of the text.
+    if let Some(wide) = font
+        .glyphs
+        .iter()
+        .find(|g| g.export && g.unicodes.iter().any(|c| c.0 == 0x3000))
+        .filter(|_| has("space"))
+    {
+        let wide = wide.name.as_str();
+        if blocks.contains_key("fwid") && !has("space.full") && !has("space.fwid") {
+            put(&mut blocks, "fwid", "space", wide);
+        }
+        if blocks.contains_key("hwid") {
+            put(&mut blocks, "hwid", wide, "space");
+        }
+    }
     if let Some(lines) = frac(font) {
         blocks.insert("frac".into(), lines);
     }
@@ -493,6 +613,44 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
             }
         }
     }
+    // Romanian and Moldavian write a comma below, not a cedilla.
+    for (from, to) in [
+        ("Scedilla", "Scommaaccent"),
+        ("scedilla", "scommaaccent"),
+        ("Tcedilla", "Tcommaaccent"),
+        ("tcedilla", "tcommaaccent"),
+    ] {
+        if has(from) && has(to) {
+            for lang in ["ROM", "MOL"] {
+                let subs = locl.entry((Some("latn"), lang.to_string())).or_default();
+                if !subs.iter().any(|(b, _)| b == from) {
+                    subs.push((from.to_string(), to.to_string()));
+                }
+            }
+        }
+    }
+    // Catalan raises the dot only between two Ls; Dutch accents the whole ij.
+    let mut contextual: Vec<(&str, String)> = Vec::new();
+    if has("periodcentered") && has("periodcentered.loclCAT") {
+        if let Some(subs) = locl.get_mut(&(Some("latn"), "CAT".to_string())) {
+            subs.retain(|(b, _)| b != "periodcentered");
+        }
+        locl.entry((Some("latn"), "CAT".to_string())).or_default();
+        for l in ["l", "L"] {
+            if has(l) {
+                contextual.push((
+                    "CAT",
+                    format!("  sub {l} periodcentered' {l} by periodcentered.loclCAT;"),
+                ));
+            }
+        }
+    }
+    for (i, j, accented) in [("iacute", "j", "jacute"), ("Iacute", "J", "Jacute")] {
+        if has(i) && has(j) && has(accented) {
+            locl.entry((Some("latn"), "NLD".to_string())).or_default();
+            contextual.push(("NLD", format!("  sub {i} {j}' by {accented};")));
+        }
+    }
     if !locl.is_empty() {
         let mut lines = Vec::new();
         let mut current: Option<Option<&str>> = None;
@@ -503,6 +661,14 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
             }
             lines.push(format!("  language {lang};"));
             lines.extend(subs.iter().map(|(b, a)| format!("  sub {b} by {a};")));
+            if *script == Some("latn") {
+                lines.extend(
+                    contextual
+                        .iter()
+                        .filter(|(l, _)| l == lang)
+                        .map(|(_, line)| line.clone()),
+                );
+            }
         }
         blocks.insert("locl".to_string(), lines);
     }
@@ -510,6 +676,13 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
     // Indic conjuncts and forms (SMO-22).
     for (tag, lines) in crate::indicfeatures::collect(font).0 {
         blocks.entry(tag).or_default().extend(lines);
+    }
+
+    // Glyphs offers the first stylistic set as stylistic alternates too.
+    if !blocks.contains_key("salt") {
+        if let Some(lines) = blocks.get("ss01").cloned() {
+            blocks.insert("salt".into(), lines);
+        }
     }
 
     if !alternates.is_empty() {
@@ -521,6 +694,38 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
     }
 
     blocks
+}
+
+/// Arabic's required lam-alef ligatures (`lam_alef-ar` and its forms), from the
+/// joined forms of their two letters.
+fn lam_alef(font: &Font) -> Vec<String> {
+    let has = |n: &str| font.glyph(n).is_some_and(|g| g.export);
+    let mut out = Vec::new();
+    for g in font.glyphs.iter().filter(|g| g.export) {
+        let (base, form) = g.name.split_once('.').unwrap_or((g.name.as_str(), ""));
+        let Some(alef) = base
+            .strip_suffix("-ar")
+            .and_then(|b| b.strip_prefix("lam_"))
+            .filter(|a| a.starts_with("alef"))
+        else {
+            continue;
+        };
+        let (lam, ligature_form) = match form {
+            "" => ("lam-ar.init", ""),
+            "fina" => ("lam-ar.medi", "fina"),
+            _ => continue,
+        };
+        let alef = format!("{alef}-ar.fina");
+        if has(lam) && has(&alef) {
+            let name = if ligature_form.is_empty() {
+                base.to_string()
+            } else {
+                format!("{base}.{ligature_form}")
+            };
+            out.push(format!("  sub {lam} {alef} by {name};"));
+        }
+    }
+    out
 }
 
 /// The feature tags Kernest can generate from this font's glyph names, excluding
@@ -539,14 +744,15 @@ pub fn available(font: &Font) -> BTreeSet<String> {
 /// order first (SMO-24), then the rest in Kernest's own order.
 pub fn ordered_tags(font: &Font) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
+    let all = all_tags();
     for tag in &font.feature_settings.order {
-        if ORDER.contains(&tag.as_str()) && !out.contains(tag) {
+        if all.contains(tag) && !out.contains(tag) {
             out.push(tag.clone());
         }
     }
-    for tag in ORDER {
-        if !out.iter().any(|t| t == tag) {
-            out.push((*tag).to_string());
+    for tag in all {
+        if !out.contains(&tag) {
+            out.push(tag);
         }
     }
     out
@@ -600,14 +806,14 @@ pub fn update(font: &mut Font) -> Vec<String> {
 /// are dropped; the order matching Kernest's own is stored as empty.
 pub fn set_order(font: &mut Font, order: Vec<String>) {
     let mut kept: Vec<String> = Vec::new();
+    let all = all_tags();
     for tag in order {
-        if ORDER.contains(&tag.as_str()) && !kept.contains(&tag) {
+        if all.contains(&tag) && !kept.contains(&tag) {
             kept.push(tag);
         }
     }
     font.feature_settings.order = kept;
-    let default: Vec<String> = ORDER.iter().map(|t| t.to_string()).collect();
-    if ordered_tags(font) == default {
+    if ordered_tags(font) == all {
         font.feature_settings.order.clear();
     }
 }
@@ -867,6 +1073,88 @@ mod tests {
     }
 
     #[test]
+    fn variant_suffixes_get_their_features() {
+        // SMO-470: width, kana and character variant alternates.
+        let mut f = font_with(&[
+            "a",
+            "a.full",
+            "a.half",
+            "a.third",
+            "a.quarter",
+            "a.pwid",
+            "a.ital",
+            "a.hkna",
+            "a.vkna",
+            "a.pkna",
+            "a.ruby",
+            "a.hojo",
+            "a.cv01",
+            "a.cv99",
+            "a.ss01",
+        ]);
+        enable_all(&mut f);
+        let g = generate(&f);
+        for tag in [
+            "fwid", "hwid", "twid", "qwid", "pwid", "ital", "hkna", "vkna", "pkna", "ruby", "hojo",
+            "cv01", "cv99", "salt",
+        ] {
+            assert!(g.contains(&format!("feature {tag} {{")), "{tag}: {g}");
+        }
+        assert!(check(&f).is_empty(), "{:?}", check(&f));
+    }
+
+    #[test]
+    fn ligatures_split_into_standard_and_discretionary() {
+        let mut f = font_with(&["f", "i", "c", "t", "f_i", "c_t", "t_t.liga"]);
+        enable_all(&mut f);
+        let g = generate(&f);
+        let liga = g.split("feature liga").nth(1).unwrap_or_default();
+        assert!(
+            liga.contains("sub f i by f_i;") && liga.contains("sub t t by t_t.liga;"),
+            "{g}"
+        );
+        assert!(g.contains("feature dlig {\n  sub c t by c_t;"), "{g}");
+    }
+
+    #[test]
+    fn lam_alef_and_language_forms() {
+        let mut f = font_with(&[
+            "lam-ar.init",
+            "lam-ar.medi",
+            "alef-ar.fina",
+            "lam_alef-ar",
+            "lam_alef-ar.fina",
+            "l",
+            "periodcentered",
+            "periodcentered.loclCAT",
+            "scedilla",
+            "scommaaccent",
+            "iacute",
+            "j",
+            "jacute",
+        ]);
+        enable_all(&mut f);
+        let g = generate(&f);
+        assert!(
+            g.contains("sub lam-ar.init alef-ar.fina by lam_alef-ar;"),
+            "{g}"
+        );
+        assert!(
+            g.contains("sub lam-ar.medi alef-ar.fina by lam_alef-ar.fina;"),
+            "{g}"
+        );
+        assert!(
+            g.contains("sub l periodcentered' l by periodcentered.loclCAT;"),
+            "{g}"
+        );
+        assert!(
+            g.contains("language ROM;\n  sub scedilla by scommaaccent;"),
+            "{g}"
+        );
+        assert!(g.contains("sub iacute j' by jacute;"), "{g}");
+    }
+
+    #[test]
     fn vert_and_locl_alternates_are_generated() {
         let mut f = font_with(&[
             "parenleft",
@@ -912,8 +1200,8 @@ mod tests {
         set_automatic(&mut f, ["liga".to_string(), "ss01".to_string()].into());
         set_automatic(&mut f, ["liga".to_string()].into());
         assert!(f.feature_settings.off.contains("ss01"));
-        // aalt (Access All Alternates) comes with the alternates.
-        assert_eq!(update(&mut f), vec!["aalt".to_string()]);
+        // salt and aalt (Access All Alternates) come with the alternates.
+        assert_eq!(update(&mut f), vec!["salt".to_string(), "aalt".to_string()]);
         assert!(update(&mut f).is_empty(), "nothing new yet");
         f.glyphs.push(crate::model::Glyph::new("a.sc", vec![]));
         assert_eq!(pending(&f), vec!["smcp".to_string()]);
@@ -943,7 +1231,7 @@ mod tests {
         let g = generate(&f);
         assert!(g.find("feature liga").unwrap() < g.find("feature ss01").unwrap());
         set_order(&mut f, vec!["ss01".into(), "liga".into()]);
-        assert_eq!(available_in_order(&f), vec!["ss01", "liga", "aalt"]);
+        assert_eq!(available_in_order(&f), vec!["ss01", "liga", "salt", "aalt"]);
         let g = generate(&f);
         assert!(g.find("feature ss01").unwrap() < g.find("feature liga").unwrap());
         // Unknown and repeated tags are dropped; Kernest's own order stores nothing.

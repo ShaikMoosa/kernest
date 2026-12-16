@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { componentMatrix, componentParts, endNear, featureT, insertOnSegment, joinEnds, mirrorHandle, nearestT, nudgeProportional, openAt } from "../lib/pathGestures";
 import { TextGlyphList } from "./TextGlyphList";
 import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
@@ -117,6 +118,7 @@ const toEdit = (c: Comp): ComponentEdit => {
   return { base: c.base, transform: t, smart: c.smart, align: c.align, anchor: c.anchor, locked: c.locked };
 };
 const fromView = (cs: ComponentView[]): Comp[] => cs.map((c) => ({ ...c, dx: 0, dy: 0 }));
+const middle = (b: { minX: number; maxX: number; minY: number; maxY: number } | null) => (b ? { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 } : null);
 
 function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInvalid, decimals, autoFrom, title }: { label: string; value: number | null; disabled?: boolean; onCommit: (v: number) => void; metricKey?: string; onKey?: (key: string | null) => void; onInvalid?: (message: string) => void; decimals?: boolean; autoFrom?: string; title?: string }) {
   const shown = value === null ? "" : decimals ? String(Math.round(value * 10) / 10) : String(Math.round(value));
@@ -379,6 +381,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   // Simple mode keeps an expert control only where the glyph already uses it.
   const simple = useSimpleMode();
   // Component from Selection: the name being typed and any problem with it.
+  // The last scale, rotation or slant typed, so it can be taken back with a button.
+  const [lastTf, setLastTf] = useState<{ sx?: number; sy?: number; rot?: number; kx?: number; ky?: number } | null>(null);
+  const [replacing, setReplacing] = useState<number | null>(null);
   const [compFromSel, setCompFromSel] = useState<{ name: string; error: string | null; busy: boolean } | null>(null);
   const saveSmartDialog = useCallback(async (v: { axes?: { name: string; min: number; max: number }[]; pole?: Record<string, number> }) => {
     if (!smartDialog) return;
@@ -504,6 +509,10 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   useEffect(() => { if (active) setSelectShapeState(storedSelectShape()); }, [active]);
   const [lassoPts, setLassoPts] = useState<LassoPt[] | null>(null);
   const [preview, setPreview] = useState<EditPath | null>(null);
+  // Rotate and Scale turn about this point; a click sets it, else the selection's middle.
+  const [spinAt, setSpinAt] = useState<Pt | null>(null);
+  // A click with the Rectangle or Ellipse tool: the size to draw, typed.
+  const [sizing, setSizing] = useState<{ at: Pt; width: string; height: string } | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
   // Ctrl+Space held: the Zoom tool for now (SMO-49); Alt held: it zooms out.
   const [zoomDown, setZoomDown] = useState(false);
@@ -622,7 +631,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const fitted = useRef(false);
-  const drag = useRef<null | { mode: string; startScreen: Pt; startWorld: Pt; base: EditPath[]; baseComps: Comp[]; baseAnchors: LayerView["anchors"]; moved: boolean; anchor?: string; selMode?: SelectMode; lasso?: LassoPt[]; stroke?: Pt[]; pi?: number; ni?: number; startView?: View; lastPaths?: EditPath[]; lastComps?: Comp[]; lastAnchors?: LayerView["anchors"]; scope?: GuideScope; gi?: number; angle?: number; baseLocal?: Guide[]; baseGlobal?: Guide[]; lastGuide?: Guide; lastIn?: Pt }>(null);
+  const drag = useRef<null | { mode: string; startScreen: Pt; startWorld: Pt; base: EditPath[]; baseComps: Comp[]; baseAnchors: LayerView["anchors"]; moved: boolean; anchor?: string; selMode?: SelectMode; lasso?: LassoPt[]; stroke?: Pt[]; pi?: number; ni?: number; startView?: View; lastPaths?: EditPath[]; lastComps?: Comp[]; lastAnchors?: LayerView["anchors"]; scope?: GuideScope; gi?: number; angle?: number; baseLocal?: Guide[]; baseGlobal?: Guide[]; lastGuide?: Guide; lastIn?: Pt; lastWorld?: Pt }>(null);
   const pen = useRef<{ path: number | null; pendingOut: Pt | null }>({ path: null, pendingOut: null });
   // View › Show Master Compatibility / Show All Masters: every layer, fetched again
   // whenever the drawing changes.
@@ -1157,8 +1166,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   /** Applies one transform value at once; the fields then read neutral again. */
   const applyTransform = (patch: Partial<typeof tf>) => {
     const v = { ...tf, sx: 100, sy: 100, rot: 0, kx: 0, ky: 0, mh: false, mv: false, ...patch };
+    if (!v.mh && !v.mv) setLastTf(patch);
     const b = contentBounds();
-    const o = b ? originPoint(b, v.origin) : { x: 0, y: 0 };
+    // Past the nine box points: a height of the font, or the point the tools turn about.
+    const metrics = latest.current.layer?.metrics;
+    const heights = metrics ? [0, metrics.xHeight / 2, metrics.xHeight, metrics.capHeight / 2, metrics.capHeight] : [];
+    const o = !b ? { x: 0, y: 0 } : v.origin < 9 ? originPoint(b, v.origin) : v.origin === 14 ? spinAt ?? originPoint(b, 4) : { x: (b.minX + b.maxX) / 2, y: heights[v.origin - 9] ?? 0 };
     const r = (v.rot * Math.PI) / 180;
     const scale = [v.sx / 100, 0, 0, v.sy / 100, 0, 0];
     const skew = [1, Math.tan((v.ky * Math.PI) / 180), Math.tan((v.kx * Math.PI) / 180), 1, 0, 0];
@@ -1729,6 +1742,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       return;
     }
 
+    if (activeTool === "rotate" || activeTool === "scale") {
+      drag.current = { mode: "spin", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
+      return;
+    }
+
     if (activeTool === "pencil") {
       drag.current = { mode: "pencil", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false, stroke: [wp] };
       setPencilPts([sp]);
@@ -1742,6 +1760,23 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
 
     if (activeTool === "pen") {
       const p = round(wp);
+      if (pen.current.path === null && !layer.glyphLocked) {
+        // A click on the outline edits it: a node opens the path, a segment gets a point
+        // (with Shift at its nearest extreme or inflection).
+        const node = hitNode(sp);
+        if (node) {
+          const [pi, ni] = parseKey(node);
+          const opened = openAt(base, pi, ni);
+          if (opened) { setPaths(opened); commit(opened); setSelection(new Set()); return; }
+        } else {
+          const seg = hitSegment(base, wp, (HIT * nodeScale) / view.s);
+          if (seg) {
+            const t = nearestT(base, seg, wp);
+            const added = insertOnSegment(base, seg, e.shiftKey ? featureT(base, seg, t) ?? t : t);
+            if (added) { setPaths(added.paths); commit(added.paths); setSelection(new Set([nodeKey(seg.pi, added.node)])); return; }
+          }
+        }
+      }
       // Click the first point to close the path.
       const r = penDown(base, pen.current, p, (first) => {
         const fs = toScreen(first.x, first.y);
@@ -1763,12 +1798,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   }
 
   /** Rectangle or ellipse from drag start `a` to `b` (Shift makes it square). */
-  const shapeFor = (a: Pt, b0: Pt, square: boolean): EditPath => {
-    let b = b0;
+  const shapeFor = (a0: Pt, b0: Pt, square: boolean, centred = false): EditPath => {
+    let a = a0, b = b0;
     if (square) {
       const side = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
       b = { x: a.x + Math.sign(b.x - a.x || 1) * side, y: a.y + Math.sign(b.y - a.y || 1) * side };
     }
+    if (centred) a = { x: 2 * a.x - b.x, y: 2 * a.y - b.y };
     return tool === "ellipse" ? ellipsePath(a.x, a.y, b.x, b.y) : rectPath(a.x, a.y, b.x, b.y);
   };
 
@@ -1784,6 +1820,25 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       const handle = box ? HANDLES.findIndex((_, i) => { const at = handlePoint(box, i), p = toScreen(at.x, at.y); return Math.hypot(p.x - sp.x, p.y - sp.y) <= 7; }) : -1;
       const guide = g ? `${g.scope}:${g.index}` : "";
       setHover((old) => (old.guide === guide && old.handle === handle ? old : { guide, handle }));
+      return;
+    }
+    if (d.mode === "spin") {
+      d.moved = d.moved || Math.hypot(sp.x - d.startScreen.x, sp.y - d.startScreen.y) > 3;
+      if (!d.moved) return;
+      // Nothing selected: the whole drawing turns, as in Glyphs.
+      const keys = selection.size || compSel.size ? selection : allNodeKeys(d.base);
+      const origin = spinAt ?? middle(selectedBounds(d.base, keys));
+      if (!origin) return;
+      const degrees = turnBy(origin, d.startWorld, wp, e.shiftKey);
+      const ratio = (now: number, from: number, o: number) => (Math.abs(from - o) < 1 ? 1 : (now - o) / (from - o));
+      let sx = ratio(wp.x, d.startWorld.x, origin.x), sy = ratio(wp.y, d.startWorld.y, origin.y);
+      if (e.shiftKey) sx = sy = Math.hypot(wp.x - origin.x, wp.y - origin.y) / Math.max(1, Math.hypot(d.startWorld.x - origin.x, d.startWorld.y - origin.y));
+      const move = (p: Pt) => activeTool === "rotate"
+        ? rotatePoint(p, origin, degrees)
+        : { x: Math.round(origin.x + (p.x - origin.x) * sx), y: Math.round(origin.y + (p.y - origin.y) * sy) };
+      const next = d.base.map((path, pi) => ({ ...path, nodes: path.nodes.map((n, ni) => (keys.has(nodeKey(pi, ni)) && !path.locked ? { ...n, ...move(n) } : n)) }));
+      d.lastPaths = next;
+      setPaths(next);
       return;
     }
     if (d.mode === "resize" || d.mode === "rotate") {
@@ -1960,8 +2015,17 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     } else if (d.mode === "marquee") {
       setMarquee({ x0: d.startScreen.x, y0: d.startScreen.y, x1: sp.x, y1: sp.y });
     } else if (d.mode === "shape") {
-      setPreview(shapeFor(d.startWorld, round(wp), e.shiftKey));
+      setPreview(shapeFor(d.startWorld, round(wp), e.shiftKey, e.altKey));
     } else if (d.mode === "pen" && d.pi !== undefined && d.ni !== undefined) {
+      const last = d.lastWorld ?? d.startWorld;
+      d.lastWorld = wp;
+      if (spaceDown) {
+        const dx = Math.round(wp.x - last.x), dy = Math.round(wp.y - last.y);
+        d.base = movePointsOnly(d.base, new Set([nodeKey(d.pi, d.ni)]), dx, dy);
+        d.startWorld = { x: d.startWorld.x + dx, y: d.startWorld.y + dy };
+        setPaths(d.base);
+        return;
+      }
       // Alt: only the next segment's handle follows (a corner); Ctrl: the incoming
       // handle keeps its length on one line with it (SMO-91).
       const out = { x: Math.round(wp.x), y: Math.round(wp.y) };
@@ -2036,7 +2100,20 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         setGuideSel({ scope: "local", index: latest.current.localGuides.length });
       }
       setGuideDraft(null);
-    } else if ((d.mode === "move" || d.mode === "resize" || d.mode === "rotate") && d.moved) commit(d.lastPaths ?? latest.current.paths, d.lastComps ?? latest.current.comps);
+    } else if (d.mode === "spin") {
+      if (d.moved) commit(d.lastPaths ?? latest.current.paths);
+      else setSpinAt(round(toWorld(sp.x, sp.y)));
+    } else if ((d.mode === "move" || d.mode === "resize" || d.mode === "rotate") && d.moved) {
+      let next = d.lastPaths ?? latest.current.paths;
+      const only = d.mode === "move" && latest.current.selection.size === 1 ? parseKey([...latest.current.selection][0]) : null;
+      const onto = only ? endNear(next, only[0], only[1], (HIT * nodeScale) / latest.current.view.s) : null;
+      if (only && onto) {
+        next = joinEnds(next, { pi: only[0], ni: only[1] }, onto);
+        setPaths(next);
+        setSelection(new Set());
+      }
+      commit(next, d.lastComps ?? latest.current.comps);
+    }
     else if (d.mode === "anchor" && d.moved) {
       const fin = d.lastAnchors ?? latest.current.anchors;
       const moves = d.baseAnchors
@@ -2081,7 +2158,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       setMarquee(null);
       setLassoPts(null);
     } else if (d.mode === "shape") {
-      const shape = d.moved ? shapeFor(d.startWorld, round(toWorld(sp.x, sp.y)), e.shiftKey) : null;
+      const shape = d.moved ? shapeFor(d.startWorld, round(toWorld(sp.x, sp.y)), e.shiftKey, e.altKey) : null;
+      if (!d.moved) setSizing({ at: d.startWorld, width: "200", height: "200" });
       if (shape) {
         const next = [...latest.current.paths, shape];
         setPaths(next);
@@ -2398,6 +2476,20 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       }
       // Alt+arrows move the selected points without their handles (SMO-91).
       // Alt+arrows move points without handles; Alt+Delete goes on to the delete below.
+      if (e.altKey && e.ctrlKey && e.key.startsWith("Arrow") && selection.size) {
+        // Ctrl+Alt: handles stretch with their points; a smooth point's handle mirrors.
+        const step = nudgeStep(e.key, { shift: e.shiftKey, ctrl: false }, layer?.keyboardIncrements);
+        if (step) {
+          const [pi, ni] = parseKey([...selection][0]);
+          const handle = selection.size === 1 && paths[pi]?.nodes[ni]?.kind === "offcurve";
+          let next = handle ? movePointsOnly(paths, selection, step[0], step[1]) : nudgeProportional(paths, selection, step[0], step[1]);
+          if (handle) next = mirrorHandle(next, pi, ni) ?? next;
+          setPaths(next);
+          commit(next);
+          e.preventDefault();
+        }
+        return;
+      }
       if (e.altKey && e.key !== "Delete" && e.key !== "Backspace") {
         const altStep = nudgeStep(e.key, { shift: e.shiftKey, ctrl: e.ctrlKey }, layer?.keyboardIncrements);
         if (altStep && selection.size) {
@@ -2436,7 +2528,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         return;
       }
       if (!e.ctrlKey && (e.key === "Delete" || e.key === "Backspace") && (selection.size || compSel.size)) {
-        runCommand(e.altKey ? "delete-open" : "delete");
+        runCommand(e.altKey || e.shiftKey ? "delete-open" : "delete");
         e.preventDefault();
         return;
       }
@@ -2492,7 +2584,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, selectShape, preset]);
+  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, selectShape, preset, layer?.keyboardIncrements]);
 
   const glyphNames = useMemo(() => new Set(glyphs.map((g) => g.name)), [glyphs]);
 
@@ -2755,6 +2847,24 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         </aside>
       )}
       <div className="canvas-wrap" ref={wrapRef}>
+        {sizing && (
+          <form className="size-box" aria-label={t("Shape size")} onSubmit={(e) => {
+            e.preventDefault();
+            const w = Number(sizing.width), h = Number(sizing.height);
+            if (!(w > 0) || !(h > 0)) return onError(t("Type a width and a height above zero."));
+            const shape = shapeFor(sizing.at, round({ x: sizing.at.x + w, y: sizing.at.y + h }), false);
+            const next = [...paths, shape];
+            setPaths(next);
+            commit(next);
+            setSelection(new Set(shape.nodes.map((_, ni) => nodeKey(next.length - 1, ni))));
+            setSizing(null);
+          }}>
+            <label className="info-field"><span className="k-caption muted">{t("Width")}</span><input className="metric-input" inputMode="numeric" value={sizing.width} onChange={(e) => setSizing({ ...sizing, width: e.target.value })} onKeyDown={(e) => { if (e.key === "Escape") setSizing(null); }} /></label>
+            <label className="info-field"><span className="k-caption muted">{t("Height")}</span><input className="metric-input" inputMode="numeric" value={sizing.height} onChange={(e) => setSizing({ ...sizing, height: e.target.value })} onKeyDown={(e) => { if (e.key === "Escape") setSizing(null); }} /></label>
+            <button type="submit" className="btn btn-primary btn-sm">{t("Draw")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSizing(null)}>{t("Cancel")}</button>
+          </form>
+        )}
         <svg ref={svgRef} className={`canvas${layer.glyphLocked ? " is-locked" : ""}`} width={size.w} height={size.h} style={{ cursor: cursorStyle }}
           onPointerDown={(e) => { setHoverPath(null); onPointerDown(e); }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={() => { setCursor(null); setHoverPath(null); setHover({ guide: "", handle: -1 }); }}
           onContextMenu={(e) => {
@@ -2841,7 +2951,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               </g>
             );
           })}
-          {showMetrics && <rect x={x0} y={toScreen(0, ascender).y} width={Math.max(0, x1 - x0)} height={(ascender - descender) * view.s} className="advance-box" />}
+          {showMetrics && (() => {
+            // The sidebearings cross the advance's ends at half the x-height (SMO-467).
+            const lean = Math.tan(((layer.metrics.italicAngle ?? 0) * Math.PI) / 180);
+            const top = toScreen(0, ascender).y, bottom = toScreen(0, descender).y;
+            const at = (y: number) => lean * (y - layer.metrics.xHeight / 2) * view.s;
+            return <polygon className="advance-box" points={`${x0 + at(ascender)},${top} ${x1 + at(ascender)},${top} ${x1 + at(descender)},${bottom} ${x0 + at(descender)},${bottom}`} />;
+          })()}
           {/* Alignment zones: faint bands across the canvas. */}
           {showZones && !editingBackground && (layer.zones ?? []).filter((z) => z.size !== 0).map((z, i) => {
             const [lo, hi] = zoneRange(z);
@@ -3336,6 +3452,10 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               </g>
             );
           })()}
+          {(activeTool === "rotate" || activeTool === "scale") && spinAt && (() => {
+            const p = toScreen(spinAt.x, spinAt.y);
+            return <path className="spin-origin" d={`M${p.x - 7} ${p.y}h14M${p.x} ${p.y - 7}v14`} />;
+          })()}
           {pencilPts && pencilPts.length > 1 && <polyline className="pencil-stroke" points={pencilPts.map((p) => `${p.x},${p.y}`).join(" ")} pointerEvents="none" />}
           {lassoPts && lassoPts.length > 1 && <polygon className="marquee" points={lassoPts.map((p) => `${p.x},${p.y}`).join(" ")} pointerEvents="none" />}
           {marquee && <rect className="marquee" x={Math.min(marquee.x0, marquee.x1)} y={Math.min(marquee.y0, marquee.y1)} width={Math.abs(marquee.x1 - marquee.x0)} height={Math.abs(marquee.y1 - marquee.y0)} />}
@@ -3654,6 +3774,25 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               </button>
               <MetricField onInvalid={onError} label="X" disabled={oneComp.locked} value={oneComp.transform[4] + oneComp.dx} onCommit={(v) => moveComp([...compSel][0], v - (oneComp.transform[4] + oneComp.dx), 0)} />
               <MetricField onInvalid={onError} label="Y" disabled={oneComp.locked} value={oneComp.transform[5] + oneComp.dy} onCommit={(v) => moveComp([...compSel][0], 0, v - (oneComp.transform[5] + oneComp.dy))} />
+              {(() => {
+                const parts = componentParts(oneComp.transform);
+                const set = (patch: Partial<typeof parts>) => {
+                  const i = [...compSel][0];
+                  const next = comps.map((c, j) => (j === i ? { ...c, transform: componentMatrix({ ...parts, ...patch }, [c.transform[4], c.transform[5]]), align: false } : c));
+                  setComps(next);
+                  commit(paths, next);
+                };
+                return <>
+                  <label className="info-field">
+                    <span className="k-caption muted">{t("Base glyph")}</span>
+                    <button type="button" className="btn btn-secondary btn-sm" disabled={oneComp.locked} title={t("Change the base glyph")} onClick={() => setReplacing([...compSel][0])}>{oneComp.base}</button>
+                  </label>
+                  <MetricField onInvalid={onError} decimals label={t("Scale X %")} disabled={oneComp.locked} value={parts.sx} onCommit={(v) => set({ sx: v })} />
+                  <MetricField onInvalid={onError} decimals label={t("Scale Y %")} disabled={oneComp.locked} value={parts.sy} onCommit={(v) => set({ sy: v })} />
+                  <MetricField onInvalid={onError} decimals label={t("Rotate °")} disabled={oneComp.locked} value={parts.rotation} onCommit={(v) => set({ rotation: v })} />
+                  <MetricField onInvalid={onError} decimals label={t("Skew X °")} disabled={oneComp.locked} value={parts.slant} onCommit={(v) => set({ slant: v })} />
+                </>;
+              })()}
               {((oneComp.anchorChoices?.length ?? 0) > 0 || oneComp.anchor) && (
                 <label className="info-field" title={t("The anchor this component attaches to: its plain one, or an alternate such as top_viet for stacked Vietnamese marks. Applies in every master.")}>
                   <span className="k-caption muted">{t("Anchor")}</span>
@@ -3707,6 +3846,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                   {d && <>
                     <span className="info-measure-value" title={t("Distance between the two selected points")}>⟷ {fmt(d.distance)}</span>
                     <span className="k-caption muted">ΔX {fmt(d.dx)} · ΔY {fmt(d.dy)}</span>
+                    {!!layer.metrics.italicAngle && <span className="k-caption muted">{t("Across the slant: {v}", { v: fmt(d.dx - Math.tan((layer.metrics.italicAngle * Math.PI) / 180) * d.dy) })}</span>}
                   </>}
                 </span>
               </>
@@ -3957,6 +4097,20 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                     title={t(label)} aria-label={t(label)} onClick={() => setTf({ ...tf, origin: i })} />
                 ))}
               </fieldset>
+              <label className="info-field">
+                <span className="k-caption muted">{t("Or from")}</span>
+                <select className="select" aria-label={t("Transform from")} value={tf.origin < 9 ? "" : String(tf.origin)} onChange={(e) => setTf({ ...tf, origin: e.target.value === "" ? 4 : Number(e.target.value) })}>
+                  <option value="">{t("The box point above")}</option>
+                  <option value="9">{t("Baseline")}</option>
+                  <option value="10">{t("Half x-height")}</option>
+                  <option value="11">{t("x-height")}</option>
+                  <option value="12">{t("Half cap height")}</option>
+                  <option value="13">{t("Cap height")}</option>
+                  <option value="14">{t("The tool's centre")}</option>
+                </select>
+              </label>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={!lastTf} title={t("Apply the last scale, rotation or slant the other way")}
+                onClick={() => lastTf && applyTransform({ sx: 10000 / (lastTf.sx ?? 100), sy: 10000 / (lastTf.sy ?? 100), rot: -(lastTf.rot ?? 0), kx: -(lastTf.kx ?? 0), ky: -(lastTf.ky ?? 0) })}>{t("Reverse")}</button>
               <label className="check-row" title={t("Apply the transform to this layer in every master")}>
                 <input type="checkbox" checked={tf.allMasters} disabled={editingBackground} onChange={(e) => setTf({ ...tf, allMasters: e.target.checked })} />
                 <span className="k-body">{t("All masters")}</span>
@@ -4225,6 +4379,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         {cursor && <span className="k-code">{cursor.x}, {cursor.y}</span>}
       </footer>
       {picking && <ComponentPicker names={glyphs.map((g) => g.name)} exclude={glyph} onPick={addComponent} onCancel={() => setPicking(false)} />}
+      {replacing !== null && <ComponentPicker names={glyphs.map((g) => g.name)} exclude={glyph} onCancel={() => setReplacing(null)} onPick={(base) => {
+        const next = comps.map((c, j) => (j === replacing ? { ...c, base, svg: "" } : c));
+        setReplacing(null);
+        commit(paths, next);
+      }} />}
       {users && onOpenGlyph && <ComponentPicker title={t("Glyphs Using “{name}”", { name: glyph })} names={users.map((u) => u.name)} exclude={glyph}
         onPick={(name) => { setUsers(null); onOpenGlyph(name); }} onCancel={() => setUsers(null)} />}
       {partPick && (() => {
@@ -4425,6 +4584,8 @@ function hint(tool: Tool, lasso = false): string {
     case "knife": return t("Drag a line across the outline to cut paths · Esc cancels");
     case "measure": return t("Drag a line across the outline to measure distances and angles · Esc clears");
     case "hand": return t("Drag to pan · Ctrl+wheel zooms");
+    case "rotate": return t("Click to set the centre · drag to rotate the selection · Shift turns in 15° steps");
+    case "scale": return t("Click to set the centre · drag to scale the selection · Shift keeps proportions");
     case "zoom": return t("Click to zoom in · Alt+click zooms out · drag a rectangle to fill the view with it");
   }
 }

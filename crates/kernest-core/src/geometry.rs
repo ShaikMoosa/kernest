@@ -158,8 +158,30 @@ fn cubic_at(p0: f64, p1: f64, p2: f64, p3: f64, t: f64) -> f64 {
 
 /// Exact bounds of the layer's outlines (curve extrema included), or `None` if empty.
 pub fn bounds(font: &Font, layer: &Layer) -> Option<Rect> {
+    bounds_under(font, layer, &IDENTITY)
+}
+
+/// The outline's box as the spacing sees it (SMO-467): in an italic master the
+/// sidebearings are slanted, crossing the advance's edges at half the x-height, so
+/// each point is leaned back before it's measured. Upright masters give `bounds`.
+pub fn spacing_bounds(font: &Font, layer: &Layer) -> Option<Rect> {
+    let lean = font
+        .masters
+        .iter()
+        .find(|m| m.id == layer.master_id)
+        .map(|m| (m.metrics.italic_angle, m.metrics.x_height));
+    match lean {
+        Some((angle, x_height)) if angle != 0.0 && angle.abs() < 60.0 => {
+            let k = angle.to_radians().tan();
+            bounds_under(font, layer, &[1.0, 0.0, -k, 1.0, k * x_height / 2.0, 0.0])
+        }
+        _ => bounds(font, layer),
+    }
+}
+
+fn bounds_under(font: &Font, layer: &Layer, start: &[f64; 6]) -> Option<Rect> {
     let mut acc: Option<Rect> = None;
-    for_each_path(font, layer, &IDENTITY, 0, &mut |path, t| {
+    for_each_path(font, layer, start, 0, &mut |path, t| {
         let tp = |n: &Node| apply(t, n.x, n.y);
         for (a, offs, b) in segments(path) {
             let (ax, ay) = tp(&a);
@@ -196,7 +218,7 @@ pub fn bounds(font: &Font, layer: &Layer) -> Option<Rect> {
 
 /// Left and right sidebearings, or `None` for an empty layer.
 pub fn sidebearings(font: &Font, layer: &Layer) -> Option<(f64, f64)> {
-    bounds(font, layer).map(|b| (b.min_x, layer.width - b.max_x))
+    spacing_bounds(font, layer).map(|b| (b.min_x, layer.width - b.max_x))
 }
 
 fn num(v: f64) -> String {
@@ -250,4 +272,38 @@ pub fn svg_path(font: &Font, layer: &Layer) -> String {
         }
     });
     d
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn italic_sidebearings_are_measured_along_the_slant() {
+        // SMO-467: a parallelogram leaning with the italic angle has even sides.
+        let mut f = crate::sample::sample_font();
+        f.masters[0].metrics.italic_angle = 45.0;
+        let half = f.masters[0].metrics.x_height / 2.0;
+        let layer = &mut f.glyph_mut("I").unwrap().layers[0];
+        let node = |x, y| Node::new(x, y, NodeKind::Line);
+        layer.width = 300.0;
+        layer.shapes = vec![Shape::Path(Path {
+            locked: false,
+            stroke: None,
+            mask: false,
+            closed: true,
+            nodes: vec![
+                node(100.0 - half, 0.0),
+                node(200.0 - half, 0.0),
+                node(200.0 + half, 500.0),
+                node(100.0 + half, 500.0),
+            ],
+        })];
+        let layer = f.glyph("I").unwrap().layer("m01").unwrap();
+        let (lsb, rsb) = sidebearings(&f, layer).unwrap();
+        assert!(
+            (lsb - 100.0).abs() < 1e-6 && (rsb - 100.0).abs() < 1e-6,
+            "{lsb} {rsb}"
+        );
+    }
 }

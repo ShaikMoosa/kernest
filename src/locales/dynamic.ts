@@ -175,6 +175,8 @@ export const DYNAMIC_KEYS = [
   "Rectangle",
   "Ellipse",
   "Knife",
+  "Rotate",
+  "Scale",
   "Pixel",
   "Annotate",
   "Interpolation curves",

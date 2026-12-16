@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { keyText, presetToolKey, type Preset } from "../lib/preset";
 import { t } from "../lib/i18n";
 
-export type Tool = "select" | "pen" | "pencil" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "tt" | "hand" | "measure" | "zoom";
+export type Tool = "select" | "pen" | "pencil" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "tt" | "hand" | "measure" | "zoom" | "rotate" | "scale";
 export type SelectShape = "rect" | "lasso";
 export type ViewToggle = "nodes" | "metrics" | "anchors" | "guides" | "zones" | "background";
 
@@ -20,6 +20,8 @@ export const TOOLS: { id: Tool; key: string; shift?: boolean; label: string; ico
   { id: "annotate", key: "a", label: "Annotate", icon: <><path d="M5 4h14v11H9l-4 4z" /><path d="M9 9h6" /></> },
   { id: "hoi", key: "i", label: "Interpolation curves", icon: <><path d="M5 18C6 9 13 6 19 6" strokeDasharray="2 2" /><path d="M5 15l3 3-3 3-3-3z" /><path d="M19 3l3 3-3 3-3-3z" /></> },
   { id: "tt", key: "i", shift: true, label: "TrueType Instructor", icon: <><path d="M4 6h10M9 6v12" /><path d="M14 11h6M17 11v7" /><path d="M3 21h18" strokeDasharray="2 2" /></> },
+  { id: "rotate", key: "r", label: "Rotate", icon: <><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 3v4h-4" /></> },
+  { id: "scale", key: "s", label: "Scale", icon: <><path d="M4 20V9h11v11z" /><path d="M13 11l7-7M15 4h5v5" /></> },
   { id: "measure", key: "l", label: "Measure", icon: <><path d="M4 20L20 4" /><path d="M4 15v5h5" /><path d="M20 9V4h-5" /></> },
   { id: "zoom", key: "z", label: "Zoom", icon: <><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5 5" /><path d="M8 10.5h5M10.5 8v5" /></> },
   { id: "hand", key: "h", label: "Hand", icon: <path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11V5a1.5 1.5 0 0 1 3 0v6V6.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2L4 15a1.5 1.5 0 0 1 2.2-2z" /> },
@@ -72,7 +74,7 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
     pick: () => { if (id === "select") onSelectShape("rect"); onTool(id); },
   });
   const groups: { id: string; label: string; entries: Entry[] }[] = [
-    { id: "move", label: t("Move"), entries: [entry("select"), { key: "lasso", label: t("Lasso Select"), shortcut: "Shift+V", icon: LASSO_ICON, checked: tool === "select" && lasso, pick: () => { onSelectShape("lasso"); onTool("select"); } }, entry("hand")] },
+    { id: "move", label: t("Move"), entries: [entry("select"), { key: "lasso", label: t("Lasso Select"), shortcut: "Shift+V", icon: LASSO_ICON, checked: tool === "select" && lasso, pick: () => { onSelectShape("lasso"); onTool("select"); } }, entry("rotate"), entry("scale"), entry("hand")] },
     { id: "draw", label: t("Draw"), entries: [entry("pen"), entry("pencil")] },
     { id: "shape", label: t("Shape"), entries: [entry("rect"), entry("ellipse"), { key: "component", label: t("Component…"), shortcut: "Ctrl+Shift+C", icon: COMPONENT_ICON, checked: false, pick: onAddComponent }] },
     { id: "cut", label: t("Cut"), entries: [entry("knife")] },

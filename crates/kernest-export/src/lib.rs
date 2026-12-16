@@ -27,6 +27,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use kernest_core::designspace::{normalize, Location};
+use kernest_core::exportparams;
 use kernest_core::interpolate::{check_glyph, Interpolator};
 use kernest_core::{structure, Font, Instance, KernPair, Layer, Master, Metrics};
 use serde::Serialize;
@@ -652,7 +653,82 @@ fn measured_stems_notes(font: &Font) -> Vec<String> {
 
 /// Builds the requested fonts into `opts.out_dir`. Targets that fail are listed in
 /// `problems`; the others are still written.
+/// Builds the fonts, after the custom parameters that change what an export holds
+/// (SMO-474). An instance with its own such parameters is built on its own, so they
+/// reach no other file.
 pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
+    let (whole, over, mut warnings) = exportparams::apply(font, &font.info.custom_parameters);
+    let opts = with_overrides(opts, &over);
+    let own = |i: &Instance| {
+        i.export
+            && i.custom_parameters
+                .iter()
+                .any(|p| !p.disabled && exportparams::handles(&p.name))
+    };
+    let mut rest = whole.clone();
+    if over.skip_outside_masters {
+        for i in &mut rest.instances {
+            i.export &= within_masters(&whole, &i.location);
+        }
+    }
+    if !opts.statics || !rest.instances.iter().any(own) {
+        let mut report = build(&rest, &opts)?;
+        warnings.append(&mut report.warnings);
+        report.warnings = warnings;
+        return Ok(report);
+    }
+    let special: Vec<Instance> = rest.instances.iter().filter(|i| own(i)).cloned().collect();
+    for i in &mut rest.instances {
+        i.export &= !own(i);
+    }
+    // With no other instance left, static fonts would fall back to the masters.
+    let mut common = opts.clone();
+    common.statics = rest.instances.iter().any(|i| i.export);
+    let mut report = if common.statics || common.variable {
+        build(&rest, &common)?
+    } else {
+        ExportReport::default()
+    };
+    warnings.append(&mut report.warnings);
+    for instance in special {
+        let (mut one, over, notes) = exportparams::apply(&whole, &instance.custom_parameters);
+        warnings.extend(notes.into_iter().map(|w| format!("{}: {w}", instance.name)));
+        if over.skip_outside_masters && !within_masters(&one, &instance.location) {
+            continue;
+        }
+        let mut alone = with_overrides(&opts, &over);
+        alone.variable = false;
+        one.instances = vec![instance];
+        let built = build(&one, &alone)?;
+        report.files.extend(built.files);
+        report.problems.extend(built.problems);
+        warnings.extend(built.warnings);
+    }
+    warnings.dedup();
+    report.warnings = warnings;
+    Ok(report)
+}
+
+fn with_overrides(opts: &ExportOptions, over: &exportparams::Overrides) -> ExportOptions {
+    let mut o = opts.clone();
+    if let Some(folder) = &over.folder {
+        o.out_dir = o.out_dir.join(folder);
+    }
+    o.production_names &= !over.no_production_names;
+    if over.truetype && o.otf {
+        (o.ttf, o.otf) = (true, false);
+    }
+    o.woff = over.woff.unwrap_or(o.woff);
+    o.woff2 = over.woff2.unwrap_or(o.woff2);
+    if over.web_only {
+        (o.ttf, o.otf) = (false, false);
+        o.woff2 |= !o.woff;
+    }
+    o.autohint &= !over.manual;
+    o
+}
+
+fn build(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
     std::fs::create_dir_all(&opts.out_dir)
         .map_err(|e| format!("could not create {}: {e}", opts.out_dir.display()))?;
     let tmp =
@@ -1693,6 +1769,64 @@ pub(crate) mod tests {
     use kernest_core::sample::sample_font;
     use kernest_core::{structure, Axis, Instance, NodeKind, Shape};
     use write_fonts::read::{FontRef, TableProvider};
+
+    /// SMO-474: an instance's own parameters decide its folder, formats and size,
+    /// and leave the other instances alone.
+    #[test]
+    fn instance_export_parameters_stay_with_their_instance() {
+        let mut font = sample_font();
+        let param = |name: &str, value: &str| kernest_core::CustomParameter {
+            name: name.into(),
+            value: value.into(),
+            disabled: false,
+        };
+        font.info.custom_parameters = vec![param("TrueType Curve Error", "1")];
+        let instance = |name: &str, params| Instance {
+            name: name.into(),
+            location: Default::default(),
+            export: true,
+            weight_class: None,
+            width_class: None,
+            style_link: None,
+            rename_glyphs: Vec::new(),
+            remove_glyphs: Vec::new(),
+            family_name: None,
+            localized_family_names: Default::default(),
+            feature_parameters: Vec::new(),
+            processing: Default::default(),
+            disabled_masters: Vec::new(),
+            autohint: true,
+            names: Default::default(),
+            custom_parameters: params,
+        };
+        font.instances = vec![
+            instance("Regular", Vec::new()),
+            instance(
+                "Web",
+                vec![
+                    param("Export Folder", "web"),
+                    param("Webfont Only", "1"),
+                    param("Scale to UPM", "2000"),
+                ],
+            ),
+        ];
+        let out = tempfile::tempdir().unwrap();
+        let report = export(&font, &ExportOptions::ttf(false, true, out.path())).unwrap();
+        assert!(report.problems.is_empty(), "{:?}", report.problems);
+        let mut files: Vec<&str> = report.files.iter().map(|f| f.path.as_str()).collect();
+        files.sort_unstable();
+        assert_eq!(files.len(), 2, "{files:?}");
+        assert!(files
+            .iter()
+            .any(|f| f.ends_with("KernestSample-Regular.ttf")));
+        assert!(files
+            .iter()
+            .any(|f| f.contains("web") && f.ends_with("KernestSample-Web.woff2")));
+        assert!(report
+            .warnings
+            .iter()
+            .any(|w| w.contains("TrueType Curve Error")));
+    }
 
     /// Handbook 7.1.4 (SMO-65): "Write AFM" puts a `Font-Regular.afm` next to each
     /// static font, and its KPX count is the flattened kerning.
