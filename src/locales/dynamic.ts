@@ -136,7 +136,7 @@ export const DYNAMIC_KEYS = [
   "Font View", "Edit View", "Text View", "Double-click a glyph to start drawing",
   "Every glyph lives in Font View. Open a glyph to work on its outline.",
   "Draw your first glyph", "Choose the Rectangle or Pen tool and draw on the canvas. Use the selection tool to move points.",
-  "Check spacing in real words", "Type a test string, click a glyph and change its sidebearings or width in the bottom bar.",
+  "Check spacing in real words", "Type a test string, click a glyph and change its sidebearings or width below the text.",
   "Kern a pair", "Enter two glyph names, such as A and V, and a kerning value. Add the pair to see it in text.",
   "Add an instance and preview it", "Set up a named instance in Font Info. Then choose it in Text View's preview selector.",
   "Export your first font", "Choose a format and destination, then export. Check font reports any problems in the exported files.",

@@ -22,6 +22,9 @@ import { PaintDialog } from "./PaintDialog";
 import { PixelPreviewPanel } from "./PixelPreviewPanel";
 import { PreviewDock } from "./PreviewPane";
 import { defaultPreviewText } from "../lib/previewPane";
+import { ContextMenu } from "./ContextMenu";
+import type { MenuItem } from "./TitleBar";
+import { HANDLES, gaps, handlePoint, resizeFor, rotatePoint, turnBy } from "../lib/shapeBox";
 import { EditToolbar, TOOLS, ViewControls, toolKey, toolName, type Tool } from "./EditToolbar";
 import { loadPreset, subscribePreset } from "../lib/preset";
 import { formatDistance, guideSegment } from "../lib/measureLine";
@@ -82,7 +85,7 @@ export type EditCommand = "add-component" | "cut" | "copy" | "paste" | "correct-
   | "edit-background" | "to-background" | "add-to-background" | "swap-background" | "clear-background"
   | "open-corner" | "reconnect-nodes" | "connect-nodes" | "close-open-paths" | "make-node-first" | "reverse-contours" | "tidy-up" | "round-coordinates"
   | "harmonize" | "super-smooth" | "align-selection" | "component-from-selection" | "union" | "subtract" | "intersect" | "focus-path" | "clear-focus"
-  | "select-all" | "deselect-all" | "invert-selection" | "zoom-in" | "zoom-out" | "zoom-fit" | "zoom-actual" | "zoom-selection" | "duplicate" | "shape-order";
+  | "select-all" | "deselect-all" | "invert-selection" | "zoom-in" | "zoom-out" | "zoom-fit" | "zoom-actual" | "zoom-selection" | "duplicate" | "delete" | "delete-open" | "shape-order";
 export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new CustomEvent("kernest:edit", { detail: name }));
 
 // Clipboard shared by all Edit View tabs; also mirrored to the system clipboard as JSON.
@@ -477,6 +480,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const [compSel, setCompSel] = useState<Set<number>>(new Set());
   const [anchorSel, setAnchorSel] = useState<Set<string>>(new Set());
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; wx: number; wy: number; node: [number, number] | null; path: number | null; comp: number | null; extra: ExtraNode | null } | null>(null);
+  const closeCtxMenu = useCallback(() => setCtxMenu(null), []);
   // Focus dims every path but this one, so a single contour can be worked on in peace.
   const [focusPath, setFocusPath] = useState<number | null>(null);
   const [tool, setTool] = useState<Tool>("select");
@@ -574,6 +578,10 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const preset = useSyncExternalStore(subscribePreset, loadPreset);
   // What an align button would do, drawn while it is hovered (SMO-512).
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  // The selection picked by its fill (SMO-510): while it is still that selection the
+  // shape shows resize and rotate handles. Any other selection change drops them.
+  const [boxFor, setBoxFor] = useState<Set<string> | null>(null);
+  const [hoverPath, setHoverPath] = useState<number | null>(null);
   const [alignGhost, setAlignGhost] = useState<LayerView | null>(null);
   const ghostSeq = useRef(0);
   // Fit Curve and Dimensions palette sections (SMO-48).
@@ -1376,6 +1384,19 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     return null;
   }
 
+  /** The smallest closed path whose inside holds the point: the shape a click means. */
+  function hitFill(wp: Pt): number | null {
+    let best: number | null = null;
+    let bestArea = Infinity;
+    for (const el of svgRef.current?.querySelectorAll<SVGPathElement>("path[data-path]") ?? []) {
+      const pi = Number(el.dataset.path);
+      if (!paths[pi]?.closed || paths[pi].locked || !el.isPointInFill(new DOMPoint(wp.x, wp.y))) continue;
+      const box = el.getBBox();
+      if (box.width * box.height < bestArea) { best = pi; bestArea = box.width * box.height; }
+    }
+    return best;
+  }
+
   /** Topmost component whose filled outline contains the point. */
   /** The annotation under a screen point: near its spot, or on a circle's ring. */
   function hitAnnotation(sp: Pt): number | null {
@@ -1577,6 +1598,23 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
 
     if (activeTool === "select") {
       const ah = hitAnchor(sp);
+      const shapeBox = boxFor === selection && !layer.glyphLocked ? selectedBounds(paths, selection) : null;
+      if (shapeBox) {
+        // A handle resizes; just outside a corner rotates.
+        let handle = -1;
+        let turn = false;
+        HANDLES.forEach((_, i) => {
+          const h = handlePoint(shapeBox, i);
+          const at = toScreen(h.x, h.y);
+          const d = Math.hypot(at.x - sp.x, at.y - sp.y);
+          if (d <= HIT) { handle = i; turn = false; }
+          else if (handle < 0 && i % 2 === 0 && d <= HIT + 16 && (wp.x < shapeBox.minX || wp.x > shapeBox.maxX) && (wp.y < shapeBox.minY || wp.y > shapeBox.maxY)) { handle = i; turn = true; }
+        });
+        if (handle >= 0) {
+          drag.current = { mode: turn ? "rotate" : "resize", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false, gi: handle };
+          return;
+        }
+      }
       const hit = ah ? null : hitNode(sp);
       const gh = ah || hit ? null : hitGuide(sp);
       const seg: Segment | null = ah || hit || gh || layer.glyphLocked || !showNodes ? null : hitSegment(paths, wp, (HIT * nodeScale) / view.s);
@@ -1646,6 +1684,18 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           setAnchorSel(new Set());
         }
         setCompSel(sel);
+        setGuideSel(null);
+        drag.current = { mode: "move", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
+      } else if (!layer.glyphLocked && !e.altKey && !e.ctrlKey && selectShape === "rect" && showNodes && hitFill(wp) !== null) {
+        // Clicking inside a shape picks the whole shape (SMO-510); Shift adds or removes it.
+        const keys = pathNodeKeys(paths, hitFill(wp)!);
+        const has = [...keys].every((k) => selection.has(k));
+        let sel = selection;
+        if (e.shiftKey) sel = new Set(has ? [...selection].filter((k) => !keys.has(k)) : [...selection, ...keys]);
+        else if (!has) { sel = keys; setCompSel(new Set()); setAnchorSel(new Set()); }
+        else sel = new Set(selection);
+        setSelection(sel);
+        setBoxFor(sel);
         setGuideSel(null);
         drag.current = { mode: "move", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
       } else {
@@ -1719,7 +1769,28 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     const wp = toWorld(sp.x, sp.y);
     setCursor(round(wp));
     const d = drag.current;
-    if (!d) return;
+    if (!d) {
+      setHoverPath(activeTool === "select" && !editingBackground ? hitFill(wp) ?? hitPath(wp) : null);
+      return;
+    }
+    if (d.mode === "resize" || d.mode === "rotate") {
+      const b = selectedBounds(d.base, selection);
+      if (!b || d.gi === undefined) return;
+      let next: EditPath[];
+      if (d.mode === "resize") {
+        const r = resizeFor(b, d.gi, wp, e.shiftKey, e.altKey);
+        next = scaleSelection(d.base, selection, r.sx, r.sy, r.origin).map((path) => ({ ...path, nodes: path.nodes.map((n) => ({ ...n, x: Math.round(n.x), y: Math.round(n.y) })) }));
+      } else {
+        const centre = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+        const degrees = turnBy(centre, d.startWorld, wp, e.shiftKey);
+        const turning = new Set([...selection].map((k) => parseKey(k)[0]));
+        next = d.base.map((path, pi) => (turning.has(pi) ? { ...path, nodes: path.nodes.map((n) => ({ ...n, ...rotatePoint(n, centre, degrees) })) } : path));
+      }
+      d.moved = true;
+      d.lastPaths = next;
+      setPaths(next);
+      return;
+    }
     if (d.mode === "pencil" && d.stroke) {
       // Every sample the pointer reported since the last event (pens and high-rate
       // mice report several per frame).
@@ -1952,7 +2023,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         setGuideSel({ scope: "local", index: latest.current.localGuides.length });
       }
       setGuideDraft(null);
-    } else if (d.mode === "move" && d.moved) commit(d.lastPaths ?? latest.current.paths, d.lastComps ?? latest.current.comps);
+    } else if ((d.mode === "move" || d.mode === "resize" || d.mode === "rotate") && d.moved) commit(d.lastPaths ?? latest.current.paths, d.lastComps ?? latest.current.comps);
     else if (d.mode === "anchor" && d.moved) {
       const fin = d.lastAnchors ?? latest.current.anchors;
       const moves = d.baseAnchors
@@ -2072,6 +2143,27 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   }, []);
 
   const runCommand = useCallback(async (name: EditCommand) => {
+    if (name === "delete" || name === "delete-open") {
+      // `delete-open` is Alt+Delete: take the segments out and leave the path open.
+      const openPath = name === "delete-open";
+      const { paths, comps, selection, compSel } = latest.current;
+      if (!selection.size && !compSel.size) return;
+      // Delete keeps the curve's shape where nodes go; Alt+Delete removes the selected
+      // segments and opens the path, or deletes nodes plainly (SMO-45). Selected
+      // handles always use the plain delete.
+      const handles = [...selection].some((k) => { const [pi, ni] = parseKey(k); const n = paths[pi]?.nodes[ni]; return !!n && !isOn(n); });
+      let shaped: typeof paths | null = null;
+      if (!handles) shaped = openPath ? deleteSegments(paths, selection) : deleteKeepingShape(paths, selection);
+      const next = shaped ?? deleteSelection(paths, selection);
+      const nextComps = comps.filter((_, i) => !compSel.has(i));
+      setSelection(new Set());
+      setCompSel(new Set());
+      setPaths(next);
+      setComps(nextComps);
+      commit(next, nextComps);
+      pen.current = { path: null, pendingOut: null };
+      return;
+    }
     if (name === "add-component") return setPicking(true);
     if (name === "select-all" || name === "invert-selection") {
       const { paths, comps, selection, compSel } = latest.current;
@@ -2331,20 +2423,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         return;
       }
       if (!e.ctrlKey && (e.key === "Delete" || e.key === "Backspace") && (selection.size || compSel.size)) {
-        // Delete keeps the curve's shape where nodes go; Alt+Delete removes the selected
-        // segments and opens the path, or deletes nodes plainly (SMO-45). Selected
-        // handles always use the plain delete.
-        const handles = [...selection].some((k) => { const [pi, ni] = parseKey(k); const n = paths[pi]?.nodes[ni]; return !!n && !isOn(n); });
-        let shaped: typeof paths | null = null;
-        if (!handles) shaped = e.altKey ? deleteSegments(paths, selection) : deleteKeepingShape(paths, selection);
-        const next = shaped ?? deleteSelection(paths, selection);
-        const nextComps = comps.filter((_, i) => !compSel.has(i));
-        setSelection(new Set());
-        setCompSel(new Set());
-        setPaths(next);
-        setComps(nextComps);
-        commit(next, nextComps);
-        pen.current = { path: null, pendingOut: null };
+        runCommand(e.altKey ? "delete-open" : "delete");
         e.preventDefault();
         return;
       }
@@ -2448,6 +2527,86 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const hasSelection = !!selGuide || selection.size > 0 || compSel.size > 0 || anchorSel.size > 0;
   const selectionTitle = selGuide ? t("Guide") : oneComp ? oneComp.base : oneAnchor ? oneAnchor.name : selectionLabel(selection.size, compSel.size, anchorSel.size);
   const pendingOut = pen.current.path !== null ? pen.current.pendingOut : null;
+  /** What the right-click menu offers for what was under the pointer (SMO-511). */
+  const contextItems = (m: NonNullable<typeof ctxMenu>): MenuItem[] => {
+    const out: MenuItem[] = [];
+    let separate = false;
+    const add = (item: MenuItem) => { out.push(separate ? { ...item, separatorBefore: true } : item); separate = false; };
+    const rule = () => { separate = out.length > 0; };
+    const cmd = (label: string, name: EditCommand, shortcut?: string): MenuItem => ({ label, shortcut, onSelect: () => { runCommand(name); } });
+    const picked = selection.size > 0 || compSel.size > 0;
+    if (layer.glyphLocked) {
+      add({ label: t("This glyph is locked. Unlock it to edit.") });
+      if (picked) add(cmd(t("Copy"), "copy", "Ctrl+C"));
+    } else {
+      if (picked) {
+        add(cmd(t("Cut"), "cut", "Ctrl+X"));
+        add(cmd(t("Copy"), "copy", "Ctrl+C"));
+      }
+      add(cmd(t("Paste"), "paste", "Ctrl+V"));
+      if (picked) {
+        add(cmd(t("Duplicate"), "duplicate", "Ctrl+D"));
+        add({ ...cmd(t("Delete"), "delete", "Del"), danger: true });
+        if (!editingBackground) {
+          rule();
+          add({ label: t("Flip horizontally"), onSelect: () => applyTransform({ mh: true }) });
+          add({ label: t("Flip vertically"), onSelect: () => applyTransform({ mv: true }) });
+          add({ label: t("Align"), submenu: ALIGN_BUTTONS.map(([op, label]) => ({ label: t(label), onSelect: () => runAlign(op) })) });
+          add(cmd(t("Join shapes"), "union"));
+          add(cmd(t("Component from Selection…"), "component-from-selection"));
+        }
+      }
+      if (m.node && !editingBackground) {
+        rule();
+        add(cmd(t("Open Corner"), "open-corner"));
+        add(cmd(t("Make Node First"), "make-node-first"));
+        if (selection.size === 2) add(cmd(t("Connect Nodes"), "connect-nodes"));
+        add(cmd(t("Reconnect Nodes"), "reconnect-nodes"));
+        add(cmd(t("Close Open Paths"), "close-open-paths"));
+        add(cmd(t("Reverse Selected Contours"), "reverse-contours"));
+        add(cmd(t("Tidy up Paths"), "tidy-up"));
+        rule();
+        for (const kind of ["corner", "cap", "segment"] as const) {
+          add({
+            label: kind === "corner" ? t("Add Corner Component…") : kind === "cap" ? t("Add Cap Component…") : t("Add Segment Component…"),
+            onSelect: () => {
+              const prefix = kind === "corner" ? "_corner" : kind === "cap" ? "_cap" : "_segment";
+              if (glyphs.some((g) => g.name.startsWith(prefix))) setPartPick({ kind, path: m.node![0], node: m.node![1] });
+              else onWarning?.(t("There are no {prefix} glyphs yet. Add one (for example {prefix}.serif) and draw its open path.", { prefix }));
+            },
+          });
+        }
+      }
+      if (m.path !== null && paths[m.path] && !editingBackground) {
+        const path = m.path;
+        rule();
+        add({ label: paths[path].locked ? t("Unlock Path") : t("Lock Path"), onSelect: () => togglePathLocked(path) });
+        add({ label: focusPath === path ? t("Clear Focus") : t("Focus on This Path"), onSelect: () => setFocusPath(focusPath === path ? null : path) });
+      }
+      if (m.extra) {
+        const x = m.extra;
+        rule();
+        add({
+          label: t("Add Corner Component…"),
+          onSelect: () => {
+            if (glyphs.some((g) => g.name.startsWith("_corner"))) setPartPick({ kind: "corner", path: x.path, node: x.node, crossing: [x.path2, x.node2] });
+            else onWarning?.(t("There are no {prefix} glyphs yet. Add one (for example {prefix}.serif) and draw its open path.", { prefix: "_corner" }));
+          },
+        });
+      }
+      if (m.comp !== null && comps[m.comp]) {
+        const comp = m.comp;
+        rule();
+        add({ label: comps[comp].locked ? t("Unlock Component") : t("Lock Component"), onSelect: () => toggleComponentLocked(comp) });
+      }
+      rule();
+      if (!editingBackground) add({ label: t("Add Anchor"), onSelect: () => addAnchorAt(m.wx, m.wy) });
+      add({ label: t("Add Horizontal Guide"), onSelect: () => addGuideAt(m.wx, m.wy, 0) });
+      add({ label: t("Add Vertical Guide"), onSelect: () => addGuideAt(m.wx, m.wy, 90) });
+    }
+    if (onOpenGlyph) { rule(); add({ label: t("Glyphs Using “{name}”…", { name: glyph }), onSelect: showUsers }); }
+    return out;
+  };
   const penPath = pen.current.path !== null ? paths[pen.current.path] : undefined;
   const lastPen = penPath && !penPath.closed ? penPath.nodes[penPath.nodes.length - 1] : undefined;
   // Alt over a selection of whole paths or components: the copy cursor (SMO-45).
@@ -2580,7 +2739,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       )}
       <div className="canvas-wrap" ref={wrapRef}>
         <svg ref={svgRef} className="canvas" width={size.w} height={size.h} style={{ cursor: cursorStyle }}
-          onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={() => setCursor(null)}
+          onPointerDown={(e) => { setHoverPath(null); onPointerDown(e); }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={() => { setCursor(null); setHoverPath(null); }}
           onContextMenu={(e) => {
             if (activeTool !== "select") return;
             e.preventDefault();
@@ -2593,17 +2752,34 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               setCompSel(new Set());
               setAnchorSel(new Set());
             }
+            // Right-clicking inside a shape that isn't selected picks it first.
+            const inside = hit || layer.glyphLocked || editingBackground ? null : hitFill(w);
+            if (inside !== null) {
+              const keys = pathNodeKeys(paths, inside);
+              if (![...keys].every((k) => selection.has(k))) {
+                setSelection(keys);
+                setCompSel(new Set());
+                setAnchorSel(new Set());
+                setBoxFor(keys);
+              }
+            }
             // An extra node under the pointer (shown, not on a node): Add Corner Component (SMO-62).
             const extra = layer.glyphLocked || editingBackground || hit || !showExtraNodes ? null
               : (layer.extraNodes ?? []).find((n) => { const q = toScreen(n.x, n.y); return Math.hypot(q.x - sp.x, q.y - sp.y) <= HIT; }) ?? null;
             const path = layer.glyphLocked || editingBackground || extra ? null : hit ? parseKey(hit)[0] : hitPath(w);
             // A component under the pointer (and no node or path): Lock/Unlock Component (SMO-62).
             const comp = layer.glyphLocked || editingBackground || hit || extra || path !== null ? null : hitComponent(w);
-            setCtxMenu({ x: sp.x, y: sp.y, wx: wp.x, wy: wp.y, node: hit ? parseKey(hit) : null, path, comp, extra });
+            setCtxMenu({ x: e.clientX, y: e.clientY, wx: wp.x, wy: wp.y, node: hit ? parseKey(hit) : null, path: path ?? inside, comp, extra });
           }}
           onDoubleClick={(e) => {
             if (tool !== "select") return;
             const sp = local(e);
+            // A picked shape opens to its points: the handles go and nodes can be picked.
+            if (boxFor === selection && hitFill(toWorld(sp.x, sp.y)) !== null) {
+              setSelection(new Set());
+              setBoxFor(null);
+              return;
+            }
             const gh = hitGuide(sp);
             if (gh) {
               setGuideSel(gh);
@@ -2795,6 +2971,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               <path key={`ph${pi}`} d={pathsToSvg([p])} data-path={pi} className={`path-hit${p.locked ? " is-locked" : ""}`} fill="none" strokeWidth={(HIT + 3) / view.s} pointerEvents="stroke" />
             ))}
             {preview && <path d={pathsToSvg([preview])} className="preview-outline" />}
+            {hoverPath !== null && paths[hoverPath] && <path d={pathsToSvg([paths[hoverPath]])} className="hover-outline" pointerEvents="none" />}
             {alignGhost && <path d={pathsToSvg(alignGhost.paths) + alignGhost.componentSvg} className="preview-outline" pointerEvents="none" />}
           </g>
           {/* Colour layers, over the glyph's fill, under its points */}
@@ -2804,6 +2981,26 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 opacity={currentLayer?.kind === "color" ? 0.55 : 0.35} highlight={currentLayer?.kind === "color" ? masterId : undefined} />
             </g>
           )}
+          {/* Alt+hover: the space between the selection and the shape under the pointer. */}
+          {altDown && activeTool === "select" && hoverPath !== null && selection.size > 0 && (() => {
+            if ([...selection].some((k) => parseKey(k)[0] === hoverPath)) return null;
+            const a = selectedBounds(paths, selection);
+            const b = paths[hoverPath] ? selectedBounds(paths, pathNodeKeys(paths, hoverPath)) : null;
+            if (!a || !b) return null;
+            return (
+              <g className="gap-lines" pointerEvents="none">
+                {gaps(a, b).map((g, i) => {
+                  const from = toScreen(g.from.x, g.from.y), to = toScreen(g.to.x, g.to.y);
+                  return (
+                    <g key={i}>
+                      <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
+                      <text x={(from.x + to.x) / 2 + 4} y={(from.y + to.y) / 2 - 4}>{Math.round(g.length)}</text>
+                    </g>
+                  );
+                })}
+              </g>
+            );
+          })()}
           {/* Component labels */}
           {comps.map((c, i) => {
             const at = toScreen(c.transform[4] + c.dx, c.transform[5] + c.dy);
@@ -3106,6 +3303,22 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           })()}
           {snapLine?.x !== undefined && <line x1={toScreen(snapLine.x, 0).x} x2={toScreen(snapLine.x, 0).x} y1={0} y2={size.h} className="snap-line" pointerEvents="none" />}
           {snapLine?.y !== undefined && <line x1={0} x2={size.w} y1={toScreen(0, snapLine.y).y} y2={toScreen(0, snapLine.y).y} className="snap-line" pointerEvents="none" />}
+          {/* A picked shape's handles and size (SMO-510). */}
+          {activeTool === "select" && boxFor === selection && (() => {
+            const b = selectedBounds(paths, selection);
+            if (!b) return null;
+            const top = toScreen(b.minX, b.maxY), low = toScreen(b.maxX, b.minY);
+            return (
+              <g className="shape-box" pointerEvents="none">
+                <rect x={top.x} y={top.y} width={low.x - top.x} height={low.y - top.y} />
+                {HANDLES.map((_, i) => {
+                  const at = toScreen(handlePoint(b, i).x, handlePoint(b, i).y);
+                  return <rect key={i} className="shape-handle" x={at.x - 4} y={at.y - 4} width={8} height={8} />;
+                })}
+                <text x={(top.x + low.x) / 2} y={low.y + 18} textAnchor="middle">{Math.round(b.maxX - b.minX)} × {Math.round(b.maxY - b.minY)}</text>
+              </g>
+            );
+          })()}
           {pencilPts && pencilPts.length > 1 && <polyline className="pencil-stroke" points={pencilPts.map((p) => `${p.x},${p.y}`).join(" ")} pointerEvents="none" />}
           {lassoPts && lassoPts.length > 1 && <polygon className="marquee" points={lassoPts.map((p) => `${p.x},${p.y}`).join(" ")} pointerEvents="none" />}
           {marquee && <rect className="marquee" x={Math.min(marquee.x0, marquee.x1)} y={Math.min(marquee.y0, marquee.y1)} width={Math.abs(marquee.x1 - marquee.x0)} height={Math.abs(marquee.y1 - marquee.y0)} />}
@@ -3313,79 +3526,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             </div>
           </div>
         )}
-        {ctxMenu && (
-          <div className="ctx-menu" style={{ left: ctxMenu.x, top: ctxMenu.y }} role="menu">
-            {layer.glyphLocked ? (
-              <span className="ctx-note k-caption muted">{t("This glyph is locked. Unlock it to edit.")}</span>
-            ) : <>
-              {!editingBackground && (selection.size > 0 || compSel.size > 0) && <>
-                <button type="button" role="menuitem" onClick={() => { runCommand("component-from-selection"); setCtxMenu(null); }}>{t("Component from Selection…")}</button>
-                <span className="ctx-sep" />
-              </>}
-              {ctxMenu.node && !editingBackground && <>
-                <button type="button" role="menuitem" onClick={() => { runCommand("open-corner"); setCtxMenu(null); }}>{t("Open Corner")}</button>
-                <button type="button" role="menuitem" onClick={() => { runCommand("make-node-first"); setCtxMenu(null); }}>{t("Make Node First")}</button>
-                {selection.size === 2 && <button type="button" role="menuitem" onClick={() => { runCommand("connect-nodes"); setCtxMenu(null); }}>{t("Connect Nodes")}</button>}
-                <button type="button" role="menuitem" onClick={() => { runCommand("reconnect-nodes"); setCtxMenu(null); }}>{t("Reconnect Nodes")}</button>
-                <span className="ctx-sep" />
-                <button type="button" role="menuitem" onClick={() => { runCommand("close-open-paths"); setCtxMenu(null); }}>{t("Close Open Paths")}</button>
-                <button type="button" role="menuitem" onClick={() => { runCommand("reverse-contours"); setCtxMenu(null); }}>{t("Reverse Selected Contours")}</button>
-                <button type="button" role="menuitem" onClick={() => { runCommand("tidy-up"); setCtxMenu(null); }}>{t("Tidy up Paths")}</button>
-                <span className="ctx-sep" />
-                {(["corner", "cap", "segment"] as const).map((kind) => (
-                  <button key={kind} type="button" role="menuitem" onClick={() => {
-                    const prefix = kind === "corner" ? "_corner" : kind === "cap" ? "_cap" : "_segment";
-                    if (glyphs.some((g) => g.name.startsWith(prefix))) setPartPick({ kind, path: ctxMenu.node![0], node: ctxMenu.node![1] });
-                    else onWarning?.(t("There are no {prefix} glyphs yet. Add one (for example {prefix}.serif) and draw its open path.", { prefix }));
-                    setCtxMenu(null);
-                  }}>
-                    {kind === "corner" ? t("Add Corner Component…") : kind === "cap" ? t("Add Cap Component…") : t("Add Segment Component…")}
-                  </button>
-                ))}
-                <span className="ctx-sep" />
-              </>}
-              {ctxMenu.path !== null && paths[ctxMenu.path] && !editingBackground && <>
-                <button type="button" role="menuitem" onClick={() => { togglePathLocked(ctxMenu.path!); setCtxMenu(null); }}>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                    <rect x="5" y="11" width="14" height="9" rx="2" />
-                    {paths[ctxMenu.path].locked ? <path d="M8 11V7a4 4 0 0 1 7.5-2" /> : <path d="M8 11V7a4 4 0 0 1 8 0v4" />}
-                  </svg>
-                  {paths[ctxMenu.path].locked ? t("Unlock Path") : t("Lock Path")}
-                </button>
-                <button type="button" role="menuitem" onClick={() => { setFocusPath(focusPath === ctxMenu.path ? null : ctxMenu.path); setCtxMenu(null); }}>
-                  {focusPath === ctxMenu.path ? t("Clear Focus") : t("Focus on This Path")}
-                </button>
-                <span className="ctx-sep" />
-              </>}
-              {ctxMenu.extra && <>
-                <button type="button" role="menuitem" onClick={() => {
-                  const x = ctxMenu.extra!;
-                  if (glyphs.some((g) => g.name.startsWith("_corner"))) setPartPick({ kind: "corner", path: x.path, node: x.node, crossing: [x.path2, x.node2] });
-                  else onWarning?.(t("There are no {prefix} glyphs yet. Add one (for example {prefix}.serif) and draw its open path.", { prefix: "_corner" }));
-                  setCtxMenu(null);
-                }}>{t("Add Corner Component…")}</button>
-                <span className="ctx-sep" />
-              </>}
-              {ctxMenu.comp !== null && comps[ctxMenu.comp] && <>
-                <button type="button" role="menuitem" onClick={() => { toggleComponentLocked(ctxMenu.comp!); setCtxMenu(null); }}>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                    <rect x="5" y="11" width="14" height="9" rx="2" />
-                    {comps[ctxMenu.comp].locked ? <path d="M8 11V7a4 4 0 0 1 7.5-2" /> : <path d="M8 11V7a4 4 0 0 1 8 0v4" />}
-                  </svg>
-                  {comps[ctxMenu.comp].locked ? t("Unlock Component") : t("Lock Component")}
-                </button>
-                <span className="ctx-sep" />
-              </>}
-              {!editingBackground && <button type="button" role="menuitem" onClick={() => { addAnchorAt(ctxMenu.wx, ctxMenu.wy); setCtxMenu(null); }}>{t("Add Anchor")}</button>}
-              <button type="button" role="menuitem" onClick={() => { addGuideAt(ctxMenu.wx, ctxMenu.wy, 0); setCtxMenu(null); }}>{t("Add Horizontal Guide")}</button>
-              <button type="button" role="menuitem" onClick={() => { addGuideAt(ctxMenu.wx, ctxMenu.wy, 90); setCtxMenu(null); }}>{t("Add Vertical Guide")}</button>
-            </>}
-            {onOpenGlyph && <>
-              <span className="ctx-sep" />
-              <button type="button" role="menuitem" onClick={() => { showUsers(); setCtxMenu(null); }}>{t("Glyphs Using “{name}”…", { name: glyph })}</button>
-            </>}
-          </div>
-        )}
+        {ctxMenu && <ContextMenu x={ctxMenu.x} y={ctxMenu.y} label={t("Glyph editor")} items={() => contextItems(ctxMenu)} onClose={closeCtxMenu} />}
         {editingBackground && (
           <div className="bg-banner" role="status">{t("Editing the background · Ctrl+B returns to the outline")}</div>
         )}
@@ -3564,7 +3705,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               <fieldset key={group} className="inspector-buttons" aria-label={t(group)}>
                 {group === "Distribute" && <span className="k-caption muted">{t(group)}</span>}
                 {ALIGN_BUTTONS.slice(from, to).map(([op, label, icon]) => (
-                  <button key={op} type="button" className="icon-btn align-btn" data-tip={t(label)} aria-label={t(label)} disabled={!!layer.glyphLocked}
+                  <button key={op} type="button" className="icon-btn align-btn" title={t(label)} aria-label={t(label)} disabled={!!layer.glyphLocked}
                     onClick={() => runAlign(op)} onPointerEnter={() => showAlignGhost(op)} onPointerLeave={() => showAlignGhost(null)}
                     onFocus={() => showAlignGhost(op)} onBlur={() => showAlignGhost(null)}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">{icon}</svg>

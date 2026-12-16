@@ -12,6 +12,8 @@ export interface MenuItem {
   separatorBefore?: boolean;
   /** Shows a check mark (toggles such as View › Show Metrics). */
   checked?: boolean;
+  /** Removes something: drawn in the danger colour. */
+  danger?: boolean;
   /** A nested submenu (Script folders). */
   submenu?: MenuItem[];
 }
@@ -92,7 +94,7 @@ export function TitleBar({ title, menus, onSearch }: { title: string; menus: Men
 }
 
 /** One menu's items; a submenu opens to the side on hover (Script folders). */
-function MenuItems({ items, onPick }: { items: MenuItem[]; onPick: () => void }) {
+export function MenuItems({ items, onPick }: { items: MenuItem[]; onPick: () => void }) {
   const [sub, setSub] = useState<number | null>(null);
   const openSub = (i: number, row: HTMLElement) => {
     const r = row.getBoundingClientRect();
@@ -131,7 +133,7 @@ function MenuItems({ items, onPick }: { items: MenuItem[]; onPick: () => void })
             <button
               role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
               aria-checked={item.checked}
-              className="menu-item"
+              className={`menu-item${item.danger ? " is-danger" : ""}`}
               disabled={item.disabled || !item.onSelect}
               onMouseEnter={() => setSub(null)}
               onClick={() => {
