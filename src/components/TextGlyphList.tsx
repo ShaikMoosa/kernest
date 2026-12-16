@@ -20,8 +20,9 @@ export function TextGlyphList({ masterId, version, current, onPick, title }: Pro
   const [query, setQuery] = useState("");
   useEffect(() => {
     let live = true;
-    backend.fontView(masterId).then((view) => { if (live) setGlyphs(view.glyphs); }, () => {});
-    return () => { live = false; };
+    // Reading the whole font is slow in a big one: wait for a run of edits to pause.
+    const later = setTimeout(() => { backend.fontView(masterId).then((view) => { if (live) setGlyphs(view.glyphs); }, () => {}); }, 400);
+    return () => { live = false; clearTimeout(later); };
   }, [masterId, version]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
