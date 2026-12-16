@@ -249,6 +249,7 @@ fn main() {
             tools::set_guide_scope,
             tools::transform,
             tools::align_selection,
+            tools::align_preview,
             tools::background_edit,
             tools::update_background,
             tools::measure,

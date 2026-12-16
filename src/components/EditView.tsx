@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
 import { backend, errorMessage, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
@@ -22,6 +22,8 @@ import { PaintDialog } from "./PaintDialog";
 import { PixelPreviewPanel } from "./PixelPreviewPanel";
 import { PreviewDock } from "./PreviewPane";
 import { defaultPreviewText } from "../lib/previewPane";
+import { EditToolbar, TOOLS, ViewControls, toolKey, toolName, type Tool } from "./EditToolbar";
+import { loadPreset, subscribePreset } from "../lib/preset";
 import { formatDistance, guideSegment } from "../lib/measureLine";
 import { inflectionPoints, zoomToRect, zoomView } from "../lib/editTools";
 import { deleteKeepingShape, deleteSegments, wholePaths, withCopies } from "../lib/eraseNodes";
@@ -30,7 +32,6 @@ import { currentTension, selectionSpan, setTension, stemMatches, tensionPresets,
 import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionOnSwitch, lineToCurve, movePointsOnly, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, penInHandle, segmentKeys, stepPoint, toggleSmooth, wheelPan, type Segment } from "../lib/editTools";
 import { MasterOverlay } from "./MasterOverlay";
 
-type Tool = "select" | "pen" | "pencil" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "tt" | "hand" | "measure" | "zoom";
 type AnnotSub = "select" | Annotation["kind"];
 interface Pt { x: number; y: number }
 interface View { s: number; ox: number; oy: number }
@@ -39,24 +40,6 @@ interface Comp extends ComponentView { dx: number; dy: number }
 type GuideScope = "local" | "global";
 interface GuideRef { scope: GuideScope; index: number }
 
-const TOOLS: { id: Tool; key: string; shift?: boolean; label: string; icon: React.ReactNode }[] = [
-  { id: "select", key: "v", label: "Select (V)", icon: <path d="M6 3l12 9-6 1-3 6z" /> },
-  { id: "pen", key: "p", label: "Pen (P)", icon: <><path d="M12 3l6 10-6 8-6-8z" /><circle cx="12" cy="12" r="1.6" /></> },
-  { id: "pencil", key: "p", shift: true, label: "Pencil (Shift+P)", icon: <><path d="M4 20l1.2-4.6L15.8 4.8a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z" /><path d="M14 6.6l3.4 3.4" /></> },
-  { id: "rect", key: "f", label: "Rectangle (F)", icon: <rect x="5" y="6" width="14" height="12" rx="1" /> },
-  { id: "ellipse", key: "e", shift: true, label: "Ellipse (Shift+E)", icon: <ellipse cx="12" cy="12" rx="7.5" ry="6.5" /> },
-  { id: "knife", key: "e", label: "Knife (E)", icon: <><path d="M4 20l9-9" /><path d="M13 11l3.2-5.4a2.1 2.1 0 0 1 3.6 2.1L15 13z" /></> },
-  { id: "pixel", key: "x", label: "Pixel (X)", icon: <><rect x="4" y="4" width="7" height="7" /><rect x="13" y="13" width="7" height="7" /><rect x="4" y="13" width="7" height="7" opacity="0.4" /></> },
-  { id: "annotate", key: "a", label: "Annotate (A)", icon: <><path d="M5 4h14v11H9l-4 4z" /><path d="M9 9h6" /></> },
-  { id: "hoi", key: "i", label: "Interpolation curves (I)", icon: <><path d="M5 18C6 9 13 6 19 6" strokeDasharray="2 2" /><path d="M5 15l3 3-3 3-3-3z" /><path d="M19 3l3 3-3 3-3-3z" /></> },
-  { id: "tt", key: "i", shift: true, label: "TrueType Instructor (Shift+I)", icon: <><path d="M4 6h10M9 6v12" /><path d="M14 11h6M17 11v7" /><path d="M3 21h18" strokeDasharray="2 2" /></> },
-  { id: "measure", key: "l", label: "Measure (L)", icon: <><path d="M4 20L20 4" /><path d="M4 15v5h5" /><path d="M20 9V4h-5" /></> },
-  { id: "zoom", key: "z", label: "Zoom (Z) · or hold Ctrl+Space", icon: <><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5 5" /><path d="M8 10.5h5M10.5 8v5" /></> },
-  { id: "hand", key: "h", label: "Hand (H) · or hold Space", icon: <path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11V5a1.5 1.5 0 0 1 3 0v6V6.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2L4 15a1.5 1.5 0 0 1 2.2-2z" /> },
-];
-
-/** The Select tool's lasso icon, shown in the toolbar while lasso selection is on. */
-const LASSO_ICON = <><path d="M12 5c4.4 0 8 2 8 4.6S16.4 14.2 12 14.2 4 12.2 4 9.6 7.6 5 12 5z" strokeDasharray="2.6 2" /><path d="M6.5 12.6c-.8 1.6.2 3.4 2 3.4 1.4 0 1.6 1.6.6 2.6" /></>;
 const SELECT_SHAPE_KEY = "kernest.selectShape";
 /** Fit Curve's preset range (SMO-48), kept between sessions. */
 const FIT_CURVE_KEY = "kernest.fitCurve";
@@ -99,7 +82,7 @@ export type EditCommand = "add-component" | "cut" | "copy" | "paste" | "correct-
   | "edit-background" | "to-background" | "add-to-background" | "swap-background" | "clear-background"
   | "open-corner" | "reconnect-nodes" | "connect-nodes" | "close-open-paths" | "make-node-first" | "reverse-contours" | "tidy-up" | "round-coordinates"
   | "harmonize" | "super-smooth" | "align-selection" | "component-from-selection" | "union" | "subtract" | "intersect" | "focus-path" | "clear-focus"
-  | "select-all" | "deselect-all" | "invert-selection" | "zoom-in" | "zoom-out" | "zoom-fit" | "zoom-actual" | "shape-order";
+  | "select-all" | "deselect-all" | "invert-selection" | "zoom-in" | "zoom-out" | "zoom-fit" | "zoom-actual" | "zoom-selection" | "duplicate" | "shape-order";
 export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new CustomEvent("kernest:edit", { detail: name }));
 
 // Clipboard shared by all Edit View tabs; also mirrored to the system clipboard as JSON.
@@ -286,6 +269,10 @@ interface Props {
   onPickLayer?: (key: string) => void;
   /** Enabled reporter plug-ins; their drawing is overlaid on the canvas. */
   reporters?: string[];
+  /** The glyph's own properties, shown in the inspector when nothing is selected. */
+  glyphSection?: React.ReactNode;
+  /** An align or distribute button moved something; offers Undo. */
+  onAligned?: (message: string) => void;
   /** View › Show Preview: the preview pane under the canvas (SMO-36). */
   showPreview?: boolean;
   onTogglePreview?: () => void;
@@ -326,7 +313,7 @@ function pixelCells(preview: TtPreview): { cells: [number, number][]; left: numb
   return { cells, left, right, top, bottom };
 }
 
-export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph }: Props) {
+export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -503,8 +490,6 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   // Each glyph tab follows the shape last chosen in any tab.
   useEffect(() => { if (active) setSelectShapeState(storedSelectShape()); }, [active]);
   const [lassoPts, setLassoPts] = useState<LassoPt[] | null>(null);
-  const [selectMenu, setSelectMenu] = useState(false);
-  const selectHold = useRef<number | null>(null);
   const [preview, setPreview] = useState<EditPath | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
   // Ctrl+Space held: the Zoom tool for now (SMO-49); Alt held: it zooms out.
@@ -583,6 +568,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const [pixelDraft, setPixelDraft] = useState<{ on: boolean; cells: [number, number][] } | null>(null);
   const [askPixelGlyph, setAskPixelGlyph] = useState(false);
   const [transformOpen, setTransformOpen] = useState(false);
+  const preset = useSyncExternalStore(subscribePreset, loadPreset);
+  // What an align button would do, drawn while it is hovered (SMO-512).
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [alignGhost, setAlignGhost] = useState<LayerView | null>(null);
+  const ghostSeq = useRef(0);
   // Fit Curve and Dimensions palette sections (SMO-48).
   const [fitOpen, setFitOpen] = useState(false);
   const [fitRange, setFitRangeState] = useState(storedFitRange);
@@ -1145,21 +1135,23 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     return b;
   };
 
-  const applyTransform = () => {
+  /** Applies one transform value at once; the fields then read neutral again. */
+  const applyTransform = (patch: Partial<typeof tf>) => {
+    const v = { ...tf, sx: 100, sy: 100, rot: 0, kx: 0, ky: 0, mh: false, mv: false, ...patch };
     const b = contentBounds();
-    const o = b ? originPoint(b, tf.origin) : { x: 0, y: 0 };
-    const r = (tf.rot * Math.PI) / 180;
-    const scale = [tf.sx / 100, 0, 0, tf.sy / 100, 0, 0];
-    const skew = [1, Math.tan((tf.ky * Math.PI) / 180), Math.tan((tf.kx * Math.PI) / 180), 1, 0, 0];
+    const o = b ? originPoint(b, v.origin) : { x: 0, y: 0 };
+    const r = (v.rot * Math.PI) / 180;
+    const scale = [v.sx / 100, 0, 0, v.sy / 100, 0, 0];
+    const skew = [1, Math.tan((v.ky * Math.PI) / 180), Math.tan((v.kx * Math.PI) / 180), 1, 0, 0];
     const rotate = [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0];
-    const mirror = [tf.mh ? -1 : 1, 0, 0, tf.mv ? -1 : 1, 0, 0];
+    const mirror = [v.mh ? -1 : 1, 0, 0, v.mv ? -1 : 1, 0, 0];
     // Same order as the engine's panel affine: scale, skew, rotate, mirror.
     // The engine wraps it about the origin, so it is sent without a shift.
     const affine = mulAffine(mirror, mulAffine(rotate, mulAffine(skew, scale)));
     const bg = latest.current.editingBackground;
     chain.current = chain.current.then(async () => {
       try {
-        accept(await backend.transform(glyph, masterId, currentSelection(), affine, [o.x, o.y], tf.allMasters && !bg, bg));
+        accept(await backend.transform(glyph, masterId, currentSelection(), affine, [o.x, o.y], v.allMasters && !bg, bg));
       } catch (e) {
         onError(e);
       }
@@ -1200,19 +1192,37 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     return { xs, ys };
   };
 
+  /** The coordinate the "Align to" choice stands for, or undefined for the selection's box. */
+  const alignTarget = (op: AlignOp, l: LayerView): number | undefined => {
+    const horizontal = op === "left" || op === "h-center" || op === "right";
+    const vertical = op === "top" || op === "v-center" || op === "bottom";
+    if (horizontal && alignTo === "width") return op === "left" ? 0 : op === "right" ? l.width : l.width / 2;
+    if (vertical && alignTo !== "selection" && alignTo !== "width") return alignTo === "baseline" ? 0 : l.metrics[alignTo];
+    return undefined;
+  };
+
+  const showAlignGhost = (op: AlignOp | null) => {
+    const seq = ++ghostSeq.current;
+    const l = latest.current.layer;
+    if (!op || !l || latest.current.editingBackground) { setAlignGhost(null); return; }
+    backend.alignPreview(glyph, masterId, currentSelection(), op, alignTarget(op, l), tf.origin)
+      .then((g) => { if (seq === ghostSeq.current) setAlignGhost(g); }, () => {});
+  };
+
   /** Aligns or distributes the selection; `origin` is for Align Selection ("points"). */
   const runAlign = (op: AlignOp) => {
     const l = latest.current.layer;
     if (!l || latest.current.editingBackground) return;
-    const horizontal = op === "left" || op === "h-center" || op === "right";
-    const vertical = op === "top" || op === "v-center" || op === "bottom";
-    let to: number | undefined;
-    if (horizontal && alignTo === "width") to = op === "left" ? 0 : op === "right" ? l.width : l.width / 2;
-    if (vertical && alignTo !== "selection" && alignTo !== "width") to = alignTo === "baseline" ? 0 : l.metrics[alignTo];
+    showAlignGhost(null);
+    const to = alignTarget(op, l);
     const sel = currentSelection();
+    const name = ALIGN_BUTTONS.find(([id]) => id === op)?.[1] ?? "Align Selection";
+    const before = JSON.stringify([latest.current.paths, latest.current.comps.map((c) => c.transform)]);
     chain.current = chain.current.then(async () => {
       try {
-        accept(await backend.alignSelection(glyph, masterId, sel, op, to, tf.origin));
+        const next = await backend.alignSelection(glyph, masterId, sel, op, to, tf.origin);
+        accept(next);
+        if (JSON.stringify([next.paths, next.components.map((c) => c.transform)]) !== before) onAligned?.(t("Done: {action}", { action: t(name) }));
       } catch (e) {
         onError(e);
       }
@@ -2162,7 +2172,37 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       });
       return;
     }
+    if (name === "zoom-selection") {
+      const m = measured.current;
+      const { paths, comps, selection, compSel } = latest.current;
+      let box = selection.size ? selectedBounds(paths, selection) : null;
+      for (const i of compSel) {
+        const c = comps[i] && svgBounds(comps[i].svg);
+        if (!c) continue;
+        const moved = { minX: c.minX + comps[i].dx, minY: c.minY + comps[i].dy, maxX: c.maxX + comps[i].dx, maxY: c.maxY + comps[i].dy };
+        box = box ? { minX: Math.min(box.minX, moved.minX), minY: Math.min(box.minY, moved.minY), maxX: Math.max(box.maxX, moved.maxX), maxY: Math.max(box.maxY, moved.maxY) } : moved;
+      }
+      if (!box) return fit();
+      if (!m) return;
+      const scale = Math.min(8, m.w / (Math.max(box.maxX - box.minX, 40) * 1.4), m.h / (Math.max(box.maxY - box.minY, 40) * 1.4));
+      setView({ s: scale, ox: m.w / 2 - ((box.minX + box.maxX) / 2) * scale, oy: m.h / 2 + ((box.minY + box.maxY) / 2) * scale });
+      return;
+    }
     const { pathIdx, data } = selectedContent();
+    if (name === "duplicate") {
+      if (latest.current.layer?.glyphLocked || (!data.paths.length && !data.components.length)) return;
+      const { paths, comps } = latest.current;
+      // A copy lands a little right of and below the original, selected.
+      const copies = clonePaths(data.paths).map((p) => ({ ...p, locked: false, nodes: p.nodes.map((n) => ({ ...n, x: n.x + 20, y: n.y - 20 })) }));
+      const nextPaths = [...paths, ...copies];
+      const nextComps = [...comps, ...data.components.map((c) => ({ ...c, locked: false, align: false, transform: c.transform.map((v, i) => (i === 4 ? v + 20 : i === 5 ? v - 20 : v)), svg: "", dx: 0, dy: 0 }))];
+      setPaths(nextPaths);
+      setComps(nextComps);
+      setSelection(new Set(copies.flatMap((p, i) => p.nodes.map((_, ni) => nodeKey(paths.length + i, ni)))));
+      setCompSel(new Set(data.components.map((_, i) => comps.length + i)));
+      commit(nextPaths, nextComps);
+      return;
+    }
     if (name === "copy" || name === "cut") {
       if (!data.paths.length && !data.components.length) return;
       writeClipboard(data);
@@ -2330,9 +2370,16 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         pen.current = { path: null, pendingOut: null };
         return;
       }
-      const t = TOOLS.find((x) => x.key === e.key.toLowerCase() && !!x.shift === e.shiftKey);
-      if (t) {
-        setTool(t.id);
+      // Shift+1 fits the glyph, Shift+2 the selection (as in Figma); read by position,
+      // since Shift changes the character.
+      if (e.shiftKey && !e.altKey && !e.ctrlKey && (e.code === "Digit1" || e.code === "Digit2")) {
+        runCommand(e.code === "Digit1" ? "zoom-fit" : "zoom-selection");
+        e.preventDefault();
+        return;
+      }
+      const picked = !e.altKey && TOOLS.find((x) => { const k = toolKey(x.id, preset); return k.key === e.key.toLowerCase() && !!k.shift === e.shiftKey; });
+      if (picked) {
+        setTool(picked.id);
         pen.current = { path: null, pendingOut: null };
       }
     };
@@ -2347,7 +2394,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, selectShape]);
+  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, selectShape, preset]);
 
   const glyphNames = useMemo(() => new Set(glyphs.map((g) => g.name)), [glyphs]);
 
@@ -2392,6 +2439,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const oneNode = one ? paths[one[0]]?.nodes[one[1]] : undefined;
   const oneComp = compSel.size === 1 && selection.size === 0 && anchorSel.size === 0 && !selGuide ? comps[[...compSel][0]] : undefined;
   const oneAnchor = anchorSel.size === 1 && selection.size === 0 && compSel.size === 0 && !selGuide ? anchors.find((a) => a.name === [...anchorSel][0]) : undefined;
+  const hasSelection = !!selGuide || selection.size > 0 || compSel.size > 0 || anchorSel.size > 0;
+  const selectionTitle = selGuide ? t("Guide") : oneComp ? oneComp.base : oneAnchor ? oneAnchor.name : selectionLabel(selection.size, compSel.size, anchorSel.size);
   const pendingOut = pen.current.path !== null ? pen.current.pendingOut : null;
   const penPath = pen.current.path !== null ? paths[pen.current.path] : undefined;
   const lastPen = penPath && !penPath.closed ? penPath.nodes[penPath.nodes.length - 1] : undefined;
@@ -2406,70 +2455,123 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
 
   return (
     <div className="editor">
-      <div className="toolbar" role="toolbar" aria-label={t("Tools")}>
-        {TOOLS.map((tl) => {
-          if (tl.id !== "select") return (
-            <button key={tl.id} className={`tool${tool === tl.id ? " is-selected" : ""}`} title={t(tl.label)} aria-label={t(tl.label)} aria-pressed={tool === tl.id}
-              onClick={() => { setTool(tl.id); pen.current = { path: null, pendingOut: null }; }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">{tl.icon}</svg>
-            </button>
-          );
-          // Select: hold it or right-click it to choose rectangle or lasso selection.
-          const lasso = selectShape === "lasso";
-          const label = lasso ? t("Lasso Select (Shift+V)") : t(tl.label);
-          const stopHold = () => { if (selectHold.current) { window.clearTimeout(selectHold.current); selectHold.current = null; } };
-          const choose = (shape: "rect" | "lasso") => { setSelectShape(shape); setTool("select"); setSelectMenu(false); pen.current = { path: null, pendingOut: null }; };
-          return (
-            <span key={tl.id} className="tool-wrap">
-              <button className={`tool${tool === tl.id ? " is-selected" : ""}`} title={t("{tool} · hold or right-click to choose rectangle or lasso", { tool: label })} aria-label={label} aria-pressed={tool === tl.id} aria-haspopup="menu" aria-expanded={selectMenu}
-                onClick={() => { if (selectMenu) return; setTool(tl.id); pen.current = { path: null, pendingOut: null }; }}
-                onPointerDown={() => { stopHold(); selectHold.current = window.setTimeout(() => { selectHold.current = null; setSelectMenu(true); }, 450); }}
-                onPointerUp={stopHold} onPointerLeave={stopHold}
-                onContextMenu={(e) => { e.preventDefault(); stopHold(); setSelectMenu(true); }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">{lasso ? LASSO_ICON : tl.icon}</svg>
-              </button>
-              {selectMenu && <>
-                <span className="tool-menu-scrim" onPointerDown={() => setSelectMenu(false)} />
-                <div className="ctx-menu tool-menu" role="menu" aria-label={t("Selection shape")}
-                  onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setSelectMenu(false); } }}>
-                  <button type="button" role="menuitemradio" aria-checked={!lasso} autoFocus={!lasso} onClick={() => choose("rect")}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">{tl.icon}</svg>{t("Select (V)")}
-                  </button>
-                  <button type="button" role="menuitemradio" aria-checked={lasso} autoFocus={lasso} onClick={() => choose("lasso")}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">{LASSO_ICON}</svg>{t("Lasso Select (Shift+V)")}
-                  </button>
-                </div>
-              </>}
-            </span>
-          );
-        })}
-        <span className="toolbar-sep" />
-        <button className="btn btn-secondary btn-sm" onClick={() => setPicking(true)} title={t("Add Component (Ctrl+Shift+C)")}>{t("Add Component")}</button>
-        <span className="toolbar-sep" />
-        {layer.glyphLocked && (
-          <span className="locked-badge k-caption" role="status" title={t("This glyph is locked. Unlock it to edit.")}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
-            </svg>
-            {t("Locked")}
-          </span>
-        )}
-        <span className="toolbar-hint k-caption muted" title={hint(activeTool, selectShape === "lasso")}>{toolName(activeTool, selectShape === "lasso")}</span>
-        <span className="spacer" />
-        {onToggleView && (
-          <div className="segmented view-toggles" role="group" aria-label={t("Show")}>
-            {([["nodes", "Nodes", showNodes], ["metrics", "Metrics", showMetrics], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground]] as const).map(([key, label, on]) => (
-              <button key={key} type="button" className={`segment${on ? " is-selected" : ""}`} aria-pressed={on} onClick={() => onToggleView(key)}
-                title={t("Show or hide {what}", { what: t(label) })}>{t(label)}</button>
-            ))}
-          </div>
-        )}
-        <button type="button" className="icon-btn sidebar-toggle" aria-pressed={showSidebar} onClick={onToggleSidebar}
-          title={t("Show or hide the sidebar")} aria-label={t("Sidebar")}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /></svg>
-        </button>
-      </div>
       <div className="editor-columns">
+      {showSidebar && (
+        <aside className="edit-left" aria-label={t("Layers and shapes")}>
+        <div className="transform-panel layers-panel">
+          <button type="button" className="transform-head" aria-expanded={layersOpen} onClick={() => setLayersOpen((o) => !o)}>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+            {t("Layers")}
+          </button>
+          {layersOpen && (
+            <div className="layers-body">
+              <ul className="layer-list" role="listbox" aria-label={t("Layer")}>
+                {layerList
+                  .filter((l) => (l.kind === "master" ? true : l.kind === "brace" || l.masterId === master))
+                  .map((l) => {
+                    const current = l.key === masterId;
+                    const switchable = l.kind !== "master" || l.key === master;
+                    return (
+                      <li key={l.key}>
+                        <button type="button" role="option" aria-selected={current} disabled={!switchable} className={`layer-row${current ? " is-selected" : ""}`}
+                          title={switchable ? undefined : t("Switch masters with the master buttons at the top of the window")}
+                          onClick={() => onPickLayer?.(l.key)}>
+                          {l.labelColor && <span className="color-swatch" style={{ background: `rgb(${l.labelColor[0]} ${l.labelColor[1]} ${l.labelColor[2]} / ${(l.labelColor[3] / 255).toFixed(3)})` }} role="img" aria-label={t("Layer colour")} title={t("Layer colour")} />}
+                          <span className="layer-name">{l.kind === "brace" ? `{${l.label}}` : l.kind === "color" ? t("Colour {n}", { n: l.label }) : l.label}</span>
+                          <span className="k-caption muted">{l.kind === "master" ? t("master") : l.kind === "brace" ? t("intermediate") : l.kind === "bracket" ? t("alternate") : l.kind === "smart" ? t("smart pole") : l.kind === "color" ? t("colour") : t("backup")}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+              </ul>
+              <div className="layer-actions">
+                <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("brace", false)} title={t("Add an intermediate (brace) layer")}>{t("+ Intermediate")}</button>
+                <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("bracket", false)} title={t("Add an alternate design (bracket layers)")}>{t("+ Alternate")}</button>
+                <button className="btn btn-secondary btn-sm" onClick={addColorLayer} title={t("Add a colour layer (colour fonts): a drawing filled with a palette colour or gradient")}>{t("+ Colour")}</button>
+                <button className="btn btn-secondary btn-sm" onClick={addBackup} title={t("Save a copy of this master's drawing as a backup layer. Backups aren't exported.")}>{t("+ Backup")}</button>
+                <button className="btn btn-secondary btn-sm" onClick={() => setSmartDialog({ kind: "axes", axes: layer?.smartAxes ?? [] })} title={t("Make this a smart glyph: components of it get their own axes")}>{t("Smart…")}</button>
+                {(layer?.smartAxes?.length ?? 0) > 0 && (
+                  <button className="btn btn-secondary btn-sm" onClick={() => setSmartDialog({ kind: "pole", axes: layer?.smartAxes ?? [] })} title={t("Add the shape at another position on the smart axes")}>{t("+ Pole")}</button>
+                )}
+              </div>
+              <div className="layer-actions">
+                {currentLayer && currentLayer.kind !== "master" && (
+                  <>
+                    {(currentLayer.kind === "brace" || currentLayer.kind === "bracket") && (
+                      <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog(currentLayer.kind as "brace" | "bracket", true)}>{currentLayer.kind === "brace" ? t("Move…") : t("Ranges…")}</button>
+                    )}
+                    {currentLayer.kind === "backup" && (
+                      <button className="btn btn-secondary btn-sm" onClick={useBackup} title={t("Make this the master's drawing; the current master drawing is kept as this backup")}>{t("Use as master")}</button>
+                    )}
+                    {currentLayer.kind === "color" && (
+                      <>
+                        <button className="btn btn-secondary btn-sm" onClick={() => setPainting(true)} title={t("Choose this layer's colour or gradient")}>{t("Paint…")}</button>
+                        <button className="btn btn-secondary btn-sm" onClick={() => moveColorLayer(false)} title={t("Move this colour layer down (drawn earlier)")} aria-label={t("Move down")}>↓</button>
+                        <button className="btn btn-secondary btn-sm" onClick={() => moveColorLayer(true)} title={t("Move this colour layer up (drawn later, on top)")} aria-label={t("Move up")}>↑</button>
+                      </>
+                    )}
+                    <button className="btn btn-secondary btn-sm" onClick={removeCurrentLayer} title={currentLayer.kind === "bracket" ? t("Removes this alternate from every master") : currentLayer.kind === "smart" ? t("Removes this pole") : currentLayer.kind === "color" ? t("Removes this colour layer from every master") : currentLayer.kind === "backup" ? t("Removes this backup") : t("Removes this intermediate layer")}>{t("Remove")}</button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="transform-panel shapes-panel">
+          <button type="button" className="transform-head" aria-expanded={shapesOpen} onClick={() => setShapesOpen((o) => !o)}>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+            {t("Shapes")}
+            <span className="k-caption muted">{paths.length + comps.length}</span>
+          </button>
+          {shapesOpen && (() => {
+            const disabled = editingBackground || layer.glyphLocked;
+            // The layer's shapes in drawing order: paths and components interleaved as stored.
+            const order = layer.shapeOrder ?? [...paths.map((_, i) => ({ kind: "path" as const, index: i })), ...comps.map((_, i) => ({ kind: "component" as const, index: i }))];
+            const move = (from: number, to: number) => {
+              if (to < 0 || to >= order.length) return;
+              const ids = order.map((_, i) => i);
+              const [x] = ids.splice(from, 1);
+              ids.splice(to, 0, x);
+              strokeCall(() => backend.reorderShapes(glyph, masterId, ids, orderAll));
+            };
+            return (
+              <div className="transform-body stroke-body">
+                <p className="k-caption muted stroke-note">{t("Top draws first. A mask cuts every shape above it in this list.")}</p>
+                <ol className="shape-list">
+                  {order.map((s, i) => {
+                    const p = s.kind === "path" ? paths[s.index] : null;
+                    const label = s.kind === "path" ? t("Path {n}", { n: s.index + 1 }) : comps[s.index]?.base ?? "";
+                    return (
+                      <li key={i} className={`shape-row${s.kind === "path" && strokePath === s.index ? " is-selected" : ""}`}>
+                        <span className="k-body">{label}</span>
+                        {p?.mask && <span className="pill pill-group">{t("mask")}</span>}
+                        {p?.stroke && <span className="pill pill-group">{t("stroke")}</span>}
+                        {p?.locked && <span className="k-caption muted">🔒</span>}
+                        <span className="spacer" />
+                        <button type="button" className="icon-btn" disabled={disabled || i === 0} aria-label={t("Move up")} title={t("Move up")} onClick={() => move(i, i - 1)}>↑</button>
+                        <button type="button" className="icon-btn" disabled={disabled || i === order.length - 1} aria-label={t("Move down")} title={t("Move down")} onClick={() => move(i, i + 1)}>↓</button>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <label className="check-row" title={t("Reorder the shapes the same way in every master")}>
+                  <input type="checkbox" checked={orderAll} onChange={(e) => setOrderAll(e.target.checked)} />
+                  <span className="k-body">{t("All masters")}</span>
+                </label>
+                {strokePath !== null && strokeTarget && (
+                  <label className="check-row" title={t("Subtracts this path from the shapes above it in the list")}>
+                    <input type="checkbox" checked={!!strokeTarget.mask} disabled={disabled || !strokeTarget.closed}
+                      onChange={(e) => strokeCall(() => backend.setPathMask(glyph, masterId, strokePath, e.target.checked))} />
+                    <span className="k-body">{t("Mask")}</span>
+                    <span className="k-caption muted">{t("Subtracts this path from the shapes above it in the list")}</span>
+                  </label>
+                )}
+              </div>
+            );
+          })()}
+        </div>
+        </aside>
+      )}
       <div className="canvas-wrap" ref={wrapRef}>
         <svg ref={svgRef} className="canvas" width={size.w} height={size.h} style={{ cursor: cursorStyle }}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={() => setCursor(null)}
@@ -2687,6 +2789,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               <path key={`ph${pi}`} d={pathsToSvg([p])} data-path={pi} className={`path-hit${p.locked ? " is-locked" : ""}`} fill="none" strokeWidth={(HIT + 3) / view.s} pointerEvents="stroke" />
             ))}
             {preview && <path d={pathsToSvg([preview])} className="preview-outline" />}
+            {alignGhost && <path d={pathsToSvg(alignGhost.paths) + alignGhost.componentSvg} className="preview-outline" pointerEvents="none" />}
           </g>
           {/* Colour layers, over the glyph's fill, under its points */}
           {(layer?.colorLayers?.length ?? 0) > 0 && (
@@ -3302,20 +3405,31 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           <div className="canvas-empty">
             <p className="k-subtitle">{t("Empty glyph")}</p>
             <p className="canvas-empty-keys k-caption muted">
-              <kbd>P</kbd> {t("Draw")} <kbd>F</kbd> {t("Rectangle")} <kbd>{"Ctrl+V"}</kbd> {t("Paste")} <kbd>{"Ctrl+Shift+C"}</kbd> {t("Add component")}
+              <kbd>P</kbd> {t("Draw")} <kbd>{toolKey("rect", preset).key.toUpperCase()}</kbd> {t("Rectangle")} <kbd>{"Ctrl+V"}</kbd> {t("Paste")} <kbd>{"Ctrl+Shift+C"}</kbd> {t("Add component")}
             </p>
           </div>
         )}
-        <div className="editor-bottom">
-        <div className="info-box in-stack" role="group" aria-label={t("Glyph info")}>
-          <div className="info-title">
-            <span className="k-body-strong">{layer.glyph}</span>
-            <span className="k-code muted">{layer.unicode ? `U+${layer.unicode}` : ""}</span>
-          </div>
-          <MetricField onInvalid={onError} label={t("LSB")} value={layer.lsb} disabled={layer.lsb === null || editingBackground} onCommit={(v) => setMetric("lsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.left} onKey={(k) => setMetricsKey("lsb", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
-          <MetricField onInvalid={onError} label={t("Width")} value={layer.width} onCommit={(v) => setMetric("width", v)} metricKey={layer.metricsKeys?.width} onKey={(k) => setMetricsKey("width", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
-          <MetricField onInvalid={onError} label={t("RSB")} value={layer.rsb} disabled={layer.rsb === null || editingBackground} onCommit={(v) => setMetric("rsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.right} onKey={(k) => setMetricsKey("rsb", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
-          <span className="info-sep" />
+        {layer.glyphLocked && (
+          <span className="locked-badge canvas-badge k-caption" role="status" title={t("This glyph is locked. Unlock it to edit.")}>{t("Locked")}</span>
+        )}
+        <EditToolbar tool={tool} selectShape={selectShape} preset={preset}
+          onTool={(id) => { setTool(id); pen.current = { path: null, pendingOut: null }; }}
+          onSelectShape={setSelectShape} onAddComponent={() => setPicking(true)} />
+        <ViewControls
+          toggles={([["nodes", "Nodes", showNodes], ["metrics", "Metrics", showMetrics], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
+          onToggle={onToggleView} showSidebar={showSidebar} onToggleSidebar={onToggleSidebar} showPreview={showPreview} onTogglePreview={onTogglePreview}
+          zoom={view.s} onZoom={(f) => { const m = measured.current; if (m) zoomAt(f, m.w / 2, m.h / 2); }} onFit={fit} onActualSize={() => runCommand("zoom-actual")} />
+      </div>
+      {showSidebar && (
+        <aside className="edit-sidebar" aria-label={t("Sidebar")}>
+        <header className="inspector-head">
+          <h2 className="k-title">{hasSelection ? selectionTitle : layer.glyph}</h2>
+          <span className="k-caption muted">{hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
+        </header>
+        {hasSelection && (
+          <section className="inspector-section" aria-label={t("Position and size")}>
+            <h3 className="inspector-title">{t("Position and size")}</h3>
+            <div className="inspector-fields">
           {selGuide && guideSel ? (
             <>
               <div className="info-title">
@@ -3433,123 +3547,25 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 </span>
               </>
             );
-          })() : (
-            <span className="k-caption muted info-count">{selectionLabel(selection.size, compSel.size, anchorSel.size)}</span>
-          )}
-        </div>
-        </div>
-      </div>
-      {showSidebar && (
-        <aside className="edit-sidebar" aria-label={t("Sidebar")}>
-        <VariationPreview glyph={glyph} masterId={master} version={version} />
-        <div className="transform-panel layers-panel">
-          <button type="button" className="transform-head" aria-expanded={layersOpen} onClick={() => setLayersOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Layers")}
-          </button>
-          {layersOpen && (
-            <div className="layers-body">
-              <ul className="layer-list" role="listbox" aria-label={t("Layer")}>
-                {layerList
-                  .filter((l) => (l.kind === "master" ? true : l.kind === "brace" || l.masterId === master))
-                  .map((l) => {
-                    const current = l.key === masterId;
-                    const switchable = l.kind !== "master" || l.key === master;
-                    return (
-                      <li key={l.key}>
-                        <button type="button" role="option" aria-selected={current} disabled={!switchable} className={`layer-row${current ? " is-selected" : ""}`}
-                          title={switchable ? undefined : t("Switch masters with the master buttons at the top of the window")}
-                          onClick={() => onPickLayer?.(l.key)}>
-                          {l.labelColor && <span className="color-swatch" style={{ background: `rgb(${l.labelColor[0]} ${l.labelColor[1]} ${l.labelColor[2]} / ${(l.labelColor[3] / 255).toFixed(3)})` }} role="img" aria-label={t("Layer colour")} title={t("Layer colour")} />}
-                          <span className="layer-name">{l.kind === "brace" ? `{${l.label}}` : l.kind === "color" ? t("Colour {n}", { n: l.label }) : l.label}</span>
-                          <span className="k-caption muted">{l.kind === "master" ? t("master") : l.kind === "brace" ? t("intermediate") : l.kind === "bracket" ? t("alternate") : l.kind === "smart" ? t("smart pole") : l.kind === "color" ? t("colour") : t("backup")}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-              </ul>
-              <div className="layer-actions">
-                <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("brace", false)} title={t("Add an intermediate (brace) layer")}>{t("+ Intermediate")}</button>
-                <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("bracket", false)} title={t("Add an alternate design (bracket layers)")}>{t("+ Alternate")}</button>
-                <button className="btn btn-secondary btn-sm" onClick={addColorLayer} title={t("Add a colour layer (colour fonts): a drawing filled with a palette colour or gradient")}>{t("+ Colour")}</button>
-                <button className="btn btn-secondary btn-sm" onClick={addBackup} title={t("Save a copy of this master's drawing as a backup layer. Backups aren't exported.")}>{t("+ Backup")}</button>
-                <button className="btn btn-secondary btn-sm" onClick={() => setSmartDialog({ kind: "axes", axes: layer?.smartAxes ?? [] })} title={t("Make this a smart glyph: components of it get their own axes")}>{t("Smart…")}</button>
-                {(layer?.smartAxes?.length ?? 0) > 0 && (
-                  <button className="btn btn-secondary btn-sm" onClick={() => setSmartDialog({ kind: "pole", axes: layer?.smartAxes ?? [] })} title={t("Add the shape at another position on the smart axes")}>{t("+ Pole")}</button>
-                )}
-              </div>
-              <div className="layer-actions">
-                {currentLayer && currentLayer.kind !== "master" && (
-                  <>
-                    {(currentLayer.kind === "brace" || currentLayer.kind === "bracket") && (
-                      <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog(currentLayer.kind as "brace" | "bracket", true)}>{currentLayer.kind === "brace" ? t("Move…") : t("Ranges…")}</button>
-                    )}
-                    {currentLayer.kind === "backup" && (
-                      <button className="btn btn-secondary btn-sm" onClick={useBackup} title={t("Make this the master's drawing; the current master drawing is kept as this backup")}>{t("Use as master")}</button>
-                    )}
-                    {currentLayer.kind === "color" && (
-                      <>
-                        <button className="btn btn-secondary btn-sm" onClick={() => setPainting(true)} title={t("Choose this layer's colour or gradient")}>{t("Paint…")}</button>
-                        <button className="btn btn-secondary btn-sm" onClick={() => moveColorLayer(false)} title={t("Move this colour layer down (drawn earlier)")} aria-label={t("Move down")}>↓</button>
-                        <button className="btn btn-secondary btn-sm" onClick={() => moveColorLayer(true)} title={t("Move this colour layer up (drawn later, on top)")} aria-label={t("Move up")}>↑</button>
-                      </>
-                    )}
-                    <button className="btn btn-secondary btn-sm" onClick={removeCurrentLayer} title={currentLayer.kind === "bracket" ? t("Removes this alternate from every master") : currentLayer.kind === "smart" ? t("Removes this pole") : currentLayer.kind === "color" ? t("Removes this colour layer from every master") : currentLayer.kind === "backup" ? t("Removes this backup") : t("Removes this intermediate layer")}>{t("Remove")}</button>
-                  </>
-                )}
-              </div>
+          })() : null}
             </div>
-          )}
-        </div>
-        <div className="transform-panel">
-          <button type="button" className="transform-head" aria-expanded={transformOpen} onClick={() => setTransformOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Transform")}
-          </button>
-          {transformOpen && (
-            <div className="transform-body">
-              <MetricField onInvalid={onError} decimals label={t("Scale X %")} value={tf.sx} onCommit={(v) => setTf({ ...tf, sx: v })} />
-              <MetricField onInvalid={onError} decimals label={t("Scale Y %")} value={tf.sy} onCommit={(v) => setTf({ ...tf, sy: v })} />
-              <MetricField onInvalid={onError} decimals label={t("Rotate °")} value={tf.rot} onCommit={(v) => setTf({ ...tf, rot: v })} />
-              <MetricField onInvalid={onError} decimals label={t("Skew X °")} value={tf.kx} onCommit={(v) => setTf({ ...tf, kx: v })} />
-              <MetricField onInvalid={onError} decimals label={t("Skew Y °")} value={tf.ky} onCommit={(v) => setTf({ ...tf, ky: v })} />
-              <button type="button" className={`align-toggle${tf.mh ? " is-auto" : " is-manual"}`} aria-pressed={tf.mh}
-                title={t("Mirror horizontally (flip left to right)")} aria-label={t("Mirror horizontally")}
-                onClick={() => setTf({ ...tf, mh: !tf.mh })}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 3v18" strokeDasharray="2 2" /><path d="M8 8l-4 4 4 4" /><path d="M16 8l4 4-4 4" /></svg>
-              </button>
-              <button type="button" className={`align-toggle${tf.mv ? " is-auto" : " is-manual"}`} aria-pressed={tf.mv}
-                title={t("Mirror vertically (flip top to bottom)")} aria-label={t("Mirror vertically")}
-                onClick={() => setTf({ ...tf, mv: !tf.mv })}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 12h18" strokeDasharray="2 2" /><path d="M8 8l4-4 4 4" /><path d="M8 16l4 4 4-4" /></svg>
-              </button>
-              <div className="origin-picker" role="radiogroup" aria-label={t("Transform origin")}>
-                {ORIGIN_LABELS.map((label, i) => (
-                  <button key={label} type="button" role="radio" aria-checked={tf.origin === i} className={`origin-dot${tf.origin === i ? " is-active" : ""}`}
-                    title={t(label)} aria-label={t(label)} onClick={() => setTf({ ...tf, origin: i })} />
-                ))}
-              </div>
-              <label className="check-row" title={t("Apply the transform to this layer in every master")}>
-                <input type="checkbox" checked={tf.allMasters} disabled={editingBackground} onChange={(e) => setTf({ ...tf, allMasters: e.target.checked })} />
-                <span className="k-body">{t("All masters")}</span>
-              </label>
-              <button type="button" className="btn btn-primary btn-sm" onClick={applyTransform}>{t("Apply")}</button>
-              <div className="align-row" role="group" aria-label={t("Align")}>
-                {ALIGN_BUTTONS.map(([op, label, icon]) => {
-                  const disabled = editingBackground || layer.glyphLocked || (selection.size === 0 && compSel.size === 0 && anchorSel.size === 0);
-                  return (
-                    <button key={op} type="button" className="icon-btn align-btn" title={t(label)} aria-label={t(label)} disabled={disabled} onClick={() => runAlign(op)}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">{icon}</svg>
-                    </button>
-                  );
-                })}
-                {BOOLEAN_BUTTONS.map(([op, label, icon]) => (
-                  <button key={op} type="button" className="icon-btn align-btn" title={t(label)} aria-label={t(label)}
-                    disabled={editingBackground || layer.glyphLocked || paths.filter((p) => p.closed && !p.locked).length < (op === "union" ? 1 : 2)}
-                    onClick={() => runCommand(op)}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">{icon}</svg>
+          </section>
+        )}
+        {(selection.size > 0 || compSel.size > 0 || anchorSel.size > 0) && !editingBackground && (
+          <section className="inspector-section" aria-label={t("Align")}>
+            <h3 className="inspector-title">{t("Align")}</h3>
+            {([["Align", 0, 6], ["Distribute", 6, 8]] as const).map(([group, from, to]) => (
+              <div key={group} className="inspector-buttons" role="group" aria-label={t(group)}>
+                {group === "Distribute" && <span className="k-caption muted">{t(group)}</span>}
+                {ALIGN_BUTTONS.slice(from, to).map(([op, label, icon]) => (
+                  <button key={op} type="button" className="icon-btn align-btn" data-tip={t(label)} aria-label={t(label)} disabled={!!layer.glyphLocked}
+                    onClick={() => runAlign(op)} onPointerEnter={() => showAlignGhost(op)} onPointerLeave={() => showAlignGhost(null)}
+                    onFocus={() => showAlignGhost(op)} onBlur={() => showAlignGhost(null)}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">{icon}</svg>
                   </button>
                 ))}
+              </div>
+            ))}
                 <label className="align-to" title={t("Align to the selection's box, the glyph's width (left, centre, right) or a metric line (top, middle, bottom)")}>
                   <span className="k-caption muted">{t("to")}</span>
                   <select className="select" value={alignTo} aria-label={t("Align to")} onChange={(e) => setAlignTo(e.target.value as typeof alignTo)}>
@@ -3562,7 +3578,220 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                     <option value="descender">{t("Descender")}</option>
                   </select>
                 </label>
+          </section>
+        )}
+        {selection.size > 0 && !editingBackground && (
+          <section className="inspector-section" aria-label={t("Combine")}>
+            <h3 className="inspector-title">{t("Combine")}</h3>
+            <div className="inspector-combine">
+              {BOOLEAN_BUTTONS.map(([op, label, icon]) => (
+                <button key={op} type="button" className="btn btn-secondary combine-btn" title={t(label)}
+                  disabled={!!layer.glyphLocked || paths.filter((p) => p.closed && !p.locked).length < (op === "union" ? 1 : 2)}
+                  onClick={() => runCommand(op)}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">{icon}</svg>
+                  <span>{op === "union" ? t("Join shapes") : op === "subtract" ? t("Cut out") : t("Overlap")}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+        <section className="inspector-section" aria-label={t("Spacing")}>
+          <h3 className="inspector-title">{t("Spacing")}</h3>
+          <div className="inspector-fields">
+          <MetricField onInvalid={onError} label={t("Left")} value={layer.lsb} disabled={layer.lsb === null || editingBackground} onCommit={(v) => setMetric("lsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.left} onKey={(k) => setMetricsKey("lsb", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
+          <MetricField onInvalid={onError} label={t("Width")} value={layer.width} onCommit={(v) => setMetric("width", v)} metricKey={layer.metricsKeys?.width} onKey={(k) => setMetricsKey("width", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
+          <MetricField onInvalid={onError} label={t("Right")} value={layer.rsb} disabled={layer.rsb === null || editingBackground} onCommit={(v) => setMetric("rsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.right} onKey={(k) => setMetricsKey("rsb", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
+          </div>
+        </section>
+        {!hasSelection && glyphSection}
+        {!hasSelection && !editingBackground && (
+          <section className="inspector-section" aria-label={t("Anchors")}>
+            <h3 className="inspector-title">{t("Anchors")}</h3>
+            {anchors.length === 0 ? <p className="k-caption muted">{t("No anchors. Right-click the canvas to add one.")}</p> : (
+              <div className="inspector-chips">
+                {anchors.map((a) => <button key={a.name} type="button" className="btn btn-secondary btn-sm" onClick={() => setAnchorSel(new Set([a.name]))}>{a.name}</button>)}
               </div>
+            )}
+          </section>
+        )}
+        {strokePath !== null && strokeTarget && (
+        <div className="transform-panel stroke-panel">
+          <button type="button" className="transform-head" aria-expanded={strokeOpen} onClick={() => setStrokeOpen((o) => !o)}>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+            {t("Stroke")}
+          </button>
+          {strokeOpen && (() => {
+            const disabled = editingBackground || layer.glyphLocked;
+            if (strokePath === null || !strokeTarget) {
+              return <p className="k-caption muted stroke-note">{t("Select a path to draw it with a pen instead of filling it.")}</p>;
+            }
+            const s = strokeTarget.stroke;
+            if (!s) {
+              return (
+                <div className="transform-body">
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
+                    onClick={() => strokeCall(() => backend.setPathStroke(glyph, masterId, strokePath, { width: 40, position: 0, join: "round", startCap: "butt", endCap: "butt" }))}>{t("Stroke this path")}</button>
+                </div>
+              );
+            }
+            const put = (patch: Partial<typeof s>) => strokeCall(() => backend.setPathStroke(glyph, masterId, strokePath, { ...s, ...patch }));
+            const seg = <K extends string>(value: K, options: [K, string][], onPick: (v: K) => void, label: string) => (
+              <div className="segmented stroke-seg" role="radiogroup" aria-label={label}>
+                {options.map(([v, text]) => (
+                  <button key={v} type="button" role="radio" aria-checked={value === v} disabled={disabled}
+                    className={`segment${value === v ? " is-selected" : ""}`} onClick={() => onPick(v)}>{text}</button>
+                ))}
+              </div>
+            );
+            const pos = s.position ?? 0;
+            const caps: ["butt" | "round" | "square", string][] = [["butt", t("Flat")], ["round", t("Round")], ["square", t("Square")]];
+            return (
+              <div className="transform-body stroke-body">
+                <label className="info-field">
+                  <span className="k-caption muted">{t("Brush")}</span>
+                  <select className="select" value={s.brush ?? ""} disabled={disabled} aria-label={t("Brush")}
+                    title={t("A brush glyph (named _brush.something, with start and end anchors) drawn along the path instead of a pen")}
+                    onChange={(e) => put({ brush: e.target.value || undefined })}>
+                    <option value="">{t("Pen (no brush)")}</option>
+                    {glyphs.filter((g) => g.name.startsWith("_brush")).map((g) => <option key={g.name} value={g.name}>{g.name}</option>)}
+                  </select>
+                </label>
+                {!s.brush && <>
+                <MetricField onInvalid={onError} decimals label={t("Width")} value={s.width} disabled={disabled} onCommit={(v) => put({ width: v })} />
+                <span className="k-caption muted">{t("Position")}</span>
+                {seg(pos <= -100 ? "l" : pos >= 100 ? "r" : pos === 0 ? "c" : "x", [["l", t("Left")], ["c", t("Centre")], ["r", t("Right")]], (v) => put({ position: v === "l" ? -100 : v === "r" ? 100 : 0 }), t("Position"))}
+                <MetricField onInvalid={onError} decimals label={t("Position (−100 to 100)")} value={pos} disabled={disabled} onCommit={(v) => put({ position: v })} />
+                <span className="k-caption muted">{t("Join")}</span>
+                {seg(s.join ?? "round", [["miter", t("Miter")], ["round", t("Round")], ["bevel", t("Bevel")]], (v) => put({ join: v }), t("Join"))}
+                {!strokeTarget.closed && <>
+                  <span className="k-caption muted">{t("Start cap")}</span>
+                  {seg(s.startCap ?? "butt", caps, (v) => put({ startCap: v }), t("Start cap"))}
+                  <span className="k-caption muted">{t("End cap")}</span>
+                  {seg(s.endCap ?? "butt", caps, (v) => put({ endCap: v }), t("End cap"))}
+                </>}
+                {strokeTarget.closed && (
+                  <label className="check-row">
+                    <input type="checkbox" checked={!!s.fill} disabled={disabled} onChange={(e) => put({ fill: e.target.checked })} />
+                    <span className="k-body">{t("Fill (closed paths)")}</span>
+                  </label>
+                )}
+                {penNode !== null && (
+                  <div className="pen-point">
+                    <span className="k-caption muted">{t("Pen point (node {n})", { n: penNode + 1 })}</span>
+                    <MetricField onInvalid={onError} decimals label={t("Pen width")} value={s.widths?.[penNode] ?? s.width} disabled={disabled}
+                      onCommit={(v) => strokeCall(() => backend.setPenWidth(glyph, masterId, strokePath, penNode, v))} />
+                    {s.widths?.[penNode] !== undefined && (
+                      <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
+                        title={t("Use the stroke's width at this node again")}
+                        onClick={() => strokeCall(() => backend.setPenWidth(glyph, masterId, strokePath, penNode, null))}>{t("Reset")}</button>
+                    )}
+                  </div>
+                )}
+                {penNode === null && <p className="k-caption muted stroke-note">{t("Select one node to give it its own pen width.")}</p>}
+                </>}
+                <div className="hints-add">
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
+                    title={t("Turn every stroked path of this glyph into outlines, in all masters")}
+                    onClick={() => strokeCall(() => backend.expandStrokes(glyph, masterId))}>{t("Expand Outline")}</button>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
+                    onClick={() => strokeCall(() => backend.setPathStroke(glyph, masterId, strokePath, null))}>{t("Remove stroke")}</button>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+        )}
+        {(layer.parts ?? []).length > 0 && (
+        <div className="transform-panel parts-panel">
+          <button type="button" className="transform-head" aria-expanded={partsOpen} onClick={() => setPartsOpen((o) => !o)}>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+            {t("Corner components")}
+            <span className="k-caption muted">{(layer.parts ?? []).length}</span>
+          </button>
+          {partsOpen && (
+            <div className="transform-body stroke-body">
+              {(layer.parts ?? []).map((pt, i) => {
+                const disabled = editingBackground || layer.glyphLocked;
+                const put = (patch: Partial<PathPart>) => strokeCall(() => backend.setPathPart(glyph, masterId, i, { ...pt, ...patch }));
+                const prefix = pt.kind === "corner" ? "_corner" : pt.kind === "cap" ? "_cap" : "_segment";
+                const scale = pt.scale ?? [1, 1];
+                return (
+                  <div key={i} className="part-row">
+                    <div className="part-head">
+                      <span className="k-caption muted">{pt.kind === "corner" ? t("Corner") : pt.kind === "cap" ? t("Cap") : t("Segment")} · {pt.crossing ? t("extra node") : t("node {n}", { n: pt.node + 1 })}</span>
+                      <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: pt.glyph })} title={t("Remove")} disabled={disabled}
+                        onClick={() => strokeCall(() => backend.setPathPart(glyph, masterId, i, null))}><CloseIcon size={14} /></button>
+                    </div>
+                    <select className="select" value={pt.glyph} disabled={disabled} aria-label={t("Glyph")} onChange={(e) => put({ glyph: e.target.value })}>
+                      {[...new Set([pt.glyph, ...glyphs.map((g) => g.name).filter((n) => n.startsWith(prefix))])].map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    <div className="part-scale">
+                      <MetricField onInvalid={onError} decimals label={t("Width %")} value={Math.abs(scale[0]) * 100} disabled={disabled} onCommit={(v) => put({ scale: [Math.sign(scale[0] || 1) * v / 100, scale[1]] })} />
+                      <MetricField onInvalid={onError} decimals label={t("Height %")} value={scale[1] * 100} disabled={disabled} onCommit={(v) => put({ scale: [scale[0], v / 100] })} />
+                    </div>
+                    {pt.kind === "corner" && (
+                      <div className="segmented stroke-seg" role="radiogroup" aria-label={t("Alignment")}>
+                        {([["out", "◁", t("Align to the outgoing stroke")], ["in", "▷", t("Align to the incoming stroke")], ["middle", "◁▷", t("Align halfway between the strokes")]] as const).map(([v, label, title]) => (
+                          <button key={v} type="button" role="radio" aria-checked={(pt.align ?? "out") === v} title={title} aria-label={title} disabled={disabled}
+                            className={`segment${(pt.align ?? "out") === v ? " is-selected" : ""}`} onClick={() => put({ align: v })}>{label}</button>
+                        ))}
+                        <button type="button" className="segment" title={t("Flip the corner")} aria-label={t("Flip the corner")} disabled={disabled}
+                          onClick={() => put({ scale: [-scale[0], scale[1]] })}>⇋</button>
+                      </div>
+                    )}
+                    {pt.kind === "cap" && (
+                      <label className="check-row">
+                        <input type="checkbox" checked={!!pt.fit} disabled={disabled} onChange={(e) => put({ fit: e.target.checked })} />
+                        <span className="k-body">{t("Fit to stroke width")}</span>
+                      </label>
+                    )}
+                  </div>
+                );
+              })}
+              <div className="hints-add">
+                <button type="button" className="btn btn-secondary btn-sm" disabled={editingBackground || layer.glyphLocked}
+                  title={t("Turn every corner, cap and segment component of this glyph into outline, in all masters")}
+                  onClick={() => strokeCall(() => backend.decomposeParts(glyph, masterId))}>{t("Decompose")}</button>
+              </div>
+            </div>
+          )}
+        </div>
+        )}
+        <details className="inspector-advanced" open={advancedOpen} onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}>
+          <summary className="k-body-strong">{t("Advanced")}</summary>
+        <VariationPreview glyph={glyph} masterId={master} version={version} />
+        <div className="transform-panel">
+          <button type="button" className="transform-head" aria-expanded={transformOpen} onClick={() => setTransformOpen((o) => !o)}>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+            {t("Transform")}
+          </button>
+          {transformOpen && (
+            <div className="transform-body">
+              <MetricField onInvalid={onError} decimals label={t("Scale X %")} value={tf.sx} onCommit={(v) => applyTransform({ sx: v })} />
+              <MetricField onInvalid={onError} decimals label={t("Scale Y %")} value={tf.sy} onCommit={(v) => applyTransform({ sy: v })} />
+              <MetricField onInvalid={onError} decimals label={t("Rotate °")} value={tf.rot} onCommit={(v) => applyTransform({ rot: v })} />
+              <MetricField onInvalid={onError} decimals label={t("Skew X °")} value={tf.kx} onCommit={(v) => applyTransform({ kx: v })} />
+              <MetricField onInvalid={onError} decimals label={t("Skew Y °")} value={tf.ky} onCommit={(v) => applyTransform({ ky: v })} />
+              <button type="button" className="align-toggle is-manual"
+                title={t("Mirror horizontally (flip left to right)")} aria-label={t("Mirror horizontally")}
+                onClick={() => applyTransform({ mh: true })}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 3v18" strokeDasharray="2 2" /><path d="M8 8l-4 4 4 4" /><path d="M16 8l4 4-4 4" /></svg>
+              </button>
+              <button type="button" className="align-toggle is-manual"
+                title={t("Mirror vertically (flip top to bottom)")} aria-label={t("Mirror vertically")}
+                onClick={() => applyTransform({ mv: true })}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 12h18" strokeDasharray="2 2" /><path d="M8 8l4-4 4 4" /><path d="M8 16l4 4 4-4" /></svg>
+              </button>
+              <div className="origin-picker" role="radiogroup" aria-label={t("Transform origin")}>
+                {ORIGIN_LABELS.map((label, i) => (
+                  <button key={label} type="button" role="radio" aria-checked={tf.origin === i} className={`origin-dot${tf.origin === i ? " is-active" : ""}`}
+                    title={t(label)} aria-label={t(label)} onClick={() => setTf({ ...tf, origin: i })} />
+                ))}
+              </div>
+              <label className="check-row" title={t("Apply the transform to this layer in every master")}>
+                <input type="checkbox" checked={tf.allMasters} disabled={editingBackground} onChange={(e) => setTf({ ...tf, allMasters: e.target.checked })} />
+                <span className="k-body">{t("All masters")}</span>
+              </label>
             </div>
           )}
         </div>
@@ -3643,62 +3872,6 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             );
           })()}
         </div>
-        {(layer.parts ?? []).length > 0 && (
-        <div className="transform-panel parts-panel">
-          <button type="button" className="transform-head" aria-expanded={partsOpen} onClick={() => setPartsOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Corner components")}
-            <span className="k-caption muted">{(layer.parts ?? []).length}</span>
-          </button>
-          {partsOpen && (
-            <div className="transform-body stroke-body">
-              {(layer.parts ?? []).map((pt, i) => {
-                const disabled = editingBackground || layer.glyphLocked;
-                const put = (patch: Partial<PathPart>) => strokeCall(() => backend.setPathPart(glyph, masterId, i, { ...pt, ...patch }));
-                const prefix = pt.kind === "corner" ? "_corner" : pt.kind === "cap" ? "_cap" : "_segment";
-                const scale = pt.scale ?? [1, 1];
-                return (
-                  <div key={i} className="part-row">
-                    <div className="part-head">
-                      <span className="k-caption muted">{pt.kind === "corner" ? t("Corner") : pt.kind === "cap" ? t("Cap") : t("Segment")} · {pt.crossing ? t("extra node") : t("node {n}", { n: pt.node + 1 })}</span>
-                      <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: pt.glyph })} title={t("Remove")} disabled={disabled}
-                        onClick={() => strokeCall(() => backend.setPathPart(glyph, masterId, i, null))}><CloseIcon size={14} /></button>
-                    </div>
-                    <select className="select" value={pt.glyph} disabled={disabled} aria-label={t("Glyph")} onChange={(e) => put({ glyph: e.target.value })}>
-                      {[...new Set([pt.glyph, ...glyphs.map((g) => g.name).filter((n) => n.startsWith(prefix))])].map((n) => <option key={n} value={n}>{n}</option>)}
-                    </select>
-                    <div className="part-scale">
-                      <MetricField onInvalid={onError} decimals label={t("Width %")} value={Math.abs(scale[0]) * 100} disabled={disabled} onCommit={(v) => put({ scale: [Math.sign(scale[0] || 1) * v / 100, scale[1]] })} />
-                      <MetricField onInvalid={onError} decimals label={t("Height %")} value={scale[1] * 100} disabled={disabled} onCommit={(v) => put({ scale: [scale[0], v / 100] })} />
-                    </div>
-                    {pt.kind === "corner" && (
-                      <div className="segmented stroke-seg" role="radiogroup" aria-label={t("Alignment")}>
-                        {([["out", "◁", t("Align to the outgoing stroke")], ["in", "▷", t("Align to the incoming stroke")], ["middle", "◁▷", t("Align halfway between the strokes")]] as const).map(([v, label, title]) => (
-                          <button key={v} type="button" role="radio" aria-checked={(pt.align ?? "out") === v} title={title} aria-label={title} disabled={disabled}
-                            className={`segment${(pt.align ?? "out") === v ? " is-selected" : ""}`} onClick={() => put({ align: v })}>{label}</button>
-                        ))}
-                        <button type="button" className="segment" title={t("Flip the corner")} aria-label={t("Flip the corner")} disabled={disabled}
-                          onClick={() => put({ scale: [-scale[0], scale[1]] })}>⇋</button>
-                      </div>
-                    )}
-                    {pt.kind === "cap" && (
-                      <label className="check-row">
-                        <input type="checkbox" checked={!!pt.fit} disabled={disabled} onChange={(e) => put({ fit: e.target.checked })} />
-                        <span className="k-body">{t("Fit to stroke width")}</span>
-                      </label>
-                    )}
-                  </div>
-                );
-              })}
-              <div className="hints-add">
-                <button type="button" className="btn btn-secondary btn-sm" disabled={editingBackground || layer.glyphLocked}
-                  title={t("Turn every corner, cap and segment component of this glyph into outline, in all masters")}
-                  onClick={() => strokeCall(() => backend.decomposeParts(glyph, masterId))}>{t("Decompose")}</button>
-              </div>
-            </div>
-          )}
-        </div>
-        )}
         <div className="transform-panel image-panel">
           <button type="button" className="transform-head" aria-expanded={imageOpen} onClick={() => setImageOpen((o) => !o)}>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
@@ -3811,144 +3984,6 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             );
           })()}
         </div>
-        <div className="transform-panel shapes-panel">
-          <button type="button" className="transform-head" aria-expanded={shapesOpen} onClick={() => setShapesOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Shapes")}
-            <span className="k-caption muted">{paths.length + comps.length}</span>
-          </button>
-          {shapesOpen && (() => {
-            const disabled = editingBackground || layer.glyphLocked;
-            // The layer's shapes in drawing order: paths and components interleaved as stored.
-            const order = layer.shapeOrder ?? [...paths.map((_, i) => ({ kind: "path" as const, index: i })), ...comps.map((_, i) => ({ kind: "component" as const, index: i }))];
-            const move = (from: number, to: number) => {
-              if (to < 0 || to >= order.length) return;
-              const ids = order.map((_, i) => i);
-              const [x] = ids.splice(from, 1);
-              ids.splice(to, 0, x);
-              strokeCall(() => backend.reorderShapes(glyph, masterId, ids, orderAll));
-            };
-            return (
-              <div className="transform-body stroke-body">
-                <p className="k-caption muted stroke-note">{t("Top draws first. A mask cuts every shape above it in this list.")}</p>
-                <ol className="shape-list">
-                  {order.map((s, i) => {
-                    const p = s.kind === "path" ? paths[s.index] : null;
-                    const label = s.kind === "path" ? t("Path {n}", { n: s.index + 1 }) : comps[s.index]?.base ?? "";
-                    return (
-                      <li key={i} className={`shape-row${s.kind === "path" && strokePath === s.index ? " is-selected" : ""}`}>
-                        <span className="k-body">{label}</span>
-                        {p?.mask && <span className="pill pill-group">{t("mask")}</span>}
-                        {p?.stroke && <span className="pill pill-group">{t("stroke")}</span>}
-                        {p?.locked && <span className="k-caption muted">🔒</span>}
-                        <span className="spacer" />
-                        <button type="button" className="icon-btn" disabled={disabled || i === 0} aria-label={t("Move up")} title={t("Move up")} onClick={() => move(i, i - 1)}>↑</button>
-                        <button type="button" className="icon-btn" disabled={disabled || i === order.length - 1} aria-label={t("Move down")} title={t("Move down")} onClick={() => move(i, i + 1)}>↓</button>
-                      </li>
-                    );
-                  })}
-                </ol>
-                <label className="check-row" title={t("Reorder the shapes the same way in every master")}>
-                  <input type="checkbox" checked={orderAll} onChange={(e) => setOrderAll(e.target.checked)} />
-                  <span className="k-body">{t("All masters")}</span>
-                </label>
-                {strokePath !== null && strokeTarget && (
-                  <label className="check-row" title={t("Subtracts this path from the shapes above it in the list")}>
-                    <input type="checkbox" checked={!!strokeTarget.mask} disabled={disabled || !strokeTarget.closed}
-                      onChange={(e) => strokeCall(() => backend.setPathMask(glyph, masterId, strokePath, e.target.checked))} />
-                    <span className="k-body">{t("Mask")}</span>
-                    <span className="k-caption muted">{t("Subtracts this path from the shapes above it in the list")}</span>
-                  </label>
-                )}
-              </div>
-            );
-          })()}
-        </div>
-        <div className="transform-panel stroke-panel">
-          <button type="button" className="transform-head" aria-expanded={strokeOpen} onClick={() => setStrokeOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Stroke")}
-          </button>
-          {strokeOpen && (() => {
-            const disabled = editingBackground || layer.glyphLocked;
-            if (strokePath === null || !strokeTarget) {
-              return <p className="k-caption muted stroke-note">{t("Select a path to draw it with a pen instead of filling it.")}</p>;
-            }
-            const s = strokeTarget.stroke;
-            if (!s) {
-              return (
-                <div className="transform-body">
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
-                    onClick={() => strokeCall(() => backend.setPathStroke(glyph, masterId, strokePath, { width: 40, position: 0, join: "round", startCap: "butt", endCap: "butt" }))}>{t("Stroke this path")}</button>
-                </div>
-              );
-            }
-            const put = (patch: Partial<typeof s>) => strokeCall(() => backend.setPathStroke(glyph, masterId, strokePath, { ...s, ...patch }));
-            const seg = <K extends string>(value: K, options: [K, string][], onPick: (v: K) => void, label: string) => (
-              <div className="segmented stroke-seg" role="radiogroup" aria-label={label}>
-                {options.map(([v, text]) => (
-                  <button key={v} type="button" role="radio" aria-checked={value === v} disabled={disabled}
-                    className={`segment${value === v ? " is-selected" : ""}`} onClick={() => onPick(v)}>{text}</button>
-                ))}
-              </div>
-            );
-            const pos = s.position ?? 0;
-            const caps: ["butt" | "round" | "square", string][] = [["butt", t("Flat")], ["round", t("Round")], ["square", t("Square")]];
-            return (
-              <div className="transform-body stroke-body">
-                <label className="info-field">
-                  <span className="k-caption muted">{t("Brush")}</span>
-                  <select className="select" value={s.brush ?? ""} disabled={disabled} aria-label={t("Brush")}
-                    title={t("A brush glyph (named _brush.something, with start and end anchors) drawn along the path instead of a pen")}
-                    onChange={(e) => put({ brush: e.target.value || undefined })}>
-                    <option value="">{t("Pen (no brush)")}</option>
-                    {glyphs.filter((g) => g.name.startsWith("_brush")).map((g) => <option key={g.name} value={g.name}>{g.name}</option>)}
-                  </select>
-                </label>
-                {!s.brush && <>
-                <MetricField onInvalid={onError} decimals label={t("Width")} value={s.width} disabled={disabled} onCommit={(v) => put({ width: v })} />
-                <span className="k-caption muted">{t("Position")}</span>
-                {seg(pos <= -100 ? "l" : pos >= 100 ? "r" : pos === 0 ? "c" : "x", [["l", t("Left")], ["c", t("Centre")], ["r", t("Right")]], (v) => put({ position: v === "l" ? -100 : v === "r" ? 100 : 0 }), t("Position"))}
-                <MetricField onInvalid={onError} decimals label={t("Position (−100 to 100)")} value={pos} disabled={disabled} onCommit={(v) => put({ position: v })} />
-                <span className="k-caption muted">{t("Join")}</span>
-                {seg(s.join ?? "round", [["miter", t("Miter")], ["round", t("Round")], ["bevel", t("Bevel")]], (v) => put({ join: v }), t("Join"))}
-                {!strokeTarget.closed && <>
-                  <span className="k-caption muted">{t("Start cap")}</span>
-                  {seg(s.startCap ?? "butt", caps, (v) => put({ startCap: v }), t("Start cap"))}
-                  <span className="k-caption muted">{t("End cap")}</span>
-                  {seg(s.endCap ?? "butt", caps, (v) => put({ endCap: v }), t("End cap"))}
-                </>}
-                {strokeTarget.closed && (
-                  <label className="check-row">
-                    <input type="checkbox" checked={!!s.fill} disabled={disabled} onChange={(e) => put({ fill: e.target.checked })} />
-                    <span className="k-body">{t("Fill (closed paths)")}</span>
-                  </label>
-                )}
-                {penNode !== null && (
-                  <div className="pen-point">
-                    <span className="k-caption muted">{t("Pen point (node {n})", { n: penNode + 1 })}</span>
-                    <MetricField onInvalid={onError} decimals label={t("Pen width")} value={s.widths?.[penNode] ?? s.width} disabled={disabled}
-                      onCommit={(v) => strokeCall(() => backend.setPenWidth(glyph, masterId, strokePath, penNode, v))} />
-                    {s.widths?.[penNode] !== undefined && (
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
-                        title={t("Use the stroke's width at this node again")}
-                        onClick={() => strokeCall(() => backend.setPenWidth(glyph, masterId, strokePath, penNode, null))}>{t("Reset")}</button>
-                    )}
-                  </div>
-                )}
-                {penNode === null && <p className="k-caption muted stroke-note">{t("Select one node to give it its own pen width.")}</p>}
-                </>}
-                <div className="hints-add">
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
-                    title={t("Turn every stroked path of this glyph into outlines, in all masters")}
-                    onClick={() => strokeCall(() => backend.expandStrokes(glyph, masterId))}>{t("Expand Outline")}</button>
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
-                    onClick={() => strokeCall(() => backend.setPathStroke(glyph, masterId, strokePath, null))}>{t("Remove stroke")}</button>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
         <div className="transform-panel hints-panel">
           <button type="button" className="transform-head" aria-expanded={hintsOpen} onClick={() => setHintsOpen((o) => !o)}>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
@@ -4002,6 +4037,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           )}
         </div>
         <PixelPreviewPanel glyph={glyph} unicode={layer.unicode} master={master} version={version} active={active} />
+        </details>
         </aside>
       )}
       </div>
@@ -4012,13 +4048,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       <footer className="statusbar k-caption edit-status">
         <span>{t("Layer: {name}", { name: currentLayer ? (currentLayer.kind === "master" ? currentLayer.label : `${currentLayer.masterName} · ${currentLayer.label}`) : master })} · {t("{selected} of {total} nodes selected", { selected: selectionCounts(paths, selection).nodes, total: paths.reduce((n, p) => n + p.nodes.filter(isOn).length, 0) })}</span>
         <span className="spacer" />
+        <span className="toolbar-hint" title={hint(activeTool, selectShape === "lasso")}>{toolName(activeTool, preset, selectShape === "lasso")}</span>
         {cursor && <span className="k-code">{cursor.x}, {cursor.y}</span>}
-        <button type="button" className="link-btn" onClick={fit} title={t("Fit glyph (Ctrl+0)")}>{t("Fit")}</button>
-        <span className="zoom-control" role="group" aria-label={t("Zoom")}>
-          <button type="button" className="icon-btn" aria-label={t("Zoom out")} title={t("Zoom out (Ctrl+−)")} onClick={() => { const m = measured.current; if (m) zoomAt(0.8, m.w / 2, m.h / 2); }}>−</button>
-          <span className="k-code">{Math.round(view.s * 100)}%</span>
-          <button type="button" className="icon-btn" aria-label={t("Zoom in")} title={t("Zoom in (Ctrl+=)")} onClick={() => { const m = measured.current; if (m) zoomAt(1.25, m.w / 2, m.h / 2); }}>+</button>
-        </span>
       </footer>
       {picking && <ComponentPicker names={glyphs.map((g) => g.name)} exclude={glyph} onPick={addComponent} onCancel={() => setPicking(false)} />}
       {users && onOpenGlyph && <ComponentPicker title={t("Glyphs Using “{name}”", { name: glyph })} names={users.map((u) => u.name)} exclude={glyph}
@@ -4203,15 +4234,6 @@ function hoiAt(kind: HoiKind | null, p0: [number, number], p1: [number, number],
   if (kind.turn === "clockwise" || ((kind.turn ?? "auto") === "auto" && d > Math.PI)) d -= tau;
   const a = a0 + d * t, r = lerp(r0, r1);
   return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-}
-
-/** The active tool and its shortcut, as the toolbar shows it ("Select  V"). */
-function toolName(tool: Tool, lasso = false): string {
-  if (tool === "select" && lasso) return `${t("Lasso Select")}  Shift+V`;
-  const tl = TOOLS.find((x) => x.id === tool);
-  if (!tl) return "";
-  const [name] = t(tl.label).split(/ \(/);
-  return `${name}  ${tl.shift ? "Shift+" : ""}${tl.key.toUpperCase()}`;
 }
 
 function hint(tool: Tool, lasso = false): string {

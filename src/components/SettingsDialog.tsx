@@ -5,6 +5,7 @@ import { UserSettings } from "./UserSettings";
 import { UpdateSettings } from "./UpdateSettings";
 import type { ThemePref } from "../lib/theme";
 import { SHORTCUT_ACTIONS, effectiveShortcut, shortcutFromEvent } from "../lib/shortcuts";
+import { PresetPicker } from "./PresetPicker";
 import { CloseIcon, SearchIcon } from "./Icons";
 import { t, type Lang } from "../lib/i18n";
 import { SampleStringsSettings } from "./SampleStringsSettings";
@@ -133,6 +134,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
               </ul>
             </>
           )}
+          {tab === "shortcuts" && <PresetPicker />}
           {tab === "shortcuts" && (
             <>
               <div className="settings-row">

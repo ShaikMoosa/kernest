@@ -40,6 +40,8 @@ button { cursor: default; }
   position: absolute; top: calc(100% + 4px); inset-inline-start: 0; z-index: 50; min-width: 240px;
   background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg);
   box-shadow: var(--k-shadow-l); padding: var(--k-space-4);
+  /* SMO-505: a long menu scrolls inside the window, and no label wraps. */
+  width: max-content; max-width: calc(100vw - 16px); max-height: calc(100vh - 56px); overflow-y: auto; white-space: nowrap;
 }
 .menu-item {
   display: flex; align-items: center; gap: var(--k-space-24); width: 100%; height: 28px;
@@ -170,7 +172,7 @@ button { cursor: default; }
 .vertical-metrics { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--k-space-4); }
 .vertical-metrics legend { padding: 0; margin-bottom: var(--k-space-4); }
 .vertical-metrics .link-btn { align-self: flex-start; }
-.fontview.is-list { grid-template-columns: 260px minmax(0, 1fr) 300px; }
+.fontview.is-list, .fontview:has(> .glyph-props) { grid-template-columns: 260px minmax(0, 1fr) 300px; }
 .glyph-props {
   grid-row: 1; display: flex; flex-direction: column; gap: var(--k-space-12); padding: var(--k-space-16); min-height: 0; overflow: auto;
   background: var(--k-bg-surface); border-inline-start: 1px solid var(--k-border-default);
@@ -179,7 +181,7 @@ button { cursor: default; }
 .glyph-props-preview { height: 120px; display: grid; place-items: center; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); background: var(--k-bg-app); }
 .glyph-props-preview svg { height: 100px; width: 100px; fill: var(--k-text-primary); }
 .glyph-props-preview .glyph-placeholder { font: 400 64px/1 var(--k-font-display); color: var(--k-text-muted); }
-@media (max-width: 1200px) { .fontview.is-list { grid-template-columns: 220px minmax(0, 1fr) 260px; } }
+@media (max-width: 1200px) { .fontview.is-list, .fontview:has(> .glyph-props) { grid-template-columns: 220px minmax(0, 1fr) 260px; } }
 .metric-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--k-space-6); }
 .metric-row label { display: flex; flex-direction: column; gap: 2px; }
 .metric {
@@ -995,7 +997,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 /* ---------- Scripts, plug-ins and settings (phase 6) ---------- */
 /* Script-folder submenus open to the side; logical properties keep RTL correct. */
 .menu-sub-wrap { position: relative; }
-.menu-sub { top: calc(-1 * var(--k-space-4)); inset-inline-start: 100%; }
+.menu-sub { position: fixed; }
 .menu-arrow { margin-inline-start: auto; opacity: 0.7; font-size: 12px; }
 .menu-item.has-submenu { gap: var(--k-space-8); }
 .menu-item.has-submenu.is-open { background: var(--k-bg-hover); }
@@ -1447,3 +1449,91 @@ fieldset.tt-axis { border: 0; margin: 0; min-width: 0; }
 .fi-token-list { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 0; }
 .fi-token-list > div { display: contents; }
 .fi-token-list dd { margin: 0; }
+
+/* ---------- Editor shell (SMO-507, SMO-508) ---------- */
+.edit-left, .edit-sidebar { flex: none; display: flex; flex-direction: column; overflow-y: auto; background: var(--k-bg-surface); }
+.edit-left { width: 240px; border-inline-end: 1px solid var(--k-border-default); padding: var(--k-space-8); gap: var(--k-space-8); }
+.edit-sidebar { width: 280px; padding: 0; gap: 0; }
+.edit-left .transform-panel, .edit-sidebar .transform-panel { border: 0; border-radius: 0; box-shadow: none; flex: none; }
+.edit-sidebar > .transform-panel, .inspector-advanced > * + * { border-top: 1px solid var(--k-border-default); }
+.inspector-head, .inspector-section { flex: none; padding: var(--k-space-12) var(--k-space-16); border-bottom: 1px solid var(--k-border-default); }
+.inspector-head h2 { margin: 0; overflow-wrap: anywhere; }
+.inspector-title { margin: 0 0 var(--k-space-8); font: 600 13px/18px var(--k-font-ui); }
+.inspector-section .row { display: flex; gap: var(--k-space-8); margin-bottom: var(--k-space-8); }
+.inspector-section .row .field { flex: 1; min-width: 0; }
+.inspector-section .text-input { flex: none; width: 100%; min-width: 0; }
+.inspector-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--k-space-8); }
+.inspector-fields .info-field { margin-top: 0; }
+.inspector-fields .metric-input { width: 74px; }
+.inspector-fields .info-title { min-width: 100%; }
+.inspector-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-4); margin-bottom: var(--k-space-8); }
+.inspector-buttons > .k-caption { width: 100%; }
+.inspector-buttons .align-btn { width: 34px; height: 32px; background: var(--k-bg-subtle); }
+.inspector-buttons .align-btn:hover:not(:disabled) { background: var(--k-accent-subtle); }
+.inspector-section .align-to { margin-inline-start: 0; }
+.inspector-combine { display: flex; gap: var(--k-space-8); }
+.combine-btn { flex: 1; flex-direction: column; justify-content: center; height: 52px; gap: 2px; padding: 0 var(--k-space-4); }
+.inspector-chips { display: flex; flex-wrap: wrap; gap: var(--k-space-4); }
+.inspector-more summary { cursor: pointer; }
+.inspector-advanced { flex: none; }
+.inspector-advanced > summary { cursor: pointer; padding: var(--k-space-12) var(--k-space-16); }
+.switch-row { display: flex; align-items: center; justify-content: space-between; height: var(--k-control-lg); }
+.switch { appearance: none; width: 36px; height: 20px; margin: 0; border-radius: 10px; background: var(--k-border-strong); position: relative; cursor: pointer; }
+.switch::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.switch:checked { background: var(--k-accent-default); }
+.switch:checked::after { inset-inline-start: 18px; }
+
+.edit-toolbar {
+  position: absolute; bottom: var(--k-space-16); left: 50%; transform: translateX(-50%); z-index: 6;
+  display: flex; gap: var(--k-space-4); padding: var(--k-space-6) var(--k-space-8);
+  background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-xl); box-shadow: var(--k-shadow-xl);
+}
+.tool-group { position: relative; display: inline-flex; }
+.tool.tool-main { width: 52px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.tool-label { font: 500 11px/12px var(--k-font-ui); }
+.tool:active { background: var(--k-accent-subtle); }
+.tool-caret { position: absolute; top: 0; inset-inline-end: 0; width: 14px; height: 14px; padding: 0; border: 0; border-radius: var(--k-radius-sm); background: none; color: inherit; font-size: 9px; line-height: 14px; opacity: 0.6; }
+.tool-caret:hover { background: var(--k-bg-hover); color: var(--k-text-primary); opacity: 1; }
+.tool.is-selected + .tool-caret { color: var(--k-text-on-accent); }
+.ctx-menu.tool-flyout { position: absolute; top: auto; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 20; min-width: 210px; }
+.tool-flyout button { display: flex; align-items: center; gap: var(--k-space-8); white-space: nowrap; }
+.tool-flyout button[aria-checked="true"] { font-weight: 600; }
+.tool-flyout .menu-shortcut { padding-inline-start: var(--k-space-16); }
+.view-controls {
+  position: absolute; bottom: var(--k-space-16); inset-inline-end: var(--k-space-16); z-index: 6;
+  display: flex; align-items: center; gap: var(--k-space-8);
+  background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); padding: 2px var(--k-space-4);
+}
+.view-popover {
+  position: absolute; bottom: calc(100% + 8px); inset-inline-end: 0; z-index: 20; width: 240px; max-height: 60vh; overflow-y: auto;
+  padding: var(--k-space-12); background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); box-shadow: var(--k-shadow-xl);
+}
+.view-popover .check-row { height: 28px; }
+.view-popover .row { display: flex; gap: var(--k-space-8); margin-top: var(--k-space-8); }
+/* A narrow canvas lifts the view controls clear of the tool bar. */
+.canvas-wrap { container-type: inline-size; }
+@container (max-width: 760px) { .view-controls { bottom: 80px; } }
+.canvas-badge { position: absolute; top: var(--k-space-12); inset-inline-start: var(--k-space-12); }
+.edit-status .toolbar-hint { margin-inline-end: var(--k-space-12); }
+.preset-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-8); margin-bottom: var(--k-space-12); }
+
+.titlebar-search {
+  display: flex; align-items: center; gap: var(--k-space-6); height: 28px; flex: none; margin-inline-end: var(--k-space-8); padding: 0 var(--k-space-8);
+  border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); background: var(--k-bg-surface); color: var(--k-text-secondary);
+}
+.titlebar-search:hover { background: var(--k-bg-hover); }
+.titlebar-search kbd { font: 400 11px var(--k-font-ui); color: var(--k-text-muted); }
+
+/* ---------- Control states and tooltips (SMO-519) ---------- */
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled) { filter: brightness(0.95); }
+.btn-primary:disabled { background: var(--k-bg-subtle); color: var(--k-text-muted); opacity: 1; }
+.icon-btn:disabled { opacity: 0.4; }
+[data-tip] { position: relative; }
+[data-tip]:hover::after, [data-tip]:focus-visible::after {
+  content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 30;
+  padding: 4px var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-inverse); color: var(--k-text-on-inverse);
+  font: 500 12px/16px var(--k-font-ui); white-space: nowrap; pointer-events: none;
+}
+/* The buttons at the ends of a row keep their tooltip inside the panel. */
+[data-tip]:first-child::after { left: 0; transform: none; }
+[data-tip]:last-child::after { left: auto; right: 0; transform: none; }

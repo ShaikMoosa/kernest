@@ -670,7 +670,7 @@ pub(crate) fn layer_view_of(doc: &Document, glyph: &str, master_id: &str) -> Cmd
 
 /// The layer view as drawn from `font`, which may be a preview clone rather than
 /// the document's own font.
-fn layer_view_font(
+pub(crate) fn layer_view_font(
     doc: &Document,
     font: &Font,
     glyph: &str,

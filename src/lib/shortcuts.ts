@@ -35,6 +35,7 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: "remove-glyph", label: "Remove Glyph", default: "Ctrl+Del", scope: "font", allowInField: false, needsTargets: true },
   { id: "set-anchors", label: "Set Anchors", default: "Ctrl+U", scope: "font", allowInField: false, needsTargets: true },
   { id: "add-component", label: "Add Component", default: "Ctrl+Shift+C", scope: "glyph" },
+  { id: "duplicate", label: "Duplicate", default: "Ctrl+D", scope: "glyph", allowInField: false },
   { id: "edit-background", label: "Edit Background", default: "Ctrl+B", scope: "glyph" },
   { id: "selection-to-background", label: "Selection to Background", default: "Ctrl+J", scope: "glyph" },
   { id: "add-to-background", label: "Add to Background", default: "Ctrl+Shift+J", scope: "glyph" },

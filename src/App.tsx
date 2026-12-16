@@ -13,6 +13,7 @@ import { loadTheme, saveTheme, type ThemePref } from "./lib/theme";
 import { applyCanvasColors } from "./lib/appearance";
 import { StartWindow } from "./components/StartWindow";
 import { MenuSearch } from "./components/MenuSearch";
+import { GlyphInspector } from "./components/GlyphInspector";
 import type { Tab as SettingsTab } from "./components/SettingsDialog";
 import { NewFontDialog } from "./components/NewFontDialog";
 import { WelcomeDialog, type StartAction } from "./components/WelcomeDialog";
@@ -606,7 +607,7 @@ export default function App() {
   const menuKeys = useRef<{ search: () => void; fullScreen: () => void; cycle: (dir: 1 | -1) => void }>({ search: () => {}, fullScreen: () => {}, cycle: () => {} });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && !e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "q") { e.preventDefault(); menuKeys.current.search(); }
+      if ((e.altKey && !e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "q") || (e.ctrlKey && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === "k" || e.key === "/"))) { e.preventDefault(); menuKeys.current.search(); }
       else if (e.key === "F11") { e.preventDefault(); menuKeys.current.fullScreen(); }
       else if (e.ctrlKey && !e.altKey && e.key === "Tab") { e.preventDefault(); menuKeys.current.cycle(e.shiftKey ? -1 : 1); }
     };
@@ -1228,6 +1229,7 @@ export default function App() {
     "show-preview": togglePreview,
     "preview-window": openPreviewWindow,
     "settings": () => setSettingsOpen(true),
+    "duplicate": () => sendEditCommand("duplicate"),
   }), [showNewFont, open, importSource, save, saveAs, active, closeTabRemembered, closeFont, openInfo, undoRedo, newTextTab, openKerning, showAddGlyphs, removeGlyphs, glyphTargets, setAnchors, repeatFilter, toggleMetrics, toggleAnchors, toggleGuides, toggleBackground, toggleBoundingBox, toggleCompatibility, showSidebar, toggleSidebar, openMacro, togglePreview, openPreviewWindow]);
 
   // Windows shortcuts (Ctrl, not Cmd), honouring any rebinding stored in settings.
@@ -1262,6 +1264,18 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [shortcutHandlers, settings.shortcuts, font, inGlyph, glyphTargets, openHandbook, undoRedo]);
+
+  /** The editor inspector's glyph properties (SMO-507). */
+  const glyphSection = (name: string) => {
+    const g = font?.glyphs.find((x) => x.name === name);
+    if (!g) return null;
+    return (
+      <GlyphInspector key={g.name} glyph={g} onRename={(next) => renameOne(g.name, next)} onSetUnicodes={(text) => setUnicodes(g.name, text)}
+        onSetGroups={(left, right) => { backend.setGlyphGroups(g.name, left, right).then(onStructureChanged, fail); }}
+        onSetExport={(on) => { backend.setGlyphExport([g.name], on).then(onStructureChanged, fail); }}
+        onSetProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} />
+    );
+  };
 
   const tabLabel = (id: string) => (id.startsWith("g:") ? id.slice(2) : id === "kerning" ? t("Kerning") : id === "info" ? t("Font Info")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
@@ -1400,6 +1414,7 @@ export default function App() {
         { label: t("Copy"), shortcut: "Ctrl+C", onSelect: inGlyph ? () => sendEditCommand("copy") : undefined },
         { label: t("Paste"), shortcut: "Ctrl+V", onSelect: inGlyph ? () => sendEditCommand("paste") : undefined },
         { label: t("Paste SVG…"), onSelect: inGlyph ? pasteSvg : undefined },
+        { label: t("Duplicate"), shortcut: shortcutText("duplicate"), onSelect: inGlyph ? () => sendEditCommand("duplicate") : undefined },
         { label: t("Copy Glyphs"), onSelect: font && glyphTargets.length ? copyGlyphs : undefined, separatorBefore: true },
         { label: t("Copy Glyph Names"), submenu: NAME_FORMATS.map((f) => ({ label: t(f.label), onSelect: font && glyphTargets.length ? () => copyNames(f.id) : undefined })) },
         { label: t("Paste Special…"), onSelect: font ? () => setPasteOpen(true) : undefined },
@@ -1487,6 +1502,7 @@ export default function App() {
       { label: t("Zoom Out"), onSelect: inGlyph ? () => sendEditCommand("zoom-out") : undefined },
       { label: t("Zoom to Active Layer"), onSelect: inGlyph ? () => sendEditCommand("zoom-fit") : undefined },
       { label: t("Actual Size"), onSelect: inGlyph ? () => sendEditCommand("zoom-actual") : undefined },
+      { label: t("Zoom to Selection"), shortcut: "Shift+2", onSelect: inGlyph ? () => sendEditCommand("zoom-selection") : undefined },
       { label: t("Full Screen"), shortcut: "F11", onSelect: isTauri ? () => { toggleFullScreen().catch(fail); } : undefined },
       { label: t("Show Nodes"), onSelect: toggleNodes, checked: showNodes, separatorBefore: true },
       { label: t("Show Metrics"), shortcut: shortcutText("show-metrics"), onSelect: toggleMetrics, checked: showMetrics },
@@ -1503,10 +1519,12 @@ export default function App() {
       { label: t("Show Alignment Zones"), onSelect: toggleZones, checked: showZones },
       { label: t("Show Sidebar"), onSelect: toggleSidebar, checked: showSidebar },
       { label: t("Show Preview"), shortcut: shortcutText("show-preview"), onSelect: togglePreview, checked: showPreview },
-      { label: t("Theme: System"), onSelect: () => setTheme("system"), checked: theme === "system", separatorBefore: true },
-      { label: t("Theme: Light"), onSelect: () => setTheme("light"), checked: theme === "light" },
-      { label: t("Theme: Dark"), onSelect: () => setTheme("dark"), checked: theme === "dark" },
-      ...LANGUAGES.map((l, i) => ({ label: `${t("Language")}: ${l.name}`, onSelect: () => setLang(l.id), checked: lang === l.id, separatorBefore: i === 0 })),
+      { label: t("Theme"), separatorBefore: true, submenu: [
+        { label: t("Theme: System"), onSelect: () => setTheme("system"), checked: theme === "system" },
+        { label: t("Theme: Light"), onSelect: () => setTheme("light"), checked: theme === "light" },
+        { label: t("Theme: Dark"), onSelect: () => setTheme("dark"), checked: theme === "dark" },
+      ] },
+      { label: t("Language"), submenu: LANGUAGES.map((l) => ({ label: l.name, onSelect: () => setLang(l.id), checked: lang === l.id })) },
     ] },
     {
       label: t("Window"),
@@ -1563,7 +1581,7 @@ export default function App() {
 
   return (
     <div className={`app${viewClasses}`}>
-      <TitleBar title={title} menus={menus} />
+      <TitleBar title={title} menus={menus} onSearch={() => setMenuSearch(true)} />
       {updateInfo?.available && updateInfo.latestVersion !== dismissedUpdate && (settings.updates.enabled || manualUpdateCheck) && (
         <div className="update-notice" role="status">
           <svg className="update-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor" /></svg>
@@ -1631,6 +1649,8 @@ export default function App() {
             <div key={id} className="tab-panel" hidden={active !== id}>
               {id.startsWith("g:") ? (
                 <EditView glyph={id.slice(2)} masterId={layerOf[id.slice(2)] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [id.slice(2)]: key === font.masterId ? undefined : key }))} version={versions[id.slice(2)] ?? 0} active={active === id} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters}
+                  onAligned={(text) => setToast({ kind: "info", text, action: { label: t("Undo"), run: () => { undoRedo(false); } } })}
+                  glyphSection={glyphSection(id.slice(2))}
                   showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[id.slice(2)]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [id.slice(2)]: text }))}
                   onOpenPreviewWindow={isTauri ? openPreviewWindow : undefined} onOpenGlyph={openGlyph} />
               ) : id === "info" ? (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { windowControls } from "../lib/desktop";
-import { CaptionIcon } from "./Icons";
+import { CaptionIcon, SearchIcon } from "./Icons";
 import logoUrl from "../assets/kernest-logo.svg";
 import { t } from "../lib/i18n";
 
@@ -25,7 +25,7 @@ export interface Menu {
  * Windows-style custom title bar: app icon, in-window menu bar, document title
  * and caption buttons. Empty areas drag the window.
  */
-export function TitleBar({ title, menus }: { title: string; menus: Menu[] }) {
+export function TitleBar({ title, menus, onSearch }: { title: string; menus: Menu[]; onSearch: () => void }) {
   const [open, setOpen] = useState<number | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
 
@@ -71,6 +71,11 @@ export function TitleBar({ title, menus }: { title: string; menus: Menu[] }) {
       <div className="titlebar-title k-label" data-tauri-drag-region>
         {title}
       </div>
+      <button type="button" className="titlebar-search" onClick={onSearch} title={t("Search menus (Ctrl+K)")} aria-label={t("Search menus")}>
+        <SearchIcon size={14} />
+        <span>{t("Search")}</span>
+        <kbd>{"Ctrl+K"}</kbd>
+      </button>
       <div className="captions">
         <button className="caption" aria-label={t("Minimize")} onClick={windowControls.minimize}>
           <CaptionIcon kind="minimize" />
@@ -89,6 +94,13 @@ export function TitleBar({ title, menus }: { title: string; menus: Menu[] }) {
 /** One menu's items; a submenu opens to the side on hover (Script folders). */
 function MenuItems({ items, onPick }: { items: MenuItem[]; onPick: () => void }) {
   const [sub, setSub] = useState<number | null>(null);
+  const openSub = (i: number, row: HTMLElement) => {
+    const r = row.getBoundingClientRect();
+    const rtl = getComputedStyle(row).direction === "rtl";
+    setAt({ top: r.top - 4, start: rtl ? window.innerWidth - r.left : r.right });
+    setSub(i);
+  };
+  const [at, setAt] = useState({ top: 0, start: 0 });
   return (
     <>
       {items.map((item, i) => (
@@ -102,15 +114,15 @@ function MenuItems({ items, onPick }: { items: MenuItem[]; onPick: () => void })
                 aria-expanded={sub === i}
                 className={`menu-item has-submenu${sub === i ? " is-open" : ""}`}
                 disabled={item.disabled}
-                onMouseEnter={() => setSub(i)}
-                onClick={() => setSub(sub === i ? null : i)}
+                onMouseEnter={(e) => openSub(i, e.currentTarget)}
+                onClick={(e) => (sub === i ? setSub(null) : openSub(i, e.currentTarget))}
               >
                 <span className="menu-check" aria-hidden="true" />
                 <span>{item.label}</span>
                 <span className="menu-arrow" aria-hidden="true">›</span>
               </button>
               {sub === i && (
-                <div className="menu menu-sub" role="menu">
+                <div className="menu menu-sub" role="menu" style={{ top: Math.max(8, Math.min(at.top, window.innerHeight - 36 - item.submenu.length * 28)), insetInlineStart: at.start }}>
                   <MenuItems items={item.submenu} onPick={onPick} />
                 </div>
               )}

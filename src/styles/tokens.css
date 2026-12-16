@@ -2,7 +2,7 @@
  * Kernest design tokens.
  * Source of truth: Figma file "Kernest", collections "Kernest / Color" and
  * "Kernest / Size", text styles "Kernest/*" (built on SegmentUI Kit 3.0).
- * Exported 2026-11-12. Change values in Figma first, then update this file.
+ * Exported 2026-11-12; dark colours from the Dark mode, 2026-12-16. Change values in Figma first, then update this file.
  * Light and dark themes. Dark follows Windows unless View › Theme picks one
  * (data-theme on <html>).
  */
@@ -117,50 +117,50 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --k-bg-app: #0b1120;
-    --k-bg-surface: #141c2b;
-    --k-bg-subtle: #1c2638;
-    --k-bg-hover: #222e43;
-    --k-bg-selected: #29285a;
-    --k-bg-inverse: #f1f5f9;
+    --k-bg-app: #0f1115;
+    --k-bg-surface: #17191f;
+    --k-bg-subtle: #20232b;
+    --k-bg-hover: #272b35;
+    --k-bg-selected: #2a2759;
+    --k-bg-inverse: #353b48;
 
-    --k-text-primary: #e5eaf2;
-    --k-text-secondary: #b0bccd;
-    --k-text-muted: #8a98ad;
+    --k-text-primary: #eceef3;
+    --k-text-secondary: #b7bdc9;
+    --k-text-muted: #939bab;
     --k-text-on-accent: #ffffff;
-    --k-text-on-inverse: #020617;
-    --k-text-accent: #aaa5ff;
-    --k-text-warning: #fbc263;
-    --k-text-danger: #ff9b9b;
-    --k-text-success: #b0e36a;
+    --k-text-on-inverse: #ffffff;
+    --k-text-accent: #aba4ff;
+    --k-text-warning: #f5b84f;
+    --k-text-danger: #ff8078;
+    --k-text-success: #62ce91;
 
-    --k-border-default: #253046;
-    --k-border-strong: #36445c;
-    --k-border-focus: #8a83ff;
-    --k-accent-default: #5f56f0;
-    --k-accent-hover: #7068f5;
-    --k-accent-subtle: #29285a;
+    --k-border-default: #2e323d;
+    --k-border-strong: #4a505e;
+    --k-border-focus: #8b83ff;
+    --k-accent-default: #6355e8;
+    --k-accent-hover: #7468f2;
+    --k-accent-subtle: #29254f;
 
-    --k-status-danger: #f87171;
-    --k-status-danger-subtle: #3a171b;
-    --k-status-warning: #f5a524;
-    --k-status-warning-subtle: #382810;
-    --k-status-success: #84cc16;
-    --k-status-success-subtle: #1f2f11;
+    --k-status-danger: #ff8078;
+    --k-status-danger-subtle: #3d2022;
+    --k-status-warning: #f5b84f;
+    --k-status-warning-subtle: #3b2e14;
+    --k-status-success: #62ce91;
+    --k-status-success-subtle: #17321f;
 
-    --k-editor-canvas: #0f1726;
-    --k-editor-outline: #e5eaf2;
-    --k-editor-glyph-fill: #2a3650;
-    --k-editor-metric-line: #3a4862;
-    --k-editor-zone: #2e2414;
-    --k-editor-node-corner: #8a83ff;
-    --k-editor-node-smooth: #8fd42a;
-    --k-editor-handle: #8a98ad;
-    --k-editor-anchor: #f5a524;
-    --k-editor-guide: #9496ff;
+    --k-editor-canvas: #13151a;
+    --k-editor-outline: #e6e8ee;
+    --k-editor-glyph-fill: #2b2f3a;
+    --k-editor-metric-line: #333947;
+    --k-editor-zone: #4a3a18;
+    --k-editor-node-corner: #8b83ff;
+    --k-editor-node-smooth: #62ce91;
+    --k-editor-handle: #939bab;
+    --k-editor-anchor: #f5b84f;
+    --k-editor-guide: #62ce91;
     --k-editor-guide-global: #ff6369;
     --k-editor-measure: #3dd68c;
-    --k-editor-background-layer: #ff9087;
+    --k-editor-background-layer: #c77ddb;
     --k-editor-selection: #8a83ff;
     --k-scrim: rgb(0 0 0 / 0.6);
 
@@ -172,50 +172,50 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --k-bg-app: #0b1120;
-  --k-bg-surface: #141c2b;
-  --k-bg-subtle: #1c2638;
-  --k-bg-hover: #222e43;
-  --k-bg-selected: #29285a;
-  --k-bg-inverse: #f1f5f9;
+  --k-bg-app: #0f1115;
+  --k-bg-surface: #17191f;
+  --k-bg-subtle: #20232b;
+  --k-bg-hover: #272b35;
+  --k-bg-selected: #2a2759;
+  --k-bg-inverse: #353b48;
 
-  --k-text-primary: #e5eaf2;
-  --k-text-secondary: #b0bccd;
-  --k-text-muted: #8a98ad;
+  --k-text-primary: #eceef3;
+  --k-text-secondary: #b7bdc9;
+  --k-text-muted: #939bab;
   --k-text-on-accent: #ffffff;
-  --k-text-on-inverse: #020617;
-  --k-text-accent: #aaa5ff;
-  --k-text-warning: #fbc263;
-  --k-text-danger: #ff9b9b;
-  --k-text-success: #b0e36a;
+  --k-text-on-inverse: #ffffff;
+  --k-text-accent: #aba4ff;
+  --k-text-warning: #f5b84f;
+  --k-text-danger: #ff8078;
+  --k-text-success: #62ce91;
 
-  --k-border-default: #253046;
-  --k-border-strong: #36445c;
-  --k-border-focus: #8a83ff;
-  --k-accent-default: #5f56f0;
-  --k-accent-hover: #7068f5;
-  --k-accent-subtle: #29285a;
+  --k-border-default: #2e323d;
+  --k-border-strong: #4a505e;
+  --k-border-focus: #8b83ff;
+  --k-accent-default: #6355e8;
+  --k-accent-hover: #7468f2;
+  --k-accent-subtle: #29254f;
 
-  --k-status-danger: #f87171;
-  --k-status-danger-subtle: #3a171b;
-  --k-status-warning: #f5a524;
-  --k-status-warning-subtle: #382810;
-  --k-status-success: #84cc16;
-  --k-status-success-subtle: #1f2f11;
+  --k-status-danger: #ff8078;
+  --k-status-danger-subtle: #3d2022;
+  --k-status-warning: #f5b84f;
+  --k-status-warning-subtle: #3b2e14;
+  --k-status-success: #62ce91;
+  --k-status-success-subtle: #17321f;
 
-  --k-editor-canvas: #0f1726;
-  --k-editor-outline: #e5eaf2;
-  --k-editor-glyph-fill: #2a3650;
-  --k-editor-metric-line: #3a4862;
-  --k-editor-zone: #2e2414;
-  --k-editor-node-corner: #8a83ff;
-  --k-editor-node-smooth: #8fd42a;
-  --k-editor-handle: #8a98ad;
-  --k-editor-anchor: #f5a524;
-  --k-editor-guide: #9496ff;
+  --k-editor-canvas: #13151a;
+  --k-editor-outline: #e6e8ee;
+  --k-editor-glyph-fill: #2b2f3a;
+  --k-editor-metric-line: #333947;
+  --k-editor-zone: #4a3a18;
+  --k-editor-node-corner: #8b83ff;
+  --k-editor-node-smooth: #62ce91;
+  --k-editor-handle: #939bab;
+  --k-editor-anchor: #f5b84f;
+  --k-editor-guide: #62ce91;
   --k-editor-guide-global: #ff6369;
   --k-editor-measure: #3dd68c;
-  --k-editor-background-layer: #ff9087;
+  --k-editor-background-layer: #c77ddb;
   --k-editor-selection: #8a83ff;
   --k-scrim: rgb(0 0 0 / 0.6);
 

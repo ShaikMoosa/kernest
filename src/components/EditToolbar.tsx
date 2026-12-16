@@ -1,0 +1,158 @@
+// The editor's floating controls (SMO-508): the tool bar at the bottom centre, with
+// related tools in a flyout, and one View popover with the zoom beside it.
+import { useState, type ReactNode } from "react";
+import { keyText, presetToolKey, type Preset } from "../lib/preset";
+import { t } from "../lib/i18n";
+
+export type Tool = "select" | "pen" | "pencil" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "tt" | "hand" | "measure" | "zoom";
+export type SelectShape = "rect" | "lasso";
+export type ViewToggle = "nodes" | "metrics" | "anchors" | "guides" | "zones" | "background";
+
+export const TOOLS: { id: Tool; key: string; shift?: boolean; label: string; icon: ReactNode }[] = [
+  { id: "select", key: "v", label: "Select", icon: <path d="M6 3l12 9-6 1-3 6z" /> },
+  { id: "pen", key: "p", label: "Pen", icon: <><path d="M12 3l6 10-6 8-6-8z" /><circle cx="12" cy="12" r="1.6" /></> },
+  { id: "pencil", key: "p", shift: true, label: "Pencil", icon: <><path d="M4 20l1.2-4.6L15.8 4.8a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z" /><path d="M14 6.6l3.4 3.4" /></> },
+  { id: "rect", key: "f", label: "Rectangle", icon: <rect x="5" y="6" width="14" height="12" rx="1" /> },
+  { id: "ellipse", key: "e", shift: true, label: "Ellipse", icon: <ellipse cx="12" cy="12" rx="7.5" ry="6.5" /> },
+  { id: "knife", key: "e", label: "Knife", icon: <><path d="M4 20l9-9" /><path d="M13 11l3.2-5.4a2.1 2.1 0 0 1 3.6 2.1L15 13z" /></> },
+  { id: "pixel", key: "x", label: "Pixel", icon: <><rect x="4" y="4" width="7" height="7" /><rect x="13" y="13" width="7" height="7" /><rect x="4" y="13" width="7" height="7" opacity="0.4" /></> },
+  { id: "annotate", key: "a", label: "Annotate", icon: <><path d="M5 4h14v11H9l-4 4z" /><path d="M9 9h6" /></> },
+  { id: "hoi", key: "i", label: "Interpolation curves", icon: <><path d="M5 18C6 9 13 6 19 6" strokeDasharray="2 2" /><path d="M5 15l3 3-3 3-3-3z" /><path d="M19 3l3 3-3 3-3-3z" /></> },
+  { id: "tt", key: "i", shift: true, label: "TrueType Instructor", icon: <><path d="M4 6h10M9 6v12" /><path d="M14 11h6M17 11v7" /><path d="M3 21h18" strokeDasharray="2 2" /></> },
+  { id: "measure", key: "l", label: "Measure", icon: <><path d="M4 20L20 4" /><path d="M4 15v5h5" /><path d="M20 9V4h-5" /></> },
+  { id: "zoom", key: "z", label: "Zoom", icon: <><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5 5" /><path d="M8 10.5h5M10.5 8v5" /></> },
+  { id: "hand", key: "h", label: "Hand", icon: <path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11V5a1.5 1.5 0 0 1 3 0v6V6.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2L4 15a1.5 1.5 0 0 1 2.2-2z" /> },
+];
+
+const LASSO_ICON = <><path d="M12 5c4.4 0 8 2 8 4.6S16.4 14.2 12 14.2 4 12.2 4 9.6 7.6 5 12 5z" strokeDasharray="2.6 2" /><path d="M6.5 12.6c-.8 1.6.2 3.4 2 3.4 1.4 0 1.6 1.6.6 2.6" /></>;
+const MORE_ICON = <><circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" /></>;
+const COMPONENT_ICON = <path d="M12 3l4 4-4 4-4-4zM6 9l4 4-4 4-4-4zM18 9l4 4-4 4-4-4zM12 15l4 4-4 4-4-4z" transform="translate(0 -1)" />;
+
+/** The key that picks a tool, as the preset has it. */
+export function toolKey(id: Tool, preset: Preset): { key: string; shift?: boolean } {
+  return presetToolKey(id, preset) ?? TOOLS.find((x) => x.id === id)!;
+}
+
+/** "Rectangle · R", for tooltips and the status bar. */
+export function toolName(id: Tool, preset: Preset, lasso = false): string {
+  if (id === "select" && lasso) return `${t("Lasso Select")} · Shift+V`;
+  return `${t(TOOLS.find((x) => x.id === id)!.label)} · ${keyText(toolKey(id, preset))}`;
+}
+
+const svg = (icon: ReactNode, size = 18) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">{icon}</svg>
+);
+
+interface Entry { key: string; label: string; shortcut: string; icon: ReactNode; checked: boolean; pick: () => void }
+
+interface ToolbarProps {
+  tool: Tool;
+  selectShape: SelectShape;
+  preset: Preset;
+  onTool: (tool: Tool) => void;
+  onSelectShape: (shape: SelectShape) => void;
+  onAddComponent: () => void;
+}
+
+export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent }: ToolbarProps) {
+  const [open, setOpen] = useState<string | null>(null);
+  const lasso = selectShape === "lasso";
+  const entry = (id: Tool): Entry => ({
+    key: id, label: t(TOOLS.find((x) => x.id === id)!.label), shortcut: keyText(toolKey(id, preset)),
+    icon: TOOLS.find((x) => x.id === id)!.icon, checked: tool === id && !(id === "select" && lasso),
+    pick: () => { if (id === "select") onSelectShape("rect"); onTool(id); },
+  });
+  const groups: { id: string; label: string; entries: Entry[] }[] = [
+    { id: "move", label: t("Move"), entries: [entry("select"), { key: "lasso", label: t("Lasso Select"), shortcut: "Shift+V", icon: LASSO_ICON, checked: tool === "select" && lasso, pick: () => { onSelectShape("lasso"); onTool("select"); } }, entry("hand")] },
+    { id: "draw", label: t("Draw"), entries: [entry("pen"), entry("pencil")] },
+    { id: "shape", label: t("Shape"), entries: [entry("rect"), entry("ellipse"), { key: "component", label: t("Component…"), shortcut: "Ctrl+Shift+C", icon: COMPONENT_ICON, checked: false, pick: onAddComponent }] },
+    { id: "cut", label: t("Cut"), entries: [entry("knife")] },
+    { id: "measure", label: t("Measure"), entries: [entry("measure"), entry("annotate")] },
+    { id: "more", label: t("More"), entries: [entry("pixel"), entry("hoi"), entry("tt"), entry("zoom")] },
+  ];
+  // Each group button shows, and picks again, the tool last used from it.
+  const [last, setLast] = useState<Record<string, string>>({});
+  return (
+    <div className="edit-toolbar" role="toolbar" aria-label={t("Tools")}>
+      {open && <span className="tool-menu-scrim" onPointerDown={() => setOpen(null)} />}
+      {groups.map((g) => {
+        const active = g.entries.find((e) => e.checked);
+        const shown = active ?? g.entries.find((e) => e.key === last[g.id]) ?? g.entries[0];
+        const more = g.id === "more";
+        const single = g.entries.length === 1;
+        const pick = (e: Entry) => { setOpen(null); setLast((m) => ({ ...m, [g.id]: e.key })); e.pick(); };
+        return (
+          <span key={g.id} className="tool-group">
+            <button type="button" className={`tool tool-main${active ? " is-selected" : ""}`} aria-pressed={!!active}
+              title={more && !active ? g.label : `${shown.label} · ${shown.shortcut}`} aria-label={more && !active ? g.label : shown.label}
+              aria-haspopup={more && !active ? "menu" : undefined}
+              onClick={() => (more && !active ? setOpen(open === g.id ? null : g.id) : pick(shown))}
+              onContextMenu={(e) => { e.preventDefault(); if (!single) setOpen(g.id); }}>
+              {svg(more && !active ? MORE_ICON : shown.icon)}
+              <span className="tool-label">{g.label}</span>
+            </button>
+            {!single && (
+              <button type="button" className="tool-caret" aria-haspopup="menu" aria-expanded={open === g.id}
+                aria-label={t("More {group} tools", { group: g.label })} title={t("More {group} tools", { group: g.label })}
+                onClick={() => setOpen(open === g.id ? null : g.id)}>▴</button>
+            )}
+            {open === g.id && (
+              <div className="ctx-menu tool-flyout" role="menu" aria-label={g.label}
+                onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(null); } }}>
+                {g.entries.map((e, i) => (
+                  <button key={e.key} type="button" role="menuitemradio" aria-checked={e.checked} autoFocus={i === 0} onClick={() => pick(e)}>
+                    {svg(e.icon, 14)}<span>{e.label}</span><span className="menu-shortcut">{e.shortcut}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+interface ViewProps {
+  toggles: { id: ViewToggle; label: string; on: boolean }[];
+  onToggle?: (id: ViewToggle) => void;
+  showSidebar: boolean;
+  onToggleSidebar?: () => void;
+  showPreview: boolean;
+  onTogglePreview?: () => void;
+  zoom: number;
+  onZoom: (factor: number) => void;
+  onFit: () => void;
+  onActualSize: () => void;
+}
+
+export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, showPreview, onTogglePreview, zoom, onZoom, onFit, onActualSize }: ViewProps) {
+  const [open, setOpen] = useState(false);
+  const check = (label: string, on: boolean, change: () => void) => (
+    <label key={label} className="check-row"><input type="checkbox" checked={on} onChange={change} /><span className="k-body">{label}</span></label>
+  );
+  return (
+    <div className="view-controls">
+      <span className="zoom-control" role="group" aria-label={t("Zoom")}>
+        <button type="button" className="icon-btn" aria-label={t("Zoom out")} title={t("Zoom out (Ctrl+−)")} onClick={() => onZoom(0.8)}>−</button>
+        <span className="k-code">{Math.round(zoom * 100)}%</span>
+        <button type="button" className="icon-btn" aria-label={t("Zoom in")} title={t("Zoom in (Ctrl+=)")} onClick={() => onZoom(1.25)}>+</button>
+      </span>
+      <button type="button" className="btn btn-secondary btn-sm" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{t("View")} ▾</button>
+      {open && <>
+        <span className="tool-menu-scrim" onPointerDown={() => setOpen(false)} />
+        <div className="view-popover" role="dialog" aria-label={t("View")}
+          onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } }}>
+          <span className="k-body-strong">{t("Show")}</span>
+          {onToggle && toggles.map((x) => check(x.label, x.on, () => onToggle(x.id)))}
+          {onToggleSidebar && check(t("Side panels"), showSidebar, onToggleSidebar)}
+          {onTogglePreview && check(t("Preview strip"), showPreview, onTogglePreview)}
+          <div className="row">
+            <button type="button" className="btn btn-secondary btn-sm" title={t("Fit glyph (Ctrl+0)")} onClick={onFit}>{t("Zoom to fit")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onActualSize}>{t("Actual Size")}</button>
+          </div>
+        </div>
+      </>}
+    </div>
+  );
+}
