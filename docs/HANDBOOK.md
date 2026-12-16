@@ -583,6 +583,8 @@ The buttons along the bottom of the Kerning window tidy the pairs of the current
 
 ## Masters, axes and instances
 
+In **Font settings › Styles (instances)**, click a style in the list to edit it. Everything about a master, including its zones, stems, line spacing and parameters, is on its card under **Weights (masters)**.
+
 Open **Font settings** (Ctrl+I) to set:
 
 - **Family:** the family name, units per em and version.
