@@ -1968,6 +1968,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           const thresh = snapDistance / view.s;
           let best: { ref: GuideRef; x: number; y: number; dist: number } | null = null;
           const test = (gs: Guide[], scope: GuideScope) => gs.forEach((g, index) => {
+            // A master guide that isn't shown in this glyph attracts nothing.
+            if (scope === "global" && !guideShows(g.glyphs, glyph)) return;
             const a = (g.angle * Math.PI) / 180;
             const nx = -Math.sin(a), ny = Math.cos(a);
             const signed = (cand.x - g.x) * nx + (cand.y - g.y) * ny;
@@ -2536,7 +2538,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         const { localGuides, globalGuides } = latest.current;
         const current = (guide.scope === "local" ? localGuides : globalGuides)[guide.index];
         if (e.key === "Tab") {
-          const all: GuideRef[] = [...globalGuides.map((_, index) => ({ scope: "global" as const, index })), ...localGuides.map((_, index) => ({ scope: "local" as const, index }))];
+          const all: GuideRef[] = [...globalGuides.flatMap((g, index) => (guideShows(g.glyphs, glyph) ? [{ scope: "global" as const, index }] : [])), ...localGuides.map((_, index) => ({ scope: "local" as const, index }))];
           const at = all.findIndex((g) => g.scope === guide.scope && g.index === guide.index);
           if (all.length) setGuideSel(all[(at + (e.shiftKey ? -1 : 1) + all.length) % all.length]);
           e.preventDefault();
@@ -2663,7 +2665,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements]);
+  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph]);
 
   const glyphNames = useMemo(() => new Set(glyphs.map((g) => g.name)), [glyphs]);
 
@@ -3082,7 +3084,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               setAnchorSel(new Set());
               const g = (gh.scope === "local" ? localGuides : globalGuides)[gh.index];
               const knob = toScreen(g.x, g.y);
-              if (!g.locked && Math.hypot(knob.x - sp.x, knob.y - sp.y) <= HIT) updateGuide(gh, { angle: (g.angle + 90) % 180 });
+              if (!g.locked && !g.angleLocked && Math.hypot(knob.x - sp.x, knob.y - sp.y) <= HIT) updateGuide(gh, { angle: (g.angle + 90) % 180 });
               return;
             }
             const hit = hitNode(sp);
