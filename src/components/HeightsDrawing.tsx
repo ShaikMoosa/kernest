@@ -35,7 +35,7 @@ export function HeightsDrawing({ metrics, zones }: Props) {
       {placed.map((l) => (
         <g key={l.key}>
           <line className="heights-line" x1={0} x2={204} y1={y(l.value)} y2={y(l.value)} />
-          <text className="heights-label" x={212} y={l.textY}>{l.label} {l.value}</text>
+          <text className="heights-label" x={212} y={l.textY}>{l.label} {`\u2066${l.value}\u2069`}</text>
         </g>
       ))}
     </svg>

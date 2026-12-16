@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { TextGlyphList } from "./TextGlyphList";
 import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
 import { backend, errorMessage, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
@@ -288,6 +289,8 @@ interface Props {
   onPreviewText?: (text: string) => void;
   onOpenPreviewWindow?: () => void;
   onOpenGlyph?: (name: string) => void;
+  /** Opens the keyboard shortcuts. */
+  onHelp?: () => void;
 }
 
 /** S05 · Edit View — draw and edit one glyph layer. */
@@ -320,7 +323,7 @@ function pixelCells(preview: TtPreview): { cells: [number, number][]; left: numb
   return { cells, left, right, top, bottom };
 }
 
-export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned }: Props) {
+export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -585,6 +588,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   // shape shows resize and rotate handles. Any other selection change drops them.
   const [boxFor, setBoxFor] = useState<Set<string> | null>(null);
   const [hoverPath, setHoverPath] = useState<number | null>(null);
+  // What the pointer rests on among guides and resize handles (the canvas draws them without their own events).
+  const [hover, setHover] = useState<{ guide: string; handle: number }>({ guide: "", handle: -1 });
   const [alignGhost, setAlignGhost] = useState<LayerView | null>(null);
   const ghostSeq = useRef(0);
   // Fit Curve and Dimensions palette sections (SMO-48).
@@ -1774,6 +1779,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     const d = drag.current;
     if (!d) {
       setHoverPath(activeTool === "select" && !editingBackground ? hitFill(wp) ?? hitPath(wp) : null);
+      const g = activeTool === "select" && showGuides ? hitGuide(sp) : null;
+      const box = activeTool === "select" && boxFor === selection ? selectedBounds(paths, selection) : null;
+      const handle = box ? HANDLES.findIndex((_, i) => { const at = handlePoint(box, i), p = toScreen(at.x, at.y); return Math.hypot(p.x - sp.x, p.y - sp.y) <= 7; }) : -1;
+      const guide = g ? `${g.scope}:${g.index}` : "";
+      setHover((old) => (old.guide === guide && old.handle === handle ? old : { guide, handle }));
       return;
     }
     if (d.mode === "resize" || d.mode === "rotate") {
@@ -2626,6 +2636,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       <div className="editor-columns">
       {showSidebar && (
         <aside className="edit-left" aria-label={t("Layers and shapes")}>
+        {onOpenGlyph && active && (
+          <TextGlyphList masterId={master} version={version} current={glyph} title={(name) => t("Open {glyph}", { glyph: name })} onPick={(g) => onOpenGlyph(g.name)} />
+        )}
         <div className="transform-panel layers-panel">
           <button type="button" className="transform-head" aria-expanded={layersOpen} onClick={() => setLayersOpen((o) => !o)}>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
@@ -2738,11 +2751,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             );
           })()}
         </div>
+        {onHelp && <button type="button" className="btn btn-link edit-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>}
         </aside>
       )}
       <div className="canvas-wrap" ref={wrapRef}>
-        <svg ref={svgRef} className="canvas" width={size.w} height={size.h} style={{ cursor: cursorStyle }}
-          onPointerDown={(e) => { setHoverPath(null); onPointerDown(e); }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={() => { setCursor(null); setHoverPath(null); }}
+        <svg ref={svgRef} className={`canvas${layer.glyphLocked ? " is-locked" : ""}`} width={size.w} height={size.h} style={{ cursor: cursorStyle }}
+          onPointerDown={(e) => { setHoverPath(null); onPointerDown(e); }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={() => { setCursor(null); setHoverPath(null); setHover({ guide: "", handle: -1 }); }}
           onContextMenu={(e) => {
             if (activeTool !== "select") return;
             e.preventDefault();
@@ -2823,7 +2837,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             return (
               <g key={label}>
                 <line x1={0} x2={size.w} y1={sy} y2={sy} className={y === 0 ? "metric-line baseline" : "metric-line"} />
-                <text x={16} y={sy - 4} className="metric-label">{label} {Math.round(y)}</text>
+                <text x={16} y={sy - 4} className="metric-label">{label} {`\u2066${Math.round(y)}\u2069`}</text>
               </g>
             );
           })}
@@ -3082,7 +3096,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             const L = size.w + size.h;
             const sel = guideSel?.scope === scope && guideSel.index === index;
             const snapped = snapGuide?.scope === scope && snapGuide.index === index;
-            const cls = `guide${scope === "global" ? " is-global" : ""}${sel ? " is-selected" : ""}${snapped ? " is-snapped" : ""}${g.locked ? " is-locked" : ""}${index === -1 ? " guide-draft" : ""}`;
+            const cls = `guide${scope === "global" ? " is-global" : ""}${sel ? " is-selected" : ""}${snapped ? " is-snapped" : ""}${g.locked ? " is-locked" : ""}${index === -1 ? " guide-draft" : ""}${hover.guide === `${scope}:${index}` ? " is-hover" : ""}`;
             return (
               <g key={`${scope}:${index}`} className={cls} pointerEvents="none">
                 <line x1={p.x - dx * L} y1={p.y - dy * L} x2={p.x + dx * L} y2={p.y + dy * L} className="guide-line" />
@@ -3316,7 +3330,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 <rect x={top.x} y={top.y} width={low.x - top.x} height={low.y - top.y} />
                 {HANDLES.map((_, i) => {
                   const at = toScreen(handlePoint(b, i).x, handlePoint(b, i).y);
-                  return <rect key={i} className="shape-handle" x={at.x - 4} y={at.y - 4} width={8} height={8} />;
+                  return <rect key={i} className={`shape-handle${hover.handle === i ? " is-hover" : ""}`} x={at.x - 4} y={at.y - 4} width={8} height={8} />;
                 })}
                 <text x={(top.x + low.x) / 2} y={low.y + 18} textAnchor="middle">{Math.round(b.maxX - b.minX)} × {Math.round(b.maxY - b.minY)}</text>
               </g>
@@ -3756,7 +3770,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         {!hasSelection && glyphSection}
         {!hasSelection && !editingBackground && (
           <section className="inspector-section" aria-label={t("Anchors")}>
-            <h3 className="inspector-title">{t("Anchors")}</h3>
+            <div className="row">
+              <h3 className="inspector-title">{t("Anchors")}</h3>
+              <span className="spacer" />
+              <button type="button" className="icon-btn" aria-label={t("Add Anchor")} title={t("Add Anchor")} disabled={layer.glyphLocked}
+                onClick={() => addAnchorAt(layer.width / 2, anchors.some((a) => a.name === "top") ? 0 : layer.metrics.capHeight)}>+</button>
+            </div>
             {anchors.length === 0 ? <p className="k-caption muted">{t("No anchors. Right-click the canvas to add one.")}</p> : (
               <div className="inspector-chips">
                 {anchors.map((a) => <button key={a.name} type="button" className="btn btn-secondary btn-sm" onClick={() => setAnchorSel(new Set([a.name]))}>{a.name}</button>)}

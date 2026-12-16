@@ -63,6 +63,8 @@ interface Props {
   emptyText?: string;
   /** Where the pane is, so the dock and the window remember their own settings. */
   place?: PreviewPlace;
+  /** A size for this window only, such as a large one for a single glyph. It isn't saved. */
+  startSize?: number;
 }
 
 const LINE_GAP = 300;
@@ -71,9 +73,9 @@ const LINE_GAP = 300;
  * SMO-36 · One line of glyphs at a master or an instance: under the Edit View, and
  * in the separate preview window. The source, size and colours are remembered.
  */
-export function PreviewPane({ text, masterId, version, onTextChange, onOpenGlyph, onOpenWindow, onClose, extra, emptyText, place = "pane" }: Props) {
-  const [settings, setSettings] = useState<PreviewSettings>(() => loadPreviewSettings(place));
-  const update = (patch: Partial<PreviewSettings>) => setSettings((s) => { const next = { ...s, ...patch }; savePreviewSettings(next, place); return next; });
+export function PreviewPane({ text, masterId, version, onTextChange, onOpenGlyph, onOpenWindow, onClose, extra, emptyText, place = "pane", startSize }: Props) {
+  const [settings, setSettings] = useState<PreviewSettings>(() => (startSize ? { ...loadPreviewSettings(place), size: startSize } : loadPreviewSettings(place)));
+  const update = (patch: Partial<PreviewSettings>) => setSettings((s) => { const next = { ...s, ...patch }; if (!startSize) savePreviewSettings(next, place); return next; });
   const [info, setInfo] = useState<FontInfo | null>(null);
   const [layout, setLayout] = useState<TextLayout | null>(null);
   useEffect(() => { backend.fontInfo().then(setInfo, () => setInfo(null)); }, [version]);

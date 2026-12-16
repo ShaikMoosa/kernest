@@ -10,10 +10,12 @@ interface Props {
   current?: string;
   /** Adds the glyph to the end of the text. */
   onPick: (glyph: GlyphSummary) => void;
+  /** The row's tooltip; the Text tab adds the glyph, the editor opens it. */
+  title?: (name: string) => string;
 }
 
 /** The Text tab's left panel: every glyph, whether it is drawn, and a way to put it in the text. */
-export function TextGlyphList({ masterId, version, current, onPick }: Props) {
+export function TextGlyphList({ masterId, version, current, onPick, title }: Props) {
   const [glyphs, setGlyphs] = useState<GlyphSummary[]>([]);
   const [query, setQuery] = useState("");
   useEffect(() => {
@@ -35,7 +37,7 @@ export function TextGlyphList({ masterId, version, current, onPick }: Props) {
       <ul>
         {shown.map((g) => (
           <li key={g.name}>
-            <button type="button" className={`list-item${g.name === current ? " is-selected" : ""}`} title={t("Add {glyph} to the text", { glyph: g.name })} onClick={() => onPick(g)}>
+            <button type="button" className={`list-item${g.name === current ? " is-selected" : ""}`} title={title ? title(g.name) : t("Add {glyph} to the text", { glyph: g.name })} onClick={() => onPick(g)}>
               <span className="text-glyphs-char" aria-hidden="true">{g.character?.trim() || "·"}</span>
               <span className="text-glyphs-name">{g.name}</span>
               <span className="list-meta">{g.svg ? t("drawn") : t("empty")}</span>

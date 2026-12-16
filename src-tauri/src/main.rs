@@ -46,6 +46,7 @@ fn main() {
         .on_window_event(windows::on_window_event)
         .invoke_handler(tauri::generate_handler![
             windows::open_preview_window,
+            windows::open_glyph_window,
             commands::glyph_sets,
             launch::take_launch_paths,
             launch::take_launch_links,

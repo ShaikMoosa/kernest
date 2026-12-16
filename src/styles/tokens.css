@@ -79,6 +79,16 @@
   --k-editor-selection: #594fee;
   --k-scrim: rgb(2 6 23 / 0.35);
 
+  /* Fixed colours used on the canvas and the welcome screen (SMO-519). */
+  --k-bg-intro: #050714;
+  --k-canvas-snap: #e5484d;
+  --k-canvas-zone-line: #c9a227;
+  --k-note-bg: #fff6e5;
+  --k-note-border: #f0a020;
+  --k-note-text: #3a2a00;
+  --k-canvas-curve: #7b5cd6;
+  --k-canvas-curve-down: #e0b400;
+
   /* Space */
   --k-space-2: 2px;
   --k-space-4: 4px;

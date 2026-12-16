@@ -1399,6 +1399,8 @@ export interface Backend {
   masterColorPaint(glyph: string, key: string, masterId: string): Promise<{ paint: Paint; palette: string[] }>;
   /** Opens (or brings forward) the separate preview window (SMO-36). */
   openPreviewWindow(): Promise<void>;
+  /** A window held on one glyph (desktop app only). */
+  openGlyphWindow(glyph: string): Promise<void>;
   /** Moves a colour layer up or down the stack. */
   moveColorLayer(glyph: string, key: string, up: boolean): Promise<{ key: string; status: DocStatus }>;
   /** Adds a master copied from `copyFrom` (outlines, metrics, kerning). */
@@ -2030,6 +2032,7 @@ const tauriBackend: Backend = {
   setMasterPaint: (glyph, key, masterId, paint) => invoke("set_master_paint", { glyph, key, masterId, paint }),
   masterColorPaint: (glyph, key, masterId) => invoke("master_color_paint", { glyph, key, masterId }),
   openPreviewWindow: () => invoke("open_preview_window"),
+  openGlyphWindow: (glyph) => invoke("open_glyph_window", { glyph }),
   moveColorLayer: (glyph, key, up) => invoke("move_color_layer", { glyph, key, up }),
   setAxes: (axes) => invoke("set_axes", { axes }),
   addMaster: (copyFrom, name, location) => invoke("add_master", { copyFrom, name, location }),
@@ -3223,6 +3226,9 @@ const mockBackend: Backend = {
   },
   async masterColorPaint() {
     throw "Colour fonts need the desktop app (npm run tauri dev).";
+  },
+  async openGlyphWindow() {
+    throw "The preview window needs the desktop app (npm run tauri dev).";
   },
   async openPreviewWindow() {
     throw "The preview window needs the desktop app (npm run tauri dev).";

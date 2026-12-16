@@ -604,7 +604,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 
 /* ---------- Masters & Font Info ---------- */
 .glyph-cell { position: relative; }
-.glyph-incompatible { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--k-status-danger); box-shadow: 0 0 0 2px var(--k-bg-surface); }
+.glyph-incompatible { position: absolute; top: 6px; inset-inline-end: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--k-status-danger); box-shadow: 0 0 0 2px var(--k-bg-surface); }
 .glyph-locked { position: absolute; top: 4px; inset-inline-start: 6px; display: grid; place-items: center; color: var(--k-text-warning); }
 .notice-warning { background: var(--k-status-warning-subtle); color: var(--k-text-warning); }
 .notice-success { background: var(--k-status-success-subtle); color: var(--k-text-success); }
@@ -650,9 +650,9 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .fi-feature-code > .btn { margin-top: var(--k-space-8); }
 .fi-name-records textarea { width: 280px; min-height: 52px; padding: var(--k-space-4) var(--k-space-8); border: 1px solid var(--k-border-strong); border-radius: var(--k-radius-md); background: var(--k-bg-surface); color: var(--k-text-primary); font-size: 12px; resize: vertical; }
 .fi-vf-masters { margin: 0; padding: 0; border: 0; min-width: 0; flex-wrap: wrap; align-items: center; column-gap: var(--k-space-16); }
-.fi-vf-masters legend { float: left; margin-inline-end: var(--k-space-8); padding: 0; }
+.fi-vf-masters legend { float: inline-start; margin-inline-end: var(--k-space-8); padding: 0; }
 .fi-elidable { display: flex; align-items: center; gap: var(--k-space-8); margin: 0; padding: 0; border: 0; min-width: 0; }
-.fi-elidable legend { float: left; padding: 0; }
+.fi-elidable legend { float: inline-start; padding: 0; }
 .fi-gasp { display: flex; flex-direction: column; gap: var(--k-space-4); }
 .fi-gasp-row { align-items: center; }
 .fi-adding { border-style: dashed; border-color: var(--k-border-focus); }
@@ -921,10 +921,10 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .hint-row .select { height: var(--k-control-md); }
 .hints-add { display: flex; gap: var(--k-space-8); }
 .hints-note { margin: 0; }
-.snap-line { stroke: #e5484d; stroke-width: 1; opacity: 0.85; }
+.snap-line { stroke: var(--k-canvas-snap); stroke-width: 1; opacity: 0.85; }
 .zone-band { fill: var(--k-editor-hint-color, var(--k-accent-default)); opacity: 0.07; }
 .zone-mark path, .zone-mark circle { fill: none; stroke-width: 1.5; }
-.zone-line path { stroke: #c9a227; fill: rgb(201 162 39 / 0.18); }
+.zone-line path { stroke: var(--k-canvas-zone-line); fill: rgb(201 162 39 / 0.18); }
 .zone-zone circle { stroke: var(--k-editor-hint-color, var(--k-accent-default)); fill: rgb(89 79 238 / 0.12); }
 .zone-near path { stroke: var(--k-status-warning); fill: var(--k-status-warning); }
 .zone-near .zone-bang { stroke: var(--k-bg-surface); stroke-width: 1.4; fill: none; }
@@ -1113,7 +1113,7 @@ hr.menu-separator { border: 0; }
 .info-groups .field { flex: 1; min-width: 0; }
 
 /* Interpolation quality: compatible masters that may morph badly. */
-.glyph-interp-warning { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--k-status-warning); box-shadow: 0 0 0 2px var(--k-bg-surface); }
+.glyph-interp-warning { position: absolute; top: 6px; inset-inline-end: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--k-status-warning); box-shadow: 0 0 0 2px var(--k-bg-surface); }
 .interp-banner { background: var(--k-status-warning-subtle); color: var(--k-text-primary); border: 1px solid var(--k-status-warning); }
 .interp-banner .btn { margin-top: var(--k-space-8); }
 .fi-spacing-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--k-space-8); }
@@ -1163,8 +1163,8 @@ hr.menu-separator { border: 0; }
 .image-missing-label { font: 600 13px/1 var(--k-font-ui, sans-serif); fill: var(--k-text-danger); }
 .image-missing-file { font: 400 12px/1 var(--k-font-ui, sans-serif); fill: var(--k-text-secondary, #666); }
 .annotation line, .annotation path, .annotation circle, circle.annotation { stroke: var(--k-status-danger); stroke-width: 2.5px; fill: none; stroke-linecap: round; }
-.annotation.is-text rect { fill: #fff6e5; stroke: #f0a020; stroke-width: 1px; }
-.annotation.is-text text { font: 400 12px/1.3 var(--k-font-ui, sans-serif); fill: #3a2a00; }
+.annotation.is-text rect { fill: var(--k-note-bg); stroke: var(--k-note-border); stroke-width: 1px; }
+.annotation.is-text text { font: 400 12px/1.3 var(--k-font-ui, sans-serif); fill: var(--k-note-text); }
 .annotation.is-selected line, .annotation.is-selected path, circle.annotation.is-selected { stroke: var(--k-accent-default); }
 .annotation.is-text.is-selected rect { stroke: var(--k-accent-default); stroke-width: 2px; }
 .annot-palette { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); display: flex; align-items: center; gap: var(--k-space-4); padding: var(--k-space-6) var(--k-space-10); background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); box-shadow: 0 2px 8px rgba(0,0,0,.08); z-index: 5; }
@@ -1172,14 +1172,14 @@ hr.menu-separator { border: 0; }
 .annot-text-input { width: 220px; height: auto; text-align: start; font: 400 12px/1.4 var(--k-font-ui, sans-serif); padding: 4px 6px; }
 
 /* Interpolation curves (HOI tool): blue here, purple the master up the axis, yellow the one down. */
-.hoi .hoi-line { stroke: #7b5cd6; stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.7; }
+.hoi .hoi-line { stroke: var(--k-canvas-curve); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.7; }
 .hoi.is-curved .hoi-line { stroke-dasharray: none; opacity: 1; }
 .hoi.is-selected .hoi-line { stroke-width: 2; }
 .hoi .hoi-here { fill: var(--k-accent-default); stroke: var(--k-bg-canvas, #fff); stroke-width: 1; }
-.hoi .hoi-up { fill: #7b5cd6; stroke: var(--k-bg-canvas, #fff); stroke-width: 1; }
-.hoi .hoi-down { fill: #e0b400; stroke: var(--k-bg-canvas, #fff); stroke-width: 1; }
-.hoi .hoi-knob { fill: var(--k-bg-canvas, #fff); stroke: #7b5cd6; stroke-width: 1.5; }
-.hoi.is-selected .hoi-knob { fill: #7b5cd6; }
+.hoi .hoi-up { fill: var(--k-canvas-curve); stroke: var(--k-bg-canvas, #fff); stroke-width: 1; }
+.hoi .hoi-down { fill: var(--k-canvas-curve-down); stroke: var(--k-bg-canvas, #fff); stroke-width: 1; }
+.hoi .hoi-knob { fill: var(--k-bg-canvas, #fff); stroke: var(--k-canvas-curve); stroke-width: 1.5; }
+.hoi.is-selected .hoi-knob { fill: var(--k-canvas-curve); }
 .hoi-panel { flex-wrap: wrap; max-width: calc(100% - 24px); }
 .hoi-panel select.metric-input { width: auto; min-width: 9em; }
 .fea-token { display: flex; align-items: baseline; gap: var(--k-space-8); margin-top: var(--k-space-8); padding: var(--k-space-8) var(--k-space-12); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); background: var(--k-bg-surface); font-size: 13px; }
@@ -1402,7 +1402,7 @@ hr.menu-separator { border: 0; }
   --k-editor-handle: #64748b;
   --k-editor-anchor: #f59e09;
   --k-editor-guide: #7072ff;
-  --k-editor-guide-global: #e5484d;
+  --k-editor-guide-global: var(--k-canvas-snap);
   --k-editor-measure: #30a46c;
   --k-editor-background-layer: #ff9087;
   --k-editor-selection: #594fee;
@@ -1716,9 +1716,9 @@ output.notice { display: block; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: var(--k-space-8); }
 
 /* First run and New Font, as drawn (SMO-520): a dark introduction, steps along the top. */
-.welcome-intro { background: #050714; color: #ffffff; }
+.welcome-intro { background: var(--k-bg-intro); color: var(--k-text-on-inverse); }
 .welcome-intro h3, .welcome-intro p, .welcome-intro li { color: inherit; }
-.welcome-logo { background: #ffffff; border-radius: var(--k-radius-lg); padding: var(--k-space-6); }
+.welcome-logo { background: var(--k-text-on-accent); border-radius: var(--k-radius-lg); padding: var(--k-space-6); }
 .wizard-dialog .wizard-shell { display: flex; flex-direction: column; }
 .wizard-dialog .wizard-steps { display: flex; flex-direction: row; flex-wrap: wrap; gap: 2px; padding: var(--k-space-12) var(--k-space-20) 0; border: 0; background: none; }
 .wizard-dialog .wizard-step { display: flex; align-items: center; gap: var(--k-space-6); width: auto; padding: var(--k-space-6) var(--k-space-12); }
@@ -1755,3 +1755,20 @@ input[type="range"] { min-height: 32px; }
 .compare-dialog .cmp-filters .cmp-chips { flex-direction: column; align-items: flex-start; }
 .compare-dialog .cmp-filters .search { min-width: 0; width: 100%; flex: none; }
 .dialog table th { background: var(--k-bg-subtle); }
+
+/* Canvas objects: hover thickens, a locked glyph draws in red (SMO-527). */
+.canvas .node-corner:hover, .canvas .node-smooth:hover, .canvas .node-off:hover, .canvas .anchor-mark:hover { stroke-width: 3; }
+.shape-box .shape-handle.is-hover { stroke-width: 3; }
+.guide.is-hover .guide-line { stroke: var(--k-status-success); stroke-width: 2; }
+.component-fill:hover { stroke: var(--k-editor-selection); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.canvas.is-locked .node-corner, .canvas.is-locked .node-smooth, .canvas.is-locked .node-off, .canvas.is-locked .anchor-mark, .canvas.is-locked .handle-line { stroke: var(--k-status-danger); }
+.canvas.is-locked .component-fill { stroke: var(--k-status-danger); stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+/* SMO-518: the column resize handle is easy to catch without looking wider. */
+.list-resize::after { content: ""; position: absolute; inset-block: 0; inset-inline: -12px -12px; }
+/* The editor's glyph list takes the top third of the left panel. */
+.edit-left .text-glyphs { width: auto; flex: 0 0 34%; padding: 0; border: 0; }
+.edit-help { align-self: flex-start; margin-top: auto; min-height: 32px; }
+/* A button that is working shows a spinner (SMO-519). */
+.btn.is-busy::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-inline-end: var(--k-space-6); vertical-align: -1px; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; animation: k-spin 0.8s linear infinite; }
+@keyframes k-spin { to { transform: rotate(360deg); } }
+[dir="rtl"] .drawer-toggle svg { transform: scaleX(-1); }
