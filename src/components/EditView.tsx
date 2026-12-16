@@ -3562,7 +3562,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         {layer.glyphLocked && (
           <output className="locked-badge canvas-badge k-caption" title={t("This glyph is locked. Unlock it to edit.")}>{t("Locked")}</output>
         )}
-        <EditToolbar tool={tool} selectShape={selectShape} preset={preset} hasTtHints={(layer?.ttHints?.length ?? 0) > 0}
+        <EditToolbar tool={tool} selectShape={selectShape} preset={preset} hasTtHints={(layer?.ttHints?.length ?? 0) > 0} hasCurves={!!layer?.hasCurves}
           onTool={(id) => { setTool(id); pen.current = { path: null, pendingOut: null }; }}
           onSelectShape={setSelectShape} onAddComponent={() => setPicking(true)} />
         <ViewControls

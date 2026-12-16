@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { backend, type DocStatus, type FeaturesView, type FontInfo, type KernMode, type Location, type MetricName, type Milestone, type ShapedView, type TextDirection, type TextItem, type TextLayout } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { ColorGlyph } from "./ColorGlyph";
+import { TextGlyphList } from "./TextGlyphList";
 import { wrapRows } from "../lib/onboarding";
 import { loadSamples, onSamplesChanged } from "../lib/samples";
 import { firstStrongRtl, visualOrder } from "../lib/bidi";
@@ -646,6 +647,8 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
 
   return (
     <div className="textview">
+      {active && <TextGlyphList masterId={masterId} version={version} current={current?.name}
+        onPick={(g) => { setText((old) => `${old}${g.character?.trim() && g.character !== "/" ? g.character : `/${g.name} `}`); setCursor({ line: Number.MAX_SAFE_INTEGER, pos: Number.MAX_SAFE_INTEGER }); }} />}
       <div className="text-main">
       <div className="toolbar" role="toolbar" aria-label={t("Text tools")}>
         <input className="text-input" value={text} dir="auto" onChange={(e) => setText(e.target.value)} aria-label={t("Sample text")} placeholder={t("Type text, or /glyphname")} spellCheck={false} />

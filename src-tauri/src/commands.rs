@@ -483,6 +483,8 @@ pub struct LayerView {
     /// Manual TrueType hints on this layer (SMO-72).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tt_hints: Vec<kernest_core::TtHint>,
+    /// The layer has interpolation curves, so their tool stays in Simple mode.
+    has_curves: bool,
     /// The placed image, if any.
     image: Option<kernest_core::LayerImage>,
     pub(crate) anchors: Vec<Anchor>,
@@ -779,6 +781,7 @@ pub(crate) fn layer_view_font(
         extra_nodes: kernest_core::parts::extra_nodes(layer),
         annotations: layer.annotations.clone(),
         tt_hints: layer.tt_hints.clone(),
+        has_curves: !layer.hoi.is_empty(),
         image: layer.image.clone(),
         anchors: layer.anchors.clone(),
         anchor_contexts: layer.anchor_contexts.clone(),

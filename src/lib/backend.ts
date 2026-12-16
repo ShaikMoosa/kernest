@@ -348,6 +348,8 @@ export interface LayerView {
   annotations?: Annotation[];
   /** Manual TrueType hints on this layer (SMO-72); missing when there are none. */
   ttHints?: TtHint[];
+  /** The layer has interpolation curves. */
+  hasCurves?: boolean;
   /** The placed image, if any. */
   image?: LayerImage | null;
   /** Drawing order of the shapes (paths and components numbered separately). */

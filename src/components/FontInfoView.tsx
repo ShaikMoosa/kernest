@@ -1,4 +1,5 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { askUser } from "../lib/confirm";
 import { useSimpleMode } from "../lib/mode";
 import { HeightsDrawing } from "./HeightsDrawing";
 import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VerticalMetrics, type VirtualMaster } from "../lib/backend";
@@ -519,6 +520,7 @@ function InstanceParamsFields({ params, onChange }: { params: CustomParameter[] 
 
 export function FontInfoView({ version, onChanged, onError, onGenerateInstances }: Props) {
   const simple = useSimpleMode();
+  const [picked, setPicked] = useState(0);
   const [info, setInfo] = useState<FontInfo | null>(null);
   const [group, setGroup] = useState<string>(() => { try { return localStorage.getItem("kernest.fontInfoGroup") ?? "general"; } catch { return "general"; } });
   const [settingsFilter, setSettingsFilter] = useState("");
@@ -555,7 +557,6 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
   // The axis tag whose STAT value-label editor is expanded (one at a time); null = none.
   const [labelsOpen, setLabelsOpen] = useState<string | null>(null);
   // The master hinting editor that is expanded: "<master id>:zones" or ":stems"; null = none.
-  const [hintsOpen, setHintsOpen] = useState<string | null>(null);
 
   const reload = useCallback(() => backend.fontInfo().then((i) => { setInfo(i); }, onError), [onError]);
   useEffect(() => { reload(); }, [reload, version]);
@@ -682,7 +683,8 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                 }} />
             </label>
           </div>
-          <div className="fi-row">
+          <h3 className="k-body-strong fi-group">{t("Credits and licence")}</h3>
+          <div className="fi-grid">
             {([
               ["designer", "Designer", 200],
               ["designerUrl", "Designer URL", 240],
@@ -693,6 +695,19 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
               ["license", "License", 280],
               ["licenseUrl", "License URL", 240],
               ["trademark", "Trademark", 240],
+            ] as const).map(([key, en, width]) => { const label = t(en); return (
+              <label key={key} className="info-field"><span className="k-caption muted">{label}</span>
+                <Field label={label} value={info.names[key]} width={width} mono={false} numeric={false}
+                  onCommit={(v) => apply(() => backend.setFontNames({ ...info.names, [key]: v }))} />
+              </label>
+            ); })}
+          </div>
+        </section>
+
+        <section className="fi-section" data-group="general" aria-labelledby="fi-texts">
+          <h2 id="fi-texts" className="k-subtitle">{t("Description and sample")}</h2>
+          <div className="fi-grid is-single">
+            {([
               ["description", "Description", 320],
               ["sampleText", "Sample text", 320],
             ] as const).map(([key, en, width]) => { const label = t(en); return (
@@ -871,12 +886,12 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                 const removed = info.axes.filter((old) => !a.some((x) => x.tag === old.tag));
                 if (removed.length) {
                   const names = removed.map((x) => x.name).join(", ");
-                  const ok = window.confirm(
+                  const message = (
                     removed.length === 1
                       ? t("Remove {names}?\n\nMasters and instances lose their position on this axis, and intermediate and alternate layers that use it are deleted. You can undo this with Ctrl+Z.", { names })
                       : t("Remove {names}?\n\nMasters and instances lose their position on these axes, and intermediate and alternate layers that use them are deleted. You can undo this with Ctrl+Z.", { names })
                   );
-                  if (!ok) return;
+                  if (!(await askUser({ title: t("Remove axis"), message, okLabel: t("Remove"), danger: true }))) return;
                 }
                 if (await apply(() => backend.setAxes(a))) setAxes(null);
               }}>{t("Apply axes")}</button>
@@ -913,31 +928,17 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                   </label>
                 ))}
                 <span className="spacer" />
-                <button className={`btn btn-sm ${m.alignmentZones.length ? "btn-primary" : "btn-secondary"}`} aria-expanded={hintsOpen === `${m.id}:zones`}
-                  title={t("Edges that line up on one pixel row at small sizes")} onClick={() => setHintsOpen(hintsOpen === `${m.id}:zones` ? null : `${m.id}:zones`)}>
-                  {m.alignmentZones.length ? tn(m.alignmentZones.length, "{n} zone", "{n} zones") : t("Zones")}
-                </button>
-                <button className={`btn btn-sm ${Object.values(m.vertical ?? {}).some((v) => v != null) ? "btn-primary" : "btn-secondary"}`} aria-expanded={hintsOpen === `${m.id}:spacing`}
-                  title={t("Line spacing and underline values written to the OS/2, hhea and post tables")} onClick={() => setHintsOpen(hintsOpen === `${m.id}:spacing` ? null : `${m.id}:spacing`)}>
-                  {t("Line spacing")}
-                </button>
-                <button className={`btn btn-sm ${(m.customParameters ?? []).length ? "btn-primary" : "btn-secondary"}`} aria-expanded={hintsOpen === `${m.id}:params`}
-                  title={t("This master's custom parameters, such as its strikeout or superscript values")} onClick={() => setHintsOpen(hintsOpen === `${m.id}:params` ? null : `${m.id}:params`)}>
-                  {(m.customParameters ?? []).length ? tn((m.customParameters ?? []).length, "{n} parameter", "{n} parameters") : t("Parameters")}
-                </button>
-                <button className={`btn btn-sm ${m.stems.length ? "btn-primary" : "btn-secondary"}`} aria-expanded={hintsOpen === `${m.id}:stems`}
-                  title={t("The common stroke widths, used for hinting")} onClick={() => setHintsOpen(hintsOpen === `${m.id}:stems` ? null : `${m.id}:stems`)}>
-                  {m.stems.length ? tn(m.stems.length, "{n} stem", "{n} stems") : t("Stems")}
-                </button>
                 {m.id === info.defaultMasterId && <span className="pill pill-group" title={t("At the default location of every axis")}>{t("Default")}</span>}
                 <button className="icon-btn" aria-label={t("Remove {name}", { name: m.name })} title={info.masters.length === 1 ? t("A font needs at least one master") : t("Remove master")} disabled={info.masters.length === 1}
-                  onClick={() => window.confirm(t("Remove the master “{name}” and its outlines and kerning? You can undo this.", { name: m.name })) && apply(() => backend.removeMaster(m.id))}>
+                  onClick={async () => { if (await askUser({ title: t("Remove master"), message: t("Remove the master “{name}” and its outlines and kerning? You can undo this.", { name: m.name }), okLabel: t("Remove"), danger: true })) apply(() => backend.removeMaster(m.id)); }}>
                   <CloseIcon size={14} />
                 </button>
               </div>
-              <HeightsDrawing metrics={m.metrics} zones={m.alignmentZones} />
-              {hintsOpen === `${m.id}:zones` && (
+              <div className="fi-master-cols">
+                <div>
+                  <HeightsDrawing metrics={m.metrics} zones={m.alignmentZones} />
                 <div className="fi-hint-editor">
+                  <h3 className="k-body-strong">{t("Alignment zones")}</h3>
                   <p className="k-caption muted">{t("Zones keep edges like the baseline and x-height on one pixel row at small sizes. A positive size marks a top edge, a negative size a bottom edge.")}</p>
                   <div className="fi-hint-rows">
                     {m.alignmentZones.map((z, i) => (
@@ -957,41 +958,8 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                     <AddIcon size={14} /> {t("Add zone")}
                   </button>
                 </div>
-              )}
-              {hintsOpen === `${m.id}:spacing` && (
                 <div className="fi-hint-editor">
-                  <p className="k-caption muted">{t("How far apart lines of text sit, and where the underline goes. Leave a field empty and it's worked out from the ascender and descender on export.")}</p>
-                  <div className="fi-hint-rows fi-spacing-rows">
-                    {LINE_SPACING.map(({ key, label }) => (
-                      <label key={key} className="info-field"><span className="k-caption muted">{t(label)}</span>
-                        <Field label={`${m.name} ${t(label)}`} value={m.vertical?.[key] ?? ""} placeholder={t("auto")}
-                          onCommit={(v) => apply(() => backend.setVerticalMetrics(m.id, { ...(m.vertical ?? {}), [key]: v.trim() === "" ? null : num(v) }))} />
-                      </label>
-                    ))}
-                  </div>
-                  <label className="check-row">
-                    <input type="checkbox" checked={info.useTypoMetrics} onChange={(e) => apply(() => backend.setUseTypoMetrics(e.target.checked))} />
-                    <span className="k-body">{t("Use Typo Metrics")}</span>
-                    <span className="k-caption muted">{t("whole font: apps space lines by the typo values")}</span>
-                  </label>
-                </div>
-              )}
-              {hintsOpen === `${m.id}:params` && (
-                <div className="fi-hint-editor">
-                  <p className="k-caption muted">{t("Parameters for this master only. Its OS/2 values win over the font's; instances between masters get the numbers interpolated.")}</p>
-                  {(m.customParameters ?? []).length > 0 && (
-                    <ParamsTable params={m.customParameters ?? []} onSave={(list) => apply(() => backend.setMasterCustomParameters(m.id, list))} />
-                  )}
-                  <div className="fi-row">
-                    <AddOs2Param onAdd={(p) => apply(() => backend.setMasterCustomParameters(m.id, [...(m.customParameters ?? []), p]))} />
-                    <button className="btn btn-secondary btn-sm" onClick={() => apply(() => backend.setMasterCustomParameters(m.id, [...(m.customParameters ?? []), { name: t("New parameter"), value: "1" }]))}>
-                      <AddIcon size={14} /> {t("Add parameter")}
-                    </button>
-                  </div>
-                </div>
-              )}
-              {hintsOpen === `${m.id}:stems` && (
-                <div className="fi-hint-editor">
+                  <h3 className="k-body-strong">{t("Stems")}</h3>
                   <p className="k-caption muted">{t("Stems are the common stroke widths. PostScript exports use them for hints; TrueType uses the first horizontal stem as its guide width.")}</p>
                   <div className="fi-hint-rows">
                     {m.stems.map((s, i) => (
@@ -1018,7 +986,40 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                     <AddIcon size={14} /> {t("Add stem")}
                   </button>
                 </div>
-              )}
+                </div>
+                <div>
+                <div className="fi-hint-editor">
+                  <h3 className="k-body-strong">{t("Line spacing")}</h3>
+                  <p className="k-caption muted">{t("How far apart lines of text sit, and where the underline goes. Leave a field empty and it's worked out from the ascender and descender on export.")}</p>
+                  <div className="fi-hint-rows fi-spacing-rows">
+                    {LINE_SPACING.map(({ key, label }) => (
+                      <label key={key} className="info-field"><span className="k-caption muted">{t(label)}</span>
+                        <Field label={`${m.name} ${t(label)}`} value={m.vertical?.[key] ?? ""} placeholder={t("auto")}
+                          onCommit={(v) => apply(() => backend.setVerticalMetrics(m.id, { ...(m.vertical ?? {}), [key]: v.trim() === "" ? null : num(v) }))} />
+                      </label>
+                    ))}
+                  </div>
+                  <label className="check-row">
+                    <input type="checkbox" checked={info.useTypoMetrics} onChange={(e) => apply(() => backend.setUseTypoMetrics(e.target.checked))} />
+                    <span className="k-body">{t("Use Typo Metrics")}</span>
+                    <span className="k-caption muted">{t("whole font: apps space lines by the typo values")}</span>
+                  </label>
+                </div>
+                <div className="fi-hint-editor">
+                  <h3 className="k-body-strong">{t("Parameters for this master")}</h3>
+                  <p className="k-caption muted">{t("Parameters for this master only. Its OS/2 values win over the font's; instances between masters get the numbers interpolated.")}</p>
+                  {(m.customParameters ?? []).length > 0 && (
+                    <ParamsTable params={m.customParameters ?? []} onSave={(list) => apply(() => backend.setMasterCustomParameters(m.id, list))} />
+                  )}
+                  <div className="fi-row">
+                    <AddOs2Param onAdd={(p) => apply(() => backend.setMasterCustomParameters(m.id, [...(m.customParameters ?? []), p]))} />
+                    <button className="btn btn-secondary btn-sm" onClick={() => apply(() => backend.setMasterCustomParameters(m.id, [...(m.customParameters ?? []), { name: t("New parameter"), value: "1" }]))}>
+                      <AddIcon size={14} /> {t("Add parameter")}
+                    </button>
+                  </div>
+                </div>
+                </div>
+              </div>
             </div>
           ))}
           <div className="fi-head fi-subhead">
@@ -1116,13 +1117,26 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
               {t("Generate as New Font")}
             </button>
             <button className="btn btn-secondary btn-sm" disabled={info.axes.length === 0} title={info.axes.length === 0 ? t("Add an axis first") : undefined}
-              onClick={() => setInstances([...curInst(), { name: t("Instance {n}", { n: curInst().length + 1 }), location: Object.fromEntries(info.axes.map((a) => [a.tag, designBounds(a)[1]])), export: true }])}>
+              onClick={() => { setPicked(instDraft.length); setInstances([...instDraft, { name: t("Instance {n}", { n: instDraft.length + 1 }), location: Object.fromEntries(info.axes.map((a) => [a.tag, designBounds(a)[1]])), export: true }]); }}>
               <AddIcon size={14} /> {t("Add instance")}
             </button>
           </div>
+          {instDraft.length > 0 && (
+            <ul className="fi-style-list" aria-label={t("Styles (instances)")}>
+              {instDraft.map((it, i) => (
+                <li key={i}>
+                  <button type="button" className={`list-item${i === Math.min(picked, instDraft.length - 1) ? " is-selected" : ""}`} aria-pressed={i === Math.min(picked, instDraft.length - 1)} onClick={() => setPicked(i)}>
+                    <span>{it.name}</span>
+                    <span className="list-meta">{Object.values(it.location).map((v) => Math.round(v)).join(" · ")}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {instDraft.length === 0 ? (
             <p className="k-caption muted">{t("No instances. Instances are the named styles (e.g. SemiBold) that get exported.")}</p>
           ) : instDraft.map((it, i) => {
+            if (i !== Math.min(picked, instDraft.length - 1)) return null;
             const patch = (p: Partial<Instance>) => setInstances(curInst().map((x, j) => (j === i ? { ...x, ...p } : x)));
             const link = it.styleLink;
             const kind = link ? (link.bold && link.italic ? "boldItalic" : link.bold ? "bold" : "italic") : "";

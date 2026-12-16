@@ -541,6 +541,7 @@ An anchor is a named point that tells other glyphs where to sit: a mark above a 
   - **With the mouse:** drag sideways between two letters, or drag the value badge under the cursor, to kern them. Drag the two small grips at the top of a glyph to change its left or right sidebearing. Escape cancels a drag.
   - **Apply to** appears when the pair has a kerning group: **All similar letters** (every glyph in the same groups) or **Only this pair** (an exception), with the two one-sided exceptions under **More exceptions**. It goes back to **All similar letters** when you move to another pair.
   - Glyphs that are not drawn yet show as a dashed box with the character.
+  - The list on the left shows every glyph and whether it is drawn. Type in **Find a glyph**, then click one to add it to the end of the text.
   - **Spacing and kerning from the keyboard:** hold Shift as well for steps of 10 units. The status bar shows the new value for a moment, and each key press is one undo step.
 
     | Keys | Does |
