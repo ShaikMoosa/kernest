@@ -15,9 +15,11 @@ export interface PreviewSettings {
   blur: number;
   /** One line for every instance. */
   allInstances: boolean;
+  /** Scrolls the line so the glyph being edited stays in the middle. */
+  center: boolean;
 }
 
-export const DEFAULT_PREVIEW: PreviewSettings = { source: "", size: 64, invert: false, flip: false, blur: 0, allInstances: false };
+export const DEFAULT_PREVIEW: PreviewSettings = { source: "", size: 64, invert: false, flip: false, blur: 0, allInstances: false, center: false };
 export const PREVIEW_BLURS = [0, 1, 2, 4, 8];
 export const PREVIEW_SIZES = [24, 32, 48, 64, 96, 128, 192];
 
@@ -38,6 +40,7 @@ export function parsePreviewSettings(raw: string | null): PreviewSettings {
       flip: v.flip === true,
       blur: PREVIEW_BLURS.includes(v.blur) ? v.blur : 0,
       allInstances: v.allInstances === true,
+      center: v.center === true,
     };
   } catch {
     return { ...DEFAULT_PREVIEW };

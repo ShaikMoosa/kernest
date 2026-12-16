@@ -715,6 +715,7 @@ fn guide(d: &glyphs_reader::Plist) -> Option<kernest_core::Guide> {
             .get("showMeasurement")
             .and_then(num)
             .is_some_and(|v| v != 0.0),
+        ..Default::default()
     })
 }
 

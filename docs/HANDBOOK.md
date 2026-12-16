@@ -263,6 +263,8 @@ Every edit can be undone with **Ctrl+Z** and redone with **Ctrl+Y**. **Each glyp
 
 ### Intermediate and alternate layers
 
+Every master's layers are listed (another master's open from that master), and the eye beside a layer draws it over the canvas. Drag intermediate, alternate or backup layers to reorder them within their master, and drop a backup on its master to use it. **Ctrl+click** marks several, to show together or to remove marked backups. Drag the corner of the list to resize it. In **Shapes**, drag rows to reorder and click a name to select it on the canvas (**Ctrl** adds).
+
 In the **Layers** list, **Only this master** hides the other masters and **Hide backups** hides backup layers. With a backup layer open, **Backup name** renames it.
 
 Use the **Layers** panel at the top of the editor sidebar to switch between the master's own layer and the glyph's extra layers; the buttons under the list add new ones, and the selected layer's own actions (Move…, Ranges…, Paint…, Remove) appear below them.
@@ -404,6 +406,8 @@ Masks are applied when you export (fonts and UFO sources); the exported glyph ha
 
 ### Guides
 
+Drag a guide's round knob to move it, or drag its line elsewhere to turn it (Shift for 15° steps). **Alt+drag** drops a copy. With a guide selected, **Lock angle** stops it turning; a layer's guide can **move with** the left, right or both sidebearings when spacing changes; a master's guide can be limited to **Only in glyphs** (names separated by spaces, `*` for any text). **View › Metric names** hides the names on the metric lines.
+
 With a guide selected, **Tab** and **Shift+Tab** move to the next or previous guide and the arrow keys move it (Shift for larger steps). Double-click its round knob to turn it by 90°. With two nodes selected, right-click and choose **Add Guide Through These Nodes**.
 
 A guide is a straight reference line to align stems, serifs or whole glyphs against. A guide belongs either to the layer you're editing or to the master: a **global** guide is drawn in every glyph of that master, so one baseline or cap-height guide serves the whole font. Global guides are drawn in a different colour from local ones.
@@ -470,6 +474,8 @@ Values apply when you press Enter or leave the field. **View › Show Sidebar**,
 **Edit › Duplicate** (Ctrl+D) copies the selection a little to the right and below. Shift+1 fits the glyph in the window and Shift+2 fits the selection.
 
 ### Preview area and preview window
+
+**Center glyph** keeps the glyph being edited in the middle of a long line. In a text tab, **Options › Language** shapes the preview with a language's localized forms.
 
 **Flip** mirrors the preview and **Blur** softens it, to judge shapes and spacing afresh. **All instances** shows a line for each instance; click a name above the lines to hide or show it. Drag to move a long line around.
 

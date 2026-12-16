@@ -24,6 +24,7 @@ import { DELTA_SHIFTS, deltaShifts, hasHint, hintsFor, indexOfHint, makeDelta, m
 import { PaintDialog } from "./PaintDialog";
 import { PixelPreviewPanel } from "./PixelPreviewPanel";
 import { PreviewDock } from "./PreviewPane";
+import { guideAngle, guideShows } from "../lib/guides";
 import { defaultPreviewText } from "../lib/previewPane";
 import { ContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./TitleBar";
@@ -383,6 +384,14 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   // Component from Selection: the name being typed and any problem with it.
   // The last scale, rotation or slant typed, so it can be taken back with a button.
   const [lastTf, setLastTf] = useState<{ sx?: number; sy?: number; rot?: number; kx?: number; ky?: number } | null>(null);
+  const [metricNames, setMetricNames] = useState(() => { try { return localStorage.getItem("kernest.metricNames") !== "0"; } catch { return true; } });
+  const toggleMetricNames = () => setMetricNames((on) => { try { localStorage.setItem("kernest.metricNames", on ? "0" : "1"); } catch { /* not kept */ } return !on; });
+  // Layers: ones drawn over the canvas, ones marked together, and the one being dragged.
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  const [markedLayers, setMarkedLayers] = useState<ReadonlySet<string>>(new Set());
+  const [overlays, setOverlays] = useState<{ key: string; d: string }[]>([]);
+  const draggedLayer = useRef<string | null>(null);
+  const draggedShape = useRef<number | null>(null);
   const [hideBackups, setHideBackups] = useState(false);
   const [onlyMaster, setOnlyMaster] = useState(false);
   const [replacing, setReplacing] = useState<number | null>(null);
@@ -633,10 +642,18 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const fitted = useRef(false);
-  const drag = useRef<null | { mode: string; startScreen: Pt; startWorld: Pt; base: EditPath[]; baseComps: Comp[]; baseAnchors: LayerView["anchors"]; moved: boolean; anchor?: string; selMode?: SelectMode; lasso?: LassoPt[]; stroke?: Pt[]; pi?: number; ni?: number; startView?: View; lastPaths?: EditPath[]; lastComps?: Comp[]; lastAnchors?: LayerView["anchors"]; scope?: GuideScope; gi?: number; angle?: number; baseLocal?: Guide[]; baseGlobal?: Guide[]; lastGuide?: Guide; lastIn?: Pt; lastWorld?: Pt }>(null);
+  const drag = useRef<null | { mode: string; startScreen: Pt; startWorld: Pt; base: EditPath[]; baseComps: Comp[]; baseAnchors: LayerView["anchors"]; moved: boolean; anchor?: string; selMode?: SelectMode; lasso?: LassoPt[]; stroke?: Pt[]; pi?: number; ni?: number; startView?: View; lastPaths?: EditPath[]; lastComps?: Comp[]; lastAnchors?: LayerView["anchors"]; scope?: GuideScope; gi?: number; angle?: number; baseLocal?: Guide[]; baseGlobal?: Guide[]; lastGuide?: Guide; lastIn?: Pt; lastWorld?: Pt; turn?: boolean }>(null);
   const pen = useRef<{ path: number | null; pendingOut: Pt | null }>({ path: null, pendingOut: null });
   // View › Show Master Compatibility / Show All Masters: every layer, fetched again
   // whenever the drawing changes.
+  useEffect(() => {
+    let live = true;
+    Promise.all([...seen].filter((key) => key !== masterId).map((key) => backend.glyphLayer(glyph, key).then(
+      (l) => ({ key, d: [pathsToSvg(l.paths), ...l.components.map((c) => c.svg)].join(" ") }),
+      () => null,
+    ))).then((found) => { if (live) setOverlays(found.filter((o) => o !== null)); });
+    return () => { live = false; };
+  }, [seen, glyph, masterId, version, layersVersion]);
   const [compat, setCompat] = useState<Compatibility | null>(null);
   useEffect(() => {
     if (!showCompatibility && !showAllMasters) { setCompat(null); return; }
@@ -1491,6 +1508,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     let best: GuideRef | null = null;
     let bestD = HIT;
     const test = (gs: Guide[], scope: GuideScope) => gs.forEach((g, index) => {
+      if (scope === "global" && !guideShows(g.glyphs, glyph)) return;
       const p = toScreen(g.x, g.y);
       const a = (g.angle * Math.PI) / 180;
       const dx = Math.cos(a), dy = -Math.sin(a);
@@ -1706,7 +1724,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         setSelection(new Set());
         setCompSel(new Set());
         setAnchorSel(new Set());
-        drag.current = { mode: "guide", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false, scope: gh.scope, gi: gh.index, baseLocal: localGuides.map((g) => ({ ...g })), baseGlobal: globalGuides.map((g) => ({ ...g })) };
+        // The knob moves the guide; anywhere else on the line turns it about the knob.
+        const held = (gh.scope === "local" ? localGuides : globalGuides)[gh.index];
+        const knob = toScreen(held.x, held.y);
+        const turn = !held.angleLocked && !e.altKey && Math.hypot(knob.x - sp.x, knob.y - sp.y) > HIT * 2;
+        drag.current = { mode: "guide", turn, startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false, scope: gh.scope, gi: gh.index, baseLocal: localGuides.map((g) => ({ ...g })), baseGlobal: globalGuides.map((g) => ({ ...g })) };
       } else if (comp !== null) {
         let sel = compSel;
         if (e.shiftKey) {
@@ -2000,7 +2022,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       const a = (g.angle * Math.PI) / 180;
       const nx = -Math.sin(a), ny = Math.cos(a);
       const proj = (wp.x - d.startWorld.x) * nx + (wp.y - d.startWorld.y) * ny;
-      const ng = { ...g, x: g.x + proj * nx, y: g.y + proj * ny };
+      const ng = d.turn ? { ...g, angle: guideAngle(g, wp, e.shiftKey) } : { ...g, x: g.x + proj * nx, y: g.y + proj * ny };
       d.lastGuide = ng;
       if (d.scope === "local") setLocalGuides(list.map((x, i) => (i === d.gi ? ng : x)));
       else setGlobalGuides(list.map((x, i) => (i === d.gi ? ng : x)));
@@ -2102,7 +2124,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     // Commit what the last pointer move computed (state may not have re-rendered yet).
     if (d.mode === "guide" && d.moved && d.scope && d.gi !== undefined && d.lastGuide) {
       const g = { ...d.lastGuide, x: Math.round(d.lastGuide.x), y: Math.round(d.lastGuide.y) };
-      const list = (d.scope === "local" ? d.baseLocal! : d.baseGlobal!).map((x, i) => (i === d.gi ? g : x));
+      // Alt leaves the guide where it was and drops a copy.
+      const base = d.scope === "local" ? d.baseLocal! : d.baseGlobal!;
+      const list = e.altKey ? [...base, g] : base.map((x, i) => (i === d.gi ? g : x));
       saveGuides(d.scope, list);
     } else if (d.mode === "new-guide") {
       // Dropped back on the edge strip: no guide.
@@ -2803,24 +2827,63 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             <div className="layers-body">
               <ul className="layer-list" aria-label={t("Layer")}>
                 {layerList
-                  .filter((l) => (l.kind === "master" ? !onlyMaster || l.key === master : l.kind === "brace" || l.masterId === master))
+                  .filter((l) => !onlyMaster || (l.kind === "master" ? l.key === master : l.kind === "brace" || l.masterId === master))
                   .filter((l) => !hideBackups || l.kind !== "backup" || l.key === masterId)
                   .map((l) => {
                     const current = l.key === masterId;
-                    const switchable = l.kind !== "master" || l.key === master;
+                    // Another master's layers are listed (and can be drawn over) but open from there.
+                    const elsewhere = l.kind !== "master" && l.kind !== "brace" && l.masterId !== master;
+                    const switchable = (l.kind !== "master" || l.key === master) && !elsewhere;
                     return (
-                      <li key={l.key}>
-                        <button type="button" aria-pressed={current} disabled={!switchable} className={`layer-row${current ? " is-selected" : ""}`}
+                      <li key={l.key} className={`layer-item${markedLayers.has(l.key) ? " is-marked" : ""}`}>
+                        <button type="button" className={`layer-eye${seen.has(l.key) ? " is-on" : ""}`} disabled={current} aria-pressed={seen.has(l.key)} aria-label={t("Show {name} over the canvas", { name: l.label })} title={t("Show {name} over the canvas", { name: l.label })}
+                          onClick={() => setSeen((old) => {
+                            const next = new Set(old);
+                            const keys = markedLayers.has(l.key) ? [...markedLayers] : [l.key];
+                            const on = !old.has(l.key);
+                            for (const k of keys) if (on) next.add(k); else next.delete(k);
+                            return next;
+                          })}>👁</button>
+                        <button type="button" draggable={l.kind !== "master"}
+                        onDragStart={(e) => { draggedLayer.current = l.key; e.dataTransfer.setData("text/plain", l.key); }}
+                        onDragOver={(e) => { if (draggedLayer.current) e.preventDefault(); }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const from = layerList.find((x) => x.key === draggedLayer.current);
+                          draggedLayer.current = null;
+                          if (!from || from.key === l.key) return;
+                          // A backup dropped on its master's row becomes the master's drawing.
+                          const task = l.kind === "master" && from.kind === "backup" && l.key === from.masterId
+                            ? backend.useBackupLayer(glyph, from.key)
+                            : backend.reorderLayer(glyph, from.key, l.key);
+                          task.then((status) => { onCommitted(status); setLayersVersion((n) => n + 1); }, onError);
+                        }} aria-pressed={current} disabled={!switchable} className={`layer-row${current ? " is-selected" : ""}`}
                           title={switchable ? undefined : t("Switch masters with the Master list at the top of the window")}
-                          onClick={() => onPickLayer?.(l.key)}>
+                          onClick={(e) => {
+                            if (e.ctrlKey) { setMarkedLayers((old) => { const next = new Set(old); if (!next.delete(l.key)) next.add(l.key); return next; }); return; }
+                            setMarkedLayers(new Set());
+                            onPickLayer?.(l.key);
+                          }}>
                           {l.labelColor && <span className="color-swatch" style={{ background: `rgb(${l.labelColor[0]} ${l.labelColor[1]} ${l.labelColor[2]} / ${(l.labelColor[3] / 255).toFixed(3)})` }} title={t("Layer colour")}><span className="sr-only">{t("Layer colour")}</span></span>}
                           <span className="layer-name">{l.kind === "brace" ? `{${l.label}}` : l.kind === "color" ? t("Colour {n}", { n: l.label }) : l.label}</span>
+                          {elsewhere && <span className="k-caption muted">{l.masterName}</span>}
                           <span className="k-caption muted">{l.kind === "master" ? t("master") : l.kind === "brace" ? t("intermediate") : l.kind === "bracket" ? t("alternate") : l.kind === "smart" ? t("smart pole") : l.kind === "color" ? t("colour") : t("backup")}</span>
                         </button>
                       </li>
                     );
                   })}
               </ul>
+              {markedLayers.size > 0 && layerList.some((l) => markedLayers.has(l.key) && l.kind === "backup") && (
+                <button type="button" className="btn btn-danger btn-sm" onClick={async () => {
+                  try {
+                    for (const l of layerList) if (markedLayers.has(l.key) && l.kind === "backup") onCommitted(await backend.removeLayer(glyph, l.key));
+                    setMarkedLayers(new Set());
+                    setLayersVersion((n) => n + 1);
+                  } catch (e) {
+                    onError(e);
+                  }
+                }}>{t("Remove marked backups")}</button>
+              )}
               <div className="layer-filters">
                 <label className="check-row"><input type="checkbox" checked={onlyMaster} onChange={(e) => setOnlyMaster(e.target.checked)} /><span className="k-caption">{t("Only this master")}</span></label>
                 {layerList.some((l) => l.kind === "backup") && <label className="check-row"><input type="checkbox" checked={hideBackups} onChange={(e) => setHideBackups(e.target.checked)} /><span className="k-caption">{t("Hide backups")}</span></label>}
@@ -2835,6 +2898,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                       if (!name || name === currentLayer.label) { e.target.value = currentLayer.label; return; }
                       try {
                         onCommitted(await backend.renameBackupLayer(glyph, currentLayer.key, name));
+                        setLayersVersion((n) => n + 1);
                       } catch (err) {
                         onError(err);
                       }
@@ -2899,8 +2963,21 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                     const p = s.kind === "path" ? paths[s.index] : null;
                     const label = s.kind === "path" ? t("Path {n}", { n: s.index + 1 }) : comps[s.index]?.base ?? "";
                     return (
-                      <li key={i} className={`shape-row${s.kind === "path" && strokePath === s.index ? " is-selected" : ""}`}>
-                        <span className="k-body">{label}</span>
+                      <li key={i} className={`shape-row${(s.kind === "path" && (strokePath === s.index || wholePaths(paths, selection, 0)?.includes(s.index))) || (s.kind === "component" && compSel.has(s.index)) ? " is-selected" : ""}`}>
+                        <button type="button" draggable={!disabled}
+                        onDragStart={(e) => { draggedShape.current = i; e.dataTransfer.setData("text/plain", String(i)); }}
+                        onDragOver={(e) => { if (draggedShape.current !== null) e.preventDefault(); }}
+                        onDrop={(e) => { e.preventDefault(); const from = draggedShape.current; draggedShape.current = null; if (from !== null && from !== i) move(from, i); }} className="shape-name k-body" onClick={(e) => {
+                          // Ctrl adds to the selection on the canvas.
+                          if (s.kind === "path") {
+                            const keys = pathNodeKeys(paths, s.index);
+                            setSelection(e.ctrlKey ? new Set([...selection, ...keys]) : keys);
+                            if (!e.ctrlKey) setCompSel(new Set());
+                          } else {
+                            setCompSel(e.ctrlKey ? new Set([...compSel, s.index]) : new Set([s.index]));
+                            if (!e.ctrlKey) setSelection(new Set());
+                          }
+                        }}>{label}</button>
                         {p?.mask && <span className="pill pill-group">{t("mask")}</span>}
                         {p?.stroke && <span className="pill pill-group">{t("stroke")}</span>}
                         {p?.locked && <span className="k-caption muted">🔒</span>}
@@ -3040,7 +3117,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             return (
               <g key={label}>
                 <line x1={0} x2={size.w} y1={sy} y2={sy} className={y === 0 ? "metric-line baseline" : "metric-line"} />
-                <text x={16} y={sy - 4} className="metric-label">{label} {`\u2066${Math.round(y)}\u2069`}</text>
+                {metricNames && <text x={16} y={sy - 4} className="metric-label">{label} {`\u2066${Math.round(y)}\u2069`}</text>}
               </g>
             );
           })}
@@ -3298,7 +3375,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             ...globalGuides.map((g, index) => ({ g, scope: "global" as const, index })),
             ...localGuides.map((g, index) => ({ g, scope: "local" as const, index })),
             ...(guideDraft ? [{ g: guideDraft, scope: "local" as const, index: -1 }] : []),
-          ].map(({ g, scope, index }) => {
+          ].filter(({ g, scope }) => scope !== "global" || guideShows(g.glyphs, glyph)).map(({ g, scope, index }) => {
             const p = toScreen(g.x, g.y);
             const a = (g.angle * Math.PI) / 180;
             const dx = Math.cos(a), dy = -Math.sin(a);
@@ -3343,6 +3420,10 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             );
           })}
           {/* Bounding box of the drawing (control points included). */}
+          {overlays.map((o) => {
+            const at = toScreen(0, 0);
+            return <path key={o.key} className="layer-overlay" d={o.d} transform={`translate(${at.x} ${at.y}) scale(${view.s} ${-view.s})`} />;
+          })}
           {compat && (showCompatibility || showAllMasters) && !editingBackground && (
             <MasterOverlay data={compat} mode={showCompatibility ? "compat" : "all"} current={masterId} toScreen={toScreen} onPickLayer={onPickLayer} />
           )}
@@ -3793,8 +3874,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           onTool={(id) => { setTool(id); pen.current = { path: null, pendingOut: null }; }}
           onSelectShape={setSelectShape} onAddComponent={() => setPicking(true)} />
         <ViewControls
-          toggles={([["nodes", "Nodes", showNodes], ["metrics", "Metrics", showMetrics], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
-          onToggle={onToggleView} showSidebar={showSidebar} onToggleSidebar={onToggleSidebar} showPreview={showPreview} onTogglePreview={onTogglePreview}
+          toggles={([["nodes", "Nodes", showNodes], ["metrics", "Metrics", showMetrics], ["metricNames", "Metric names", metricNames], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
+          onToggle={(id) => (id === "metricNames" ? toggleMetricNames() : onToggleView?.(id))} showSidebar={showSidebar} onToggleSidebar={onToggleSidebar} showPreview={showPreview} onTogglePreview={onTogglePreview}
           zoom={view.s} onZoom={(f) => { const m = measured.current; if (m) zoomAt(f, m.w / 2, m.h / 2); }} onFit={fit} onActualSize={() => runCommand("zoom-actual")} />
       </div>
       {showSidebar && (
@@ -3815,7 +3896,26 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               </div>
               <MetricField onInvalid={onError} label="X" value={selGuide.x} onCommit={(v) => updateGuide(guideSel, { x: v })} />
               <MetricField onInvalid={onError} label="Y" value={selGuide.y} onCommit={(v) => updateGuide(guideSel, { y: v })} />
-              <MetricField onInvalid={onError} decimals label={t("Angle")} value={selGuide.angle} onCommit={(v) => updateGuide(guideSel, { angle: v })} />
+              <MetricField onInvalid={onError} decimals label={t("Angle")} disabled={selGuide.angleLocked} value={selGuide.angle} onCommit={(v) => updateGuide(guideSel, { angle: v })} />
+              <label className="check-row"><input type="checkbox" checked={!!selGuide.angleLocked} onChange={(e) => updateGuide(guideSel, { angleLocked: e.target.checked || undefined })} /><span className="k-caption">{t("Lock angle")}</span></label>
+              {guideSel.scope === "local" ? (
+                <label className="info-field" title={t("The guide keeps its distance to this side when the sidebearings or width change")}>
+                  <span className="k-caption muted">{t("Moves with")}</span>
+                  <select className="select" aria-label={t("Moves with")} value={selGuide.follows ?? ""} onChange={(e) => updateGuide(guideSel, { follows: (e.target.value || undefined) as Guide["follows"] })}>
+                    <option value="">{t("Nothing")}</option>
+                    <option value="left">{t("Left sidebearing")}</option>
+                    <option value="right">{t("Right sidebearing")}</option>
+                    <option value="both">{t("Both sidebearings")}</option>
+                  </select>
+                </label>
+              ) : (
+                <label className="info-field" title={t("Glyph names separated by spaces; * stands for any text")}>
+                  <span className="k-caption muted">{t("Only in glyphs")}</span>
+                  <input key={`${guideSel.index}:${selGuide.glyphs ?? ""}`} className="metric-input anchor-name-input" aria-label={t("Only in glyphs")} defaultValue={selGuide.glyphs ?? ""} placeholder={t("All glyphs")}
+                    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                    onBlur={(e) => { const v = e.target.value.trim(); if (v !== (selGuide.glyphs ?? "")) updateGuide(guideSel, { glyphs: v || undefined }); }} />
+                </label>
+              )}
               <button type="button" className={`align-toggle${selGuide.locked ? " is-manual" : " is-auto"}`} aria-pressed={selGuide.locked ?? false}
                 title={selGuide.locked ? t("Locked: this guide can't be moved. Click to unlock.") : t("Unlocked: this guide can be dragged. Click to lock.")}
                 onClick={() => updateGuide(guideSel, { locked: !selGuide.locked })}>
@@ -4463,7 +4563,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       )}
       </div>
       {showPreview && (
-        <PreviewDock text={previewText ?? defaultPreviewText(glyph)} masterId={master} version={version * 100000 + layerRev}
+        <PreviewDock current={glyph} text={previewText ?? defaultPreviewText(glyph)} masterId={master} version={version * 100000 + layerRev}
           onTextChange={onPreviewText} onOpenGlyph={onOpenGlyph} onOpenWindow={onOpenPreviewWindow} onClose={onTogglePreview} />
       )}
       <footer className="statusbar k-caption edit-status">

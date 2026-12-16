@@ -1316,7 +1316,7 @@ fn one() -> f64 {
 }
 
 /// A straight guide line through `(x, y)` at `angle` degrees from horizontal.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Guide {
     pub x: f64,
@@ -1331,6 +1331,27 @@ pub struct Guide {
     /// outline are shown whenever guides are (Glyphs `showMeasurement`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub show_measurement: bool,
+    /// The angle can't be changed by dragging or typing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub angle_locked: bool,
+    /// What a layer's guide moves with when its sidebearings or width change; unset,
+    /// it stays where it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<GuideSide>,
+    /// A master's guide shows only in these glyphs: names separated by spaces, `*`
+    /// standing for any text. Unset, it shows in every glyph.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glyphs: Option<String>,
+}
+
+/// The side of a glyph a guide keeps its distance to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GuideSide {
+    Left,
+    Right,
+    /// Both: the guide stays in the same place between them.
+    Both,
 }
 
 /// The reference drawing behind a layer's outline: shapes and anchors kept aside so

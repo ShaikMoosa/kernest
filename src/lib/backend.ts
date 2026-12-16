@@ -282,6 +282,12 @@ export interface Guide {
   y: number;
   angle: number;
   name?: string;
+  /** The angle can't be changed by dragging or typing. */
+  angleLocked?: boolean;
+  /** What a layer's guide moves with when its sidebearings or width change. */
+  follows?: "left" | "right" | "both";
+  /** The glyphs a master's guide shows in; unset, all of them. */
+  glyphs?: string;
   locked?: boolean;
   /** A measurement guide: distances to the outline are shown along it (SMO-37). */
   showMeasurement?: boolean;
@@ -1330,7 +1336,7 @@ export interface Backend {
   previewFeatureImport(path: string): Promise<FeatureImportPreview>;
   importFeatures(path: string): Promise<FeaturesView>;
   /** Shapes text with feature settings like "ss01=1" against a compiled preview. */
-  shapeText(text: string, masterId: string, location?: Location, features?: string[], direction?: TextDirection): Promise<ShapedView>;
+  shapeText(text: string, masterId: string, location?: Location, features?: string[], direction?: TextDirection, language?: string): Promise<ShapedView>;
   /** Hinted and unhinted outlines of text at pixel sizes, for the edit view's pixel preview. */
   pixelPreview(text: string, masterId: string, location: Location | undefined, sizes: number[]): Promise<PixelPreview>;
   setAxes(axes: Axis[]): Promise<FontInfo>;
@@ -1575,6 +1581,8 @@ export interface Backend {
   removeLayer(glyph: string, key: string): Promise<DocStatus>;
   addBackupLayer(glyph: string, masterId: string, name: string): Promise<{ key: string; status: DocStatus }>;
   useBackupLayer(glyph: string, key: string): Promise<DocStatus>;
+  /** Moves an extra layer before another of its master ("" puts it last). */
+  reorderLayer(glyph: string, key: string, before: string): Promise<DocStatus>;
   renameBackupLayer(glyph: string, key: string, name: string): Promise<DocStatus>;
   /** Gives a glyph smart axes (an empty list makes it ordinary again). */
   setSmartAxes(glyph: string, axes: SmartAxis[]): Promise<DocStatus>;
@@ -1999,7 +2007,7 @@ const tauriBackend: Backend = {
   checkGlyphProcessing: (renameGlyphs, removeGlyphs, processing) => invoke("check_glyph_processing", { renameGlyphs, removeGlyphs, processing }),
   previewFeatureImport: (path) => invoke("preview_feature_import", { path }),
   importFeatures: (path) => invoke("import_features", { path }),
-  shapeText: (text, masterId, location, features, direction) => invoke("shape_text", { text, masterId, location: location ?? null, features: features ?? [], direction: direction ?? null }),
+  shapeText: (text, masterId, location, features, direction, language) => invoke("shape_text", { text, masterId, location: location ?? null, features: features ?? [], direction: direction ?? null, language: language ?? null }),
   pixelPreview: (text, masterId, location, sizes) => invoke("pixel_preview", { text, masterId, location: location ?? null, sizes }),
   setHinting: (hinting) => invoke("set_hinting", { hinting }),
   setAlignmentZones: (masterId, zones) => invoke("set_alignment_zones", { masterId, zones }),
@@ -2147,6 +2155,7 @@ const tauriBackend: Backend = {
   removeLayer: (glyph, key) => invoke("remove_layer", { glyph, key }),
   addBackupLayer: (glyph, masterId, name) => invoke("add_backup_layer", { glyph, masterId, name }),
   useBackupLayer: (glyph, key) => invoke("use_backup_layer", { glyph, key }),
+  reorderLayer: (glyph, key, before) => invoke("reorder_layer", { glyph, key, before }),
   renameBackupLayer: (glyph, key, name) => invoke("rename_backup_layer", { glyph, key, name }),
   takeLaunchPaths: () => invoke("take_launch_paths"),
   takeLaunchLinks: () => invoke("take_launch_links"),
@@ -3275,6 +3284,9 @@ const mockBackend: Backend = {
   },
   async resetAnchors() {
     throw "Anchors need the desktop app (npm run tauri dev).";
+  },
+  async reorderLayer() {
+    throw "Layers need the desktop app (npm run tauri dev).";
   },
   async renameBackupLayer() {
     throw "Backups need the desktop app (npm run tauri dev).";

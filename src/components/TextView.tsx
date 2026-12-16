@@ -180,6 +180,13 @@ interface Props {
 
 const NO_OVERRIDES: Record<string, string> = {};
 
+/** The language tags the font's feature code has rules for. */
+function languagesIn(view: FeaturesView): string[] {
+  const code = `${view.text}\n${view.generated}`;
+  const found = [...code.matchAll(/^\s*language(?:system\s+[A-Za-z0-9]{4})?\s+([A-Z0-9]{2,4})\b/gm)].map((m) => m[1]);
+  return [...new Set(found)].filter((tag) => tag !== "dflt").sort();
+}
+
 /** S06 · Text view for spacing and kerning. */
 export function TextView({ masterId, version, active, onChanged, onError, onOpenGlyph, onOpenKerning, textWidth = 16000, autoDirection = true, onMilestone, onTitle, shortcuts = NO_OVERRIDES }: Props) {
   const [text, setText] = useState(PRESETS[0]);
@@ -287,6 +294,8 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
 
   // ---------- Feature preview ----------
   const [featView, setFeatView] = useState<FeaturesView | null>(null);
+  // Localized forms: the OpenType language the preview is shaped in ("" is the default).
+  const [language, setLanguage] = useState("");
   const [featOpen, setFeatOpen] = useState(false);
   const [shapeOn, setShapeOn] = useState(false);
   // Only the tags the user flipped; the rest follow what's in the font.
@@ -317,7 +326,7 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
   const featSettings = useMemo(() => withKerning(featTags.map((tag) => `${tag}=${featChecked(tag) ? 1 : 0}`), kernPreview), [featTags, overrides, featView, kernPreview]);
 
   const reload = useCallback(() => backend.textLayout(text, masterId, location, direction).then(result => { setLayout(result); setDrag(null); if (preview.startsWith("i:")) onMilestone?.("instance"); }, onError), [text, masterId, location, direction, preview, onMilestone, onError]);
-  const reloadShaped = useCallback(() => backend.shapeText(text, masterId, location, featSettings, direction).then(result => { setShaped(result); if (preview.startsWith("i:")) onMilestone?.("instance"); }, onError), [text, masterId, location, featSettings, direction, preview, onMilestone, onError]);
+  const reloadShaped = useCallback(() => backend.shapeText(text, masterId, location, featSettings, direction, language || undefined).then(result => { setShaped(result); if (preview.startsWith("i:")) onMilestone?.("instance"); }, onError), [text, masterId, location, featSettings, direction, language, preview, onMilestone, onError]);
   useEffect(() => {
     if (!shapeOn) { reload(); return; }
     // Shaping compiles a preview font; don't do it on every keystroke.
@@ -714,6 +723,15 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
                     <input type="checkbox" checked={shapeOn} onChange={(e) => setShapeOn(e.target.checked)} />
                     <span className="k-body">{t("Shape preview")}</span>
                   </label>
+                  {languagesIn(featView).length > 0 && (
+                    <label className="info-field">
+                      <span className="k-caption muted">{t("Language")}</span>
+                      <select className="select" aria-label={t("Language")} value={language} onChange={(e) => { setLanguage(e.target.value); setShapeOn(true); }}>
+                        <option value="">{t("Default")}</option>
+                        {languagesIn(featView).map((tag) => <option key={tag} value={tag}>{tag}</option>)}
+                      </select>
+                    </label>
+                  )}
                   {featTags.length === 0 ? (
                     <p className="k-caption muted">{t("No features in this font yet. Add them in Font settings.")}</p>
                   ) : featTags.map((tag) => (

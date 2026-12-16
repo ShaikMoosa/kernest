@@ -7,7 +7,7 @@ use crate::error::{Error, Result};
 use crate::geometry::{bounds, spacing_bounds};
 use std::collections::{HashMap, HashSet};
 
-use crate::model::{Font, Glyph, KernPair, Layer, Shape};
+use crate::model::{Font, Glyph, GuideSide, KernPair, Layer, Shape};
 
 /// Moves everything in a layer horizontally (outlines, components, anchors).
 pub fn translate_x(layer: &mut Layer, dx: f64) {
@@ -100,7 +100,42 @@ pub fn with_metric(font: &Font, glyph: &str, master_id: &str, edit: MetricEdit) 
             translate_x(&mut out, dx);
         }
     }
+    follow_sides(
+        layer,
+        &mut out,
+        matches!(edit, MetricEdit::Lsb(_) | MetricEdit::Shift(_)),
+    );
     Ok(out)
+}
+
+/// Moves the guides that keep their distance to a side (SMO-484): `before` and
+/// `after` are the layer either side of a spacing change; `shifted` when the outline
+/// moved sideways.
+fn follow_sides(before: &Layer, after: &mut Layer, shifted: bool) {
+    let left = if shifted {
+        first_x(after)
+            .zip(first_x(before))
+            .map_or(0.0, |(a, b)| a - b)
+    } else {
+        0.0
+    };
+    let right = after.width - before.width;
+    for g in &mut after.guides {
+        g.x += match g.follows {
+            Some(GuideSide::Left) => left,
+            Some(GuideSide::Right) => right,
+            Some(GuideSide::Both) => (left + right) / 2.0,
+            None => 0.0,
+        };
+    }
+}
+
+/// An x that moves with the outline, to measure how far it was shifted.
+fn first_x(layer: &Layer) -> Option<f64> {
+    layer.shapes.iter().find_map(|s| match s {
+        Shape::Path(p) => p.nodes.first().map(|n| n.x),
+        Shape::Component { transform, .. } => Some(transform[4]),
+    })
 }
 
 /// True if using `base` as a component inside `glyph` would make a glyph contain
@@ -951,6 +986,29 @@ mod tests {
         let l = font.glyph(g).unwrap().layer("m01").unwrap();
         let (a, b) = sidebearings(font, l).unwrap();
         (a, l.width, b)
+    }
+
+    #[test]
+    fn guides_keep_their_distance_to_a_side() {
+        // SMO-484.
+        let mut f = crate::sample::sample_font();
+        let guide = |x, follows| crate::model::Guide {
+            x,
+            follows,
+            ..Default::default()
+        };
+        f.glyph_mut("H").unwrap().layers[0].guides = vec![
+            guide(10.0, None),
+            guide(20.0, Some(GuideSide::Left)),
+            guide(600.0, Some(GuideSide::Right)),
+            guide(340.0, Some(GuideSide::Both)),
+        ];
+        let wider = with_metric(&f, "H", "m01", MetricEdit::Width(780.0)).unwrap();
+        let xs: Vec<f64> = wider.guides.iter().map(|g| g.x).collect();
+        assert_eq!(xs, [10.0, 20.0, 700.0, 390.0]);
+        let moved = with_metric(&f, "H", "m01", MetricEdit::Lsb(100.0)).unwrap();
+        let xs: Vec<f64> = moved.guides.iter().map(|g| g.x).collect();
+        assert_eq!(xs, [10.0, 40.0, 620.0, 360.0]);
     }
 
     #[test]
