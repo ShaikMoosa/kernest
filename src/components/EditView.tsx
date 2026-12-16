@@ -132,6 +132,9 @@ function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInv
       return onInvalid?.(onKey ? t("{name}: enter a number, or a metrics key such as =n.", { name: label }) : t("{name}: enter a number or a sum such as +10 or *2.", { name: label }));
     }
     onCommit(v);
+    // A field whose value reads the same afterwards (a transform amount) goes back to it;
+    // otherwise the new value replaces this through the effect above.
+    setText(shown);
   };
   return (
     <label className="info-field" title={autoFrom ? t("Taken from “{name}”, the first component. A number you type is kept as an offset such as =+10.", { name: autoFrom }) : onKey ? t("Type a number, or a metrics key such as =n, =|H or =o+10") : title}>
@@ -158,7 +161,7 @@ function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInv
           // Up/Down step the value by 1, with Shift by 10 (SMO-92).
           const typed = Number(text.trim().replace("−", "-"));
           const stepped = value === null || disabled ? null : stepValue(Number.isFinite(typed) && text.trim() !== "" ? typed : value, e.key, e.shiftKey);
-          if (stepped !== null) { e.preventDefault(); onCommit(stepped); }
+          if (stepped !== null) { e.preventDefault(); onCommit(stepped); setText(shown); }
         }}
       />
     </label>
@@ -1200,6 +1203,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     if (vertical && alignTo !== "selection" && alignTo !== "width") return alignTo === "baseline" ? 0 : l.metrics[alignTo];
     return undefined;
   };
+
+  // A preview made for an earlier selection or drawing is dropped.
+  useEffect(() => { ghostSeq.current++; setAlignGhost(null); }, [selection, compSel, anchorSel, layer]);
 
   const showAlignGhost = (op: AlignOp | null) => {
     const seq = ++ghostSeq.current;
