@@ -3,7 +3,7 @@ import { backend, type DocStatus, type KernPair, type KerningList, type TextLayo
 import { AddIcon, CloseIcon, SearchIcon } from "./Icons";
 import { t, tn } from "../lib/i18n";
 
-function ValueField({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
+function ValueField({ value, onCommit, onInvalid }: { value: number; onCommit: (v: number) => void; onInvalid: (message: string) => void }) {
   const shown = String(value);
   const [text, setText] = useState(shown);
   useEffect(() => setText(shown), [shown]);
@@ -14,7 +14,10 @@ function ValueField({ value, onCommit }: { value: number; onCommit: (v: number) 
         const raw = e.currentTarget.value;
         const v = Number(raw.trim().replace("−", "-") || "0");
         if (Number.isFinite(v) && raw !== shown) onCommit(v);
-        else setText(shown);
+        else {
+          if (!Number.isFinite(v)) onInvalid(t("Enter a number, such as 40 or -40."));
+          setText(shown);
+        }
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
@@ -211,7 +214,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
                   return (
                     <tr key={key} className={selected === key ? "is-selected" : undefined} onClick={() => setSelected(key)} aria-selected={selected === key}>
                       <td className={p.left.startsWith("@") ? "side group" : "side glyph"}>{p.left}{members(p.left, true)}</td>
-                      <td className="num"><ValueField value={p.value} onCommit={(v) => set(p.left, p.right, v)} /></td>
+                      <td className="num"><ValueField value={p.value} onCommit={(v) => set(p.left, p.right, v)} onInvalid={onError} /></td>
                       <td className={p.right.startsWith("@") ? "side group" : "side glyph"}>{p.right}{members(p.right, false)}</td>
                       <td><span className={`pill ${group ? "pill-group" : "pill-exception"}`}>{group ? t("group") : t("exception")}</span></td>
                       <td><button className="icon-btn kern-delete" aria-label={t("Delete {left} {right}", { left: p.left, right: p.right })} title={t("Delete pair")} onClick={(e) => { e.stopPropagation(); set(p.left, p.right, 0); }}><CloseIcon size={14} /></button></td>

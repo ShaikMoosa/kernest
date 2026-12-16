@@ -107,7 +107,7 @@ export function StartWindow({ recents, onNew, onOpen, onOpenRecent, onForgetRece
             <button className="btn btn-link" onClick={onSample}>{t("Explore the sample font")}</button>
           </div>
         )}
-        {recents.length > 0 && shown.length === 0 && <p className="k-body muted">{t("No recent fonts match “{query}”.", { query })}</p>}
+        {recents.length > 0 && shown.length === 0 && <div className="empty"><p className="k-body muted">{t("No recent fonts match “{query}”.", { query })}</p><button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuery("")}>{t("Clear search")}</button></div>}
       </section>
       <aside className="start-side">
         <img className="logo" src={logoUrl} alt={t("Kernest logo")} />

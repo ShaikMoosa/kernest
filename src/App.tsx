@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { ConfirmHost } from "./components/ConfirmHost";
+import { askUser } from "./lib/confirm";
 import { PanelToggles } from "./components/PanelToggles";
 import { setSimpleMode, useSimpleMode } from "./lib/mode";
-import { ask, open as pickFile } from "@tauri-apps/plugin-dialog";
+import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
@@ -369,7 +371,7 @@ export default function App() {
   const closeProject = useCallback(async () => {
     if (projectView?.dirty) {
       const msg = t("Close the project without saving your changes?");
-      const ok = isTauri ? await ask(msg, { title: t("Project"), kind: "warning", okLabel: t("Close"), cancelLabel: t("Cancel") }) : window.confirm(msg);
+      const ok = await askUser({ title: t("Project"), message: msg, okLabel: t("Close"), danger: true });
       if (!ok) return;
     }
     await project.close().catch(() => {});
@@ -908,10 +910,12 @@ export default function App() {
     if (!isTauri) return fail(t("Running scripts needs the desktop app (npm run tauri dev)."));
     const path = await pickScript();
     if (!path) return;
-    const ok = await ask(
-      t("This script is outside your Scripts folder. It can change your font and run any code on your computer. Run it?"),
-      { title: t("Run Script"), kind: "warning", okLabel: t("Run"), cancelLabel: t("Cancel") },
-    );
+    const ok = await askUser({
+      title: t("Run Script"),
+      message: t("This script is outside your Scripts folder. It can change your font and run any code on your computer. Run it?"),
+      okLabel: t("Run"),
+      danger: true,
+    });
     if (ok) runScriptPath(path);
   }, [fail, runScriptPath]);
 
@@ -956,7 +960,7 @@ export default function App() {
     const msg = names.length === 1
       ? t("Remove the glyph {names}?\n\nComponents that use it are turned into outlines in other glyphs. You can undo this with Ctrl+Z.", { names: shown })
       : tn(names.length, "Remove {n} glyph: {names}?\n\nComponents that use them are turned into outlines in other glyphs. You can undo this with Ctrl+Z.", "Remove {n} glyphs: {names}?\n\nComponents that use them are turned into outlines in other glyphs. You can undo this with Ctrl+Z.", { names: shown });
-    const ok = isTauri ? await ask(msg, { title: t("Remove Glyph"), kind: "warning", okLabel: t("Remove"), cancelLabel: t("Cancel") }) : window.confirm(msg);
+    const ok = await askUser({ title: t("Remove Glyph"), message: msg, okLabel: t("Remove"), danger: true });
     if (!ok) return;
     try {
       const s = await backend.removeGlyphs(names);
@@ -1017,7 +1021,7 @@ export default function App() {
       const raw = typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
       if (!raw.includes("already belongs to")) { fail(e); throw e; }
       const msg = `${translateMessage(raw)} ${t("Move it to {glyph}?", { glyph })}`;
-      const ok = isTauri ? await ask(msg, { title: t("Unicode"), kind: "warning", okLabel: t("Move"), cancelLabel: t("Cancel") }) : window.confirm(msg);
+      const ok = await askUser({ title: t("Unicode"), message: msg, okLabel: t("Move") });
       if (!ok) throw e;
       await backend.setGlyphUnicodes(glyph, text, true).then(onStructureChanged, (e2) => { fail(e2); throw e2; });
     }
@@ -1845,6 +1849,7 @@ export default function App() {
         { label: t("Close Other Tabs"), onSelect: tabs.length > 1 ? () => { for (const other of tabs) if (other !== tabMenu.id) closeTabRemembered(other); setActive(tabMenu.id); } : undefined },
         { label: t("Preview Window"), separatorBefore: true, shortcut: shortcutText("preview-window"), onSelect: isTauri ? () => { setActive(tabMenu.id); openPreviewWindow(); } : undefined },
       ]} />}
+      <ConfirmHost />
       <Tooltips />
       {settingsOpen && (
         <SettingsDialog
