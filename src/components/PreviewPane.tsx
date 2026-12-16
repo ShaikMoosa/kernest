@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { backend, type FontInfo, type Location, type TextLayout } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { visualOrder } from "../lib/bidi";
-import { PREVIEW_SIZES, clampPreviewHeight, loadPreviewHeight, loadPreviewSettings, placeLine, savePreviewHeight, savePreviewSettings, type PreviewPlace, type PreviewSettings } from "../lib/previewPane";
+import { PREVIEW_BLURS, PREVIEW_SIZES, clampPreviewHeight, loadPreviewHeight, loadPreviewSettings, placeLine, savePreviewHeight, savePreviewSettings, type PreviewPlace, type PreviewSettings } from "../lib/previewPane";
 
 /**
  * The preview pane docked under the Edit View, with a handle to drag its height
@@ -77,7 +77,10 @@ export function PreviewPane({ text, masterId, version, onTextChange, onOpenGlyph
   const [settings, setSettings] = useState<PreviewSettings>(() => (startSize ? { ...loadPreviewSettings(place), size: startSize } : loadPreviewSettings(place)));
   const update = (patch: Partial<PreviewSettings>) => setSettings((s) => { const next = { ...s, ...patch }; if (!startSize) savePreviewSettings(next, place); return next; });
   const [info, setInfo] = useState<FontInfo | null>(null);
-  const [layout, setLayout] = useState<TextLayout | null>(null);
+  // Instances left out of "All instances".
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   useEffect(() => { backend.fontInfo().then(setInfo, () => setInfo(null)); }, [version]);
 
   // A picked master or instance that no longer exists falls back to the edited master.
@@ -91,36 +94,6 @@ export function PreviewPane({ text, masterId, version, onTextChange, onOpenGlyph
     return { master: masterId };
   }, [source, info, masterId]);
 
-  useEffect(() => {
-    if (!text.trim()) { setLayout(null); return; }
-    let live = true;
-    const id = setTimeout(() => {
-      backend.textLayout(text, target.master, target.location).then((l) => { if (live) setLayout(l); }, () => { if (live) setLayout(null); });
-    }, 40);
-    return () => { live = false; clearTimeout(id); };
-  }, [text, target, version]);
-
-  const sc = settings.size / 1000;
-  const asc = layout?.metrics.ascender ?? 800;
-  const desc = layout?.metrics.descender ?? -200;
-  const drawn = useMemo(() => {
-    if (!layout) return { paths: [] as { key: string; d: string; x: number; name: string }[], width: 0 };
-    const paths: { key: string; d: string; x: number; name: string }[] = [];
-    let offset = 0;
-    layout.lines.forEach((line, li) => {
-      const items = line.map((it) => (it.type === "glyph" ? { width: it.width, kern: it.kern, rtl: it.rtl } : { width: 500, kern: 0, rtl: it.rtl }));
-      // The paragraph direction follows the first glyph, as in the text tab.
-      const order = visualOrder(line.map((it) => it.rtl), line.find((it) => it.type === "glyph")?.rtl ?? false);
-      const placed = placeLine(items, order, sc);
-      line.forEach((it, i) => {
-        if (it.type === "glyph" && it.svg) paths.push({ key: `${li}:${i}`, d: it.svg, x: offset + placed.x[i], name: it.name });
-      });
-      offset += placed.width + LINE_GAP * sc;
-    });
-    return { paths, width: Math.max(0, offset - LINE_GAP * sc) };
-  }, [layout, sc]);
-
-  const height = Math.ceil((asc - desc) * sc) + 8;
   const sourceLabel = (v: string) => (v === "" ? t("Master being edited") : v.startsWith("m:") ? info?.masters.find((m) => m.id === v.slice(2))?.name ?? v : t("Instance: {name}", { name: v.slice(2) }));
 
   return (
@@ -144,6 +117,15 @@ export function PreviewPane({ text, masterId, version, onTextChange, onOpenGlyph
         </select>
         <button type="button" className={`btn btn-secondary btn-sm${settings.invert ? " is-on" : ""}`} aria-pressed={settings.invert}
           title={t("White on black")} onClick={() => update({ invert: !settings.invert })}>{t("Invert")}</button>
+        <button type="button" className={`btn btn-secondary btn-sm${settings.flip ? " is-on" : ""}`} aria-pressed={settings.flip}
+          title={t("Mirror the preview left to right")} onClick={() => update({ flip: !settings.flip })}>{t("Flip")}</button>
+        <select className="select" aria-label={t("Blur")} value={settings.blur} onChange={(e) => update({ blur: Number(e.target.value) })}>
+          {PREVIEW_BLURS.map((b) => <option key={b} value={b}>{b === 0 ? t("No blur") : t("Blur {n} px", { n: b })}</option>)}
+        </select>
+        {(info?.instances.length ?? 0) > 0 && (
+          <button type="button" className={`btn btn-secondary btn-sm${settings.allInstances ? " is-on" : ""}`} aria-pressed={settings.allInstances}
+            onClick={() => update({ allInstances: !settings.allInstances })}>{t("All instances")}</button>
+        )}
         <span className="spacer" />
         {extra}
         {onOpenWindow && <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenWindow} title={t("Show the preview in its own window, for example on a second display")}>{t("Open in Window")}</button>}
@@ -153,20 +135,96 @@ export function PreviewPane({ text, masterId, version, onTextChange, onOpenGlyph
           </button>
         )}
       </div>
-      <div className="preview-pane-body">
-        {drawn.paths.length === 0 ? (
-          <p className="k-caption muted preview-pane-empty">{text.trim() ? t("Nothing drawn here yet") : emptyText ?? t("Type text to preview it.")}</p>
-        ) : (
-          <svg width={Math.max(1, drawn.width) + 32} height={height} aria-label={t("Preview of {text}", { text })}
-            onDoubleClick={(e) => { const n = (e.target as Element).getAttribute("data-glyph"); if (n) onOpenGlyph?.(n); }}>
-            {drawn.paths.map((p) => (
-              <path key={p.key} d={p.d} data-glyph={p.name} transform={`translate(${16 + p.x} ${asc * sc + 4}) scale(${sc} ${-sc})`}>
-                <title>{p.name}</title>
-              </path>
-            ))}
-          </svg>
-        )}
+      {settings.allInstances && (info?.instances.length ?? 0) > 0 && (
+        <div className="preview-instances">
+          {info?.instances.map((i) => (
+            <button key={i.name} type="button" className={`btn btn-secondary btn-sm${hidden.has(i.name) ? "" : " is-on"}`} aria-pressed={!hidden.has(i.name)}
+              onClick={() => setHidden((h) => { const next = new Set(h); if (!next.delete(i.name)) next.add(i.name); return next; })}>{i.name}</button>
+          ))}
+        </div>
+      )}
+      {/* Dragging pans a line that is wider or taller than the pane. */}
+      <div className="preview-pane-body" ref={bodyRef} role="presentation"
+        onPointerDown={(e) => {
+          const el = bodyRef.current;
+          if (el && e.button === 0) pan.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
+        }}
+        onPointerMove={(e) => {
+          const el = bodyRef.current, p = pan.current;
+          if (!el || !p || !(e.buttons & 1)) return;
+          el.scrollLeft = p.left - (e.clientX - p.x);
+          el.scrollTop = p.top - (e.clientY - p.y);
+        }}
+        onPointerUp={() => { pan.current = null; }}>
+        <div style={{ transform: settings.flip ? "scaleX(-1)" : undefined, filter: settings.blur ? `blur(${settings.blur}px)` : undefined }}>
+          {settings.allInstances && (info?.instances.length ?? 0) > 0
+            ? info?.instances.filter((i) => !hidden.has(i.name)).map((i) => (
+              <PreviewLine key={i.name} label={i.name} text={text} master={masterId} location={i.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} />
+            ))
+            : <PreviewLine text={text} master={target.master} location={target.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} />}
+        </div>
       </div>
     </section>
+  );
+}
+
+/** One line of the preview at a master or a location. */
+function PreviewLine({ label, text, master, location, version, size, onOpenGlyph, emptyText }: {
+  label?: string;
+  text: string;
+  master: string;
+  location?: Location;
+  version: number;
+  size: number;
+  onOpenGlyph?: (name: string) => void;
+  emptyText?: string;
+}) {
+  const [loaded, setLayout] = useState<TextLayout | null>(null);
+  const layout = text.trim() ? loaded : null;
+  const at = JSON.stringify(location ?? null);
+  useEffect(() => {
+    if (!text.trim()) return;
+    let live = true;
+    const id = setTimeout(() => {
+      backend.textLayout(text, master, JSON.parse(at) ?? undefined).then((l) => { if (live) setLayout(l); }, () => { if (live) setLayout(null); });
+    }, 40);
+    return () => { live = false; clearTimeout(id); };
+  }, [text, master, at, version]);
+
+  const sc = size / 1000;
+  const asc = layout?.metrics.ascender ?? 800;
+  const desc = layout?.metrics.descender ?? -200;
+  const drawn = useMemo(() => {
+    if (!layout) return { paths: [] as { key: string; d: string; x: number; name: string }[], width: 0 };
+    const paths: { key: string; d: string; x: number; name: string }[] = [];
+    let offset = 0;
+    layout.lines.forEach((line, li) => {
+      const items = line.map((it) => (it.type === "glyph" ? { width: it.width, kern: it.kern, rtl: it.rtl } : { width: 500, kern: 0, rtl: it.rtl }));
+      // The paragraph direction follows the first glyph, as in the text tab.
+      const order = visualOrder(line.map((it) => it.rtl), line.find((it) => it.type === "glyph")?.rtl ?? false);
+      const placed = placeLine(items, order, sc);
+      line.forEach((it, i) => {
+        if (it.type === "glyph" && it.svg) paths.push({ key: `${li}:${i}`, d: it.svg, x: offset + placed.x[i], name: it.name });
+      });
+      offset += placed.width + LINE_GAP * sc;
+    });
+    return { paths, width: Math.max(0, offset - LINE_GAP * sc) };
+  }, [layout, sc]);
+
+  const height = Math.ceil((asc - desc) * sc) + 8;
+
+  if (drawn.paths.length === 0) return <p className="k-caption muted preview-pane-empty">{text.trim() ? t("Nothing drawn here yet") : emptyText ?? t("Type text to preview it.")}</p>;
+  return (
+    <div className="preview-line">
+      {label && <span className="k-caption muted">{label}</span>}
+      <svg width={Math.max(1, drawn.width) + 32} height={height} aria-label={t("Preview of {text}", { text })}
+        onDoubleClick={(e) => { const n = (e.target as Element).getAttribute("data-glyph"); if (n) onOpenGlyph?.(n); }}>
+        {drawn.paths.map((p) => (
+          <path key={p.key} d={p.d} data-glyph={p.name} transform={`translate(${16 + p.x} ${asc * sc + 4}) scale(${sc} ${-sc})`}>
+            <title>{p.name}</title>
+          </path>
+        ))}
+      </svg>
+    </div>
   );
 }

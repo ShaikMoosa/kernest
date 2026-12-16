@@ -240,6 +240,30 @@ pub fn remove_anchors(
     remove_anchors_in(doc, &glyph, &master_id, &names, all_masters)
 }
 
+fn reset_anchors_in(
+    doc: &mut Document,
+    glyph: &str,
+    key: &str,
+    all_masters: bool,
+) -> CmdResult<LayerView> {
+    ensure_glyph_unlocked(&doc.font, glyph)?;
+    let next = anchors::reset_anchors(&doc.font, glyph, key, all_masters)?;
+    let next = anchors::align_dependents(&next, glyph)?;
+    apply_edit(doc, next, glyph, key)
+}
+
+#[tauri::command]
+pub fn reset_anchors(
+    state: State<AppState>,
+    glyph: String,
+    master_id: String,
+    all_masters: bool,
+) -> CmdResult<LayerView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    reset_anchors_in(doc, &glyph, &master_id, all_masters)
+}
+
 fn set_default_anchors_in(
     doc: &mut Document,
     glyphs: &[String],

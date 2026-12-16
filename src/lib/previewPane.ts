@@ -9,9 +9,16 @@ export interface PreviewSettings {
   size: number;
   /** White on black instead of black on white. */
   invert: boolean;
+  /** Mirrored left to right, to judge shapes with fresh eyes. */
+  flip: boolean;
+  /** Blur in pixels, to judge colour and spacing. */
+  blur: number;
+  /** One line for every instance. */
+  allInstances: boolean;
 }
 
-export const DEFAULT_PREVIEW: PreviewSettings = { source: "", size: 64, invert: false };
+export const DEFAULT_PREVIEW: PreviewSettings = { source: "", size: 64, invert: false, flip: false, blur: 0, allInstances: false };
+export const PREVIEW_BLURS = [0, 1, 2, 4, 8];
 export const PREVIEW_SIZES = [24, 32, 48, 64, 96, 128, 192];
 
 const SETTINGS_KEY = "kernest.previewSettings";
@@ -28,6 +35,9 @@ export function parsePreviewSettings(raw: string | null): PreviewSettings {
       source: typeof v.source === "string" && (v.source === "" || /^[mi]:/.test(v.source)) ? v.source : "",
       size: typeof v.size === "number" && v.size >= 8 && v.size <= 512 ? v.size : DEFAULT_PREVIEW.size,
       invert: v.invert === true,
+      flip: v.flip === true,
+      blur: PREVIEW_BLURS.includes(v.blur) ? v.blur : 0,
+      allInstances: v.allInstances === true,
     };
   } catch {
     return { ...DEFAULT_PREVIEW };

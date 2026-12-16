@@ -1571,6 +1571,7 @@ export interface Backend {
   removeLayer(glyph: string, key: string): Promise<DocStatus>;
   addBackupLayer(glyph: string, masterId: string, name: string): Promise<{ key: string; status: DocStatus }>;
   useBackupLayer(glyph: string, key: string): Promise<DocStatus>;
+  renameBackupLayer(glyph: string, key: string, name: string): Promise<DocStatus>;
   /** Gives a glyph smart axes (an empty list makes it ordinary again). */
   setSmartAxes(glyph: string, axes: SmartAxis[]): Promise<DocStatus>;
   /** Adds a smart pole layer at a position on the glyph's smart axes. */
@@ -1585,6 +1586,8 @@ export interface Backend {
   setAnchorContext(glyph: string, masterId: string, name: string, context: string | null, allMasters: boolean): Promise<LayerView>;
   removeAnchors(glyph: string, masterId: string, names: string[], allMasters: boolean): Promise<LayerView>;
   setDefaultAnchors(glyphs: string[]): Promise<DefaultAnchorsResult>;
+  /** Back to the anchors suggested for the glyph. */
+  resetAnchors(glyph: string, masterId: string, allMasters: boolean): Promise<LayerView>;
   setComponentAlign(glyph: string, masterId: string, index: number, align: boolean): Promise<LayerView>;
   /** Which anchor a component attaches to, such as "top_viet" (null: its plain one), in every master. */
   setComponentAnchor(glyph: string, masterId: string, index: number, anchor: string | null): Promise<LayerView>;
@@ -2139,6 +2142,7 @@ const tauriBackend: Backend = {
   removeLayer: (glyph, key) => invoke("remove_layer", { glyph, key }),
   addBackupLayer: (glyph, masterId, name) => invoke("add_backup_layer", { glyph, masterId, name }),
   useBackupLayer: (glyph, key) => invoke("use_backup_layer", { glyph, key }),
+  renameBackupLayer: (glyph, key, name) => invoke("rename_backup_layer", { glyph, key, name }),
   takeLaunchPaths: () => invoke("take_launch_paths"),
   takeLaunchLinks: () => invoke("take_launch_links"),
   setSmartAxes: (glyph, axes) => invoke("set_smart_axes", { glyph, axes }),
@@ -2150,6 +2154,7 @@ const tauriBackend: Backend = {
   setAnchorContext: (glyph, masterId, name, context, allMasters) => invoke("set_anchor_context", { glyph, masterId, name, context, allMasters }),
   removeAnchors: (glyph, masterId, names, allMasters) => invoke("remove_anchors", { glyph, masterId, names, allMasters }),
   setDefaultAnchors: (glyphs) => invoke("set_default_anchors", { glyphs }),
+  resetAnchors: (glyph, masterId, allMasters) => invoke("reset_anchors", { glyph, masterId, allMasters }),
   setComponentAlign: (glyph, masterId, index, align) => invoke("set_component_align", { glyph, masterId, index, align }),
   setComponentAnchor: (glyph, masterId, index, anchor) => invoke("set_component_anchor", { glyph, masterId, index, anchor }),
   createComposites: (names) => invoke("create_composites", { names }),
@@ -3262,6 +3267,12 @@ const mockBackend: Backend = {
   },
   async setDefaultAnchors() {
     throw "Anchors need the desktop app (npm run tauri dev).";
+  },
+  async resetAnchors() {
+    throw "Anchors need the desktop app (npm run tauri dev).";
+  },
+  async renameBackupLayer() {
+    throw "Backups need the desktop app (npm run tauri dev).";
   },
   async setComponentAlign() {
     throw "Anchors need the desktop app (npm run tauri dev).";

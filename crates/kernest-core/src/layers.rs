@@ -260,9 +260,38 @@ pub fn use_backup(font: &Font, glyph: &str, key: &str) -> R<Font> {
     Ok(f)
 }
 
+/// Gives a backup layer another name.
+pub fn rename_backup(font: &Font, glyph: &str, key: &str, name: &str) -> R<Font> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("A backup needs a name.".into());
+    }
+    let mut f = font.clone();
+    let layer = f
+        .glyph_mut(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?
+        .layers
+        .iter_mut()
+        .find(|l| l.key() == key && l.backup.is_some())
+        .ok_or("That layer isn't a backup.")?;
+    layer.backup = Some(name.to_string());
+    Ok(f)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_backup_can_be_renamed() {
+        let f = crate::sample::sample_font();
+        let (f, key) = add_backup(&f, "H", "m01", "First").unwrap();
+        let f = rename_backup(&f, "H", &key, " Second ").unwrap();
+        let layer = f.glyph("H").unwrap().layer(&key).unwrap();
+        assert_eq!(layer.backup.as_deref(), Some("Second"));
+        assert!(rename_backup(&f, "H", &key, " ").is_err());
+        assert!(rename_backup(&f, "H", "m01", "No").is_err());
+    }
     use crate::model::{Axis, Master, Metrics, Shape};
     use crate::sample::sample_font;
     use crate::{edit::translate_x, interpolate::check_glyph};

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { backend, type DocStatus, type FeatureSnippet, type FeaturesView } from "../lib/backend";
-import { insertSnippet, moveItem } from "../lib/featureList";
+import { featureOutline, insertSnippet, moveItem } from "../lib/featureList";
 import { t, translateMessage } from "../lib/i18n";
 
 /** Must match the line-height of .fea-gutter and .fea-area in app.css. */
@@ -97,6 +97,7 @@ export function FeaturesSection({ version, onChanged, onError }: Props) {
 
   const text = draft ?? view.text;
   const lineCount = text.split("\n").length;
+  const outline = featureOutline(text);
   const jump = (line: number) => {
     const el = areaRef.current;
     if (!el) return;
@@ -213,6 +214,32 @@ export function FeaturesSection({ version, onChanged, onError }: Props) {
           )}
         </>
       )}
+      <div className="fea-split">
+      {outline.length > 0 && (
+        <nav className="fea-outline" aria-label={t("Feature code outline")}>
+          {([["prefix", t("Prefixes")], ["class", t("Classes")], ["feature", t("Features")]] as const).map(([kind, heading]) => {
+            const list = outline.filter((e) => e.kind === kind);
+            return list.length === 0 ? null : (
+              <div key={kind}>
+                <h3 className="k-caption muted">{heading}</h3>
+                <ul>
+                  {list.map((e) => {
+                    const failed = view.diagnostics.some((d) => d.line >= e.line && d.line <= e.end);
+                    return (
+                      <li key={`${e.name}:${e.line}`}>
+                        <button type="button" className={`fea-entry${failed ? " is-error" : ""}`} onClick={() => jump(e.line)}>
+                          <code>{e.name}</code>
+                          {failed && <span className="fea-entry-mark" title={t("Has an error")}>!<span className="sr-only">{t("Has an error")}</span></span>}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </nav>
+      )}
       <div className="fea-editor" dir="ltr">
         <div className="fea-gutter" ref={gutterRef} aria-hidden="true">
           {Array.from({ length: lineCount }, (_, i) => <div key={i}>{i + 1}</div>)}
@@ -237,6 +264,7 @@ export function FeaturesSection({ version, onChanged, onError }: Props) {
           }}
           onScroll={(e) => { if (gutterRef.current) gutterRef.current.scrollTop = e.currentTarget.scrollTop; }}
         />
+      </div>
       </div>
       {tokenInfo && (
         <div className={`fea-token${tokenInfo.error ? " is-error" : ""}`} role="status">

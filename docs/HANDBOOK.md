@@ -257,6 +257,8 @@ Every edit can be undone with **Ctrl+Z** and redone with **Ctrl+Y**. **Each glyp
 
 ### Intermediate and alternate layers
 
+In the **Layers** list, **Only this master** hides the other masters and **Hide backups** hides backup layers. With a backup layer open, **Backup name** renames it.
+
 Use the **Layers** panel at the top of the editor sidebar to switch between the master's own layer and the glyph's extra layers; the buttons under the list add new ones, and the selected layer's own actions (Move…, Ranges…, Paint…, Remove) appear below them.
 
 - **+ Intermediate** adds a brace layer: an extra drawing at its own location on the axes (for example `{wght 550}`), used when a glyph needs a correction between two masters.
@@ -394,6 +396,8 @@ Masks are applied when you export (fonts and UFO sources); the exported glyph ha
 
 ### Guides
 
+With a guide selected, **Tab** and **Shift+Tab** move to the next or previous guide and the arrow keys move it (Shift for larger steps). Double-click its round knob to turn it by 90°. With two nodes selected, right-click and choose **Add Guide Through These Nodes**.
+
 A guide is a straight reference line to align stems, serifs or whole glyphs against. A guide belongs either to the layer you're editing or to the master: a **global** guide is drawn in every glyph of that master, so one baseline or cap-height guide serves the whole font. Global guides are drawn in a different colour from local ones.
 
 - **Add:** right-click the canvas and choose **Add Horizontal Guide** or **Add Vertical Guide**, or drag from the strip at the left or top edge of the canvas into the glyph. Dropping back on the strip cancels.
@@ -458,6 +462,8 @@ Values apply when you press Enter or leave the field. **View › Show Sidebar**,
 **Edit › Duplicate** (Ctrl+D) copies the selection a little to the right and below. Shift+1 fits the glyph in the window and Shift+2 fits the selection.
 
 ### Preview area and preview window
+
+**Flip** mirrors the preview and **Blur** softens it, to judge shapes and spacing afresh. **All instances** shows a line for each instance; click a name above the lines to hide or show it. Drag to move a long line around.
 
 **View › Show Preview** (Ctrl+Alt+P) opens a preview area under the canvas. It draws one line of text as it will look in the font, and updates as you edit.
 
@@ -534,6 +540,8 @@ With the **Measure** tool (L), drag a line across the outline. Kernest marks whe
 
 ## Anchors and composites
 
+**Reset** by the Anchors heading (or **Reset Anchors** on the right-click menu) replaces the anchors with the ones suggested for the glyph, in every master when the glyph is compatible. **Alt+drag** an anchor to leave it and place a copy, and double-click one to rename it.
+
 An anchor is a named point that tells other glyphs where to sit: a mark above a letter, a second mark above the first, or the join between two cursive letters. Anchors are drawn as small diamonds with their name beside them.
 
 - **Show or hide:** **View › Show Anchors** (Ctrl+Shift+A).
@@ -592,6 +600,8 @@ An anchor is a named point that tells other glyphs where to sit: a mark above a 
 
 ### Kerning tools
 
+In the Kerning window, click **Left**, **Value** or **Right** to sort. The **↑** and **↓** keys walk the pairs. **Ctrl+click** and **Shift+click** mark several, which **Delete** removes and **Copy** copies.
+
 The buttons along the bottom of the Kerning window tidy the pairs of the current master, or of every master with **All masters** ticked. Each is one undo step.
 
 - **Compress** moves glyph pairs one step up to their groups, the left side first: `T–m` becomes `@T–m`, and the next Compress makes it `@T–@n`. A pair whose value the group kerning already gives is removed. One that differs from it, such as `T–ö` at −40 where `@T–@o` is −70, stays: it's a real exception.
@@ -602,6 +612,8 @@ The buttons along the bottom of the Kerning window tidy the pairs of the current
 - A `kern` feature you write yourself doesn't replace the kerning from the Kerning window. Export applies your rules first, then the kerning pairs, so a pair kerned by both gets both values added up. Glyphs' `# Automatic Code` line isn't needed. Feature code without `languagesystem` lines gets `DFLT` and `latn` added, so your rules reach Latin text.
 
 ## Masters, axes and instances
+
+**Ctrl+1** to **Ctrl+9** switch to the first to ninth master.
 
 In **Font settings › Styles (instances)**, click a style in the list to edit it. Everything about a master, including its zones, stems, line spacing and parameters, is on its card under **Weights (masters)**.
 
@@ -752,6 +764,8 @@ Font settings › **Notes** is a free text box for remarks to yourself about the
 Font settings lists its sections on the left (General, Axes, Masters, Exports, Features, Custom parameters, Other, Notes) and shows one at a time. **Filter settings** at the top searches every section at once.
 
 ## Features
+
+Beside the feature code, an outline lists its prefixes, classes and features. Click one to go to it; an entry with a compile error is marked.
 
 OpenType features are the substitutions and positioning rules that run when text is shaped: ligatures, stylistic alternates, mark placement and so on. Font settings › **Features** is where they come from.
 
