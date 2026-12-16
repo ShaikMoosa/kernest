@@ -12,7 +12,7 @@ export type SearchError = "invalid" | "unsafe" | "tooLong";
 
 export type CompiledSearch =
   | { kind: "empty" }
-  | { kind: "text"; text: string }
+  | { kind: "text"; text: string; matchCase?: boolean }
   | { kind: "regex"; re: RegExp }
   | { kind: "error"; code: SearchError };
 
@@ -21,6 +21,7 @@ export interface Searchable {
   name: string;
   unicode: string | null;
   character: string | null;
+  note?: string;
 }
 
 /** Whether `pattern` starts a quantifier at `i`. */
@@ -76,10 +77,10 @@ function riskyPattern(pattern: string): boolean {
 }
 
 /** Compiles what the user typed, ready to test glyphs against. */
-export function compileSearch(query: string, useRegex: boolean): CompiledSearch {
+export function compileSearch(query: string, useRegex: boolean, matchCase = false): CompiledSearch {
   const text = query.trim();
   if (!text) return { kind: "empty" };
-  if (!useRegex) return { kind: "text", text };
+  if (!useRegex) return matchCase ? { kind: "text", text, matchCase } : { kind: "text", text };
   // Trimmed like plain text: glyph names have no spaces, so a stray space typed or
   // pasted at either end would otherwise match nothing, without an error.
   if (text.length > MAX_PATTERN_LENGTH) return { kind: "error", code: "tooLong" };
@@ -100,10 +101,12 @@ export function matchesSearch(g: Searchable, s: CompiledSearch): boolean {
     case "error": return false;
     case "regex": return s.re.test(g.name);
     case "text": {
-      const q = s.text.toLowerCase();
-      return g.name.toLowerCase().includes(q)
-        || g.unicode?.toLowerCase() === q.replace(/^u\+/, "")
-        || g.character === s.text;
+      const fold = (v: string) => (s.matchCase ? v : v.toLowerCase());
+      const q = fold(s.text);
+      return fold(g.name).includes(q)
+        || g.unicode?.toLowerCase() === s.text.toLowerCase().replace(/^u\+/, "")
+        || g.character === s.text
+        || (!!g.note && fold(g.note).includes(q));
     }
   }
 }

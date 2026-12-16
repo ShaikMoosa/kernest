@@ -137,7 +137,9 @@ fn quad(a: Point, b: Point, c: Point, d: Point) -> BezPath {
 
 /// Extrude (Handbook 11.2.1): the outline swept `offset` units at `angle` degrees,
 /// as one merged shape — the drawing, its shifted copy and the sides between them.
-pub fn extrude(layer: &mut Layer, angle: f64, offset: f64) -> bool {
+/// Unless `keep_original`, the drawing itself is then taken away, leaving the side
+/// of the block ("Don't Subtract" in Glyphs turns that off).
+pub fn extrude(layer: &mut Layer, angle: f64, offset: f64, keep_original: bool) -> bool {
     if !angle.is_finite() || !offset.is_finite() || offset.abs() < 1e-9 {
         return false;
     }
@@ -158,6 +160,11 @@ pub fn extrude(layer: &mut Layer, angle: f64, offset: f64) -> bool {
         both
     } else {
         boolean(both, sides, BinaryOp::Union)
+    };
+    let result = if keep_original {
+        result
+    } else {
+        boolean(result, closed_outline(layer).0, BinaryOp::Difference)
     };
     replace_outline(layer, &used, &result);
     true
@@ -439,7 +446,12 @@ mod tests {
     #[test]
     fn extruding_a_square_gives_a_hexagon() {
         let mut l = layer_with(vec![rect(0.0, 0.0, 100.0, 100.0)]);
-        assert!(extrude(&mut l, 45.0, 30.0));
+        let mut side = l.clone();
+        assert!(extrude(&mut side, 45.0, 30.0, false));
+        assert_ne!(side.shapes, l.shapes);
+        let whole = side.clone();
+        assert!(extrude(&mut l, 45.0, 30.0, true));
+        assert_ne!(whole.shapes, l.shapes);
         let ps = paths(&l);
         assert_eq!(ps.len(), 1);
         assert_eq!(ps[0].nodes.len(), 6, "{:?}", ps[0].nodes);
@@ -555,7 +567,7 @@ mod tests {
         let mut locked = rect(0.0, 0.0, 100.0, 100.0);
         locked.locked = true;
         let mut l = layer_with(vec![locked.clone()]);
-        assert!(!extrude(&mut l, 45.0, 30.0));
+        assert!(!extrude(&mut l, 45.0, 30.0, true));
         assert!(!rounded_font(&mut l, 10.0));
         assert_eq!(paths(&l)[0], &locked);
     }

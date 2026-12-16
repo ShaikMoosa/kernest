@@ -16,7 +16,7 @@ interface Props {
 }
 
 interface Values {
-  radius: string; offsetX: string; offsetY: string; makeStroke: boolean;
+  radius: string; offsetX: string; offsetY: string; makeStroke: boolean; keepOriginal: boolean;
   mx: string; my: string; sx: string; sy: string; rot: string; kx: string; ky: string; origin: number;
   // SMO-70
   angle: string; distance: string; spacing: string; thickness: string;
@@ -25,7 +25,7 @@ interface Values {
 }
 
 const DEFAULTS: Values = {
-  radius: "10", offsetX: "10", offsetY: "0", makeStroke: false, mx: "0", my: "0", sx: "100", sy: "100", rot: "0", kx: "0", ky: "0", origin: 4,
+  radius: "10", offsetX: "10", offsetY: "0", makeStroke: false, keepOriginal: false, mx: "0", my: "0", sx: "100", sy: "100", rot: "0", kx: "0", ky: "0", origin: 4,
   angle: "45", distance: "30", spacing: "20", thickness: "8", segment: "20", jitterX: "5", jitterY: "5",
   widthPercent: "100", lsb: "0", rsb: "0", percent: "50",
 };
@@ -110,7 +110,7 @@ export function FilterDialog({ name, glyph, masterId, selection, onCancel, onApp
     }
     if (name === "extrude") {
       const angle = num(v.angle), distance = num(v.distance);
-      return angle === null || distance === null ? null : { angle, distance };
+      return angle === null || distance === null ? null : { angle, distance, keepOriginal: v.keepOriginal };
     }
     if (name === "hatch-outline") {
       const angle = num(v.angle), spacing = num(v.spacing), thickness = num(v.thickness);
@@ -224,6 +224,7 @@ export function FilterDialog({ name, glyph, masterId, selection, onCancel, onApp
             {name === "interpolate-background" && t("Moves the outline towards the background layer; 0% keeps it, 100% makes it the background. The background must match the outline point for point.")}
           </p>
           {name === "extrude" && <div className="filter-grid">{field(t("Angle"), "angle", "°")}{field(t("Distance"), "distance", t("font units"))}</div>}
+          {name === "extrude" && <label className="check-row"><input type="checkbox" checked={v.keepOriginal} onChange={(e) => setV({ ...v, keepOriginal: e.target.checked })} /><span className="k-body">{t("Don't subtract the original")}</span></label>}
           {name === "hatch-outline" && <div className="filter-grid">{field(t("Spacing"), "spacing")}{field(t("Thickness"), "thickness")}{field(t("Angle"), "angle", "°")}</div>}
           {name === "roughen" && <div className="filter-grid">{field(t("Segment length"), "segment")}{field(t("Horizontal"), "jitterX")}{field(t("Vertical"), "jitterY")}</div>}
           {name === "rounded-font" && field(t("Radius"), "radius", t("font units"))}

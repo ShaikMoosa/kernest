@@ -202,11 +202,15 @@ export type FilterRule =
   | { type: "nameContains"; value: string }
   | { type: "nameStarts"; value: string }
   | { type: "nameEnds"; value: string }
-  | { type: "tagsContain"; value: string };
+  | { type: "tagsContain"; value: string }
+  | { type: "pathCount" | "componentCount" | "containsComponent" | "colorLabel" | "predicate"; value: string }
+  | { type: "hasHints" | "hasCorners" | "hasAnnotations" | "hasSpecialLayers" | "hasMetricsKeys" | "hasKerningGroups" | "autoAligned"; value: boolean };
 
 /** All/Any over rules and nested groups. An empty group matches every glyph. */
 export interface FilterRuleGroup {
   all: boolean;
+  /** No rule may match. */
+  none?: boolean;
   rules: FilterRule[];
   groups: FilterRuleGroup[];
 }
@@ -1696,6 +1700,7 @@ export interface FilterParams {
   /** Extrude and Hatch Outline: direction in degrees (SMO-70). */
   angle?: number;
   /** Extrude: how far. */
+  keepOriginal?: boolean;
   distance?: number;
   /** Hatch Outline: one bar every `spacing` units, `thickness` thick. */
   spacing?: number;

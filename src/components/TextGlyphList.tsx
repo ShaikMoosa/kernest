@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { backend, type GlyphSummary } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { SearchIcon } from "./Icons";
@@ -18,6 +18,17 @@ interface Props {
 export function TextGlyphList({ masterId, version, current, onPick, title }: Props) {
   const [glyphs, setGlyphs] = useState<GlyphSummary[]>([]);
   const [query, setQuery] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // Only the list on screen: every tab keeps its own.
+      if (!e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f" || !field.current?.offsetParent) return;
+      e.preventDefault();
+      field.current.select();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   useEffect(() => {
     let live = true;
     // Reading the whole font is slow in a big one: wait for a run of edits to pause.
@@ -26,13 +37,18 @@ export function TextGlyphList({ masterId, version, current, onPick, title }: Pro
   }, [masterId, version]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? glyphs.filter((g) => g.name.toLowerCase().includes(q) || g.character === query.trim()) : glyphs;
+    if (!q) return glyphs;
+    // Every word must be in the name; a character or its code point also finds it.
+    const words = q.split(/\s+/);
+    const code = q.replace(/^u\+/, "");
+    return glyphs.filter((g) => words.every((w) => g.name.toLowerCase().includes(w)) || g.character === query.trim() || g.unicode?.toLowerCase() === code);
   }, [glyphs, query]);
   return (
     <aside className="text-glyphs" aria-label={t("Glyphs")}>
       <label className="search">
         <SearchIcon />
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Find a glyph")} aria-label={t("Find a glyph")} />
+        <input ref={field} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Find a glyph")} aria-label={t("Find a glyph")} title={t("Ctrl+F · Enter takes the first match")}
+          onKeyDown={(e) => { if (e.key === "Enter" && shown.length) onPick(shown[0]); }} />
       </label>
       {shown.length === 0 && glyphs.length > 0 && <div className="empty"><p className="k-caption muted">{t("No glyph is called that.")}</p><button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuery("")}>{t("Clear search")}</button></div>}
       <ul>

@@ -5,7 +5,7 @@
 //! selection. Filters are saved with the font. The module is called `smartfilter`
 //! because `filters` already holds the outline operations.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -45,6 +45,9 @@ pub struct RuleGroup {
     /// True means every rule must match (All); false means any (Any).
     #[serde(default = "yes")]
     pub all: bool,
+    /// True means no rule may match (None); `all` is then ignored.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub none: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<Rule>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -59,6 +62,7 @@ impl Default for RuleGroup {
     fn default() -> Self {
         Self {
             all: true,
+            none: false,
             rules: Vec::new(),
             groups: Vec::new(),
         }
@@ -128,6 +132,75 @@ pub enum Rule {
     TagsContain {
         value: String,
     },
+    /// The master layers have this many paths.
+    PathCount {
+        value: String,
+    },
+    ComponentCount {
+        value: String,
+    },
+    ContainsComponent {
+        value: String,
+    },
+    HasHints {
+        value: bool,
+    },
+    HasCorners {
+        value: bool,
+    },
+    HasAnnotations {
+        value: bool,
+    },
+    HasSpecialLayers {
+        value: bool,
+    },
+    HasMetricsKeys {
+        value: bool,
+    },
+    HasKerningGroups {
+        value: bool,
+    },
+    AutoAligned {
+        value: bool,
+    },
+    /// The glyph's colour label, 0–11.
+    ColorLabel {
+        value: String,
+    },
+    /// A glyph predicate, as between `$[` and `]` in feature code.
+    Predicate {
+        value: String,
+    },
+}
+
+impl Rule {
+    /// Rules that older versions of Kernest can't read.
+    pub fn is_new(&self) -> bool {
+        matches!(
+            self,
+            Rule::PathCount { .. }
+                | Rule::ComponentCount { .. }
+                | Rule::ContainsComponent { .. }
+                | Rule::HasHints { .. }
+                | Rule::HasCorners { .. }
+                | Rule::HasAnnotations { .. }
+                | Rule::HasSpecialLayers { .. }
+                | Rule::HasMetricsKeys { .. }
+                | Rule::HasKerningGroups { .. }
+                | Rule::AutoAligned { .. }
+                | Rule::ColorLabel { .. }
+                | Rule::Predicate { .. }
+        )
+    }
+}
+
+impl RuleGroup {
+    /// Whether the group or one inside it needs the newer file format.
+    pub fn is_new(&self) -> bool {
+        self.none
+            || self.rules.iter().any(Rule::is_new)
+            || self.groups.iter().any(RuleGroup::is_new)
+    }
 }
 
 /// Whether `glyph` matches `filter` in `font`.
@@ -162,6 +235,7 @@ pub fn set_filters(font: &Font, filters: Vec<Filter>) -> R<Font> {
         if !seen.insert(f.name.to_lowercase()) {
             return Err(format!("Two filters can't both be called \"{}\".", f.name));
         }
+        check_predicates(font, &f.rules)?;
         out.push(f);
     }
     let mut font = font.clone();
@@ -175,14 +249,21 @@ pub fn set_filters(font: &Font, filters: Vec<Filter>) -> R<Font> {
 struct Context<'a> {
     font: &'a Font,
     applied: Option<Font>,
+    /// The glyphs each predicate rule matches, worked out once.
+    predicates: HashMap<String, HashSet<String>>,
 }
 
 impl<'a> Context<'a> {
     fn new(font: &'a Font, filter: &Filter) -> Self {
         let needed = filter.kind == FilterKind::Smart && uses_sync(&filter.rules);
+        let mut predicates = HashMap::new();
+        if filter.kind == FilterKind::Smart {
+            collect_predicates(font, &filter.rules, &mut predicates);
+        }
         Self {
             font,
             applied: needed.then(|| crate::metricskeys::apply_all(font).0),
+            predicates,
         }
     }
 
@@ -199,7 +280,9 @@ impl<'a> Context<'a> {
             .iter()
             .map(|r| self.rule(g, r))
             .chain(group.groups.iter().map(|sub| self.group(g, sub)));
-        if group.all {
+        if group.none {
+            !results.any(|b| b)
+        } else if group.all {
             results.all(|b| b)
         } else {
             results.any(|b| b)
@@ -233,6 +316,59 @@ impl<'a> Context<'a> {
             Rule::NameStarts { value } => g.name.to_lowercase().starts_with(&value.to_lowercase()),
             Rule::NameEnds { value } => g.name.to_lowercase().ends_with(&value.to_lowercase()),
             Rule::TagsContain { value } => g.tags.iter().any(|t| contains(t, value)),
+            Rule::PathCount { value } => count(g, false) == value.trim().parse().ok(),
+            Rule::ComponentCount { value } => count(g, true) == value.trim().parse().ok(),
+            Rule::ContainsComponent { value } => g.layers.iter().any(|l| {
+                l.shapes
+                    .iter()
+                    .any(|s| matches!(s, Shape::Component { base, .. } if base == value.trim()))
+            }),
+            Rule::HasHints { value } => {
+                g.layers
+                    .iter()
+                    .any(|l| !l.hints.is_empty() || !l.tt_hints.is_empty())
+                    == *value
+            }
+            Rule::HasCorners { value } => g.layers.iter().any(|l| !l.parts.is_empty()) == *value,
+            Rule::HasAnnotations { value } => {
+                g.layers.iter().any(|l| !l.annotations.is_empty()) == *value
+            }
+            Rule::HasSpecialLayers { value } => {
+                g.layers
+                    .iter()
+                    .any(|l| l.location.is_some() || !l.bracket.is_empty() || l.color.is_some())
+                    == *value
+            }
+            Rule::HasMetricsKeys { value } => {
+                g.layers.iter().any(|l| {
+                    let k = &l.metrics_keys;
+                    k.left.is_some() || k.right.is_some() || k.width.is_some()
+                }) == *value
+            }
+            Rule::HasKerningGroups { value } => {
+                (g.left_group.is_some() || g.right_group.is_some()) == *value
+            }
+            Rule::AutoAligned { value } => {
+                let mut aligned = g
+                    .layers
+                    .iter()
+                    .flat_map(|l| &l.shapes)
+                    .filter_map(|s| match s {
+                        Shape::Component { align, .. } => Some(*align),
+                        _ => None,
+                    });
+                aligned
+                    .next()
+                    .is_some_and(|first| first && aligned.all(|a| a))
+                    == *value
+            }
+            Rule::ColorLabel { value } => {
+                matches!(g.color_label, Some(crate::model::ColorLabel::Index(i)) if Ok(i) == value.trim().parse())
+            }
+            Rule::Predicate { value } => self
+                .predicates
+                .get(value)
+                .is_some_and(|names| names.contains(&g.name)),
         }
     }
 
@@ -241,6 +377,46 @@ impl<'a> Context<'a> {
             .as_ref()
             .is_some_and(|f| f.glyph(&g.name).is_some_and(|a| a.layers != g.layers))
     }
+}
+
+/// The paths or components of the glyph's first layer (its first master).
+fn count(g: &Glyph, components: bool) -> Option<usize> {
+    let layer = g.layers.first()?;
+    Some(
+        layer
+            .shapes
+            .iter()
+            .filter(|s| matches!(s, Shape::Component { .. }) == components)
+            .count(),
+    )
+}
+
+fn collect_predicates(font: &Font, group: &RuleGroup, out: &mut HashMap<String, HashSet<String>>) {
+    for rule in &group.rules {
+        if let Rule::Predicate { value } = rule {
+            // A predicate that can't be read matches nothing; `set_filters` says why.
+            let names = crate::featuretokens::predicate_glyphs(font, value).unwrap_or_default();
+            out.insert(value.clone(), names.into_iter().collect());
+        }
+    }
+    for sub in &group.groups {
+        collect_predicates(font, sub, out);
+    }
+}
+
+/// Says why a predicate rule can't be read.
+pub fn check_predicates(font: &Font, group: &RuleGroup) -> R<()> {
+    for rule in &group.rules {
+        if let Rule::Predicate { value } = rule {
+            if !value.trim().is_empty() {
+                crate::featuretokens::predicate_glyphs(font, value)?;
+            }
+        }
+    }
+    group
+        .groups
+        .iter()
+        .try_for_each(|g| check_predicates(font, g))
 }
 
 fn contains(haystack: &str, needle: &str) -> bool {
@@ -275,6 +451,32 @@ mod tests {
     }
 
     #[test]
+    fn newer_rules_and_a_none_group() {
+        let mut font = sample_font();
+        font.glyph_mut("H").unwrap().left_group = Some("H".into());
+        let names = |rule: Rule| evaluate(&font, &smart("t", vec![rule]));
+        assert_eq!(names(Rule::HasKerningGroups { value: true }), ["H"]);
+        assert!(names(Rule::PathCount { value: "3".into() }).contains(&"H".to_string()));
+        assert!(names(Rule::PathCount { value: "x".into() }).is_empty());
+        assert!(names(Rule::Predicate {
+            value: "name == \"H\"".into()
+        })
+        .contains(&"H".to_string()));
+        let mut none = smart("n", vec![Rule::HasKerningGroups { value: true }]);
+        none.rules.none = true;
+        let rest = evaluate(&font, &none);
+        assert!(!rest.contains(&"H".to_string()) && rest.len() == font.glyphs.len() - 1);
+        assert!(none.rules.is_new());
+        let bad = smart(
+            "b",
+            vec![Rule::Predicate {
+                value: "name ==".into(),
+            }],
+        );
+        assert!(set_filters(&font, vec![bad]).is_err());
+    }
+
+    #[test]
     fn category_and_name_rules() {
         let font = sample_font();
         let f = smart(
@@ -294,6 +496,7 @@ mod tests {
         let any = Filter {
             rules: RuleGroup {
                 all: false,
+                none: false,
                 ..f.rules.clone()
             },
             ..f.clone()
@@ -323,6 +526,7 @@ mod tests {
             kind: FilterKind::Smart,
             rules: RuleGroup {
                 all: false,
+                none: false,
                 rules: vec![Rule::Export { value: false }],
                 groups: vec![RuleGroup {
                     rules: vec![Rule::TagsContain {

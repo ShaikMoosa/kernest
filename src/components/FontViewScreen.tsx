@@ -225,7 +225,8 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
     : null;
   const allGlyphNames = useMemo(() => font.glyphs.map((g) => g.name), [font.glyphs]);
   const filterGroups = useMemo(() => groupFilters(font.filters), [font.filters]);
-  const search = useMemo(() => compileSearch(query, useRegex), [query, useRegex]);
+  const [matchCase, setMatchCase] = useState(false);
+  const search = useMemo(() => compileSearch(query, useRegex, matchCase), [query, useRegex, matchCase]);
   const searchError = search.kind === "error" ? search.code : null;
 
   const shown = useMemo(() => {
@@ -687,6 +688,8 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
         <div className="search">
           <SearchIcon />
           <input ref={searchRef} placeholder={t("Search name, Unicode, character")} aria-label={t("Search name, Unicode, character")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <button type="button" className={`search-regex${matchCase ? " is-on" : ""}`} aria-pressed={matchCase} disabled={useRegex}
+            aria-label={t("Match case")} title={t("Match case")} onClick={() => setMatchCase(!matchCase)}>Aa</button>
           <button type="button" className={`search-regex${useRegex ? " is-on" : ""}`} aria-pressed={useRegex}
             aria-label={t("Search with a regular expression")} title={t("Search with a regular expression")}
             onClick={() => { const on = !useRegex; setUseRegex(on); try { localStorage.setItem("kernest.searchRegex", on ? "1" : "0"); } catch { /* not kept */ } }}>
