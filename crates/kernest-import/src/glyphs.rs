@@ -1363,10 +1363,14 @@ fn read_instance_swaps(root: &glyphs_reader::Plist, font: &mut Font, warnings: &
         target.family_name = family.filter(|f| *f != font_family || !others.is_empty());
         target.localized_family_names = others;
         target.feature_parameters = feature_parameters_of(inst);
-        // Its own OS/2 and post parameters (SMO-169), applied on export.
+        // Its own OS/2 and post parameters (SMO-169) and the ones that change what
+        // its export holds (SMO-474).
         target.custom_parameters = custom_parameters(inst)
             .into_iter()
-            .filter(|p| kernest_core::os2params::NAMES.contains(&p.name.as_str()))
+            .filter(|p| {
+                kernest_core::os2params::NAMES.contains(&p.name.as_str())
+                    || kernest_core::exportparams::handles(&p.name)
+            })
             .collect();
         for p in inst
             .get("customParameters")

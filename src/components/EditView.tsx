@@ -625,7 +625,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const [strokeOpen, setStrokeOpen] = useState(true);
   // Align buttons: what they line the selection up with (SMO-40).
   const [alignTo, setAlignTo] = useState<"selection" | "width" | "baseline" | "xHeight" | "capHeight" | "ascender" | "descender">("selection");
-  const [tf, setTf] = useState({ sx: 100, sy: 100, rot: 0, kx: 0, ky: 0, mh: false, mv: false, origin: 4, allMasters: false });
+  const [tf, setTf] = useState({ sx: 100, sy: 100, rot: 0, kx: 0, ky: 0, mh: false, mv: false, origin: 4, from: null as number | null, allMasters: false });
   const [, rerender] = useState(0);
 
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -1171,7 +1171,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     // Past the nine box points: a height of the font, or the point the tools turn about.
     const metrics = latest.current.layer?.metrics;
     const heights = metrics ? [0, metrics.xHeight / 2, metrics.xHeight, metrics.capHeight / 2, metrics.capHeight] : [];
-    const o = !b ? { x: 0, y: 0 } : v.origin < 9 ? originPoint(b, v.origin) : v.origin === 14 ? spinAt ?? originPoint(b, 4) : { x: (b.minX + b.maxX) / 2, y: heights[v.origin - 9] ?? 0 };
+    const o = !b ? { x: 0, y: 0 } : v.from === null ? originPoint(b, v.origin) : v.from === 14 ? spinAt ?? originPoint(b, 4) : { x: (b.minX + b.maxX) / 2, y: heights[v.from - 9] ?? 0 };
     const r = (v.rot * Math.PI) / 180;
     const scale = [v.sx / 100, 0, 0, v.sy / 100, 0, 0];
     const skew = [1, Math.tan((v.ky * Math.PI) / 180), Math.tan((v.kx * Math.PI) / 180), 1, 0, 0];
@@ -2528,7 +2528,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         return;
       }
       if (!e.ctrlKey && (e.key === "Delete" || e.key === "Backspace") && (selection.size || compSel.size)) {
-        runCommand(e.altKey || e.shiftKey ? "delete-open" : "delete");
+        // Shift+Delete on one node breaks the path there, keeping the node.
+        const one = e.shiftKey && !e.altKey && selection.size === 1 && !compSel.size ? parseKey([...selection][0]) : null;
+        const broken = one ? openAt(paths, one[0], one[1]) : null;
+        if (broken) { setPaths(broken); commit(broken); setSelection(new Set()); }
+        else runCommand(e.altKey || e.shiftKey ? "delete-open" : "delete");
         e.preventDefault();
         return;
       }
@@ -4093,13 +4097,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               </button>
               <fieldset className="origin-picker" aria-label={t("Transform origin")}>
                 {ORIGIN_LABELS.map((label, i) => (
-                  <button key={label} type="button" aria-pressed={tf.origin === i} className={`origin-dot${tf.origin === i ? " is-active" : ""}`}
-                    title={t(label)} aria-label={t(label)} onClick={() => setTf({ ...tf, origin: i })} />
+                  <button key={label} type="button" aria-pressed={tf.from === null && tf.origin === i} className={`origin-dot${tf.from === null && tf.origin === i ? " is-active" : ""}`}
+                    title={t(label)} aria-label={t(label)} onClick={() => setTf({ ...tf, origin: i, from: null })} />
                 ))}
               </fieldset>
               <label className="info-field">
                 <span className="k-caption muted">{t("Or from")}</span>
-                <select className="select" aria-label={t("Transform from")} value={tf.origin < 9 ? "" : String(tf.origin)} onChange={(e) => setTf({ ...tf, origin: e.target.value === "" ? 4 : Number(e.target.value) })}>
+                <select className="select" aria-label={t("Transform from")} value={tf.from ?? ""} onChange={(e) => setTf({ ...tf, from: e.target.value === "" ? null : Number(e.target.value) })}>
                   <option value="">{t("The box point above")}</option>
                   <option value="9">{t("Baseline")}</option>
                   <option value="10">{t("Half x-height")}</option>

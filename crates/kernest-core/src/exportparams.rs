@@ -65,6 +65,38 @@ pub fn handles(name: &str) -> bool {
     APPLIED.contains(&name) || UNSUPPORTED.contains(&name)
 }
 
+/// The text of a value. One read from a `.glyphs` file is kept as the property list
+/// wrote it (so saving writes it back unchanged): a quoted string loses its quotes
+/// and escapes here. Lists and values typed in Kernest are used as they are.
+fn plain(value: &str) -> String {
+    let value = value.trim();
+    let Some(inner) = value
+        .strip_prefix('"')
+        .and_then(|v| v.strip_suffix('"'))
+        .filter(|_| value.len() > 1)
+    else {
+        return value.to_string();
+    };
+    let mut out = String::with_capacity(inner.len());
+    let mut chars = inner.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('0') if chars.as_str().starts_with("12") => {
+                out.push('\n');
+                chars.nth(1);
+            }
+            Some(other) => out.push(other),
+            None => out.push('\\'),
+        }
+    }
+    out.trim().to_string()
+}
+
 fn on(value: &str) -> bool {
     !matches!(value.trim(), "" | "0" | "false" | "NO" | "no")
 }
@@ -101,7 +133,8 @@ pub fn apply(font: &Font, params: &[CustomParameter]) -> (Font, Overrides, Vec<S
         )
     };
     for p in params.iter().filter(|p| !p.disabled) {
-        let value = p.value.trim();
+        let text = plain(&p.value);
+        let value = text.as_str();
         match p.name.as_str() {
             "Add Class" => match name_and_code(value) {
                 Some((name, code)) => {
@@ -319,6 +352,24 @@ mod tests {
             vec![Codepoint(0x41), Codepoint(0x61)]
         );
         assert!(out.glyph("A").unwrap().unicodes.is_empty());
+    }
+
+    #[test]
+    fn values_quoted_by_a_glyphs_file_are_read() {
+        let (out, over, warnings) = apply(
+            &sample_font(),
+            &[
+                param("Add Class", "\"Round; O o\""),
+                param("Add Feature", "\"ss01;\\012sub H by I;\""),
+                param("Export Folder", "\"Web Fonts\""),
+            ],
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(out.features.contains("@Round = [O o];"));
+        assert!(out
+            .features
+            .contains("feature ss01 {\nsub H by I;\n} ss01;"));
+        assert_eq!(over.folder.as_deref(), Some("Web Fonts"));
     }
 
     #[test]

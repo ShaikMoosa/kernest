@@ -186,7 +186,7 @@ Each glyph opens in its own tab. **Layers** and **Shapes** are on the left, the 
 - Click a node to open the path at that node.
 - Hold Space while dragging out a new point to move the point itself.
 - With the Select tool, drag the end of an open path onto another end to join them.
-- Shift+Delete breaks the path at the selected nodes, as Alt+Delete does.
+- With one node selected, Shift+Delete breaks the path there and keeps the node. With neighbouring nodes selected, it takes out the segment between them, as Alt+Delete does.
 - Ctrl+Alt+arrows move nodes and stretch their handles in proportion. On the handle of a smooth node, the opposite handle mirrors its length and angle.
 - With Rectangle or Ellipse, Alt draws from the centre, Shift keeps it square, and a click without dragging asks for the width and height.
 
