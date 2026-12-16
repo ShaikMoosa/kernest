@@ -13,6 +13,8 @@ import { loadTheme, saveTheme, type ThemePref } from "./lib/theme";
 import { applyCanvasColors } from "./lib/appearance";
 import { StartWindow } from "./components/StartWindow";
 import { MenuSearch } from "./components/MenuSearch";
+import { ContextMenu } from "./components/ContextMenu";
+import { Tooltips } from "./components/Tooltips";
 import { GlyphInspector } from "./components/GlyphInspector";
 import type { Tab as SettingsTab } from "./components/SettingsDialog";
 import { NewFontDialog } from "./components/NewFontDialog";
@@ -602,6 +604,9 @@ export default function App() {
     closeTab(id);
   }, [closeTab]);
   const [menuSearch, setMenuSearch] = useState(false);
+  // Right-click on a tab (SMO-511).
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const closeTabMenu = useCallback(() => setTabMenu(null), []);
   const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined);
   // Keys for menu commands defined later in the render (Alt+Q, F11, Ctrl+Tab).
   const menuKeys = useRef<{ search: () => void; fullScreen: () => void; cycle: (dir: 1 | -1) => void }>({ search: () => {}, fullScreen: () => {}, cycle: () => {} });
@@ -1616,7 +1621,7 @@ export default function App() {
                 <span className="k-label">{t("Font")}</span>
               </button>
               {tabs.map((id) => (
-                <div key={id} role="tab" aria-selected={active === id} className={`doc-tab${active === id ? " is-selected" : ""}${id.startsWith("g:") ? "" : " is-tool"}`} onClick={() => setActive(id)}>
+                <div key={id} role="tab" tabIndex={0} aria-selected={active === id} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setActive(id); }} onContextMenu={(e) => { e.preventDefault(); setTabMenu({ x: e.clientX, y: e.clientY, id }); }} className={`doc-tab${active === id ? " is-selected" : ""}${id.startsWith("g:") ? "" : " is-tool"}`} onClick={() => setActive(id)}>
                   <span className="k-label">{tabLabel(id)}</span>
                   <button className="tab-close" aria-label={t("Close {name}", { name: tabLabel(id) })} onClick={(e) => { e.stopPropagation(); closeTabRemembered(id); }}>
                     <CloseIcon size={12} />
@@ -1626,6 +1631,9 @@ export default function App() {
               <button className="icon-btn" title={t("New Text Tab (Ctrl+T)")} aria-label={t("New Text Tab")} onClick={newTextTab}><AddIcon size={14} /></button>
             </div>
             <span className="spacer" />
+            {settingsReady && settings.onboarding.welcomeDone && settings.onboarding.tourEnabled && (
+              <GuidedTour onboarding={settings.onboarding} onChange={changeOnboarding} onNavigate={navigateTour} editing={!!active?.startsWith("g:")} />
+            )}
             <div className="segmented" role="radiogroup" aria-label={t("Master")}>
               {font.masters.map((m) => (
                 <button key={m.id} role="radio" aria-checked={m.id === font.masterId} className={`segment${m.id === font.masterId ? " is-selected" : ""}`}
@@ -1644,7 +1652,17 @@ export default function App() {
             <button className="btn btn-secondary" onClick={openInfo} title={t("Font Info (Ctrl+I)")}>{t("Font Info")}</button>
             <button className="btn btn-primary" onClick={() => setExporting(true)} title={t("Export fonts (Ctrl+E)")}>{t("Export")}</button>
           </div>
-          {active === null && <FontViewScreen key={font.familyName + font.path} font={font} onOpenGlyph={openGlyph} onSelectionChange={setFontSelection} onAddGlyphs={showAddGlyphs} onSetExport={(names, on) => backend.setGlyphExport(names, on).then(onStructureChanged, fail)} onSetFilters={(filters) => backend.setFilters(filters).then(onStructureChanged, fail)} onSetTags={(glyph, tags) => backend.setGlyphTags(glyph, tags).then(onStructureChanged, fail)} onSetNote={(glyph, note) => backend.setGlyphNote(glyph, note).then(onStructureChanged, fail)} onSetMetricsKey={(glyph, metric, key) => backend.setMetricsKey(glyph, font.masterId, metric, key).then((r) => onStructureChanged(r.status), fail)} onSetProductionName={(glyph, name) => backend.setProductionName(glyph, name).then(onStructureChanged, fail)} onSetDirection={(glyph, direction) => backend.setWritingDirection(glyph, direction).then(onStructureChanged, fail)} onSetColorLabel={(names, layer, label) => backend.setColorLabel(names, layer, label).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetGlyphProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetVertical={(glyph, which, value) => backend.setVerticalMetric(glyph, font.masterId, which, value).then(onStructureChanged, fail)} onSetUnicodes={setUnicodes} onSetGroups={(glyph, left, right) => backend.setGlyphGroups(glyph, left, right).then(onStructureChanged, fail)} onRenameGlyphs={() => setRenameOpen(true)} onBatch={runBatch} onBatchTransform={batchTransform} onBatchMetrics={batchMetrics} imageDropTarget={imageDropTarget} onReorder={reorderGlyphs} onRenameGlyph={renameOne} onSetMetric={(glyph, metric, value) => backend.setMetric(glyph, font.masterId, metric, value).then((r) => onStructureChanged(r.status), fail)} onAddMissing={(language) => backend.addMissing(language).then((r) => onStructureChanged(r.status), fail)}
+          {active === null && <FontViewScreen glyphActions={{
+            copy: (names) => { copyGlyphsToClipboard(names).then((n) => setToast({ kind: "info", text: tn(n, "Copied {n} glyph", "Copied {n} glyphs") }), fail); },
+            pasteSpecial: () => setPasteOpen(true),
+            duplicate: (names) => { duplicateGlyphs(names); },
+            remove: (names) => { removeGlyphs(names); },
+            toggleLocked: (names) => { toggleGlyphLocked(names); },
+            copyNames: (names, format) => {
+              const glyphs = names.map((n) => font.glyphs.find((g) => g.name === n)).filter((g) => g !== undefined);
+              navigator.clipboard.writeText(formatGlyphNames(glyphs, format)).then(() => setToast({ kind: "info", text: tn(glyphs.length, "Copied {n} name", "Copied {n} names") }), fail);
+            },
+          }} key={font.familyName + font.path} font={font} onOpenGlyph={openGlyph} onSelectionChange={setFontSelection} onAddGlyphs={showAddGlyphs} onSetExport={(names, on) => backend.setGlyphExport(names, on).then(onStructureChanged, fail)} onSetFilters={(filters) => backend.setFilters(filters).then(onStructureChanged, fail)} onSetTags={(glyph, tags) => backend.setGlyphTags(glyph, tags).then(onStructureChanged, fail)} onSetNote={(glyph, note) => backend.setGlyphNote(glyph, note).then(onStructureChanged, fail)} onSetMetricsKey={(glyph, metric, key) => backend.setMetricsKey(glyph, font.masterId, metric, key).then((r) => onStructureChanged(r.status), fail)} onSetProductionName={(glyph, name) => backend.setProductionName(glyph, name).then(onStructureChanged, fail)} onSetDirection={(glyph, direction) => backend.setWritingDirection(glyph, direction).then(onStructureChanged, fail)} onSetColorLabel={(names, layer, label) => backend.setColorLabel(names, layer, label).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetGlyphProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetVertical={(glyph, which, value) => backend.setVerticalMetric(glyph, font.masterId, which, value).then(onStructureChanged, fail)} onSetUnicodes={setUnicodes} onSetGroups={(glyph, left, right) => backend.setGlyphGroups(glyph, left, right).then(onStructureChanged, fail)} onRenameGlyphs={() => setRenameOpen(true)} onBatch={runBatch} onBatchTransform={batchTransform} onBatchMetrics={batchMetrics} imageDropTarget={imageDropTarget} onReorder={reorderGlyphs} onRenameGlyph={renameOne} onSetMetric={(glyph, metric, value) => backend.setMetric(glyph, font.masterId, metric, value).then((r) => onStructureChanged(r.status), fail)} onAddMissing={(language) => backend.addMissing(language).then((r) => onStructureChanged(r.status), fail)}
             onAddNamed={(name) => backend.addGlyphs(name, []).then((r) => { onStructureChanged(r.status); setToast({ kind: "info", text: r.added.length ? tn(r.added.length, "Added {n} glyph", "Added {n} glyphs") : t("{name} is already in the font", { name }) }); }, fail)} />}
           {tabs.map((id) => (
             <div key={id} className="tab-panel" hidden={active !== id}>
@@ -1746,7 +1764,6 @@ export default function App() {
         />
       )}
       {settingsReady && !settings.onboarding.welcomeDone && <WelcomeDialog onComplete={finishWelcome} />}
-      {settingsReady && settings.onboarding.welcomeDone && settings.onboarding.tourEnabled && font && !glyphSets && !settingsOpen && (!exporting || settings.onboarding.tourStep === 5) && <GuidedTour onboarding={settings.onboarding} onChange={changeOnboarding} onNavigate={navigateTour} />}
       {glyphSets && (
         <NewFontDialog
           sets={glyphSets}
@@ -1815,6 +1832,12 @@ export default function App() {
         />
       )}
       {menuSearch && <MenuSearch menus={menus} onClose={() => setMenuSearch(false)} />}
+      {tabMenu && <ContextMenu x={tabMenu.x} y={tabMenu.y} label={t("Tab")} onClose={closeTabMenu} items={[
+        { label: t("Close Tab"), shortcut: shortcutText("close"), onSelect: () => closeTabRemembered(tabMenu.id) },
+        { label: t("Close Other Tabs"), onSelect: tabs.length > 1 ? () => { for (const other of tabs) if (other !== tabMenu.id) closeTabRemembered(other); setActive(tabMenu.id); } : undefined },
+        { label: t("Preview Window"), separatorBefore: true, shortcut: shortcutText("preview-window"), onSelect: isTauri ? () => { setActive(tabMenu.id); openPreviewWindow(); } : undefined },
+      ]} />}
+      <Tooltips />
       {settingsOpen && (
         <SettingsDialog
           initialTab={settingsTab}

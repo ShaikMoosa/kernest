@@ -1528,15 +1528,6 @@ fieldset.tt-axis { border: 0; margin: 0; min-width: 0; }
 .btn:active:not(:disabled), .icon-btn:active:not(:disabled) { filter: brightness(0.95); }
 .btn-primary:disabled { background: var(--k-bg-subtle); color: var(--k-text-muted); opacity: 1; }
 .icon-btn:disabled { opacity: 0.4; }
-[data-tip] { position: relative; }
-[data-tip]:hover::after, [data-tip]:focus-visible::after {
-  content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 30;
-  padding: 4px var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-inverse); color: var(--k-text-on-inverse);
-  font: 500 12px/16px var(--k-font-ui); white-space: nowrap; pointer-events: none;
-}
-/* The buttons at the ends of a row keep their tooltip inside the panel. */
-[data-tip]:first-child::after { left: 0; transform: none; }
-[data-tip]:last-child::after { left: auto; right: 0; transform: none; }
 
 /* Groups are fieldsets and the View popover a dialog; keep the plain look. */
 fieldset.segmented { border: 0; min-width: 0; margin-block: 0; margin-inline-start: 0; }
@@ -1544,3 +1535,66 @@ fieldset.zoom-control, fieldset.inspector-buttons { border: 0; margin: 0; paddin
 fieldset.inspector-buttons { margin-bottom: var(--k-space-8); }
 fieldset.origin-picker { margin: 0; min-width: 0; }
 dialog.view-popover { margin: 0; inset-inline-start: auto; color: var(--k-text-primary); }
+
+fieldset.segmented { margin-block: 0; }
+/* ---------- Right-click menus (SMO-511) ---------- */
+.menu.context-menu { position: fixed; z-index: 200; min-width: 220px; outline: 0; }
+.menu-item.is-danger:not(:disabled) { color: var(--k-text-danger); }
+.menu-item.is-danger:not(:disabled):hover { background: var(--k-status-danger-subtle); color: var(--k-text-danger); }
+
+/* ---------- Direct manipulation (SMO-510) ---------- */
+.hover-outline { fill: none; stroke: var(--k-editor-selection); stroke-width: 2; opacity: 0.6; vector-effect: non-scaling-stroke; }
+.shape-box > rect { fill: none; stroke: var(--k-editor-selection); stroke-width: 1; }
+.shape-box .shape-handle { fill: var(--k-bg-surface); }
+.shape-box text, .gap-lines text { font: 500 11px var(--k-font-ui); fill: var(--k-text-accent); paint-order: stroke; stroke: var(--k-editor-canvas); stroke-width: 3px; }
+.gap-lines line { stroke: var(--k-status-danger); stroke-width: 1; stroke-dasharray: 3 2; }
+.gap-lines text { fill: var(--k-text-danger); }
+
+/* ---------- Glyph overview (SMO-521) ---------- */
+.fontview, .fontview.is-list { grid-template-columns: 240px minmax(0, 1fr) 280px; }
+@media (max-width: 1200px) { .fontview, .fontview.is-list { grid-template-columns: 200px minmax(0, 1fr) 250px; } }
+.glyph-props { padding: 0; gap: 0; }
+.glyph-props .inspector-head, .glyph-props .inspector-section { flex: none; }
+.glyph-props .glyph-props-preview { margin-bottom: var(--k-space-8); }
+.glyph-props .edit-glyph { width: 100%; justify-content: center; }
+.glyph-props .metric-row .metric-input { width: 100%; }
+.glyph-props .glyph-info { border-top: 0; }
+.drawn-progress { display: flex; align-items: center; gap: var(--k-space-8); }
+.drawn-progress progress { width: 120px; height: 6px; accent-color: var(--k-accent-default); }
+.grid-header { flex-wrap: wrap; }
+.glyph-cell { position: relative; }
+.glyph-badge { position: absolute; top: 2px; inset-inline-start: 2px; max-width: calc(100% - 20px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 3px; border-radius: var(--k-radius-sm); font: 500 9px/12px var(--k-font-ui); background: var(--k-bg-subtle); color: var(--k-text-secondary); pointer-events: none; }
+.glyph-badge.is-bad { background: var(--k-status-danger-subtle); color: var(--k-text-danger); }
+.glyph-badge.is-warn { background: var(--k-status-warning-subtle); color: var(--k-text-warning); }
+
+/* ---------- One first-run guide (SMO-514) ---------- */
+.tour-chip { flex: none; height: var(--k-control-md); padding: 0 var(--k-space-12); border: 0; border-radius: 14px; background: var(--k-bg-inverse); color: var(--k-text-on-inverse); font: 500 12px var(--k-font-ui); white-space: nowrap; margin-inline-end: var(--k-space-8); }
+.tour-focus { box-shadow: none; }
+.dialog.tour-panel { width: 420px; max-width: calc(100vw - 32px); padding: 0; position: static; color: var(--k-text-primary); }
+.tour-panel progress { width: 100%; height: 6px; accent-color: var(--k-accent-default); }
+.tour-list { list-style: none; margin: var(--k-space-12) 0; padding: 0; display: flex; flex-direction: column; gap: var(--k-space-8); }
+.tour-list li { display: flex; align-items: center; gap: var(--k-space-8); }
+.tour-list li > span:nth-child(2) { flex: 1; }
+.tour-list .is-complete { color: var(--k-text-muted); }
+.tour-step { border-top: 1px solid var(--k-border-default); padding-top: var(--k-space-12); display: flex; flex-direction: column; gap: var(--k-space-6); }
+.tour-step p, .tour-step h3 { margin: 0; }
+.tour-step .row { display: flex; gap: var(--k-space-8); margin-top: var(--k-space-6); }
+
+/* ---------- Tooltip and control states (SMO-519) ---------- */
+.tooltip { position: fixed; z-index: 300; max-width: 320px; padding: 4px var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-inverse); color: var(--k-text-on-inverse); font: 500 12px/16px var(--k-font-ui); pointer-events: none; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--k-border-focus) 55%, transparent); outline-offset: 0; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn-secondary:active:not(:disabled) { background: var(--k-accent-subtle); }
+.btn-secondary:disabled { background: var(--k-bg-subtle); color: var(--k-text-muted); opacity: 1; }
+.btn-danger { background: var(--k-status-danger-subtle); border-color: var(--k-status-danger); color: var(--k-text-danger); }
+input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--k-accent-default); }
+input[type="checkbox"]:not(.switch):not(:disabled):hover { filter: brightness(0.95); }
+.switch:not(:checked):not(:disabled):hover { background: var(--k-text-muted); }
+.switch:disabled { opacity: 0.45; cursor: default; }
+.segment:hover:not(.is-selected):not(:disabled) { background: var(--k-bg-hover); color: var(--k-text-primary); }
+.menu-item:not(:disabled):hover, .menu-item:not(:disabled):focus-visible { background: var(--k-bg-hover); color: var(--k-text-primary); }
+.glyph-cell:hover { box-shadow: var(--k-shadow-m); }
+.glyph-cell.is-dragging { opacity: 0.6; }
+.glyph-cell.is-drop { border-style: dashed; border-color: var(--k-accent-default); background-color: var(--k-accent-subtle); }
+.text-input:hover:not(:disabled):not(:focus), .metric-input:hover:not(:disabled):not(:focus), .select:hover:not(:disabled):not(:focus) { border-color: var(--k-text-muted); }
+

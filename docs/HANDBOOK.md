@@ -78,6 +78,12 @@ The **Font** tab shows every glyph as a cell. Switch between **Grid** and **List
   - Kerning pairs that name a removed glyph are removed too.
   - You can undo it with Ctrl+Z.
 
+### The overview window
+
+The panel on the right shows the selected glyph: preview, **Edit glyph**, Spacing, its name, Unicode, tags and groups, and **Export this glyph**; **More** holds the rest. The header shows how many glyphs are drawn. A cell is marked when the glyph's masters can't blend or may blend badly, or it isn't exported or has no Unicode value.
+
+**Right-click** a glyph (or several) to edit, copy, paste special, duplicate, rename, copy names, set a colour label or tags, export, lock or delete. The keys work too: Enter, Ctrl+C, Ctrl+D, F2 and Del.
+
 ### List view
 
 **List** shows the glyphs as a table: the glyph itself, name, colour, Unicode, category, subcategory, script, LSB, RSB, width, left and right group, export and tags. Right-click any column heading to choose the columns: besides these there are **ID** (the glyph id the glyph gets in exported fonts: `.notdef` is always 0, the others count from 1 in glyph order, and glyphs that don't export have none), **Char** (the glyph's character; a combining mark stands on a dotted circle ◌ so it shows), **Components** (the components in the master shown, in order), **LSB key**, **RSB key** and **Width key** (the metrics keys of the master shown), **Note** and **Last change**. ID, Char and Components can't be edited in the list. Glyph and Name always stay. Drag the edge of a heading to make its column wider or narrower (or focus the edge and press ← or →; Shift for bigger steps); double-click the edge to restore its width. **Reset Columns** in the same menu goes back to the starting set. Kernest remembers the columns and widths. The selected glyph's properties move to a **Glyph Properties** panel on the right, with a large preview. Click a column heading to sort by it (click again for descending, a third time to return to the font's own order); glyphs with an empty value sort last either way. Double-click a cell to edit it in place — width and sidebearings, metrics keys, groups, note, tags, export, and the name (which renames the glyph everywhere, see below); Enter or clicking away keeps the change, Escape cancels, and an empty metrics key or note clears it. Each edit is one undo step. **Last change** is when the glyph was last edited, undo and redo included, in your time zone; Kernest keeps it in the file and reads and writes it as Glyphs' `lastChange`. With one glyph selected, the box under the sidebar shows its category, subcategory and script, and lets you set its tags and kerning groups.
@@ -427,6 +433,10 @@ The inspector on the right follows what you select.
 - **Advanced** holds the variation preview, Transform, Fit Curve, Dimensions, Image, Bitmaps and SVG, Hints and Pixel preview.
 
 Values apply when you press Enter or leave the field. **View › Show Sidebar**, or **Side panels** in the View button at the bottom right, hides both side panels; Kernest remembers the choice. That button also switches what the canvas shows, with zoom beside it.
+
+**Picking whole shapes.** Click inside a shape to select it; it gets handles. Drag a handle to resize (Shift keeps the proportions, Alt resizes from the centre), or drag just outside a corner to rotate (Shift turns in 15° steps). Double-click inside the shape to go back to its points. Hold Alt over another shape to see the distances to it.
+
+**Right-click** a shape, node or empty canvas for cut, copy, paste, duplicate, delete, flip, align, join, lock, anchors and guides. Right-click a tab to close it or the others.
 
 **Edit › Duplicate** (Ctrl+D) copies the selection a little to the right and below. Shift+1 fits the glyph in the window and Shift+2 fits the selection.
 
