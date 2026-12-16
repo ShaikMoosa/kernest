@@ -347,6 +347,7 @@ fn shape(
     location: Option<&Location>,
     features: &[String],
     direction: Option<TextDirection>,
+    language: Option<&str>,
 ) -> CmdResult<ShapedView> {
     let master = doc
         .font
@@ -437,6 +438,9 @@ fn shape(
                 buffer.push_str(&line[start..end]);
                 buffer.guess_segment_properties();
                 buffer.set_direction(dir);
+                if let Some(language) = language.and_then(shaping_language) {
+                    buffer.set_language(language);
+                }
                 let out = rustybuzz::shape(&face, &feats, buffer);
                 for (info, pos) in out.glyph_infos().iter().zip(out.glyph_positions()) {
                     let name = order
@@ -518,6 +522,7 @@ pub fn shape_text(
     location: Option<Location>,
     features: Vec<String>,
     direction: Option<String>,
+    language: Option<String>,
 ) -> CmdResult<ShapedView> {
     let mut guard = lock(&state)?;
     shape(
@@ -527,7 +532,20 @@ pub fn shape_text(
         location.as_ref(),
         &features,
         direction.as_deref().and_then(TextDirection::parse),
+        language.as_deref(),
     )
+}
+
+/// An OpenType language tag, such as `TRK`, as the shaper takes it: a private-use
+/// language tag that names the OpenType tag directly.
+fn shaping_language(tag: &str) -> Option<rustybuzz::Language> {
+    let tag = tag.trim();
+    let usable = (2..=4).contains(&tag.len()) && tag.chars().all(|c| c.is_ascii_alphanumeric());
+    usable.then(|| {
+        format!("und-x-hbot{}", tag.to_ascii_lowercase())
+            .parse()
+            .ok()
+    })?
 }
 
 #[cfg(test)]
@@ -633,7 +651,7 @@ mod tests {
         let mut doc = Document::new(f, None);
         // Where the mark lands: the advances before it plus its own offset.
         let mark = |doc: &mut Document, text: &str| -> (f64, f64) {
-            let line = &shape(doc, text, &mid, None, &[], None).unwrap().lines[0];
+            let line = &shape(doc, text, &mid, None, &[], None, None).unwrap().lines[0];
             let m = line
                 .iter()
                 .find(|g| g.name == "acutecomb")
@@ -645,7 +663,10 @@ mod tests {
                 .sum();
             (before + m.x_offset, m.y_offset)
         };
-        let i_width = shape(&mut doc, "I", &mid, None, &[], None).unwrap().lines[0][0].advance;
+        let i_width = shape(&mut doc, "I", &mid, None, &[], None, None)
+            .unwrap()
+            .lines[0][0]
+            .advance;
         // Alone: the mark's _top on H's top (340, 700).
         assert_eq!(mark(&mut doc, "H\u{301}"), (340.0, 0.0));
         // After I: on H's *top (140, 760) instead.
@@ -680,8 +701,8 @@ mod tests {
         let mut doc = Document::new(f.clone(), None);
         // The kerning of the first glyph of each two-letter text.
         let kern = |doc: &mut Document, text: &str| -> f64 {
-            let on = shape(doc, text, &mid, None, &[], None).unwrap().lines[0][0].advance;
-            let off = shape(doc, text, &mid, None, &["kern=0".into()], None)
+            let on = shape(doc, text, &mid, None, &[], None, None).unwrap().lines[0][0].advance;
+            let off = shape(doc, text, &mid, None, &["kern=0".into()], None, None)
                 .unwrap()
                 .lines[0][0]
                 .advance;
@@ -725,7 +746,9 @@ mod tests {
         f.feature_settings.automatic = available(&f);
         let mut doc = Document::new(f, None);
         let names = |doc: &mut Document, text: &str| -> Vec<String> {
-            shape(doc, text, "m01", None, &[], None).unwrap().lines[0]
+            shape(doc, text, "m01", None, &[], None, None)
+                .unwrap()
+                .lines[0]
                 .iter()
                 .map(|g| g.name.clone())
                 .collect()
@@ -753,6 +776,7 @@ mod tests {
             None,
             &[],
             Some(TextDirection::Rtl),
+            None,
         )
         .unwrap();
         let visual: Vec<&str> = rtl.lines[0].iter().map(|g| g.name.as_str()).collect();
@@ -769,6 +793,7 @@ mod tests {
             None,
             &[],
             Some(TextDirection::Ltr),
+            None,
         )
         .unwrap();
         let visual: Vec<&str> = ltr.lines[0].iter().map(|g| g.name.as_str()).collect();
@@ -805,6 +830,7 @@ mod tests {
                 None,
                 feats,
                 Some(TextDirection::Rtl),
+                None,
             )
             .unwrap()
             .lines[0]
@@ -840,7 +866,7 @@ mod tests {
             .unwrap()
             .production_name = Some("uni006F".into());
         let mut doc = Document::new(f, None);
-        let out = shape(&mut doc, "Ho", "m01", None, &[], None).unwrap();
+        let out = shape(&mut doc, "Ho", "m01", None, &[], None, None).unwrap();
         let names: Vec<&str> = out.lines[0].iter().map(|g| g.name.as_str()).collect();
         assert_eq!(names, ["H", "o"]);
     }
@@ -855,6 +881,7 @@ mod tests {
             None,
             &[],
             Some(TextDirection::Vertical),
+            None,
         )
         .unwrap();
         assert_eq!(v.lines[0].len(), 2);
@@ -874,6 +901,7 @@ mod tests {
             None,
             &["liga=1".into(), "ss01=1".into()],
             None,
+            None,
         )
         .unwrap();
         let names: Vec<&str> = on.lines[0].iter().map(|g| g.name.as_str()).collect();
@@ -885,6 +913,7 @@ mod tests {
             None,
             &["liga=0".into(), "ss01=0".into()],
             None,
+            None,
         )
         .unwrap();
         let names: Vec<&str> = off.lines[0].iter().map(|g| g.name.as_str()).collect();
@@ -894,13 +923,13 @@ mod tests {
     #[test]
     fn preview_cache_rebuilds_after_an_edit() {
         let mut doc = doc_with_alternates();
-        shape(&mut doc, "a", "m01", None, &["ss01=1".into()], None).unwrap();
+        shape(&mut doc, "a", "m01", None, &["ss01=1".into()], None, None).unwrap();
         let first = doc.preview.as_ref().unwrap().0;
         // Same revision: the cached compile is reused.
-        shape(&mut doc, "a", "m01", None, &["ss01=1".into()], None).unwrap();
+        shape(&mut doc, "a", "m01", None, &["ss01=1".into()], None, None).unwrap();
         assert_eq!(doc.preview.as_ref().unwrap().0, first);
         doc.revision += 1;
-        shape(&mut doc, "a", "m01", None, &["ss01=1".into()], None).unwrap();
+        shape(&mut doc, "a", "m01", None, &["ss01=1".into()], None, None).unwrap();
         assert_eq!(doc.preview.as_ref().unwrap().0, first + 1);
     }
 
@@ -985,7 +1014,9 @@ mod tests {
         let mut doc = Document::new(f, None);
         let names = |doc: &mut Document, text: &str, feats: &[&str]| -> Vec<String> {
             let feats: Vec<String> = feats.iter().map(|t| format!("{t}=1")).collect();
-            shape(doc, text, "m01", None, &feats, None).unwrap().lines[0]
+            shape(doc, text, "m01", None, &feats, None, None)
+                .unwrap()
+                .lines[0]
                 .iter()
                 .map(|g| g.name.clone())
                 .collect()

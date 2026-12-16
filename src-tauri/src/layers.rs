@@ -230,6 +230,23 @@ pub fn rename_backup_layer(
     Ok(r.status)
 }
 
+/// Moves an extra layer before another of its master (empty: to the end).
+#[tauri::command]
+pub fn reorder_layer(
+    state: State<AppState>,
+    glyph: String,
+    key: String,
+    before: String,
+) -> CmdResult<DocStatus> {
+    let r = apply(&state, &glyph, |f| {
+        Ok((
+            layers::reorder_layer(f, &glyph, &key, &before)?,
+            String::new(),
+        ))
+    })?;
+    Ok(r.status)
+}
+
 /// Swaps a backup's drawing with its master's.
 #[tauri::command]
 pub fn use_backup_layer(

@@ -278,9 +278,55 @@ pub fn rename_backup(font: &Font, glyph: &str, key: &str, name: &str) -> R<Font>
     Ok(f)
 }
 
+/// Moves an extra layer to just before another of the same master (or to the end
+/// when `before` is empty). Master layers keep their place.
+pub fn reorder_layer(font: &Font, glyph: &str, key: &str, before: &str) -> R<Font> {
+    let mut f = font.clone();
+    let g = f
+        .glyph_mut(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
+    let from = g
+        .layers
+        .iter()
+        .position(|l| l.key() == key && !l.is_master())
+        .ok_or("Master layers keep the order of the masters.")?;
+    let layer = g.layers.remove(from);
+    let to = if before.is_empty() {
+        g.layers.len()
+    } else {
+        g.layers
+            .iter()
+            .position(|l| l.key() == before && !l.is_master() && l.master_id == layer.master_id)
+            .ok_or("A layer can only move among its own master's layers.")?
+    };
+    g.layers.insert(to, layer);
+    Ok(f)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extra_layers_reorder_within_their_master() {
+        let f = crate::sample::sample_font();
+        let (f, one) = add_backup(&f, "H", "m01", "One").unwrap();
+        let (f, two) = add_backup(&f, "H", "m01", "Two").unwrap();
+        let names = |f: &Font| -> Vec<String> {
+            f.glyph("H")
+                .unwrap()
+                .layers
+                .iter()
+                .filter_map(|l| l.backup.clone())
+                .collect()
+        };
+        assert_eq!(names(&f), ["One", "Two"]);
+        let f = reorder_layer(&f, "H", &two, &one).unwrap();
+        assert_eq!(names(&f), ["Two", "One"]);
+        let f = reorder_layer(&f, "H", &two, "").unwrap();
+        assert_eq!(names(&f), ["One", "Two"]);
+        assert!(reorder_layer(&f, "H", "m01", "").is_err());
+    }
 
     #[test]
     fn a_backup_can_be_renamed() {

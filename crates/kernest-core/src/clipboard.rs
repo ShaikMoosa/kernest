@@ -196,6 +196,7 @@ mod tests {
                 name: None,
                 locked: false,
                 show_measurement: false,
+                ..Default::default()
             });
         let out = paste_same_named(&f, &[clip]).unwrap();
         let l = out.glyph("H").unwrap().layer(&m).unwrap();

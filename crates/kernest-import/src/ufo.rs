@@ -472,6 +472,7 @@ fn guides(list: &[norad::Guideline]) -> Vec<kernest_core::Guide> {
                 name: g.name.as_ref().map(|n| n.to_string()),
                 locked: false,
                 show_measurement: false,
+                ..Default::default()
             }
         })
         .collect()

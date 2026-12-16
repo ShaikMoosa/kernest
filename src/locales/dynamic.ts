@@ -312,6 +312,7 @@ export const DYNAMIC_KEYS = [
   "Name starts with",
   "Name ends with",
   "Tag contains",
+  "Metric names",
   "Number of paths",
   "Number of components",
   "Contains component",

@@ -45,6 +45,8 @@ export function PreviewDock(props: Props) {
 }
 
 interface Props {
+  /** The glyph being edited, for "Center current glyph". */
+  current?: string;
   /** Sample text, with /glyphname for glyphs without a character. Empty draws nothing. */
   text: string;
   /** The master being edited: the preview follows it unless another source is picked. */
@@ -73,7 +75,7 @@ const LINE_GAP = 300;
  * SMO-36 · One line of glyphs at a master or an instance: under the Edit View, and
  * in the separate preview window. The source, size and colours are remembered.
  */
-export function PreviewPane({ text, masterId, version, onTextChange, onOpenGlyph, onOpenWindow, onClose, extra, emptyText, place = "pane", startSize }: Props) {
+export function PreviewPane({ current, text, masterId, version, onTextChange, onOpenGlyph, onOpenWindow, onClose, extra, emptyText, place = "pane", startSize }: Props) {
   const [settings, setSettings] = useState<PreviewSettings>(() => (startSize ? { ...loadPreviewSettings(place), size: startSize } : loadPreviewSettings(place)));
   const update = (patch: Partial<PreviewSettings>) => setSettings((s) => { const next = { ...s, ...patch }; if (!startSize) savePreviewSettings(next, place); return next; });
   const [info, setInfo] = useState<FontInfo | null>(null);
@@ -122,6 +124,10 @@ export function PreviewPane({ text, masterId, version, onTextChange, onOpenGlyph
         <select className="select" aria-label={t("Blur")} value={settings.blur} onChange={(e) => update({ blur: Number(e.target.value) })}>
           {PREVIEW_BLURS.map((b) => <option key={b} value={b}>{b === 0 ? t("No blur") : t("Blur {n} px", { n: b })}</option>)}
         </select>
+        {current && (
+          <button type="button" className={`btn btn-secondary btn-sm${settings.center ? " is-on" : ""}`} aria-pressed={settings.center}
+            title={t("Keep the glyph being edited in the middle")} onClick={() => update({ center: !settings.center })}>{t("Center glyph")}</button>
+        )}
         {(info?.instances.length ?? 0) > 0 && (
           <button type="button" className={`btn btn-secondary btn-sm${settings.allInstances ? " is-on" : ""}`} aria-pressed={settings.allInstances}
             onClick={() => update({ allInstances: !settings.allInstances })}>{t("All instances")}</button>
@@ -159,9 +165,9 @@ export function PreviewPane({ text, masterId, version, onTextChange, onOpenGlyph
         <div style={{ transform: settings.flip ? "scaleX(-1)" : undefined, filter: settings.blur ? `blur(${settings.blur}px)` : undefined }}>
           {settings.allInstances && (info?.instances.length ?? 0) > 0
             ? info?.instances.filter((i) => !hidden.has(i.name)).map((i, n) => (
-              <PreviewLine key={`${n}:${i.name}`} label={i.name} text={text} master={masterId} location={i.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} />
+              <PreviewLine key={`${n}:${i.name}`} label={i.name} text={text} master={masterId} location={i.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} center={settings.center ? current : undefined} />
             ))
-            : <PreviewLine text={text} master={target.master} location={target.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} />}
+            : <PreviewLine text={text} master={target.master} location={target.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} center={settings.center ? current : undefined} />}
         </div>
       </div>
     </section>
@@ -169,7 +175,7 @@ export function PreviewPane({ text, masterId, version, onTextChange, onOpenGlyph
 }
 
 /** One line of the preview at a master or a location. */
-function PreviewLine({ label, text, master, location, version, size, onOpenGlyph, emptyText }: {
+function PreviewLine({ label, text, master, location, version, size, onOpenGlyph, emptyText, center }: {
   label?: string;
   text: string;
   master: string;
@@ -178,7 +184,10 @@ function PreviewLine({ label, text, master, location, version, size, onOpenGlyph
   size: number;
   onOpenGlyph?: (name: string) => void;
   emptyText?: string;
+  /** A glyph to scroll to the middle. */
+  center?: string;
 }) {
+  const svg = useRef<SVGSVGElement>(null);
   const [loaded, setLayout] = useState<TextLayout | null>(null);
   const layout = text.trim() ? loaded : null;
   const at = JSON.stringify(location ?? null);
@@ -213,11 +222,15 @@ function PreviewLine({ label, text, master, location, version, size, onOpenGlyph
 
   const height = Math.ceil((asc - desc) * sc) + 8;
 
+  useEffect(() => {
+    if (center) svg.current?.querySelector(`[data-glyph="${CSS.escape(center)}"]`)?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [center, drawn]);
+
   if (drawn.paths.length === 0) return <p className="k-caption muted preview-pane-empty">{text.trim() ? t("Nothing drawn here yet") : emptyText ?? t("Type text to preview it.")}</p>;
   return (
     <div className="preview-line">
       {label && <span className="k-caption muted">{label}</span>}
-      <svg width={Math.max(1, drawn.width) + 32} height={height} aria-label={t("Preview of {text}", { text })}
+      <svg ref={svg} width={Math.max(1, drawn.width) + 32} height={height} aria-label={t("Preview of {text}", { text })}
         onDoubleClick={(e) => { const n = (e.target as Element).getAttribute("data-glyph"); if (n) onOpenGlyph?.(n); }}>
         {drawn.paths.map((p) => (
           <path key={p.key} d={p.d} data-glyph={p.name} transform={`translate(${16 + p.x} ${asc * sc + 4}) scale(${sc} ${-sc})`}>

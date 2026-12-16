@@ -63,11 +63,12 @@ use crate::model::{
 /// versions would drop the lock, or place the corner on a plain node); version 35
 /// adds keyboard increments, Disable Automatic Alignment / Nice Names and stock
 /// master icons; version 36 adds manual TrueType hints; version 37 adds smart filter
-/// rules such as path counts and predicates, and None groups.
+/// rules such as path counts and predicates, and None groups; version 38 adds guides
+/// with a locked angle, a side they follow or the glyphs they show in.
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 37;
+pub const FORMAT_VERSION: u32 = 38;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -371,6 +372,16 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
                 || l.parts.iter().any(|p| p.crossing.is_some())
         })
     });
+    let has_v38 = font
+        .masters
+        .iter()
+        .flat_map(|m| &m.guides)
+        .chain(
+            font.glyphs
+                .iter()
+                .flat_map(|g| g.layers.iter().flat_map(|l| &l.guides)),
+        )
+        .any(|g| g.angle_locked || g.follows.is_some() || g.glyphs.is_some());
     let has_v37 = font.filters.iter().any(|f| f.rules.is_new());
     let has_v36 = font
         .glyphs
@@ -412,7 +423,9 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v37 {
+        format_version: if has_v38 {
+            38
+        } else if has_v37 {
             37
         } else if has_v36 {
             36
@@ -861,6 +874,7 @@ mod tests {
             name: Some("bar".into()),
             locked: false,
             show_measurement: false,
+            ..Default::default()
         });
         let layer = font.glyph_mut("H").unwrap().layer_mut("m01").unwrap();
         layer.guides.push(Guide {
@@ -870,6 +884,7 @@ mod tests {
             name: None,
             locked: true,
             show_measurement: false,
+            ..Default::default()
         });
         layer.background = Some(Background {
             shapes: vec![Shape::Path(Path {
@@ -1056,6 +1071,7 @@ mod tests {
             name: None,
             locked: false,
             show_measurement,
+            ..Default::default()
         };
         font.masters[0].guides.push(guide(false));
         save(&font, &path).unwrap();

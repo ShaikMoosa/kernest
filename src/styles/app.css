@@ -1790,3 +1790,12 @@ input[type="range"] { min-height: 32px; }
 .preview-line > .k-caption { display: block; padding-inline-start: var(--k-space-16); }
 .kern-sort { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; min-height: 24px; padding: 0; }
 .zoom-value { width: 56px; min-height: 24px; border: 0; background: transparent; color: inherit; text-align: center; }
+.layer-list { resize: vertical; overflow: auto; min-height: 64px; }
+.layer-item { display: flex; align-items: center; gap: var(--k-space-4); }
+.layer-item.is-marked { background: var(--k-bg-hover); border-radius: var(--k-radius-sm); }
+.layer-item > .layer-row { flex: 1; min-width: 0; }
+.layer-eye { flex: none; width: 32px; min-height: 32px; border: 0; background: none; cursor: pointer; opacity: 0.35; }
+.layer-eye.is-on { opacity: 1; }
+.layer-eye:disabled { visibility: hidden; }
+.layer-overlay { fill: none; stroke: var(--k-editor-selection); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.7; pointer-events: none; }
+.shape-name { border: 0; background: none; color: inherit; cursor: pointer; min-height: 32px; padding: 0; }

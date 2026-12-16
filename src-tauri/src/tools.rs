@@ -486,6 +486,7 @@ mod tests {
             name: None,
             locked: false,
             show_measurement: false,
+            ..Default::default()
         }
     }
 

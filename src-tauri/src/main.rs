@@ -229,6 +229,7 @@ fn main() {
             layers::remove_layer,
             layers::add_backup_layer,
             layers::use_backup_layer,
+            layers::reorder_layer,
             layers::rename_backup_layer,
             layers::add_color_layer,
             layers::set_color_paint,
