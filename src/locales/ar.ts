@@ -2396,7 +2396,7 @@ export const ar: Dict = {
   "Reset options": "إعادة تعيين الخيارات",
   "Sample string {n}": "النموذج {n}",
   "Save changes to “{name}”?": "هل تريد حفظ التغييرات في «{name}»؟",
-  "Saved with the font, never exported. Markdown: # headings, **bold**, _italic_, - lists, [links](https://…).": "تُحفظ مع الخط ولا تُصدَّر أبدًا. ماركداون: # عناوين، **عريض**، _مائل_، - قوائم، ⁦[روابط](https://…)⁩.",
+  "Saved with the font, never exported. Markdown: # headings, **bold**, _italic_, - lists, [links](https://…).": "تُحفظ مع الخط ولا تُصدَّر أبدًا. ماركداون: # عناوين، **عريض**، _مائل_، - قوائم، \u2066[روابط](https://…)\u2069.",
   "Search actions": "البحث في الإجراءات",
   "Search left side": "البحث في الجانب الأيسر",
   "Search options": "خيارات البحث",
