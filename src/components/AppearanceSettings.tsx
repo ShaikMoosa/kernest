@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { setSimpleMode, useSimpleMode } from "../lib/mode";
+import { applyUiScale, loadUiScale, UI_SCALES } from "../lib/uiScale";
 import { errorMessage, type Appearance } from "../lib/backend";
 import { COLOR_FIELDS, defaultCanvasColor } from "../lib/appearance";
 import { LANGUAGES, t, type Lang } from "../lib/i18n";
@@ -14,6 +16,8 @@ export function AppearanceSettings({ appearance, theme, language, onChange }: { 
     if (n !== (appearance.snapDistance ?? 6)) save({ ...appearance, snapDistance: n });
   };
   const [error, setError] = useState<string | null>(null);
+  const [scale, setScale] = useState(loadUiScale);
+  const simple = useSimpleMode();
   useEffect(() => setWidth(String(appearance.textWidth)), [appearance.textWidth]);
   const save = async (next: Appearance) => {
     try { await onChange(next); setError(null); }
@@ -32,7 +36,9 @@ export function AppearanceSettings({ appearance, theme, language, onChange }: { 
       <label className="field"><span className="k-caption muted">{t("Text line width (1/1000 em)")}</span><input type="number" min="1000" max="100000" step="1000" aria-label={t("Text line width (1/1000 em)")} value={width} onChange={e => setWidth(e.target.value)} onBlur={saveWidth} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); saveWidth(); } }} /></label>
       <label className="field" title={t("How close a dragged node has to come to another node, a metric line or a guide to snap to it. 0 turns snapping off; holding Ctrl while dragging turns it off for that drag.")}><span className="k-caption muted">{t("Snap distance (px)")}</span><input type="number" min="0" max="30" step="1" aria-label={t("Snap distance (px)")} value={snap} onChange={e => setSnap(e.target.value)} onBlur={saveSnap} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); saveSnap(); } }} /></label>
       <div className="field"><span className="k-caption muted">{t("Handle size")}</span><div className="segmented" role="group" aria-label={t("Handle size")}>{(["small", "medium", "large"] as const).map((size, i) => <button key={size} type="button" aria-pressed={appearance.handleSize === size} className={`segment${appearance.handleSize === size ? " is-selected" : ""}`} onClick={() => save({ ...appearance, handleSize: size })}>{t(["Small", "Medium", "Large"][i])}</button>)}</div></div>
+      <label className="field"><span className="k-caption muted">{t("Interface size")}</span><select aria-label={t("Interface size")} value={scale} onChange={e => { const n = Number(e.target.value); setScale(n); applyUiScale(n); }}>{UI_SCALES.map(n => <option key={n} value={n}>{n}%</option>)}</select></label>
     </div>
+    <label className="check-row"><input type="checkbox" checked={simple} onChange={e => setSimpleMode(e.target.checked)} /><span className="k-body">{t("Simple mode (hide advanced tools)")}</span></label>
     <label className="check-row" title={t("Switch a text tab to right to left when its text starts with Arabic or Hebrew letters, and back to left to right for other letters")}><input type="checkbox" checked={appearance.autoDirection} onChange={e => save({ ...appearance, autoDirection: e.target.checked })} /><span className="k-body">{t("Text tabs follow the writing direction of their text")}</span></label>
     <h4 className="k-label">{t("Views")}</h4>
     <label className="check-row"><input type="checkbox" checked={appearance.cellUnicode !== false} onChange={e => save({ ...appearance, cellUnicode: e.target.checked })} /><span className="k-body">{t("Show Unicode values in glyph cells")}</span></label>

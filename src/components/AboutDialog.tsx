@@ -12,7 +12,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   const link = (url: string, label: string) => (
-    <a className="link" href={url} onClick={(e) => { e.preventDefault(); openExternal(url); }}>{label}</a>
+    <a className="btn btn-secondary btn-sm" href={url} onClick={(e) => { e.preventDefault(); openExternal(url); }}>{label}</a>
   );
   return (
     <div className="scrim" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -27,7 +27,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           <p className="k-body">{t("A font editor for Windows. Open source, works offline.")}</p>
           <p className="k-caption muted">{t("Version {version} · Apache License 2.0", { version: __APP_VERSION__ })}</p>
           <p className="k-caption muted">{t("Fonts are compiled with fontc and autohinted with tilvisan; Glyphs and UFO sources are read with glyphs-reader and norad.")}</p>
-          <p className="about-links">{link(HANDBOOK_URL, t("Handbook"))} · {link(REPO_URL, t("Source code"))} · {link(`${REPO_URL}/releases`, t("Releases"))}</p>
+          <p className="about-links">{link(HANDBOOK_URL, t("Handbook"))}{link(REPO_URL, t("Source code"))}{link(`${REPO_URL}/releases`, t("Releases"))}</p>
         </div>
       </div>
     </div>

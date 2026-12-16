@@ -4,8 +4,8 @@ Kernest is a font editor for Windows. It works offline, and your fonts are plain
 
 - [Getting started](#getting-started)
 - [Fonts and files](#fonts-and-files)
-- [Font View](#font-view)
-- [Edit View](#edit-view)
+- [Glyphs tab](#glyphs-tab)
+- [Editing a glyph](#editing-a-glyph)
 - [Guides and background](#guides-and-background)
 - [Spacing and kerning](#spacing-and-kerning)
 - [Masters, axes and instances](#masters-axes-and-instances)
@@ -21,7 +21,7 @@ Kernest is a font editor for Windows. It works offline, and your fonts are plain
 
 The first time you open Kernest it shows a **Welcome** window. Pick what describes you best — *New to type design* turns on the guided tour, *I've used other font editors* skips it — then choose how to start: a new font, an existing `.kernest` font, the sample font, or an import from another app. You can reopen the Welcome window later from **Help › Welcome to Kernest**.
 
-The **Start window** lists your recent fonts by file name and folder; type in the search box and use ↑/↓ and Enter to open one. Its side panel links to this Handbook, the keyboard shortcuts and what's new, and shows "Up to date" when update checks are on. Untick **Show at launch** (here or in the Welcome window) and Kernest reopens your most recent font when it starts instead.
+The **Start window** lists your recent fonts by file name and folder; type in the search box and use ↑/↓ and Enter to open one. Its side panel links to this Handbook, the keyboard shortcuts and what's new, and shows "Up to date" when update checks are on. Untick **Show at launch** (here or in the Welcome window) and Kernest reopens your most recent font when it starts instead. Right-click a font to open it, show it in Explorer or remove it from the list.
 
 ### The New Font wizard
 
@@ -34,7 +34,7 @@ The **Start window** lists your recent fonts by file name and folder; type in th
 
 ### Guided tour and checklist
 
-If you chose the guided tour, a short six-step overlay walks the real screens: Font View, Edit View, Text View, kerning, instances and export. Each step points at the control to use; **Next** moves on without doing the work for you. A **Getting started** checklist ticks itself off as you actually create a font, draw a glyph, space glyphs, kern a pair, preview an instance and export. **Show me** jumps to the relevant screen; **End tour** hides the overlay. Restart or reset both from the **Help** menu.
+If you chose the guided tour, a short six-step overlay walks the real screens: the Glyphs tab, a glyph tab, a text tab, kerning, instances and export. Each step points at the control to use; **Next** moves on without doing the work for you. A **Getting started** checklist ticks itself off as you actually create a font, draw a glyph, space glyphs, kern a pair, preview an instance and export. **Show me** jumps to the relevant screen; **End tour** hides the overlay. Restart or reset both from the **Help** menu.
 
 ## Fonts and files
 
@@ -60,9 +60,9 @@ A Kernest font is a **`.kernest` folder**. Inside it, `font.json` holds the font
 - **Export fonts here** and **Check font** on the same right-click menus build the font with the [command line](#command-line) into a `build` folder next to it (Check font then checks the result). A window shows what happened; press a key to close it.
 - **Icon and tooltip:** when Kernest saves a `.kernest` folder it draws "Aa" in the font as the folder's icon and sets its tooltip to a summary such as *Kernest Sans · 3 masters · 412 glyphs · 7 instances*. (Explorer has no preview pane for folders, so this is what shows there.) The icon and a `desktop.ini` file live inside the folder and are hidden.
 
-## Font View
+## Glyphs tab
 
-The **Font** tab shows every glyph as a cell. Switch between **Grid** and **List** at the top left; in Grid, the slider on the right sets the cell size. Both choices are remembered. The **Actions** menu holds Rename Glyphs… and the batch commands (they run on the selected glyphs), and **Text** in the command bar opens a text tab. The panel at the bottom of the sidebar edits the selected glyph's LSB, width and RSB directly.
+The **Glyphs** tab shows every glyph as a cell. Switch between **Grid** and **List** at the top left; in Grid, the slider on the right sets the cell size. Both choices are remembered. The **Actions** menu holds Rename Glyphs… and the batch commands (they run on the selected glyphs), and **Text** in the command bar opens a text tab. The panel at the bottom of the sidebar edits the selected glyph's LSB, width and RSB directly.
 
 - **Find glyphs:** filter by category on the left, or search by name, Unicode value (`0041` or `U+0041`) or the character itself.
 - **Select:** click a glyph. Ctrl+click and Shift+click select more than one.
@@ -72,7 +72,7 @@ The **Font** tab shows every glyph as a cell. Switch between **Grid** and **List
   - tick glyph sets to add whole ranges at once;
   - glyphs already in the font are skipped;
   - new glyphs get a layer in every master, and a suffixed glyph such as `a.sc` starts with the width of `a`.
-- **Export or not:** with glyphs selected, untick **Export this glyph** in the panel on the left to leave them out of compiled fonts, for example parts used only as components. Font View then shows "not exported". Glyphs you add whose names start with an underscore, such as `_part.shoulder` or `_corner.serif`, start out not exported.
+- **Export or not:** with glyphs selected, untick **Export this glyph** in the panel on the left to leave them out of compiled fonts, for example parts used only as components. The Glyphs tab then shows "not exported". Glyphs you add whose names start with an underscore, such as `_part.shoulder` or `_corner.serif`, start out not exported.
 - **Remove glyphs** (Glyph › Remove Glyph, Ctrl+Delete): removes the selected glyphs, or the glyph whose tab is open.
   - Components that use a removed glyph are turned into outlines in the other glyphs, so nothing changes shape.
   - Kerning pairs that name a removed glyph are removed too.
@@ -97,7 +97,7 @@ The panel on the right shows the selected glyph: preview, **Edit glyph**, Spacin
 
 ### Smart filters
 
-**New Filter…** builds a filter from rules: category, subcategory, case, script, name contains / starts / ends, tag contains, and yes/no rules such as has components, has anchors, has Unicode, masters compatible, exported, metrics keys out of sync, colour glyph, smart glyph. Combine rules with **All** (every rule must match) or **Any** (one is enough), and nest groups to any depth. The dialog shows a live count of matching glyphs as you edit. **Save Selection as List** saves the current selection as a plain list of names instead. Saving a filter switches Font View to it.
+**New Filter…** builds a filter from rules: category, subcategory, case, script, name contains / starts / ends, tag contains, and yes/no rules such as has components, has anchors, has Unicode, masters compatible, exported, metrics keys out of sync, colour glyph, smart glyph. Combine rules with **All** (every rule must match) or **Any** (one is enough), and nest groups to any depth. The dialog shows a live count of matching glyphs as you edit. **Save Selection as List** saves the current selection as a plain list of names instead. Saving a filter switches the Glyphs tab to it.
 
 ### Tags, groups and production names
 
@@ -108,7 +108,7 @@ The panel on the right shows the selected glyph: preview, **Edit glyph**, Spacin
 - **Vertical metrics** (Glyph Properties) are for vertical typesetting, as in CJK text: **TSB** and **BSB** are the space above and below the drawing, and **Height** is the vertical advance. Changing TSB moves the vertical origin and keeps BSB; changing BSB changes the height. Until a glyph has its own values, it uses the master's typo ascender as its top and typo ascender − typo descender as its height (**Use the default vertical metrics** goes back to those). Once any glyph has vertical metrics, exported fonts get vhea and vmtx tables (VVAR in variable fonts) and OTF files a VORG table. Glyphs files keep them as `vertWidth` and `vertOrigin`, and the vhea values as the vheaVert… parameters. Feature code can use them as `${H:TSB}` and `${H:BSB}`.
 - **Production name** (info box) is the name the glyph gets in compiled fonts when you tick **Use production names** in the Export dialog; the working name stays as it is. UFO sources always carry the mapping.
 - **Category, Case, Subcategory and Script** (Glyph Properties) are worked out from each glyph's Unicode value and name. Set one to give a glyph your own value, for one glyph or for every selected one at once; **Automatic** goes back to the worked-out value.
-  - The values steer Font View's categories and filters, feature code (`${name:category}` and friends) and the automatic features.
+  - The values steer the Glyphs tab's categories and filters, feature code (`${name:category}` and friends) and the automatic features.
   - They also set export's GDEF classes: a glyph with the category **Mark** is a mark, and one with the subcategory **Ligature** is a ligature.
   - **Case** splits letters into upper and lower case; small caps, minor and other count as letters without case.
 - **Sort name** (Glyph Properties) is the name the list view sorts the Name column by, for example to keep `f_i` next to `f`.
@@ -128,7 +128,7 @@ The panel on the right shows the selected glyph: preview, **Edit glyph**, Spacin
 Files named `GlyphData….xml` (for example `GlyphData-Custom.xml`), in Glyphs' GlyphData format, change what Kernest knows about glyph names. Each `<glyph>` entry can give a glyph's `name`, `unicode` (hex), `category`, `subCategory`, `case`, `script`, `production` name and `altNames`.
 
 - **Where Kernest reads them:** its data folder (`%APPDATA%\Kernest`) and the folder the font file is in, both when a font opens. The font's folder wins over the data folder, and later files win over earlier ones (sorted by name).
-- **What they change:** the name Add Glyphs gives a character and the character a name stands for, the category, subcategory, case and script Font View shows and filters by, and the production name exported fonts get with **Use production names**. A glyph's own values in Glyph Properties still win over custom data.
+- **What they change:** the name Add Glyphs gives a character and the character a name stands for, the category, subcategory, case and script the Glyphs tab shows and filters by, and the production name exported fonts get with **Use production names**. A glyph's own values in Glyph Properties still win over custom data.
 - **Custom categories:** a category Kernest doesn't know, such as `Ornament`, becomes a category of its own in the sidebar, listed after the standard ones.
 - **Settings › Glyph data** lists the files read for the open font and how many glyphs each defines. A file that isn't valid is listed with the reason and skipped. After adding or editing a file, click **Reload Glyph Data**.
 - `kernest-cli` reads the same files when it exports, and reports any it skips.
@@ -139,8 +139,8 @@ A glyph name uses only the letters A–Z and a–z, the digits 0–9, period, un
 
 ### Rename and batch commands
 
-- **Rename Glyphs…** (Glyph menu, the Font View button, or double-clicking a name in List) renames many glyphs at once: find and replace (plain text or a regular expression), add or remove a suffix, over the selection or the whole font. A preview shows old → new before you commit. Components, kerning, metrics keys, lists and feature code that name a renamed glyph are updated too; if feature code changes, Kernest shows you the rewritten lines. One undo step.
-- **Batch** (Font View button, needs a selection) applies a command to every selected glyph at once: Correct Path Direction, Remove Overlap, Tidy up Paths, Round Coordinates, Decompose Components, Update Metrics, Set Anchors, Create Composites. One undo step for the whole batch.
+- **Rename Glyphs…** (Glyph menu, the Glyphs tab button, or double-clicking a name in List) renames many glyphs at once: find and replace (plain text or a regular expression), add or remove a suffix, over the selection or the whole font. A preview shows old → new before you commit. Components, kerning, metrics keys, lists and feature code that name a renamed glyph are updated too; if feature code changes, Kernest shows you the rewritten lines. One undo step.
+- **Batch** (Glyphs tab button, needs a selection) applies a command to every selected glyph at once: Correct Path Direction, Remove Overlap, Tidy up Paths, Round Coordinates, Decompose Components, Update Metrics, Set Anchors, Create Composites. One undo step for the whole batch.
 - **All masters**: in a font with several masters, tick **All masters** at the top of the batch commands, or hold **Alt** while you choose one, to run Correct Path Direction, Remove Overlap, Tidy up Paths and Round Coordinates on every master and brace layer, not only the current master. Without it, those commands still reach every master of a glyph whose masters are compatible (except Remove Overlap, which can change each master's outline differently). Decompose Components, Update Metrics, Set Anchors and Create Composites always work on every layer.
 
 ### Palette for the selection
@@ -157,9 +157,9 @@ With glyphs selected, **Edit › Copy Glyphs** copies them with all their layers
 
 ### Glyph order
 
-The order glyphs appear in Font View is the order they export in. Drag a cell (or a list row) onto another to move it before that glyph — one undo step. Dragging is paused while a column sort is active, since the sort rearranges the rows. You can also edit the order as text in **Font settings › Glyph order**: one name per line, every glyph exactly once; `.notdef` always stays first. Apply or discard the draft; applying is one undo step.
+The order glyphs appear in the Glyphs tab is the order they export in. Drag a cell (or a list row) onto another to move it before that glyph — one undo step. Dragging is paused while a column sort is active, since the sort rearranges the rows. You can also edit the order as text in **Font settings › Glyph order**: one name per line, every glyph exactly once; `.notdef` always stays first. Apply or discard the draft; applying is one undo step.
 
-## Edit View
+## Editing a glyph
 
 Each glyph opens in its own tab. **Layers** and **Shapes** are on the left, the canvas in the middle and the **inspector** on the right. The tool bar floats at the bottom of the canvas; its six groups (Move, Draw, Shape, Cut, Measure, More) open with the small arrow or a right-click. Each tool has a one-letter shortcut:
 
@@ -203,7 +203,7 @@ Each glyph opens in its own tab. **Layers** and **Shapes** are on the left, the 
 - **Adding and removing:** with either shape, Shift+drag adds to the selection and Ctrl+drag takes away from it. Alt+drag uses the other shape for that one drag.
 - **Zoom:** Ctrl+= and Ctrl+- zoom in and out, and Ctrl+0 fits the glyph to the window.
 - **Components** (Ctrl+Shift+C): add another glyph as a component. Kernest won't let a glyph contain itself.
-- **Component placeholders:** a file can still bring in a component whose base glyph is missing, or two glyphs that contain each other. The font opens anyway. Edit View draws such a component as a dashed red box labelled with the base name and *missing* or *circular*, and a component whose base has nothing drawn in this master gets a grey box marked *empty*. Font settings lists the missing and circular ones at the top. The rest of the glyph stays editable. Add the missing glyph, or select the placeholder and delete it. Exports leave missing and circular components out and say so in the report.
+- **Component placeholders:** a file can still bring in a component whose base glyph is missing, or two glyphs that contain each other. The font opens anyway. The glyph tab draws such a component as a dashed red box labelled with the base name and *missing* or *circular*, and a component whose base has nothing drawn in this master gets a grey box marked *empty*. Font settings lists the missing and circular ones at the top. The rest of the glyph stays editable. Add the missing glyph, or select the placeholder and delete it. Exports leave missing and circular components out and say so in the report.
 - **Base glyphs and composites:** double-click a component, or click its name in the panel at the bottom, to open the glyph it comes from in its own tab. Right-click the canvas and choose **Glyphs Using “name”…** to list every glyph that uses this one as a component, also through other components (a dieresis inside `edieresis`); pick one to open it.
 - **Component from Selection** (Glyph menu, or right-click with something selected) turns the selected paths and components into a new glyph:
   - A dialog suggests a name such as `_part.H`. Start the name with `_` to keep the new glyph out of exported fonts.
@@ -234,8 +234,8 @@ Each glyph opens in its own tab. **Layers** and **Shapes** are on the left, the 
 Every edit can be undone with **Ctrl+Z** and redone with **Ctrl+Y**. **Each glyph keeps its own undo history**, as in Glyphs:
 
 - In a glyph's tab, Undo and Redo only touch that glyph. Edit `a`, then `b`, go back to `a` and press Ctrl+Z: the last change to `a` is undone and `b` stays as it is. The Edit menu says what will be undone, such as **Undo Edit Outlines in “a”**.
-- Font View, Font settings and text tabs use the font's history: Font settings, kerning, features, adding, removing and renaming glyphs, and edits made there (metrics in a text tab, Font View actions, filters on several glyphs).
-- An action on several glyphs at once (a batch, a filter on a selection, Paste Special) is one step in the font's history, **Undo Change Metrics in 10 glyphs** for example, and each glyph also gets its part in its own history. Undo in Font View puts all of them back; undo in glyph `c`'s tab puts back only `c`. A glyph edited again since is left alone when the font's history goes back.
+- The Glyphs tab, Font settings and text tabs use the font's history: Font settings, kerning, features, adding, removing and renaming glyphs, and edits made there (metrics in a text tab, the Glyphs tab actions, filters on several glyphs).
+- An action on several glyphs at once (a batch, a filter on a selection, Paste Special) is one step in the font's history, **Undo Change Metrics in 10 glyphs** for example, and each glyph also gets its part in its own history. Undo in the Glyphs tab puts all of them back; undo in glyph `c`'s tab puts back only `c`. A glyph edited again since is left alone when the font's history goes back.
 - A glyph's history lasts while the font is open, even if you close and reopen its tab; it follows the glyph when you rename it and goes away when you remove the glyph or close the font. Each glyph keeps its last 200 steps, and the font its last 500.
 
 ### Intermediate and alternate layers
@@ -300,7 +300,7 @@ The **Path** menu and the node right-click menu reshape existing outlines. Each 
 - **Reverse Selected Contours:** flips the direction of the selected paths.
 - **Tidy up Paths (Ctrl+Shift+T):** removes redundant points, such as a node that sits exactly on a straight line between its neighbours.
 - **Round Coordinates:** rounds every point to whole font units.
-- **Correct Path Direction (Ctrl+Shift+R)**, **Add Extremes** and **Add Nodes at Inflections** are described under Edit View above; they work across all compatible masters.
+- **Correct Path Direction (Ctrl+Shift+R)**, **Add Extremes** and **Add Nodes at Inflections** are described under Editing a glyph above; they work across all compatible masters.
 
 The **Filter** menu opens a dialog with a live preview drawn over the glyph before you commit:
 
@@ -314,7 +314,7 @@ The **Filter** menu opens a dialog with a live preview drawn over the glyph befo
 - **Transform Metrics…:** scales the advance **Width** by a percentage, keeping the drawing centred, then adds units to the left and right sidebearings. Everything on the layer moves along.
 - **Interpolate with Background…:** moves the outline part of the way towards the background layer (0% keeps it, 100% makes it the background). The background must match the outline point for point; glyphs whose background doesn't are left as they are and listed.
 - Extrude, Hatch Outline, Roughen and Rounded Font rebuild the outline, so masters usually stop matching: with **All masters** on, they change only the current master where the others would no longer interpolate, and say so. They work on filled paths; stroked paths, masks, open paths and components stay as they are. Transform Metrics and Interpolate with Background keep every point and change all masters.
-- Each dialog has an **All masters** switch and, when several glyphs are selected in the Font View, a **Selected glyphs (n)** switch so one filter run edits them all as a single undo step.
+- Each dialog has an **All masters** switch and, when several glyphs are selected in the Glyphs tab, a **Selected glyphs (n)** switch so one filter run edits them all as a single undo step.
 - **Repeat Last Filter (Ctrl+Shift+F):** re-applies the last filter and its settings to the current target.
 - Locked glyphs are skipped: the dialog shows a notice and disables Apply until you unlock them.
 
@@ -364,7 +364,7 @@ Masks are applied when you export (fonts and UFO sources); the exported glyph ha
 
 - **Lock a path:** right-click an edge › **Lock Path** (or **Unlock Path**). A locked path can't be selected, moved or edited; the knife and filters leave it alone.
 - **Lock a component:** right-click the component › **Lock Component** (or **Unlock Component**). A locked component shows a small lock at its origin. You can still select it, but dragging, arrow-key nudges, the X and Y fields, Transformations and Align leave it where it is; select it with paths and the paths move without it. Locking also places it by hand, so its anchors no longer move it. Locks are kept in `.glyphs` files both ways.
-- **Lock a glyph:** **Glyph › Locked** toggles a lock on the whole glyph. A locked glyph shows a badge, refuses edits with a short notice, and is marked in the Font View. Unlock it the same way.
+- **Lock a glyph:** **Glyph › Locked** toggles a lock on the whole glyph. A locked glyph shows a badge, refuses edits with a short notice, and is marked in the Glyphs tab. Unlock it the same way.
 - **Focus on Selected Path:** dims every other path so you can work on one contour without distraction. **Clear Focus** (or Esc) restores them. Focus is a view aid only — it changes nothing in the saved font.
 - Locks are saved in the `.kernest` file. A font that uses any lock saves at format version 6; older files without locks keep opening and saving at their own version.
 
@@ -405,7 +405,7 @@ The background is saved in the `.kernest` file and never exported into the font.
 Place a scan or a sketch behind a glyph to trace it.
 
 - **Glyph › Add Image…** picks a PNG, JPEG or GIF file. The image sits behind the outline at its own size; drag it to move it (unless it's locked).
-- **Drop image files on the Font View** to place many at once, in the current master. A file named after a glyph (`a.png`, `a.ss01.jpg`) goes to that glyph, wherever you drop it; a single file with any other name goes to the cell (or List row) you drop it on, which lights up as you drag. A picture more than twice the em tall or wide is scaled down to fit between the descender and the ascender. Files that aren't PNG, JPEG or GIF, are over 50 MB, or belong to locked glyphs are listed and left out. The whole drop is one undo step.
+- **Drop image files on the Glyphs tab** to place many at once, in the current master. A file named after a glyph (`a.png`, `a.ss01.jpg`) goes to that glyph, wherever you drop it; a single file with any other name goes to the cell (or List row) you drop it on, which lights up as you drag. A picture more than twice the em tall or wide is scaled down to fit between the descender and the ascender. Files that aren't PNG, JPEG or GIF, are over 50 MB, or belong to locked glyphs are listed and left out. The whole drop is one undo step.
 - The **Image** panel in the editor sidebar sets its position (X, Y), size (W, H, in font units), rotation and lock. **Crop to Layer Bounds** shows only the part inside the glyph's width, from descender to ascender; **Reset Crop** shows all of it again. **Reveal** opens the file's folder; **Replace…** picks another file; **Remove** takes the image away.
 - Each master and layer has its own image.
 - **View › Show Image** shows or hides every image.
@@ -563,15 +563,15 @@ An anchor is a named point that tells other glyphs where to sit: a mark above a 
   - The **Samples** menu lists the strings from **Settings › Sample strings**, where you can add, edit and remove them.
   - **Writing direction:** the three buttons in the toolbar set the tab to **left to right**, **right to left** or **vertical** (Ctrl+Alt+Shift+L, R or V). Each tab keeps its own direction.
     - Right to left, lines start at the right edge. The arrow keys follow the text, so ← moves to the next glyph, and Alt+→ tightens the pair at the cursor. Latin words and numbers inside right-to-left text keep their own order (a simplified bidi algorithm). Glyphs take their direction from their **Writing direction** property, else from their Unicode value or name. Kerning between glyphs of different directions isn't applied.
-    - Vertical text runs top to bottom in columns from right to left. It uses each glyph's vertical metrics (see [Glyph properties](#font-view)), and the spacing fields become **TSB**, **Height** and **BSB**. Kerning is horizontal only, so it can't be edited here.
+    - Vertical text runs top to bottom in columns from right to left. It uses each glyph's vertical metrics (see [Glyph properties](#glyphs-tab)), and the spacing fields become **TSB**, **Height** and **BSB**. Kerning is horizontal only, so it can't be edited here.
     - With **Shape preview** on, the text is shaped in its direction, run by run, so Arabic joins and reads right to left. Vertical text uses the font's vertical metrics and `vert` features.
     - By default a tab switches to right to left when its text starts with Arabic or Hebrew letters, and back for other letters. Turn this off under **Settings › Appearance › Text tabs follow the writing direction of their text**.
-- **Kerning window** (Window › Kerning, Ctrl+Shift+K): every kerning pair for the current master (Left · Value · Right), with a filter box and a row for adding pairs. Click a pair to preview it on the right, where the group members are listed too. **Search options** narrow the filter: group pairs or exceptions, left or right side, or only pairs touching the glyphs selected in Font View. The **−** button deletes the selected pair.
+- **Kerning window** (Window › Kerning, Ctrl+Shift+K): every kerning pair for the current master (Left · Value · Right), with a filter box and a row for adding pairs. Click a pair to preview it on the right, where the group members are listed too. **Search options** narrow the filter: group pairs or exceptions, left or right side, or only pairs touching the glyphs selected in the Glyphs tab. The **−** button deletes the selected pair.
 - **Kerning groups:** a glyph has a **left group** (used when it's on the right side of a pair) and a **right group** (used when it's on the left side). Group pairs are written as `@group`. A pair between two specific glyphs is an **exception**, and it overrides the group pair.
 
 ### Kerning tools
 
-The Kerning window's **Actions** menu tidies the pairs of the current master, or of every master with **All masters** ticked. Each is one undo step.
+The buttons along the bottom of the Kerning window tidy the pairs of the current master, or of every master with **All masters** ticked. Each is one undo step.
 
 - **Compress** moves glyph pairs one step up to their groups, the left side first: `T–m` becomes `@T–m`, and the next Compress makes it `@T–@n`. A pair whose value the group kerning already gives is removed. One that differs from it, such as `T–ö` at −40 where `@T–@o` is −70, stays: it's a real exception.
 - **Clean Up** removes pairs that do nothing: zero values, pairs naming a glyph or group that doesn't exist, and exceptions equal to the group pair they fall under.
@@ -670,7 +670,7 @@ A font with masks, annotations, images, interpolation curves, virtual masters or
 
 **File › Compare with Font…** opens a report comparing the open font with another font file: Font settings, master metrics, glyphs, kerning and feature code, with only the differences listed. Use it to check what changed between two versions, or between family members such as Regular and Italic. **File › Compare Masters…** compares two masters of the open font the same way.
 
-- **Glyphs** are compared on the default masters (or the two masters you picked): glyphs on one side only, different numbers of paths, nodes or components, the same structure with points or components moved (more than half a unit), and different widths. Click a glyph to see both versions side by side; **Open in Edit View** opens it in this font.
+- **Glyphs** are compared on the default masters (or the two masters you picked): glyphs on one side only, different numbers of paths, nodes or components, the same structure with points or components moved (more than half a unit), and different widths. Click a glyph to see both versions side by side; **Open in the glyph tab** opens it in this font.
 - **Kerning** is compared in every master the two fonts share by name; if no master names match, the two default masters are compared. **Features** are compared feature by feature and lookup by lookup (and the classes and language systems before them); click one to read both versions. Spacing inside a line doesn't count as a difference.
 - When the two fonts have different units per em, the other font's metrics, widths, outlines and kerning are scaled to this font's size first, and the report says so.
 - Type in the filter box to find a glyph, pair or field, switch sections on and off, and choose which kinds of glyph difference to list. Long sections show 200 rows at a time; **Show more** adds the next 200.
@@ -681,7 +681,7 @@ Switch the master you're editing with the buttons at the top right. Previews int
 
 - **View › Show Master Compatibility** (Ctrl+Alt+Shift+N) draws every master and intermediate layer of the glyph over the one you're editing. Each segment is green when it matches in every layer, amber when it turns more than 20° somewhere (usually a missing or misplaced point), and red when it can't be interpolated (a line in one master and a curve in another, or a point too few). The current layer's paths and components are numbered in their drawing order, and dotted lines link each path's start point, each component and each anchor across the layers, so a start point on the wrong node or shapes in a different order show at once. A component with another glyph, or an anchor some master lacks, is labelled in red. The legend says whether the glyph is compatible; click a layer in it to edit that layer.
 - **View › Show All Masters** draws the outline of every other master and intermediate layer in its own colour behind the one you're editing, with the same legend.
-- **Edit › Keep Layer Selection in Sync** (on by default) keeps the selected points when you switch to another master or layer of the glyph, as long as its paths have the same points; turn it off to start with nothing selected. Kernest checks that every glyph can be interpolated, meaning the same number of paths, nodes and components in each master, and lists the glyphs that can't be in the **Incompatible** category of Font View.
+- **Edit › Keep Layer Selection in Sync** (on by default) keeps the selected points when you switch to another master or layer of the glyph, as long as its paths have the same points; turn it off to start with nothing selected. Kernest checks that every glyph can be interpolated, meaning the same number of paths, nodes and components in each master, and lists the glyphs that can't be in the **Incompatible** category of the Glyphs tab.
 
 **Custom parameters** (Font settings) lists the settings from a Glyphs source that Kernest doesn't use itself, with their values exactly as Glyphs writes them (`1`, `"text"`, `(a, b)`, `{key = value;}`). They're kept with the font and written back by Save As .glyphs. Kernest applies some of them when it exports (Export sbix Table, SBIX to SVG and Color Layers to SVG; see [Bitmaps and SVG](#bitmaps-and-svg), and the OS/2 and post ones below) and keeps the others without using them. Edit a value, switch one off with **On**, add one with **Add parameter**, or remove it; a value Glyphs couldn't read is refused.
 
@@ -716,7 +716,7 @@ A glyph can be compatible and still morph badly between masters. Kernest compare
 - **two similar paths are in a different order:** they swap places halfway;
 - **a smooth point kinks:** its handles are straight in both masters but bend between them.
 
-These glyphs get an amber dot and are listed in the **Interpolation warnings** category of Font View; the smart filter rule **Interpolation** finds them too. In the glyph editor, a banner lists each warning. **Fix order, direction and start points** lines those up with the default master in one undoable step. Kinks need fixing by hand: give the handles the same length ratio in every master. Exporting a variable font lists the glyphs that still have warnings, without stopping the export.
+These glyphs get an amber dot and are listed in the **Interpolation warnings** category of the Glyphs tab; the smart filter rule **Interpolation** finds them too. In the glyph editor, a banner lists each warning. **Fix order, direction and start points** lines those up with the default master in one undoable step. Kinks need fixing by hand: give the handles the same length ratio in every master. Exporting a variable font lists the glyphs that still have warnings, without stopping the export.
 
 ## Names and notes
 
@@ -776,7 +776,7 @@ And what happens before building:
 - **Remove overlaps** merges overlapping contours in static fonts. Variable fonts keep them, because their masters must stay compatible.
 - **Apply metrics keys** re-applies every metrics key, so sidebearings are up to date.
 - **Autohint** adds TrueType hinting instructions to TTF, WOFF2 and WOFF files, static and variable, using the settings in Font settings › Hinting, including any control instructions. Hinting makes text crisper at small sizes on Windows. OTF files aren't affected. Kernest hints with [tilvisan](https://github.com/simoncozens/tilvisan), a Rust port of ttfautohint.
-- **Use production names** renames glyphs in compiled fonts to their production names (set per glyph in Font View); without it, compiled fonts keep the working names. UFO sources always carry the working → production mapping.
+- **Use production names** renames glyphs in compiled fonts to their production names (set per glyph in the Glyphs tab); without it, compiled fonts keep the working names. UFO sources always carry the working → production mapping.
 - **Write AFM** writes an Adobe Font Metrics 4.1 (`.afm`) file next to each static font, for legacy workflows: the font's names and metrics, every glyph's character code, advance and bounding box, and the kerning flattened to glyph pairs. Glyphs without a Unicode value take character code `-1`. It needs static fonts.
 
 Kerning and kerning groups are compiled into GPOS, and your feature code — generated and hand-written (see [Features](#features)) — is included. Glyphs that aren't set to export are left out. Line spacing values brought in from a Glyphs or UFO source are written to the OS/2, hhea and post tables; named instances in a variable font get PostScript names; hinted fonts are marked to round sizes to whole pixels.
@@ -883,14 +883,14 @@ More from Glyphs files:
 
 - **Right-to-left kerning** joins the font's kerning, as fontc and glyphsLib compile it; a right-to-left pair wins over a left-to-right pair with the same sides.
 - **Variable Font Settings** become entries in Font settings › Variable fonts: the name, the `fileName` parameter and the glyphs kept by **Keep Glyphs** / **Remove Glyphs** (wildcards such as `*.sc` work). Other parameters of a setting are listed as left out.
-- **Backup layers** (extra named layers of a master) are kept as backups (see [Edit View](#intermediate-and-alternate-layers)).
+- **Backup layers** (extra named layers of a master) are kept as backups (see [Editing a glyph](#intermediate-and-alternate-layers)).
 - **Custom parameters** Kernest has no setting for (fsType, panose, isFixedPitch…) are kept in Font settings › Custom parameters.
 
 To see or change them, use **Line spacing** on a master in Font settings › Masters.
 
 ### SVG, PDF and EPS outlines
 
-**File › Import Outlines (SVG, PDF, EPS)…** imports one file per glyph, matched by file name: `A.svg`, `A.pdf` or `A.eps` goes to glyph `A`, and files with no matching glyph are left out. You can also **drop** such files on the window: on a cell in Font View (a single file goes to that glyph whatever its name, and the cell lights up while you drag), or on a glyph's tab, where a single file goes into that glyph. **Edit › Paste SVG…** (in a glyph tab) pastes SVG or EPS text copied from Figma, Illustrator or another vector editor into the current glyph. All of them offer three placements:
+**File › Import Outlines (SVG, PDF, EPS)…** imports one file per glyph, matched by file name: `A.svg`, `A.pdf` or `A.eps` goes to glyph `A`, and files with no matching glyph are left out. You can also **drop** such files on the window: on a cell in the Glyphs tab (a single file goes to that glyph whatever its name, and the cell lights up while you drag), or on a glyph's tab, where a single file goes into that glyph. **Edit › Paste SVG…** (in a glyph tab) pastes SVG or EPS text copied from Figma, Illustrator or another vector editor into the current glyph. All of them offer three placements:
 
 - **Fit cap height:** scales the drawing to the master's cap height and sits it on the baseline.
 - **Keep size at origin:** keeps the drawing's size and moves its bottom-left corner to the origin.
@@ -962,6 +962,8 @@ code — is in [docs/PYTHON_API.md](PYTHON_API.md).
 
 ## Theme and language
 
+In a window narrower than 1200 pixels the side panels are closed. Open them over the canvas with the **Left panel** and **Right panel** buttons in the top bar; Escape closes them.
+
 - **Theme:** View › Theme follows Windows (System), or is always Light or Dark.
 - **Language:** View › Language switches the interface between English, Español and العربية (Arabic) straight away, with no restart. The first time, Kernest uses Windows' language if it has it.
   - In Arabic the interface reads right to left. The glyph canvas, text previews, coordinates and glyph names stay left to right.
@@ -974,10 +976,12 @@ code — is in [docs/PYTHON_API.md](PYTHON_API.md).
 **Window › Settings… › Appearance** tunes the editor beyond the theme:
 
 - **Handle size** (Small / Medium / Large) scales the node and anchor handles on the canvas.
-- **Text line width** (in 1/1000 em) sets how wide a line of text may run before it wraps in the Text View.
+- **Interface size** (90% to 150%) makes everything in the window larger or smaller.
+- **Simple mode** hides advanced tools: the extra layer kinds, Stroke, Hints, Bitmaps and SVG, interpolation curves, the TrueType Instructor, custom parameters and CID settings. Anything a glyph or font already uses stays visible. It is on if you chose **New to type design** on the first screen; switch it here or with **View › Simple Mode**.
+- **Text line width** (in 1/1000 em) sets how wide a line of text may run before it wraps in a text tab.
 - **Text tabs follow the writing direction of their text** switches a text tab to right to left when its text starts with right-to-left letters, and back (on by default).
 - **Views:**
-  - **Show Unicode values in Font View cells** (on by default) shows each glyph's code point under its name.
+  - **Show Unicode values in glyph cells** (on by default) shows each glyph's code point under its name.
   - **Keep the glyph editor light in the dark theme** and **Keep text tabs light in the dark theme** keep those canvases light while the rest of Kernest is dark, using the Light canvas colours.
 - **Canvas colours** gives a Light and a Dark value for each drawing element — corner nodes, smooth nodes, hints and zones, foreground stroke, background layer, components, canvas, and negative/positive kerning. Changes apply immediately; **Restore standard appearance** resets them.
 
@@ -1000,10 +1004,10 @@ The notice offers **Later** and **Download & install**. Download & install fetch
 Every command is in the menu bar: File, Edit, Glyph, Path, Filter, View, Script, Window and Help. **Help › Search Menus…** (Ctrl+K, Ctrl+/ or Alt+Q, or **Search** in the title bar) finds any command by name: type a few letters and press Enter. A few worth knowing:
 
 - **File:** Open Recent, Revert to Saved, Generate Instances, Exit.
-- **Edit:** Select All, Deselect All and Invert Selection (nodes in the glyph editor, glyphs in Font View); Find… jumps to the Font View search; Find and Replace… renames glyphs.
+- **Edit:** Select All, Deselect All and Invert Selection (nodes in the glyph editor, glyphs in the Glyphs tab); Find… jumps to the glyph search; Find and Replace… renames glyphs.
 - **Glyph:** New Glyph…, Duplicate Glyph (a copy named `a.001` right after the glyph), Decompose Components.
 - **View:** tabs (Next and Previous Tab with Ctrl+Tab and Ctrl+Shift+Tab, Reopen Closed Tab), Zoom In, Zoom Out, Zoom to Active Layer, Actual Size and Full Screen (F11).
-- **Window:** Font View, Plugin Manager. **Help:** Keyboard Shortcuts, What's New, Check for Updates…, Report a Problem on GitHub….
+- **Window:** the Glyphs tab, Plugin Manager. **Help:** Keyboard Shortcuts, What's New, Check for Updates…, Report a Problem on GitHub….
 
 ## Keyboard shortcuts
 

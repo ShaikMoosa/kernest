@@ -178,7 +178,7 @@ pub async fn test_install(
         Ok(InstallReport { installed, report })
     })
     .await
-    .map_err(|e| format!("Test Install stopped unexpectedly: {e}"))?
+    .map_err(|e| format!("Testing in other apps stopped unexpectedly: {e}"))?
 }
 
 /// Unloads the Test Install fonts now.

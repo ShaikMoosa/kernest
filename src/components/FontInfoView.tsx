@@ -1,4 +1,6 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useSimpleMode } from "../lib/mode";
+import { HeightsDrawing } from "./HeightsDrawing";
 import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VerticalMetrics, type VirtualMaster } from "../lib/backend";
 import { designBounds, designToUser, hasMap, userToDesign } from "../lib/axisMap";
 import { hasLabels, statStyleName } from "../lib/statName";
@@ -516,6 +518,7 @@ function InstanceParamsFields({ params, onChange }: { params: CustomParameter[] 
 }
 
 export function FontInfoView({ version, onChanged, onError, onGenerateInstances }: Props) {
+  const simple = useSimpleMode();
   const [info, setInfo] = useState<FontInfo | null>(null);
   const [group, setGroup] = useState<string>(() => { try { return localStorage.getItem("kernest.fontInfoGroup") ?? "general"; } catch { return "general"; } });
   const [settingsFilter, setSettingsFilter] = useState("");
@@ -570,7 +573,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
   };
 
   report = (label) => onError(t("{name}: enter a colour such as #ff8800.", { name: label }));
-  if (!info) return <div className="fontinfo"><p className="k-caption muted editor-loading">{t("Loading Font settings…")}</p></div>;
+  if (!info) return <div className="fontinfo"><div className="editor-loading"><p className="k-caption muted">{t("Loading Font settings…")}</p><progress className="busy-bar" aria-label={t("Loading Font settings…")} /></div></div>;
 
   const axesDraft = axes ?? info.axes;
   const curAxes = () => drafts.current.axes ?? info.axes;
@@ -636,7 +639,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
           ["params", t("Custom parameters"), info.customParameters.length],
           ["other", t("Other"), null],
           ["notes", t("Notes"), null],
-        ] as const).map(([id, label, count]) => (
+        ] as const).filter(([id, , count]) => !(simple && id === "params" && !count)).map(([id, label, count]) => (
           <button key={id} type="button" className={`list-item${group === id && !settingsFilter.trim() ? " is-selected" : ""}`} aria-current={group === id ? "page" : undefined}
             onClick={() => { setGroup(id); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}>
             <span>{label}</span>
@@ -714,7 +717,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
           </details>
         </section>
 
-        <CidSection info={info} apply={apply} />
+        {(!simple || !!info.cid) && <CidSection info={info} apply={apply} />}
 
         <section className="fi-section" data-group="axes" aria-labelledby="fi-axes">
           <div className="fi-head">
@@ -932,6 +935,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                   <CloseIcon size={14} />
                 </button>
               </div>
+              <HeightsDrawing metrics={m.metrics} zones={m.alignmentZones} />
               {hintsOpen === `${m.id}:zones` && (
                 <div className="fi-hint-editor">
                   <p className="k-caption muted">{t("Zones keep edges like the baseline and x-height on one pixel row at small sizes. A positive size marks a top edge, a negative size a bottom edge.")}</p>

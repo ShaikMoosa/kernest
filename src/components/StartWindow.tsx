@@ -4,6 +4,8 @@ import type { UpdateInfo } from "../lib/backend";
 import { ArrowUpRightIcon, SearchIcon, CloseIcon } from "./Icons";
 import logoUrl from "../assets/kernest-logo.svg";
 import { t } from "../lib/i18n";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { ContextMenu } from "./ContextMenu";
 
 interface Props {
   recents: RecentFont[];
@@ -26,6 +28,7 @@ export function StartWindow({ recents, onNew, onOpen, onOpenRecent, onForgetRece
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [atLaunch, setAtLaunch] = useState(showStartAtLaunch);
+  const [menu, setMenu] = useState<{ x: number; y: number; font: RecentFont } | null>(null);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? recents.filter((r) => r.familyName.toLowerCase().includes(q) || r.path.toLowerCase().includes(q)) : recents;
@@ -67,7 +70,8 @@ export function StartWindow({ recents, onNew, onOpen, onOpenRecent, onForgetRece
             return (
               <li key={r.path}>
                 <button className={`recent-item${i === active ? " is-active" : ""}`} onClick={() => onOpenRecent(r.path)}
-                  onMouseEnter={() => setActive(i)} title={r.path}>
+                  onMouseEnter={() => setActive(i)} title={r.path}
+                  onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, font: r }); }}>
                   <span className="recent-thumb">Hamb</span>
                   <span className="recent-text">
                     <span className="k-body-strong recent-name">{file}</span>
@@ -82,6 +86,14 @@ export function StartWindow({ recents, onNew, onOpen, onOpenRecent, onForgetRece
             );
           })}
         </ul>
+        {recents.length > 0 && <p className="k-caption muted">{t("Right-click a font to show it in Explorer or remove it from the list.")}</p>}
+        {menu && (
+          <ContextMenu x={menu.x} y={menu.y} label={menu.font.familyName} onClose={() => setMenu(null)} items={[
+            { label: t("Open"), onSelect: () => onOpenRecent(menu.font.path) },
+            { label: t("Show in Explorer"), onSelect: () => { revealItemInDir(menu.font.path).catch(() => {}); } },
+            { label: t("Remove from list"), onSelect: () => onForgetRecent(menu.font.path), separatorBefore: true },
+          ]} />
+        )}
         {recents.length === 0 && (
           <div className="empty">
             <div className="empty-art">Aa</div>
