@@ -995,7 +995,8 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
             {!vertical && sample.paths.length > 0 && (
               <section className="text-inspector-section">
                 <h3 className="k-body-strong">{t("Preview")}</h3>
-                <svg className="text-inspector-preview" viewBox={`0 ${-asc} ${sample.width} ${asc - desc}`} role="img" aria-label={text}>
+                <svg className="text-inspector-preview" viewBox={`0 ${-asc} ${sample.width} ${asc - desc}`}>
+                  <title>{text}</title>
                   {sample.paths.map((g, i) => <path key={i} d={g.d} transform={`translate(${g.x} 0) scale(1 -1)`} />)}
                 </svg>
               </section>

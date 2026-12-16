@@ -24,7 +24,8 @@ export function HeightsDrawing({ metrics, zones }: Props) {
   const placed: ((typeof lines)[number] & { textY: number })[] = [];
   for (const line of sorted) placed.push({ ...line, textY: Math.max(y(line.value) + 4, (placed.at(-1)?.textY ?? -Infinity) + 14) });
   return (
-    <svg className="heights-drawing" viewBox="0 0 320 150" role="img" aria-label={lines.map((l) => `${l.label} ${l.value}`).join(", ")}>
+    <svg className="heights-drawing" viewBox="0 0 320 150">
+      <title>{lines.map((l) => `${l.label} ${l.value}`).join(", ")}</title>
       {zones.map((z, i) => <rect key={i} className="heights-zone" x={0} width={200} y={Math.min(y(z.position), y(z.position + z.size))} height={Math.abs(y(z.position) - y(z.position + z.size))} />)}
       {/* A capital, a letter with an ascender, an x-height letter and one with a descender. */}
       <path className="heights-letter" d={`M20 ${y(0)}V${y(metrics.capHeight)}M20 ${y(metrics.capHeight / 2)}H48M48 ${y(0)}V${y(metrics.capHeight)}`} />
