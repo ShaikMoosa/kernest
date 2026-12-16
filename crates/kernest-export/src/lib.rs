@@ -651,8 +651,6 @@ fn measured_stems_notes(font: &Font) -> Vec<String> {
     out
 }
 
-/// Builds the requested fonts into `opts.out_dir`. Targets that fail are listed in
-/// `problems`; the others are still written.
 /// Builds the fonts, after the custom parameters that change what an export holds
 /// (SMO-474). An instance with its own such parameters is built on its own, so they
 /// reach no other file.
@@ -709,6 +707,8 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
     Ok(report)
 }
 
+/// Builds the requested fonts into `opts.out_dir`. Targets that fail are listed in
+/// `problems`; the others are still written.
 fn with_overrides(opts: &ExportOptions, over: &exportparams::Overrides) -> ExportOptions {
     let mut o = opts.clone();
     if let Some(folder) = &over.folder {

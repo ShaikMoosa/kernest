@@ -4110,7 +4110,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 </select>
               </label>
               <button type="button" className="btn btn-secondary btn-sm" disabled={!lastTf} title={t("Apply the last scale, rotation or slant the other way")}
-                onClick={() => lastTf && applyTransform({ sx: 10000 / (lastTf.sx ?? 100), sy: 10000 / (lastTf.sy ?? 100), rot: -(lastTf.rot ?? 0), kx: -(lastTf.kx ?? 0), ky: -(lastTf.ky ?? 0) })}>{t("Reverse")}</button>
+                onClick={() => lastTf && applyTransform({ sx: 10000 / (lastTf.sx || 100), sy: 10000 / (lastTf.sy || 100), rot: -(lastTf.rot ?? 0), kx: -(lastTf.kx ?? 0), ky: -(lastTf.ky ?? 0) })}>{t("Reverse")}</button>
               <label className="check-row" title={t("Apply the transform to this layer in every master")}>
                 <input type="checkbox" checked={tf.allMasters} disabled={editingBackground} onChange={(e) => setTf({ ...tf, allMasters: e.target.checked })} />
                 <span className="k-body">{t("All masters")}</span>
