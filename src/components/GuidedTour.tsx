@@ -4,7 +4,7 @@ import { t } from "../lib/i18n";
 
 const STEPS = [
   { title: "Double-click a glyph to start drawing", text: "Every glyph lives in Font View. Open a glyph to work on its outline.", target: '.tab-panel:not([hidden]) .glyph-cell[title^="n —"], .tab-panel:not([hidden]) .glyph-cell', view: "Font View" },
-  { title: "Draw your first glyph", text: "Choose the Rectangle or Pen tool and draw on the canvas. Use the selection tool to move points.", target: ".tab-panel:not([hidden]) .editor .toolbar", view: "Edit View" },
+  { title: "Draw your first glyph", text: "Choose the Rectangle or Pen tool and draw on the canvas. Use the selection tool to move points.", target: ".tab-panel:not([hidden]) .editor .edit-toolbar", view: "Edit View" },
   { title: "Check spacing in real words", text: "Type a test string, click a glyph and change its sidebearings or width in the bottom bar.", target: ".tab-panel:not([hidden]) .textview .text-input", view: "Text View" },
   { title: "Kern a pair", text: "Enter two glyph names, such as A and V, and a kerning value. Add the pair to see it in text.", target: ".tab-panel:not([hidden]) .kern-table .add-row", view: "Kerning" },
   { title: "Add an instance and preview it", text: "Set up a named instance in Font Info. Then choose it in Text View's preview selector.", target: ".tab-panel:not([hidden]) #fi-instances", view: "Instances" },

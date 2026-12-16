@@ -7,8 +7,8 @@ use kernest_core::{background, measure, structure, Guide};
 use tauri::State;
 
 use crate::commands::{
-    doc_mut, ensure_glyph_unlocked, layer_view_of, lock, to_component, to_path, AppState,
-    CmdResult, ComponentInput, Document, LayerView, PathDto,
+    doc_mut, ensure_glyph_unlocked, layer_view_font, layer_view_of, lock, to_component, to_path,
+    AppState, CmdResult, ComponentInput, Document, LayerView, PathDto,
 };
 
 /// The background as a layer, so the transform and measure engines can work on it.
@@ -184,15 +184,16 @@ pub fn transform(
     )
 }
 
-fn align_in(
-    doc: &mut Document,
+/// The layer as the align operation would leave it, and how many units moved.
+fn aligned(
+    doc: &Document,
     glyph: &str,
     key: &str,
     selection: &Selection,
     op: &str,
     to: Option<f64>,
     origin: usize,
-) -> CmdResult<LayerView> {
+) -> CmdResult<(Layer, usize)> {
     ensure_glyph_unlocked(&doc.font, glyph)?;
     if to.is_some_and(|v| !v.is_finite()) {
         return Err("The alignment target has an invalid number.".into());
@@ -209,6 +210,19 @@ fn align_in(
         let op = kernest_core::align::Op::parse(op)?;
         kernest_core::align::align(&doc.font, &mut layer, selection, op, to)
     };
+    Ok((layer, moved))
+}
+
+fn align_in(
+    doc: &mut Document,
+    glyph: &str,
+    key: &str,
+    selection: &Selection,
+    op: &str,
+    to: Option<f64>,
+    origin: usize,
+) -> CmdResult<LayerView> {
+    let (layer, moved) = aligned(doc, glyph, key, selection, op, to, origin)?;
     if moved > 0
         && doc
             .history
@@ -218,6 +232,53 @@ fn align_in(
         doc.revision += 1;
     }
     layer_view_of(doc, glyph, key)
+}
+
+fn align_preview_in(
+    doc: &Document,
+    glyph: &str,
+    key: &str,
+    selection: &Selection,
+    op: &str,
+    to: Option<f64>,
+    origin: usize,
+) -> CmdResult<Option<LayerView>> {
+    let (layer, moved) = aligned(doc, glyph, key, selection, op, to, origin)?;
+    if moved == 0 {
+        return Ok(None);
+    }
+    let mut font = doc.font.clone();
+    let slot = font
+        .glyph_mut(glyph)
+        .and_then(|g| g.layer_mut(key))
+        .ok_or_else(|| format!("No layer for \"{glyph}\""))?;
+    *slot = layer;
+    layer_view_font(doc, &font, glyph, key).map(Some)
+}
+
+/// What `align_selection` would do, drawn without changing the font (SMO-512);
+/// `None` when nothing would move.
+#[tauri::command]
+pub fn align_preview(
+    state: State<AppState>,
+    glyph: String,
+    master_id: String,
+    selection: Selection,
+    op: String,
+    to: Option<f64>,
+    origin: Option<usize>,
+) -> CmdResult<Option<LayerView>> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    align_preview_in(
+        doc,
+        &glyph,
+        &master_id,
+        &selection,
+        &op,
+        to,
+        origin.unwrap_or(4),
+    )
 }
 
 /// Aligns or distributes the selection (SMO-40), as one undoable step.
@@ -483,6 +544,36 @@ mod tests {
         assert_eq!(
             crate::commands::plain(&doc.font),
             crate::commands::plain(&original)
+        );
+    }
+
+    #[test]
+    fn align_preview_draws_without_changing_the_font() {
+        let doc = Document::new(sample_font(), None);
+        let original = doc.font.clone();
+        let layer = doc.font.glyph("H").unwrap().layer("m01").unwrap();
+        // Every node of the glyph, pushed to the left edge of the selection.
+        let sel = Selection {
+            nodes: layer
+                .shapes
+                .iter()
+                .filter_map(|s| match s {
+                    Shape::Path(p) => Some(p.nodes.len()),
+                    Shape::Component { .. } => None,
+                })
+                .enumerate()
+                .flat_map(|(pi, n)| (0..n).map(move |ni| (pi, ni)))
+                .collect(),
+            ..Selection::default()
+        };
+        let preview = align_preview_in(&doc, "H", "m01", &sel, "left", Some(-50.0), 4).unwrap();
+        assert!(preview.is_some());
+        assert_eq!(doc.font, original);
+        assert_eq!(doc.revision, 0);
+        assert!(
+            align_preview_in(&doc, "H", "m01", &Selection::default(), "left", None, 4)
+                .unwrap()
+                .is_none()
         );
     }
 

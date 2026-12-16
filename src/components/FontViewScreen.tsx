@@ -403,7 +403,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
             <span className="k-code muted">{one.unicode ? `U+${one.unicode}` : t("unencoded")}</span>
           </div>
           <div className="metric-row">
-            {([["lsb", "LSB", one.lsb], ["width", "Width", one.width], ["rsb", "RSB", one.rsb]] as const).map(([key, label, value]) => (
+            {([["lsb", "Left", one.lsb], ["width", "Width", one.width], ["rsb", "Right", one.rsb]] as const).map(([key, label, value]) => (
               <label key={key}>
                 <span className="k-caption muted">{t(label)}</span>
                 {onSetMetric && value !== null ? (
@@ -679,8 +679,6 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
           </>
         )}
         <span className="spacer" />
-        {mode === "grid" && glyphInfo}
-        {mode === "grid" && palette}
       </aside>
       <main className="grid-area">
         <div className="grid-header">
@@ -743,7 +741,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
           )
         )}
       </main>
-      {mode === "list" && (
+      {(mode === "list" || selection.size > 0 || !!one) && (
         <aside className="glyph-props" aria-label={t("Glyph Properties")}>
           <div className="row">
             <h2 className="k-subtitle">{t("Glyph Properties")}</h2>

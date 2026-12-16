@@ -4,6 +4,7 @@ import { setShowStartAtLaunch, showStartAtLaunch } from "../lib/desktop";
 import { t } from "../lib/i18n";
 import { AddIcon, CloseIcon, FolderIcon } from "./Icons";
 import logo from "../assets/kernest-logo.svg";
+import { PresetPicker } from "./PresetPicker";
 
 export type StartAction = "new" | "open" | "sample" | "import";
 interface Props { onComplete: (action: StartAction | null, experience: "beginner" | "experienced") => Promise<void> }
@@ -53,6 +54,7 @@ export function WelcomeDialog({ onComplete }: Props) {
                 <label className={`wizard-mode${experience === "experienced" ? " is-selected" : ""}`}><span><input type="radio" name="experience" value="experienced" checked={experience === "experienced"} onChange={() => setExperience("experienced")} />{t("I've used other font editors")}</span><small>{t("Skip the tour and start working")}</small></label>
               </div>
             </fieldset>
+            <PresetPicker />
             <h3 className="k-subtitle">{t("How do you want to start?")}</h3>
             <div className="welcome-choices">
               <button type="button" className={`start-choice${action === "new" ? " is-selected" : ""}`} aria-pressed={action === "new"} onClick={() => setAction("new")}><span className="start-choice-icon"><AddIcon /></span><strong>{t("Start a new font")}</strong><small>{t("Guided setup: name, scripts and masters")}</small></button>

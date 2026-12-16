@@ -1373,6 +1373,8 @@ export interface Backend {
   transform(glyph: string, masterId: string, selection: Selection, affine: number[], origin: [number, number], allMasters: boolean, onBackground?: boolean): Promise<LayerView>;
   /** Aligns or distributes the selection; `to` replaces the selection's box on that axis. */
   alignSelection(glyph: string, masterId: string, selection: Selection, op: AlignOp, to?: number, origin?: number): Promise<LayerView>;
+  /** What `alignSelection` would draw, without changing the font; null when nothing moves. */
+  alignPreview(glyph: string, masterId: string, selection: Selection, op: AlignOp, to?: number, origin?: number): Promise<LayerView | null>;
   /** Moves the selection to / adds it to / swaps it with / clears the background. */
   backgroundEdit(glyph: string, masterId: string, edit: BackgroundEdit, selection: Selection): Promise<LayerView>;
   /** Replaces the background's outlines and anchors (drawing in background edit mode). */
@@ -2014,6 +2016,7 @@ const tauriBackend: Backend = {
   transform: (glyph, masterId, selection, affine, origin, allMasters, onBackground) =>
     invoke("transform", { glyph, masterId, selection, affine, origin, allMasters, onBackground: onBackground ?? false }),
   alignSelection: (glyph, masterId, selection, op, to, origin) => invoke("align_selection", { glyph, masterId, selection, op, to: to ?? null, origin: origin ?? null }),
+  alignPreview: (glyph, masterId, selection, op, to, origin) => invoke("align_preview", { glyph, masterId, selection, op, to: to ?? null, origin: origin ?? null }),
   backgroundEdit: (glyph, masterId, edit, selection) => invoke("background_edit", { glyph, masterId, edit, selection }),
   updateBackground: (glyph, masterId, paths, components, anchors) => invoke("update_background", { glyph, masterId, paths, components, anchors }),
   measure: (glyph, masterId, p0, p1, onBackground) => invoke("measure", { glyph, masterId, p0, p1, onBackground: onBackground ?? false }),
@@ -2747,6 +2750,9 @@ const mockBackend: Backend = {
   },
   async transform() {
     throw "Transforms need the desktop app (npm run tauri dev).";
+  },
+  async alignPreview() {
+    return null;
   },
   async alignSelection() {
     throw "Aligning needs the desktop app (npm run tauri dev).";

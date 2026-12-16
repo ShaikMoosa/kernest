@@ -155,7 +155,7 @@ The order glyphs appear in Font View is the order they export in. Drag a cell (o
 
 ## Edit View
 
-Each glyph opens in its own tab. The toolbar has these tools, each with a one-letter shortcut:
+Each glyph opens in its own tab. **Layers** and **Shapes** are on the left, the canvas in the middle and the **inspector** on the right. The tool bar floats at the bottom of the canvas; its six groups (Move, Draw, Shape, Cut, Measure, More) open with the small arrow or a right-click. Each tool has a one-letter shortcut:
 
 | Tool | Key | What it does |
 |---|---|---|
@@ -417,9 +417,18 @@ Annotations are review notes on the canvas, for yourself or for someone checking
 
 With the select arrow in the palette, click a mark to select it, drag to move it, and press Delete (or **×**) to remove it. **View › Show Annotations** shows or hides them all. Annotations are saved with the layer, are never exported, and come back from Save As .glyphs.
 
-### Editor sidebar
+### Inspector and side panels
 
-The **Variation preview**, **Layers**, **Transform**, **Fit Curve**, **Dimensions**, **Hints** and **Pixel preview** panels sit in a sidebar beside the canvas. Variation preview (in fonts with axes and two or more masters) draws the glyph anywhere on the axes as you drag the sliders, and names the nearest instance. The status bar under the canvas shows the layer, how many nodes are selected, the pointer position and the zoom, with − and + buttons. The sidebar is on the right, or on the left in Arabic. Each panel keeps its own collapse arrow, and the sidebar scrolls when the open panels grow taller than the window. **View › Show Sidebar**, or the sidebar button at the end of the editor toolbar, shows or hides the whole sidebar; Kernest remembers the choice between sessions. With the sidebar hidden the canvas gets the full width.
+The inspector on the right follows what you select.
+
+- **Nothing selected:** spacing (Left, Width, Right), the glyph's name, Unicode, kerning groups and **Export this glyph**, and its anchors.
+- **Nodes, shapes, a component, an anchor or a guide selected:** **Position and size**, **Align** and **Distribute** (hover a button to see the result before you click), **Combine** (Join, Cut out, Overlap) and spacing. After aligning, **Undo** is offered at the bottom of the window.
+- **Stroke** and **Corner components** appear when they apply.
+- **Advanced** holds the variation preview, Transform, Fit Curve, Dimensions, Image, Bitmaps and SVG, Hints and Pixel preview.
+
+Values apply when you press Enter or leave the field. **View › Show Sidebar**, or **Side panels** in the View button at the bottom right, hides both side panels; Kernest remembers the choice. That button also switches what the canvas shows, with zoom beside it.
+
+**Edit › Duplicate** (Ctrl+D) copies the selection a little to the right and below. Shift+1 fits the glyph in the window and Shift+2 fits the selection.
 
 ### Preview area and preview window
 
@@ -441,7 +450,7 @@ The **Variation preview**, **Layers**, **Transform**, **Fit Curve**, **Dimension
 
 ### Transform panel
 
-The **Transform** panel in the editor sidebar scales, rotates, skews and mirrors the selected paths and components — or the whole layer when nothing is selected.
+The **Transform** panel under **Advanced** in the inspector scales, rotates, skews and mirrors the selected paths and components — or the whole layer when nothing is selected.
 
 - **Scale X %** and **Scale Y %** resize; **Rotate °** turns counter-clockwise; **Skew X °** and **Skew Y °** slant; the two mirror buttons flip left-to-right or top-to-bottom.
 - The nine-point picker chooses the origin the transform works around: a corner, an edge midpoint or the centre of the selection's bounding box.
@@ -486,8 +495,8 @@ With the **Measure** tool (L), drag a line across the outline. Kernest marks whe
   - **Disable automatic alignment:** components you add from now on are placed by hand instead of by their anchors. Components already in the font keep their own setting (change one with the anchor-lock button next to its name in the info bar).
   - **Disable nice names:** the exported fonts keep the glyph names as they are; production names (the glyph's own or from custom glyph data) aren't used, and Export's **Use production names** is off.
 - **Master icons:** in Font Info › Masters, **Icon glyph** names a glyph that is drawn, in each master, next to the master's name in the master switcher (Glyphs' "Master Icon Glyph Name" parameter). Glyphs' stock icons are kept for Save As .glyphs.
-- **View menu:** Show Nodes, Show Anchors, Show Guides, Show Background and Show Bounding Box (the rectangle around the outline) each switch their drawing on or off. **Nodes, Metrics, Anchors, Guides, Zones** and **Background** are also toggles at the right of the editor toolbar. Kernest remembers these choices between sessions.
-- **Alignment zones** (View › Show Alignment Zones, or **Zones** in the toolbar) shade the master's zones (Font Info › Masters) and mark nodes by height, so overshoots are easy to check:
+- **View menu:** Show Nodes, Show Anchors, Show Guides, Show Background and Show Bounding Box (the rectangle around the outline) each switch their drawing on or off. **Nodes, Metrics, Anchors, Guides, Zones** and **Background** are also in the **View** button at the bottom right of the canvas. Kernest remembers these choices between sessions.
+- **Alignment zones** (View › Show Alignment Zones, or **Zones** in the View button) shade the master's zones (Font Info › Masters) and mark nodes by height, so overshoots are easy to check:
   - **Gold diamond:** the node sits exactly on a metric line (baseline, x-height, cap height, ascender or descender).
   - **Ring:** the node is inside an alignment zone, as an overshoot should be.
   - **Small warning triangle:** the node is up to 3 units outside a zone or off a metric line, which is usually a slip.
@@ -975,7 +984,7 @@ The notice offers **Later** and **Download & install**. Download & install fetch
 
 ## Menus
 
-Every command is in the menu bar: File, Edit, Glyph, Path, Filter, View, Script, Window and Help. **Help › Search Menus…** (Alt+Q) finds any command by name: type a few letters and press Enter. A few worth knowing:
+Every command is in the menu bar: File, Edit, Glyph, Path, Filter, View, Script, Window and Help. **Help › Search Menus…** (Ctrl+K, Ctrl+/ or Alt+Q, or **Search** in the title bar) finds any command by name: type a few letters and press Enter. A few worth knowing:
 
 - **File:** Open Recent, Revert to Saved, Generate Instances, Exit.
 - **Edit:** Select All, Deselect All and Invert Selection (nodes in the glyph editor, glyphs in Font View); Find… jumps to the Font View search; Find and Replace… renames glyphs.
@@ -984,6 +993,8 @@ Every command is in the menu bar: File, Edit, Glyph, Path, Filter, View, Script,
 - **Window:** Font View, Plugin Manager. **Help:** Keyboard Shortcuts, What's New, Check for Updates…, Report a Problem on GitHub….
 
 ## Keyboard shortcuts
+
+Choose whose tool keys to follow on the first screen or in **Settings › Shortcuts**: **Figma** (rectangle R, ellipse O), **Glyphs** (rectangle F, ellipse Shift+F) or **Kernest** (rectangle F, ellipse Shift+E). The other keys are the same.
 
 | Action | Shortcut |
 |---|---|
