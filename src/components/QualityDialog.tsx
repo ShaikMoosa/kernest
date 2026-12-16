@@ -21,11 +21,11 @@ function explanation(check: QualityCheck) {
   if (check.status === "ERROR") return t("This check could not finish. Its result is unknown.");
   if (check.status === "INFO") return t("This check provides information for your review.");
   switch (category(check)) {
-    case "names": return t("Review the font names, version and metadata in Font Info.");
+    case "names": return t("Review the font names, version and metadata in Font settings.");
     case "metrics": return t("Review the master metrics and glyph widths. Inconsistent values can clip or misalign text.");
     case "features": return t("Review features, anchors and kerning. Check that referenced glyphs exist.");
     case "hinting": return t("Review the hinting settings and inspect the pixel preview at small sizes.");
-    case "variable": return t("Review axis ranges, master compatibility and named instances in Font Info.");
+    case "variable": return t("Review axis ranges, master compatibility and named instances in Font settings.");
     default: return t("Inspect the affected glyphs and exported tables. Empty or malformed outlines can prevent correct display.");
   }
 }
@@ -95,7 +95,7 @@ export function QualityDialog({ files, familyName, glyphNames, onClose, onFontIn
             <div className="quality-description"><h3 className="k-label">{t(check.title)}</h3><p className="k-caption muted">{explanation(check)}</p>{check.file && <p className="k-caption k-code">{fileName(check.file)}</p>}
               {check.messages.length > 0 && <details><summary className="k-caption">{t("Technical details (original checker output)")}</summary><pre>{check.messages.map(m => `${m.code ? `[${m.code}] ` : ""}${m.message}`).join("\n")}</pre></details>}
             </div>
-            {(check.status === "FAIL" || check.status === "WARN") && (glyph ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => onGlyph(glyph)}>{t("Show glyph")}</button> : <button type="button" className="btn btn-secondary btn-sm" onClick={onFontInfo}>{t("Open Font Info")}</button>)}
+            {(check.status === "FAIL" || check.status === "WARN") && (glyph ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => onGlyph(glyph)}>{t("Show glyph")}</button> : <button type="button" className="btn btn-secondary btn-sm" onClick={onFontInfo}>{t("Open Font settings")}</button>)}
           </article>;
         })}{visible.length === 0 && <p className="muted">{t("No checks match these filters.")}</p>}</div>}
       </main>

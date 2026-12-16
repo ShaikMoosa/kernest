@@ -213,7 +213,7 @@ impl<'a> Numbers<'a> {
 
     fn get(&self, name: &str) -> R<Vec<f64>> {
         self.values.get(name).cloned().ok_or_else(|| {
-            format!("there is no number value named \"{name}\" (add it in Font Info › Masters)")
+            format!("there is no number value named \"{name}\" (add it in Font settings › Masters)")
         })
     }
 

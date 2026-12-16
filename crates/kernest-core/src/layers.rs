@@ -19,7 +19,7 @@ type R<T> = Result<T, String>;
 fn full_location(font: &Font, loc: &BTreeMap<String, f64>) -> R<BTreeMap<String, f64>> {
     if font.axes.is_empty() {
         return Err(
-            "Add an axis in Font Info first: intermediate layers sit between masters on an axis."
+            "Add an axis in Font settings first: intermediate layers sit between masters on an axis."
                 .into(),
         );
     }
@@ -193,7 +193,7 @@ pub fn remove_layer(font: &Font, glyph: &str, key: &str) -> R<Font> {
     let layer = g
         .layer(key)
         .filter(|l| !l.is_master())
-        .ok_or("A master's own layer can't be removed here; remove the master in Font Info.")?
+        .ok_or("A master's own layer can't be removed here; remove the master in Font settings.")?
         .clone();
     if layer.color.is_some() {
         return crate::color::remove_color_layer(font, glyph, key);

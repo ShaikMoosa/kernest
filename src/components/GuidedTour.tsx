@@ -5,17 +5,17 @@ import { errorMessage, type Milestone, type Onboarding } from "../lib/backend";
 import { t } from "../lib/i18n";
 
 const STEPS = [
-  { title: "Double-click a glyph to start drawing", text: "Every glyph lives in Font View. Open a glyph to work on its outline.", target: '.tab-panel:not([hidden]) .glyph-cell[title^="n —"], .tab-panel:not([hidden]) .glyph-cell', view: "Font View" },
-  { title: "Draw your first glyph", text: "Choose the Rectangle or Pen tool and draw on the canvas. Use the selection tool to move points.", target: ".tab-panel:not([hidden]) .editor .edit-toolbar", view: "Edit View" },
-  { title: "Check spacing in real words", text: "Type a test string, click a glyph and change its sidebearings or width below the text.", target: ".tab-panel:not([hidden]) .textview .text-input", view: "Text View" },
+  { title: "Double-click a glyph to start drawing", text: "Every glyph lives in the Glyphs tab. Open a glyph to work on its outline.", target: '.tab-panel:not([hidden]) .glyph-cell[title^="n —"], .tab-panel:not([hidden]) .glyph-cell', view: "Glyphs" },
+  { title: "Draw your first glyph", text: "Choose the Rectangle or Pen tool and draw on the canvas. Use the selection tool to move points.", target: ".tab-panel:not([hidden]) .editor .edit-toolbar", view: "Editing" },
+  { title: "Check spacing in real words", text: "Type a test string, click a glyph and change its sidebearings or width below the text.", target: ".tab-panel:not([hidden]) .textview .text-input", view: "Text" },
   { title: "Kern a pair", text: "Enter two glyph names, such as A and V, and a kerning value. Add the pair to see it in text.", target: ".tab-panel:not([hidden]) .kern-table .add-row", view: "Kerning" },
-  { title: "Add an instance and preview it", text: "Set up a named instance in Font Info. Then choose it in Text View's preview selector.", target: ".tab-panel:not([hidden]) #fi-instances", view: "Instances" },
+  { title: "Add an instance and preview it", text: "Set up a named instance in Font settings. Then choose it under Options › Show at in the Text tab.", target: ".tab-panel:not([hidden]) #fi-instances", view: "Instances" },
   { title: "Export your first font", text: "Choose a format and destination, then export. Check font reports any problems in the exported files.", target: ".export-dialog .dialog-footer", view: "Export" },
 ];
 const CHECKLIST: { id: Milestone; label: string; step: number }[] = [
   { id: "created", label: "Create or open a font", step: 0 },
   { id: "drawn", label: "Draw your first glyph", step: 1 },
-  { id: "spaced", label: "Space glyphs in Text View", step: 2 },
+  { id: "spaced", label: "Space glyphs in the Text tab", step: 2 },
   { id: "kerned", label: "Kern a pair", step: 3 },
   { id: "instance", label: "Add an instance and preview it", step: 4 },
   { id: "exported", label: "Export your font", step: 5 },

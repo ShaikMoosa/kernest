@@ -176,7 +176,7 @@ export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph }: P
     update(next);
   };
   const sectionChips: [Section, string, number][] = [
-    ["info", t("Font Info"), report.info.length],
+    ["info", t("Font settings"), report.info.length],
     ["masters", t("Masters"), report.masters.length],
     ["glyphs", t("Glyphs"), report.glyphs.length],
     ["kerning", t("Kerning"), report.kerning.length],
@@ -229,7 +229,7 @@ export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph }: P
 
           {sections.has("info") && fonts && (
             <section className="cmp-section" aria-labelledby="cmp-info">
-              <h3 id="cmp-info" className="k-label">{t("Font Info")} <span className="muted">({count(info.length, report.info.length)})</span></h3>
+              <h3 id="cmp-info" className="k-label">{t("Font settings")} <span className="muted">({count(info.length, report.info.length)})</span></h3>
               {info.length ? <FieldTable rows={info} label={infoLabel} left={left} right={right} /> : <Empty filtered={report.info.length > 0} />}
             </section>
           )}
@@ -257,7 +257,7 @@ export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph }: P
                     <span className="k-label">{picked}</span>
                     <span className="spacer" />
                     {onOpenGlyph && pair?.current && (
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => { onOpenGlyph(picked); onClose(); }}>{t("Open in Edit View")}</button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => { onOpenGlyph(picked); onClose(); }}>{t("Open glyph")}</button>
                     )}
                     <button type="button" className="icon-btn" aria-label={t("Close")} onClick={() => { setPicked(null); setPair(null); }}><CloseIcon size={14} /></button>
                   </div>

@@ -122,7 +122,7 @@ export function NewFontDialog({ sets, onCancel, onCreate }: Props) {
                   {numberField("Ascender", metrics.ascender, n => setMetrics(m => ({ ...m, ascender: n })))}
                   {numberField("Descender", metrics.descender, n => setMetrics(m => ({ ...m, descender: n })))}
                 </div>
-                <p className="notice k-caption">{t("Nothing is created until you finish the review. You can change these values later in Font Info.")}</p>
+                <p className="notice k-caption">{t("Nothing is created until you finish the review. You can change these values later in Font settings.")}</p>
               </>}
               {step === 1 && <>
                 <p className="muted">{t("Pick the scripts and glyph sets you want to start drawing. You can add more later.")}</p>
@@ -134,7 +134,7 @@ export function NewFontDialog({ sets, onCancel, onCreate }: Props) {
                 <p className="k-caption muted">{tn(total, "Total: up to {n} glyph; overlapping sets are combined.", "Total: up to {n} glyphs; overlapping sets are combined.")}</p>
               </>}
               {step === 2 && <>
-                <p className="muted">{t("How will this family vary? You can change everything later in Font Info.")}</p>
+                <p className="muted">{t("How will this family vary? You can change everything later in Font settings.")}</p>
                 <div className="wizard-modes">{([["single", "Single style", "1 master"], ["weight", "Weight", "Light to Bold · 2 masters"], ["weight-width", "Weight × Width", "4 masters"], ["custom", "Custom", "Define axes yourself"]] as const).map(([id, label, caption]) => <label key={id} className={`wizard-mode${mode === id ? " is-selected" : ""}`}><span><input type="radio" name="family-mode" value={id} checked={mode === id} onChange={() => selectMode(id)} />{t(label)}</span><small>{t(caption)}</small></label>)}</div>
                 <div className="wizard-designspace">
                   <div>

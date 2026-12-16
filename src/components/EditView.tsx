@@ -347,7 +347,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const openLayerDialog = useCallback(async (kind: "brace" | "bracket", editing: boolean) => {
     try {
       const info = await backend.fontInfo();
-      if (!info.axes.length) return onError(t("Add an axis in Font Info first: intermediate and alternate layers are positions on the axes."));
+      if (!info.axes.length) return onError(t("Add an axis in Font settings first: intermediate and alternate layers are positions on the axes."));
       const here = info.masters.find((m) => m.id === master)?.location ?? {};
       const mode: LayerDialogMode = kind === "brace"
         ? { kind, editing, initial: editing && currentLayer?.location ? currentLayer.location : here }
@@ -1557,7 +1557,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     if (activeTool === "pixel") {
       const size = layer.grid?.spacing ?? 0;
       if (size < 2) {
-        onWarning?.(t("The pixel tool needs a grid spacing of 2 or more (Font Info › Grid)."));
+        onWarning?.(t("The pixel tool needs a grid spacing of 2 or more (Font settings › Grid)."));
         return;
       }
       if (!glyphNames.has("pixel")) {
@@ -2639,7 +2639,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                     return (
                       <li key={l.key}>
                         <button type="button" aria-pressed={current} disabled={!switchable} className={`layer-row${current ? " is-selected" : ""}`}
-                          title={switchable ? undefined : t("Switch masters with the master buttons at the top of the window")}
+                          title={switchable ? undefined : t("Switch masters with the Master list at the top of the window")}
                           onClick={() => onPickLayer?.(l.key)}>
                           {l.labelColor && <span className="color-swatch" style={{ background: `rgb(${l.labelColor[0]} ${l.labelColor[1]} ${l.labelColor[2]} / ${(l.labelColor[3] / 255).toFixed(3)})` }} title={t("Layer colour")}><span className="sr-only">{t("Layer colour")}</span></span>}
                           <span className="layer-name">{l.kind === "brace" ? `{${l.label}}` : l.kind === "color" ? t("Colour {n}", { n: l.label }) : l.label}</span>
@@ -3989,7 +3989,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             const span = selectionSpan(paths, selection);
             if (!masterStems) return <p className="k-caption muted stroke-note">{t("Loading…")}</p>;
             const anyStems = masterStems.some((m) => m.stems.length > 0);
-            if (!anyStems) return <p className="k-caption muted stroke-note">{t("No stems yet. Add them in Font Info › Masters.")}</p>;
+            if (!anyStems) return <p className="k-caption muted stroke-note">{t("No stems yet. Add them in Font settings › Masters.")}</p>;
             return (
               <div className="dimensions-body">
                 <table className="dimensions-table">
@@ -4126,7 +4126,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 <div className="hints-add">
                   <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => { addSvgDrawing().catch(onError); }}>{pictures.some((q) => q.kind === "svg") ? t("Replace SVG…") : t("Add SVG…")}</button>
                 </div>
-                <p className="k-caption muted">{t("Export switches live in Font Info › Custom Parameters: Export sbix Table, SBIX to SVG and Color Layers to SVG.")}</p>
+                <p className="k-caption muted">{t("Export switches live in Font settings › Custom Parameters: Export sbix Table, SBIX to SVG and Color Layers to SVG.")}</p>
               </div>
             );
           })()}
@@ -4143,7 +4143,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 <p className="k-caption muted hints-note">
                   {layer.autoHints.length > 0
                     ? tn(layer.autoHints.length, "Automatic: {n} hint from the master's stems.", "Automatic: {n} hints from the master's stems.")
-                    : t("No hints yet. Add stems in Font Info for automatic hints, or add hints here.")}
+                    : t("No hints yet. Add stems in Font settings for automatic hints, or add hints here.")}
                 </p>
               )}
               {layer.hints.map((h, i) => {

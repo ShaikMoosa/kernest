@@ -348,7 +348,7 @@ pub fn set_virtual_masters(font: &Font, list: Vec<crate::VirtualMaster>) -> R<Fo
             let (lo, _, hi) = crate::designspace::design_bounds(a);
             if !v.is_finite() || *v < lo.min(hi) || *v > lo.max(hi) {
                 return Err(format!(
-                    "{name}: {} {v} is outside the axis range; widen the axis in Font Info › Axes first.",
+                    "{name}: {} {v} is outside the axis range; widen the axis in Font settings › Axes first.",
                     a.name
                 ));
             }
@@ -970,7 +970,9 @@ pub fn set_variable_fonts(font: &Font, list: Vec<VariableFontSetting>) -> R<Font
 pub fn warnings(font: &Font) -> Vec<String> {
     let mut w = Vec::new();
     if font.masters.len() > 1 && font.axes.is_empty() {
-        w.push("There are several masters but no axes. Add an axis in Font Info › Axes.".into());
+        w.push(
+            "There are several masters but no axes. Add an axis in Font settings › Axes.".into(),
+        );
     }
     if !font.axes.is_empty()
         && !font

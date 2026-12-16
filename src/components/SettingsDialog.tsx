@@ -77,12 +77,12 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "appearance", label: t("Appearance") },
-    { id: "user", label: t("User") },
+    { id: "user", label: t("Files and backups") },
     { id: "updates", label: t("Updates") },
     { id: "samples", label: t("Sample strings") },
-    { id: "glyphdata", label: t("Glyph Data") },
-    { id: "plugins", label: t("Plugins") },
-    { id: "shortcuts", label: t("Shortcuts") },
+    { id: "glyphdata", label: t("Glyph data") },
+    { id: "plugins", label: t("Plug-ins") },
+    { id: "shortcuts", label: t("Keyboard shortcuts") },
     { id: "python", label: t("Python") },
   ];
 
@@ -100,10 +100,11 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
           if (index >= 0) { e.preventDefault(); setTab(tabs[index].id); document.getElementById(`settings-tab-${tabs[index].id}`)?.focus(); }
         }}>
           {tabs.map((tb) => (
-            <button key={tb.id} id={`settings-tab-${tb.id}`} role="tab" aria-selected={tab === tb.id} aria-controls="settings-panel" tabIndex={tab === tb.id ? 0 : -1} className={`segment${tab === tb.id ? " is-selected" : ""}`} onClick={() => setTab(tb.id)}>{tb.label}</button>
+            <button key={tb.id} id={`settings-tab-${tb.id}`} role="tab" aria-selected={tab === tb.id} aria-controls="settings-panel" tabIndex={tab === tb.id ? 0 : -1} className={`list-item${tab === tb.id ? " is-selected" : ""}`} onClick={() => setTab(tb.id)}>{tb.label}</button>
           ))}
         </div>
         <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`} className="dialog-body settings-body">
+          {!["appearance", "user", "updates"].includes(tab) && <h3 className="settings-title">{tabs.find((tb) => tb.id === tab)?.label}</h3>}
           {tab === "appearance" && <AppearanceSettings appearance={settings.appearance} theme={theme} language={language} onChange={onAppearance} />}
           {tab === "user" && <UserSettings user={settings.user} onChange={onUser} />}
           {tab === "updates" && <UpdateSettings enabled={settings.updates.enabled} info={updateInfo} onToggle={onToggleUpdates} onCheck={onCheckUpdates} />}

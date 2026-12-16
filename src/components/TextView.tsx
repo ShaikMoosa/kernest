@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { backend, type DocStatus, type FeaturesView, type FontInfo, type KernMode, type Location, type MetricName, type Milestone, type ShapedView, type TextDirection, type TextItem, type TextLayout } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { ColorGlyph } from "./ColorGlyph";
@@ -11,12 +11,6 @@ import { formatDistance, loadMeasureLine, measureSpans, saveMeasureLine } from "
 
 const PRESETS = loadSamples();
 const MISSING_WIDTH = 500;
-const MODES: { id: KernMode; label: string; title: string }[] = [
-  { id: "group", label: "Group", title: "Kern the two glyphs' kerning groups (or the glyphs, if they have none)" },
-  { id: "leftException", label: "Left exception", title: "Kern this left glyph against the right group" },
-  { id: "rightException", label: "Right exception", title: "Kern the left group against this right glyph" },
-  { id: "exception", label: "Exception", title: "Kern exactly these two glyphs" },
-];
 const PREVIEWS: { id: KerningPreview; label: string }[] = [
   { id: "off", label: "No kerning" },
   { id: "on", label: "Show kerning" },
@@ -30,6 +24,18 @@ const DIRECTIONS: { id: TextDirection; label: string; title: string; shortcut: s
 
 type Glyph = Extract<TextItem, { type: "glyph" }>;
 interface Cursor { line: number; pos: number }
+/** What the pointer is dragging on the canvas, with the change so far in font units. */
+type Drag = { kind: "kern"; line: number; index: number; delta: number } | { kind: "lsb" | "rsb"; name: string; delta: number };
+
+/** The line with the value being dragged already applied, so the letters follow the pointer. */
+function dragged(line: TextItem[], li: number, drag: Drag): TextItem[] {
+  return line.map((it, i) => {
+    if (it.type !== "glyph") return it;
+    if (drag.kind === "kern") return drag.line === li && drag.index === i ? { ...it, kern: it.kern + drag.delta } : it;
+    if (it.name !== drag.name || it[drag.kind] === null) return it;
+    return { ...it, width: it.width + drag.delta, [drag.kind]: it[drag.kind]! + drag.delta };
+  });
+}
 
 /** One item to place: advances and offsets in font units. */
 interface GeomItem { adv: number; kern: number; rtl: boolean; vAdv: number; xOff: number; yOff: number }
@@ -136,6 +142,16 @@ function GroupField({ label, value, disabled, onCommit }: { label: string; value
   );
 }
 
+function ApplyChoice({ name, choice, checked, onPick }: { name: string; choice: { label: string; note: string }; checked: boolean; onPick: () => void }) {
+  return (
+    <label className={`choice-card${checked ? " is-selected" : ""}`}>
+      <input type="radio" name={name} checked={checked} onChange={onPick} />
+      <span className="k-body">{choice.label}</span>
+      <span className="k-caption muted">{choice.note}</span>
+    </label>
+  );
+}
+
 interface Props {
   masterId: string;
   /** Bumped by the app after any change to the font, so the layout refreshes. */
@@ -183,7 +199,7 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
   const spacingLocked = kernPreview === "locked";
   // The setting is in 1/1000 em; advances are in font units, so scale by the UPM.
   const wrapWidth = textWidth / 1000 * (info?.unitsPerEm ?? 1000);
-  const layout = useMemo(() => {
+  const settled = useMemo(() => {
     if (!rawLayout) return null;
     const em = rawLayout.metrics.ascender - rawLayout.metrics.descender;
     const lines = kernOff ? rawLayout.lines.map((l) => l.map((it) => (it.type === "glyph" ? { ...it, kern: 0 } : it))) : rawLayout.lines;
@@ -192,9 +208,19 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
       : (item: TextItem) => (item.type === "glyph" ? item.width + item.kern : MISSING_WIDTH);
     return { ...rawLayout, lines: wrapRows(lines, wrapWidth, advance) };
   }, [rawLayout, wrapWidth, vertical, kernOff]);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const layout = useMemo(() => (settled && drag ? { ...settled, lines: settled.lines.map((ln, li) => dragged(ln, li, drag)) } : settled), [settled, drag]);
   const [size, setSize] = useState(140);
-  const [mode, setMode] = useState<KernMode>("group");
   const [cursor, setCursor] = useState<Cursor>({ line: 0, pos: 1 });
+  const line = layout?.lines[cursor.line] ?? [];
+  const before = line[cursor.pos - 1];
+  const after = line[cursor.pos];
+  const pair = !vertical && before?.type === "glyph" && after?.type === "glyph" ? { left: before, right: after } : null;
+  // "Apply to" belongs to one pair: moving on goes back to the whole group.
+  const pairKey = pair ? `${pair.left.name} ${pair.right.name}` : "";
+  const [choice, setChoice] = useState<{ pair: string; mode: KernMode }>({ pair: "", mode: "group" });
+  const mode = choice.pair === pairKey ? choice.mode : "group";
+  const applyName = useId();
   const [showMetrics, setShowMetrics] = useState(true);
   // SMO-37 · The measurement line: distances to the outline at one height, across the text.
   const [measureLn, setMeasureLn] = useState(loadMeasureLine);
@@ -284,7 +310,7 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
   // Explicit on/off per tag so default-on features like liga can be switched off too.
   const featSettings = useMemo(() => withKerning(featTags.map((tag) => `${tag}=${featChecked(tag) ? 1 : 0}`), kernPreview), [featTags, overrides, featView, kernPreview]);
 
-  const reload = useCallback(() => backend.textLayout(text, masterId, location, direction).then(result => { setLayout(result); if (preview.startsWith("i:")) onMilestone?.("instance"); }, onError), [text, masterId, location, direction, preview, onMilestone, onError]);
+  const reload = useCallback(() => backend.textLayout(text, masterId, location, direction).then(result => { setLayout(result); setDrag(null); if (preview.startsWith("i:")) onMilestone?.("instance"); }, onError), [text, masterId, location, direction, preview, onMilestone, onError]);
   const reloadShaped = useCallback(() => backend.shapeText(text, masterId, location, featSettings, direction).then(result => { setShaped(result); if (preview.startsWith("i:")) onMilestone?.("instance"); }, onError), [text, masterId, location, featSettings, direction, preview, onMilestone, onError]);
   useEffect(() => {
     if (!shapeOn) { reload(); return; }
@@ -310,6 +336,7 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
         if (milestone) onMilestone?.(milestone);
         await reload();
       } catch (e) {
+        setDrag(null);
         onError(e);
       }
     });
@@ -326,6 +353,47 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
       return (await backend.setGlyphKerning(masterId, left.name, right.name, m, value(left.kern))).status;
     }, "kerned");
   }, [masterId, run]);
+
+  /** Follows the pointer sideways and commits the change on release; Escape cancels. */
+  function startDrag(e: React.MouseEvent, sign: number, preview: (delta: number) => Drag, commit: (delta: number) => void) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const x0 = e.clientX;
+    let delta = 0, moved = false;
+    const move = (ev: MouseEvent) => {
+      moved = moved || Math.abs(ev.clientX - x0) >= 4;
+      if (!moved) return;
+      delta = Math.round(((ev.clientX - x0) * sign) / scale);
+      setDrag(preview(delta));
+    };
+    const stop = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      window.removeEventListener("keydown", escape);
+    };
+    const up = () => { stop(); if (delta !== 0) commit(delta); else setDrag(null); };
+    const escape = (ev: KeyboardEvent) => { if (ev.key === "Escape") { stop(); setDrag(null); } };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    window.addEventListener("keydown", escape);
+  }
+  /** Drags the kerning between the glyph at `index` and the one after it. */
+  function dragKern(e: React.MouseEvent, li: number, index: number) {
+    const ln = layout?.lines[li];
+    const left = ln?.[index], right = ln?.[index + 1];
+    if (vertical || kernOff || previewing || left?.type !== "glyph" || right?.type !== "glyph") return;
+    const start = left.kern;
+    startDrag(e, left.rtl ? -1 : 1, (delta) => ({ kind: "kern", line: li, index, delta }), (delta) => kern(left, right, () => start + delta));
+  }
+  /** Drags one side of a glyph to change that sidebearing. */
+  function dragSide(e: React.MouseEvent, g: Glyph, side: "lsb" | "rsb") {
+    const start = g[side];
+    if (start === null) return;
+    const linked = side === "lsb" ? g.metricsKeys?.left ?? g.metricsKeys?.width : g.metricsKeys?.right ?? g.metricsKeys?.width;
+    if (linked) return showFlash(t("{glyph} is linked to “{key}” by a metrics key. Change or remove the key in the glyph's info to space it here.", { glyph: g.name, key: linked }));
+    startDrag(e, side === "lsb" ? -1 : 1, (delta) => ({ kind: side, name: g.name, delta }), (delta) => setMetric(g.name, side, start + delta));
+  }
 
   const setMetric = (glyph: string, metric: MetricName, v: number) => run(async () => (await backend.setMetric(glyph, masterId, metric, v)).status, "spaced");
   const setVertical = (glyph: string, which: "advance" | "tsb" | "bsb", v: number) => run(() => backend.setVerticalMetric(glyph, masterId, which, v), "spaced");
@@ -406,7 +474,7 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
     return best;
   }
 
-  function placeCursor(e: React.MouseEvent) {
+  function placeCursor(e: React.MouseEvent<SVGSVGElement>) {
     if (!layout || shapeOn || geom.rows.length === 0) return;
     const r = svgRef.current!.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
@@ -418,6 +486,7 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
       if (along(c) < along(carets[best])) best = i;
     });
     setCursor({ line, pos: best });
+    if (best > 0) dragKern(e, line, best - 1);
   }
 
   function glyphAt(e: React.MouseEvent): string | null {
@@ -541,20 +610,23 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
 
   // ---------- Render ----------
 
-  const line = layout?.lines[cursor.line] ?? [];
-  const before = line[cursor.pos - 1];
-  const after = line[cursor.pos];
   const current: Glyph | undefined = after?.type === "glyph" ? after : before?.type === "glyph" ? before : undefined;
-  const ci = current ? line.indexOf(current) : -1;
-  const prev = ci > 0 && line[ci - 1].type === "glyph" ? (line[ci - 1] as Glyph) : undefined;
-  const next = ci >= 0 && line[ci + 1]?.type === "glyph" ? (line[ci + 1] as Glyph) : undefined;
-  const pairLabel = (g?: Glyph) => (g?.kernLeft ? `${g.kernLeft} | ${g.kernRight}` : t("no kerning"));
-  // The previous glyph sits to the right in right-to-left text.
-  const prevLabel = prev ? (paraRtl ? `${prev.name} ▸` : `◂ ${prev.name}`) : paraRtl ? `${t("kern")} ▸` : `◂ ${t("kern")}`;
-  const nextLabel = next ? (paraRtl ? `◂ ${next.name}` : `${next.name} ▸`) : paraRtl ? `◂ ${t("kern")}` : `${t("kern")} ▸`;
+  const hasGroups = !!pair && !!(pair.left.rightGroup || pair.right.leftGroup);
+  // The engine also calls a pair an exception when only one glyph has a group; here it
+  // means the value in use is more specific than what "All similar letters" would write.
+  const groupKey = (name: string, group: string | null) => (group ? `@${group}` : name);
+  const excepted = !!pair?.left.kernLeft && (pair.left.kernLeft !== groupKey(pair.left.name, pair.left.rightGroup) || pair.left.kernRight !== groupKey(pair.right.name, pair.right.leftGroup));
+  const applyTo: { id: KernMode; label: string; note: string }[] = pair ? [
+    { id: "group", label: t("All similar letters"), note: t("Every glyph in the same groups") },
+    { id: "exception", label: t("Only this pair"), note: t("Makes an exception") },
+    { id: "leftException", label: t("This {glyph} with all similar letters", { glyph: pair.left.name }), note: t("Makes an exception for the left glyph") },
+    { id: "rightException", label: t("All similar letters with this {glyph}", { glyph: pair.right.name }), note: t("Makes an exception for the right glyph") },
+  ] : [];
+  const changedOptions = shapeOn || previewing || kernPreview !== "on";
 
   return (
     <div className="textview">
+      <div className="text-main">
       <div className="toolbar" role="toolbar" aria-label={t("Text tools")}>
         <input className="text-input" value={text} dir="auto" onChange={(e) => setText(e.target.value)} aria-label={t("Sample text")} placeholder={t("Type text, or /glyphname")} spellCheck={false} />
         <select className="select" aria-label={t("Sample strings")} value="" onChange={(e) => e.target.value && setText(e.target.value)}>
@@ -569,17 +641,16 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
             </button>
           ))}
         </div>
-        <span className="toolbar-sep" />
-        <div className="segmented" role="radiogroup" aria-label={t("Kerning mode")}>
-          {MODES.map((m) => (
-            <button key={m.id} role="radio" aria-checked={mode === m.id} title={t(m.title)} className={`segment${mode === m.id ? " is-selected" : ""}`} onClick={() => setMode(m.id)}>{t(m.label)}</button>
-          ))}
-        </div>
+        <div className="feat-picker" ref={featRef}>
+          <button type="button" className={`btn btn-secondary btn-sm${changedOptions ? " is-on" : ""}`} aria-expanded={featOpen} aria-haspopup="true" onClick={() => setFeatOpen(!featOpen)}>{t("Options")}</button>
+          {featOpen && (
+            <fieldset className="feat-pop text-options" aria-label={t("Text options")}>
+              <span className="k-overline muted">{t("Kerning preview")}</span>
         <select className="select" aria-label={t("Kerning preview")} value={kernPreview} onChange={(e) => setKernPreview(e.target.value as KerningPreview)}
           title={t("No kerning sets the text without kerning and turns the kerning shortcuts off. Locked keeps the spacing fixed so only kerning changes.")}>
           {PREVIEWS.map((p) => <option key={p.id} value={p.id}>{t(p.label)}</option>)}
         </select>
-        <span className="toolbar-sep" />
+              <span className="k-overline muted">{t("Show at")}</span>
         <div className="location-picker">
           <select className="select" aria-label={t("Preview location")} value={preview} onChange={(e) => {
             const v = e.target.value;
@@ -598,10 +669,16 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
             </label>
           ))}
         </div>
-        <div className="feat-picker" ref={featRef}>
-          <button className={`btn btn-secondary btn-sm${shapeOn ? " is-on" : ""}`} aria-expanded={featOpen} aria-haspopup="true" onClick={() => setFeatOpen(!featOpen)}>{t("Features")}</button>
-          {featOpen && (
-            <div className="feat-pop" role="group" aria-label={t("Feature preview")}>
+              <span className="k-overline muted">{t("On the canvas")}</span>
+        <label className="check-row k-caption"><input type="checkbox" checked={showMetrics} onChange={(e) => setShowMetrics(e.target.checked)} /> {t("Metrics")}</label>
+        <label className="check-row k-caption" title={t("Measurement line: the distances from each glyph's edges to its outline, and between crossings, at one height ({keys})", { keys: keysOf("text-measure") })}>
+          <input type="checkbox" checked={measureLn.show} onChange={(e) => setMeasureLn((m) => ({ ...m, show: e.target.checked }))} /> {t("Measure")}
+        </label>
+        {measureLn.show && (
+          <input type="number" className="text-input measure-height" value={measureY} step={10} aria-label={t("Measurement line height")}
+            onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) setMeasureLn((m) => ({ ...m, height: Math.round(v) })); }} />
+        )}
+              <span className="k-overline muted">{t("Feature preview")}</span>
               {!featView ? (
                 <p className="k-caption muted">{t("Feature preview needs the desktop app.")}</p>
               ) : (
@@ -611,7 +688,7 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
                     <span className="k-body">{t("Shape preview")}</span>
                   </label>
                   {featTags.length === 0 ? (
-                    <p className="k-caption muted">{t("No features in this font yet. Add them in Font Info.")}</p>
+                    <p className="k-caption muted">{t("No features in this font yet. Add them in Font settings.")}</p>
                   ) : featTags.map((tag) => (
                     <label key={tag} className="check-row">
                       <input type="checkbox" checked={featChecked(tag)} onChange={(e) => setOverrides({ ...overrides, [tag]: e.target.checked })} />
@@ -620,18 +697,10 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
                   ))}
                 </>
               )}
-            </div>
+            </fieldset>
           )}
         </div>
         <span className="spacer" />
-        <label className="check-row k-caption"><input type="checkbox" checked={showMetrics} onChange={(e) => setShowMetrics(e.target.checked)} /> {t("Metrics")}</label>
-        <label className="check-row k-caption" title={t("Measurement line: the distances from each glyph's edges to its outline, and between crossings, at one height ({keys})", { keys: keysOf("text-measure") })}>
-          <input type="checkbox" checked={measureLn.show} onChange={(e) => setMeasureLn((m) => ({ ...m, show: e.target.checked }))} /> {t("Measure")}
-        </label>
-        {measureLn.show && (
-          <input type="number" className="text-input measure-height" value={measureY} step={10} aria-label={t("Measurement line height")}
-            onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) setMeasureLn((m) => ({ ...m, height: Math.round(v) })); }} />
-        )}
         <input type="range" min={24} max={320} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={t("Text size")} className="size-slider" />
         <span className="k-caption muted zoom">{size} px</span>
       </div>
@@ -646,6 +715,7 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
           </div>
         </div>
       )}
+      {text.trim() && <p className="k-caption muted text-tip">{t("Type to change the text. Double-click a letter to edit its outline.")}</p>}
       <div className="text-canvas" ref={canvasRef} hidden={!text.trim()}>
         <svg ref={svgRef} width={width} height={height} style={{ minWidth: "100%" }} data-direction={direction} onMouseDown={placeCursor} onDoubleClick={(e) => { const n = glyphAt(e); if (n) onOpenGlyph(n); }}>
           {!showShaped && layout?.lines.map((ln, li) => {
@@ -666,18 +736,29 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
                 {ln.map((it, i) => {
                   const cell = row.cells[i];
                   const b = cell.box;
+                  // A dragged left sidebearing moves the outline inside its box.
+                  const ox = drag?.kind === "lsb" && it.type === "glyph" && it.name === drag.name ? cell.ox + drag.delta * scale : cell.ox;
                   return it.type === "glyph" ? (
                     <g key={i}>
                       {showMetrics && <rect x={b.x} y={b.y} width={b.w} height={b.h} className="sb-box" />}
                       {it.svg ? (<>
                         {it.color?.length ? (
-                          <g transform={`translate(${cell.ox} ${cell.oy}) scale(${scale} ${scale})`}><title>{it.name}</title><ColorGlyph layers={it.color} palette={layout?.palette ?? []} /></g>
+                          <g transform={`translate(${ox} ${cell.oy}) scale(${scale} ${scale})`}><title>{it.name}</title><ColorGlyph layers={it.color} palette={layout?.palette ?? []} /></g>
                         ) : (
-                          <path d={it.svg} transform={`translate(${cell.ox} ${cell.oy}) scale(${scale} ${-scale})`} className={it.incompatible ? "text-glyph is-incompatible" : "text-glyph"}><title>{it.incompatible ? t("{name}: masters can't be interpolated (default master shown)", { name: it.name }) : it.name}</title></path>
+                          <path d={it.svg} transform={`translate(${ox} ${cell.oy}) scale(${scale} ${-scale})`} className={it.incompatible ? "text-glyph is-incompatible" : "text-glyph"}><title>{it.incompatible ? t("{name}: masters can't be interpolated (default master shown)", { name: it.name }) : it.name}</title></path>
                         )}
-                      </>) : (
-                        <text x={b.x + b.w / 2} y={cell.oy} className="text-placeholder" fontSize={size * 0.7}>{it.unicode ? String.fromCodePoint(parseInt(it.unicode, 16)) : "?"}</text>
+                      </>) : it.unicode === "0020" || it.name === "space" ? null : (
+                        <g>
+                          <title>{t("{glyph} is not drawn yet", { glyph: it.name })}</title>
+                          <rect x={b.x + 3} y={cell.oy - 700 * scale} width={Math.max(0, b.w - 6)} height={700 * scale} rx={4} className="undrawn-box" />
+                          <text x={b.x + b.w / 2} y={cell.oy - 150 * scale} className="text-placeholder" fontSize={size * 0.6}>{it.unicode ? String.fromCodePoint(parseInt(it.unicode, 16)) : "?"}</text>
+                        </g>
                       )}
+                      {!vertical && !previewing && !spacingLocked && current === it && it.lsb !== null && (["lsb", "rsb"] as const).map((side) => (
+                        <rect key={side} x={side === "lsb" ? b.x : b.x + b.w - 8} y={b.y} width={8} height={22} rx={3} className="sb-handle" onMouseDown={(e) => dragSide(e, it, side)} onDoubleClick={(e) => e.stopPropagation()}>
+                          <title>{side === "lsb" ? t("Drag to change the left sidebearing") : t("Drag to change the right sidebearing")}</title>
+                        </rect>
+                      ))}
                       {!vertical && it.kern !== 0 && (() => {
                         // A bar over the gap or overlap the kerning makes; exceptions get a marker too.
                         const bar = kernBar(b.x, it.width, it.kern, it.rtl, scale);
@@ -740,14 +821,15 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
                   <>
                     <line x1={caret.x1} x2={caret.x2} y1={caret.y1} y2={caret.y2} className="text-cursor" />
                     {pairKern && !kernOff && ln[cursor.pos]?.type === "glyph" && (
-                      <g transform={`translate(${caret.x1} ${by - desc * scale + 22})`}>
+                      <g transform={`translate(${caret.x1} ${by - desc * scale + 22})`} className="kern-drag" onMouseDown={(e) => dragKern(e, li, cursor.pos - 1)}>
+                        <title>{t("Drag to kern · {keys} for 1 unit", { keys: `${keysOf("text-kern-decrease")} / ${keysOf("text-kern-increase")}` })}</title>
                         {(() => {
                           const value = pairKern.kern === 0 ? "0" : pairKern.kern > 0 ? `+${pairKern.kern}` : String(pairKern.kern);
-                          const label = pairKern.kernLeft ? `${value}  ${pairKern.kernLeft} | ${pairKern.kernRight}` : value;
-                          const w = Math.max(40, label.length * 7.4 + 16);
+                          const label = `◂ ${value.replace("-", "−")} ▸`;
+                          const w = Math.max(56, label.length * 7.4 + 16);
                           return <>
                             <rect x={-w / 2} y={-14} width={w} height={22} rx={6} className={`kern-badge${pairKern.kernKind === "exception" ? " is-exception" : ""}`} />
-                            <text x={0} y={2} className="kern-badge-text" xmlSpace="preserve">{label}</text>
+                            <text x={0} y={2} className="kern-badge-text">{label}</text>
                           </>;
                         })()}
                       </g>
@@ -782,30 +864,6 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
           })}
         </svg>
       </div>
-      {!shapeOn && current && (
-        <div className="info-box text-info" role="group" aria-label={t("Spacing")}>
-          <div className="info-title">
-            <span className="k-body-strong">{current.name}</span>
-            <span className="k-code muted">{current.unicode ? `U+${current.unicode}` : ""}</span>
-          </div>
-          <NumField label={prevLabel} value={prev && !vertical && !kernOff ? prev.kern : null} disabled={!prev || previewing || vertical || kernOff} title={prev ? pairLabel(prev) : undefined}
-            onCommit={(v) => prev && kern(prev, current, () => v)} />
-          {vertical ? (<>
-            <NumField label={t("TSB")} value={current.tsb} disabled={current.tsb === null || previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "tsb", v)} />
-            <NumField label={t("Height")} value={current.vAdvance} disabled={previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "advance", v)} />
-            <NumField label={t("BSB")} value={current.bsb} disabled={current.bsb === null || previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "bsb", v)} />
-          </>) : (<>
-            <NumField label={t("LSB")} value={current.lsb} disabled={current.lsb === null || previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "lsb", v)} />
-            <NumField label={t("Width")} value={current.width} disabled={previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "width", v)} />
-            <NumField label={t("RSB")} value={current.rsb} disabled={current.rsb === null || previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "rsb", v)} />
-          </>)}
-          <NumField label={nextLabel} value={next && !vertical && !kernOff ? current.kern : null} disabled={!next || previewing || vertical || kernOff} title={next ? pairLabel(current) : undefined}
-            onCommit={(v) => next && kern(current, next, () => v)} />
-          <span className="info-sep" />
-          <GroupField label={t("Left group")} value={current.leftGroup} disabled={previewing} onCommit={(v) => setGroups(current.name, v, current.rightGroup)} />
-          <GroupField label={t("Right group")} value={current.rightGroup} disabled={previewing} onCommit={(v) => setGroups(current.name, current.leftGroup, v)} />
-        </div>
-      )}
       </div>
       <section className={`text-preview-panel${panelOpen ? "" : " is-closed"}`} aria-label={t("Preview")}>
         <div className="row text-preview-head">
@@ -864,6 +922,56 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
           <span>{spacingLocked ? `${t("Spacing locked")} · ` : ""}{before.kernLeft ? t("Kerning {value} ({pair}) · Alt+←/→", { value: before.kern, pair: `${before.kernLeft} | ${before.kernRight}` }) : t("No kerning · Alt+←/→ to kern")}</span>
         )}
       </footer>
+      </div>
+      <aside className="text-inspector" aria-label={t("Spacing")}>
+        {shapeOn ? (
+          <p className="k-body muted">{t("Feature preview · spacing edits are paused: turn off Shape preview to edit")}</p>
+        ) : !current ? (
+          <p className="k-body muted">{t("Click between two letters to kern them, or next to one to space it.")}</p>
+        ) : (
+          <>
+            <header className="text-inspector-head">
+              <span className="k-title">{pair ? `${pair.left.name}  ${pair.right.name}` : current.name}</span>
+              <span className="k-caption muted">{pair ? t("Space between these two letters") : current.unicode ? `U+${current.unicode}` : ""}</span>
+            </header>
+            {pair && (
+              <section className="text-inspector-section">
+                <h3 className="k-body-strong">{t("Kerning")}</h3>
+                <NumField label={t("Value")} value={kernOff ? null : pair.left.kern} disabled={previewing || kernOff} onCommit={(v) => kern(pair.left, pair.right, () => v)} />
+                {hasGroups && excepted && <p className="k-caption muted">{t("This pair already has an exception: changing the value edits it.")}</p>}
+                {hasGroups && !excepted && (
+                  <fieldset className="kern-apply" disabled={previewing || kernOff}>
+                    <legend className="k-caption muted">{t("Apply to")}</legend>
+                    {applyTo.slice(0, 2).map((m) => <ApplyChoice key={m.id} name={applyName} choice={m} checked={mode === m.id} onPick={() => setChoice({ pair: pairKey, mode: m.id })} />)}
+                    <details open={mode === "leftException" || mode === "rightException" ? true : undefined}>
+                      <summary className="k-caption">{t("More exceptions")}</summary>
+                      {applyTo.slice(2).map((m) => <ApplyChoice key={m.id} name={applyName} choice={m} checked={mode === m.id} onPick={() => setChoice({ pair: pairKey, mode: m.id })} />)}
+                    </details>
+                  </fieldset>
+                )}
+              </section>
+            )}
+            <section className="text-inspector-section">
+              <h3 className="k-body-strong">{t("Spacing of {glyph}", { glyph: current.name })}</h3>
+              <div className="text-inspector-row">
+          {vertical ? (<>
+            <NumField label={t("TSB")} value={current.tsb} disabled={current.tsb === null || previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "tsb", v)} />
+            <NumField label={t("Height")} value={current.vAdvance} disabled={previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "advance", v)} />
+            <NumField label={t("BSB")} value={current.bsb} disabled={current.bsb === null || previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "bsb", v)} />
+          </>) : (<>
+            <NumField label={t("Left")} value={current.lsb} disabled={current.lsb === null || previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "lsb", v)} />
+            <NumField label={t("Width")} value={current.width} disabled={previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "width", v)} />
+            <NumField label={t("Right")} value={current.rsb} disabled={current.rsb === null || previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "rsb", v)} />
+          </>)}
+              </div>
+              <div className="text-inspector-row">
+                <GroupField label={t("Left group")} value={current.leftGroup} disabled={previewing} onCommit={(v) => setGroups(current.name, v, current.rightGroup)} />
+                <GroupField label={t("Right group")} value={current.rightGroup} disabled={previewing} onCommit={(v) => setGroups(current.name, current.leftGroup, v)} />
+              </div>
+            </section>
+          </>
+        )}
+      </aside>
     </div>
   );
 }
