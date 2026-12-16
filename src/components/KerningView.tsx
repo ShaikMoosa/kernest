@@ -181,7 +181,14 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
   const chosen = sorted.filter((p) => marked.has(pairKey(p)) || pairKey(p) === selected);
   const pick = (key: string, e: React.MouseEvent) => {
     if (e.ctrlKey) {
-      setMarked((m) => { const next = new Set(m); if (selected) next.add(selected); if (!next.delete(key)) next.add(key); return next; });
+      const next = new Set(marked);
+      if (selected) next.add(selected);
+      const added = !next.delete(key);
+      if (added) next.add(key);
+      setMarked(next);
+      // Unmarking the current pair hands that over to another marked one.
+      setSelected(added ? key : [...next][0] ?? null);
+      return;
     } else if (e.shiftKey && selected) {
       const keys = sorted.map(pairKey);
       const [from, to] = [keys.indexOf(selected), keys.indexOf(key)].sort((a, b) => a - b);
