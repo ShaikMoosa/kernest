@@ -2471,7 +2471,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           </button>
           {layersOpen && (
             <div className="layers-body">
-              <ul className="layer-list" role="listbox" aria-label={t("Layer")}>
+              <ul className="layer-list" aria-label={t("Layer")}>
                 {layerList
                   .filter((l) => (l.kind === "master" ? true : l.kind === "brace" || l.masterId === master))
                   .map((l) => {
@@ -2479,10 +2479,10 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                     const switchable = l.kind !== "master" || l.key === master;
                     return (
                       <li key={l.key}>
-                        <button type="button" role="option" aria-selected={current} disabled={!switchable} className={`layer-row${current ? " is-selected" : ""}`}
+                        <button type="button" aria-pressed={current} disabled={!switchable} className={`layer-row${current ? " is-selected" : ""}`}
                           title={switchable ? undefined : t("Switch masters with the master buttons at the top of the window")}
                           onClick={() => onPickLayer?.(l.key)}>
-                          {l.labelColor && <span className="color-swatch" style={{ background: `rgb(${l.labelColor[0]} ${l.labelColor[1]} ${l.labelColor[2]} / ${(l.labelColor[3] / 255).toFixed(3)})` }} role="img" aria-label={t("Layer colour")} title={t("Layer colour")} />}
+                          {l.labelColor && <span className="color-swatch" style={{ background: `rgb(${l.labelColor[0]} ${l.labelColor[1]} ${l.labelColor[2]} / ${(l.labelColor[3] / 255).toFixed(3)})` }} title={t("Layer colour")}><span className="sr-only">{t("Layer colour")}</span></span>}
                           <span className="layer-name">{l.kind === "brace" ? `{${l.label}}` : l.kind === "color" ? t("Colour {n}", { n: l.label }) : l.label}</span>
                           <span className="k-caption muted">{l.kind === "master" ? t("master") : l.kind === "brace" ? t("intermediate") : l.kind === "bracket" ? t("alternate") : l.kind === "smart" ? t("smart pole") : l.kind === "color" ? t("colour") : t("backup")}</span>
                         </button>
@@ -3416,7 +3416,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           </div>
         )}
         {layer.glyphLocked && (
-          <span className="locked-badge canvas-badge k-caption" role="status" title={t("This glyph is locked. Unlock it to edit.")}>{t("Locked")}</span>
+          <output className="locked-badge canvas-badge k-caption" title={t("This glyph is locked. Unlock it to edit.")}>{t("Locked")}</output>
         )}
         <EditToolbar tool={tool} selectShape={selectShape} preset={preset}
           onTool={(id) => { setTool(id); pen.current = { path: null, pendingOut: null }; }}
@@ -3531,12 +3531,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             const fmt = (v: number) => String(Math.round(v * 10) / 10);
             return (
               <>
-                <div className="origin-picker info-origin" role="radiogroup" aria-label={t("X and Y refer to this point of the selection")} title={t("X and Y refer to this point of the selection")}>
+                <fieldset className="origin-picker info-origin" aria-label={t("X and Y refer to this point of the selection")} title={t("X and Y refer to this point of the selection")}>
                   {ORIGIN_LABELS.map((label, i) => (
-                    <button key={label} type="button" role="radio" aria-checked={tf.origin === i} className={`origin-dot${tf.origin === i ? " is-active" : ""}`}
+                    <button key={label} type="button" aria-pressed={tf.origin === i} className={`origin-dot${tf.origin === i ? " is-active" : ""}`}
                       title={t(label)} aria-label={t(label)} onClick={() => setTf({ ...tf, origin: i })} />
                   ))}
-                </div>
+                </fieldset>
                 <MetricField onInvalid={onError} label="X" decimals value={ref.x} onCommit={(v) => move(v - ref.x, 0)} />
                 <MetricField onInvalid={onError} label="Y" decimals value={ref.y} onCommit={(v) => move(0, v - ref.y)} />
                 {/* Width and height of the selection (SMO-44): typing a size scales from the reference point. */}
@@ -3561,7 +3561,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           <section className="inspector-section" aria-label={t("Align")}>
             <h3 className="inspector-title">{t("Align")}</h3>
             {([["Align", 0, 6], ["Distribute", 6, 8]] as const).map(([group, from, to]) => (
-              <div key={group} className="inspector-buttons" role="group" aria-label={t(group)}>
+              <fieldset key={group} className="inspector-buttons" aria-label={t(group)}>
                 {group === "Distribute" && <span className="k-caption muted">{t(group)}</span>}
                 {ALIGN_BUTTONS.slice(from, to).map(([op, label, icon]) => (
                   <button key={op} type="button" className="icon-btn align-btn" data-tip={t(label)} aria-label={t(label)} disabled={!!layer.glyphLocked}
@@ -3570,7 +3570,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">{icon}</svg>
                   </button>
                 ))}
-              </div>
+              </fieldset>
             ))}
                 <label className="align-to" title={t("Align to the selection's box, the glyph's width (left, centre, right) or a metric line (top, middle, bottom)")}>
                   <span className="k-caption muted">{t("to")}</span>
@@ -3642,12 +3642,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             }
             const put = (patch: Partial<typeof s>) => strokeCall(() => backend.setPathStroke(glyph, masterId, strokePath, { ...s, ...patch }));
             const seg = <K extends string>(value: K, options: [K, string][], onPick: (v: K) => void, label: string) => (
-              <div className="segmented stroke-seg" role="radiogroup" aria-label={label}>
+              <fieldset className="segmented stroke-seg" aria-label={label}>
                 {options.map(([v, text]) => (
-                  <button key={v} type="button" role="radio" aria-checked={value === v} disabled={disabled}
+                  <button key={v} type="button" aria-pressed={value === v} disabled={disabled}
                     className={`segment${value === v ? " is-selected" : ""}`} onClick={() => onPick(v)}>{text}</button>
                 ))}
-              </div>
+              </fieldset>
             );
             const pos = s.position ?? 0;
             const caps: ["butt" | "round" | "square", string][] = [["butt", t("Flat")], ["round", t("Round")], ["square", t("Square")]];
@@ -3736,14 +3736,14 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                       <MetricField onInvalid={onError} decimals label={t("Height %")} value={scale[1] * 100} disabled={disabled} onCommit={(v) => put({ scale: [scale[0], v / 100] })} />
                     </div>
                     {pt.kind === "corner" && (
-                      <div className="segmented stroke-seg" role="radiogroup" aria-label={t("Alignment")}>
+                      <fieldset className="segmented stroke-seg" aria-label={t("Alignment")}>
                         {([["out", "◁", t("Align to the outgoing stroke")], ["in", "▷", t("Align to the incoming stroke")], ["middle", "◁▷", t("Align halfway between the strokes")]] as const).map(([v, label, title]) => (
-                          <button key={v} type="button" role="radio" aria-checked={(pt.align ?? "out") === v} title={title} aria-label={title} disabled={disabled}
+                          <button key={v} type="button" aria-pressed={(pt.align ?? "out") === v} title={title} aria-label={title} disabled={disabled}
                             className={`segment${(pt.align ?? "out") === v ? " is-selected" : ""}`} onClick={() => put({ align: v })}>{label}</button>
                         ))}
                         <button type="button" className="segment" title={t("Flip the corner")} aria-label={t("Flip the corner")} disabled={disabled}
                           onClick={() => put({ scale: [-scale[0], scale[1]] })}>⇋</button>
-                      </div>
+                      </fieldset>
                     )}
                     {pt.kind === "cap" && (
                       <label className="check-row">
@@ -3788,12 +3788,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                 onClick={() => applyTransform({ mv: true })}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 12h18" strokeDasharray="2 2" /><path d="M8 8l4-4 4 4" /><path d="M8 16l4 4 4-4" /></svg>
               </button>
-              <div className="origin-picker" role="radiogroup" aria-label={t("Transform origin")}>
+              <fieldset className="origin-picker" aria-label={t("Transform origin")}>
                 {ORIGIN_LABELS.map((label, i) => (
-                  <button key={label} type="button" role="radio" aria-checked={tf.origin === i} className={`origin-dot${tf.origin === i ? " is-active" : ""}`}
+                  <button key={label} type="button" aria-pressed={tf.origin === i} className={`origin-dot${tf.origin === i ? " is-active" : ""}`}
                     title={t(label)} aria-label={t(label)} onClick={() => setTf({ ...tf, origin: i })} />
                 ))}
-              </div>
+              </fieldset>
               <label className="check-row" title={t("Apply the transform to this layer in every master")}>
                 <input type="checkbox" checked={tf.allMasters} disabled={editingBackground} onChange={(e) => setTf({ ...tf, allMasters: e.target.checked })} />
                 <span className="k-body">{t("All masters")}</span>
