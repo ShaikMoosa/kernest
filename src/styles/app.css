@@ -1772,3 +1772,8 @@ input[type="range"] { min-height: 32px; }
 .btn.is-busy::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-inline-end: var(--k-space-6); vertical-align: -1px; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; animation: k-spin 0.8s linear infinite; }
 @keyframes k-spin { to { transform: rotate(360deg); } }
 [dir="rtl"] .drawer-toggle svg { transform: scaleX(-1); }
+
+/* The size of a rectangle or ellipse, typed after a click. */
+.size-box { position: absolute; top: var(--k-space-12); inset-inline-start: var(--k-space-12); z-index: 7; display: flex; align-items: flex-end; gap: var(--k-space-8); padding: var(--k-space-8); background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); box-shadow: var(--k-shadow-l); }
+.size-box .metric-input { width: 80px; }
+.spin-origin { stroke: var(--k-editor-selection); stroke-width: 1.5; fill: none; }

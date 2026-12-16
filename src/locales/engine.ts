@@ -581,6 +581,8 @@ export const ENGINE_MESSAGES = [
   "Couldn't write the preview: {e}",
   "Port {port} is in use, so the web preview can't start ({e}).",
   "Testing in other apps stopped unexpectedly: {e}",
+  "{name}: \"{value}\" isn't a value it can use.",
+  "{name} isn't applied: Kernest's compiler has no setting for it.",
   "Install stopped unexpectedly: {e}",
   "The web preview stopped unexpectedly: {e}",
   "Testing in other apps needs the desktop app (npm run tauri dev).",

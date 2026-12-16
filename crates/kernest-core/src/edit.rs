@@ -4,7 +4,7 @@
 //! this is simple and robust: any edit, however complex, undoes exactly.
 
 use crate::error::{Error, Result};
-use crate::geometry::bounds;
+use crate::geometry::{bounds, spacing_bounds};
 use std::collections::{HashMap, HashSet};
 
 use crate::model::{Font, Glyph, KernPair, Layer, Shape};
@@ -72,7 +72,7 @@ pub fn with_metric(font: &Font, glyph: &str, master_id: &str, edit: MetricEdit) 
         }
         MetricEdit::Lsb(v) => {
             let v = finite(v)?;
-            let b = bounds(font, layer).ok_or_else(|| {
+            let b = spacing_bounds(font, layer).ok_or_else(|| {
                 Error::Invalid(format!(
                     "\"{glyph}\" has no outlines to set a sidebearing on"
                 ))
@@ -83,7 +83,7 @@ pub fn with_metric(font: &Font, glyph: &str, master_id: &str, edit: MetricEdit) 
         }
         MetricEdit::Rsb(v) => {
             let v = finite(v)?;
-            let b = bounds(font, layer).ok_or_else(|| {
+            let b = spacing_bounds(font, layer).ok_or_else(|| {
                 Error::Invalid(format!(
                     "\"{glyph}\" has no outlines to set a sidebearing on"
                 ))

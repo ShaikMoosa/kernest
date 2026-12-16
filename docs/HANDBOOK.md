@@ -175,9 +175,22 @@ Each glyph opens in its own tab. **Layers** and **Shapes** are on the left, the 
 | Rectangle | F | Drag to draw a rectangle. |
 | Ellipse | Shift+E | Drag to draw an ellipse. |
 | Knife | E | Drag a line across the outline to cut paths where it crosses. |
+| Rotate | R | Click to set the centre, then drag to turn the selection (everything, when nothing is selected). Shift turns in 15° steps. With the Figma shortcut preset the key is Shift+R. |
+| Scale | S | Click to set the centre, then drag to resize. Shift keeps the proportions. With the Figma preset the key is K. |
 | Measure | L | Drag a line across the outline to measure distances and angles. |
 | Hand | H or hold Space | Drag to move around the canvas. |
 | Zoom | Z or hold Ctrl+Space | Click to zoom in 2×, Alt+click to zoom out. Drag a rectangle to fill the view with it. Holding Ctrl+Space switches to it until you let go. Zoom stays between 2% and 4000%. |
+
+**Editing an outline with the Pen and shape tools.** When you aren't in the middle of a new path:
+- Click a segment to add a node there. Shift+click puts it at the nearest extreme or inflection.
+- Click a node to open the path at that node.
+- Hold Space while dragging out a new point to move the point itself.
+- With the Select tool, drag the end of an open path onto another end to join them.
+- Shift+Delete breaks the path at the selected nodes, as Alt+Delete does.
+- Ctrl+Alt+arrows move nodes and stretch their handles in proportion. On the handle of a smooth node, the opposite handle mirrors its length and angle.
+- With Rectangle or Ellipse, Alt draws from the centre, Shift keeps it square, and a click without dragging asks for the width and height.
+
+**Italic masters.** With an italic angle set in Font settings › Masters, the advance box leans, and the sidebearings (here, in the glyph list, in metrics keys and on export) are measured along the slant, crossing the edges at half the x-height. With two nodes selected, the info bar also shows their distance across the slant.
 
 **Pencil (Shift+P).** Drag to draw; the raw stroke shows while you draw. When you let go, Kernest fits the stroke with as few nodes as it can: straight stretches become lines, sharp turns stay corners, and the rest becomes smooth curves that stay within 1.5 screen pixels of what you drew (never tighter than 1.5 units). A stroke that ends within 12 screen pixels of its start closes. Curves that turn far are split at their extremes, with level handles there, so a drawn circle comes out as four or five smooth nodes at its top, bottom and sides. Strokes shorter than a few units draw nothing, pen pressure is ignored, and Esc cancels a stroke in progress. The new path is selected, so you can adjust it at once, and Ctrl+Z removes it.
 
@@ -469,7 +482,10 @@ The **Transform** panel under **Advanced** in the inspector scales, rotates, ske
 - **Scale X %** and **Scale Y %** resize; **Rotate °** turns counter-clockwise; **Skew X °** and **Skew Y °** slant; the two mirror buttons flip left-to-right or top-to-bottom.
 - The nine-point picker chooses the origin the transform works around: a corner, an edge midpoint or the centre of the selection's bounding box.
 - **All masters** applies the same transform to this layer in every master, so the glyph stays compatible.
-- **Apply** performs the transform as one step that Ctrl+Z undoes.
+- **Or from** turns about the baseline, half or full x-height or cap height, or the centre set with the Rotate or Scale tool.
+- Typing a value applies it at once, as one step that Ctrl+Z undoes. **Reverse** applies the last scale, rotation or skew the other way.
+
+**Components.** With one component selected, the info bar has its X and Y, scale, rotation and skew. Click the name under **Base glyph** to swap the glyph it uses.
 
 **Aligning.** The row of align buttons lines up the selected paths, nodes, anchors and components:
 - **Align left, centre and right** line them up horizontally; **top, middle and bottom** line them up vertically.
@@ -745,7 +761,10 @@ OpenType features are the substitutions and positioning rules that run when text
   - **Ordinals and zero:** `ordn` puts `ordfeminine` and `ordmasculine` after figures, makes `numero` from `N o period`, and uses `.ordn` alternates. `zero.zero` (or `zero.slash`) makes `zero`, and `.sinf` makes `sinf`.
   - **Ligatures:** `f_f_i.dlig`, `c_t.hlig` and `x_x.rlig` make `dlig`, `hlig` and `rlig` from their parts.
   - **Other suffixes:** `.titl`, `.swsh`, `.cswh`, `.ornm` and `.hist` make the features of the same name. `.pc` makes `pcap` (lowercase) and `c2pc` (capitals).
-  - **Indic scripts** (Devanagari `-deva`, Bengali `-beng` or `-bengali`, Gujarati `-gujarati`, Gurmukhi `-gurmukhi`, Oriya `-oriya`, Kannada `-kannada`, Malayalam `-malayalam`, Tamil `-tamil`, Telugu `-telugu`), with Glyphs' names: the virama is `halant-deva`; `ra-deva` + virama makes `reph-deva` (`rphf`) and virama + `ra-deva` makes `rakar-deva` (`blwf`); a consonant + virama makes the form without its final `a`, such as `k-deva` (`half`; `haln` in Kannada, Malayalam, Tamil and Telugu); a consonant + `nukta-deva` makes the precomposed nukta letter, such as `qa-deva` (`nukt`). Ligatures join their parts with `_`: `k_ssa-deva` and `j_nya-deva` (`akhn`), conjuncts of half forms such as `t_ta-deva` (`cjct`; `akhn` when a part has no half form, as with `dda`), rakar conjuncts such as `pa_ra-deva` (`rkrf`) and their half forms such as `p_ra-deva`, and a consonant with a vowel sign such as `ba_aaMatra-kannada` (`pres`, `abvs`, `blws` or `psts`, by where the sign sits). These features are declared for both script tags (`dev2` and `deva`, and so on), and each needs every glyph it names, so with no virama only `nukt` is made. Not generated yet: `pref`, `pstf`, `vatu`, below-base forms other than rakar, and the i-matra width variants.
+  - **Indic scripts** (Devanagari `-deva`, Bengali `-beng` or `-bengali`, Gujarati `-gujarati`, Gurmukhi `-gurmukhi`, Oriya `-oriya`, Kannada `-kannada`, Malayalam `-malayalam`, Tamil `-tamil`, Telugu `-telugu`), with Glyphs' names: the virama is `halant-deva`; `ra-deva` + virama makes `reph-deva` (`rphf`) and virama + `ra-deva` makes `rakar-deva` (`blwf`); a consonant + virama makes the form without its final `a`, such as `k-deva` (`half`; `haln` in Kannada, Malayalam, Tamil and Telugu); a consonant + `nukta-deva` makes the precomposed nukta letter, such as `qa-deva` (`nukt`). Ligatures join their parts with `_`: `k_ssa-deva` and `j_nya-deva` (`akhn`), conjuncts of half forms such as `t_ta-deva` (`cjct`; `akhn` when a part has no half form, as with `dda`), rakar conjuncts such as `pa_ra-deva` (`rkrf`) and their half forms such as `p_ra-deva`, and a consonant with a vowel sign such as `ba_aaMatra-kannada` (`pres`, `abvs`, `blws` or `psts`, by where the sign sits). These features are declared for both script tags (`dev2` and `deva`, and so on), and each needs every glyph it names, so with no virama only `nukt` is made. Below-base, post-base, pre-base and vattu forms make `blwf`, `pstf`, `pref` and `vatu` from suffixes of the same names. The i-matra width variants aren't generated.
+  - **Variants and widths:** `.cv01`…`.cv99` make character variants; `.ital` and `.ruby` make those features, as do the width and kana suffixes (`.pwid`, `.fwid`, `.hwid`, `.twid`, `.qwid`, `.hkna`, `.vkna`, `.pkna`, `.hojo`).
+  - **Ligatures without a suffix:** ones starting with `f` (and `fi`, `fl`) go to `liga`, other `_` names to `dlig`, and lam-alef to `rlig`.
+  - **Language forms:** `.urdu` for Urdu, the Romanian and Moldavian comma accent, the Catalan punt volat and the Dutch `j́`.
   - **CJK and vertical text:** `.vert` makes `vert` and `vrt2`, such as `parenleft.vert`. Language forms use Glyphs' `.locl` suffix with a language tag, such as `.loclJAN`, `.loclKOR`, `.loclZHS` or `.loclNLD`; they're filed under the base glyph's script (Han, Kana and Hangul included), so a Japanese form only appears in Japanese text.
   - **Capital spacing:** a number value named `cpsp` in Font settings › Masters makes `cpsp`, which adds that much space on each side of every capital. In a variable font, the spacing varies with the value.
 - **Update** switches on every automatic feature your glyph names now allow, such as `smcp` after you add `a.sc`. Features you switched off stay off, and features you wrote by hand are left alone. The button shows how many features it would add. Generated code always follows the current glyphs, so Update never needs to rewrite it.
@@ -761,6 +780,9 @@ OpenType features are the substitutions and positioning rules that run when text
   - `#ifdef VARIABLE` … `#endif` keeps code for variable fonts only; `#ifndef VARIABLE` for static fonts; `#else` for the other kind.
   - `condition 600 < wght < 900;` inside a feature: the rules after it (up to the next `condition` or the end of the feature) apply only in that part of the design space. Variable fonts get a feature variation; static fonts keep or drop the rules at their location. Values are axis values as in Font settings › Axes.
   - `pos @Uppercase 10 (wdth:80) 20;` gives a value that changes across the design space: 10 at the default and 20 at a width of 80 (master locations).
+  - `language ENG DEU FRA;` gives several languages the same rules.
+  - `sub @A by @B @C;` replaces each glyph of a class with the matching glyphs of others.
+  - Conditions can also test for hints, anchors, corners, metrics keys and layers, count paths, components, anchors and guides (`paths.@count`), compare `LSB` and `RSB`, and take `class(Name)` as an operand.
   - `lookupflag;` resets the lookup flags, and `delete x;` is written as `sub x by NULL;`.
 - **Preview in text tabs:** the **Features** button in a text tab lists every available feature with a checkbox, plus **Shape preview**. With Shape preview on, the sample text is shaped with the ticked features (using the same engine as browsers), so you can see `fi` become a ligature or `a` become its `ss01` alternate. Spacing edits are paused while Shape preview is on; turn it off to edit kerning again. `aalt` starts unticked, as in other apps, because it only lists alternates.
 
@@ -777,6 +799,8 @@ Choose the formats:
 - **OTF:** PostScript outlines: CFF for static fonts and CFF2 for the variable font (`Family-VF.otf`), with intermediate layers and alternates just as in the TrueType variable font. OTF exports carry the master's zones, stems and blue controls in the font's Private DICT, plus automatic stem hints and your manual glyph hints.
 - **WOFF2:** compressed web fonts, for static and variable fonts.
 - **WOFF:** WOFF 1.0 web fonts for older browsers and tools that don't read WOFF2. Each table is zlib-compressed (left as it is when that isn't smaller); the tables are the same as in the TTF.
+
+**Custom parameters at export.** These parameters, on the font or on one instance, change what's built: Add Class, Add Prefix, Add Feature, Export Glyphs, Reencode Glyphs, Scale to UPM, Export Folder, Don't use Production Names, Save as TrueType, Webfont Formats, Webfont Only, Ignore out of bounds instances and DisableAllAutomaticBehaviour. A value Kernest can't use, or a parameter its compiler has no setting for, is listed in the export results.
 
 And what happens before building:
 

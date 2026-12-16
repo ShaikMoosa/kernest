@@ -66,7 +66,8 @@ pub fn expand(font: &Font, text: &str, ctx: &Context) -> Result<String, Diagnost
         && !text.contains("lookup")
         && !text.contains("delete")
         && !text.contains(':')
-        && !text.contains("@MMK_")
+        && !text.contains("language")
+        && !text.contains('@')
     {
         return Ok(text.to_string());
     }
@@ -75,6 +76,8 @@ pub fn expand(font: &Font, text: &str, ctx: &Context) -> Result<String, Diagnost
     let t = tokens(font, &t, &numbers).map_err(|(o, e)| err(text, o, e))?;
     let t = varying_values(font, &t, ctx).map_err(|(o, e)| err(text, o, e))?;
     let t = statements(&t);
+    let t = languages(&t);
+    let t = class_substitutions(&t).map_err(|(o, e)| err(text, o, e))?;
     let t = lookup_syntax(&t);
     let t = kerning_classes(font, &t);
     conditions(font, &t, ctx).map_err(|(o, e)| err(text, o, e))
@@ -592,12 +595,86 @@ fn attribute(font: &Font, g: &Glyph, key: &str) -> Option<Val> {
         "rightKerningGroup" => Some(g.right_group.clone().map_or(Val::Null, Val::Str)),
         "tags" => Some(Val::List(g.tags.iter().cloned().map(Val::Str).collect())),
         "note" => Some(g.note.clone().map_or(Val::Null, Val::Str)),
+        "colorIndex" => Some(match g.color_label {
+            Some(crate::model::ColorLabel::Index(i)) => Val::Num(f64::from(i)),
+            _ => Val::Null,
+        }),
+        "leftMetricsKey" | "rightMetricsKey" | "widthMetricsKey" => {
+            let keys = &g.layer(&default_master(font).id)?.metrics_keys;
+            let value = match key {
+                "leftMetricsKey" => &keys.left,
+                "rightMetricsKey" => &keys.right,
+                _ => &keys.width,
+            };
+            Some(value.clone().map_or(Val::Null, Val::Str))
+        }
+        "isAligned" => {
+            // Placed by its anchors: it has components, and all of them are.
+            let l = g.layer(&default_master(font).id)?;
+            let mut aligned = l.shapes.iter().filter_map(|sh| match sh {
+                Shape::Component { align, .. } => Some(*align),
+                _ => None,
+            });
+            Some(Val::Bool(
+                aligned
+                    .next()
+                    .is_some_and(|first| first && aligned.all(|a| a)),
+            ))
+        }
+        "hasHints" => Some(Val::Bool(
+            g.layers
+                .iter()
+                .any(|l| !l.hints.is_empty() || !l.tt_hints.is_empty()),
+        )),
+        "hasPostScriptHints" => Some(Val::Bool(g.layers.iter().any(|l| !l.hints.is_empty()))),
+        "hasTrueTypeHints" => Some(Val::Bool(g.layers.iter().any(|l| !l.tt_hints.is_empty()))),
+        "hasAnchors" => Some(Val::Bool(g.layers.iter().any(|l| !l.anchors.is_empty()))),
+        "hasCorners" => Some(Val::Bool(g.layers.iter().any(|l| !l.parts.is_empty()))),
+        "hasAnnotations" => Some(Val::Bool(
+            g.layers.iter().any(|l| !l.annotations.is_empty()),
+        )),
+        "isSmartGlyph" => Some(Val::Bool(g.layers.iter().any(|l| l.smart.is_some()))),
+        "hasSpecialLayers" => {
+            Some(Val::Bool(g.layers.iter().any(|l| {
+                l.location.is_some() || !l.bracket.is_empty() || l.color.is_some()
+            })))
+        }
         "productionName" => Some(Val::Str(g.production_name.clone().unwrap_or_default())),
         "locked" => Some(Val::Bool(g.locked)),
         _ => {
-            // layer.width, layer.anchors.top.x / .y: the default master's layer.
-            let rest = key.strip_prefix("layer.")?;
-            let l = g.layer(&default_master(font).id)?;
+            // layer.width, layer.anchors.top.x / .y: the default master's layer;
+            // layer0, layer1… pick a master by its place.
+            let (which, rest) = key.strip_prefix("layer")?.split_once('.')?;
+            let master = if which.is_empty() {
+                default_master(font)
+            } else {
+                font.masters.get(which.parse::<usize>().ok()?)?
+            };
+            let l = g.layer(&master.id)?;
+            let components = || {
+                l.shapes
+                    .iter()
+                    .filter(|s| matches!(s, Shape::Component { .. }))
+                    .count()
+            };
+            let count = match rest {
+                "components.@count" => Some(components()),
+                "paths.@count" => Some(l.shapes.len() - components()),
+                "anchors.@count" => Some(l.anchors.len()),
+                "hints.@count" => Some(l.hints.len()),
+                "guides.@count" => Some(l.guides.len()),
+                _ => None,
+            };
+            if let Some(n) = count {
+                return Some(Val::Num(n as f64));
+            }
+            if rest == "LSB" || rest == "RSB" {
+                let side = crate::geometry::sidebearings(font, l);
+                return Some(match side {
+                    Some((left, right)) => Val::Num(if rest == "LSB" { left } else { right }),
+                    None => Val::Null,
+                });
+            }
             if rest == "width" {
                 return Some(Val::Num(l.width));
             }
@@ -662,7 +739,11 @@ fn lex_predicate(s: &str) -> R<Vec<PTok>> {
             ));
         } else if c.is_alphabetic() || c == '_' {
             let start = i;
-            while i < cs.len() && (cs[i].is_alphanumeric() || cs[i] == '_' || cs[i] == '.') {
+            while i < cs.len()
+                && (cs[i].is_alphanumeric()
+                    || matches!(cs[i], '_' | '.')
+                    || (cs[i] == '@' && cs[i - 1] == '.'))
+            {
                 i += 1;
             }
             out.push(PTok::Word(cs[start..i].iter().collect()));
@@ -701,6 +782,8 @@ enum Operand {
 struct PredParser {
     toks: Vec<PTok>,
     i: usize,
+    /// The classes `class(Name)` can name.
+    classes: BTreeMap<String, Vec<String>>,
 }
 
 const OPS: &[&str] = &[
@@ -780,6 +863,27 @@ impl PredParser {
                 "true" | "YES" | "yes" => Operand::Lit(Val::Bool(true)),
                 "false" | "NO" | "no" => Operand::Lit(Val::Bool(false)),
                 "nil" | "null" => Operand::Lit(Val::Null),
+                "class" if self.op_is("(") => {
+                    self.i += 1;
+                    let Some(PTok::Word(name)) = self.toks.get(self.i).cloned() else {
+                        return Err("class( needs a class name".into());
+                    };
+                    self.i += 1;
+                    if !self.op_is(")") {
+                        return Err("a bracket isn't closed".into());
+                    }
+                    self.i += 1;
+                    let members = self
+                        .classes
+                        .get(&name)
+                        .ok_or_else(|| format!("there is no class @{name}"))?;
+                    Operand::List(
+                        members
+                            .iter()
+                            .map(|m| Operand::Lit(Val::Str(m.clone())))
+                            .collect(),
+                    )
+                }
                 _ => Operand::Key(w),
             },
             PTok::Op(o) if o == "{" => {
@@ -896,7 +1000,11 @@ pub fn predicate_glyphs(font: &Font, predicate: &str) -> R<Vec<String>> {
     if toks.is_empty() {
         return Err("the glyph predicate is empty".into());
     }
-    let mut p = PredParser { toks, i: 0 };
+    let mut p = PredParser {
+        toks,
+        i: 0,
+        classes: class_definitions(&crate::features::combined(font)),
+    };
     let pred = p.or()?;
     if p.i != p.toks.len() {
         return Err(format!("unexpected text in $[{predicate}]"));
@@ -1205,6 +1313,260 @@ fn statements(text: &str) -> String {
         out.push_str(comment);
     }
     out
+}
+
+// --- Several languages, and substituting with classes (SMO-472) --------------------------
+
+const LANGUAGE_MODIFIERS: &[&str] = &[
+    "exclude_dflt",
+    "include_dflt",
+    "excludeDFLT",
+    "includeDFLT",
+    "required",
+];
+
+/// `language ENG DEU FRA;` applies what follows to each of the three: the first keeps
+/// the designer's lines, the others are repeated on one line after them.
+fn languages(text: &str) -> String {
+    let toks = fea_tokens(text);
+    let starts = |i: usize| i == 0 || matches!(toks[i - 1].text, ";" | "{" | "}");
+    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < toks.len() {
+        if toks[i].text != "language" || !starts(i) {
+            i += 1;
+            continue;
+        }
+        let Some(semi) = toks[i..].iter().position(|t| t.text == ";").map(|k| i + k) else {
+            break;
+        };
+        let words: Vec<&str> = toks[i + 1..semi].iter().map(|t| t.text).collect();
+        let (mods, tags): (Vec<&str>, Vec<&str>) = words
+            .into_iter()
+            .partition(|w| LANGUAGE_MODIFIERS.contains(w));
+        if tags.len() < 2 {
+            i = semi + 1;
+            continue;
+        }
+        // The rules end at the next `language` or `script`, or with the block.
+        let mut depth = 0usize;
+        let mut end = text.len();
+        let mut next = toks.len();
+        for (k, t) in toks.iter().enumerate().skip(semi + 1) {
+            match t.text {
+                "{" => depth += 1,
+                "}" if depth == 0 => {
+                    (end, next) = (t.start, k);
+                    break;
+                }
+                "}" => depth -= 1,
+                "language" | "script" if depth == 0 && starts(k) => {
+                    (end, next) = (t.start, k);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let body = &text[toks[semi].end..end];
+        let suffix = mods.iter().map(|m| format!(" {m}")).collect::<String>();
+        let again = one_line_reusing_lookups(body);
+        let mut out = format!("language {}{suffix};{body}", tags[0]);
+        for tag in &tags[1..] {
+            out.push_str(&format!(" language {tag}{suffix}; {again} "));
+        }
+        edits.push((toks[i].start, end, out));
+        i = next;
+    }
+    let mut out = text.to_string();
+    for (start, end, rep) in edits.into_iter().rev() {
+        out.replace_range(start..end, &rep);
+    }
+    out
+}
+
+/// The statements on one line without comments; a lookup defined among them is only
+/// referred to, since it can be defined once.
+fn one_line_reusing_lookups(body: &str) -> String {
+    let toks = fea_tokens(body);
+    let mut words: Vec<&str> = Vec::new();
+    let mut i = 0;
+    while i < toks.len() {
+        if toks[i].text == "lookup" && toks.get(i + 2).is_some_and(|t| t.text == "{") {
+            let name = toks[i + 1].text;
+            let mut depth = 0usize;
+            let mut k = i + 2;
+            while k < toks.len() {
+                match toks[k].text {
+                    "{" => depth += 1,
+                    "}" => {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                k += 1;
+            }
+            words.extend(["lookup", name, ";"]);
+            // Skip past the closing `} name;`.
+            while k < toks.len() && toks[k].text != ";" {
+                k += 1;
+            }
+            i = k + 1;
+            continue;
+        }
+        words.push(toks[i].text);
+        i += 1;
+    }
+    words.join(" ")
+}
+
+/// The glyph classes the text defines (`@name = [a b @other];`).
+pub(crate) fn class_definitions(text: &str) -> BTreeMap<String, Vec<String>> {
+    let code: String = text
+        .lines()
+        .map(|l| l.split('#').next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for statement in code.split(';') {
+        let Some((left, right)) = statement.split_once('=') else {
+            continue;
+        };
+        let Some(name) = left
+            .split_whitespace()
+            .last()
+            .and_then(|w| w.strip_prefix('@'))
+        else {
+            continue;
+        };
+        let mut members = Vec::new();
+        for word in right.replace(['[', ']'], " ").split_whitespace() {
+            match word.strip_prefix('@') {
+                Some(other) => members.extend(out.get(other).cloned().unwrap_or_default()),
+                None => members.push(word.to_string()),
+            }
+        }
+        out.insert(name.to_string(), members);
+    }
+    out
+}
+
+/// One item of a substitution: a glyph, `@class` or `[a b c]`, maybe marked with `'`.
+fn substitution_items(text: &str) -> Vec<(String, bool)> {
+    let mut out = Vec::new();
+    let mut rest = text.trim_start();
+    while !rest.is_empty() {
+        let end = if rest.starts_with('[') {
+            rest.find(']').map_or(rest.len(), |k| k + 1)
+        } else {
+            rest.find(|c: char| c.is_whitespace() || c == '\'' || c == '[')
+                .unwrap_or(rest.len())
+        };
+        let item = rest[..end].to_string();
+        rest = &rest[end..];
+        let marked = rest.starts_with('\'');
+        if marked {
+            rest = &rest[1..];
+        }
+        out.push((item, marked));
+        rest = rest.trim_start();
+    }
+    out
+}
+
+/// `sub @A by @B @C;` (also in context) becomes one substitution per member, since
+/// OpenType replaces one glyph at a time.
+fn class_substitutions(text: &str) -> Result<String, (usize, String)> {
+    if !text.contains(" by ") {
+        return Ok(text.to_string());
+    }
+    let classes = class_definitions(text);
+    let members = |item: &str| -> Option<Vec<String>> {
+        if let Some(name) = item.strip_prefix('@') {
+            return classes.get(name).cloned();
+        }
+        let inner = item.strip_prefix('[')?.strip_suffix(']')?;
+        let mut out = Vec::new();
+        for word in inner.split_whitespace() {
+            match word.strip_prefix('@') {
+                Some(name) => out.extend(classes.get(name)?.iter().cloned()),
+                None => out.push(word.to_string()),
+            }
+        }
+        Some(out)
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        let at = offset;
+        offset += line.len();
+        let code_end = line.find('#').unwrap_or(line.len());
+        let (code, comment) = line.split_at(code_end);
+        let mut result = String::new();
+        for piece in code.split_inclusive(';') {
+            let trimmed = piece.trim_start();
+            let indent = &piece[..piece.len() - trimmed.len()];
+            let body = trimmed
+                .strip_prefix("sub ")
+                .or_else(|| trimmed.strip_prefix("substitute "))
+                .and_then(|b| b.trim_end().strip_suffix(';'));
+            let expanded = body.and_then(|b| b.split_once(" by ")).and_then(|(l, r)| {
+                let (left, right) = (substitution_items(l), substitution_items(r));
+                if right.len() < 2 || left.is_empty() {
+                    return None;
+                }
+                let target = match left.iter().filter(|(_, m)| *m).count() {
+                    0 if left.len() == 1 => 0,
+                    1 => left.iter().position(|(_, m)| *m)?,
+                    _ => return None,
+                };
+                let from = members(&left[target].0)?;
+                Some((left, right, target, from))
+            });
+            let Some((left, right, target, from)) = expanded else {
+                result.push_str(piece);
+                continue;
+            };
+            let mut rules = Vec::new();
+            for (n, glyph) in from.iter().enumerate() {
+                let mut l: Vec<String> = left
+                    .iter()
+                    .map(|(i, m)| if *m { format!("{i}'") } else { i.clone() })
+                    .collect();
+                l[target] = if left[target].1 {
+                    format!("{glyph}'")
+                } else {
+                    glyph.clone()
+                };
+                let mut r = Vec::new();
+                for (item, _) in &right {
+                    match members(item) {
+                        Some(list) if list.len() == from.len() => r.push(list[n].clone()),
+                        Some(list) => {
+                            return Err((
+                                at,
+                                format!(
+                                    "{item} has {} glyphs but {} has {}",
+                                    list.len(),
+                                    left[target].0,
+                                    from.len()
+                                ),
+                            ))
+                        }
+                        None => r.push(item.clone()),
+                    }
+                }
+                rules.push(format!("sub {} by {};", l.join(" "), r.join(" ")));
+            }
+            result.push_str(indent);
+            result.push_str(&rules.join(" "));
+        }
+        out.push_str(&result);
+        out.push_str(comment);
+    }
+    Ok(out)
 }
 
 // --- Glyphs lookup syntax ---------------------------------------------------------------
@@ -1649,6 +2011,79 @@ pub fn describe(font: &Font, token: &str) -> R<String> {
 mod tests {
     use super::*;
     use crate::sample::sample_font;
+
+    /// The sample font with hand-written feature code, and what the compiler says.
+    fn compiles(code: &str) -> String {
+        let mut f = sample_font();
+        f.features = code.to_string();
+        let problems = crate::features::check(&f);
+        assert!(problems.is_empty(), "{problems:?}");
+        expand(&f, code, &Context::DEFAULT).unwrap()
+    }
+
+    #[test]
+    fn several_languages_share_their_rules() {
+        // SMO-472: one `language` statement for three languages.
+        let out = compiles(
+            "languagesystem DFLT dflt;\nlanguagesystem latn dflt;\nlanguagesystem latn ENG;\nlanguagesystem latn DEU;\nlanguagesystem latn FRA;\nfeature liga {\n  script latn;\n  language ENG DEU FRA exclude_dflt;\n  lookup one {\n    sub T o by L;\n  } one;\n} liga;\n",
+        );
+        for lang in ["ENG", "DEU", "FRA"] {
+            assert!(
+                out.contains(&format!("language {lang} exclude_dflt;")),
+                "{out}"
+            );
+        }
+        assert_eq!(out.matches("sub T o by L;").count(), 1, "{out}");
+        assert_eq!(out.matches("lookup one ;").count(), 2, "{out}");
+    }
+
+    #[test]
+    fn classes_substitute_one_member_at_a_time() {
+        let out = compiles(
+            "@A = [H O];\n@B = [I L];\n@C = [T E];\nfeature ccmp {\n  sub @A by @B @C;\n} ccmp;\n",
+        );
+        assert!(out.contains("sub H by I T; sub O by L E;"), "{out}");
+        let out = compiles(
+            "@A = [H O];\n@B = [I L];\nfeature ccmp {\n  sub o @A\' by @B period;\n} ccmp;\n",
+        );
+        assert!(
+            out.contains("sub o H\' by I period; sub o O\' by L period;"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn contextual_delete_compiles() {
+        let out = compiles("feature ccmp {\n  delete o\' period;\n} ccmp;\n");
+        assert!(out.contains("sub o\' period by NULL;"), "{out}");
+    }
+
+    #[test]
+    fn documented_predicates() {
+        let mut f = sample_font();
+        f.features = "@Round = [O o];\n".into();
+        let find = |q: &str| predicate_glyphs(&f, q).unwrap();
+        assert_eq!(find("name IN class(Round)"), vec!["O", "o"]);
+        assert!(find("layer.paths.@count == 2 AND case == upper").contains(&"O".to_string()));
+        assert!(find("layer0.LSB == 80").contains(&"H".to_string()));
+        assert!(find("colorIndex == 3").is_empty());
+        assert!(find("isAligned == true").is_empty());
+        for key in [
+            "hasHints",
+            "hasPostScriptHints",
+            "hasTrueTypeHints",
+            "hasAnchors",
+            "hasCorners",
+            "hasAnnotations",
+            "isSmartGlyph",
+            "hasSpecialLayers",
+        ] {
+            assert!(
+                find(&format!("{key} == false")).contains(&"H".to_string()),
+                "{key}"
+            );
+        }
+    }
 
     fn two_masters() -> Font {
         let mut f = sample_font();

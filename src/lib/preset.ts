@@ -17,6 +17,13 @@ const SHAPE_KEYS: Record<Preset, { rect: Key; ellipse: Key }> = {
   kernest: { rect: { key: "f" }, ellipse: { key: "e", shift: true } },
 };
 
+/** Rotate and Scale keep R and S, except where the preset gives R to the rectangle. */
+const TURN_KEYS: Record<Preset, { rotate: Key; scale: Key }> = {
+  figma: { rotate: { key: "r", shift: true }, scale: { key: "k" } },
+  glyphs: { rotate: { key: "r" }, scale: { key: "s" } },
+  kernest: { rotate: { key: "r" }, scale: { key: "s" } },
+};
+
 const STORE = "kernest.shortcutPreset";
 const CHANGED = "kernest:preset";
 
@@ -45,6 +52,7 @@ export function subscribePreset(listener: () => void): () => void {
 
 /** A tool's key under a preset, or null when the preset doesn't change it. */
 export function presetToolKey(tool: string, preset: Preset): Key | null {
+  if (tool === "rotate" || tool === "scale") return TURN_KEYS[preset][tool];
   return tool === "rect" || tool === "ellipse" ? SHAPE_KEYS[preset][tool] : null;
 }
 
