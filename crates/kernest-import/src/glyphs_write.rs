@@ -55,6 +55,24 @@ fn q(s: &str) -> String {
     out
 }
 
+/// A custom parameter's value. One read from a `.glyphs` file is already property
+/// list text and goes back unchanged; anything else (typed in Kernest) is quoted,
+/// so the file stays readable.
+fn parameter_value(value: &str) -> String {
+    // The key after it shows the value didn't end the dictionary or add keys.
+    let probe = format!("{{\nv = {value};\nz = 1;\n}}");
+    let whole = !value.trim().is_empty()
+        && glyphs_reader::Plist::parse(&probe).is_ok_and(|p| {
+            p.as_dict()
+                .is_some_and(|d| d.len() == 2 && d.contains_key("v") && d.contains_key("z"))
+        });
+    if whole {
+        value.to_string()
+    } else {
+        q(value)
+    }
+}
+
 fn node_type(kind: NodeKind, smooth: bool) -> &'static str {
     match (kind, smooth) {
         (NodeKind::Line, false) => "l",
@@ -1332,11 +1350,7 @@ fn glyphs_source_text(font: &Font) -> String {
         if ours || p.name.trim().is_empty() {
             continue;
         }
-        let value = if p.value.trim().is_empty() {
-            "\"\""
-        } else {
-            p.value.as_str()
-        };
+        let value = parameter_value(&p.value);
         let off = if p.disabled { "disabled = 1;\n" } else { "" };
         params.push(format!(
             "{{\n{off}name = {};\nvalue = {value};\n}}",
@@ -1519,11 +1533,7 @@ fn glyphs_source_text(font: &Font) -> String {
                 {
                     continue;
                 }
-                let value = if p.value.trim().is_empty() {
-                    "\"\""
-                } else {
-                    p.value.as_str()
-                };
+                let value = parameter_value(&p.value);
                 let off = if p.disabled { "disabled = 1;\n" } else { "" };
                 mp.push(format!(
                     "{{\n{off}name = {};\nvalue = {value};\n}}",
@@ -1687,11 +1697,7 @@ pub(crate) fn instance_entries(font: &Font) -> Vec<String> {
                 .iter()
                 .filter(|p| !p.name.trim().is_empty())
             {
-                let value = if p.value.trim().is_empty() {
-                    "\"\""
-                } else {
-                    p.value.as_str()
-                };
+                let value = parameter_value(&p.value);
                 let off = if p.disabled { "disabled = 1;\n" } else { "" };
                 ip.push(format!(
                     "{{\n{off}name = {};\nvalue = {value};\n}}",
@@ -1854,4 +1860,26 @@ value = 0;
         ));
     }
     insts
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn typed_parameter_values_are_quoted_and_file_ones_kept() {
+        for kept in [
+            "2000",
+            "Web",
+            "\"Both; a b\"",
+            "(\n\"b=0041\"\n)",
+            "{a = 1;}",
+        ] {
+            assert_eq!(super::parameter_value(kept), kept);
+        }
+        for typed in ["ss07; sub a by b;", "Web Fonts", "a; b = c", "x;\n}", ""] {
+            let written = super::parameter_value(typed);
+            let file = format!("{{\nv = {written};\n}}");
+            let read = glyphs_reader::Plist::parse(&file).unwrap();
+            assert_eq!(read.get("v").and_then(|v| v.as_str()), Some(typed));
+        }
+    }
 }
