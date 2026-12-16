@@ -82,6 +82,9 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
   const [copied, setCopied] = useState(copiedKerning);
   const [options, setOptions] = useState<SearchOptions>(DEFAULT_OPTIONS);
   const [selected, setSelected] = useState<string | null>(null);
+  // Ctrl+click and Shift+click mark more pairs, to copy or delete them together.
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const [sort, setSort] = useState<{ by: "left" | "value" | "right"; down: boolean } | null>(null);
   const tableRef = useRef<HTMLTableElement>(null);
   // Select the pair a text tab asked for, clearing any search that would hide it.
   useEffect(() => {
@@ -110,7 +113,9 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
     }
   };
   const copy = () => {
-    copiedKerning = { from: masterName, pairs: (data?.pairs ?? []).map((p) => ({ ...p })) };
+    // Several marked pairs are copied on their own; otherwise the whole master.
+    const some = marked.size > 1 ? (data?.pairs ?? []).filter((p) => marked.has(`${p.left}|${p.right}`)) : data?.pairs ?? [];
+    copiedKerning = { from: masterName, pairs: some.map((p) => ({ ...p })) };
     setCopied(copiedKerning);
     const text = copiedKerning.pairs.map((p) => `${p.left}\t${p.right}\t${p.value}`).join("\n");
     navigator.clipboard?.writeText(text).catch(() => {});
@@ -169,7 +174,43 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
   }, [data, query, options, fontSelection]);
   const groupPairs = data?.pairs.filter(isGroupPair).length ?? 0;
   const pairKey = (p: KernPair) => `${p.left}|${p.right}`;
+  const sorted = sort
+    ? [...shown].sort((a, b) => (sort.by === "value" ? a.value - b.value : a[sort.by].localeCompare(b[sort.by])) * (sort.down ? -1 : 1))
+    : shown;
   const current = shown.find((p) => pairKey(p) === selected) ?? null;
+  const chosen = sorted.filter((p) => marked.has(pairKey(p)) || pairKey(p) === selected);
+  const pick = (key: string, e: React.MouseEvent) => {
+    if (e.ctrlKey) {
+      setMarked((m) => { const next = new Set(m); if (selected) next.add(selected); if (!next.delete(key)) next.add(key); return next; });
+    } else if (e.shiftKey && selected) {
+      const keys = sorted.map(pairKey);
+      const [from, to] = [keys.indexOf(selected), keys.indexOf(key)].sort((a, b) => a - b);
+      setMarked(new Set(keys.slice(from, to + 1)));
+      return;
+    } else {
+      setMarked(new Set());
+    }
+    setSelected(key);
+  };
+  const remove = async () => {
+    for (const p of chosen) if (!(await set(p.left, p.right, 0))) break;
+    setMarked(new Set());
+    setSelected(null);
+  };
+  const tableKey = (e: React.KeyboardEvent) => {
+    if (e.target instanceof HTMLInputElement) return;
+    if (e.key === "Delete" && chosen.length) { e.preventDefault(); remove(); return; }
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    const at = sorted.findIndex((p) => pairKey(p) === selected);
+    const next = sorted[Math.max(0, Math.min(sorted.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))];
+    if (next) { setSelected(pairKey(next)); setMarked(new Set()); }
+  };
+  const header = (by: "left" | "value" | "right", label: string, className?: string) => (
+    <th className={className} aria-sort={sort?.by === by ? (sort.down ? "descending" : "ascending") : "none"}>
+      <button type="button" className="kern-sort" onClick={() => setSort({ by, down: sort?.by === by && !sort.down })}>{label}{sort?.by === by ? (sort.down ? " ↓" : " ↑") : ""}</button>
+    </th>
+  );
   // The preview draws the first glyph of a group in place of the group.
   const stand = (side: string, left: boolean) => (side.startsWith("@") ? membersOf(side, left)[0] ?? null : side);
 
@@ -190,10 +231,10 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
       )}
       <div className="kern-body">
         <div className="kern-main">
-          <div className="kern-table-wrap">
+          <div className="kern-table-wrap" role="presentation" tabIndex={-1} onKeyDown={tableKey}>
             <table className="kern-table" ref={tableRef}>
               <thead>
-                <tr><th>{t("Left")}</th><th className="num">{t("Value")}</th><th>{t("Right")}</th><th>{t("Type")}</th><th aria-label={t("Actions")} /></tr>
+                <tr>{header("left", t("Left"))}{header("value", t("Value"), "num")}{header("right", t("Right"))}<th>{t("Type")}</th><th aria-label={t("Actions")} /></tr>
               </thead>
               <tbody>
                 <tr className="add-row">
@@ -208,11 +249,11 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
                     }}><AddIcon size={14} /> {t("Add pair")}</button>
                   </td>
                 </tr>
-                {shown.map((p) => {
+                {sorted.map((p) => {
                   const group = isGroupPair(p);
                   const key = pairKey(p);
                   return (
-                    <tr key={key} className={selected === key ? "is-selected" : undefined} onClick={() => setSelected(key)} aria-selected={selected === key}>
+                    <tr key={key} className={selected === key || marked.has(key) ? "is-selected" : undefined} onClick={(e) => pick(key, e)} aria-selected={selected === key || marked.has(key)}>
                       <td className={p.left.startsWith("@") ? "side group" : "side glyph"}>{p.left}{members(p.left, true)}</td>
                       <td className="num"><ValueField value={p.value} onCommit={(v) => set(p.left, p.right, v)} onInvalid={onError} /></td>
                       <td className={p.right.startsWith("@") ? "side group" : "side glyph"}>{p.right}{members(p.right, false)}</td>
@@ -238,8 +279,8 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
             <datalist id="kern-groups">{data?.groups.map((g) => <option key={g} value={`@${g}`} />)}</datalist>
           </div>
           <footer className="kern-footer">
-            <button type="button" className="btn btn-danger btn-sm" disabled={!current} title={t("Delete pair")} aria-label={t("Delete the selected pair")}
-              onClick={() => { if (current) set(current.left, current.right, 0).then(() => setSelected(null)); }}>−</button>
+            <button type="button" className="btn btn-danger btn-sm" disabled={!chosen.length} title={t("Delete pair")} aria-label={t("Delete the selected pair")}
+              onClick={remove}>−</button>
             <button type="button" className="btn btn-secondary btn-sm" title={t("Removes zero pairs, pairs naming missing glyphs or groups, and exceptions equal to their group")} onClick={() => tidy(false)}>{t("Clean Up")}</button>
             <button type="button" className="btn btn-secondary btn-sm" title={t("Moves glyph pairs one step up to their groups (T–m → @T–m → @T–@n); real exceptions stay")} onClick={() => tidy(true)}>{t("Compress")}</button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={!data?.pairs.length} onClick={copy}>{t("Copy")}</button>
@@ -255,7 +296,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
             </label>
             <span className="spacer" />
             <span className="k-caption muted">
-              {current ? `${t("1 selected")} · ` : ""}
+              {chosen.length ? `${tn(chosen.length, "{n} selected", "{n} selected")} · ` : ""}
               {t("{pairs} pairs ({groups} group, {exceptions} exceptions)", { pairs: data?.pairs.length ?? 0, groups: groupPairs, exceptions: (data?.pairs.length ?? 0) - groupPairs })}
               {shown.length !== (data?.pairs.length ?? 0) ? ` · ${tn(shown.length, "{n} shown", "{n} shown")}` : ""}
               {" · "}{t("A value of 0 deletes a pair")}

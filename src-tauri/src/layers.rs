@@ -213,6 +213,23 @@ pub fn add_backup_layer(
     })
 }
 
+/// Renames a backup layer.
+#[tauri::command]
+pub fn rename_backup_layer(
+    state: State<AppState>,
+    glyph: String,
+    key: String,
+    name: String,
+) -> CmdResult<DocStatus> {
+    let r = apply(&state, &glyph, |f| {
+        Ok((
+            layers::rename_backup(f, &glyph, &key, &name)?,
+            String::new(),
+        ))
+    })?;
+    Ok(r.status)
+}
+
 /// Swaps a backup's drawing with its master's.
 #[tauri::command]
 pub fn use_backup_layer(

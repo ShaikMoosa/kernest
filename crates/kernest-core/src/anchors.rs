@@ -215,6 +215,25 @@ pub fn remove_anchors(
     })
 }
 
+/// Puts a layer's anchors back to the ones suggested for its glyph (Glyph › Reset
+/// Anchors), in this layer or, when the glyph is compatible, in every master.
+pub fn reset_anchors(font: &Font, glyph: &str, key: &str, all_masters: bool) -> R<Font> {
+    let keys = target_keys(font, glyph, key, all_masters)?;
+    let g = font.glyph(glyph).ok_or_else(|| no_glyph(glyph))?;
+    let mut out = font.clone();
+    for key in keys {
+        let layer = g.layer(&key).ok_or_else(|| no_layer(glyph, &key))?;
+        let anchors = suggested_anchors(font, g, layer);
+        let l = out
+            .glyph_mut(glyph)
+            .and_then(|g| g.layer_mut(&key))
+            .ok_or_else(|| no_layer(glyph, &key))?;
+        l.anchor_contexts.clear();
+        l.anchors = anchors;
+    }
+    Ok(out)
+}
+
 // ---------- Alignment ----------
 
 fn apply(t: &[f64; 6], x: f64, y: f64) -> (f64, f64) {

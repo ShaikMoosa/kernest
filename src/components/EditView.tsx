@@ -383,6 +383,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   // Component from Selection: the name being typed and any problem with it.
   // The last scale, rotation or slant typed, so it can be taken back with a button.
   const [lastTf, setLastTf] = useState<{ sx?: number; sy?: number; rot?: number; kx?: number; ky?: number } | null>(null);
+  const [hideBackups, setHideBackups] = useState(false);
+  const [onlyMaster, setOnlyMaster] = useState(false);
   const [replacing, setReplacing] = useState<number | null>(null);
   const [compFromSel, setCompFromSel] = useState<{ name: string; error: string | null; busy: boolean } | null>(null);
   const saveSmartDialog = useCallback(async (v: { axes?: { name: string; min: number; max: number }[]; pole?: Record<string, number> }) => {
@@ -781,6 +783,17 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       }
     });
   }, [glyph, masterId, accept, onError]);
+
+  const resetAnchors = () => {
+    chain.current = chain.current.then(async () => {
+      try {
+        accept(await backend.resetAnchors(glyph, masterId, true));
+        setAnchorSel(new Set());
+      } catch (e) {
+        onError(e);
+      }
+    });
+  };
 
   const removeAnchorsNamed = useCallback((names: string[]) => {
     if (!names.length) return;
@@ -2114,6 +2127,26 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       }
       commit(next, d.lastComps ?? latest.current.comps);
     }
+    else if (d.mode === "anchor" && d.moved && e.altKey) {
+      // Alt-dragging leaves the anchor where it was and puts a copy where it's dropped.
+      const fin = d.lastAnchors ?? latest.current.anchors;
+      const copy = fin.find((a) => a.name === d.anchor);
+      setAnchors(d.baseAnchors);
+      if (copy) {
+        const taken = new Set(d.baseAnchors.map((a) => a.name));
+        let n = 1;
+        while (taken.has(`${copy.name}_${n}`)) n++;
+        const name = `${copy.name}_${n}`;
+        chain.current = chain.current.then(async () => {
+          try {
+            accept(await backend.addAnchor(glyph, masterId, name, copy.x, copy.y, true));
+            setAnchorSel(new Set([name]));
+          } catch (err) {
+            onError(err);
+          }
+        });
+      }
+    }
     else if (d.mode === "anchor" && d.moved) {
       const fin = d.lastAnchors ?? latest.current.anchors;
       const moves = d.baseAnchors
@@ -2474,6 +2507,24 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         const next = stepPoint(paths, selection, e.shiftKey ? -1 : 1);
         if (next) { setSelection(next); e.preventDefault(); return; }
       }
+      const guide = latest.current.guideSel;
+      if (guide && !e.ctrlKey && !e.altKey && (e.key === "Tab" || e.key.startsWith("Arrow"))) {
+        const { localGuides, globalGuides } = latest.current;
+        const current = (guide.scope === "local" ? localGuides : globalGuides)[guide.index];
+        if (e.key === "Tab") {
+          const all: GuideRef[] = [...globalGuides.map((_, index) => ({ scope: "global" as const, index })), ...localGuides.map((_, index) => ({ scope: "local" as const, index }))];
+          const at = all.findIndex((g) => g.scope === guide.scope && g.index === guide.index);
+          if (all.length) setGuideSel(all[(at + (e.shiftKey ? -1 : 1) + all.length) % all.length]);
+          e.preventDefault();
+          return;
+        }
+        const step = nudgeStep(e.key, { shift: e.shiftKey, ctrl: false }, layer?.keyboardIncrements);
+        if (step && current) {
+          if (!current.locked) updateGuide(guide, { x: current.x + step[0], y: current.y + step[1] });
+          e.preventDefault();
+          return;
+        }
+      }
       // Alt+arrows move the selected points without their handles (SMO-91).
       // Alt+arrows move points without handles; Alt+Delete goes on to the delete below.
       if (e.altKey && e.ctrlKey && e.key.startsWith("Arrow") && selection.size) {
@@ -2588,7 +2639,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, selectShape, preset, layer?.keyboardIncrements]);
+  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements]);
 
   const glyphNames = useMemo(() => new Set(glyphs.map((g) => g.name)), [glyphs]);
 
@@ -2709,7 +2760,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         add({ label: comps[comp].locked ? t("Unlock Component") : t("Lock Component"), onSelect: () => toggleComponentLocked(comp) });
       }
       rule();
-      if (!editingBackground) add({ label: t("Add Anchor"), onSelect: () => addAnchorAt(m.wx, m.wy) });
+      if (!editingBackground) {
+        add({ label: t("Add Anchor"), onSelect: () => addAnchorAt(m.wx, m.wy) });
+        add({ label: t("Reset Anchors"), onSelect: resetAnchors });
+      }
+      if (selection.size === 2) {
+        const [from, to] = [...selection].map((k) => { const [pi, ni] = parseKey(k); return paths[pi].nodes[ni]; });
+        const angle = Math.round((Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI * 100) / 100;
+        add({ label: t("Add Guide Through These Nodes"), onSelect: () => addGuideAt(from.x, from.y, angle) });
+      }
       add({ label: t("Add Horizontal Guide"), onSelect: () => addGuideAt(m.wx, m.wy, 0) });
       add({ label: t("Add Vertical Guide"), onSelect: () => addGuideAt(m.wx, m.wy, 90) });
     }
@@ -2744,7 +2803,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             <div className="layers-body">
               <ul className="layer-list" aria-label={t("Layer")}>
                 {layerList
-                  .filter((l) => (l.kind === "master" ? true : l.kind === "brace" || l.masterId === master))
+                  .filter((l) => (l.kind === "master" ? !onlyMaster || l.key === master : l.kind === "brace" || l.masterId === master))
+                  .filter((l) => !hideBackups || l.kind !== "backup" || l.key === masterId)
                   .map((l) => {
                     const current = l.key === masterId;
                     const switchable = l.kind !== "master" || l.key === master;
@@ -2761,6 +2821,26 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                     );
                   })}
               </ul>
+              <div className="layer-filters">
+                <label className="check-row"><input type="checkbox" checked={onlyMaster} onChange={(e) => setOnlyMaster(e.target.checked)} /><span className="k-caption">{t("Only this master")}</span></label>
+                {layerList.some((l) => l.kind === "backup") && <label className="check-row"><input type="checkbox" checked={hideBackups} onChange={(e) => setHideBackups(e.target.checked)} /><span className="k-caption">{t("Hide backups")}</span></label>}
+              </div>
+              {currentLayer?.kind === "backup" && (
+                <label className="info-field">
+                  <span className="k-caption muted">{t("Backup name")}</span>
+                  <input key={currentLayer.key + currentLayer.label} className="metric-input anchor-name-input" defaultValue={currentLayer.label}
+                    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                    onBlur={async (e) => {
+                      const name = e.target.value.trim();
+                      if (!name || name === currentLayer.label) { e.target.value = currentLayer.label; return; }
+                      try {
+                        onCommitted(await backend.renameBackupLayer(glyph, currentLayer.key, name));
+                      } catch (err) {
+                        onError(err);
+                      }
+                    }} />
+                </label>
+              )}
               <div className="layer-actions">
                 {(!simple || layerList.some((l) => l.kind === "brace")) && <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("brace", false)} title={t("Add an intermediate (brace) layer")}>{t("+ Intermediate")}</button>}
                 {(!simple || layerList.some((l) => l.kind === "bracket")) && <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("bracket", false)} title={t("Add an alternate design (bracket layers)")}>{t("+ Alternate")}</button>}
@@ -2911,12 +2991,21 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               setBoxFor(null);
               return;
             }
+            const ah = hitAnchor(sp);
+            if (ah) {
+              setAnchorSel(new Set([ah]));
+              setTimeout(() => wrapRef.current?.closest(".editor")?.querySelector<HTMLInputElement>(".anchor-name-input")?.select(), 60);
+              return;
+            }
             const gh = hitGuide(sp);
             if (gh) {
               setGuideSel(gh);
               setSelection(new Set());
               setCompSel(new Set());
               setAnchorSel(new Set());
+              const g = (gh.scope === "local" ? localGuides : globalGuides)[gh.index];
+              const knob = toScreen(g.x, g.y);
+              if (!g.locked && Math.hypot(knob.x - sp.x, knob.y - sp.y) <= HIT) updateGuide(gh, { angle: (g.angle + 90) % 180 });
               return;
             }
             const hit = hitNode(sp);
@@ -3919,6 +4008,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               <span className="spacer" />
               <button type="button" className="icon-btn" aria-label={t("Add Anchor")} title={t("Add Anchor")} disabled={layer.glyphLocked}
                 onClick={() => addAnchorAt(layer.width / 2, anchors.some((a) => a.name === "top") ? 0 : layer.metrics.capHeight)}>+</button>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={layer.glyphLocked} title={t("Replace the anchors with the ones suggested for this glyph, in every master")} onClick={resetAnchors}>{t("Reset")}</button>
             </div>
             {anchors.length === 0 ? <p className="k-caption muted">{t("No anchors. Right-click the canvas to add one.")}</p> : (
               <div className="inspector-chips">
