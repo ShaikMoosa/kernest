@@ -66,7 +66,8 @@ fn parse(key: &str) -> Result<Key, String> {
     let (body, at) = match body.rsplit_once('@') {
         Some((head, height)) => match height.trim().parse::<f64>() {
             Ok(h) if h.is_finite() => (head.trim_end(), Some(h)),
-            _ => return Err(format!("\"{key}\": after @ comes a height, like =n@200")),
+            // Not a height: an @ inside a glyph name.
+            _ => (body, None),
         },
         None => (body, None),
     };
@@ -556,7 +557,8 @@ mod tests {
         assert_eq!((k.source, k.at), (Source::Same("A".into()), Some(200.0)));
         let k = parse("=|A+10@-20").unwrap();
         assert_eq!((k.op, k.at), (Some(('+', 10.0)), Some(-20.0)));
-        assert!(parse("=A@x").is_err());
+        // An @ that isn't followed by a height belongs to the glyph name.
+        assert_eq!(parse("=A@x").unwrap().source, Source::Same("A@x".into()));
         let mut m = std::collections::BTreeMap::new();
         m.insert("A".to_string(), "Aa".to_string());
         assert_eq!(rename_in_key("==A@200", &m).as_deref(), Some("==Aa@200"));
