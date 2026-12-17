@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ConfirmHost } from "./components/ConfirmHost";
-import { askUser } from "./lib/confirm";
+import { askChoices, askUser } from "./lib/confirm";
 import { PanelToggles } from "./components/PanelToggles";
 import { setSimpleMode, useSimpleMode } from "./lib/mode";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
@@ -958,12 +958,21 @@ export default function App() {
     if (!font || names.length === 0) return;
     const shown = names.slice(0, 6).join(", ") + (names.length > 6 ? ` ${tn(names.length - 6, "and {n} more", "and {n} more")}` : "");
     const msg = names.length === 1
-      ? t("Remove the glyph {names}?\n\nComponents that use it are turned into outlines in other glyphs. You can undo this with Ctrl+Z.", { names: shown })
-      : tn(names.length, "Remove {n} glyph: {names}?\n\nComponents that use them are turned into outlines in other glyphs. You can undo this with Ctrl+Z.", "Remove {n} glyphs: {names}?\n\nComponents that use them are turned into outlines in other glyphs. You can undo this with Ctrl+Z.", { names: shown });
-    const ok = await askUser({ title: t("Remove Glyph"), message: msg, okLabel: t("Remove"), danger: true });
-    if (!ok) return;
+      ? t("Remove the glyph {names}?\n\nYou can undo this with Ctrl+Z.", { names: shown })
+      : tn(names.length, "Remove {n} glyph: {names}?\n\nYou can undo this with Ctrl+Z.", "Remove {n} glyphs: {names}?\n\nYou can undo this with Ctrl+Z.", { names: shown });
+    const picked = await askChoices({
+      title: t("Remove Glyph"),
+      message: msg,
+      okLabel: t("Remove"),
+      danger: true,
+      choices: [
+        { id: "decompose", label: t("Turn components that use it into outlines (otherwise they are removed)"), checked: true },
+        { id: "unlink", label: t("Clear metrics keys that follow it, keeping their values"), checked: true },
+      ],
+    });
+    if (!picked) return;
     try {
-      const s = await backend.removeGlyphs(names);
+      const s = await backend.removeGlyphs(names, picked.decompose, picked.unlink);
       setFontSelection([]);
       onStructureChanged(s);
       setToast({ kind: "info", text: names.length === 1 ? t("Removed {name}", { name: names[0] }) : tn(names.length, "Removed {n} glyph", "Removed {n} glyphs") });

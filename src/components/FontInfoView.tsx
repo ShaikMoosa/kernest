@@ -547,6 +547,8 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
   const setAxes = (v: Axis[] | null) => { drafts.current.axes = v; setAxesState(v); };
   const setInstances = (v: Instance[] | null) => { drafts.current.instances = v; setInstState(v); };
   const setVariableFonts = (v: VariableFontSetting[] | null) => { drafts.current.variableFonts = v; setVfState(v); };
+  // The style being dragged in the list.
+  const draggedInstance = useRef<number | null>(null);
   const [adding, setAdding] = useState<{ name: string; copyFrom: string; location: Location } | null>(null);
   // The "Add from font…" dialog: a picked source and its per-master compatibility report.
   const [foreign, setForeign] = useState<{ path: string; previews: ForeignMasterPreview[] } | null>(null);
@@ -1136,7 +1138,20 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
             <ul className="fi-style-list" aria-label={t("Styles (instances)")}>
               {instDraft.map((it, i) => (
                 <li key={i}>
-                  <button type="button" className={`list-item${i === Math.min(picked, instDraft.length - 1) ? " is-selected" : ""}`} aria-pressed={i === Math.min(picked, instDraft.length - 1)} onClick={() => setPicked(i)}>
+                  <button type="button" draggable className={`list-item${i === Math.min(picked, instDraft.length - 1) ? " is-selected" : ""}`} aria-pressed={i === Math.min(picked, instDraft.length - 1)} onClick={() => setPicked(i)}
+                    onDragStart={(e) => { draggedInstance.current = i; e.dataTransfer.setData("text/plain", String(i)); }}
+                    onDragOver={(e) => { if (draggedInstance.current !== null) e.preventDefault(); }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const from = draggedInstance.current;
+                      draggedInstance.current = null;
+                      if (from === null || from === i) return;
+                      const next = [...curInst()];
+                      const [moved] = next.splice(from, 1);
+                      next.splice(i, 0, moved);
+                      setPicked(i);
+                      setInstances(next);
+                    }}>
                     <span>{it.name}</span>
                     <span className="list-meta">{Object.values(it.location).map((v) => Math.round(v)).join(" · ")}</span>
                   </button>
@@ -1153,6 +1168,16 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                     onClick={() => { const next = [...curInst()]; [next[i], next[i + step]] = [next[i + step], next[i]]; setPicked(i + step); setInstances(next); }}>{label}</button>
                 );
               })}
+            </div>
+          )}
+          {instDraft.length > 0 && (
+            <div className="fi-row">
+              <button type="button" className="btn btn-secondary btn-sm" disabled={info.axes.length === 0}
+                title={t("Adds a master here, with the outlines the font interpolates at this instance")}
+                onClick={async () => {
+                  const it = instDraft[Math.min(picked, instDraft.length - 1)];
+                  await apply(() => backend.addMasterAtInstance(it.name, it.location));
+                }}>{t("Instance as master")}</button>
             </div>
           )}
           {instDraft.length === 0 ? (

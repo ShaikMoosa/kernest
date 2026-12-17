@@ -564,6 +564,22 @@ pub fn add_master(
     })
 }
 
+/// Adds a master at an instance's place: its outlines, metrics and kerning are what
+/// the font interpolates there now (Handbook 13.2 "Instance as Master").
+#[tauri::command]
+pub fn add_master_at_instance(
+    state: State<AppState>,
+    name: String,
+    location: BTreeMap<String, f64>,
+) -> CmdResult<FontInfoView> {
+    edit(&state, |f| {
+        if name.trim().is_empty() {
+            return Err("Enter a master name.".to_string());
+        }
+        kernest_core::interpolate::add_master_at(f, &location, name.trim())
+    })
+}
+
 /// Compatibility of every master in another font against this one, before adding any.
 #[tauri::command]
 pub fn preview_foreign_masters(

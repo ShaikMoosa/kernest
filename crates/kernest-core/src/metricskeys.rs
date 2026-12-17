@@ -9,6 +9,9 @@
 //! | `=n+10`   | plus 10 (also `-`, `*`, `/`) |                          |              |
 //! | `=40`     | exactly 40                 |                            |              |
 //! | `=+20`    | the automatic value + 20 on a composite placed by its anchors (Handbook 8.1.4); elsewhere exactly 20 | | |
+//! | `=\|`     | the glyph's own opposite side, which centres it | | |
+//! | `=n@200`  | measured 200 units above the baseline instead of at the outline's edge | | |
+//! | `==n`     | a local key: it is kept for one master only (see [`is_local`]) | | |
 //!
 //! Keys are stored per layer and applied with [`apply_layer`] or, for a whole font
 //! (for example before export), [`apply_all`].
@@ -35,20 +38,38 @@ enum Source {
     /// `=+n` / `=-n`: an offset to the metrics a composite takes from its first
     /// component (Handbook 8.1.4). On other layers it is the plain value, as before.
     Auto(f64),
+    /// `=|` alone: the opposite side of the glyph itself.
+    Mirror,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 struct Key {
     source: Source,
     op: Option<(char, f64)>,
+    /// `@200`: where above the baseline a sidebearing is measured.
+    at: Option<f64>,
+}
+
+/// Whether `key` is a local key (`==n`), which belongs to one master.
+pub fn is_local(key: &str) -> bool {
+    key.trim().starts_with("==")
 }
 
 fn parse(key: &str) -> Result<Key, String> {
     let body = key
         .trim()
         .strip_prefix('=')
-        .ok_or_else(|| format!("\"{key}\": a metrics key starts with \"=\", like =n or =|H"))?
-        .trim();
+        .ok_or_else(|| format!("\"{key}\": a metrics key starts with \"=\", like =n or =|H"))?;
+    // A second `=` makes the key local; it reads the same.
+    let body = body.strip_prefix('=').unwrap_or(body).trim();
+    // `@200` at the end: the height a sidebearing is measured at.
+    let (body, at) = match body.rsplit_once('@') {
+        Some((head, height)) => match height.trim().parse::<f64>() {
+            Ok(h) if h.is_finite() => (head.trim_end(), Some(h)),
+            _ => return Err(format!("\"{key}\": after @ comes a height, like =n@200")),
+        },
+        None => (body, None),
+    };
     // Split off a trailing arithmetic operation: the last + - * / followed by a number.
     let mut op = None;
     let mut name = body;
@@ -65,6 +86,7 @@ fn parse(key: &str) -> Result<Key, String> {
                 return Ok(Key {
                     source: Source::Auto(v),
                     op: None,
+                    at,
                 });
             }
         }
@@ -72,20 +94,32 @@ fn parse(key: &str) -> Result<Key, String> {
     if name.is_empty() {
         return Err(format!("\"{key}\" doesn't name a glyph"));
     }
+    if name == "|" && op.is_some() {
+        return Err(format!("\"{key}\": =| stands alone"));
+    }
     if let Ok(v) = name.parse::<f64>() {
         if op.is_none() {
             return Ok(Key {
                 source: Source::Value(v),
                 op: None,
+                at,
             });
         }
     }
     let source = match name.strip_prefix('|') {
         Some(n) if !n.trim().is_empty() => Source::Opposite(n.trim().to_string()),
-        Some(_) => return Err(format!("\"{key}\" doesn't name a glyph")),
+        Some(_) => Source::Mirror,
         None => Source::Same(name.to_string()),
     };
-    Ok(Key { source, op })
+    Ok(Key { source, op, at })
+}
+
+/// Whether `key` follows one of the named glyphs (`=n`, `=|n+10`, `==n@200`).
+pub fn follows_any(key: &str, names: &std::collections::HashSet<&str>) -> bool {
+    match parse(key).map(|k| k.source) {
+        Ok(Source::Same(n) | Source::Opposite(n)) => names.contains(n.as_str()),
+        _ => false,
+    }
 }
 
 /// Checks that `key` is a well-formed metrics key.
@@ -127,7 +161,7 @@ pub fn rename_in_key(
     let (name, opposite) = match &parsed.source {
         Source::Same(n) => (n, false),
         Source::Opposite(n) => (n, true),
-        Source::Value(_) | Source::Auto(_) => return None,
+        Source::Value(_) | Source::Auto(_) | Source::Mirror => return None,
     };
     let new = renames.get(name)?;
     let mut out = String::from("=");
@@ -142,6 +176,13 @@ pub fn rename_in_key(
         } else {
             out.push_str(&format!("{v}"));
         }
+    }
+    if let Some(h) = parsed.at {
+        out.push_str(&format!("@{h}"));
+    }
+    // A local key stays local.
+    if is_local(key) {
+        out.insert(0, '=');
     }
     Some(out)
 }
@@ -168,34 +209,56 @@ fn references(layer: &Layer, side: Side) -> Vec<(String, Side)> {
             };
             vec![(n, other)]
         }
-        Source::Value(_) | Source::Auto(_) => Vec::new(),
+        Source::Value(_) | Source::Auto(_) | Source::Mirror => Vec::new(),
+    }
+}
+
+/// A sidebearing of `layer` measured at `height` above the baseline: the gap between
+/// the advance's edge and where a horizontal line at that height first meets ink.
+fn sidebearing_at(font: &Font, layer: &Layer, left: bool, height: f64) -> Option<f64> {
+    const FAR: f64 = 100_000.0;
+    let m = crate::measure::measure(font, layer, (-FAR, height), (FAR, height));
+    let xs = m.hits.iter().map(|h| h.x);
+    if left {
+        xs.reduce(f64::min)
+    } else {
+        xs.reduce(f64::max).map(|x| layer.width - x)
     }
 }
 
 /// The value `key` gives for `side`, looking at the other glyph's layer for the same
-/// master (`master_id`). `None` if the other glyph is empty there.
-fn value(font: &Font, side: Side, key: &Key, master_id: &str) -> Result<Option<f64>, String> {
-    let (other, opposite) = match &key.source {
+/// master (`master_id`); `own` is the layer being set, for `=|`. `None` if the other
+/// glyph is empty there.
+fn value(
+    font: &Font,
+    side: Side,
+    key: &Key,
+    master_id: &str,
+    own: &Layer,
+) -> Result<Option<f64>, String> {
+    let (layer, opposite) = match &key.source {
         Source::Value(v) | Source::Auto(v) => return Ok(Some(*v)),
-        Source::Same(n) => (n, false),
-        Source::Opposite(n) => (n, true),
+        Source::Mirror => (own, true),
+        Source::Same(n) | Source::Opposite(n) => {
+            let g = font
+                .glyph(n)
+                .ok_or_else(|| format!("there is no glyph \"{n}\""))?;
+            let l = g
+                .layer(master_id)
+                .ok_or_else(|| format!("\"{n}\" has no layer for this master"))?;
+            (l, matches!(key.source, Source::Opposite(_)))
+        }
     };
-    let g = font
-        .glyph(other)
-        .ok_or_else(|| format!("there is no glyph \"{other}\""))?;
-    let l = g
-        .layer(master_id)
-        .ok_or_else(|| format!("\"{other}\" has no layer for this master"))?;
+    let l = layer;
     let base = match side {
         Side::Width => Some(l.width),
-        Side::Left | Side::Right => sidebearings(font, l).map(|(lsb, rsb)| {
+        Side::Left | Side::Right => {
             let want_left = (side == Side::Left) != opposite;
-            if want_left {
-                lsb
-            } else {
-                rsb
+            match key.at {
+                Some(h) => sidebearing_at(font, l, want_left, h),
+                None => sidebearings(font, l).map(|(lsb, rsb)| if want_left { lsb } else { rsb }),
             }
-        }),
+        }
     };
     Ok(base.map(|v| match key.op {
         Some(('+', n)) => v + n,
@@ -245,15 +308,15 @@ fn apply_layer_sides(
         {
             continue;
         }
-        let Some(v) =
-            value(&f, side, &parsed, &layer.master_id).map_err(|e| format!("{glyph}: {k}: {e}"))?
-        else {
-            continue;
-        };
         let current = f
             .glyph(glyph)
             .and_then(|g| g.layer(key))
             .expect("layer exists");
+        let Some(v) = value(&f, side, &parsed, &layer.master_id, current)
+            .map_err(|e| format!("{glyph}: {k}: {e}"))?
+        else {
+            continue;
+        };
         // Sidebearings can't be set on an empty layer; widths can.
         if side != Side::Width && sidebearings(&f, current).is_none() {
             continue;
@@ -274,6 +337,53 @@ fn apply_layer_sides(
         .expect("layer exists")
         .clone();
     Ok((&out != layer).then_some(out))
+}
+
+/// The sides ("lsb", "rsb", "width") of a layer whose metrics key gives a different
+/// value than the layer has now (Handbook 8.1.3 shows them in red). A key that can't
+/// be read or whose glyph is missing counts as in sync, since there's nothing to update.
+pub fn out_of_sync(font: &Font, glyph: &str, key: &str) -> Vec<&'static str> {
+    let Some(layer) = font.glyph(glyph).and_then(|g| g.layer(key)) else {
+        return Vec::new();
+    };
+    if layer.metrics_keys.is_empty() {
+        return Vec::new();
+    }
+    let keys = &layer.metrics_keys;
+    let mut out = Vec::new();
+    // Each side on its own: setting the left side also moves the width.
+    for (side, name, set) in [
+        (Side::Width, "width", keys.width.is_some()),
+        (Side::Left, "lsb", keys.left.is_some()),
+        (Side::Right, "rsb", keys.right.is_some()),
+    ] {
+        if !set {
+            continue;
+        }
+        let Ok(Some(next)) = apply_layer_sides(font, glyph, key, &[side]) else {
+            continue;
+        };
+        let differs = match side {
+            Side::Width => (next.width - layer.width).abs() >= 0.5,
+            Side::Left | Side::Right => {
+                match (sidebearings(font, &next), sidebearings(font, layer)) {
+                    (Some(a), Some(b)) => {
+                        let (a, b) = if side == Side::Left {
+                            (a.0, b.0)
+                        } else {
+                            (a.1, b.1)
+                        };
+                        (a - b).abs() >= 0.5
+                    }
+                    _ => false,
+                }
+            }
+        };
+        if differs {
+            out.push(name);
+        }
+    }
+    out
 }
 
 /// Applies every metrics key in the font, glyphs that others depend on first.
@@ -422,7 +532,8 @@ mod tests {
         assert_eq!(parse("=a.sc*1.5").unwrap().op, Some(('*', 1.5)));
         assert!(parse("n").is_err());
         assert!(parse("=").is_err());
-        assert!(parse("=|").is_err());
+        assert_eq!(parse("=|").unwrap().source, Source::Mirror);
+        assert!(parse("=|+10").is_err());
     }
 
     #[test]
@@ -435,6 +546,71 @@ mod tests {
         // Fixed values and unrelated glyphs are left alone.
         assert_eq!(rename_in_key("=40", &m), None);
         assert_eq!(rename_in_key("=o", &m), None);
+    }
+
+    #[test]
+    fn local_and_offset_keys_parse() {
+        assert!(is_local("==m") && !is_local("=m"));
+        assert_eq!(parse("==m+5").unwrap().source, Source::Same("m".into()));
+        let k = parse("=A@200").unwrap();
+        assert_eq!((k.source, k.at), (Source::Same("A".into()), Some(200.0)));
+        let k = parse("=|A+10@-20").unwrap();
+        assert_eq!((k.op, k.at), (Some(('+', 10.0)), Some(-20.0)));
+        assert!(parse("=A@x").is_err());
+        let mut m = std::collections::BTreeMap::new();
+        m.insert("A".to_string(), "Aa".to_string());
+        assert_eq!(rename_in_key("==A@200", &m).as_deref(), Some("==Aa@200"));
+    }
+
+    /// A triangle's edge leans, so its sidebearing depends on the height it's read at.
+    fn triangle(f: &mut Font, name: &str) {
+        use crate::model::{Node, NodeKind, Path, Shape};
+        let l = &mut f.glyph_mut(name).unwrap().layers[0];
+        l.width = 500.0;
+        l.shapes = vec![Shape::Path(Path {
+            locked: false,
+            stroke: None,
+            mask: false,
+            closed: true,
+            nodes: vec![
+                Node::new(50.0, 0.0, NodeKind::Line),
+                Node::new(450.0, 0.0, NodeKind::Line),
+                Node::new(250.0, 400.0, NodeKind::Line),
+            ],
+        })];
+    }
+
+    #[test]
+    fn keys_measure_at_a_height_and_centre_on_themselves() {
+        let mut f = sample_font();
+        triangle(&mut f, "I");
+        // At 200 the left edge has moved in to x = 150; the right edge to 350.
+        f.glyph_mut("H").unwrap().layers[0].metrics_keys.left = Some("=I@200".into());
+        f.glyph_mut("H").unwrap().layers[0].metrics_keys.right = Some("=|I@200".into());
+        let (f, problems) = apply_all(&f);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(sb(&f, "H"), (150.0, 150.0));
+        // =| alone centres a glyph: its left side takes its right side's value.
+        let mut g = sample_font();
+        let (l, r) = sb(&g, "H");
+        assert_ne!(l, r + 20.0);
+        let layer = &mut g.glyph_mut("H").unwrap().layers[0];
+        layer.metrics_keys.left = Some("=|".into());
+        layer.width += 20.0;
+        let (g, problems) = apply_all(&g);
+        assert!(problems.is_empty(), "{problems:?}");
+        let (l, r) = sb(&g, "H");
+        assert_eq!(l, r);
+    }
+
+    #[test]
+    fn stale_keys_are_found() {
+        let mut f = sample_font();
+        assert!(out_of_sync(&f, "H", "m01").is_empty());
+        f.glyph_mut("H").unwrap().layers[0].metrics_keys.left = Some("=40".into());
+        assert_eq!(out_of_sync(&f, "H", "m01"), ["lsb"]);
+        let (f, _) = apply_all(&f);
+        assert!(out_of_sync(&f, "H", "m01").is_empty());
     }
 
     fn sb(f: &Font, g: &str) -> (f64, f64) {

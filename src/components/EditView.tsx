@@ -121,7 +121,7 @@ const toEdit = (c: Comp): ComponentEdit => {
 const fromView = (cs: ComponentView[]): Comp[] => cs.map((c) => ({ ...c, dx: 0, dy: 0 }));
 const middle = (b: { minX: number; maxX: number; minY: number; maxY: number } | null) => (b ? { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 } : null);
 
-function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInvalid, decimals, autoFrom, title }: { label: string; value: number | null; disabled?: boolean; onCommit: (v: number) => void; metricKey?: string; onKey?: (key: string | null) => void; onInvalid?: (message: string) => void; decimals?: boolean; autoFrom?: string; title?: string }) {
+function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInvalid, decimals, autoFrom, title, stale, onSync }: { stale?: boolean; onSync?: () => void; label: string; value: number | null; disabled?: boolean; onCommit: (v: number) => void; metricKey?: string; onKey?: (key: string | null) => void; onInvalid?: (message: string) => void; decimals?: boolean; autoFrom?: string; title?: string }) {
   const shown = value === null ? "" : decimals ? String(Math.round(value * 10) / 10) : String(Math.round(value));
   const [text, setText] = useState(shown);
   useEffect(() => setText(shown), [shown]);
@@ -150,8 +150,9 @@ function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInv
         {label}
         {autoFrom && <span className="metric-auto">{" "}{t("auto")}</span>}
         {metricKey && (
-          <span className="metric-key">
+          <span className={`metric-key${stale ? " is-stale" : ""}`} title={stale ? t("Out of sync: the glyph it follows has changed") : undefined}>
             {" "}{metricKey}
+            {stale && onSync && <button type="button" className="metric-key-sync" aria-label={t("Update {name} from its metrics key", { name: label })} title={t("Update from the metrics key")} onClick={(e) => { e.preventDefault(); onSync(); }}>↻</button>}
             <button type="button" className="metric-key-clear" aria-label={t("Remove the {name} metrics key", { name: label })} onClick={(e) => { e.preventDefault(); onKey?.(null); }}>×</button>
           </span>
         )}
@@ -800,6 +801,19 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       }
     });
   }, [glyph, masterId, accept, onError]);
+
+  /** Brings this glyph's metrics back in line with its keys (Glyph › Update Metrics, for one glyph). */
+  const syncMetrics = () => {
+    chain.current = chain.current.then(async () => {
+      try {
+        const r = await backend.updateMetricsFor([glyph]);
+        onCommitted(r.status);
+        if (r.problems.length) onError(r.problems.join(" "));
+      } catch (e) {
+        onError(e);
+      }
+    });
+  };
 
   const resetAnchors = () => {
     chain.current = chain.current.then(async () => {
@@ -4097,9 +4111,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         <section className="inspector-section" aria-label={t("Spacing")}>
           <h3 className="inspector-title">{t("Spacing")}</h3>
           <div className="inspector-fields">
-          <MetricField onInvalid={onError} label={t("Left")} value={layer.lsb} disabled={layer.lsb === null || editingBackground} onCommit={(v) => setMetric("lsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.left} onKey={(k) => setMetricsKey("lsb", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
-          <MetricField onInvalid={onError} label={t("Width")} value={layer.width} onCommit={(v) => setMetric("width", v)} metricKey={layer.metricsKeys?.width} onKey={(k) => setMetricsKey("width", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
-          <MetricField onInvalid={onError} label={t("Right")} value={layer.rsb} disabled={layer.rsb === null || editingBackground} onCommit={(v) => setMetric("rsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.right} onKey={(k) => setMetricsKey("rsb", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
+          <MetricField onInvalid={onError} label={t("Left")} value={layer.lsb} disabled={layer.lsb === null || editingBackground} onCommit={(v) => setMetric("lsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.left} stale={layer.metricsOutOfSync?.includes("lsb")} onSync={syncMetrics} onKey={(k) => setMetricsKey("lsb", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
+          <MetricField onInvalid={onError} label={t("Width")} value={layer.width} onCommit={(v) => setMetric("width", v)} metricKey={layer.metricsKeys?.width} stale={layer.metricsOutOfSync?.includes("width")} onSync={syncMetrics} onKey={(k) => setMetricsKey("width", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
+          <MetricField onInvalid={onError} label={t("Right")} value={layer.rsb} disabled={layer.rsb === null || editingBackground} onCommit={(v) => setMetric("rsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.right} stale={layer.metricsOutOfSync?.includes("rsb")} onSync={syncMetrics} onKey={(k) => setMetricsKey("rsb", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
           </div>
         </section>
         {!hasSelection && glyphSection}

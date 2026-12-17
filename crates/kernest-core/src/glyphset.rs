@@ -193,6 +193,30 @@ pub fn add_glyphs(font: &Font, glyphs: &[NewGlyph]) -> R<Added> {
 /// first, so other glyphs keep their shape; kerning pairs naming a removed glyph are
 /// dropped.
 pub fn remove_glyphs(font: &Font, names: &[String]) -> R<Font> {
+    remove_glyphs_with(font, names, RemoveOptions::default())
+}
+
+/// What happens to what refers to the glyphs being removed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RemoveOptions {
+    /// Components that use a removed glyph become outlines; otherwise they go.
+    pub decompose: bool,
+    /// Metrics keys that follow a removed glyph are cleared (the metrics keep their
+    /// values); otherwise they stay and can't be applied any more.
+    pub unlink_keys: bool,
+}
+
+impl Default for RemoveOptions {
+    fn default() -> Self {
+        Self {
+            decompose: true,
+            unlink_keys: false,
+        }
+    }
+}
+
+/// [`remove_glyphs`] with a choice for components and metrics keys (Handbook 5.3).
+pub fn remove_glyphs_with(font: &Font, names: &[String], options: RemoveOptions) -> R<Font> {
     let gone: HashSet<&str> = names.iter().map(String::as_str).collect();
     if let Some(n) = names.iter().find(|n| font.glyph(n).is_none()) {
         return Err(format!("There is no glyph named \"{n}\"."));
@@ -229,6 +253,8 @@ pub fn remove_glyphs(font: &Font, names: &[String]) -> R<Font> {
             let mut shapes = Vec::new();
             for s in &l.shapes {
                 match s {
+                    Shape::Component { base, .. }
+                        if gone.contains(base.as_str()) && !options.decompose => {}
                     Shape::Component {
                         base, transform, ..
                     } if gone.contains(base.as_str()) => {
@@ -238,6 +264,21 @@ pub fn remove_glyphs(font: &Font, names: &[String]) -> R<Font> {
                 }
             }
             l.shapes = shapes;
+        }
+    }
+    if options.unlink_keys {
+        for g in &mut f.glyphs {
+            for l in &mut g.layers {
+                let keys = &mut l.metrics_keys;
+                for slot in [&mut keys.left, &mut keys.right, &mut keys.width] {
+                    if slot
+                        .as_deref()
+                        .is_some_and(|k| crate::metricskeys::follows_any(k, &gone))
+                    {
+                        *slot = None;
+                    }
+                }
+            }
         }
     }
     f.glyphs.retain(|g| !gone.contains(g.name.as_str()));
@@ -491,6 +532,58 @@ pub fn parse_swaps(text: &str) -> R<Vec<[String; 2]>> {
 mod tests {
 
     /// Handbook 5.4.3 (SMO-57): each refused name says why.
+    #[test]
+    fn removing_glyphs_can_drop_components_and_unlink_keys() {
+        use crate::model::Shape;
+        let mut f = crate::sample::sample_font();
+        let layer = &mut f.glyph_mut("I").unwrap().layers[0];
+        layer
+            .shapes
+            .push(Shape::component("H", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]));
+        layer.metrics_keys.left = Some("=H".into());
+        layer.metrics_keys.right = Some("=40".into());
+        let names = ["H".to_string()];
+        let comps = |f: &Font| {
+            f.glyph("I").unwrap().layers[0]
+                .shapes
+                .iter()
+                .filter(|s| matches!(s, Shape::Component { .. }))
+                .count()
+        };
+        let paths = |f: &Font| {
+            f.glyph("I").unwrap().layers[0]
+                .shapes
+                .iter()
+                .filter(|s| matches!(s, Shape::Path(_)))
+                .count()
+        };
+        let before = paths(&f);
+        let plain = remove_glyphs(&f, &names).unwrap();
+        assert!(paths(&plain) > before, "decomposed into outlines");
+        assert_eq!(
+            plain.glyph("I").unwrap().layers[0]
+                .metrics_keys
+                .left
+                .as_deref(),
+            Some("=H")
+        );
+        let dropped = remove_glyphs_with(
+            &f,
+            &names,
+            RemoveOptions {
+                decompose: false,
+                unlink_keys: true,
+            },
+        )
+        .unwrap();
+        assert_eq!((comps(&dropped), paths(&dropped)), (0, before));
+        let keys = &dropped.glyph("I").unwrap().layers[0].metrics_keys;
+        assert_eq!(
+            (keys.left.as_deref(), keys.right.as_deref()),
+            (None, Some("=40"))
+        );
+    }
+
     #[test]
     fn name_problems_say_why() {
         for ok in [

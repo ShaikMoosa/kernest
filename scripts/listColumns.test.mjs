@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { COLUMNS, charText, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns } from "../src/lib/listColumns.ts";
+import { COLUMNS, charText, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, moveColumn } from "../src/lib/listColumns.ts";
 
 const glyph = (name, extra = {}) => ({
   name, unicode: null, unicodes: [], character: null, category: "Letter", subcategory: "", script: "Latin",
@@ -116,4 +116,15 @@ test("a combining mark is shown on a dotted circle; unencoded glyphs show nothin
   assert.equal(charText("́"), "◌́");
   assert.equal(charText(null), "");
   assert.equal(charText(undefined), "");
+});
+
+test("a dragged column lands where it was dropped, and the choice is kept", () => {
+  let prefs = parsePrefs(null);
+  const names = () => visibleColumns(prefs).map((c) => c.key);
+  assert.deepEqual(names().slice(0, 3), ["glyph", "name", "colorLabel"]);
+  prefs = moveColumn(prefs, "unicode", "name");
+  assert.deepEqual(names().slice(0, 3), ["glyph", "unicode", "name"]);
+  assert.deepEqual(moveColumn(prefs, "glyph", "tags"), prefs);
+  assert.deepEqual(names(), visibleColumns(parsePrefs(JSON.stringify(prefs))).map((c) => c.key));
+  assert.deepEqual(visibleColumns(parsePrefs(JSON.stringify({ order: ["nope", "tags"] }))).map((c) => c.key).slice(0, 3), ["glyph", "tags", "name"]);
 });

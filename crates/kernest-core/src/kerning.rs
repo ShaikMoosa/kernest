@@ -120,6 +120,67 @@ pub fn with_pair(pairs: &[KernPair], left: &str, right: &str, value: f64) -> Vec
     out
 }
 
+/// Renames a kerning group everywhere (Handbook 8.2.4): the glyphs in it, and every
+/// pair of every master that names it. `left_side` is the group a glyph has as the
+/// left side of a pair (its right group); otherwise the one it has as the right side.
+/// Returns the font and how many glyphs and pairs changed.
+pub fn rename_group(
+    font: &Font,
+    left_side: bool,
+    old: &str,
+    new: &str,
+) -> Result<(Font, usize, usize), String> {
+    let new = new.trim().trim_start_matches('@');
+    if new.is_empty() || new.chars().any(|c| c.is_whitespace() || c == '@') {
+        return Err("A group name can't be empty or have spaces.".into());
+    }
+    let members = |f: &Font, name: &str| {
+        f.glyphs
+            .iter()
+            .filter(|g| {
+                if left_side {
+                    &g.right_group
+                } else {
+                    &g.left_group
+                }
+                .as_deref()
+                    == Some(name)
+            })
+            .count()
+    };
+    if members(font, old) == 0 {
+        return Err(format!("No glyph is in the group \"{old}\"."));
+    }
+    if old != new && members(font, new) > 0 {
+        return Err(format!("There is already a group called \"{new}\"."));
+    }
+    let mut f = font.clone();
+    let mut glyphs = 0;
+    for g in &mut f.glyphs {
+        let slot = if left_side {
+            &mut g.right_group
+        } else {
+            &mut g.left_group
+        };
+        if slot.as_deref() == Some(old) {
+            *slot = Some(new.to_string());
+            glyphs += 1;
+        }
+    }
+    let (from, to) = (format!("@{old}"), format!("@{new}"));
+    let mut pairs = 0;
+    for list in f.kerning.values_mut() {
+        for p in list.iter_mut() {
+            let side = if left_side { &mut p.left } else { &mut p.right };
+            if *side == from {
+                *side = to.clone();
+                pairs += 1;
+            }
+        }
+    }
+    Ok((f, glyphs, pairs))
+}
+
 /// Validates a pair side typed by a user: an existing glyph name or `@group`.
 pub fn validate_side(font: &Font, side: &str) -> Result<(), String> {
     let s = side.trim();
@@ -337,6 +398,40 @@ mod tests {
             g.right_group = Some(right.into());
         }
         f
+    }
+
+    #[test]
+    fn a_group_is_renamed_everywhere() {
+        let mut f = crate::sample::sample_font();
+        f.glyph_mut("H").unwrap().right_group = Some("H".into());
+        f.glyph_mut("I").unwrap().right_group = Some("H".into());
+        f.glyph_mut("O").unwrap().left_group = Some("H".into());
+        f.kerning.insert(
+            "m01".into(),
+            vec![
+                KernPair {
+                    left: "@H".into(),
+                    right: "O".into(),
+                    value: -20.0,
+                },
+                KernPair {
+                    left: "O".into(),
+                    right: "@H".into(),
+                    value: -10.0,
+                },
+            ],
+        );
+        let (g, glyphs, pairs) = rename_group(&f, true, "H", "@Stem").unwrap();
+        assert_eq!((glyphs, pairs), (2, 1));
+        assert_eq!(g.glyph("I").unwrap().right_group.as_deref(), Some("Stem"));
+        // The same name on the other side is a different group.
+        assert_eq!(g.glyph("O").unwrap().left_group.as_deref(), Some("H"));
+        assert_eq!(g.kerning["m01"][0].left, "@Stem");
+        assert_eq!(g.kerning["m01"][1].right, "@H");
+        assert!(rename_group(&f, true, "Nope", "x").is_err());
+        assert!(rename_group(&f, true, "H", "a b").is_err());
+        f.glyph_mut("O").unwrap().right_group = Some("Stem".into());
+        assert!(rename_group(&f, true, "H", "Stem").is_err());
     }
 
     #[test]

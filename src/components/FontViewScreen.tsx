@@ -112,6 +112,7 @@ function GlyphCell({ glyph, font, selected, onSelect, onOpen, drag, dragging, dr
   // One word for the most pressing state; the dot and lock stay as they were.
   const badge = !glyph.compatible ? { kind: "bad", text: t("can't blend") }
     : glyph.interpolationWarnings ? { kind: "warn", text: t("check blend") }
+    : glyph.metricsOutOfSync ? { kind: "warn", text: t("metrics out of sync") }
     : !glyph.export ? { kind: "quiet", text: t("not exported") }
     : !glyph.unicode ? { kind: "quiet", text: t("no Unicode") }
     : null;
@@ -129,6 +130,12 @@ function GlyphCell({ glyph, font, selected, onSelect, onOpen, drag, dragging, dr
         )}
       </span>
       {badge && <span className={`glyph-badge is-${badge.kind}`}>{badge.text}</span>}
+      {(glyph.annotations || glyph.customInfo) && (
+        <span className="glyph-marks" aria-hidden="true">
+          {glyph.annotations && <span title={t("Has annotations")}>✎</span>}
+          {glyph.customInfo && <span title={t("Has glyph info set by hand")}>ⓘ</span>}
+        </span>
+      )}
       {!glyph.compatible && <span className="glyph-incompatible" title={t("Masters can't be interpolated (open the glyph to see why)")} aria-label={t("Incompatible masters")} />}
       {glyph.compatible && glyph.interpolationWarnings && <span className="glyph-interp-warning" title={t("Masters may not interpolate cleanly (open the glyph to see why)")} aria-label={t("Interpolation warnings")} />}
       {glyph.locked && (
@@ -151,6 +158,8 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
   const [pickedCategory, setCategory] = useState<string>("All");
   // A subcategory narrows the chosen category (SMO-56, Handbook 5.6.2).
   const [pickedSubcategory, setSubcategory] = useState<string | null>(null);
+  // Ctrl+click adds categories to the chosen one; a glyph in any of them shows.
+  const [alsoCategories, setAlsoCategories] = useState<ReadonlySet<string>>(new Set());
   // Which category's subcategories are unfolded, and which filter folder is open.
   const [openCategory, setOpenCategory] = useState<string | null>(null);
   const [openFolder, setOpenFolder] = useState<string | null>(null);
@@ -236,12 +245,12 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
       if (category === "Incompatible") { if (g.compatible) return false; }
       else if (category === "Interpolation warnings") { if (!g.compatible || !g.interpolationWarnings) return false; }
       else if (category !== "All") {
-        if (g.category !== category) return false;
-        if (subcategory && g.subcategory !== subcategory) return false;
+        if (g.category !== category && !alsoCategories.has(g.category)) return false;
+        if (subcategory && g.category === category && g.subcategory !== subcategory) return false;
       }
       return matchesSearch(g, search);
     });
-  }, [font.glyphs, category, subcategory, search, filterMatch, colorFilter]);
+  }, [font.glyphs, category, subcategory, alsoCategories, search, filterMatch, colorFilter]);
   // The labels in use, for Sidebar › Colours: key, label, how many glyphs carry it.
   const colorCounts = useMemo(() => {
     const m = new Map<string, { label: ColorLabel; n: number }>();
@@ -707,8 +716,14 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
           </li>
           {tree.map((node) => (
             <li key={node.category}>
-              <button className={`list-item${category === node.category ? " is-selected" : ""}`} aria-expanded={node.subcategories.length ? openCategory === node.category : undefined}
-                onClick={() => {
+              <button className={`list-item${category === node.category || alsoCategories.has(node.category) ? " is-selected" : ""}`} aria-expanded={node.subcategories.length ? openCategory === node.category : undefined}
+                onClick={(e) => {
+                  if (e.ctrlKey && category !== "All" && !SPECIAL_CATEGORIES.includes(category)) {
+                    // Another category joins the ones shown, or leaves them.
+                    setAlsoCategories((old) => { const next = new Set(old); if (!next.delete(node.category)) next.add(node.category); return next; });
+                    return;
+                  }
+                  setAlsoCategories(new Set());
                   setCategory(node.category);
                   setSubcategory(null);
                   setOpenCategory(node.subcategories.length === 0 || openCategory === node.category ? null : node.category);
