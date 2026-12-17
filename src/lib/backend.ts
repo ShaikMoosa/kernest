@@ -98,6 +98,10 @@ export interface GlyphSummary {
   productionName?: string;
   /** The glyph's note (SMO-55). */
   note?: string;
+  /** Cell badges: a metrics key out of date, review notes, hand-set glyph info. */
+  metricsOutOfSync?: boolean;
+  annotations?: boolean;
+  customInfo?: boolean;
   /** When the glyph last changed, as `YYYY-MM-DDTHH:MM:SSZ` (SMO-55). */
   lastChange?: string;
   /** Metrics keys of the glyph's layer in the shown master (SMO-55). */
@@ -382,6 +386,8 @@ export interface LayerView {
   /** The glyph this composite takes its width and sidebearings from (its first
    * component, placed by its anchors). Typed values become =+n offsets. */
   autoMetrics?: string;
+  /** Sides whose metrics key gives another value than the layer has now ("lsb", "rsb", "width"). */
+  metricsOutOfSync?: string[];
   /** This glyph's smart axes, if it is a smart glyph. */
   smartAxes?: SmartAxis[];
   /** Why this glyph's masters can't be interpolated (empty when they can). */
@@ -1415,6 +1421,8 @@ export interface Backend {
   moveColorLayer(glyph: string, key: string, up: boolean): Promise<{ key: string; status: DocStatus }>;
   /** Adds a master copied from `copyFrom` (outlines, metrics, kerning). */
   addMaster(copyFrom: string, name: string, location: Location): Promise<FontInfo>;
+  /** A new master at an instance's place, with what the font interpolates there. */
+  addMasterAtInstance(name: string, location: Location): Promise<FontInfo>;
   /** Reports compatibility of every master in another font against this one, before adding. */
   previewForeignMasters(path: string): Promise<ForeignMasterPreview[]>;
   /** Adds a master copied from another font's `masterId`, placed at `location` here. */
@@ -1457,6 +1465,8 @@ export interface Backend {
   webPreview(): Promise<string>;
   /** Sets (or clears, with null) a metrics key such as "=n" and applies it. */
   setMetricsKey(glyph: string, masterId: string, metric: MetricName, key: string | null): Promise<LayerView>;
+  /** Renames a kerning group in every glyph and pair (`leftSide`: the group a glyph has as the left of a pair). */
+  renameKerningGroup(leftSide: boolean, old: string, name: string): Promise<DocStatus>;
   /** Glyph › Update Metrics: applies every metrics key in the font. */
   updateMetrics(): Promise<{ problems: string[]; status: DocStatus }>;
   /** Font View › Batch: applies a path operation to every selected glyph (one undo step);
@@ -1492,7 +1502,8 @@ export interface Backend {
   /** Glyph › Duplicate Glyph: copies named a.001 after each glyph. */
   duplicateGlyphs(names: string[]): Promise<{ added: string[]; status: DocStatus }>;
   /** Removes glyphs; components using them are decomposed. */
-  removeGlyphs(names: string[]): Promise<DocStatus>;
+  /** `decompose` false drops components that use them; `unlinkKeys` clears metrics keys that follow them. */
+  removeGlyphs(names: string[], decompose?: boolean, unlinkKeys?: boolean): Promise<DocStatus>;
   /** Marks glyphs as exported or not (unexported glyphs are left out of fonts). */
   setGlyphExport(names: string[], exportGlyph: boolean): Promise<DocStatus>;
   /** Replaces one glyph's tags (trimmed, deduped). One undoable step. */
@@ -2052,6 +2063,7 @@ const tauriBackend: Backend = {
   moveColorLayer: (glyph, key, up) => invoke("move_color_layer", { glyph, key, up }),
   setAxes: (axes) => invoke("set_axes", { axes }),
   addMaster: (copyFrom, name, location) => invoke("add_master", { copyFrom, name, location }),
+  addMasterAtInstance: (name, location) => invoke("add_master_at_instance", { name, location }),
   previewForeignMasters: (path) => invoke("preview_foreign_masters", { path }),
   addMasterFrom: (path, masterId, name, location) => invoke("add_master_from", { path, masterId, name, location }),
   compareFonts: (path) => invoke("compare_fonts", { path }),
@@ -2077,6 +2089,7 @@ const tauriBackend: Backend = {
   webPreview: () => invoke("web_preview"),
   exportUfo: (outDir, options) => invoke("export_ufo", { outDir, ...options }),
   setMetricsKey: (glyph, masterId, metric, key) => invoke("set_metrics_key", { glyph, masterId, metric, key }),
+  renameKerningGroup: (leftSide, old, name) => invoke("rename_kerning_group", { leftSide, old, new: name }),
   updateMetrics: () => invoke("update_metrics"),
   batchPathOperation: (glyphs, masterId, operation, allMasters) =>
     invoke("batch_path_operation", { glyphs, masterId, operation, allMasters: allMasters ?? false }),
@@ -2095,7 +2108,7 @@ const tauriBackend: Backend = {
   readMetricsSource: (path) => invoke("read_metrics_source", { path }),
   importMetrics: (path, masterId, sourceMasterId, keep, widths, kerning) => invoke("import_metrics", { path, masterId, sourceMasterId, keep, widths, kerning }),
   addGlyphs: (text, glyphSets) => invoke("add_glyphs", { text, glyphSets }),
-  removeGlyphs: (names) => invoke("remove_glyphs", { names }),
+  removeGlyphs: (names, decompose, unlinkKeys) => invoke("remove_glyphs", { names, decompose: decompose ?? null, unlinkKeys: unlinkKeys ?? null }),
   duplicateGlyphs: (names) => invoke("duplicate_glyphs", { names }),
   setGlyphExport: (names, exportGlyph) => invoke("set_glyph_export", { names, export: exportGlyph }),
   setGlyphTags: (glyph, tags) => invoke("set_glyph_tags", { glyph, tags }),
@@ -2825,6 +2838,9 @@ const mockBackend: Backend = {
   async previewForeignMasters() {
     throw "Adding masters from another font needs the desktop app (npm run tauri dev).";
   },
+  async addMasterAtInstance() {
+    throw "Masters need the desktop app (npm run tauri dev).";
+  },
   async addMasterFrom() {
     throw "Adding masters from another font needs the desktop app (npm run tauri dev).";
   },
@@ -2943,6 +2959,9 @@ const mockBackend: Backend = {
   },
   async exportUfo() {
     throw "Exporting UFO sources needs the desktop app (npm run tauri dev).";
+  },
+  async renameKerningGroup() {
+    throw "Kerning groups need the desktop app (npm run tauri dev).";
   },
   async setMetricsKey() {
     throw "Metrics keys need the desktop app (npm run tauri dev).";

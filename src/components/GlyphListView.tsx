@@ -3,7 +3,7 @@ import { labelCss, labelName } from "../lib/colorLabels";
 import type { GlyphSummary } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { glyphNameProblem } from "../lib/glyphName";
-import { COLUMNS, charText, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, widthOf, type Column, type ColumnKey, type ColumnPrefs } from "../lib/listColumns";
+import { COLUMNS, moveColumn, charText, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, widthOf, type Column, type ColumnKey, type ColumnPrefs } from "../lib/listColumns";
 
 /** A cell edit, routed to the existing metric/group/tag commands by the app. */
 export type ListEdit =
@@ -80,6 +80,9 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
   const [boxH, setBoxH] = useState(480);
   const [prefs, setPrefsState] = useState(loadPrefs);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // A heading being dragged to a new place, and the one it is over.
+  const dragCol = useRef<ColumnKey | null>(null);
+  const [colDrop, setColDrop] = useState<ColumnKey | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const cancelled = useRef(false);
@@ -281,7 +284,12 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
             <span key={c.key} role="columnheader" className="list-th-cell" aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
               <button
                 type="button"
-                className="list-th"
+                className={`list-th${colDrop === c.key ? " is-drop" : ""}`}
+                draggable
+                onDragStart={(e) => { dragCol.current = c.key; e.dataTransfer.setData("text/plain", c.key); }}
+                onDragOver={(e) => { if (dragCol.current && dragCol.current !== c.key) { e.preventDefault(); setColDrop(c.key); } }}
+                onDragLeave={() => setColDrop(null)}
+                onDrop={(e) => { e.preventDefault(); const from = dragCol.current; dragCol.current = null; setColDrop(null); if (from) setPrefs(moveColumn(prefs, from, c.key)); }}
                 onClick={() => setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }))}
                 title={`${t("Sort by {column}", { column: t(c.label) })} · ${t("Right-click to choose columns")}`}
               >

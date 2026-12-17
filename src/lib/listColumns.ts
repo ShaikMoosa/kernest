@@ -53,6 +53,8 @@ export const COLUMNS: Column[] = [
 export interface ColumnPrefs {
   shown: Partial<Record<ColumnKey, boolean>>;
   widths: Partial<Record<ColumnKey, number>>;
+  /** Columns the user moved, in their order; the rest follow in the default order. */
+  order?: ColumnKey[];
 }
 
 export const MIN_WIDTH = 40;
@@ -65,7 +67,12 @@ export function parsePrefs(raw: string | null): ColumnPrefs {
   let v: unknown;
   try { v = JSON.parse(raw ?? "null"); } catch { return prefs; }
   if (!v || typeof v !== "object") return prefs;
-  const o = v as { shown?: Record<string, unknown>; widths?: Record<string, unknown> };
+  const o = v as { shown?: Record<string, unknown>; widths?: Record<string, unknown>; order?: unknown };
+  if (Array.isArray(o.order)) {
+    const known = new Set<string>(COLUMNS.map((c) => c.key));
+    const order = [...new Set(o.order.filter((k): k is ColumnKey => typeof k === "string" && known.has(k)))];
+    if (order.length) prefs.order = order;
+  }
   for (const c of COLUMNS) {
     const s = o.shown?.[c.key];
     if (typeof s === "boolean" && !c.fixed) prefs.shown[c.key] = s;
@@ -77,7 +84,24 @@ export function parsePrefs(raw: string | null): ColumnPrefs {
 
 /** The columns to draw, in order. */
 export function visibleColumns(prefs: ColumnPrefs): Column[] {
-  return COLUMNS.filter((c) => c.fixed || (prefs.shown[c.key] ?? c.shown));
+  return orderedColumns(prefs).filter((c) => c.fixed || (prefs.shown[c.key] ?? c.shown));
+}
+
+/** Every column, the moved ones first in the user's order. Glyph stays first. */
+export function orderedColumns(prefs: ColumnPrefs): Column[] {
+  const moved = (prefs.order ?? []).map((k) => COLUMNS.find((c) => c.key === k)).filter((c): c is Column => !!c);
+  const rest = COLUMNS.filter((c) => !moved.includes(c));
+  const all = [...moved, ...rest];
+  return [...all.filter((c) => c.key === "glyph"), ...all.filter((c) => c.key !== "glyph")];
+}
+
+/** Drops column `from` where column `to` is (the Glyph column never moves). */
+export function moveColumn(prefs: ColumnPrefs, from: ColumnKey, to: ColumnKey): ColumnPrefs {
+  if (from === to || from === "glyph" || to === "glyph") return prefs;
+  const keys = orderedColumns(prefs).map((c) => c.key);
+  keys.splice(keys.indexOf(from), 1);
+  keys.splice(keys.indexOf(to), 0, from);
+  return { ...prefs, order: keys };
 }
 
 export function isShown(prefs: ColumnPrefs, key: ColumnKey): boolean {

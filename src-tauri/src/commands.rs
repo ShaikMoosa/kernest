@@ -196,6 +196,15 @@ pub struct GlyphSummary {
     /// Writing direction set on the glyph (LTR, RTL, BIDI); absent means automatic.
     #[serde(skip_serializing_if = "Option::is_none")]
     direction: Option<&'static str>,
+    /// The shown master's layer has a metrics key whose value is out of date.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    metrics_out_of_sync: bool,
+    /// The shown master's layer has review notes on it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    annotations: bool,
+    /// The glyph's category, subcategory, case, script or sort name is set by hand.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    custom_info: bool,
     /// Vertical metrics in this master: advance, origin and sidebearings.
     #[serde(skip_serializing_if = "Option::is_none")]
     vertical: Option<VerticalView>,
@@ -503,6 +512,9 @@ pub struct LayerView {
     /// component, placed by its anchors (Handbook 8.1.4).
     #[serde(skip_serializing_if = "Option::is_none")]
     auto_metrics: Option<String>,
+    /// Sides whose metrics key gives another value than the layer has now.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    metrics_out_of_sync: Vec<&'static str>,
     /// This glyph's smart axes, if it is a smart glyph.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     smart_axes: Vec<SmartAxis>,
@@ -578,6 +590,15 @@ fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> 
         None => &font.masters[0],
     };
     let ids = export_glyph_ids(font, &master.id);
+    // Keys applied once, to see which glyphs they would change.
+    let applied = font
+        .glyphs
+        .iter()
+        .any(|g| {
+            g.layer(&master.id)
+                .is_some_and(|l| !l.metrics_keys.is_empty())
+        })
+        .then(|| kernest_core::metricskeys::apply_all(font).0);
     let glyphs = font
         .glyphs
         .iter()
@@ -611,6 +632,19 @@ fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> 
                 note: g.note.clone(),
                 last_change: g.last_change.clone(),
                 metrics_keys: layer.map(|l| l.metrics_keys.clone()).unwrap_or_default(),
+                metrics_out_of_sync: match (layer, &applied) {
+                    (Some(l), Some(f)) if !l.metrics_keys.is_empty() => f
+                        .glyph(&g.name)
+                        .and_then(|a| a.layer(&master.id))
+                        .is_some_and(|a| a != l),
+                    _ => false,
+                },
+                annotations: layer.is_some_and(|l| !l.annotations.is_empty()),
+                custom_info: g.category_override.is_some()
+                    || g.subcategory_override.is_some()
+                    || g.case_override.is_some()
+                    || g.script_override.is_some()
+                    || g.sort_name.is_some(),
                 glyph_id: ids.get(g.name.as_str()).copied(),
                 components: layer
                     .map(|l| {
@@ -804,6 +838,7 @@ pub(crate) fn layer_view_font(
                 .collect::<Vec<_>>(),
         ),
         metrics_keys: layer.metrics_keys.clone(),
+        metrics_out_of_sync: kernest_core::metricskeys::out_of_sync(font, glyph, master_id),
         auto_metrics,
         smart_axes: g.smart_axes.clone(),
         issues: check_glyph(font, glyph),
@@ -2606,11 +2641,42 @@ pub fn set_metrics_key(
     if let Some(k) = &key {
         kernest_core::metricskeys::validate(k)?;
     }
+    // A plain key belongs to every master; a local one (`==n`) only to this layer
+    // (Handbook 8.1.3). Clearing a key clears it the same way it was set.
+    let was_local = doc
+        .font
+        .glyph(&glyph)
+        .and_then(|g| g.layer(&master_id))
+        .map(|l| match metric.as_str() {
+            "lsb" => &l.metrics_keys.left,
+            "rsb" => &l.metrics_keys.right,
+            _ => &l.metrics_keys.width,
+        })
+        .and_then(|k| k.as_deref().map(kernest_core::metricskeys::is_local))
+        .unwrap_or(false);
+    let local = match &key {
+        Some(k) => kernest_core::metricskeys::is_local(k),
+        None => was_local,
+    };
     let mut next = doc.font.clone();
-    {
+    let targets: Vec<String> = {
+        let g = next
+            .glyph(&glyph)
+            .ok_or_else(|| format!("No glyph named \"{glyph}\""))?;
+        if local || !g.layer(&master_id).is_some_and(|l| l.is_master()) {
+            vec![master_id.clone()]
+        } else {
+            g.layers
+                .iter()
+                .filter(|l| l.is_master())
+                .map(|l| l.key().to_string())
+                .collect()
+        }
+    };
+    for target in &targets {
         let layer = next
             .glyph_mut(&glyph)
-            .and_then(|g| g.layer_mut(&master_id))
+            .and_then(|g| g.layer_mut(target))
             .ok_or_else(|| format!("No layer for \"{glyph}\""))?;
         let slot = match metric.as_str() {
             "lsb" => &mut layer.metrics_keys.left,
@@ -2618,22 +2684,26 @@ pub fn set_metrics_key(
             "width" => &mut layer.metrics_keys.width,
             other => return Err(format!("Unknown metric \"{other}\"")),
         };
-        *slot = key;
+        *slot = key.clone();
     }
-    if let Some(l) = kernest_core::metricskeys::apply_layer(&next, &glyph, &master_id)? {
-        *next
-            .glyph_mut(&glyph)
-            .and_then(|g| g.layer_mut(&master_id))
-            .expect("layer exists") = l;
+    for target in &targets {
+        // A master a key can't be read in (an empty layer) just keeps it.
+        let applied = kernest_core::metricskeys::apply_layer(&next, &glyph, target);
+        match applied {
+            Ok(Some(l)) => {
+                *next
+                    .glyph_mut(&glyph)
+                    .and_then(|g| g.layer_mut(target))
+                    .expect("layer exists") = l;
+            }
+            Ok(None) => {}
+            Err(e) if target == &master_id => return Err(e),
+            Err(_) => {}
+        }
     }
-    let layer = next
-        .glyph(&glyph)
-        .and_then(|g| g.layer(&master_id))
-        .expect("layer exists")
-        .clone();
     if doc
         .history
-        .apply(&mut doc.font, &glyph, &master_id, layer)
+        .apply_font(&mut doc.font, next)
         .map_err(|e| e.to_string())?
     {
         doc.revision += 1;

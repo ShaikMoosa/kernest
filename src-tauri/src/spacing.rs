@@ -472,6 +472,27 @@ pub struct KernTidyResult {
     status: DocStatus,
 }
 
+/// Renames a kerning group in every glyph and pair, as one undo step.
+#[tauri::command]
+pub fn rename_kerning_group(
+    state: State<AppState>,
+    left_side: bool,
+    old: String,
+    new: String,
+) -> CmdResult<DocStatus> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let (next, _, _) = kernest_core::kerning::rename_group(&doc.font, left_side, &old, &new)?;
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(status(doc))
+}
+
 /// Kerning › Compress or Clean Up (S56), in one master or all of them, as one undo step.
 #[tauri::command]
 pub fn tidy_kerning(

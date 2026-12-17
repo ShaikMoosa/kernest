@@ -92,6 +92,8 @@ The panel on the right shows the selected glyph: preview, **Edit glyph**, Spacin
 
 ### The sidebar: categories, languages, filters
 
+**Ctrl+click** a second category to show glyphs from both. Cells are marked when metrics are out of sync (a warning), have annotations (✎) or have glyph info set by hand (ⓘ). In list view, drag a column heading to move the column. Removing glyphs asks whether components that use them become outlines or are dropped, and whether metrics keys that follow them are cleared.
+
 Plain search also looks in glyph notes, and **Aa** beside the search box makes it match case.
 
 - **Search** at the top finds glyphs by name, Unicode value (`0041` or `U+0041`) or the character itself, ignoring case. Turn on **.\*** beside the field to search names with a regular expression instead: `^a\.` finds every `a.` alternate, `.*\.sc$` the small caps, `^[A-Z]$` the single capitals. A regular expression is case-sensitive, so write `[aA]` for both cases, and it ignores spaces at either end. A pattern that isn't valid, is longer than 200 characters, or could take too long to run (a repeated group that itself repeats or has alternatives, such as `(a+)+` or `(a|b)+`) shows a message under the field and finds nothing. Kernest remembers whether regular expressions are on.
@@ -249,6 +251,9 @@ Each glyph opens in its own tab. **Layers** and **Shapes** are on the left, the 
 - **Metrics keys:** type a key instead of a number in the LSB, Width or RSB field to make it follow another glyph:
   - `=n` uses `n`'s value on the same side, and `=|H` uses the opposite side (H's right sidebearing for a left sidebearing);
   - add arithmetic such as `=o+10` or `=n*1.1`, or give a fixed value with `=40`;
+  - `=n@200` measures the sidebearing 200 units above the baseline instead of at the edge, and `=|` alone centres a glyph by making one side match the other;
+  - a key applies to every master; start it with `==` (for example `==m+15`) to keep it for this master only;
+  - a key that is out of date shows in red with a **↻** button that updates it;
   - the key shows next to the field name, and × removes it; typing a plain number replaces it;
   - **Glyph › Update Metrics** re-applies every key in the font, and export applies them too.
 - **Composites take their metrics from their first component:** a glyph with no paths of its own whose first component is placed by its anchors (the closed lock) gets that glyph's width and sidebearings, as Glyphs does. The LSB, Width and RSB fields say **auto**, and the composite follows when the base glyph changes, in the editor, with Update Metrics and on export. A number you type is kept as an offset, stored as a key such as `=+20` or `=-10`; on other glyphs such a key simply sets the value. Open the lock on the first component to set the metrics by hand. Glyphs files keep Glyphs' Disable Automatic Alignment in both directions.
@@ -614,6 +619,8 @@ An anchor is a named point that tells other glyphs where to sit: a mark above a 
 
 ### Kerning tools
 
+In the Kerning window, **Rename group** (in the panel on the right, for a pair that uses a group) renames it in every glyph and pair. With **All masters** ticked, deleting a pair removes it from every master. **Pair side starts with** is a third way to match the filter.
+
 In the Kerning window, click **Left**, **Value** or **Right** to sort. The **↑** and **↓** keys walk the pairs. **Ctrl+click** and **Shift+click** mark several, which **Delete** removes and **Copy** copies.
 
 The buttons along the bottom of the Kerning window tidy the pairs of the current master, or of every master with **All masters** ticked. Each is one undo step.
@@ -626,6 +633,8 @@ The buttons along the bottom of the Kerning window tidy the pairs of the current
 - A `kern` feature you write yourself doesn't replace the kerning from the Kerning window. Export applies your rules first, then the kerning pairs, so a pair kerned by both gets both values added up. Glyphs' `# Automatic Code` line isn't needed. Feature code without `languagesystem` lines gets `DFLT` and `latn` added, so your rules reach Latin text.
 
 ## Masters, axes and instances
+
+**Instance as master** (Font settings › Styles) adds a master at the chosen instance, with the outlines the font interpolates there. Drag styles in the list to reorder them.
 
 In Font settings › Styles, **Add for each master** adds an instance at every master that has none, and **Move up** / **Move down** reorder them. In a text tab, **‹** and **›** step through the sample strings.
 

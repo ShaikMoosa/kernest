@@ -53,7 +53,7 @@ function PairPreview({ masterId, left, right, version }: { masterId: string; lef
 /** Kerning › Copy keeps the pairs here, so Paste works in another master or font. */
 let copiedKerning: { from: string; pairs: KernPair[] } | null = null;
 
-type Match = "contains" | "exact";
+type Match = "contains" | "exact" | "starts";
 interface SearchOptions { match: Match; groups: boolean; exceptions: boolean; left: boolean; right: boolean; selected: boolean }
 const DEFAULT_OPTIONS: SearchOptions = { match: "contains", groups: true, exceptions: true, left: true, right: true, selected: false };
 
@@ -162,7 +162,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
       }
       if (!q) return true;
       const s = side.toLowerCase();
-      return options.match === "exact" ? s === q || s === `@${q}` : s.includes(q);
+      return options.match === "exact" ? s === q || s === `@${q}` : options.match === "starts" ? s.replace(/^@/, "").startsWith(q.replace(/^@/, "")) : s.includes(q);
     };
     return (data?.pairs ?? []).filter((p) => {
       if (isGroupPair(p) ? !options.groups : !options.exceptions) return false;
@@ -200,7 +200,19 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
     setSelected(key);
   };
   const remove = async () => {
-    for (const p of chosen) if (!(await set(p.left, p.right, 0))) break;
+    for (const p of chosen) {
+      if (allMasters) {
+        // In every master that has the pair, as one run of steps.
+        try {
+          const info = await backend.fontInfo();
+          for (const m of info.masters) if (m.id !== masterId) onChanged(await backend.setKerningPair(m.id, p.left, p.right, 0));
+        } catch (e) {
+          onError(e);
+          break;
+        }
+      }
+      if (!(await set(p.left, p.right, 0))) break;
+    }
     setMarked(new Set());
     setSelected(null);
   };
@@ -293,7 +305,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
             <button type="button" className="btn btn-secondary btn-sm" disabled={!data?.pairs.length} onClick={copy}>{t("Copy")}</button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={!copied} onClick={() => paste(true)}>{t("Paste (Overwrite)")}</button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={!copied} onClick={() => paste(false)}>{t("Paste (Keep)")}</button>
-            <label className="check-row" title={t("Compress and Clean Up work on every master")}>
+            <label className="check-row" title={t("Compress, Clean Up and deleting pairs work on every master")}>
               <input type="checkbox" checked={allMasters} onChange={(e) => setAllMasters(e.target.checked)} />
               <span className="k-caption">{t("All masters")}</span>
             </label>
@@ -316,6 +328,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
           <select className="select kern-match" value={options.match} onChange={(e) => setOptions({ ...options, match: e.target.value as Match })} aria-label={t("How the filter matches")}>
             <option value="contains">{t("Pair contains")}</option>
             <option value="exact">{t("Pair side is exactly")}</option>
+            <option value="starts">{t("Pair side starts with")}</option>
           </select>
           <label className="check-row"><input type="checkbox" checked={options.groups} onChange={(e) => setOptions({ ...options, groups: e.target.checked })} /><span className="k-body">{t("Is a group")}</span></label>
           <label className="check-row"><input type="checkbox" checked={options.exceptions} onChange={(e) => setOptions({ ...options, exceptions: e.target.checked })} /><span className="k-body">{t("Is not a group")}</span></label>
@@ -329,6 +342,23 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
           {current && ([[current.left, true], [current.right, false]] as const).filter(([side]) => side.startsWith("@")).map(([side, left]) => (
             <div key={`${side}:${left}`} className="kern-group-members">
               <p className="k-caption muted">{left ? t("Group {name} (left side)", { name: side }) : t("Group {name} (right side)", { name: side })}</p>
+              <label className="info-field" title={t("Renames the group in every glyph and pair")}>
+                <span className="k-caption muted">{t("Rename group")}</span>
+                <input key={`${side}:${left}`} className="metric-input anchor-name-input" aria-label={left ? t("Rename left group") : t("Rename right group")} defaultValue={side.slice(1)}
+                  onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                  onBlur={async (e) => {
+                    const name = e.target.value.trim().replace(/^@/, "");
+                    if (!name || name === side.slice(1)) { e.target.value = side.slice(1); return; }
+                    try {
+                      onChanged(await backend.renameKerningGroup(left, side.slice(1), name));
+                      setSelected(left ? `@${name}|${current.right}` : `${current.left}|@${name}`);
+                      await reload();
+                    } catch (err) {
+                      e.target.value = side.slice(1);
+                      onError(err);
+                    }
+                  }} />
+              </label>
               <div className="kern-chips">{membersOf(side, left).map((g) => <span key={g} className="pill pill-static">{g}</span>)}</div>
             </div>
           ))}

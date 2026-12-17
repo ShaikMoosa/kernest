@@ -2,8 +2,7 @@
 
 use kernest_core::glyphdata::{codepoints_for, name_for};
 use kernest_core::glyphset::{
-    add_glyphs as add, missing_glyphs as missing, parse_glyph_list, remove_glyphs as remove,
-    valid_name, NewGlyph,
+    add_glyphs as add, missing_glyphs as missing, parse_glyph_list, valid_name, NewGlyph,
 };
 use kernest_core::model::Font;
 use kernest_core::rename;
@@ -477,9 +476,16 @@ pub fn duplicate_glyphs(state: State<AppState>, names: Vec<String>) -> CmdResult
     })
 }
 
-/// Removes glyphs; components using them are decomposed in the glyphs that remain.
+/// Removes glyphs. Components using them are decomposed in the glyphs that remain,
+/// unless `decompose` is false; with `unlink_keys`, metrics keys following them are
+/// cleared.
 #[tauri::command]
-pub fn remove_glyphs(state: State<AppState>, names: Vec<String>) -> CmdResult<DocStatus> {
+pub fn remove_glyphs(
+    state: State<AppState>,
+    names: Vec<String>,
+    decompose: Option<bool>,
+    unlink_keys: Option<bool>,
+) -> CmdResult<DocStatus> {
     if names.is_empty() {
         return Err("Select the glyphs to remove.".into());
     }
@@ -488,7 +494,14 @@ pub fn remove_glyphs(state: State<AppState>, names: Vec<String>) -> CmdResult<Do
     for n in &names {
         ensure_glyph_unlocked(&doc.font, n)?;
     }
-    let next = remove(&doc.font, &names)?;
+    let next = kernest_core::glyphset::remove_glyphs_with(
+        &doc.font,
+        &names,
+        kernest_core::glyphset::RemoveOptions {
+            decompose: decompose.unwrap_or(true),
+            unlink_keys: unlink_keys.unwrap_or(false),
+        },
+    )?;
     if doc
         .history
         .apply_font(&mut doc.font, next)
