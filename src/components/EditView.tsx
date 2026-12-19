@@ -3,7 +3,7 @@ import { componentMatrix, componentParts, endNear, featureT, insertOnSegment, jo
 import { TextGlyphList } from "./TextGlyphList";
 import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
-import { backend, errorMessage, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
+import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
 import { SmartDialog, type SmartDialogMode } from "./SmartDialog";
@@ -38,6 +38,8 @@ import { fitStroke } from "../lib/pencil";
 import { currentTension, selectionSpan, setTension, stemMatches, tensionPresets, type StemLike } from "../lib/fitTension";
 import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionOnSwitch, lineToCurve, movePointsOnly, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, penInHandle, segmentKeys, stepPoint, toggleSmooth, wheelPan, type Segment } from "../lib/editTools";
 import { MasterOverlay } from "./MasterOverlay";
+import { labelName } from "../lib/colorLabels";
+import { getVisibleOrder, neighbourGlyph } from "../lib/visibleOrder";
 
 type AnnotSub = "select" | Annotation["kind"];
 interface Pt { x: number; y: number }
@@ -266,6 +268,8 @@ interface Props {
   showInflections?: boolean;
   /** View › Show Extra Nodes: where paths cross; corner components can go there (SMO-62). */
   showExtraNodes?: boolean;
+  /** View › Show Mark Cloud: the marks that attach to the selected anchor. */
+  showMarkCloud?: boolean;
   /** View › Show All Masters (Handbook 10.8.1). */
   showAllMasters?: boolean;
   /** Edit › Keep Layer Selection in Sync (Handbook 10.8.2): keep the selection when switching layers. */
@@ -327,7 +331,7 @@ function pixelCells(preview: TtPreview): { cells: [number, number][]; left: numb
   return { cells, left, right, top, bottom };
 }
 
-export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp }: Props) {
+export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -678,6 +682,29 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   keepSync.current = keepSelectionSync;
   const latest = useRef({ layer, paths, comps, anchors, selection, compSel, anchorSel, view, editingBackground, localGuides, globalGuides, guideSel });
   latest.current = { layer, paths, comps, anchors, selection, compSel, anchorSel, view, editingBackground, localGuides, globalGuides, guideSel };
+  // What the key handler reaches through refs: the measured line (G turns it into a
+  // guide), Add Placeholder, and Home / End (the previous / next glyph; Shift: in the
+  // Font View's visible order).
+  const measureNow = useRef<{ p0: Pt; p1: Pt } | null>(null);
+  const stepGlyph = useRef<(step: 1 | -1, visibleOnly: boolean) => void>(() => {});
+  useEffect(() => {
+    measureNow.current = measureLine;
+    stepGlyph.current = (step, visibleOnly) => {
+      const order = visibleOnly ? getVisibleOrder() : glyphs.map((g) => g.name);
+      const next = neighbourGlyph(order, glyph, step);
+      if (next && onOpenGlyph) onOpenGlyph(next);
+    };
+  });
+  // The marks that attach to the one selected anchor (Appearance › Mark Cloud).
+  const cloudAnchor = showMarkCloud && showAnchors && !editingBackground && anchorSel.size === 1 && selection.size === 0 && compSel.size === 0 ? [...anchorSel][0] : null;
+  const [cloudFor, setCloudFor] = useState<{ anchor: string; marks: CloudMark[] } | null>(null);
+  useEffect(() => {
+    if (!cloudAnchor) return;
+    let live = true;
+    backend.markCloud(glyph, masterId, cloudAnchor).then((marks) => { if (live) setCloudFor({ anchor: cloudAnchor, marks }); }, () => { if (live) setCloudFor(null); });
+    return () => { live = false; };
+  }, [cloudAnchor, glyph, masterId, version]);
+  const cloud = cloudAnchor && cloudFor?.anchor === cloudAnchor ? cloudFor.marks : [];
 
   // ---------- Loading & committing ----------
 
@@ -2047,7 +2074,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       d.lastGuide = ng;
       setGuideDraft(ng);
     } else if (d.mode === "measure") {
-      const p1 = { x: Math.round(wp.x * 10) / 10, y: Math.round(wp.y * 10) / 10 };
+      let p1 = { x: Math.round(wp.x * 10) / 10, y: Math.round(wp.y * 10) / 10 };
+      if (e.shiftKey) {
+        // Shift: the line keeps to the nearest multiple of 45 degrees.
+        const dx = p1.x - d.startWorld.x, dy = p1.y - d.startWorld.y, len = Math.hypot(dx, dy);
+        const a45 = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+        p1 = { x: Math.round((d.startWorld.x + Math.cos(a45) * len) * 10) / 10, y: Math.round((d.startWorld.y + Math.sin(a45) * len) * 10) / 10 };
+      }
       setMeasureLine({ p0: d.startWorld, p1 });
       runMeasure(d.startWorld, p1);
     } else if (d.mode === "pixel") {
@@ -2509,6 +2542,20 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     const onDown = (e: KeyboardEvent) => {
       if (typing(e.target)) return;
       const { paths, comps, anchors, selection, compSel, anchorSel } = latest.current;
+      if ((e.key === "g" || e.key === "G") && !e.ctrlKey && !e.altKey && !e.metaKey && measureNow.current) {
+        const { p0, p1 } = measureNow.current;
+        if (p0.x !== p1.x || p0.y !== p1.y) {
+          const angle = ((Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180) / Math.PI + 180) % 180;
+          addGuideAt(p0.x, p0.y, Math.round(angle * 100) / 100);
+          e.preventDefault();
+          return;
+        }
+      }
+      if ((e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        stepGlyph.current(e.key === "Home" ? -1 : 1, e.shiftKey);
+        e.preventDefault();
+        return;
+      }
       if (e.key === " ") {
         // Space: the Hand tool while held; Ctrl+Space: the Zoom tool (SMO-49).
         if (e.ctrlKey) setZoomDown(true); else setSpaceDown(true);
@@ -2546,6 +2593,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       if (e.key === "Tab" && !e.ctrlKey && !e.altKey && selection.size === 1 && !compSel.size && !anchorSel.size) {
         const next = stepPoint(paths, selection, e.shiftKey ? -1 : 1);
         if (next) { setSelection(next); e.preventDefault(); return; }
+      }
+      // Tab / Shift+Tab with one anchor selected: the next / previous anchor.
+      if (e.key === "Tab" && !e.ctrlKey && !e.altKey && showAnchors && anchorSel.size === 1 && !selection.size && !compSel.size && anchors.length > 1) {
+        const at = anchors.findIndex((an) => an.name === [...anchorSel][0]);
+        const next = anchors[(at + (e.shiftKey ? -1 : 1) + anchors.length) % anchors.length];
+        if (at >= 0 && next) { setAnchorSel(new Set([next.name])); e.preventDefault(); return; }
       }
       const guide = latest.current.guideSel;
       if (guide && !e.ctrlKey && !e.altKey && (e.key === "Tab" || e.key.startsWith("Arrow"))) {
@@ -2679,7 +2732,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph]);
+  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt]);
 
   const glyphNames = useMemo(() => new Set(glyphs.map((g) => g.name)), [glyphs]);
 
@@ -2803,6 +2856,14 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       if (!editingBackground) {
         add({ label: t("Add Anchor"), onSelect: () => addAnchorAt(m.wx, m.wy) });
         add({ label: t("Reset Anchors"), onSelect: resetAnchors });
+      }
+      // Glyph colour (the Font View label) and this layer's colour, from the canvas.
+      for (const [label, layerKey] of [[t("Glyph Colour"), null], [t("Layer Colour"), masterId]] as const) {
+        const set = (value: number | null) => backend.setColorLabel([glyph], layerKey, value).then((status) => onStructureChanged?.(status), onError);
+        add({ label, submenu: [
+          { label: t("None"), onSelect: () => { set(null); } },
+          ...Array.from({ length: 12 }, (_, i) => ({ label: t(labelName(i)), onSelect: () => { set(i); } })),
+        ] });
       }
       if (selection.size === 2) {
         const [from, to] = [...selection].map((k) => { const [pi, ni] = parseKey(k); return paths[pi].nodes[ni]; });
@@ -3365,6 +3426,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               return <NodeMark key={`n${pi}:${ni}`} n={n} at={at} scale={nodeScale} selected={selection.has(nodeKey(pi, ni))} first={ni === 0} dir={dir} duplicate={dupNodes.has(nodeKey(pi, ni))} dim={focusPath !== null && pi !== focusPath} />;
             }))}
           </>}
+          {/* Mark cloud: the marks that attach to the selected anchor, faintly, on it. */}
+          {cloudAnchor && cloud.length > 0 && (
+            <g className="mark-cloud" pointerEvents="none" aria-hidden="true">
+              {cloud.map((m) => (
+                // The mark's outline is in its own units; its anchor lands on this one.
+                <path key={m.glyph} d={m.svg} transform={`translate(${view.ox} ${view.oy}) scale(${view.s} ${-view.s}) translate(${m.dx} ${m.dy})`}><title>{m.glyph}</title></path>
+              ))}
+            </g>
+          )}
           {/* Anchors: diamonds with their names, over the points. */}
           {showAnchors && anchors.map((a) => {
             const p = toScreen(a.x, a.y);

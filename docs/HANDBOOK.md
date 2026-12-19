@@ -480,6 +480,8 @@ Values apply when you press Enter or leave the field. **View › Show Sidebar**,
 
 ### Preview area and preview window
 
+Type **/Placeholder** in the preview text (or press the **Placeholder** button) and it shows the glyph you are editing, so you can space a glyph in any context: with `/Placeholder` in place of the n in `ononnoon`, editing n changes them all. In the Edit View, **Home** and **End** open the previous and next glyph in the font; with Shift they follow the Font View's visible order, after its filters and search. The measure tool keeps to multiples of 45° while Shift is held, and **G** turns the measured line into a guide along it. Right-click the canvas for **Glyph Colour** and **Layer Colour**. In a text tab, a typed `\n` starts a new line, in a sample string too.
+
 **Center glyph** keeps the glyph being edited in the middle of a long line. In a text tab, **Options › Language** shapes the preview with a language's localized forms.
 
 **Flip** mirrors the preview and **Blur** softens it, to judge shapes and spacing afresh. **All instances** shows a line for each instance; click a name above the lines to hide or show it. Drag to move a long line around.
@@ -558,6 +560,8 @@ With the **Measure** tool (L), drag a line across the outline. Kernest marks whe
   - Hovering a mark says which it is. Brace layers use their master's zones.
 
 ## Anchors and composites
+
+With one anchor selected, **Tab** and **Shift+Tab** step to the next and previous anchor. **View › Show Mark Cloud** (on by default) draws, faintly, every mark that attaches to the selected anchor, placed on it, so you can see where each one lands; hover one to see its name.
 
 **Reset** by the Anchors heading (or **Reset Anchors** on the right-click menu) replaces the anchors with the ones suggested for the glyph, in every master when the glyph is compatible. **Alt+drag** an anchor to leave it and place a copy, and double-click one to rename it.
 

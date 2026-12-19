@@ -96,6 +96,8 @@ export function PreviewPane({ current, text, masterId, version, onTextChange, on
     return { master: masterId };
   }, [source, info, masterId]);
 
+  // /Placeholder stands for the glyph being edited, so spacing it can be tried in any context.
+  const shownText = useMemo(() => text.replace(/\/Placeholder(?![\w.-])/g, current ? `/${current} ` : ""), [text, current]);
   const sourceLabel = (v: string) => (v === "" ? t("Master being edited") : v.startsWith("m:") ? info?.masters.find((m) => m.id === v.slice(2))?.name ?? v : t("Instance: {name}", { name: v.slice(2) }));
 
   return (
@@ -104,6 +106,10 @@ export function PreviewPane({ current, text, masterId, version, onTextChange, on
         {onTextChange && (
           <input className="text-input preview-pane-text" value={text} dir="auto" spellCheck={false} aria-label={t("Preview text")}
             placeholder={t("Type text, or /glyphname")} onChange={(e) => onTextChange(e.target.value)} />
+        )}
+        {onTextChange && current && (
+          <button type="button" className="btn btn-secondary btn-sm" title={t("Insert /Placeholder: it shows the glyph you are editing")}
+            onClick={() => onTextChange(`${text}${text && !text.endsWith(" ") ? " " : ""}/Placeholder `)}>{t("Placeholder")}</button>
         )}
         <select className="select" aria-label={t("Preview master or instance")} value={source} title={sourceLabel(source)} onChange={(e) => update({ source: e.target.value })}>
           <option value="">{t("Master being edited")}</option>
@@ -165,9 +171,9 @@ export function PreviewPane({ current, text, masterId, version, onTextChange, on
         <div style={{ transform: settings.flip ? "scaleX(-1)" : undefined, filter: settings.blur ? `blur(${settings.blur}px)` : undefined }}>
           {settings.allInstances && (info?.instances.length ?? 0) > 0
             ? info?.instances.filter((i) => !hidden.has(i.name)).map((i, n) => (
-              <PreviewLine key={`${n}:${i.name}`} label={i.name} text={text} master={masterId} location={i.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} center={settings.center ? current : undefined} />
+              <PreviewLine key={`${n}:${i.name}`} label={i.name} text={shownText} master={masterId} location={i.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} center={settings.center ? current : undefined} />
             ))
-            : <PreviewLine text={text} master={target.master} location={target.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} center={settings.center ? current : undefined} />}
+            : <PreviewLine text={shownText} master={target.master} location={target.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} center={settings.center ? current : undefined} />}
         </div>
       </div>
     </section>

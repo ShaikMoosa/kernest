@@ -15,6 +15,7 @@ import { categoryTree, groupFilters } from "../lib/fontSidebar";
 import { ContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./TitleBar";
 import { NAME_FORMATS, type NameFormat } from "../lib/glyphNames";
+import { setVisibleOrder } from "../lib/visibleOrder";
 
 /** What the app does to glyphs for the right-click menu and keys (SMO-511). */
 export interface GlyphActions {
@@ -251,6 +252,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
       return matchesSearch(g, search);
     });
   }, [font.glyphs, category, subcategory, alsoCategories, search, filterMatch, colorFilter]);
+  useEffect(() => { setVisibleOrder(shown.map((g) => g.name)); }, [shown]);
   // The labels in use, for Sidebar › Colours: key, label, how many glyphs carry it.
   const colorCounts = useMemo(() => {
     const m = new Map<string, { label: ColorLabel; n: number }>();

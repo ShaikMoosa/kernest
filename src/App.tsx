@@ -140,6 +140,7 @@ export default function App() {
   const [showCompatibility, toggleCompatibility] = useViewToggle("kernest.showCompatibility", false);
   const [showInflections, toggleInflections] = useViewToggle("kernest.showInflections", false);
   const [showExtraNodes, toggleExtraNodes] = useViewToggle("kernest.showExtraNodes", false);
+  const [showMarkCloud, toggleMarkCloud] = useViewToggle("kernest.showMarkCloud", true);
   const [showAllMasters, toggleAllMasters] = useViewToggle("kernest.showAllMasters", false);
   const [keepSelectionSync, toggleSelectionSync] = useViewToggle("kernest.keepSelectionSync", true);
   const [showZones, toggleZones] = useViewToggle("kernest.showZones", true);
@@ -1550,6 +1551,7 @@ export default function App() {
       { label: t("Show Master Compatibility"), shortcut: shortcutText("show-compatibility"), onSelect: toggleCompatibility, checked: showCompatibility },
       { label: t("Show Inflections"), onSelect: toggleInflections, checked: showInflections },
       { label: t("Show Extra Nodes"), onSelect: toggleExtraNodes, checked: showExtraNodes },
+      { label: t("Show Mark Cloud"), onSelect: toggleMarkCloud, checked: showMarkCloud },
       { label: t("Show All Masters"), onSelect: toggleAllMasters, checked: showAllMasters },
       { label: t("Show Alignment Zones"), onSelect: toggleZones, checked: showZones },
       { label: t("Show Sidebar"), onSelect: toggleSidebar, checked: showSidebar },
@@ -1697,7 +1699,7 @@ export default function App() {
           {tabs.map((id) => (
             <div key={id} className="tab-panel" hidden={active !== id}>
               {id.startsWith("g:") ? (
-                <EditView glyph={id.slice(2)} masterId={layerOf[id.slice(2)] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [id.slice(2)]: key === font.masterId ? undefined : key }))} version={versions[id.slice(2)] ?? 0} active={active === id} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters}
+                <EditView glyph={id.slice(2)} masterId={layerOf[id.slice(2)] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [id.slice(2)]: key === font.masterId ? undefined : key }))} version={versions[id.slice(2)] ?? 0} active={active === id} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters}
                   onAligned={(text) => setToast({ kind: "info", text, action: { label: t("Undo"), run: () => { undoRedo(false); } } })}
                   glyphSection={glyphSection(id.slice(2))}
                   showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[id.slice(2)]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [id.slice(2)]: text }))}

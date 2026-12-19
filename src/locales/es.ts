@@ -3229,4 +3229,9 @@ export const es: Dict = {
   "Rename group": "Renombrar grupo",
   "Rename left group": "Renombrar el grupo izquierdo",
   "Rename right group": "Renombrar el grupo derecho",
+  "Show Mark Cloud": "Mostrar nube de marcas",
+  "Glyph Colour": "Color del glifo",
+  "Layer Colour": "Color de la capa",
+  "Insert /Placeholder: it shows the glyph you are editing": "Inserta /Placeholder: muestra el glifo que estás editando",
+  "Placeholder": "Marcador de posición",
 };

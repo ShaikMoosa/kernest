@@ -1804,3 +1804,6 @@ input[type="range"] { min-height: 32px; }
 .glyph-marks { position: absolute; bottom: 2px; inset-inline-end: 4px; display: flex; gap: 4px; font-size: 12px; color: var(--k-text-secondary); pointer-events: none; }
 .glyph-list-head [draggable=true] { cursor: grab; }
 .list-th.is-drop { box-shadow: inset 2px 0 var(--k-accent-default); }
+
+/* Mark cloud: the marks that attach to the selected anchor. */
+.mark-cloud path { fill: var(--k-accent, #7c5cff); fill-opacity: 0.18; stroke: none; }

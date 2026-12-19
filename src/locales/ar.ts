@@ -3428,4 +3428,9 @@ export const ar: Dict = {
   "Rename group": "إعادة تسمية المجموعة",
   "Rename left group": "إعادة تسمية المجموعة اليسرى",
   "Rename right group": "إعادة تسمية المجموعة اليمنى",
+  "Show Mark Cloud": "إظهار سحابة العلامات",
+  "Glyph Colour": "لون الحرف",
+  "Layer Colour": "لون الطبقة",
+  "Insert /Placeholder: it shows the glyph you are editing": "أدرج ‎/Placeholder‎: يعرض الحرف الذي تحرره",
+  "Placeholder": "عنصر نائب",
 };
