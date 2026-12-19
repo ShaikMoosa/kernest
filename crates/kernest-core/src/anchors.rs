@@ -279,6 +279,64 @@ fn find_target<'a>(
         .min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs()))
 }
 
+/// A mark that would attach to an anchor, and how far its outlines move to do so.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CloudMark {
+    pub glyph: String,
+    pub dx: f64,
+    pub dy: f64,
+}
+
+/// The marks that attach to the anchor `anchor` of `glyph` (Appearance › Mark Cloud):
+/// every mark glyph with the matching `_name` anchor, with the offset that lays its
+/// anchor on this one. Ligature slots (`top_1`) and alternates (`top_viet`) attach to
+/// the marks of `top`. A mark's own `_name` anchors have no cloud. At most `limit`.
+pub fn mark_cloud(
+    font: &Font,
+    glyph: &str,
+    key: &str,
+    anchor: &str,
+    limit: usize,
+) -> Vec<CloudMark> {
+    let anchor = anchor.trim_start_matches('*');
+    if limit == 0 || anchor.starts_with('_') {
+        return Vec::new();
+    }
+    let Some(here) = font
+        .glyph(glyph)
+        .and_then(|g| g.layer(key))
+        .and_then(|l| l.anchors.iter().find(|a| a.name == anchor))
+    else {
+        return Vec::new();
+    };
+    let plain = anchor.split('_').next().unwrap_or(anchor);
+    let wanted = format!("_{plain}");
+    let mut out = Vec::new();
+    for g in &font.glyphs {
+        if g.name == glyph || g.category().label() != "Mark" {
+            continue;
+        }
+        let Some(layer) = g.layer(key) else { continue };
+        let Some(mark) = layer.anchors.iter().find(|a| {
+            a.name == wanted
+                || a.name
+                    .strip_prefix(&wanted)
+                    .is_some_and(|r| r.starts_with('_'))
+        }) else {
+            continue;
+        };
+        out.push(CloudMark {
+            glyph: g.name.clone(),
+            dx: here.x - mark.x,
+            dy: here.y - mark.y,
+        });
+        if out.len() >= limit {
+            break;
+        }
+    }
+    out
+}
+
 /// The glyph a layer takes its width and sidebearings from (Handbook 8.1.4): a layer
 /// with no paths whose first shape is a component placed by its anchors, as Glyphs
 /// treats automatically aligned composites. Placing that component by hand, or adding
@@ -1693,5 +1751,23 @@ mod tests {
             ])
         );
         assert_eq!(recipe("A"), None);
+    }
+
+    #[test]
+    fn the_mark_cloud_lists_marks_that_attach_to_an_anchor() {
+        let f = with_a_and_acute();
+        let cloud = mark_cloud(&f, "A", "m01", "top", 10);
+        assert_eq!(
+            cloud,
+            vec![CloudMark {
+                glyph: "acutecomb".into(),
+                dx: 300.0,
+                dy: -20.0
+            }]
+        );
+        // The mark's own anchor, and anchors no mark uses, have no cloud.
+        assert!(mark_cloud(&f, "acutecomb", "m01", "_top", 10).is_empty());
+        assert!(mark_cloud(&f, "A", "m01", "bottom", 10).is_empty());
+        assert!(mark_cloud(&f, "A", "m01", "top", 0).is_empty());
     }
 }

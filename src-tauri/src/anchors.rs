@@ -20,6 +20,16 @@ pub struct AnchorMove {
     dy: f64,
 }
 
+/// A mark in the cloud around a selected anchor: its outlines, placed on that anchor.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudMarkView {
+    glyph: String,
+    svg: String,
+    dx: f64,
+    dy: f64,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DefaultAnchorsResult {
@@ -386,6 +396,31 @@ pub fn create_composites(
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     create_composites_in(doc, &names)
+}
+
+/// Appearance › Mark Cloud: the marks that attach to `anchor`, drawn on it.
+#[tauri::command]
+pub fn mark_cloud(
+    state: State<AppState>,
+    glyph: String,
+    master_id: String,
+    anchor: String,
+) -> CmdResult<Vec<CloudMarkView>> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let font = &doc.font;
+    Ok(anchors::mark_cloud(font, &glyph, &master_id, &anchor, 24)
+        .into_iter()
+        .filter_map(|m| {
+            let layer = font.glyph(&m.glyph)?.layer(&master_id)?;
+            Some(CloudMarkView {
+                svg: kernest_core::geometry::svg_path(font, layer),
+                glyph: m.glyph,
+                dx: m.dx,
+                dy: m.dy,
+            })
+        })
+        .collect())
 }
 
 #[cfg(test)]

@@ -34,6 +34,8 @@ pub fn parse(font: &Font, text: &str) -> Vec<Vec<Token>> {
         .flat_map(|g| g.unicodes.iter().map(move |c| (c.0, g.name.as_str())))
         .collect();
     let mut lines = Vec::new();
+    // A typed \n (backslash, n) ends a line too, so a one-line field can hold several.
+    let text = text.replace("\\n", "\n");
     for line in text.split('\n') {
         let line = line.strip_suffix('\r').unwrap_or(line);
         let mut tokens = Vec::new();
@@ -112,5 +114,13 @@ mod tests {
             ["a", "space", "slash", "space", "b"]
         );
         assert_eq!(names(&parse(&f, "")[0]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_typed_backslash_n_breaks_the_line() {
+        let f = sample_font();
+        let lines = parse(&f, "HO\\nTo");
+        assert_eq!(lines.len(), 2);
+        assert_eq!(names(&lines[1]), ["T", "o"]);
     }
 }

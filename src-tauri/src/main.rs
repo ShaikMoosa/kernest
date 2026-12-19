@@ -243,6 +243,7 @@ fn main() {
             commands::set_component_smart,
             anchors::add_anchor,
             anchors::move_anchors,
+            anchors::mark_cloud,
             anchors::rename_anchor,
             anchors::set_anchor_context,
             anchors::remove_anchors,

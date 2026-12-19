@@ -340,6 +340,14 @@ export interface Measurement {
   length: number;
 }
 
+/** A mark placed on an anchor: its outline (SVG path data, y up) and where it moves to. */
+export interface CloudMark {
+  glyph: string;
+  svg: string;
+  dx: number;
+  dy: number;
+}
+
 export interface LayerView {
   glyph: string;
   unicode: string | null;
@@ -1611,6 +1619,8 @@ export interface Backend {
   setDefaultAnchors(glyphs: string[]): Promise<DefaultAnchorsResult>;
   /** Back to the anchors suggested for the glyph. */
   resetAnchors(glyph: string, masterId: string, allMasters: boolean): Promise<LayerView>;
+  /** The marks that attach to an anchor, drawn on it (Appearance › Mark Cloud). */
+  markCloud(glyph: string, masterId: string, anchor: string): Promise<CloudMark[]>;
   setComponentAlign(glyph: string, masterId: string, index: number, align: boolean): Promise<LayerView>;
   /** Which anchor a component attaches to, such as "top_viet" (null: its plain one), in every master. */
   setComponentAnchor(glyph: string, masterId: string, index: number, anchor: string | null): Promise<LayerView>;
@@ -2182,6 +2192,7 @@ const tauriBackend: Backend = {
   removeAnchors: (glyph, masterId, names, allMasters) => invoke("remove_anchors", { glyph, masterId, names, allMasters }),
   setDefaultAnchors: (glyphs) => invoke("set_default_anchors", { glyphs }),
   resetAnchors: (glyph, masterId, allMasters) => invoke("reset_anchors", { glyph, masterId, allMasters }),
+  markCloud: (glyph, masterId, anchor) => invoke("mark_cloud", { glyph, masterId, anchor }),
   setComponentAlign: (glyph, masterId, index, align) => invoke("set_component_align", { glyph, masterId, index, align }),
   setComponentAnchor: (glyph, masterId, index, anchor) => invoke("set_component_anchor", { glyph, masterId, index, anchor }),
   createComposites: (names) => invoke("create_composites", { names }),
@@ -3300,6 +3311,9 @@ const mockBackend: Backend = {
   },
   async setDefaultAnchors() {
     throw "Anchors need the desktop app (npm run tauri dev).";
+  },
+  async markCloud() {
+    return [];
   },
   async resetAnchors() {
     throw "Anchors need the desktop app (npm run tauri dev).";
