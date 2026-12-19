@@ -1104,6 +1104,20 @@ mod tests {
     }
 
     #[test]
+    fn full_and_half_width_swap_the_ideographic_space() {
+        // SMO-470: fwid turns space into the ideographic space, hwid turns it back.
+        let mut f = font_with(&["space", "a", "a.full", "a.half"]);
+        f.glyphs
+            .push(Glyph::new("uni3000", vec![crate::model::Codepoint(0x3000)]));
+        enable_all(&mut f);
+        let g = generate(&f);
+        let fwid = g.split("feature fwid").nth(1).unwrap_or_default();
+        let hwid = g.split("feature hwid").nth(1).unwrap_or_default();
+        assert!(fwid.contains("sub space by uni3000;"), "{g}");
+        assert!(hwid.contains("sub uni3000 by space;"), "{g}");
+    }
+
+    #[test]
     fn ligatures_split_into_standard_and_discretionary() {
         let mut f = font_with(&["f", "i", "c", "t", "f_i", "c_t", "t_t.liga"]);
         enable_all(&mut f);

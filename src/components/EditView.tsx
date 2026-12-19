@@ -1045,6 +1045,16 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         const list = layer?.annotations ?? [];
         saveAnnotations(list.filter((_, i) => i !== annSel));
         setAnnSel(null);
+      } else if (e.key.startsWith("Arrow") && !e.ctrlKey && !e.altKey) {
+        // The arrow keys move the picked annotation 1 unit (Shift: 10).
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+        const dy = e.key === "ArrowDown" ? -step : e.key === "ArrowUp" ? step : 0;
+        const list = layer?.annotations ?? [];
+        if (!list[annSel]) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        saveAnnotations(list.map((x, i) => (i === annSel ? { ...x, x: x.x + dx, y: x.y + dy } : x)));
       }
     };
     window.addEventListener("keydown", on, true);

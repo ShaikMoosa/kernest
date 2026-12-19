@@ -58,10 +58,21 @@ fn elidable_from_instances(font: &Font) -> Vec<(String, f64)> {
     out
 }
 
+/// The instances whose style name is the STAT entry of axis `tag`.
+fn styled<'a>(font: &'a Font, tag: &'a str) -> impl Iterator<Item = &'a kernest_core::Instance> {
+    font.instances
+        .iter()
+        .filter(move |i| i.names.style_name_stat_axis.as_deref() == Some(tag))
+}
+
 /// Adds a STAT table built from the axes' value labels. A font with no labels is
 /// returned unchanged.
 pub fn add_stat(font: &Font, bytes: &[u8]) -> Result<Vec<u8>, String> {
-    if !font.axes.iter().any(|a| !a.labels.is_empty()) {
+    if !font
+        .axes
+        .iter()
+        .any(|a| !a.labels.is_empty() || styled(font, &a.tag).next().is_some())
+    {
         return Ok(bytes.to_vec());
     }
     let f = FontRef::new(bytes).map_err(|e| format!("not a valid font: {e}"))?;
@@ -128,8 +139,19 @@ pub fn add_stat(font: &Font, bytes: &[u8]) -> Result<Vec<u8>, String> {
             None => intern(&a.name),
         };
         design_axes.push(AxisRecord::new(tag, axis_name_id, idx));
+        // An instance's style name can stand for the axis value at its location.
+        let styled_at = |value: f64| {
+            styled(font, &a.tag).find(|i| {
+                let design = i
+                    .location
+                    .get(&a.tag)
+                    .copied()
+                    .unwrap_or_else(|| kernest_core::designspace::design_bounds(a).1);
+                (kernest_core::designspace::design_to_user(a, design) - value).abs() < 1e-6
+            })
+        };
         for l in &a.labels {
-            let name_id = intern(&l.name);
+            let name_id = intern(styled_at(l.value).map_or(&l.name, |i| &i.name));
             let elidable = l.elidable
                 || elidable
                     .iter()
@@ -150,6 +172,32 @@ pub fn add_stat(font: &Font, bytes: &[u8]) -> Result<Vec<u8>, String> {
                 AxisValue::format_1(idx, flags, name_id, value)
             };
             axis_values.push(av);
+        }
+        // Instances with a style name but no label at their value add their own entry.
+        for i in styled(font, &a.tag) {
+            let design = i
+                .location
+                .get(&a.tag)
+                .copied()
+                .unwrap_or_else(|| kernest_core::designspace::design_bounds(a).1);
+            let user = kernest_core::designspace::design_to_user(a, design);
+            if a.labels.iter().any(|l| (l.value - user).abs() < 1e-6) {
+                continue;
+            }
+            let elidable = elidable
+                .iter()
+                .any(|(t, v)| t == &a.tag && (v - user).abs() < 1e-6);
+            let flags = if elidable {
+                AxisValueTableFlags::ELIDABLE_AXIS_VALUE_NAME
+            } else {
+                AxisValueTableFlags::empty()
+            };
+            axis_values.push(AxisValue::format_1(
+                idx,
+                flags,
+                intern(&i.name),
+                Fixed::from_f64(user),
+            ));
         }
     }
 

@@ -3433,4 +3433,7 @@ export const ar: Dict = {
   "Layer Colour": "لون الطبقة",
   "Insert /Placeholder: it shows the glyph you are editing": "أدرج ‎/Placeholder‎: يعرض الحرف الذي تحرره",
   "Placeholder": "عنصر نائب",
+  "For an instance that differs from the origin on one axis only: its style name becomes the STAT entry of that axis (Style Name as STAT entry).": "لنسخة تختلف عن الأصل في محور واحد فقط: يصبح اسم نمطها مدخل STAT لذلك المحور (Style Name as STAT entry).",
+  "Style name as STAT entry": "اسم النمط كمدخل STAT",
+  "Style name as STAT entry for {name}": "اسم النمط كمدخل STAT لـ {name}",
 };

@@ -2075,6 +2075,11 @@ pub struct NameOverrides {
     /// ("Elidable STAT Axis Value Name"), like Regular on the weight axis.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub elidable_stat_axes: Vec<String>,
+    /// The axis whose STAT entry takes this instance's style name as its display
+    /// string ("Style Name as STAT entry"), for an instance that differs from the
+    /// origin on that one axis only (Semibold, Condensed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_name_stat_axis: Option<String>,
 }
 
 impl NameOverrides {
