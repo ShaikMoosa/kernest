@@ -64,11 +64,12 @@ use crate::model::{
 /// adds keyboard increments, Disable Automatic Alignment / Nice Names and stock
 /// master icons; version 36 adds manual TrueType hints; version 37 adds smart filter
 /// rules such as path counts and predicates, and None groups; version 38 adds guides
-/// with a locked angle, a side they follow or the glyphs they show in.
+/// with a locked angle, a side they follow or the glyphs they show in; version 39 adds
+/// an instance's style name as a STAT entry.
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 38;
+pub const FORMAT_VERSION: u32 = 39;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -372,6 +373,10 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
                 || l.parts.iter().any(|p| p.crossing.is_some())
         })
     });
+    let has_v39 = font
+        .instances
+        .iter()
+        .any(|i| i.names.style_name_stat_axis.is_some());
     let has_v38 = font
         .masters
         .iter()
@@ -423,7 +428,9 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v38 {
+        format_version: if has_v39 {
+            39
+        } else if has_v38 {
             38
         } else if has_v37 {
             37

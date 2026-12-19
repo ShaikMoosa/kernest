@@ -547,6 +547,7 @@ fn glyphs_variable_font_parameters_round_trip() {
     let mut src = two_masters();
     let bold = src.masters[1].name.clone();
     src.instances[0].names.elidable_stat_axes = vec!["wght".into()];
+    src.instances[0].names.style_name_stat_axis = Some("wght".into());
     src.variable_fonts = vec![VariableFontSetting {
         origin: Some(bold.clone()),
         export_stat: false,
@@ -585,6 +586,10 @@ value = {};",
     assert_eq!(f.variable_fonts[0].origin.as_deref(), Some(bold.as_str()));
     assert!(!f.variable_fonts[0].export_stat);
     assert_eq!(f.instances[0].names.elidable_stat_axes, vec!["wght"]);
+    assert_eq!(
+        f.instances[0].names.style_name_stat_axis.as_deref(),
+        Some("wght")
+    );
 }
 
 #[test]

@@ -810,6 +810,8 @@ export interface NameOverrides {
   records?: NameRecord[];
   /** Axis tags whose STAT label at this instance's location is elidable ("Elidable STAT Axis Value Name"). */
   elidableStatAxes?: string[];
+  /** The axis whose STAT entry takes this instance's style name ("Style Name as STAT entry"). */
+  styleNameStatAxis?: string;
 }
 
 /** One name table record. */

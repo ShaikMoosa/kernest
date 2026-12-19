@@ -3234,4 +3234,7 @@ export const es: Dict = {
   "Layer Colour": "Color de la capa",
   "Insert /Placeholder: it shows the glyph you are editing": "Inserta /Placeholder: muestra el glifo que estás editando",
   "Placeholder": "Marcador de posición",
+  "For an instance that differs from the origin on one axis only: its style name becomes the STAT entry of that axis (Style Name as STAT entry).": "Para una instancia que solo difiere del origen en un eje: su nombre de estilo pasa a ser la entrada STAT de ese eje (Style Name as STAT entry).",
+  "Style name as STAT entry": "Nombre de estilo como entrada STAT",
+  "Style name as STAT entry for {name}": "Nombre de estilo como entrada STAT de {name}",
 };

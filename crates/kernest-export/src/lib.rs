@@ -2290,6 +2290,46 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn style_name_as_stat_entry_adds_the_instance_name() {
+        // An instance with "Style Name as STAT entry" gives its style name to the axis
+        // value at its location, adding a value where no label exists.
+        use write_fonts::read::tables::stat::AxisValue as StatValue;
+        let mut f = three_masters();
+        f.axes[0].labels = vec![kernest_core::AxisValue {
+            name: "Regular".into(),
+            value: 400.0,
+            min: None,
+            max: None,
+            elidable: false,
+            linked_value: None,
+        }];
+        let mut medium = instance("Medium", 550.0, None);
+        medium.names.style_name_stat_axis = Some("wght".into());
+        f.instances = vec![instance("Regular", 400.0, None), medium];
+        f.variable_fonts = vec![vf_setting("Var", &[])];
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(true, false, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let bytes =
+            std::fs::read(&r.files.iter().find(|x| x.style == "Var").unwrap().path).unwrap();
+        let font = FontRef::new(&bytes).unwrap();
+        let stat = font.stat().expect("a STAT table");
+        let values: Vec<f64> = stat
+            .offset_to_axis_values()
+            .unwrap()
+            .unwrap()
+            .axis_values()
+            .iter()
+            .filter_map(|v| v.ok())
+            .map(|v| match v {
+                StatValue::Format1(t) => t.value().to_f64(),
+                _ => panic!("expected format 1 axis values"),
+            })
+            .collect();
+        assert_eq!(values, vec![400.0, 550.0]);
+    }
+
+    #[test]
     fn disable_masters_narrows_the_variable_font() {
         let mut f = three_masters();
         f.instances = vec![
@@ -4515,6 +4555,7 @@ pub(crate) mod tests {
                 kernest_core::NameRecord::parse("9 1; Mac Designer").unwrap(),
             ],
             elidable_stat_axes: Vec::new(),
+            style_name_stat_axis: None,
         };
         f.instances = vec![inst("Regular", 400.0), bold];
         // A font-wide entry; the instance's nameID 0 wins over it.

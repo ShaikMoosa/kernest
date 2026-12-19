@@ -1717,6 +1717,12 @@ value = {};
                     q(tag)
                 ));
             }
+            if let Some(tag) = &i.names.style_name_stat_axis {
+                ip.push(format!(
+                    "{{\nname = \"Style Name as STAT entry\";\nvalue = {};\n}}",
+                    q(tag)
+                ));
+            }
             if let Some(f) = &i.names.file_name {
                 ip.push(format!("{{\nname = fileName;\nvalue = {};\n}}", q(f)));
             }

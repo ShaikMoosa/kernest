@@ -1427,6 +1427,11 @@ fn read_instance_swaps(root: &glyphs_reader::Plist, font: &mut Font, warnings: &
                     target.processing.keep_overlaps = is_off(p)
                 }
                 Some("Autohint") => target.autohint = !is_off(p),
+                Some("Style Name as STAT entry") => {
+                    if let Some(tag) = text() {
+                        target.names.style_name_stat_axis = Some(tag);
+                    }
+                }
                 Some("Elidable STAT Axis Value Name") => {
                     if let Some(tag) = text() {
                         if !target.names.elidable_stat_axes.contains(&tag) {

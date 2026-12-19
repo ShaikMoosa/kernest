@@ -1225,6 +1225,16 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                   })}
                 </fieldset>
               )}
+              {hasLabels(axesDraft) && (
+                <label className="info-field" title={t("For an instance that differs from the origin on one axis only: its style name becomes the STAT entry of that axis (Style Name as STAT entry).")}>
+                  <span className="k-caption muted">{t("Style name as STAT entry")}</span>
+                  <select className="select" aria-label={t("Style name as STAT entry for {name}", { name: it.name })} value={it.names?.styleNameStatAxis ?? ""}
+                    onChange={(e) => patch({ names: { ...it.names, styleNameStatAxis: e.target.value || undefined } })}>
+                    <option value="">{t("None")}</option>
+                    {axesDraft.map((a) => <option key={a.tag} value={a.tag}>{a.name}</option>)}
+                  </select>
+                </label>
+              )}
               {locFields(it.location, (loc) => patch({ location: loc }), it.name)}
               <label className="info-field" title={t("OS/2 weight class, 100 (Thin) to 900 (Black). Empty picks it from the weight axis.")}><span className="k-caption muted">{t("Weight class")}</span>
                 <Field label={t("Weight class")} value={it.weightClass ?? ""} width={88} placeholder={t("Automatic")} onCommit={(v) => {
