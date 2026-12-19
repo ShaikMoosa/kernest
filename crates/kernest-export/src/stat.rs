@@ -174,6 +174,7 @@ pub fn add_stat(font: &Font, bytes: &[u8]) -> Result<Vec<u8>, String> {
             axis_values.push(av);
         }
         // Instances with a style name but no label at their value add their own entry.
+        let mut added: Vec<f64> = Vec::new();
         for i in styled(font, &a.tag) {
             let design = i
                 .location
@@ -181,9 +182,13 @@ pub fn add_stat(font: &Font, bytes: &[u8]) -> Result<Vec<u8>, String> {
                 .copied()
                 .unwrap_or_else(|| kernest_core::designspace::design_bounds(a).1);
             let user = kernest_core::designspace::design_to_user(a, design);
-            if a.labels.iter().any(|l| (l.value - user).abs() < 1e-6) {
+            // One entry per value: the first instance there names it.
+            if a.labels.iter().any(|l| (l.value - user).abs() < 1e-6)
+                || added.iter().any(|v| (v - user).abs() < 1e-6)
+            {
                 continue;
             }
+            added.push(user);
             let elidable = elidable
                 .iter()
                 .any(|(t, v)| t == &a.tag && (v - user).abs() < 1e-6);
