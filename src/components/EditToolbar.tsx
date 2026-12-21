@@ -153,17 +153,19 @@ export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, 
   const check = (label: string, on: boolean, change: () => void) => (
     <label key={label} className="check-row"><input type="checkbox" checked={on} onChange={change} /><span className="k-body">{label}</span></label>
   );
+  const points = Math.round(zoom * 1000);
   return (
     <div className="view-controls">
       <fieldset className="zoom-control" aria-label={t("Zoom")}>
         <button type="button" className="icon-btn" aria-label={t("Zoom out")} title={t("Zoom out (Ctrl+−)")} onClick={() => onZoom(0.8)}>−</button>
-        <input key={Math.round(zoom * 100)} className="zoom-value k-code" aria-label={t("Zoom percent")} inputMode="numeric" defaultValue={`${Math.round(zoom * 100)}%`}
+        {/* The handbook's zoom value: the screen points at which 1000 font units are shown. */}
+        <input key={points} className="zoom-value k-code" aria-label={t("Zoom in points")} title={t("The height in screen points at which 1000 font units are shown")} inputMode="numeric" defaultValue={points}
           onFocus={(e) => e.currentTarget.select()}
-          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = `${Math.round(zoom * 100)}%`; e.currentTarget.blur(); } }}
+          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = String(points); e.currentTarget.blur(); } }}
           onBlur={(e) => {
-            const to = Number(e.currentTarget.value.replace(/%/g, "").trim()) / 100;
-            if (to > 0 && zoom > 0 && Math.round(to * 100) !== Math.round(zoom * 100)) onZoom(to / zoom);
-            else e.currentTarget.value = `${Math.round(zoom * 100)}%`;
+            const to = Number(e.currentTarget.value.trim());
+            if (to > 0 && zoom > 0 && Math.round(to) !== points) onZoom(to / 1000 / zoom);
+            else e.currentTarget.value = String(points);
           }} />
         <button type="button" className="icon-btn" aria-label={t("Zoom in")} title={t("Zoom in (Ctrl+=)")} onClick={() => onZoom(1.25)}>+</button>
       </fieldset>
