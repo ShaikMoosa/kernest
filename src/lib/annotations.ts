@@ -71,3 +71,17 @@ export function segmentDistance(p: Pt, a: Pt, b: Pt): number {
   const u = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
   return Math.hypot(p.x - a.x - dx * u, p.y - a.y - dy * u);
 }
+
+/** The corners of what an annotation covers on screen, given its point there. */
+export function annotationExtent(a: Annotation, p: Pt, scale: number, empty: string): Pt[] {
+  if (a.kind === "text") {
+    const box = noteBox(a, scale, empty);
+    return [p, { x: p.x + box.w, y: p.y + box.h }];
+  }
+  if (a.kind === "circle") {
+    const r = ((a.size || 120) / 2) * scale;
+    return [{ x: p.x - r, y: p.y - r }, { x: p.x + r, y: p.y + r }];
+  }
+  const tail = a.kind === "arrow" ? annotationHandle(a, p, scale, empty) : null;
+  return tail ? [p, tail] : [p];
+}

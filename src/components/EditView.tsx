@@ -34,7 +34,8 @@ import { loadPreset, subscribePreset } from "../lib/preset";
 import { formatDistance, guideSegment, rulerAngle } from "../lib/measureLine";
 import { MeasureLabels } from "./MeasureLabels";
 import { CanvasScrollBars } from "./CanvasScrollBars";
-import { ARROW_LENGTH, annotationHandle, dragHandle, moveAnnotations, noteBox, removeAnnotations, segmentDistance } from "../lib/annotations";
+import { boundsOf } from "../lib/scrollBars";
+import { ARROW_LENGTH, annotationExtent, annotationHandle, dragHandle, moveAnnotations, noteBox, removeAnnotations, segmentDistance } from "../lib/annotations";
 import { inflectionPoints, zoomToRect, zoomView } from "../lib/editTools";
 import { deleteKeepingShape, deleteSegments, wholePaths, withCopies } from "../lib/eraseNodes";
 import { fitStroke } from "../lib/pencil";
@@ -2790,7 +2791,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       if (e.key === " ") { setSpaceDown(false); setZoomDown(false); }
       if (e.key === "Control") setZoomDown(false);
       if (e.key === "Alt") setAltDown(false);
-      if (e.key === "Alt" || e.key === "Control") setRulerDown(false);
+      if (e.key === "Alt" || e.key === "Control") {
+        setRulerDown(false);
+        // The temporary ruler goes with its keys.
+        if (tool !== "measure") { setMeasureLine(null); setMeasurement(null); }
+      }
     };
     window.addEventListener("keydown", onDown);
     window.addEventListener("keyup", onUp);
@@ -2802,7 +2807,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt]);
+  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool]);
 
   const glyphNames = useMemo(() => new Set(glyphs.map((g) => g.name)), [glyphs]);
 
@@ -3811,7 +3816,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           {marquee && <rect className="marquee" x={Math.min(marquee.x0, marquee.x1)} y={Math.min(marquee.y0, marquee.y1)} width={Math.abs(marquee.x1 - marquee.x0)} height={Math.abs(marquee.y1 - marquee.y0)} />}
         </svg>
         <CanvasScrollBars width={size.w} height={size.h}
-          box={{ left: toScreen(-100, 0).x, right: toScreen(layer.width + 100, 0).x, top: toScreen(0, ascender + 100).y, bottom: toScreen(0, descender - 100).y }}
+          box={boundsOf([
+            // The glyph with a margin, and whatever was placed or drawn outside it.
+            toScreen(-100, ascender + 100), toScreen(layer.width + 100, descender - 100),
+            ...paths.flatMap((p) => p.nodes.map((n) => toScreen(n.x, n.y))),
+            ...anchors.map((a) => toScreen(a.x, a.y)),
+            ...(showAnnotations ? (layer.annotations ?? []).flatMap((a) => annotationExtent(a, toScreen(a.x, a.y), view.s, t("Note"))) : []),
+          ])}
           onScroll={(dx, dy) => setView((v) => ({ ...v, ox: v.ox + dx, oy: v.oy + dy }))} />
         {activeTool === "annotate" && (() => {
           const list = layer.annotations ?? [];

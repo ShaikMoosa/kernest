@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { annotationHandle, dragHandle, moveAnnotations, removeAnnotations, segmentDistance, wrapNote } from "../src/lib/annotations.ts";
+import { annotationExtent, annotationHandle, dragHandle, moveAnnotations, removeAnnotations, segmentDistance, wrapNote } from "../src/lib/annotations.ts";
 
 const list = [{ kind: "plus", x: 0, y: 0 }, { kind: "circle", x: 10, y: 10, size: 40 }, { kind: "minus", x: 5, y: 5 }];
 
@@ -25,4 +25,9 @@ test("handles set the width, the diameter and the arrow's angle", () => {
 test("the distance to a shaft stops at its ends", () => {
   assert.equal(segmentDistance({ x: 5, y: 3 }, { x: 0, y: 0 }, { x: 10, y: 0 }), 3);
   assert.equal(segmentDistance({ x: 13, y: 4 }, { x: 0, y: 0 }, { x: 10, y: 0 }), 5);
+});
+
+test("an annotation's extent takes in its whole shape", () => {
+  assert.deepEqual(annotationExtent(list[1], { x: 100, y: 100 }, 1, ""), [{ x: 80, y: 80 }, { x: 120, y: 120 }]);
+  assert.deepEqual(annotationExtent(list[0], { x: 1, y: 2 }, 1, ""), [{ x: 1, y: 2 }]);
 });
