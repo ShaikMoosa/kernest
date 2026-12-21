@@ -6,6 +6,13 @@ export interface Cursive { rtl: boolean; width: number; entry?: Point | null; ex
 /** A glyph's advance, and how far it is drawn from its place (y up), in font units. */
 export interface Attached { adv: number; dx: number; dy: number }
 
+/** How far joined glyphs are moved above and below the baseline, in font units, so
+ * that a view can make room for them. */
+export function cursiveReach(lines: Attached[][]): { rise: number; drop: number } {
+  const all = lines.flat().map((a) => a.dy);
+  return { rise: Math.max(0, ...all), drop: Math.max(0, ...all.map((dy) => -dy)) };
+}
+
 /** `line` is in logical order; `null` stands for what can't join (a missing glyph).
  * As in exported fonts, a chain's last glyph stays on the baseline and the ones
  * before it move up or down to meet it. */

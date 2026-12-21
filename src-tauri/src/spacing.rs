@@ -270,7 +270,9 @@ fn layout(
                                     vertical::origin_and_advance(draw_m, l.unwrap_or(&empty));
                                 let anchors = l
                                     .map(|l| {
-                                        kernest_core::anchors::propagated_anchors(draw_font, l)
+                                        kernest_core::anchors::propagated_anchors(
+                                            draw_font, name, l,
+                                        )
                                     })
                                     .unwrap_or_default();
                                 let at = |name: &str| {

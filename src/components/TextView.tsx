@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { attachCursive } from "../lib/cursive";
+import { attachCursive, cursiveReach } from "../lib/cursive";
 import { backend, type DocStatus, type FeaturesView, type FontInfo, type KernMode, type Location, type MetricName, type Milestone, type ShapedView, type TextDirection, type TextItem, type TextLayout } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { ColorGlyph } from "./ColorGlyph";
@@ -54,7 +54,7 @@ interface Row { cells: Placed[]; carets: Caret[]; base: number; start: number; e
  * `ordered` (shaped glyphs come in visual order); kerning sits on the side of the
  * glyph's direction. Vertical rows are columns from right to left, top to bottom.
  */
-function layoutRows(lines: GeomItem[][], g: { scale: number; pad: number; asc: number; desc: number; lineH: number; vertical: boolean; paraRtl: boolean; ordered: boolean; minLen: number }): { rows: Row[]; width: number; height: number } {
+function layoutRows(lines: GeomItem[][], g: { scale: number; pad: number; asc: number; desc: number; lineH: number; vertical: boolean; paraRtl: boolean; ordered: boolean; minLen: number; rise?: number; drop?: number }): { rows: Row[]; width: number; height: number } {
   const s = g.scale;
   const len = (ln: GeomItem[]) => ln.reduce((n, it) => n + (g.vertical ? it.vAdv : it.adv + it.kern), 0) * s;
   const longest = Math.max(g.minLen, ...lines.map(len));
@@ -80,8 +80,11 @@ function layoutRows(lines: GeomItem[][], g: { scale: number; pad: number; asc: n
     return { rows, width, height: longest + 2 * g.pad };
   }
   const width = longest + 2 * g.pad;
+  // Room for cursive chains that climb above or hang below the usual line.
+  const rise = g.rise ?? 0, drop = g.drop ?? 0;
+  const step = g.lineH + rise + drop;
   const rows = lines.map((ln, li): Row => {
-    const by = g.pad + (li * g.lineH + g.asc * 1.1) * s;
+    const by = g.pad + (li * step + rise + g.asc * 1.1) * s;
     const start = g.paraRtl ? width - g.pad - len(ln) : g.pad;
     let x = start;
     const order = g.ordered ? ln.map((_, i) => i) : visualOrder(ln.map((it) => it.rtl), g.paraRtl);
@@ -102,7 +105,7 @@ function layoutRows(lines: GeomItem[][], g: { scale: number; pad: number; asc: n
     });
     return { cells, carets, base: by, start, end: x };
   });
-  const height = lines.length ? g.pad + ((lines.length - 1) * g.lineH + g.asc * 1.1) * s + -g.desc * 1.2 * s + g.pad : 400;
+  const height = lines.length ? g.pad + ((lines.length - 1) * step + rise + g.asc * 1.1) * s + (drop - g.desc * 1.2) * s + g.pad : 400;
   return { rows, width, height };
 }
 
@@ -424,15 +427,17 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
   const asc = metrics?.ascender ?? 800;
   const desc = metrics?.descender ?? -200;
   const lineH = (asc - desc) * 1.25;
-  const geom = useMemo(() => layoutRows((layout?.lines ?? []).map((line) => {
+  const geom = useMemo(() => {
     // Right-to-left glyphs join by their entry and exit anchors.
-    const joined = vertical ? null : attachCursive(line.map((it) => (it.type === "glyph" ? it : null)));
-    return line.map((it, i): GeomItem => {
-    const em = asc - desc;
-    if (it.type === "missing") return { adv: MISSING_WIDTH, kern: 0, rtl: it.rtl, vAdv: em, xOff: vertical ? -MISSING_WIDTH / 2 : 0, yOff: vertical ? -asc : 0 };
-    return { adv: joined?.[i].adv ?? it.width, kern: vertical ? 0 : it.kern, rtl: it.rtl, vAdv: it.vAdvance, xOff: joined?.[i].dx ?? -it.width / 2, yOff: joined?.[i].dy ?? -it.vOrigin };
-    });
-  }), { scale, pad, asc, desc, lineH, vertical, paraRtl, ordered: false, minLen }), [layout, scale, asc, desc, lineH, vertical, paraRtl, minLen]);
+    const joined = (layout?.lines ?? []).map((line) => (vertical ? null : attachCursive(line.map((it) => (it.type === "glyph" ? it : null)))));
+    const items = (layout?.lines ?? []).map((line, li) => line.map((it, i): GeomItem => {
+      const em = asc - desc;
+      if (it.type === "missing") return { adv: MISSING_WIDTH, kern: 0, rtl: it.rtl, vAdv: em, xOff: vertical ? -MISSING_WIDTH / 2 : 0, yOff: vertical ? -asc : 0 };
+      const at = joined[li]?.[i];
+      return { adv: at?.adv ?? it.width, kern: vertical ? 0 : it.kern, rtl: it.rtl, vAdv: it.vAdvance, xOff: at?.dx ?? -it.width / 2, yOff: at?.dy ?? -it.vOrigin };
+    }));
+    return layoutRows(items, { scale, pad, asc, desc, lineH, vertical, paraRtl, ordered: false, minLen, ...cursiveReach(joined.map((line) => line ?? [])) });
+  }, [layout, scale, asc, desc, lineH, vertical, paraRtl, minLen]);
 
   // The measurement line (SMO-37): crossings at its height for each glyph in the text,
   // from the current master. It's off in vertical text, Shape preview and while
@@ -935,7 +940,8 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
           <div className="text-preview-rows">
             {panelLayouts.map((row) => {
               const sc = panelSize / 1000;
-              const rasc = row.layout.metrics.ascender;
+              const reach = cursiveReach(row.layout.lines.map((ln) => attachCursive(ln.map((it) => (it.type === "glyph" ? it : null)))));
+              const rasc = row.layout.metrics.ascender + reach.rise;
               let x = 0;
               // Lines follow each other in reading order; right-to-left text from the right.
               const lines = paraRtl ? [...row.layout.lines].reverse() : row.layout.lines;
@@ -956,7 +962,7 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
               return (
                 <div key={row.id} className={`text-preview-row${row.id === masterId ? " is-current" : ""}`}>
                   <span className="k-caption text-preview-name">{row.name}</span>
-                  <svg width={Math.max(1, x)} height={(rasc - row.layout.metrics.descender) * sc} aria-label={row.name}>{items}</svg>
+                  <svg width={Math.max(1, x)} height={(rasc - row.layout.metrics.descender + reach.drop) * sc} aria-label={row.name}>{items}</svg>
                 </div>
               );
             })}

@@ -317,7 +317,7 @@ pub fn mark_cloud(
             continue;
         }
         let Some(layer) = g.layer(key) else { continue };
-        let anchors = propagated_anchors(font, layer);
+        let anchors = propagated_anchors(font, &g.name, layer);
         let Some(mark) = anchors.iter().find(|a| {
             a.name == wanted
                 || a.name
@@ -402,16 +402,21 @@ fn propagates(font: &Font) -> bool {
 
 /// A layer's anchors with those its components bring along, through any nesting
 /// (Handbook 9.1.12). The layer's own anchors win. Among components the later one
-/// wins (a mark's `top` sits above its base's), except `entry` and the `_` anchors,
-/// which belong to the first. Contextual, caret and `#` anchors stay where they are.
-pub fn propagated_anchors(font: &Font, layer: &Layer) -> Vec<Anchor> {
+/// wins (a mark's `top` sits above its base's), except `entry`, which belongs to the
+/// first. Only a mark inherits `_` anchors, from its first component: a spacing
+/// accent built from one must not attach like it. Contextual, caret and `#` anchors
+/// stay where they are.
+pub fn propagated_anchors(font: &Font, glyph: &str, layer: &Layer) -> Vec<Anchor> {
     if !propagates(font) {
         return layer.anchors.clone();
     }
-    inherited(font, layer, 8)
+    inherited(font, glyph, layer, 8)
 }
 
-fn inherited(font: &Font, layer: &Layer, depth: u8) -> Vec<Anchor> {
+fn inherited(font: &Font, glyph: &str, layer: &Layer, depth: u8) -> Vec<Anchor> {
+    let mark = font
+        .glyph(glyph)
+        .is_some_and(|g| g.category() == Category::Mark);
     let mut out: Vec<Anchor> = Vec::new();
     let mut first = true;
     for shape in &layer.shapes {
@@ -425,14 +430,14 @@ fn inherited(font: &Font, layer: &Layer, depth: u8) -> Vec<Anchor> {
             continue;
         };
         let inner = match base_layer_for(font, base, layer, smart) {
-            Some(l) if depth > 0 => inherited(font, &l, depth - 1),
+            Some(l) if depth > 0 => inherited(font, base, &l, depth - 1),
             _ => Vec::new(),
         };
         for mut a in inner {
             let kept = !a.name.starts_with(['*', '#'])
                 && !a.name.starts_with("caret")
                 && !a.name.starts_with("vcaret")
-                && (first || !a.name.starts_with('_'));
+                && (!a.name.starts_with('_') || (mark && first));
             if !kept {
                 continue;
             }
@@ -473,7 +478,7 @@ pub fn propagate_all(font: &mut Font) {
                 .iter()
                 .any(|s| matches!(s, Shape::Component { .. }))
             {
-                changes.push((i, k, propagated_anchors(font, l)));
+                changes.push((i, k, propagated_anchors(font, &g.name, l)));
             }
         }
     }
@@ -541,6 +546,7 @@ fn layout(
                 }
             }
             Shape::Component {
+                base,
                 transform,
                 align,
                 anchor,
@@ -552,7 +558,7 @@ fn layout(
                     }
                     continue;
                 };
-                let inherited = propagated_anchors(font, bl);
+                let inherited = propagated_anchors(font, base, bl);
                 let marks: Vec<&Anchor> = inherited
                     .iter()
                     .filter(|a| a.name.len() > 1 && a.name.starts_with('_'))
@@ -630,10 +636,18 @@ fn layout(
         // Joined components make one box, from the leftmost to the rightmost.
         if joined {
             let ends = l.shapes.iter().zip(&bases).filter_map(|(s, b)| {
-                let (Shape::Component { transform, .. }, Some(b)) = (s, b) else {
+                let (
+                    Shape::Component {
+                        base, transform, ..
+                    },
+                    Some(b),
+                ) = (s, b)
+                else {
                     return None;
                 };
-                let mark = b.anchors.iter().any(|a| a.name.starts_with('_'));
+                let mark = propagated_anchors(font, base, b)
+                    .iter()
+                    .any(|a| a.name.starts_with('_'));
                 (!mark).then(|| {
                     let from = apply(transform, 0.0, 0.0).0;
                     let to = apply(transform, b.width, 0.0).0;
@@ -1155,7 +1169,7 @@ mod tests {
         let mut outer = Layer::new("m01", 600.0);
         outer.shapes = vec![unit("O", 10.0)];
         *f.glyph_mut("O").unwrap().layer_mut("m01").unwrap() = l;
-        let found = propagated_anchors(&f, &outer);
+        let found = propagated_anchors(&f, "O", &outer);
         assert_eq!(anchor_in(&found, "bottom"), (110.0, 0.0));
         assert!(found.iter().all(|a| !a.name.starts_with('#')));
 
@@ -1166,7 +1180,27 @@ mod tests {
                 value: "0".into(),
                 disabled: false,
             });
-        assert!(propagated_anchors(&f, &outer).is_empty());
+        assert!(propagated_anchors(&f, "O", &outer).is_empty());
+    }
+
+    /// A spacing accent built from a mark doesn't become a mark; a mark does.
+    #[test]
+    fn only_marks_inherit_underscore_anchors() {
+        let mut f = sample_font();
+        let h = &mut f.glyph_mut("H").unwrap().layers[0];
+        h.anchors = vec![Anchor {
+            name: "_top".into(),
+            x: 5.0,
+            y: 6.0,
+        }];
+        let mut layer = Layer::new("m01", 600.0);
+        layer.shapes = vec![Shape::component("H", IDENTITY)];
+        assert!(propagated_anchors(&f, "O", &layer).is_empty());
+        f.glyph_mut("O").unwrap().category_override = Some("Mark".into());
+        assert_eq!(
+            anchor_in(&propagated_anchors(&f, "O", &layer), "_top"),
+            (5.0, 6.0)
+        );
     }
 
     fn anchor_in(anchors: &[Anchor], name: &str) -> (f64, f64) {

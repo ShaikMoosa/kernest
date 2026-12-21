@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { attachCursive } from "../lib/cursive";
+import { attachCursive, cursiveReach } from "../lib/cursive";
 import { backend, type FontInfo, type Location, type TextLayout } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { visualOrder } from "../lib/bidi";
@@ -211,11 +211,12 @@ function PreviewLine({ label, text, master, location, version, size, onOpenGlyph
   const asc = layout?.metrics.ascender ?? 800;
   const desc = layout?.metrics.descender ?? -200;
   const drawn = useMemo(() => {
-    if (!layout) return { paths: [] as { key: string; d: string; x: number; y: number; name: string }[], width: 0 };
+    if (!layout) return { paths: [] as { key: string; d: string; x: number; y: number; name: string }[], width: 0, rise: 0, drop: 0 };
     const paths: { key: string; d: string; x: number; y: number; name: string }[] = [];
     let offset = 0;
+    const chains = layout.lines.map((line) => attachCursive(line.map((it) => (it.type === "glyph" ? it : null))));
     layout.lines.forEach((line, li) => {
-      const joined = attachCursive(line.map((it) => (it.type === "glyph" ? it : null)));
+      const joined = chains[li];
       const items = line.map((it, i) => (it.type === "glyph" ? { width: joined[i].adv, kern: it.kern, rtl: it.rtl } : { width: 500, kern: 0, rtl: it.rtl }));
       // The paragraph direction follows the first glyph, as in the text tab.
       const order = visualOrder(line.map((it) => it.rtl), line.find((it) => it.type === "glyph")?.rtl ?? false);
@@ -225,10 +226,10 @@ function PreviewLine({ label, text, master, location, version, size, onOpenGlyph
       });
       offset += placed.width + LINE_GAP * sc;
     });
-    return { paths, width: Math.max(0, offset - LINE_GAP * sc) };
+    return { paths, width: Math.max(0, offset - LINE_GAP * sc), ...cursiveReach(chains) };
   }, [layout, sc]);
 
-  const height = Math.ceil((asc - desc) * sc) + 8;
+  const height = Math.ceil((asc - desc + drawn.rise + drawn.drop) * sc) + 8;
 
   useEffect(() => {
     if (center) svg.current?.querySelector(`[data-glyph="${CSS.escape(center)}"]`)?.scrollIntoView({ inline: "center", block: "nearest" });
@@ -241,7 +242,7 @@ function PreviewLine({ label, text, master, location, version, size, onOpenGlyph
       <svg ref={svg} width={Math.max(1, drawn.width) + 32} height={height} aria-label={t("Preview of {text}", { text })}
         onDoubleClick={(e) => { const n = (e.target as Element).getAttribute("data-glyph"); if (n) onOpenGlyph?.(n); }}>
         {drawn.paths.map((p) => (
-          <path key={p.key} d={p.d} data-glyph={p.name} transform={`translate(${16 + p.x} ${asc * sc + 4 - p.y}) scale(${sc} ${-sc})`}>
+          <path key={p.key} d={p.d} data-glyph={p.name} transform={`translate(${16 + p.x} ${(asc + drawn.rise) * sc + 4 - p.y}) scale(${sc} ${-sc})`}>
             <title>{p.name}</title>
           </path>
         ))}
