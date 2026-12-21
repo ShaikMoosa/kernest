@@ -8,3 +8,15 @@ export function scrollThumb(len: number, from: number, to: number): { at: number
   if (len <= 0 || span <= len + 0.5) return null;
   return { at: -lo / span, size: len / span, span };
 }
+
+/** The box around some screen points: everything the bars have to reach. */
+export function boundsOf(points: { x: number; y: number }[]): { left: number; right: number; top: number; bottom: number } {
+  const out = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+  for (const p of points) {
+    out.left = Math.min(out.left, p.x);
+    out.right = Math.max(out.right, p.x);
+    out.top = Math.min(out.top, p.y);
+    out.bottom = Math.max(out.bottom, p.y);
+  }
+  return out;
+}
