@@ -3389,7 +3389,6 @@ export const ar: Dict = {
   "In no kerning group": "ليس في أي مجموعة تقنين",
   "Aligned automatically": "محاذى تلقائيًا",
   "Not aligned automatically": "غير محاذى تلقائيًا",
-  "Zoom percent": "نسبة التكبير",
   "Don't subtract the original": "عدم طرح الأصل",
   "One instance at each master that doesn't have one yet": "نسخة عند كل أصل ليس له نسخة بعد",
   "Add for each master": "إضافة لكل أصل",
@@ -3440,4 +3439,6 @@ export const ar: Dict = {
   "Show Hints": "إظهار التلميحات (Hints)",
   "Show Info": "إظهار المعلومات",
   "Fill Preview": "تعبئة المعاينة",
+  "Zoom in points": "التكبير بالنقاط",
+  "The height in screen points at which 1000 font units are shown": "الارتفاع بنقاط الشاشة الذي تُعرض عنده 1000 وحدة من وحدات الخط",
 };

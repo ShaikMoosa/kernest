@@ -169,7 +169,7 @@ The order glyphs appear in the Glyphs tab is the order they export in. Drag a ce
 
 ## Editing a glyph
 
-**Ctrl+F** goes to **Find a glyph**; type words from its name or its code point and press **Enter** to take the first match. In a text tab that adds it to the text. You can also type a zoom percentage into the zoom control.
+**Ctrl+F** goes to **Find a glyph**; type words from its name or its code point and press **Enter** to take the first match. In a text tab that adds it to the text. You can also type a zoom value into the zoom control: the height in screen points at which 1000 font units are shown.
 
 The list at the top of the left panel opens another glyph; **Help and shortcuts** is at the foot of the panel, and **+** by **Anchors** in the panel on the right adds one. Nodes, anchors, guides and resize handles thicken under the pointer, and a locked glyph draws them in red. Right-click a glyph tab and choose **Open in Window** to keep a large view of that glyph beside your work.
 
@@ -187,7 +187,7 @@ Each glyph opens in its own tab. **Layers** and **Shapes** are on the left, the 
 | Scale | S | Click to set the centre, then drag to resize. Shift keeps the proportions. With the Figma preset the key is K. |
 | Measure | L | Drag a line across the outline to measure distances and angles. |
 | Hand | H or hold Space | Drag to move around the canvas. |
-| Zoom | Z or hold Ctrl+Space | Click to zoom in 2×, Alt+click to zoom out. Drag a rectangle to fill the view with it. Holding Ctrl+Space switches to it until you let go. Zoom stays between 2% and 4000%. |
+| Zoom | Z or hold Ctrl+Space | Click to zoom in 2×, Alt+click to zoom out. Drag a rectangle to fill the view with it. Holding Ctrl+Space switches to it until you let go. The zoom value stays between 20 and 40000 points. |
 
 **Editing an outline with the Pen and shape tools.** When you aren't in the middle of a new path:
 - Click a segment to add a node there. Shift+click puts it at the nearest extreme or inflection.

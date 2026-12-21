@@ -3190,7 +3190,6 @@ export const es: Dict = {
   "In no kerning group": "En ningún grupo de kerning",
   "Aligned automatically": "Alineado automáticamente",
   "Not aligned automatically": "No alineado automáticamente",
-  "Zoom percent": "Porcentaje de zoom",
   "Don't subtract the original": "No restar el original",
   "One instance at each master that doesn't have one yet": "Una instancia en cada máster que aún no tenga una",
   "Add for each master": "Añadir una por máster",
@@ -3241,4 +3240,6 @@ export const es: Dict = {
   "Show Hints": "Mostrar hints",
   "Show Info": "Mostrar información",
   "Fill Preview": "Rellenar la vista previa",
+  "Zoom in points": "Zoom en puntos",
+  "The height in screen points at which 1000 font units are shown": "La altura en puntos de pantalla a la que se muestran 1000 unidades de la fuente",
 };
