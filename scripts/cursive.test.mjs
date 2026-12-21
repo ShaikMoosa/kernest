@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attachCursive } from "../src/lib/cursive.ts";
+import { attachCursive, cursiveReach } from "../src/lib/cursive.ts";
 
 const glyph = (width, entry, exit, rtl = true) => ({ rtl, width, entry, exit });
 
@@ -19,6 +19,12 @@ test("each entry meets the exit before it, and the last glyph keeps the baseline
   const x1 = got[2].adv, x0 = x1 + got[1].adv;
   assert.equal(x0 + got[0].dx + 40, x1 + got[1].dx + 350);
   assert.equal(got[0].dy + 100, got[1].dy + 20);
+});
+
+test("the reach covers the highest and lowest joined glyph", () => {
+  const line = attachCursive([glyph(500, null, [40, 100]), glyph(400, [350, 20], null)]);
+  assert.deepEqual(cursiveReach([line]), { rise: 0, drop: 80 });
+  assert.deepEqual(cursiveReach([]), { rise: 0, drop: 0 });
 });
 
 test("left-to-right glyphs, gaps and missing anchors don't join", () => {
