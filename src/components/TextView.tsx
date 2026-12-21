@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { attachCursive } from "../lib/cursive";
 import { backend, type DocStatus, type FeaturesView, type FontInfo, type KernMode, type Location, type MetricName, type Milestone, type ShapedView, type TextDirection, type TextItem, type TextLayout } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { ColorGlyph } from "./ColorGlyph";
@@ -423,11 +424,15 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
   const asc = metrics?.ascender ?? 800;
   const desc = metrics?.descender ?? -200;
   const lineH = (asc - desc) * 1.25;
-  const geom = useMemo(() => layoutRows((layout?.lines ?? []).map((line) => line.map((it): GeomItem => {
+  const geom = useMemo(() => layoutRows((layout?.lines ?? []).map((line) => {
+    // Right-to-left glyphs join by their entry and exit anchors.
+    const joined = vertical ? null : attachCursive(line.map((it) => (it.type === "glyph" ? it : null)));
+    return line.map((it, i): GeomItem => {
     const em = asc - desc;
     if (it.type === "missing") return { adv: MISSING_WIDTH, kern: 0, rtl: it.rtl, vAdv: em, xOff: vertical ? -MISSING_WIDTH / 2 : 0, yOff: vertical ? -asc : 0 };
-    return { adv: it.width, kern: vertical ? 0 : it.kern, rtl: it.rtl, vAdv: it.vAdvance, xOff: vertical ? -it.width / 2 : 0, yOff: vertical ? -it.vOrigin : 0 };
-  })), { scale, pad, asc, desc, lineH, vertical, paraRtl, ordered: false, minLen }), [layout, scale, asc, desc, lineH, vertical, paraRtl, minLen]);
+    return { adv: joined?.[i].adv ?? it.width, kern: vertical ? 0 : it.kern, rtl: it.rtl, vAdv: it.vAdvance, xOff: joined?.[i].dx ?? -it.width / 2, yOff: joined?.[i].dy ?? -it.vOrigin };
+    });
+  }), { scale, pad, asc, desc, lineH, vertical, paraRtl, ordered: false, minLen }), [layout, scale, asc, desc, lineH, vertical, paraRtl, minLen]);
 
   // The measurement line (SMO-37): crossings at its height for each glyph in the text,
   // from the current master. It's off in vertical text, Shape preview and while
@@ -935,14 +940,15 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
               // Lines follow each other in reading order; right-to-left text from the right.
               const lines = paraRtl ? [...row.layout.lines].reverse() : row.layout.lines;
               const items = lines.flatMap((ln, li) => {
+                const joined = attachCursive(ln.map((it) => (it.type === "glyph" ? it : null)));
                 const out = visualOrder(ln.map((it) => it.rtl), paraRtl).map((i) => {
                   const it = ln[i];
                   const kernPx = it.type === "glyph" && !kernOff ? it.kern * sc : 0;
                   if (it.rtl) x += kernPx;
                   const at = x;
-                  x += (it.type === "glyph" ? it.width : MISSING_WIDTH) * sc;
+                  x += (it.type === "glyph" ? joined[i].adv : MISSING_WIDTH) * sc;
                   if (!it.rtl) x += kernPx;
-                  return it.type === "glyph" && it.svg ? <path key={`${li}:${i}`} d={it.svg} transform={`translate(${at} ${rasc * sc}) scale(${sc} ${-sc})`} /> : null;
+                  return it.type === "glyph" && it.svg ? <path key={`${li}:${i}`} d={it.svg} transform={`translate(${at + joined[i].dx * sc} ${(rasc - joined[i].dy) * sc}) scale(${sc} ${-sc})`} /> : null;
                 });
                 x += 300 * sc;
                 return out;

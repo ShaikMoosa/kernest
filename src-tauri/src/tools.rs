@@ -205,7 +205,8 @@ fn aligned(
         .ok_or_else(|| format!("No layer for \"{glyph}\""))?
         .clone();
     let moved = if op == "points" {
-        kernest_core::align::align_points(&mut layer, selection, origin)
+        kernest_core::align::component_to_node(&doc.font, &mut layer, selection)
+            .unwrap_or_else(|| kernest_core::align::align_points(&mut layer, selection, origin))
     } else {
         let op = kernest_core::align::Op::parse(op)?;
         kernest_core::align::align(&doc.font, &mut layer, selection, op, to)

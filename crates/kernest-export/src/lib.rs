@@ -785,6 +785,8 @@ fn build(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
     let flat = kernest_core::smart::flatten_font(font);
     // Components sit where their anchors say, so exported positions are current.
     let mut aligned = kernest_core::anchors::align_all(&flat);
+    // Composites take part in mark positioning with their components' anchors.
+    kernest_core::anchors::propagate_all(&mut aligned);
     // "Disable Nice Names" (SMO-68): the glyph names are the final names.
     if !opts.production_names || font.info.disables_nice_names {
         let custom = kernest_core::customdata::current();
@@ -4091,6 +4093,26 @@ pub(crate) mod tests {
                 y: 700.0,
             }];
         }
+        // A suffixed variant with lookup flags, and `&` for a mark further on.
+        for key in ["m01", bold.as_str()] {
+            let l = f.glyph_mut("H").unwrap().layer_mut(key).unwrap();
+            l.anchors.push(Anchor {
+                name: "*top.reh".into(),
+                x: 200.0,
+                y: 700.0,
+            });
+            l.anchor_contexts.insert(
+                "*top.reh".into(),
+                "lookupflag IgnoreLigatures; * I &; lookupflag 0; I * &".into(),
+            );
+        }
+        let code = kernest_core::contextual::feature_code(
+            &f,
+            &kernest_core::featuretokens::Context::DEFAULT,
+        );
+        assert!(code.contains("lookupflag IgnoreLigatures;"), "{code}");
+        assert!(code.contains("mark @KernestCtx_top;"), "{code}");
+        assert!(!code.contains("top_reh"), "{code}");
         let out = tempfile::tempdir().unwrap();
         let r = export(&f, &ExportOptions::ttf(true, true, out.path())).unwrap();
         assert!(r.problems.is_empty(), "{:?}", r.problems);

@@ -40,7 +40,6 @@ const UNSUPPORTED: &[&str] = &[
     "InterpolationWeightY",
     "Keep Overlapping Components",
     "Keep Transformed Components",
-    "Propagate Anchors",
     "TrueType Curve Error",
     "Remove post names for webfonts",
 ];
@@ -60,6 +59,7 @@ pub fn handles(name: &str) -> bool {
         "Webfont Formats",
         "Webfont Only",
         "Ignore out of bounds instances",
+        "Propagate Anchors",
         "DisableAllAutomaticBehaviour",
     ];
     APPLIED.contains(&name) || UNSUPPORTED.contains(&name)

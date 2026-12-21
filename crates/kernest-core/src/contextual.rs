@@ -6,6 +6,10 @@
 //! `*` for the glyph itself, such as `f *` (after f) or `* t` (before t). Several
 //! contexts can be given, one per line or separated by `;`.
 //!
+//! `&` stands for the mark, where it doesn't directly follow the glyph (`* @low &`),
+//! and `lookupflag …;` before a context sets that context's lookup flags. A suffix
+//! tells several contextual anchors apart: `*bottom.reh` takes the `_bottom` marks.
+//!
 //! Export turns each one into a chained lookup in the `mark` feature: where the context
 //! matches, marks with the matching `_top` anchor attach to `*top` instead of `top`.
 //! It runs after the automatic mark positioning, so it wins there.
@@ -18,16 +22,23 @@ use crate::model::Font;
 pub struct Context {
     pub before: Vec<String>,
     pub after: Vec<String>,
+    /// The `lookupflag` statement's arguments in force for this context.
+    pub flags: Option<String>,
 }
 
 /// Reads a context field. Errors name the problem in plain words.
 pub fn parse(text: &str) -> Result<Vec<Context>, String> {
     let mut out = Vec::new();
+    let mut flags = None;
     for part in text
         .split(['\n', ';'])
         .map(str::trim)
         .filter(|p| !p.is_empty())
     {
+        if let Some(rest) = part.strip_prefix("lookupflag ") {
+            flags = Some(rest.trim().to_string());
+            continue;
+        }
         // Keep `[a b]` lists together while splitting on spaces.
         let mut tokens: Vec<String> = Vec::new();
         let mut depth = 0;
@@ -51,15 +62,20 @@ pub fn parse(text: &str) -> Result<Vec<Context>, String> {
                 "\"{part}\": use one * for the glyph itself, such as \"f *\""
             ));
         }
-        if tokens.len() == 1 {
+        let at = tokens.iter().position(|t| t == "*").expect("one star");
+        let marks = tokens.iter().filter(|t| *t == "&").count();
+        if marks > 1 || tokens[..at].iter().any(|t| t == "&") {
+            return Err(format!("\"{part}\": use one & for the mark, after the *"));
+        }
+        if tokens.len() == 1 + marks {
             return Err(format!(
                 "\"{part}\": add the glyphs around *, such as \"f *\""
             ));
         }
-        let at = tokens.iter().position(|t| t == "*").expect("one star");
         out.push(Context {
             before: tokens[..at].to_vec(),
             after: tokens[at + 1..].to_vec(),
+            flags: flags.clone(),
         });
     }
     Ok(out)
@@ -67,7 +83,7 @@ pub fn parse(text: &str) -> Result<Vec<Context>, String> {
 
 /// The glyph names a context token refers to (`@classes` are left to the compiler).
 fn names_in(token: &str) -> Vec<&str> {
-    if token.starts_with('@') {
+    if token.starts_with('@') || token == "&" {
         return Vec::new();
     }
     token
@@ -252,15 +268,17 @@ pub fn feature_code(font: &Font, ctx: &crate::featuretokens::Context) -> String 
     let mut chains = String::new();
     let mut defined: Vec<String> = Vec::new();
     for (n, f) in anchors.iter().enumerate() {
+        // `bottom.reh` is one context of `bottom`: its marks attach with `_bottom`.
+        let plain = f.name.split('.').next().unwrap_or(&f.name);
         let class = format!(
             "@KernestCtx_{}",
-            f.name.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
+            plain.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
         );
         if !defined.contains(&class) {
             // The marks that attach with `_name`, each with its own anchor.
             let mut any = false;
             for g in font.glyphs.iter().filter(|g| g.export) {
-                if let Some(a) = w.anchor(&g.name, &format!("_{}", f.name)) {
+                if let Some(a) = w.anchor(&g.name, &format!("_{plain}")) {
                     classes.push_str(&format!("markClass {} {a} {class};\n", g.name));
                     any = true;
                 }
@@ -278,16 +296,40 @@ pub fn feature_code(font: &Font, ctx: &crate::featuretokens::Context) -> String 
             "lookup {attach} {{\n  pos base {} {base} mark {class};\n}} {attach};\n",
             f.glyph
         ));
-        chains.push_str(&format!("  lookup KernestCtx_{n} {{\n"));
+        // One lookup per set of flags: a lookup's flags can't change part way.
+        let mut groups: Vec<Option<&str>> = Vec::new();
         for c in &f.contexts {
-            let before: String = c.before.iter().map(|t| format!("{t} ")).collect();
-            let after: String = c.after.iter().map(|t| format!(" {t}")).collect();
-            chains.push_str(&format!(
-                "    pos {before}{} {class}' lookup {attach}{after};\n",
-                f.glyph
-            ));
+            if !groups.contains(&c.flags.as_deref()) {
+                groups.push(c.flags.as_deref());
+            }
         }
-        chains.push_str(&format!("  }} KernestCtx_{n};\n"));
+        for (k, flags) in groups.iter().enumerate() {
+            let name = if k == 0 {
+                format!("KernestCtx_{n}")
+            } else {
+                format!("KernestCtx_{n}_{k}")
+            };
+            chains.push_str(&format!("  lookup {name} {{\n"));
+            if let Some(flags) = flags {
+                chains.push_str(&format!("    lookupflag {flags};\n"));
+            }
+            for c in f.contexts.iter().filter(|c| c.flags.as_deref() == *flags) {
+                let before: String = c.before.iter().map(|t| format!("{t} ")).collect();
+                // The mark goes where `&` is, else right after the glyph.
+                let at = c.after.iter().position(|t| t == "&");
+                let (between, rest) = match at {
+                    Some(i) => (&c.after[..i], &c.after[i + 1..]),
+                    None => (&c.after[..0], &c.after[..]),
+                };
+                let between: String = between.iter().map(|t| format!(" {t}")).collect();
+                let rest: String = rest.iter().map(|t| format!(" {t}")).collect();
+                chains.push_str(&format!(
+                    "    pos {before}{}{between} {class}' lookup {attach}{rest};\n",
+                    f.glyph
+                ));
+            }
+            chains.push_str(&format!("  }} {name};\n"));
+        }
     }
     if chains.is_empty() {
         return String::new();
@@ -308,7 +350,8 @@ mod tests {
             parse("f *").unwrap(),
             [Context {
                 before: vec!["f".into()],
-                after: vec![]
+                after: vec![],
+                flags: None,
             }]
         );
         let two = parse("[f f_f] * ; * @Tall t\n").unwrap();
@@ -320,5 +363,13 @@ mod tests {
         assert!(parse("*").unwrap_err().contains("around *"));
         assert!(parse("[f * ").unwrap_err().contains("isn't closed"));
         assert!(parse("  ").unwrap().is_empty());
+        let flagged = parse("lookupflag UseMarkFilteringSet @low; * @low &").unwrap();
+        assert_eq!(flagged[0].after, ["@low", "&"]);
+        assert_eq!(
+            flagged[0].flags.as_deref(),
+            Some("UseMarkFilteringSet @low")
+        );
+        assert!(parse("& * f").unwrap_err().contains("one &"));
+        assert!(parse("* &").unwrap_err().contains("around *"));
     }
 }
