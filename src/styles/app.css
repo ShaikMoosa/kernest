@@ -895,6 +895,9 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
   font: 600 12px var(--k-font-code); fill: var(--k-editor-measure); pointer-events: none;
   paint-order: stroke; stroke: var(--k-editor-canvas); stroke-width: 3px;
 }
+.measure-label.is-on { fill: var(--k-editor-node-corner); }
+.measure-label.is-off { fill: var(--k-editor-node-smooth); }
+.measure-label.is-delta { fill: var(--k-editor-guide-global); }
 .bbox-line { fill: none; stroke: var(--k-editor-selection); stroke-width: 1; stroke-dasharray: 4 3; }
 .transform-panel {
   background: var(--k-bg-surface); border: 1px solid var(--k-border-default);
@@ -1807,3 +1810,14 @@ input[type="range"] { min-height: 32px; }
 
 /* Mark cloud: the marks that attach to the selected anchor. */
 .mark-cloud path { fill: var(--k-accent, #7c5cff); fill-opacity: 0.18; stroke: none; }
+.annotation-handle { fill: var(--k-bg-surface); stroke: var(--k-editor-selection); stroke-width: 2; pointer-events: none; }
+.fill-preview { fill: var(--k-editor-outline); }
+.background-node { fill: var(--k-editor-background-layer); }
+.background-node.is-off { fill: var(--k-bg-surface); stroke: var(--k-editor-background-layer); }
+.canvas-scroll { position: absolute; }
+.canvas-scroll.is-x { left: 2px; right: 12px; bottom: 2px; height: 8px; }
+.canvas-scroll.is-y { top: 2px; bottom: 12px; right: 2px; width: 8px; }
+.canvas-thumb { position: absolute; border-radius: 4px; background: var(--k-editor-handle); opacity: 0.45; touch-action: none; }
+.canvas-thumb:hover { opacity: 0.8; }
+.canvas-scroll.is-x .canvas-thumb { top: 0; bottom: 0; min-width: 24px; }
+.canvas-scroll.is-y .canvas-thumb { left: 0; right: 0; min-height: 24px; }

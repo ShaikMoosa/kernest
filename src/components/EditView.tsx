@@ -31,7 +31,10 @@ import type { MenuItem } from "./TitleBar";
 import { HANDLES, gaps, handlePoint, resizeFor, rotatePoint, turnBy } from "../lib/shapeBox";
 import { EditToolbar, TOOLS, ViewControls, toolKey, toolName, type Tool } from "./EditToolbar";
 import { loadPreset, subscribePreset } from "../lib/preset";
-import { formatDistance, guideSegment } from "../lib/measureLine";
+import { formatDistance, guideSegment, rulerAngle } from "../lib/measureLine";
+import { MeasureLabels } from "./MeasureLabels";
+import { CanvasScrollBars } from "./CanvasScrollBars";
+import { ARROW_LENGTH, annotationHandle, dragHandle, moveAnnotations, noteBox, removeAnnotations, segmentDistance } from "../lib/annotations";
 import { inflectionPoints, zoomToRect, zoomView } from "../lib/editTools";
 import { deleteKeepingShape, deleteSegments, wholePaths, withCopies } from "../lib/eraseNodes";
 import { fitStroke } from "../lib/pencil";
@@ -256,6 +259,14 @@ interface Props {
   snapDistance?: number;
   /** View › Show Background: the background drawing behind the outline. */
   showBackground?: boolean;
+  /** View › Show Hints: PostScript hint bands. */
+  showHints?: boolean;
+  /** View › Show Info: the info box at the top of the sidebar. */
+  showInfo?: boolean;
+  /** View › Fill Preview: a solid glyph while the Hand or Zoom tool is out. */
+  fillPreview?: boolean;
+  /** View › Show Background Nodes. */
+  showBackgroundNodes?: boolean;
   /** View › Show Image: the layer's placed image (always shown for empty glyphs). */
   showImage?: boolean;
   /** View › Show Annotations: review notes on the canvas. */
@@ -331,7 +342,7 @@ function pixelCells(preview: TtPreview): { cells: [number, number][]; left: numb
   return { cells, left, right, top, bottom };
 }
 
-export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp }: Props) {
+export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -532,6 +543,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const [spaceDown, setSpaceDown] = useState(false);
   // Ctrl+Space held: the Zoom tool for now (SMO-49); Alt held: it zooms out.
   const [zoomDown, setZoomDown] = useState(false);
+  /** Ctrl+Alt held: the Measure tool for as long as they stay down (SMO-487). */
+  const [rulerDown, setRulerDown] = useState(false);
   const [altDown, setAltDown] = useState(false);
   const [picking, setPicking] = useState(false);
   // Choosing a corner, cap or segment glyph for a node.
@@ -548,8 +561,14 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const [newPpem, setNewPpem] = useState(128);
   // Annotation tool: the palette's sub-tool, the selected note, a live drag offset.
   const [annSub, setAnnSub] = useState<AnnotSub>("select");
-  const [annSel, setAnnSel] = useState<number | null>(null);
+  // The picked annotations belong to one glyph layer: another one starts with none.
+  const [annPick, setAnnPick] = useState<{ key: string; ids: number[] }>({ key: "", ids: [] });
+  const annKey = `${glyph}:${masterId}`;
+  const annSel = useMemo(() => (annPick.key === annKey ? annPick.ids : []), [annPick, annKey]);
+  const setAnnSel = useCallback((ids: number[]) => setAnnPick({ key: annKey, ids }), [annKey]);
   const [annDrag, setAnnDrag] = useState<{ dx: number; dy: number } | null>(null);
+  /** The annotation as its handle is being dragged. */
+  const [annShape, setAnnShape] = useState<{ index: number; a: Annotation } | null>(null);
   // Interpolation curves (HOI tool): the view for this layer, the axis, the chosen node, a live knob.
   const [hoi, setHoi] = useState<HoiView | null>(null);
   const [hoiAxis, setHoiAxis] = useState("");
@@ -1035,31 +1054,33 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     // The layer object changes after every edit, which refreshes the curves.
   }, [glyph, masterId, tool, hoiAxis, layer, onError]);
   useEffect(() => {
-    if (!active || tool !== "annotate" || annSel === null) return;
+    if (!active || tool !== "annotate") return;
     const on = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return;
-      if (e.key === "Delete" || e.key === "Backspace") {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        const list = layer?.annotations ?? [];
-        saveAnnotations(list.filter((_, i) => i !== annSel));
-        setAnnSel(null);
-      } else if (e.key.startsWith("Arrow") && !e.ctrlKey && !e.altKey) {
-        // The arrow keys move the picked annotation 1 unit (Shift: 10).
-        const step = e.shiftKey ? 10 : 1;
+      const list = layer?.annotations ?? [];
+      const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a") {
+        take();
+        setAnnSel(list.map((_, i) => i));
+      } else if (annSel.length === 0) {
+        return;
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        take();
+        saveAnnotations(removeAnnotations(list, annSel));
+        setAnnSel([]);
+      } else if (e.key.startsWith("Arrow") && !e.altKey) {
+        // The arrow keys move the picked annotations 1 unit (Shift: 10, Ctrl: 100).
+        const step = e.ctrlKey ? 100 : e.shiftKey ? 10 : 1;
         const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
         const dy = e.key === "ArrowDown" ? -step : e.key === "ArrowUp" ? step : 0;
-        const list = layer?.annotations ?? [];
-        if (!list[annSel]) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        saveAnnotations(list.map((x, i) => (i === annSel ? { ...x, x: x.x + dx, y: x.y + dy } : x)));
+        take();
+        saveAnnotations(moveAnnotations(list, annSel, dx, dy));
       }
     };
     window.addEventListener("keydown", on, true);
     return () => window.removeEventListener("keydown", on, true);
-  }, [active, tool, annSel, layer, saveAnnotations]);
+  }, [active, tool, annSel, setAnnSel, layer, saveAnnotations]);
   useEffect(() => {
     if (!active) return;
     const on = () => { addImage(); };
@@ -1440,7 +1461,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      if (e.ctrlKey || e.altKey) zoomAt(Math.pow(1.0015, -e.deltaY), e.clientX - r.left, e.clientY - r.top);
+      // A trackpad pinch arrives as Ctrl + wheel in small steps, so it gets a stronger factor.
+      const step = e.ctrlKey && Math.abs(e.deltaY) < 50 ? 1.01 : 1.0015;
+      if (e.ctrlKey || e.altKey) zoomAt(Math.pow(step, -e.deltaY), e.clientX - r.left, e.clientY - r.top);
       else setView((v) => wheelPan(v, e));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
@@ -1509,11 +1532,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       const d = Math.hypot(p.x - sp.x, p.y - sp.y);
       if (a.kind === "circle" && Math.abs(d - ((a.size || 120) / 2) * view.s) <= HIT + 2) return i;
       if (a.kind === "text") {
-        const w = Math.max(60, (a.size || 200) * view.s);
-        const lines = (a.text || "x").split("\n").length;
-        if (sp.x >= p.x && sp.x <= p.x + w && sp.y >= p.y && sp.y <= p.y + lines * 16 + 12) return i;
+        const box = noteBox(a, view.s, t("Note"));
+        if (sp.x >= p.x && sp.x <= p.x + box.w && sp.y >= p.y && sp.y <= p.y + box.h) return i;
       }
       if (d <= HIT + 6) return i;
+      // An arrow is picked anywhere along its shaft, not only at its head.
+      const tail = a.kind === "arrow" ? annotationHandle(a, p, view.s, "") : null;
+      if (tail && segmentDistance(sp, p, tail) <= HIT) return i;
     }
     return null;
   }
@@ -1573,7 +1598,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
 
   // ---------- Pointer interaction ----------
 
-  const activeTool: Tool = zoomDown ? "zoom" : spaceDown ? "hand" : tool;
+  const activeTool: Tool = zoomDown ? "zoom" : spaceDown ? "hand" : rulerDown ? "measure" : tool;
 
   function onPointerDown(e: React.PointerEvent<SVGSVGElement>) {
     if (!layer) return;
@@ -1612,15 +1637,27 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     if (activeTool === "annotate") {
       const list = layer.annotations ?? [];
       if (annSub === "select") {
+        // The canvas keeps the focus where it is, so a note being typed is left here and saved.
+        if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
+        const one = annSel.length === 1 ? list[annSel[0]] : undefined;
+        const knob = one && annotationHandle(one, toScreen(one.x, one.y), view.s, t("Note"));
+        if (knob && Math.hypot(knob.x - sp.x, knob.y - sp.y) <= HIT + 3) {
+          drag.current = { mode: "annhandle", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
+          return;
+        }
         const hit = hitAnnotation(sp);
-        setAnnSel(hit);
-        if (hit !== null) drag.current = { mode: "annot", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
+        // Shift adds or removes one; a plain press on a picked one drags them all.
+        const next = hit === null ? (e.shiftKey ? annSel : [])
+          : e.shiftKey ? (annSel.includes(hit) ? annSel.filter((i) => i !== hit) : [...annSel, hit])
+          : annSel.includes(hit) ? annSel : [hit];
+        setAnnSel(next);
+        if (hit !== null && next.includes(hit)) drag.current = { mode: "annot", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
         return;
       }
       const p = round(wp);
       const fresh: Annotation = { kind: annSub, x: p.x, y: p.y, ...(annSub === "arrow" ? { angle: 225 } : {}), ...(annSub === "circle" ? { size: 120 } : {}), ...(annSub === "text" ? { text: "", size: 200 } : {}) };
       saveAnnotations([...list, fresh]);
-      setAnnSel(list.length);
+      setAnnSel([list.length]);
       if (annSub === "text") setAnnSub("select");
       return;
     }
@@ -1967,6 +2004,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       setHoiDrag({ pi: d.pi!, ni: d.ni!, x: p.x, y: p.y });
       return;
     }
+    if (d.mode === "annhandle") {
+      const a = (layer?.annotations ?? [])[annSel[0]];
+      if (a) setAnnShape({ index: annSel[0], a: dragHandle(a, wp) });
+      return;
+    }
     if (d.mode === "annot") {
       setAnnDrag({ dx: Math.round(wp.x - d.startWorld.x), dy: Math.round(wp.y - d.startWorld.y) });
       return;
@@ -2159,13 +2201,16 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       if (k && d.moved && hoi) strokeCall(() => backend.setHoi(glyph, masterId, hoi.axis, k.pi, k.ni, { type: "through", x: k.x, y: k.y }));
       return;
     }
+    if (d.mode === "annhandle") {
+      const shape = annShape;
+      setAnnShape(null);
+      if (shape && d.moved) saveAnnotations((layer?.annotations ?? []).map((a, i) => (i === shape.index ? shape.a : a)));
+      return;
+    }
     if (d.mode === "annot") {
       const off = annDrag;
       setAnnDrag(null);
-      if (off && d.moved && annSel !== null && (off.dx || off.dy)) {
-        const list = layer?.annotations ?? [];
-        saveAnnotations(list.map((a, i) => (i === annSel ? { ...a, x: a.x + off.dx, y: a.y + off.dy } : a)));
-      }
+      if (off && d.moved && (off.dx || off.dy)) saveAnnotations(moveAnnotations(layer?.annotations ?? [], annSel, off.dx, off.dy));
       return;
     }
     if (d.mode === "smart") {
@@ -2372,6 +2417,10 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       return;
     }
     if (name === "add-component") return setPicking(true);
+    if (name === "select-all" && tool === "annotate") {
+      setAnnPick({ key: `${glyph}:${masterId}`, ids: (latest.current.layer?.annotations ?? []).map((_, i) => i) });
+      return;
+    }
     if (name === "select-all" || name === "invert-selection") {
       const { paths, comps, selection, compSel } = latest.current;
       const allComps = new Set(comps.map((_, i) => i));
@@ -2535,7 +2584,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       setCompSel(new Set(clip.components.map((_, i) => comps.length + i)));
       commit(nextPaths, nextComps);
     }
-  }, [commit, selectedContent, accept, glyph, masterId, onError, toggleBackground, currentSelection, runPathEdit, zoomAt, fit]);
+  }, [commit, selectedContent, accept, glyph, masterId, onError, toggleBackground, currentSelection, runPathEdit, zoomAt, fit, tool]);
 
   useEffect(() => {
     if (!active) return;
@@ -2573,6 +2622,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         return;
       }
       if (e.key === "Alt") setAltDown(true);
+      if ((e.key === "Alt" || e.key === "Control") && e.ctrlKey && e.altKey) setRulerDown(true);
+      if (e.ctrlKey && e.altKey && e.code === "Digit0") {
+        e.preventDefault();
+        runCommand("zoom-actual");
+        return;
+      }
       if (e.ctrlKey && !e.altKey && !e.key.startsWith("Arrow")) {
         const k = e.key.toLowerCase();
         if (k === "a") {
@@ -2735,10 +2790,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       if (e.key === " ") { setSpaceDown(false); setZoomDown(false); }
       if (e.key === "Control") setZoomDown(false);
       if (e.key === "Alt") setAltDown(false);
+      if (e.key === "Alt" || e.key === "Control") setRulerDown(false);
     };
     window.addEventListener("keydown", onDown);
     window.addEventListener("keyup", onUp);
+    // A key released in another window never arrives here.
+    const release = () => setRulerDown(false);
+    window.addEventListener("blur", release);
     return () => {
+      window.removeEventListener("blur", release);
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
@@ -3147,6 +3207,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             setCtxMenu({ x: e.clientX, y: e.clientY, wx: wp.x, wy: wp.y, node: hit ? parseKey(hit) : null, path: path ?? inside, comp, extra });
           }}
           onDoubleClick={(e) => {
+            // Double-clicking a note puts the cursor in its text.
+            if (tool === "annotate") {
+              if ((layer.annotations ?? [])[hitAnnotation(local(e)) ?? -1]?.kind === "text") document.querySelector<HTMLTextAreaElement>(".tab-panel:not([hidden]) .annot-text-input")?.focus();
+              return;
+            }
             if (tool !== "select") return;
             const sp = local(e);
             // A picked shape opens to its points: the handles go and nodes can be picked.
@@ -3222,7 +3287,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             return <rect key={`z${i}`} x={0} y={top} width={size.w} height={Math.max(1, bottom - top)} className="zone-band" pointerEvents="none" />;
           })}
           {/* Hint bands: manual hints, or the automatic ones from the master's stems. */}
-          {!editingBackground && (layer.hints.length ? layer.hints : layer.autoHints).map((h, i) => {
+          {showHints && !editingBackground && (layer.hints.length ? layer.hints : layer.autoHints).map((h, i) => {
             const auto = layer.hints.length === 0;
             const top = toScreen(0, ascender).y, bot = toScreen(0, descender).y;
             if (h.horizontal) {
@@ -3284,6 +3349,10 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               <path d={pathsToSvg(layer.background.paths)} className="background-fill" fillRule="nonzero" />
             </g>
           )}
+          {showBackground && showBackgroundNodes && !editingBackground && layer.background?.paths.map((p, pi) => p.nodes.map((n, ni) => {
+            const q = toScreen(n.x, n.y);
+            return <circle key={`bn${pi}:${ni}`} cx={q.x} cy={q.y} r={2.5 * nodeScale} className={`background-node${n.kind === "offcurve" ? " is-off" : ""}`} pointerEvents="none" />;
+          }))}
           {/* Glyph */}
           <g transform={world}>
             {/* While editing the background, the outline is the tinted reference. */}
@@ -3332,6 +3401,10 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             </> : <path d={outline} className="glyph-fill" fillRule="nonzero" />}
             {layer.engineAll && <path d={pathsToSvg(paths.filter((p) => !p.mask && !p.stroke))} className="glyph-fill is-masked-away" fillRule="nonzero" pointerEvents="none" />}
             {layer.strokeSvg && <path d={layer.strokeSvg} className="glyph-fill" fillRule="nonzero" pointerEvents="none" />}
+            {/* Fill Preview: the glyph in the text colour while the Hand or Zoom tool is out. */}
+            {fillPreview && (activeTool === "hand" || activeTool === "zoom") && (
+              <path d={pathsToSvg(paths.filter((p, i) => p.closed && !p.mask && !p.stroke && !enginePaths.has(i))) + comps.map((c) => c.svg).join("") + (layer.strokeSvg ?? "")} className="fill-preview" fillRule="nonzero" pointerEvents="none" />
+            )}
             {/* Inflections (SMO-46): a small hollow diamond where a curve changes its bend. */}
             {showInflections && !editingBackground && inflectionPoints(paths).map((q, i) => {
               const r = 5 / view.s;
@@ -3552,8 +3625,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               })}
             </g>
           )}
+          {activeTool === "measure" && <MeasureLabels paths={paths} anchors={anchors} italicAngle={layer.metrics.italicAngle ?? 0} toScreen={toScreen} />}
           {/* Measure: the dragged line, square crossings, distances and the angle. */}
-          {measureLine && (() => {
+          {measureLine && (tool === "measure" || rulerDown) && (() => {
             const a = toScreen(measureLine.p0.x, measureLine.p0.y), b = toScreen(measureLine.p1.x, measureLine.p1.y);
             const hits = measurement?.hits ?? [];
             const fallbackAngle = Math.atan2(measureLine.p1.y - measureLine.p0.y, measureLine.p1.x - measureLine.p0.x) * 180 / Math.PI;
@@ -3570,29 +3644,30 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                   const m = toScreen((h0.x + h1.x) / 2, (h0.y + h1.y) / 2);
                   return <text key={`md${i}`} x={m.x + 8} y={m.y - 8} className="measure-label">{Math.round(dist * 10) / 10}</text>;
                 })}
-                <text x={b.x + 8} y={b.y + 14} className="measure-label">{(measurement ? measurement.angle : fallbackAngle).toFixed(1)}°</text>
+                <text x={b.x + 8} y={b.y + 14} className="measure-label">{rulerAngle(measurement ? measurement.angle : fallbackAngle).toFixed(1)}°</text>
               </g>
             );
           })()}
-          {showAnnotations && (layer.annotations ?? []).map((a, i) => {
-            const off = annDrag && annSel === i ? annDrag : { dx: 0, dy: 0 };
+          {showAnnotations && (layer.annotations ?? []).map((stored, i) => {
+            const a = annShape?.index === i ? annShape.a : stored;
+            const picked = annSel.includes(i);
+            const off = annDrag && picked ? annDrag : { dx: 0, dy: 0 };
             const p = toScreen(a.x + off.dx, a.y + off.dy);
-            const sel = activeTool === "annotate" && annSel === i;
+            const sel = activeTool === "annotate" && picked;
             const cls = `annotation is-${a.kind}${sel ? " is-selected" : ""}`;
             if (a.kind === "text") {
-              const w = (a.size || 200) * view.s;
-              const lines = (a.text || t("Note")).split("\n");
+              const box = noteBox(a, view.s, t("Note"));
               return (
                 <g key={`an${i}`} className={cls} pointerEvents="none">
-                  <rect x={p.x} y={p.y} width={Math.max(60, w)} height={lines.length * 16 + 12} rx={4} />
-                  <text x={p.x + 8} y={p.y + 18}>{lines.map((l, k) => <tspan key={k} x={p.x + 8} dy={k ? 16 : 0}>{l}</tspan>)}</text>
+                  <rect x={p.x} y={p.y} width={box.w} height={box.h} rx={4} />
+                  <text x={p.x + 8} y={p.y + 18}>{box.lines.map((l, k) => <tspan key={k} x={p.x + 8} dy={k ? 16 : 0}>{l}</tspan>)}</text>
                 </g>
               );
             }
             if (a.kind === "arrow") {
               const r = ((a.angle ?? 0) * Math.PI) / 180;
               const dx = Math.cos(r), dy = -Math.sin(r);
-              const tail = { x: p.x - dx * 90, y: p.y - dy * 90 };
+              const tail = { x: p.x - dx * ARROW_LENGTH, y: p.y - dy * ARROW_LENGTH };
               const head = (s: number) => ({ x: p.x - dx * 14 + -dy * 7 * s, y: p.y - dy * 14 + dx * 7 * s });
               const h1 = head(1), h2 = head(-1);
               return (
@@ -3612,6 +3687,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               </g>
             );
           })}
+          {activeTool === "annotate" && showAnnotations && annSel.length === 1 && !annDrag && (() => {
+            const a = annShape?.index === annSel[0] ? annShape.a : (layer.annotations ?? [])[annSel[0]];
+            const knob = a && annotationHandle(a, toScreen(a.x, a.y), view.s, t("Note"));
+            return knob ? <circle cx={knob.x} cy={knob.y} r={5} className="annotation-handle" /> : null;
+          })()}
           {activeTool === "hoi" && hoi && hoiKnobs().map((k) => {
             const sel = hoiSel?.pi === k.pi && hoiSel.ni === k.ni;
             const cur = toScreen(k.p0[0], k.p0[1]);
@@ -3730,10 +3810,14 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           {lassoPts && lassoPts.length > 1 && <polygon className="marquee" points={lassoPts.map((p) => `${p.x},${p.y}`).join(" ")} pointerEvents="none" />}
           {marquee && <rect className="marquee" x={Math.min(marquee.x0, marquee.x1)} y={Math.min(marquee.y0, marquee.y1)} width={Math.abs(marquee.x1 - marquee.x0)} height={Math.abs(marquee.y1 - marquee.y0)} />}
         </svg>
+        <CanvasScrollBars width={size.w} height={size.h}
+          box={{ left: toScreen(-100, 0).x, right: toScreen(layer.width + 100, 0).x, top: toScreen(0, ascender + 100).y, bottom: toScreen(0, descender - 100).y }}
+          onScroll={(dx, dy) => setView((v) => ({ ...v, ox: v.ox + dx, oy: v.oy + dy }))} />
         {activeTool === "annotate" && (() => {
           const list = layer.annotations ?? [];
-          const sel = annSel !== null ? list[annSel] : undefined;
-          const put = (patch: Partial<Annotation>) => annSel !== null && saveAnnotations(list.map((x, i) => (i === annSel ? { ...x, ...patch } : x)));
+          const one = annSel.length === 1 ? annSel[0] : -1;
+          const sel = list[one];
+          const put = (patch: Partial<Annotation>) => saveAnnotations(list.map((x, i) => (i === one ? { ...x, ...patch } : x)));
           const tools: [AnnotSub, string, string][] = [["select", "↖", t("Select annotations")], ["text", "T", t("Text note")], ["arrow", "↗", t("Arrow")], ["circle", "○", t("Circle")], ["plus", "+", t("Plus: make thicker")], ["minus", "−", t("Minus: make thinner")]];
           return (
             <div className="annot-palette" role="toolbar" aria-label={t("Annotate")}>
@@ -3741,16 +3825,17 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
               {tools.map(([id, glyphChar, label]) => (
                 <button key={id} type="button" className={`icon-btn${annSub === id ? " is-active" : ""}`} aria-pressed={annSub === id} title={label} aria-label={label} onClick={() => setAnnSub(id)}>{glyphChar}</button>
               ))}
-              {sel && <>
+              {annSel.length > 0 && <>
                 <span className="toolbar-sep" />
-                {sel.kind === "text" && (
-                  <textarea className="metric-input annot-text-input" rows={2} defaultValue={sel.text ?? ""} key={`${annSel}:${sel.text}`} aria-label={t("Note")} placeholder={t("Note")}
+                {annSel.length > 1 && <span className="k-caption muted">{tn(annSel.length, "{n} selected", "{n} selected")}</span>}
+                {sel?.kind === "text" && (
+                  <textarea className="metric-input annot-text-input" rows={2} defaultValue={sel.text ?? ""} key={`${one}:${sel.text}`} aria-label={t("Note")} placeholder={t("Note")}
                     onBlur={(e) => { const v = e.currentTarget.value; if (v !== (sel.text ?? "")) put({ text: v }); }} />
                 )}
-                {sel.kind === "arrow" && <MetricField onInvalid={onError} label={t("Angle °")} value={sel.angle ?? 0} onCommit={(v) => put({ angle: v })} />}
-                {(sel.kind === "circle" || sel.kind === "text") && <MetricField onInvalid={onError} label={sel.kind === "circle" ? t("Diameter") : t("Width")} value={sel.size || (sel.kind === "circle" ? 120 : 200)} onCommit={(v) => put({ size: Math.max(1, v) })} />}
+                {sel?.kind === "arrow" && <MetricField onInvalid={onError} label={t("Angle °")} value={sel.angle ?? 0} onCommit={(v) => put({ angle: v })} />}
+                {(sel?.kind === "circle" || sel?.kind === "text") && <MetricField onInvalid={onError} label={sel.kind === "circle" ? t("Diameter") : t("Width")} value={sel.size || (sel.kind === "circle" ? 120 : 200)} onCommit={(v) => put({ size: Math.max(1, v) })} />}
                 <button type="button" className="icon-btn" aria-label={t("Delete annotation")} title={t("Delete annotation")}
-                  onClick={() => { saveAnnotations(list.filter((_, i) => i !== annSel)); setAnnSel(null); }}><CloseIcon size={14} /></button>
+                  onClick={() => { saveAnnotations(removeAnnotations(list, annSel)); setAnnSel([]); }}><CloseIcon size={14} /></button>
               </>}
             </div>
           );
@@ -3976,7 +4061,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       </div>
       {showSidebar && (
         <aside className="edit-sidebar" aria-label={t("Sidebar")}>
-        <header className="inspector-head">
+        {showInfo && <><header className="inspector-head">
           <h2 className="k-title">{hasSelection ? selectionTitle : layer.glyph}</h2>
           <span className="k-caption muted">{hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
         </header>
@@ -4144,6 +4229,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             </div>
           </section>
         )}
+        </>}
         {(selection.size > 0 || compSel.size > 0 || anchorSel.size > 0) && !editingBackground && (
           <section className="inspector-section" aria-label={t("Align")}>
             <h3 className="inspector-title">{t("Align")}</h3>
