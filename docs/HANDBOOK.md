@@ -459,7 +459,7 @@ Annotations are review notes on the canvas, for yourself or for someone checking
 - **Circle:** rings an area; set its diameter.
 - **Plus** and **Minus:** mark a spot to make thicker or thinner.
 
-With the select arrow in the palette, click a mark to select it, drag to move it, use the arrow keys to move it by 1 unit (Shift: 10), and press Delete (or **×**) to remove it. **View › Show Annotations** shows or hides them all. Annotations are saved with the layer, are never exported, and come back from Save As .glyphs.
+With the select arrow in the palette, click a mark to select it; **Shift+click** adds or removes more, and **Ctrl+A** selects them all. Drag to move the selection, use the arrow keys to move it by 1 unit (Shift: 10, Ctrl: 100), and press Delete (or **×**) to remove it. With one mark selected, a round handle reshapes it: a note's width (its text wraps), a circle's diameter, an arrow's direction. Double-click a note to edit its text; it can have several lines. **View › Show Annotations** shows or hides them all. Annotations are saved with the layer, are never exported, and come back from Save As .glyphs.
 
 ### Inspector and side panels
 
@@ -544,6 +544,8 @@ The **Transform** panel under **Advanced** in the inspector scales, rotates, ske
 
 With the **Measure** tool (L), drag a line across the outline. Kernest marks where the line crosses the outline and shows the distance between each pair of crossings, plus the line's angle — handy for checking stem widths and diagonals. Esc clears the measurement. While editing the background, the measure tool measures the background instead.
 
+While the tool is active the canvas also shows the coordinates of every point and anchor (on-curve points in blue, off-curve points in green) and, in red, the X and Y distance between neighbouring on-curve points; with an italic angle, an X distance of 0 is a line that follows the slant. The ruler's angle is read counter-clockwise from straight up. Hold **Ctrl+Alt** in any other tool to get the Measure tool until you let go.
+
 ### Grid and view toggles
 
 - **Grid:** Font settings › Other › Grid has **Spacing** and **Subdivision**. Points snap to a grid of Spacing ÷ Subdivision units while drawing and dragging. Spacing 0 turns the grid off.
@@ -552,7 +554,9 @@ With the **Measure** tool (L), drag a line across the outline. Kernest marks whe
   - **Disable automatic alignment:** components you add from now on are placed by hand instead of by their anchors. Components already in the font keep their own setting (change one with the anchor-lock button next to its name in the info bar).
   - **Disable nice names:** the exported fonts keep the glyph names as they are; production names (the glyph's own or from custom glyph data) aren't used, and Export's **Use production names** is off.
 - **Master icons:** in Font settings › Masters, **Icon glyph** names a glyph that is drawn, in each master, next to the master's name in the master switcher (Glyphs' "Master Icon Glyph Name" parameter). Glyphs' stock icons are kept for Save As .glyphs.
-- **View menu:** Show Nodes, Show Anchors, Show Guides, Show Background and Show Bounding Box (the rectangle around the outline) each switch their drawing on or off. **Nodes, Metrics, Anchors, Guides, Zones** and **Background** are also in the **View** button at the bottom right of the canvas. Kernest remembers these choices between sessions.
+- **View menu:** Show Nodes, Show Anchors, Show Guides, Show Background and Show Bounding Box (the rectangle around the outline) each switch their drawing on or off. So do **Show Background Nodes** (the background's points), **Show Hints** (the PostScript hint bands) and **Show Info** (the box with the selection's position and size at the top of the sidebar). With **Fill Preview** on, the glyph is filled solid while you hold the Hand or Zoom tool.
+- **Zoom and scroll:** pinch on a trackpad or Ctrl+scroll to zoom, **Ctrl+Alt+0** for Actual Size (one font unit to one screen point), and drag the bars on the right and bottom edges to scroll.
+- **View button:** **Nodes, Metrics, Anchors, Guides, Zones** and **Background** are also in the **View** button at the bottom right of the canvas. Kernest remembers these choices between sessions.
 - **Alignment zones** (View › Show Alignment Zones, or **Zones** in the View button) shade the master's zones (Font settings › Masters) and mark nodes by height, so overshoots are easy to check:
   - **Gold diamond:** the node sits exactly on a metric line (baseline, x-height, cap height, ascender or descender).
   - **Ring:** the node is inside an alignment zone, as an overshoot should be.

@@ -3436,4 +3436,8 @@ export const ar: Dict = {
   "For an instance that differs from the origin on one axis only: its style name becomes the STAT entry of that axis (Style Name as STAT entry).": "لنسخة تختلف عن الأصل في محور واحد فقط: يصبح اسم نمطها مدخل STAT لذلك المحور (Style Name as STAT entry).",
   "Style name as STAT entry": "اسم النمط كمدخل STAT",
   "Style name as STAT entry for {name}": "اسم النمط كمدخل STAT لـ {name}",
+  "Show Background Nodes": "إظهار عقد الخلفية",
+  "Show Hints": "إظهار التلميحات (Hints)",
+  "Show Info": "إظهار المعلومات",
+  "Fill Preview": "تعبئة المعاينة",
 };

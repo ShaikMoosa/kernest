@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatDistance, guideSegment, measureSpans } from "../src/lib/measureLine.ts";
+import { formatDistance, guideSegment, measureSpans, nodeDelta, rulerAngle } from "../src/lib/measureLine.ts";
 
 test("an n-like glyph gets both sidebearings, both stems and the counter", () => {
   // Stems 80–170 and 510–600 in a 680-unit glyph, as in the sample H below its bar.
@@ -26,4 +26,14 @@ test("a guide's segment runs along its angle through its position", () => {
   const v = guideSegment({ x: 300, y: 0, angle: 90 }, 1000);
   assert.ok(Math.abs(v.p0[0] - 300) < 1e-9 && Math.abs(v.p0[1] + 1000) < 1e-9);
   assert.ok(Math.abs(v.p1[0] - 300) < 1e-9 && Math.abs(v.p1[1] - 1000) < 1e-9);
+});
+
+test("a delta of zero in x follows the italic angle", () => {
+  assert.deepEqual(nodeDelta({ x: 0, y: 0 }, { x: 80, y: -700 }), { x: 80, y: 700 });
+  const lean = Math.tan((10 * Math.PI) / 180) * 700;
+  assert.ok(nodeDelta({ x: 0, y: 0 }, { x: lean, y: 700 }, 10).x < 1e-9);
+});
+
+test("a ruler dragged straight up reads zero degrees", () => {
+  assert.deepEqual([90, 0, 180, -90].map(rulerAngle), [0, 270, 90, 180]);
 });

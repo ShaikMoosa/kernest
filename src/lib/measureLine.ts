@@ -57,3 +57,15 @@ export function saveMeasureLine(show: boolean, height: number | null): void {
     if (height !== null) localStorage.setItem(HEIGHT_KEY, String(Math.round(height)));
   } catch { /* a convenience only */ }
 }
+
+/** The distance from one point to the next, as sizes. An X delta of zero is a
+ *  line that follows the italic angle exactly. */
+export function nodeDelta(a: { x: number; y: number }, b: { x: number; y: number }, italicAngle = 0): { x: number; y: number } {
+  const dy = b.y - a.y;
+  return { x: Math.abs(b.x - a.x - Math.tan((italicAngle * Math.PI) / 180) * dy), y: Math.abs(dy) };
+}
+
+/** A ruler's angle as it is read: counter-clockwise, zero pointing straight up. */
+export function rulerAngle(fromXAxis: number): number {
+  return (((fromXAxis - 90) % 360) + 360) % 360;
+}
