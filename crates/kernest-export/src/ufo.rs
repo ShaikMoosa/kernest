@@ -108,7 +108,8 @@ pub fn glyph(font: &Font, gname: &str, layer: &Layer) -> Result<Glyph, String> {
             }
         }
     }
-    for a in &layer.anchors {
+    // `#entry` and `#exit` only join components; they aren't positioning anchors.
+    for a in layer.anchors.iter().filter(|a| !a.name.starts_with('#')) {
         out.anchors
             .push(Anchor::new(a.x, a.y, Some(name(&a.name)?), None, None));
     }

@@ -1127,6 +1127,9 @@ export type TextItem =
       vOrigin: number;
       tsb: number | null;
       bsb: number | null;
+      /** Cursive attachment anchors, when the glyph has them. */
+      entry?: [number, number] | null;
+      exit?: [number, number] | null;
       /** Kerning with the next glyph on the line (none between directions). */
       kern: number;
       kernKind: "group" | "exception" | null;

@@ -343,6 +343,14 @@ function pixelCells(preview: TtPreview): { cells: [number, number][]; left: numb
   return { cells, left, right, top, bottom };
 }
 
+/** An anchor's shape says where it sits: a diamond exactly on a metric line, a square
+ * in an alignment zone, a circle anywhere else. */
+function AnchorMark({ at, shape, className }: { at: { x: number; y: number }; shape: ZoneMark; className: string }) {
+  if (shape === "line") return <rect x={-4.5} y={-4.5} width={9} height={9} transform={`translate(${at.x} ${at.y}) rotate(45)`} className={className} />;
+  if (shape === "zone") return <rect x={at.x - 4.5} y={at.y - 4.5} width={9} height={9} className={className} />;
+  return <circle cx={at.x} cy={at.y} r={5} className={className} />;
+}
+
 export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
@@ -3529,7 +3537,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             const sel = anchorSel.has(a.name);
             return (
               <g key={`a:${a.name}`} pointerEvents="none">
-                <rect x={-4.5} y={-4.5} width={9} height={9} transform={`translate(${p.x} ${p.y}) rotate(45)`} className={`anchor-mark${sel ? " is-selected" : ""}`} />
+                <AnchorMark at={p} shape={classifyHeight(a.y, zoneLines, layer.zones ?? [], 0)} className={`anchor-mark${sel ? " is-selected" : ""}`} />
                 <text x={p.x + 8} y={p.y - 7} className="anchor-label">{a.name}</text>
               </g>
             );
@@ -3539,7 +3547,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             const p = toScreen(a.x, a.y);
             return (
               <g key={`ba:${a.name}`} pointerEvents="none">
-                <rect x={-4.5} y={-4.5} width={9} height={9} transform={`translate(${p.x} ${p.y}) rotate(45)`} className="background-anchor" />
+                <AnchorMark at={p} shape={classifyHeight(a.y, zoneLines, layer.zones ?? [], 0)} className="background-anchor" />
                 <text x={p.x + 8} y={p.y - 7} className="anchor-label">{a.name}</text>
               </g>
             );

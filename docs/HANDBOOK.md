@@ -539,6 +539,7 @@ The **Transform** panel under **Advanced** in the inspector scales, rotates, ske
 **Align Selection** (Path menu, Ctrl+Alt+Shift+A) lines the selected nodes, handles and anchors up on one line:
 - It picks a vertical line when they're closer together horizontally, and a horizontal line otherwise.
 - The transform origin picks the line: the origin's column gives left, centre or right; its row gives top, middle or bottom.
+- With exactly one node and one component selected, the component moves so that its origin (its `origin` anchor, or else where the baseline starts) is on the node, and is placed by hand from then on.
 
 ### Measuring
 
@@ -569,7 +570,7 @@ With one anchor selected, **Tab** and **Shift+Tab** step to the next and previou
 
 **Reset** by the Anchors heading (or **Reset Anchors** on the right-click menu) replaces the anchors with the ones suggested for the glyph, in every master when the glyph is compatible. **Alt+drag** an anchor to leave it and place a copy, and double-click one to rename it.
 
-An anchor is a named point that tells other glyphs where to sit: a mark above a letter, a second mark above the first, or the join between two cursive letters. Anchors are drawn as small diamonds with their name beside them.
+An anchor is a named point that tells other glyphs where to sit: a mark above a letter, a second mark above the first, or the join between two cursive letters. Anchors are drawn with their name beside them, and their shape says where they sit: a diamond exactly on a metric line, a square in an alignment zone, a circle anywhere else.
 
 - **Show or hide:** **View › Show Anchors** (Ctrl+Shift+A).
 - **Add:** right-click the canvas and choose **Add Anchor**. **Rename** it in the panel at the bottom; **drag** it or nudge with the arrow keys (Shift for ×10); **Delete** removes it. Every anchor edit undoes with Ctrl+Z.
@@ -586,7 +587,10 @@ An anchor is a named point that tells other glyphs where to sit: a mark above a 
     - `i` and `j` under a top mark become `idotless` and `jdotless` and use `.i` or `.narrow` marks (`imacron` uses `idotless` and `macroncomb.narrow`). Marks below, as in `idotbelow`, keep the dot.
     - Without a variant, the plain mark is used.
 - **Alternate anchors:** a glyph can have more than one anchor of a kind, named with a suffix after an underscore: `top_viet` or `top_alt` next to `top`. With a component selected whose glyph or a mark before it has such anchors, the panel at the bottom shows **Anchor**. Pick `top_viet` to attach the component there instead of `top`; for example, an acute next to the circumflex in `ecircumflexacute`. The mark keeps its own `_top`. The choice applies in every master, and **Default** goes back to `top`. Ligature slots such as `top_1` aren't alternates. Glyphs files keep the choice both ways; a font that uses it saves at format version 28.
-- **Contextual anchors:** an anchor whose name starts with an asterisk, such as `*top` on `i`, is a second place for marks to attach in a given context. Select it and type the context in **Context** next to its name, as in Glyphs: glyph names (or `@classes` and `[lists]`) around `*`, which stands for the glyph itself, such as `f *` (after f) or `* t` (before t); separate several contexts with `;`. In exported fonts, a mark with `_top` attaches to `*top` where the context matches and to `top` everywhere else. A context naming a glyph the font doesn't have is reported on export and left out. Glyphs files keep the context both ways.
+- **Contextual anchors:** an anchor whose name starts with an asterisk, such as `*top` on `i`, is a second place for marks to attach in a given context. Select it and type the context in **Context** next to its name, as in Glyphs: glyph names (or `@classes` and `[lists]`) around `*`, which stands for the glyph itself, such as `f *` (after f) or `* t` (before t); separate several contexts with `;`. Write `&` for the mark where it doesn't directly follow the glyph (`* @low &`), and `lookupflag …;` before a context to set its lookup flags (such as `lookupflag UseMarkFilteringSet @low;`). Add a suffix for a second contextual anchor of the same kind: `*bottom.noon` and `*bottom.reh` each have their own context, and both take the marks with `_bottom`. In exported fonts, a mark with `_top` attaches to `*top` where the context matches and to `top` everywhere else. A context naming a glyph the font doesn't have is reported on export and left out. Glyphs files keep the context both ways.
+- **Anchors through components:** a composite has its components' anchors too, through any nesting, so marks attach to `Edieresis` with the `bottom` of its `E`. An anchor of the composite's own wins, and among components the later one wins (a mark's `top` above its letter's). Ligatures are left alone. A custom parameter **Propagate Anchors** set to `0` switches this off.
+- **Joining parts:** give one part an `#exit` (or `exit`) anchor and the next an `#entry` (or `entry`), and the components connect there, as an `n` built from a stem and an arch. The composite's width covers them all. `#` anchors aren't exported.
+- **Cursive preview:** in a text tab set right to left, each letter's `entry` meets the `exit` of the letter before it, as `curs` does in the exported font.
 - **In exported fonts:** anchors become the OpenType `mark` and `mkmk` features (marks on letters, marks on marks), `curs` for cursive joins, and ligature carets in `GDEF`. Adding a mark by its name (`acutecomb`) also gives it its code point (U+0301), so text typed with combining marks shapes correctly.
 
 ## Spacing and kerning

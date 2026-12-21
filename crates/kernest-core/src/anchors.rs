@@ -317,7 +317,8 @@ pub fn mark_cloud(
             continue;
         }
         let Some(layer) = g.layer(key) else { continue };
-        let Some(mark) = layer.anchors.iter().find(|a| {
+        let anchors = propagated_anchors(font, layer);
+        let Some(mark) = anchors.iter().find(|a| {
             a.name == wanted
                 || a.name
                     .strip_prefix(&wanted)
@@ -390,6 +391,97 @@ pub fn anchor_choices(font: &Font, glyph: &str, key: &str) -> R<Vec<Vec<String>>
     Ok(choices)
 }
 
+/// Font Info › Font's "Propagate Anchors" parameter, on unless unchecked.
+fn propagates(font: &Font) -> bool {
+    !font.info.custom_parameters.iter().any(|p| {
+        p.name == "Propagate Anchors"
+            && !p.disabled
+            && matches!(p.value.trim(), "0" | "false" | "NO")
+    })
+}
+
+/// A layer's anchors with those its components bring along, through any nesting
+/// (Handbook 9.1.12). The layer's own anchors win. Among components the later one
+/// wins (a mark's `top` sits above its base's), except `entry` and the `_` anchors,
+/// which belong to the first. Contextual, caret and `#` anchors stay where they are.
+pub fn propagated_anchors(font: &Font, layer: &Layer) -> Vec<Anchor> {
+    if !propagates(font) {
+        return layer.anchors.clone();
+    }
+    inherited(font, layer, 8)
+}
+
+fn inherited(font: &Font, layer: &Layer, depth: u8) -> Vec<Anchor> {
+    let mut out: Vec<Anchor> = Vec::new();
+    let mut first = true;
+    for shape in &layer.shapes {
+        let Shape::Component {
+            base,
+            transform,
+            smart,
+            ..
+        } = shape
+        else {
+            continue;
+        };
+        let inner = match base_layer_for(font, base, layer, smart) {
+            Some(l) if depth > 0 => inherited(font, &l, depth - 1),
+            _ => Vec::new(),
+        };
+        for mut a in inner {
+            let kept = !a.name.starts_with(['*', '#'])
+                && !a.name.starts_with("caret")
+                && !a.name.starts_with("vcaret")
+                && (first || !a.name.starts_with('_'));
+            if !kept {
+                continue;
+            }
+            (a.x, a.y) = apply(transform, a.x, a.y);
+            match out.iter().position(|o| o.name == a.name) {
+                Some(_) if a.name == "entry" => {}
+                Some(i) => {
+                    out.remove(i);
+                    out.push(a);
+                }
+                None => out.push(a),
+            }
+        }
+        first = false;
+    }
+    for a in &layer.anchors {
+        match out.iter_mut().find(|o| o.name == a.name) {
+            Some(o) => *o = a.clone(),
+            None => out.push(a.clone()),
+        }
+    }
+    out
+}
+
+/// Gives every composite its components' anchors, for export. Ligatures are left
+/// alone: their anchors are numbered (`top_1`) by hand.
+pub fn propagate_all(font: &mut Font) {
+    let mut changes = Vec::new();
+    for (i, g) in font.glyphs.iter().enumerate() {
+        let base = g.name.split('.').next().unwrap_or(&g.name);
+        if g.subcategory_override.as_deref() == Some("Ligature")
+            || (base.contains('_') && !base.starts_with('_'))
+        {
+            continue;
+        }
+        for (k, l) in g.layers.iter().enumerate() {
+            if l.shapes
+                .iter()
+                .any(|s| matches!(s, Shape::Component { .. }))
+            {
+                changes.push((i, k, propagated_anchors(font, l)));
+            }
+        }
+    }
+    for (i, k, anchors) in changes {
+        font.glyphs[i].layers[k].anchors = anchors;
+    }
+}
+
 fn layout(
     font: &Font,
     glyph: &str,
@@ -435,6 +527,8 @@ fn layout(
     let own = l.anchors.clone();
     let mut available: Vec<(String, f64, f64)> = Vec::new();
     let mut own_added = false;
+    // Set when a component joins the one before it by its entry and exit anchors.
+    let mut joined = false;
     for (i, shape) in l.shapes.iter_mut().enumerate() {
         match shape {
             Shape::Path(_) => {
@@ -458,8 +552,8 @@ fn layout(
                     }
                     continue;
                 };
-                let marks: Vec<&Anchor> = bl
-                    .anchors
+                let inherited = propagated_anchors(font, bl);
+                let marks: Vec<&Anchor> = inherited
                     .iter()
                     .filter(|a| a.name.len() > 1 && a.name.starts_with('_'))
                     .collect();
@@ -490,25 +584,67 @@ fn layout(
                         transform[4] += tx - ax;
                         transform[5] += ty - ay;
                     } else {
+                        let mut placed = false;
                         for a in &marks {
                             let (ax, ay) = apply(transform, a.x, a.y);
                             if let Some((_, tx, ty)) = find_target(&available, &a.name[1..], ax) {
                                 transform[4] += tx - ax;
                                 transform[5] += ty - ay;
+                                placed = true;
                                 break;
+                            }
+                        }
+                        // Base components connect as cursive glyphs do (`#exit`
+                        // of the one before to this one's `#entry`).
+                        let named = |n: &str, plain: &str| n.trim_start_matches('#') == plain;
+                        if !placed && marks.is_empty() {
+                            let entry = inherited
+                                .iter()
+                                .chain(&bl.anchors)
+                                .find(|a| named(&a.name, "entry"));
+                            let exit = available.iter().rev().find(|(n, _, _)| named(n, "exit"));
+                            if let (Some(a), Some((_, tx, ty))) = (entry, exit) {
+                                let (ax, ay) = apply(transform, a.x, a.y);
+                                transform[4] += tx - ax;
+                                transform[5] += ty - ay;
+                                joined = true;
                             }
                         }
                     }
                 }
-                for a in bl.anchors.iter().filter(|a| !a.name.starts_with('_')) {
+                // `#` anchors aren't inherited, but the next component joins to them.
+                let parts = bl.anchors.iter().filter(|a| a.name.starts_with('#'));
+                for a in inherited
+                    .iter()
+                    .chain(parts)
+                    .filter(|a| !a.name.starts_with('_'))
+                {
                     let (x, y) = apply(transform, a.x, a.y);
                     available.push((a.name.clone(), x, y));
                 }
             }
         }
     }
-    if let Some(width) = auto_width {
+    if let Some(mut width) = auto_width {
         let (left, right, extra) = offsets;
+        // Joined components make one box, from the leftmost to the rightmost.
+        if joined {
+            let ends = l.shapes.iter().zip(&bases).filter_map(|(s, b)| {
+                let (Shape::Component { transform, .. }, Some(b)) = (s, b) else {
+                    return None;
+                };
+                let mark = b.anchors.iter().any(|a| a.name.starts_with('_'));
+                (!mark).then(|| {
+                    let from = apply(transform, 0.0, 0.0).0;
+                    let to = apply(transform, b.width, 0.0).0;
+                    (from.min(to), from.max(to))
+                })
+            });
+            if let Some((min, max)) = ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))) {
+                crate::edit::translate_x(l, left - min);
+                width = max - min;
+            }
+        }
         l.width = width + left + right + extra;
     }
     Ok(out)
@@ -983,6 +1119,58 @@ mod tests {
 
     fn anchor(layer: &Layer, name: &str) -> (f64, f64) {
         let a = layer.anchors.iter().find(|a| a.name == name).unwrap();
+        (a.x, a.y)
+    }
+
+    /// SMO-483 (Handbook 9.1.12): anchors come through nested components, and base
+    /// components join by `#exit` and `#entry`.
+    #[test]
+    fn components_inherit_anchors_and_join_by_exit_and_entry() {
+        let mut f = sample_font();
+        let at = |name: &str, x: f64, y: f64| Anchor {
+            name: name.into(),
+            x,
+            y,
+        };
+        let unit = |base: &str, x: f64| Shape::component(base, [1.0, 0.0, 0.0, 1.0, x, 0.0]);
+        let h = &mut f.glyph_mut("H").unwrap().layers[0];
+        h.width = 200.0;
+        h.anchors = vec![at("#exit", 150.0, 500.0), at("bottom", 100.0, 0.0)];
+        let a = &mut f.glyph_mut("A").unwrap().layers[0];
+        a.width = 300.0;
+        a.shapes = vec![rect(0.0, 0.0, 100.0, 100.0)];
+        a.anchors = vec![at("#entry", 20.0, 400.0)];
+        let o = &mut f.glyph_mut("O").unwrap().layers[0];
+        o.shapes = vec![unit("H", 0.0), unit("A", 0.0)];
+        o.anchors.clear();
+
+        let l = aligned_layer(&f, "O", "m01").unwrap();
+        let Shape::Component { transform, .. } = &l.shapes[1] else {
+            unreachable!()
+        };
+        assert_eq!((transform[4], transform[5]), (130.0, 100.0));
+        assert_eq!(l.width, 430.0);
+
+        // O inside another composite still offers H's bottom anchor.
+        let mut outer = Layer::new("m01", 600.0);
+        outer.shapes = vec![unit("O", 10.0)];
+        *f.glyph_mut("O").unwrap().layer_mut("m01").unwrap() = l;
+        let found = propagated_anchors(&f, &outer);
+        assert_eq!(anchor_in(&found, "bottom"), (110.0, 0.0));
+        assert!(found.iter().all(|a| !a.name.starts_with('#')));
+
+        f.info
+            .custom_parameters
+            .push(crate::model::CustomParameter {
+                name: "Propagate Anchors".into(),
+                value: "0".into(),
+                disabled: false,
+            });
+        assert!(propagated_anchors(&f, &outer).is_empty());
+    }
+
+    fn anchor_in(anchors: &[Anchor], name: &str) -> (f64, f64) {
+        let a = anchors.iter().find(|a| a.name == name).unwrap();
         (a.x, a.y)
     }
 

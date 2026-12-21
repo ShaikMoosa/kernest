@@ -37,6 +37,9 @@ pub enum TextItem {
         v_origin: f64,
         tsb: Option<f64>,
         bsb: Option<f64>,
+        /// Cursive attachment anchors, for joining right-to-left text.
+        entry: Option<(f64, f64)>,
+        exit: Option<(f64, f64)>,
         /// Kerning with the next glyph on the line (0 when none, and between glyphs
         /// of different directions).
         kern: f64,
@@ -79,6 +82,8 @@ struct DrawnGlyph {
     v_origin: f64,
     v_advance: f64,
     vsb: Option<(f64, f64)>,
+    entry: Option<(f64, f64)>,
+    exit: Option<(f64, f64)>,
 }
 
 /// A one-master copy of the glyphs needed to draw `names` (plus their components)
@@ -263,7 +268,17 @@ fn layout(
                                 let l = draw_font.glyph(name).and_then(|g| g.layer(&draw_master));
                                 let (v_origin, v_advance) =
                                     vertical::origin_and_advance(draw_m, l.unwrap_or(&empty));
+                                let anchors = l
+                                    .map(|l| {
+                                        kernest_core::anchors::propagated_anchors(draw_font, l)
+                                    })
+                                    .unwrap_or_default();
+                                let at = |name: &str| {
+                                    anchors.iter().find(|a| a.name == name).map(|a| (a.x, a.y))
+                                };
                                 DrawnGlyph {
+                                    entry: at("entry"),
+                                    exit: at("exit"),
                                     svg: l.map(|l| svg_path(draw_font, l)).unwrap_or_default(),
                                     sb: l.and_then(|l| sidebearings(draw_font, l)),
                                     width: l.map_or(0.0, |l| l.width),
@@ -293,6 +308,8 @@ fn layout(
                             v_origin: d.v_origin,
                             tsb: d.vsb.map(|s| s.0),
                             bsb: d.vsb.map(|s| s.1),
+                            entry: d.entry,
+                            exit: d.exit,
                             left_group: g.left_group.clone(),
                             right_group: g.right_group.clone(),
                             kern: kern.as_ref().map_or(0.0, |k| k.0),

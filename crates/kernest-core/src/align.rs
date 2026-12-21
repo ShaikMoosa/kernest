@@ -341,6 +341,52 @@ fn lo_hi(b: &Box2, horizontal: bool) -> (f64, f64) {
     }
 }
 
+/// Path › Align Selection with one node and one component selected: the component's
+/// origin (its base's `origin` anchor, else (0, 0)) moves onto the node, and the
+/// component is then placed by hand. `None` for any other selection.
+pub fn component_to_node(font: &Font, layer: &mut Layer, sel: &Selection) -> Option<usize> {
+    let (&[(pi, ni)], &[ci]) = (&sel.nodes[..], &sel.components[..]) else {
+        return None;
+    };
+    if !sel.anchors.is_empty() {
+        return None;
+    }
+    let node = paths(layer).get(pi)?.nodes.get(ni).map(|n| (n.x, n.y))?;
+    let key = (layer.key().to_string(), layer.master_id.clone());
+    let Some(Shape::Component {
+        base,
+        transform,
+        align,
+        locked,
+        ..
+    }) = layer
+        .shapes
+        .iter_mut()
+        .filter(|s| matches!(s, Shape::Component { .. }))
+        .nth(ci)
+    else {
+        return None;
+    };
+    if *locked {
+        return Some(0);
+    }
+    let (x, y) = font
+        .glyph(base)
+        .and_then(|g| g.layer(&key.0).or_else(|| g.layer(&key.1)))
+        .and_then(|l| l.anchors.iter().find(|a| a.name == "origin"))
+        .map_or((0.0, 0.0), |a| (a.x, a.y));
+    let t = transform;
+    let (ox, oy) = (t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5]);
+    let (dx, dy) = (node.0 - ox, node.1 - oy);
+    if dx.abs() < 1e-9 && dy.abs() < 1e-9 {
+        return Some(0);
+    }
+    t[4] += dx;
+    t[5] += dy;
+    *align = false;
+    Some(1)
+}
+
 /// Path › Align Selection: lines the selected points (nodes, handles, anchors) up on
 /// a vertical line when they are closer together horizontally, else on a horizontal
 /// line. `origin` is the transform origin (0–8, row by row from the top left): its
@@ -581,6 +627,36 @@ mod tests {
         assert_eq!(p.nodes[3].y, 0.0);
         assert_eq!(p.nodes[2].y, 0.0, "the handle moved with its node");
         assert_eq!(p.nodes[1].y, 100.0, "the other node's handle stays");
+    }
+
+    /// SMO-483: the component's `origin` anchor lands on the node.
+    #[test]
+    fn a_component_aligns_to_a_node_by_its_origin() {
+        let mut font = crate::sample::sample_font();
+        let h = &mut font.glyph_mut("H").unwrap().layers[0];
+        h.anchors = vec![Anchor {
+            name: "origin".into(),
+            x: 10.0,
+            y: 20.0,
+        }];
+        let mut layer = Layer::new("m01", 600.0);
+        layer.shapes = vec![
+            rect(0.0, 0.0, 100.0, 300.0),
+            Shape::component("H", [1.0, 0.0, 0.0, 1.0, 300.0, 0.0]),
+        ];
+        let sel = Selection {
+            nodes: vec![(0, 2)],
+            components: vec![0],
+            ..Default::default()
+        };
+        assert_eq!(component_to_node(&font, &mut layer, &sel), Some(1));
+        let Shape::Component {
+            transform, align, ..
+        } = &layer.shapes[1]
+        else {
+            unreachable!()
+        };
+        assert_eq!((transform[4], transform[5], *align), (90.0, 280.0, false));
     }
 
     #[test]
