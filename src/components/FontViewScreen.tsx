@@ -254,7 +254,15 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
       return matchesSearch(g, search);
     });
   }, [font.glyphs, category, subcategory, alsoCategories, search, filterMatch, colorFilter]);
-  useEffect(() => { setVisibleOrder(shown.map((g) => g.name)); }, [shown]);
+  // SMO-491 · Keep Alternates Next to Base Glyph: `a.sc` shows right after `a`.
+  const [alternatesNext, setAlternatesNext] = useState(() => localStorage.getItem("kernest.alternatesNextToBase") === "1");
+  const ordered = useMemo(() => {
+    if (!alternatesNext) return shown;
+    const at = new Map(shown.map((g, i) => [g.name, i]));
+    const place = (name: string) => at.get(name.slice(0, name.indexOf(".", 1))) ?? at.get(name) ?? 0;
+    return [...shown].sort((a, b) => place(a.name) - place(b.name) || at.get(a.name)! - at.get(b.name)!);
+  }, [shown, alternatesNext]);
+  useEffect(() => { setVisibleOrder(ordered.map((g) => g.name)); }, [ordered]);
   // The labels in use, for Sidebar › Colours: key, label, how many glyphs carry it.
   const colorCounts = useMemo(() => {
     const m = new Map<string, { label: ColorLabel; n: number }>();
@@ -284,12 +292,12 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
   useEffect(() => {
     const on = (e: Event) => {
       const cmd = (e as CustomEvent<string>).detail;
-      if (cmd === "select-all" || cmd === "deselect-all" || cmd === "invert-selection") setSelection(commandSelection(cmd, selection, shown.map((g) => g.name)));
+      if (cmd === "select-all" || cmd === "deselect-all" || cmd === "invert-selection") setSelection(commandSelection(cmd, selection, ordered.map((g) => g.name)));
       else if (cmd === "find") { searchRef.current?.focus(); searchRef.current?.select(); }
     };
     window.addEventListener("kernest:fontview", on);
     return () => window.removeEventListener("kernest:fontview", on);
-  }, [shown, selection]);
+  }, [ordered, selection]);
   const one = selectedGlyphs.length === 1 ? selectedGlyphs[0] : null;
 
   // Info-box drafts follow the selected glyph and any refresh (undo, list edits).
@@ -341,7 +349,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
   }
 
   function select(g: GlyphSummary, e: React.MouseEvent) {
-    setSelection((prev) => clickSelection(prev, shown.map((x) => x.name), g.name, { ctrl: e.ctrlKey, shift: e.shiftKey }));
+    setSelection((prev) => clickSelection(prev, ordered.map((x) => x.name), g.name, { ctrl: e.ctrlKey, shift: e.shiftKey }));
   }
 
   const fmt = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
@@ -875,6 +883,10 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
               <input type="range" min={64} max={160} step={8} value={cellSize} onChange={(e) => resizeCells(Number(e.target.value))} aria-label={t("Cell size")} />
             </label>
           )}
+          <label className="check-row" title={t("Show suffixed glyphs such as a.sc right after their base glyph")}>
+            <input type="checkbox" checked={alternatesNext} onChange={(e) => { setAlternatesNext(e.target.checked); localStorage.setItem("kernest.alternatesNextToBase", e.target.checked ? "1" : "0"); }} />
+            <span className="k-caption">{t("Alternates next to base")}</span>
+          </label>
           <fieldset className="segmented" aria-label={t("Glyphs layout")}>
             <button type="button" className={`segment${mode === "grid" ? " is-selected" : ""}`} aria-pressed={mode === "grid"} onClick={() => switchMode("grid")}>{t("Grid")}</button>
             <button type="button" className={`segment${mode === "list" ? " is-selected" : ""}`} aria-pressed={mode === "list"} onClick={() => switchMode("list")}>{t("List")}</button>
@@ -882,11 +894,11 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
           {(onBatch || onRenameGlyphs) && <BatchMenu count={selection.size} masters={font.masters.length} onRun={onBatch} onRename={onRenameGlyphs} />}
           {onAddGlyphs && <button type="button" className="btn btn-primary btn-sm" onClick={onAddGlyphs}>{t("Add Glyphs…")}</button>}
         </div>
-        {shown.length ? (
+        {ordered.length ? (
           mode === "list" ? (
-            <GlyphListView glyphs={shown} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} imageDropTarget={imageDropTarget} />
+            <GlyphListView glyphs={ordered} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} imageDropTarget={imageDropTarget} />
           ) : (
-          <VirtualGrid glyphs={shown} cellSize={cellSize} onKeyDown={(e) => {
+          <VirtualGrid glyphs={ordered} cellSize={cellSize} onKeyDown={(e) => {
             // Enter opens the selected glyphs in Edit View tabs.
             if (e.key === "Enter" && selection.size) {
               e.preventDefault();

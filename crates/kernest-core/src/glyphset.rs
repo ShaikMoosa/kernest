@@ -65,6 +65,128 @@ pub fn name_problem(name: &str) -> Option<String> {
     })
 }
 
+/// The most glyphs one range adds.
+const MAX_RANGE: u32 = 2000;
+
+fn range(from: &str, to: &str) -> Option<Vec<NewGlyph>> {
+    let point = |token: &str| {
+        let mut chars = token.chars();
+        match (chars.next(), chars.next()) {
+            (Some(c), None) => Some(c as u32),
+            _ => token
+                .strip_prefix("U+")
+                .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+                .or_else(|| codepoint_for_name(token)),
+        }
+    };
+    let (a, b) = (point(from)?, point(to)?);
+    if b < a || b - a >= MAX_RANGE {
+        return None;
+    }
+    Some(
+        (a..=b)
+            .filter(|&cp| char::from_u32(cp).is_some_and(|c| !c.is_control()))
+            .map(|cp| NewGlyph {
+                name: name_for(cp),
+                codepoint: Some(cp),
+            })
+            .collect(),
+    )
+}
+
+/// A recipe typed in Add Glyphs: `a+acutecomb=aacute`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recipe {
+    pub parts: Vec<String>,
+    pub name: String,
+}
+
+/// Separates the recipes from the rest of what was typed. A part given as a single
+/// character stands for that character's glyph.
+pub fn split_recipes(text: &str) -> R<(String, Vec<Recipe>)> {
+    let mut rest = Vec::new();
+    let mut recipes = Vec::new();
+    let glyph_name = |token: &str| {
+        let mut chars = token.chars();
+        match (chars.next(), chars.next()) {
+            (Some(c), None) => Some(name_for(c as u32)),
+            _ => valid_name(token).then(|| token.to_string()),
+        }
+    };
+    for token in text
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|t| !t.is_empty())
+    {
+        if token.len() < 3 || !token.contains('=') {
+            rest.push(token);
+            continue;
+        }
+        let parsed = token.split_once('=').and_then(|(parts, name)| {
+            let parts = parts
+                .split('+')
+                .map(glyph_name)
+                .collect::<Option<Vec<_>>>()?;
+            Some(Recipe {
+                parts,
+                name: glyph_name(name)?,
+            })
+        });
+        recipes.push(parsed.ok_or_else(|| format!("\"{token}\" isn't a recipe such as a+b=c."))?);
+    }
+    Ok((rest.join(" "), recipes))
+}
+
+/// After a rename: a code point that came from the old name is replaced by the one
+/// the new name stands for, or dropped when it stands for none.
+pub fn follow_names(font: &mut Font, renames: &std::collections::BTreeMap<String, String>) {
+    for (old, new) in renames {
+        let Some(automatic) = codepoint_for_name(old) else {
+            continue;
+        };
+        let taken: Vec<u32> = font
+            .glyphs
+            .iter()
+            .filter(|g| g.name != *new)
+            .flat_map(|g| g.unicodes.iter().map(|c| c.0))
+            .collect();
+        if let Some(g) = font.glyph_mut(new) {
+            if g.unicodes.iter().map(|c| c.0).eq([automatic]) {
+                g.unicodes = codepoint_for_name(new)
+                    .filter(|cp| !taken.contains(cp))
+                    .map(Codepoint)
+                    .into_iter()
+                    .collect();
+            }
+        }
+    }
+}
+
+/// Glyph › Update Glyph Info: what was set by hand goes, so the name decides the
+/// category, script and production name again, and gives the code point.
+pub fn update_info(font: &Font, names: &[String]) -> Font {
+    let mut f = font.clone();
+    for name in names {
+        let taken: Vec<u32> = f
+            .glyphs
+            .iter()
+            .filter(|g| g.name != *name)
+            .flat_map(|g| g.unicodes.iter().map(|c| c.0))
+            .collect();
+        let Some(g) = f.glyph_mut(name).filter(|g| !g.locked) else {
+            continue;
+        };
+        g.category_override = None;
+        g.subcategory_override = None;
+        g.case_override = None;
+        g.script_override = None;
+        g.production_name = None;
+        if let Some(cp) = codepoint_for_name(name).filter(|cp| !taken.contains(cp)) {
+            g.unicodes = vec![Codepoint(cp)];
+        }
+    }
+    f
+}
+
 /// Parses what someone types into Add Glyphs: glyph names (`A.alt`, `uni0416`), single
 /// characters (`Ж`, `%`) and code points (`U+0416`), separated by spaces, commas or lines.
 pub fn parse_glyph_list(text: &str) -> R<Vec<NewGlyph>> {
@@ -74,6 +196,23 @@ pub fn parse_glyph_list(text: &str) -> R<Vec<NewGlyph>> {
         .split(|c: char| c.is_whitespace() || c == ',')
         .filter(|t| !t.is_empty())
     {
+        // A range, `uni01FC:uni01FF` or `a:f`: every character from the first to the last.
+        if let Some((from, to)) = token
+            .split_once(':')
+            .filter(|(a, b)| !a.is_empty() && !b.is_empty())
+        {
+            match range(from, to) {
+                Some(entries) => {
+                    for e in entries {
+                        if !out.iter().any(|o| o.name == e.name) {
+                            out.push(e);
+                        }
+                    }
+                }
+                None => bad.push(token.to_string()),
+            }
+            continue;
+        }
         let mut chars = token.chars();
         let entry = if let (Some(c), None) = (chars.next(), chars.next()) {
             // A single character stands for itself.
@@ -827,5 +966,22 @@ mod tests {
         let shift = [1.0, 0.0, 0.0, 1.0, 5.0, 0.0];
         // Shift first, then scale: x' = 2(x + 5).
         assert_eq!(compose(scale, shift), [2.0, 0.0, 0.0, 2.0, 10.0, 0.0]);
+    }
+}
+
+#[cfg(test)]
+mod range_and_recipe_tests {
+    use super::*;
+
+    #[test]
+    fn ranges_and_recipes_parse() {
+        let r = parse_glyph_list("uni01FC:uni01FF a:c").unwrap();
+        assert_eq!(r.len(), 7);
+        assert!(parse_glyph_list("z:a").is_err());
+        let (rest, recipes) = split_recipes("x a+acutecomb=aacute, =").unwrap();
+        assert_eq!(rest, "x =");
+        assert_eq!(recipes[0].parts, ["a", "acutecomb"]);
+        assert_eq!(recipes[0].name, "aacute");
+        assert!(split_recipes("a++=b").is_err());
     }
 }

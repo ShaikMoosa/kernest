@@ -8,7 +8,15 @@ fn named_metrics_and_stem_scope_come_back_from_glyphs() {
     let values: BTreeMap<String, Zone> = font
         .masters
         .iter()
-        .map(|m| (m.id.clone(), Zone { position: 530.0, size: 12.0 }))
+        .map(|m| {
+            (
+                m.id.clone(),
+                Zone {
+                    position: 530.0,
+                    size: 12.0,
+                },
+            )
+        })
         .collect();
     let metric = |name: &str, filter: &str| NamedMetric {
         name: name.into(),

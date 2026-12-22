@@ -10,7 +10,7 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
 import { sendSampleCommand } from "./lib/sampleCommands";
 import { defaultPreviewText } from "./lib/previewPane";
-import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
+import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
 import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickSavePath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont } from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut } from "./lib/shortcuts";
@@ -28,6 +28,7 @@ import { GuidedTour } from "./components/GuidedTour";
 import { AddGlyphsDialog } from "./components/AddGlyphsDialog";
 import { CompositesDialog } from "./components/CompositesDialog";
 import { PasteSpecialDialog } from "./components/PasteSpecialDialog";
+import { GlyphInfoDialog } from "./components/GlyphInfoDialog";
 import { RenameDialog } from "./components/RenameDialog";
 import { FeatureLinesDialog } from "./components/FeatureLinesDialog";
 import { FontViewScreen } from "./components/FontViewScreen";
@@ -1353,8 +1354,9 @@ export default function App() {
     }
   }, [targetGlyphs, fail]);
 
-  const pasteSpecial = async (mode: PasteMode, glyphs: ClipGlyph[], bases: ClipGlyph[]) => {
-    const r = await backend.pasteSpecial(mode, glyphTargets, glyphs, bases);
+  const [glyphInfoOpen, setGlyphInfoOpen] = useState(false);
+  const pasteSpecial = async (mode: PasteMode, glyphs: ClipGlyph[], bases: ClipGlyph[], parts?: PasteParts) => {
+    const r = await backend.pasteSpecial(mode, glyphTargets, glyphs, bases, parts);
     setPasteOpen(false);
     onStructureChanged(r.status);
     setToast({ kind: "info", text: tn(glyphs.length, "Pasted {n} glyph", "Pasted {n} glyphs") });
@@ -1660,6 +1662,8 @@ export default function App() {
       label: t("Glyph"),
       items: [
         { label: t("Add Glyphs…"), shortcut: shortcutText("add-glyphs"), onSelect: font ? showAddGlyphs : undefined },
+        { label: t("Glyph Info…"), onSelect: font ? () => setGlyphInfoOpen(true) : undefined },
+        { label: t("Update Glyph Info"), onSelect: font && glyphTargets.length ? () => { backend.updateGlyphInfo(glyphTargets).then(async (status) => { onStructureChanged(status); await refreshAll(font.masterId); }, fail); } : undefined },
         { label: t("New Glyph…"), onSelect: font ? showAddGlyphs : undefined },
         { label: t("Duplicate Glyph"), onSelect: font && glyphTargets.length ? () => { duplicateGlyphs(glyphTargets); } : undefined },
         { label: t("Add Image…"), onSelect: activeGlyph ? () => window.dispatchEvent(new CustomEvent("kernest:add-image")) : undefined },
@@ -2021,7 +2025,11 @@ export default function App() {
           sets={addGlyphSets}
           onCancel={() => setAddGlyphSets(null)}
           onAdd={async (text, sets, recipes) => {
-            const r = await backend.addGlyphs(text, sets);
+            let r = await backend.addGlyphs(text, sets);
+            if (r.kept?.length && (await askUser({ title: t("Replace glyphs"), message: t("These glyphs already have something in them: {names}. Replace them with the recipe?", { names: r.kept.join(", ") }), okLabel: t("Replace"), danger: true }))) {
+              const again = await backend.addGlyphs(text, sets, true);
+              r = { ...again, added: [...r.added, ...again.added] };
+            }
             let built = 0;
             let s = r.status;
             if (recipes && r.added.length) {
@@ -2049,7 +2057,7 @@ export default function App() {
         />
       )}
       {pasteOpen && font && (
-        <PasteSpecialDialog targets={glyphTargets} onCancel={() => setPasteOpen(false)} onPaste={pasteSpecial} />
+        <PasteSpecialDialog targets={glyphTargets} masterId={font?.masterId ?? ""} onCancel={() => setPasteOpen(false)} onPaste={pasteSpecial} />
       )}
       {featureLines && <FeatureLinesDialog lines={featureLines} onClose={() => setFeatureLines(null)} />}
       {scriptDialog && (
@@ -2108,6 +2116,7 @@ export default function App() {
       {compare && (
         <CompareDialog report={compare} currentFamily={font?.familyName ?? ""} onClose={() => setCompare(null)} onOpenGlyph={openGlyph} onUse={useCompared} />
       )}
+      {glyphInfoOpen && <GlyphInfoDialog onClose={() => setGlyphInfoOpen(false)} onAdd={(c) => backend.addGlyphs(c, []).then((r) => onStructureChanged(r.status), fail)} />}
       {projectView && <ProjectDialog view={projectView} onChange={setProjectView} onClose={() => { closeProject().catch(fail); }} />}
       {pickMasters && font && (
         <CompareMastersDialog masters={font.masters} onCompare={(a, b) => { compareMasters(a, b).catch(() => {}); }} onClose={() => setPickMasters(false)} />

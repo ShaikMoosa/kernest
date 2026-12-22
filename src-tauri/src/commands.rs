@@ -3057,6 +3057,7 @@ pub fn paste_special(
     targets: Vec<String>,
     glyphs: Vec<kernest_core::model::Glyph>,
     bases: Vec<kernest_core::model::Glyph>,
+    parts: Option<kernest_core::clipboard::Parts>,
 ) -> CmdResult<BatchResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
@@ -3068,6 +3069,13 @@ pub fn paste_special(
         "same-name" => clipboard::paste_same_named(&font, &glyphs)?,
         "selection" => clipboard::paste_into_selection(&font, &targets, &glyphs)?,
         "components" => clipboard::paste_as_components(&font, &targets, &glyphs)?,
+        "parts" => clipboard::paste_parts(
+            &doc.font,
+            &targets,
+            &glyphs,
+            &bases,
+            &parts.unwrap_or_default(),
+        )?,
         other => return Err(format!("Unknown paste mode \"{other}\"")),
     };
     if doc

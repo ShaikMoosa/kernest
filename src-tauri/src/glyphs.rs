@@ -19,13 +19,21 @@ pub struct AddGlyphsResult {
     added: Vec<String>,
     /// Already in the font (same name or code point).
     skipped: Vec<String>,
+    /// Recipe targets that already had something in them and were left alone.
+    kept: Vec<String>,
     status: DocStatus,
 }
 
 /// Adds the glyphs typed in `text` (names, characters, U+ code points) plus every
 /// code point of the chosen glyph sets.
 #[tauri::command]
-pub fn add_glyphs(state: Doc, text: String, glyph_sets: Vec<String>) -> CmdResult<AddGlyphsResult> {
+pub fn add_glyphs(
+    state: Doc,
+    text: String,
+    glyph_sets: Vec<String>,
+    replace: Option<bool>,
+) -> CmdResult<AddGlyphsResult> {
+    let (text, recipes) = kernest_core::glyphset::split_recipes(&text)?;
     let mut list = parse_glyph_list(&text)?;
     let ids: Vec<&str> = glyph_sets.iter().map(String::as_str).collect();
     for cp in codepoints_for(&ids) {
@@ -37,24 +45,72 @@ pub fn add_glyphs(state: Doc, text: String, glyph_sets: Vec<String>) -> CmdResul
             });
         }
     }
-    if list.is_empty() {
+    if list.is_empty() && recipes.is_empty() {
         return Err("Type glyph names or characters, or choose a glyph set.".into());
     }
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let r = add(&doc.font, &list)?;
+    let (next, built, kept) =
+        kernest_core::anchors::build_recipes(&r.font, &recipes, replace.unwrap_or(false))?;
+    let mut added = r.added;
+    added.extend(built.into_iter().filter(|n| doc.font.glyph(n).is_none()));
     if doc
         .history
-        .apply_font(&mut doc.font, r.font)
+        .apply_font(&mut doc.font, next)
         .map_err(|e| e.to_string())?
     {
         doc.revision += 1;
     }
     Ok(AddGlyphsResult {
-        added: r.added,
+        added,
         skipped: r.skipped,
+        kept,
         status: status(doc),
     })
+}
+
+/// Glyph › Update Glyph Info: category, script, production name and code point
+/// follow the name again.
+#[tauri::command]
+pub fn update_glyph_info(state: Doc, names: Vec<String>) -> CmdResult<DocStatus> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let next = kernest_core::glyphset::update_info(&doc.font, &names);
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(status(doc))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlyphInfoRow {
+    #[serde(flatten)]
+    row: kernest_core::glyphdata::InfoRow,
+    in_font: bool,
+}
+
+/// Window › Glyph Info: the glyph database, with what the font already has marked.
+#[tauri::command]
+pub fn search_glyph_info(state: Doc, query: String) -> CmdResult<Vec<GlyphInfoRow>> {
+    let guard = lock(&state)?;
+    let font = guard.as_ref().map(|d| &d.font);
+    Ok(kernest_core::glyphdata::search(&query, 200)
+        .into_iter()
+        .map(|row| GlyphInfoRow {
+            in_font: font.is_some_and(|f| {
+                f.glyphs
+                    .iter()
+                    .any(|g| g.name == row.name || g.unicodes.iter().any(|u| u.0 == row.unicode))
+            }),
+            row,
+        })
+        .collect())
 }
 
 #[derive(Serialize)]
@@ -114,6 +170,7 @@ pub fn add_missing(state: Doc, language: String) -> CmdResult<AddGlyphsResult> {
         return Ok(AddGlyphsResult {
             added: Vec::new(),
             skipped: Vec::new(),
+            kept: Vec::new(),
             status: status(doc),
         });
     }
@@ -128,6 +185,7 @@ pub fn add_missing(state: Doc, language: String) -> CmdResult<AddGlyphsResult> {
     Ok(AddGlyphsResult {
         added: r.added,
         skipped: r.skipped,
+        kept: Vec::new(),
         status: status(doc),
     })
 }
@@ -536,7 +594,8 @@ pub fn rename_glyphs(state: Doc, renames: BTreeMap<String, String>) -> CmdResult
     for old in renames.keys() {
         ensure_glyph_unlocked(&doc.font, old)?;
     }
-    let (next, changed) = rename::rename_glyphs(&doc.font, &renames)?;
+    let (mut next, changed) = rename::rename_glyphs(&doc.font, &renames)?;
+    kernest_core::glyphset::follow_names(&mut next, &renames);
     // The glyphs' undo histories follow their new names (SMO-83).
     doc.history.rename_glyphs(&renames);
     // A UFO saved in place moves the glyphs' files to the new names.
