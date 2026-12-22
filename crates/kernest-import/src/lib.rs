@@ -18,6 +18,7 @@ mod plist;
 mod project;
 mod svg;
 mod ufo;
+mod ufo_inplace;
 mod vector;
 mod woff2;
 
@@ -30,6 +31,7 @@ pub use project::{
     GlyphsProject, OpenedProject,
 };
 pub use svg::{svg_shapes, Placement};
+pub use ufo_inplace::UfoInPlace;
 pub use vector::{eps_to_svg, pdf_to_svg, vector_shapes, VectorKind};
 pub use woff2::decode as decode_woff2;
 

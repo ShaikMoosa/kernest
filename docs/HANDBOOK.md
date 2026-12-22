@@ -67,15 +67,15 @@ Each font has its own window, with its own tabs and undo history. Once a window 
 - **Font settings › Other › .glyphs format** chooses the version. A Glyphs 2 font keeps that setting in a `.kernest` folder too, and **File › Export** or **Save As** writes `.glyphs` files in it. Changing the version of an open file rewrites it, keeping `userData` and saved tabs; Kernest asks first.
 - Glyphs 2 has no place for some things, such as right-to-left kerning, stem names, gradient colour layers, more than three axes, and variable font settings beyond the family and file names. Saving names what would be lost and asks.
 - **File › Open .glyphspackage…** (or dropping the folder) opens a package the same way. **Save** rewrites only the files that changed, so version control shows just those. Packages hold Glyphs 3 files, so saving one as Glyphs 2 is refused. **Save As** can't write a package.
-- UFO is still imported.
+- **File › Open UFO…** (or dropping the folder) opens a UFO 2 or 3 as the font itself. **Save** writes back only what you changed, in the same version. Other layers, images, `data`, custom `lib` keys and groups that aren't kerning groups stay. Kernest asks first if a UFO can't hold something you added, such as a second master or an instance. UFO 1 opens as a copy.
+- `.designspace` files are still imported.
 
 ### Opening fonts from Windows
 
 - **Right-click a `.kernest` folder › Open in Kernest.** A `.kernest` font is a folder, so double-clicking it opens it in Explorer, as with any folder. (On Windows 11, look under **Show more options** if it isn't on the short menu.)
 - **Drag and drop** a `.kernest` folder onto the Kernest window or its taskbar button.
-- **A `.glyphspackage` folder** right-clicks to **Open in Kernest** and is opened as itself.
+- **A `.glyphspackage` or `.ufo` folder** right-clicks to **Open in Kernest** and is opened as itself.
 - **Other font sources** open the same ways and are imported:
-  - right-click a `.ufo` folder › **Open in Kernest**;
   - double-click a `.glyphs` or `.designspace` file, or use **Open with › Kernest**. Kernest only becomes their default app if no other app has claimed them.
   - Compiled `.otf`, `.ttf` and `.woff2` fonts dropped on the window are imported too. Their outlines, widths, kerning and mark anchors come in, and so does what can be recovered for editing:
     - **Features:** the GSUB table is turned back into feature code (Font settings › Features): each lookup becomes a named `lookup` block with its lookup flags, and each feature lists the lookups it uses, per script and language where they differ. Single, multiple, alternate, ligature, contextual, chained contextual and reverse substitutions are all written out, so exporting again gives the same substitutions. Kerning and mark positioning come in as kerning and anchors (Kernest writes those features itself); other positioning features are listed as a comment, and the import report names them.

@@ -556,7 +556,7 @@ fn differences(font: &Font) -> Result<BTreeSet<String>, String> {
 }
 
 /// Adds the name of each part that differs, two levels deep ("glyph A: color").
-fn compare(
+pub(crate) fn compare(
     a: &serde_json::Value,
     b: &serde_json::Value,
     path: &mut Vec<String>,

@@ -3499,6 +3499,9 @@ export const ar: Dict = {
   "Glyphs {n}": "Glyphs {n}",
   "Open .glyphspackage…": "فتح ‎.glyphspackage…",
   "Open a .glyphspackage folder": "فتح مجلد ‎.glyphspackage",
-  "Kernest opens .kernest fonts, .glyphs files, .glyphspackage folders and .glyphsproject projects, and imports .ufo, .designspace, .otf, .ttf and .woff2 fonts.": "يفتح Kernest خطوط ‎.kernest وملفات ‎.glyphs ومجلدات ‎.glyphspackage ومشاريع ‎.glyphsproject، ويستورد خطوط ‎.ufo و‎.designspace و‎.otf و‎.ttf و‎.woff2.",
   "A .glyphspackage holds Glyphs 3 files. Choose Glyphs 3 in Font settings, or save a .glyphs copy.": "يحتوي ‎.glyphspackage على ملفات Glyphs 3. اختر Glyphs 3 في إعدادات الخط، أو احفظ نسخة ‎.glyphs.",
+  "Open UFO…": "فتح UFO…",
+  "Open a .ufo folder": "فتح مجلد ‎.ufo",
+  "Kernest opens .kernest fonts, .glyphs files, .glyphspackage and .ufo folders and .glyphsproject projects, and imports .designspace, .otf, .ttf and .woff2 fonts.": "يفتح Kernest خطوط ‎.kernest وملفات ‎.glyphs ومجلدات ‎.glyphspackage و‎.ufo ومشاريع ‎.glyphsproject، ويستورد خطوط ‎.designspace و‎.otf و‎.ttf و‎.woff2.",
+  "A UFO can't hold these changes: {list}.": "لا يمكن لملف UFO أن يحتوي على هذه التغييرات: {list}.",
 };
