@@ -501,6 +501,70 @@ pub struct GlyphSet {
     pub ranges: &'static [(u32, u32)],
 }
 
+/// One row of Window › Glyph Info.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InfoRow {
+    pub name: String,
+    pub unicode: u32,
+    pub category: &'static str,
+    pub script: String,
+}
+
+/// The blocks Glyph Info searches; any other character is found by itself or as `U+…`.
+const INFO_BLOCKS: &[(u32, u32)] = &[
+    (0x20, 0x7E),
+    (0xA0, 0x36F),
+    (0x370, 0x52F),
+    (0x531, 0x5F4),
+    (0x600, 0x6FF),
+    (0x900, 0x97F),
+    (0xE01, 0xE5B),
+    (0x1E00, 0x1FFF),
+    (0x2010, 0x205E),
+    (0x20A0, 0x20C0),
+    (0x2100, 0x22FF),
+    (0x25A0, 0x25FF),
+];
+
+/// Glyphs whose name, character, code point, category or script match `query`.
+pub fn search(query: &str, limit: usize) -> Vec<InfoRow> {
+    let query = query.trim();
+    let lower = query.to_lowercase();
+    let mut chars = query.chars();
+    let single = match (chars.next(), chars.next()) {
+        (Some(c), None) => Some(c as u32),
+        _ => lower
+            .strip_prefix("u+")
+            .and_then(|hex| u32::from_str_radix(hex, 16).ok()),
+    };
+    let row = |cp: u32| {
+        let name = name_for(cp);
+        let glyph = Glyph::new(name.clone(), vec![crate::model::Codepoint(cp)]);
+        InfoRow {
+            category: glyph.category().label(),
+            script: glyph.script(),
+            name,
+            unicode: cp,
+        }
+    };
+    if let Some(cp) = single.filter(|&cp| char::from_u32(cp).is_some_and(|c| !c.is_control())) {
+        return vec![row(cp)];
+    }
+    INFO_BLOCKS
+        .iter()
+        .flat_map(|&(a, b)| a..=b)
+        .filter(|&cp| is_drawable(cp))
+        .map(row)
+        .filter(|r| {
+            r.name.to_lowercase().contains(&lower)
+                || r.category.to_lowercase() == lower
+                || r.script.to_lowercase() == lower
+        })
+        .take(limit)
+        .collect()
+}
+
 pub const GLYPH_SETS: &[GlyphSet] = &[
     GlyphSet {
         id: "latin-basic",

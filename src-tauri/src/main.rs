@@ -128,6 +128,8 @@ fn main() {
             fontinfo::add_master_at_instance,
             fontinfo::preview_foreign_masters,
             fontinfo::add_master_from,
+            glyphs::update_glyph_info,
+            glyphs::search_glyph_info,
             fontinfo::scale_upm,
             fontinfo::set_named_metrics,
             fontinfo::set_stem_filter,

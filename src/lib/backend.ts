@@ -1275,6 +1275,7 @@ export interface ExportReport {
 }
 
 export interface AddGlyphsResult {
+  kept?: string[];
   added: string[];
   /** Already in the font (same name or code point). */
   skipped: string[];
@@ -1553,7 +1554,9 @@ export interface Backend {
   /** The named glyphs with every master's layer, for the Kernest clipboard. */
   copyGlyphs(names: string[]): Promise<ClipGlyph[]>;
   /** Edit › Paste Special: same-named glyphs, the selection in order, or as components. */
-  pasteSpecial(mode: PasteMode, targets: string[], glyphs: ClipGlyph[], bases: ClipGlyph[]): Promise<{ status: DocStatus }>;
+  pasteSpecial(mode: PasteMode, targets: string[], glyphs: ClipGlyph[], bases: ClipGlyph[], parts?: PasteParts): Promise<{ status: DocStatus }>;
+  updateGlyphInfo(names: string[]): Promise<DocStatus>;
+  searchGlyphInfo(query: string): Promise<GlyphInfoRow[]>;
   /** Opens a .glyphs, .glyphspackage, .ufo or .designspace source as a new, unsaved font. */
   importFont(path: string): Promise<ImportResult>;
   /** Opens a .glyphs file that Save writes back. */
@@ -1574,7 +1577,7 @@ export interface Backend {
   /** Imports widths/sidebearings/kerning from a source into one master, as one undo step. */
   importMetrics(path: string, masterId: string, sourceMasterId: string, keep: KeepSide, widths: boolean, kerning: boolean): Promise<MetricsResult>;
   /** Adds glyphs typed as names/characters/code points plus whole glyph sets. */
-  addGlyphs(text: string, glyphSets: string[]): Promise<AddGlyphsResult>;
+  addGlyphs(text: string, glyphSets: string[], replace?: boolean): Promise<AddGlyphsResult>;
   /** Glyph › Duplicate Glyph: copies named a.001 after each glyph. */
   duplicateGlyphs(names: string[]): Promise<{ added: string[]; status: DocStatus }>;
   /** Removes glyphs; components using them are decomposed. */
@@ -1748,7 +1751,27 @@ export type BatchOperation =
   | "tidy-up"
   | "round-coordinates"
   | "decompose";
-export type PasteMode = "add" | "same-name" | "selection" | "components";
+export type PasteMode = "add" | "same-name" | "selection" | "components" | "parts";
+
+/** What Paste Special › Parts takes from the copied glyphs. */
+export interface PasteParts {
+  /** Only this master's layer; null: every master. */
+  masterId: string | null;
+  outlines: boolean;
+  groups: boolean;
+  metricsKeys: boolean;
+  lsb: boolean;
+  rsb: boolean;
+  width: boolean;
+}
+
+export interface GlyphInfoRow {
+  name: string;
+  unicode: number;
+  category: string;
+  script: string;
+  inFont: boolean;
+}
 /** A font open in another window; `path` stands for it where a file is asked for. */
 export interface OpenFont { path: string; familyName: string; fileName: string | null }
 /** File › Compare Family: the settings in which the open fonts differ. */
@@ -2203,7 +2226,9 @@ const tauriBackend: Backend = {
   dropImagesOnGlyphs: (masterId, drops) => invoke("drop_images_on_glyphs", { masterId, drops }),
   updateMetricsFor: (glyphs) => invoke("update_metrics_for", { glyphs }),
   copyGlyphs: (names) => invoke("copy_glyphs", { names }),
-  pasteSpecial: (mode, targets, glyphs, bases) => invoke("paste_special", { mode, targets, glyphs, bases }),
+  pasteSpecial: (mode, targets, glyphs, bases, parts) => invoke("paste_special", { mode, targets, glyphs, bases, parts }),
+  updateGlyphInfo: (names) => invoke("update_glyph_info", { names }),
+  searchGlyphInfo: (query) => invoke("search_glyph_info", { query }),
   importFont: (path) => invoke("import_font", { path }),
   openGlyphs: (path) => invoke("open_glyphs", { path }),
   glyphsSaveCheck: () => invoke("glyphs_save_check"),
@@ -2213,7 +2238,7 @@ const tauriBackend: Backend = {
   importSvgFiles: (paths, masterId, placement, target) => invoke("import_svg_files", { paths, masterId, placement, target: target ?? null }),
   readMetricsSource: (path) => invoke("read_metrics_source", { path }),
   importMetrics: (path, masterId, sourceMasterId, keep, widths, kerning) => invoke("import_metrics", { path, masterId, sourceMasterId, keep, widths, kerning }),
-  addGlyphs: (text, glyphSets) => invoke("add_glyphs", { text, glyphSets }),
+  addGlyphs: (text, glyphSets, replace) => invoke("add_glyphs", { text, glyphSets, replace }),
   removeGlyphs: (names, decompose, unlinkKeys) => invoke("remove_glyphs", { names, decompose: decompose ?? null, unlinkKeys: unlinkKeys ?? null }),
   duplicateGlyphs: (names) => invoke("duplicate_glyphs", { names }),
   setGlyphExport: (names, exportGlyph) => invoke("set_glyph_export", { names, export: exportGlyph }),
@@ -3138,6 +3163,8 @@ const mockBackend: Backend = {
   async importMetrics() {
     throw "Importing metrics needs the desktop app (npm run tauri dev).";
   },
+  async updateGlyphInfo() { throw new Error("Not available in the browser preview."); },
+  async searchGlyphInfo() { return []; },
   async addGlyphs() {
     throw "Adding glyphs needs the desktop app (npm run tauri dev).";
   },

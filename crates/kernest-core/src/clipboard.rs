@@ -229,16 +229,136 @@ pub fn add_missing(font: &Font, bases: &[Glyph]) -> Font {
     f
 }
 
-/// Edit › Paste: copied glyphs replace those of the same name and the others are
-/// added, so their components link up again.
+/// Edit › Paste: copied glyphs are added, so their components link up again. One
+/// whose name is taken by a drawn glyph arrives beside it as `A.001`, without its
+/// Unicode values; an empty glyph of the same name is filled.
 pub fn paste_glyphs(font: &Font, glyphs: &[Glyph], bases: &[Glyph]) -> R<Font> {
-    let new: Vec<Glyph> = glyphs
-        .iter()
-        .filter(|g| font.glyph(&g.name).is_none())
-        .cloned()
-        .collect();
-    let replaced = paste_same_named(font, glyphs)?;
-    Ok(add_missing(&add_missing(&replaced, &new), bases))
+    let mut f = add_missing(font, bases);
+    for clip in glyphs {
+        let drawn = |g: &Glyph| g.layers.iter().any(|l| !l.shapes.is_empty());
+        match f.glyph(&clip.name) {
+            None => add(&mut f, clip),
+            Some(t) if !drawn(t) => {
+                if t.locked {
+                    return Err(LOCKED.to_string());
+                }
+                let next = replace_layers(&f, t, clip);
+                if let Some(t) = f.glyph_mut(&clip.name) {
+                    *t = next;
+                }
+            }
+            Some(_) => {
+                let mut copy = clip.clone();
+                copy.name = unique_name(&f, &clip.name);
+                copy.unicodes.clear();
+                add(&mut f, &copy);
+            }
+        }
+    }
+    Ok(f)
+}
+
+/// What Paste Special › Parts takes from the copied glyphs.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Parts {
+    /// Only this master's layer; `None`: every master.
+    pub master_id: Option<String>,
+    pub outlines: bool,
+    pub groups: bool,
+    pub metrics_keys: bool,
+    pub lsb: bool,
+    pub rsb: bool,
+    pub width: bool,
+}
+
+/// Paste chosen data onto `targets` in order, or onto same-named glyphs when there
+/// are none.
+pub fn paste_parts(
+    font: &Font,
+    targets: &[String],
+    glyphs: &[Glyph],
+    bases: &[Glyph],
+    parts: &Parts,
+) -> R<Font> {
+    // The copied glyphs are measured with their own components at hand.
+    let mut source = font.clone();
+    source
+        .glyphs
+        .retain(|g| !glyphs.iter().any(|c| c.name == g.name));
+    let source = add_missing(&add_missing(&source, glyphs), bases);
+    let mut f = add_missing(font, bases);
+    let pairs: Vec<(String, &Glyph)> = if targets.is_empty() {
+        glyphs.iter().map(|g| (g.name.clone(), g)).collect()
+    } else {
+        targets.iter().cloned().zip(glyphs).collect()
+    };
+    for (name, clip) in pairs {
+        let Some(target) = f.glyph(&name).cloned() else {
+            continue;
+        };
+        if target.locked {
+            return Err(LOCKED.to_string());
+        }
+        let masters: Vec<String> = match &parts.master_id {
+            Some(m) => vec![m.clone()],
+            None => f.masters.iter().map(|m| m.id.clone()).collect(),
+        };
+        let mut next = target.clone();
+        if parts.groups {
+            next.left_group = clip.left_group.clone();
+            next.right_group = clip.right_group.clone();
+        }
+        for l in &mut next.layers {
+            if !masters.iter().any(|m| l.is_master() && l.master_id == *m) {
+                continue;
+            }
+            let Some(src) = source_for(font, l, clip) else {
+                continue;
+            };
+            if parts.outlines {
+                l.shapes = src.shapes.clone();
+                l.anchors = src.anchors.clone();
+                l.hints = src.hints.clone();
+            }
+            if parts.metrics_keys {
+                l.metrics_keys = src.metrics_keys.clone();
+            }
+            if parts.width {
+                l.width = src.width;
+            }
+        }
+        if let Some(t) = f.glyph_mut(&name) {
+            *t = next;
+        }
+        if !(parts.lsb || parts.rsb) {
+            continue;
+        }
+        for master in &masters {
+            let Some(src) = source.glyph(&clip.name).and_then(|g| {
+                g.layers
+                    .iter()
+                    .find(|l| l.is_master() && l.master_id == *master)
+            }) else {
+                continue;
+            };
+            let Some(b) = crate::geometry::bounds(&source, src) else {
+                continue;
+            };
+            let (lsb, rsb) = (b.min_x, src.width - b.max_x);
+            f = crate::batch::set_metrics(
+                &f,
+                std::slice::from_ref(&name),
+                master,
+                parts.lsb.then_some(lsb),
+                parts.rsb.then_some(rsb),
+                None,
+                false,
+            )?
+            .0;
+        }
+    }
+    Ok(f)
 }
 
 #[cfg(test)]

@@ -678,6 +678,14 @@ The buttons along the bottom of the Kerning window tidy the pairs of the current
 - In hand-written feature code, `@MMK_L_T` stands for the glyphs whose right group is T (used on the left of a pair) and `@MMK_R_o` for those whose left group is o (used on the right), as in Glyphs: `pos @MMK_L_T' -50 @MMK_R_o;`.
 - A `kern` feature you write yourself doesn't replace the kerning from the Kerning window. Export applies your rules first, then the kerning pairs, so a pair kerned by both gets both values added up. Glyphs' `# Automatic Code` line isn't needed. Feature code without `languagesystem` lines gets `DFLT` and `latn` added, so your rules reach Latin text.
 
+## Managing the glyph set
+
+- **Glyph › Glyph Info…** searches the glyph database by name, character, code point, category or script, and **Add to Font** adds what is missing.
+- **Add Glyphs** also takes ranges such as `uni01FC:uni01FF` and recipes such as `a+acutecomb=aacute`; it asks before replacing a glyph that is already drawn.
+- **Glyph › Update Glyph Info** makes the category, script, production name and code point follow the name again. Renaming moves a code point that came from the old name.
+- Pasting a glyph whose name is taken by a drawn glyph adds it as `A.001`. **Paste Special** can paste only some data: outlines, width, sidebearings, metrics keys or kerning groups, in the active master or all.
+- **Alternates next to base** in Font View shows `a.sc` right after `a`.
+
 ## Masters, axes and instances
 
 In **Font Info**:

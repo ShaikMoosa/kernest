@@ -1049,6 +1049,69 @@ pub struct Composites {
     pub skipped: Vec<String>,
 }
 
+/// Puts one component per part into every master of `name`, with the first part's
+/// width and anchors, and aligns them.
+fn fill_composite(out: &mut Font, name: &str, parts: &[String]) -> R<()> {
+    let masters: Vec<String> = out.masters.iter().map(|m| m.id.clone()).collect();
+    for m in &masters {
+        let (width, anchors) = out
+            .glyph(&parts[0])
+            .and_then(|b| b.layer(m))
+            .map(|l| (l.width, l.anchors.clone()))
+            .unwrap_or((f64::from(out.info.units_per_em) * 0.6, Vec::new()));
+        if let Some(l) = out.glyph_mut(name).and_then(|g| g.layer_mut(m)) {
+            l.width = width;
+            l.shapes = parts
+                .iter()
+                .map(|p| Shape::component(p.clone(), IDENTITY))
+                .collect();
+            l.anchors = anchors;
+        }
+    }
+    align_glyph_in_place(out, name)
+}
+
+/// Builds the recipes typed in Add Glyphs. A glyph that already has something in it
+/// is kept, and named in the second list, unless `replace`.
+pub fn build_recipes(
+    font: &Font,
+    recipes: &[crate::glyphset::Recipe],
+    replace: bool,
+) -> R<(Font, Vec<String>, Vec<String>)> {
+    let mut out = font.clone();
+    let (mut built, mut kept) = (Vec::new(), Vec::new());
+    for r in recipes {
+        if let Some(missing) = r.parts.iter().find(|p| out.glyph(p).is_none()) {
+            return Err(format!("There is no glyph named \"{missing}\"."));
+        }
+        if r.parts.contains(&r.name) {
+            return Err(format!("\"{}\" can't be made from itself.", r.name));
+        }
+        match out.glyph(&r.name) {
+            Some(g) if g.locked || (!replace && g.layers.iter().any(|l| !l.shapes.is_empty())) => {
+                kept.push(r.name.clone());
+                continue;
+            }
+            Some(_) => {}
+            None => {
+                let ng = crate::glyphset::NewGlyph {
+                    name: r.name.clone(),
+                    codepoint: glyphdata::codepoint_for_name(&r.name),
+                };
+                let added = crate::glyphset::add_glyphs(&out, &[ng])?;
+                if added.added.is_empty() {
+                    kept.push(r.name.clone());
+                    continue;
+                }
+                out = added.font;
+            }
+        }
+        fill_composite(&mut out, &r.name, &r.parts)?;
+        built.push(r.name.clone());
+    }
+    Ok((out, built, kept))
+}
+
 /// Builds glyphs from their recipes: one component per part, the base's width and
 /// anchors, aligned in every master. Missing glyphs are added; glyphs that already
 /// have outlines are left alone.
@@ -1083,23 +1146,7 @@ pub fn create_composites(font: &Font, names: &[String]) -> R<Composites> {
                 out = r.font;
             }
         }
-        let masters: Vec<String> = out.masters.iter().map(|m| m.id.clone()).collect();
-        for m in &masters {
-            let (width, anchors) = out
-                .glyph(&parts[0])
-                .and_then(|b| b.layer(m))
-                .map(|l| (l.width, l.anchors.clone()))
-                .unwrap_or((f64::from(out.info.units_per_em) * 0.6, Vec::new()));
-            if let Some(l) = out.glyph_mut(name).unwrap().layer_mut(m) {
-                l.width = width;
-                l.shapes = parts
-                    .iter()
-                    .map(|p| Shape::component(p.clone(), IDENTITY))
-                    .collect();
-                l.anchors = anchors;
-            }
-        }
-        align_glyph_in_place(&mut out, name)?;
+        fill_composite(&mut out, name, &parts)?;
         built.push(name.clone());
     }
     Ok(Composites {
