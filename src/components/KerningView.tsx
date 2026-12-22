@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { backend, type DocStatus, type KernPair, type KerningList, type TextLayout } from "../lib/backend";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { backend, type DocStatus, type GroupSide, type KernDirection, type KernPair, type KerningList, type TextLayout } from "../lib/backend";
 import { AddIcon, CloseIcon, SearchIcon } from "./Icons";
 import { t, tn } from "../lib/i18n";
 
-function ValueField({ value, onCommit, onInvalid }: { value: number; onCommit: (v: number) => void; onInvalid: (message: string) => void }) {
-  const shown = String(value);
+function ValueField({ value, label, disabled, onCommit, onInvalid }: { value: number | null; label?: string; disabled?: boolean; onCommit: (v: number) => void; onInvalid: (message: string) => void }) {
+  const shown = value === null ? "" : String(value);
   const [text, setText] = useState(shown);
   useEffect(() => setText(shown), [shown]);
   return (
-    <input className={`metric-input kern-value${value > 0 ? " is-positive" : ""}`} value={text} aria-label={t("Kerning value")} onChange={(e) => setText(e.target.value)}
+    <input className={label ? "metric-input" : `metric-input kern-value${(value ?? 0) > 0 ? " is-positive" : ""}`} value={text} disabled={disabled} aria-label={label ?? t("Kerning value")} onChange={(e) => setText(e.target.value)}
       onClick={(e) => e.stopPropagation()}
       onBlur={(e) => {
         const raw = e.currentTarget.value;
@@ -27,7 +27,7 @@ function ValueField({ value, onCommit, onInvalid }: { value: number; onCommit: (
 }
 
 /** The selected pair drawn large, with the first glyph of each group standing in for it. */
-function PairPreview({ masterId, left, right, version }: { masterId: string; left: string | null; right: string | null; version: number }) {
+function PairPreview({ masterId, left, right, value, direction, version }: { masterId: string; left: string | null; right: string | null; value: number; direction: KernDirection; version: number }) {
   const [layout, setLayout] = useState<TextLayout | null>(null);
   useEffect(() => {
     if (!left || !right) { setLayout(null); return; }
@@ -35,25 +35,66 @@ function PairPreview({ masterId, left, right, version }: { masterId: string; lef
     backend.textLayout(`/${left} /${right}`.replace(/ /g, ""), masterId).then((l) => { if (live) setLayout(l); }, () => { if (live) setLayout(null); });
     return () => { live = false; };
   }, [masterId, left, right, version]);
-  const items = layout?.lines[0] ?? [];
+  const [first, second] = (layout?.lines[0] ?? []).flatMap((it) => (it.type === "glyph" ? [it] : []));
   const asc = layout?.metrics.ascender ?? 800, desc = layout?.metrics.descender ?? -200;
-  let x = 0;
-  const paths = items.map((it, i) => {
-    const at = x;
-    x += it.type === "glyph" ? it.width + it.kern : 500;
-    return it.type === "glyph" && it.svg ? <path key={i} d={it.svg} transform={`translate(${at} 0) scale(1 -1)`} /> : null;
-  });
+  let box: string | null = null;
+  let at: [string, string] = ["", ""];
+  if (first && second && direction === "vertical") {
+    // A column: the second glyph under the first, both centred.
+    const w = Math.max(first.width, second.width);
+    const next = first.vAdvance + value;
+    at = [`translate(${-first.width / 2} ${first.vOrigin})`, `translate(${-second.width / 2} ${next + second.vOrigin})`];
+    box = `${-w / 2 - 60} 0 ${w + 120} ${next + second.vAdvance}`;
+  } else if (first && second) {
+    // Right to left, the glyph read first stands on the right.
+    const [a, b] = direction === "rtl" ? [second, first] : [first, second];
+    const moved = a.width + value;
+    at = direction === "rtl" ? [`translate(${moved} 0)`, "translate(0 0)"] : ["translate(0 0)", `translate(${moved} 0)`];
+    box = `${-60} ${-asc} ${moved + b.width + 120} ${asc - desc}`;
+  }
   return (
     <div className="kern-preview" aria-hidden="true">
-      {layout && x > 0 ? <svg viewBox={`${-60} ${-asc} ${x + 120} ${asc - desc}`}>{paths}</svg> : <span className="k-caption muted">{t("Select a pair to preview it")}</span>}
+      {box ? <svg viewBox={box}>{[first, second].map((g, i) => <path key={i} d={g.svg} transform={`${at[i]} scale(1 -1)`} />)}</svg> : <span className="k-caption muted">{t("Select a pair to preview it")}</span>}
     </div>
   );
 }
 
+/** A glyph's vertical metrics, shown with vertical kerning. */
+function VerticalInfo({ glyph, masterId, version, onChanged, onError }: { glyph: string; masterId: string; version: number; onChanged: (status: DocStatus) => void; onError: (e: unknown) => void }) {
+  const [info, setInfo] = useState<{ tsb: number | null; bsb: number | null; origin: number; height: number } | null>(null);
+  useEffect(() => {
+    let live = true;
+    backend.textLayout(`/${glyph}`, masterId, undefined, "vertical").then((l) => {
+      const g = l.lines[0]?.[0];
+      if (live) setInfo(g?.type === "glyph" ? { tsb: g.tsb, bsb: g.bsb, origin: g.vOrigin, height: g.vAdvance } : null);
+    }, onError);
+    return () => { live = false; };
+  }, [glyph, masterId, version, onError]);
+  if (!info) return null;
+  const set = (which: "advance" | "origin" | "tsb" | "bsb", v: number) => backend.setVerticalMetric(glyph, masterId, which, v).then(onChanged, onError);
+  return (
+    <section className="kern-vertical-info">
+      <h3 className="k-body-strong">{t("Vertical info — {glyph}", { glyph })}</h3>
+      <div className="kern-vertical-fields">
+        {([["tsb", t("TSB"), info.tsb], ["bsb", t("BSB"), info.bsb], ["origin", t("Origin"), info.origin], ["advance", t("Height"), info.height]] as const).map(([which, label, value]) => (
+          <label key={which} className="info-field">
+            <span className="k-caption muted">{label}</span>
+            <ValueField value={value === null ? null : Math.round(value)} label={label} disabled={value === null} onCommit={(v) => set(which, v)} onInvalid={onError} />
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const DIRECTIONS: KernDirection[] = ["ltr", "rtl", "vertical"];
+/** The edge of a glyph each side of a pair is grouped by. */
+const EDGES: Record<KernDirection, [GroupSide, GroupSide]> = { ltr: ["right", "left"], rtl: ["left", "right"], vertical: ["bottom", "top"] };
+
 /** Kerning › Copy keeps the pairs here, so Paste works in another master or font. */
 // Kept where every font window can read it (SMO-465).
 const CLIP_KEY = "kernest.kerningClipboard";
-interface CopiedKerning { from: string; pairs: KernPair[] }
+interface CopiedKerning { from: string; pairs: KernPair[]; direction?: KernDirection }
 function readCopied(): CopiedKerning | null {
   try {
     return JSON.parse(localStorage.getItem(CLIP_KEY) ?? "null");
@@ -77,11 +118,12 @@ interface Props {
   /** Opens a text tab, where Alt+←/→ kerns at the cursor. */
   onOpenText?: () => void;
   /** A pair to select, from a click on a kerning bar in a text tab; `seq` changes on each click. */
-  focus?: { left: string; right: string; seq: number } | null;
+  focus?: { left: string; right: string; direction: KernDirection; seq: number } | null;
 }
 
-/** S07 · Kerning window: every pair in the current master. */
+/** S07 · Kerning window: every pair in the current master, one direction at a time. */
 export function KerningView({ masterId, masterName, version, onChanged, onError, fontSelection = [], onOpenText, focus }: Props) {
+  const [direction, setDirection] = useState<KernDirection>("ltr");
   const [data, setData] = useState<KerningList | null>(null);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState({ left: "", right: "", value: "" });
@@ -101,21 +143,26 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
   const [sort, setSort] = useState<{ by: "left" | "value" | "right"; down: boolean } | null>(null);
   const tableRef = useRef<HTMLTableElement>(null);
   // Select the pair a text tab asked for, clearing any search that would hide it.
-  useEffect(() => {
-    if (!focus) return;
+  const [focused, setFocused] = useState<number | null>(null);
+  if (focus && focus.seq !== focused) {
+    setFocused(focus.seq);
+    setDirection(focus.direction);
     setQuery("");
     setOptions(DEFAULT_OPTIONS);
     setSelected(`${focus.left}|${focus.right}`);
-  }, [focus]);
+  }
   useEffect(() => {
     tableRef.current?.querySelector("tr.is-selected")?.scrollIntoView({ block: "nearest" });
   }, [selected, data]);
-  const reload = useCallback(() => backend.kerningList(masterId).then(setData, onError), [masterId, onError]);
+  // A slow answer for a tab already left is dropped.
+  const shownDirection = useRef(direction);
+  useLayoutEffect(() => { shownDirection.current = direction; }, [direction]);
+  const reload = useCallback(() => backend.kerningList(masterId, direction).then((list) => { if (shownDirection.current === direction) setData(list); }, onError), [masterId, direction, onError]);
   useEffect(() => { reload(); }, [reload, version]);
 
   const tidy = async (compress: boolean) => {
     try {
-      const r = await backend.tidyKerning(masterId, allMasters, compress);
+      const r = await backend.tidyKerning(masterId, allMasters, compress, direction);
       onChanged(r.status);
       await reload();
       const { moved, removed, kept } = r.tidy;
@@ -129,7 +176,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
   const copy = () => {
     // Several marked pairs are copied on their own; otherwise the whole master.
     const some = marked.size > 1 ? (data?.pairs ?? []).filter((p) => marked.has(`${p.left}|${p.right}`)) : data?.pairs ?? [];
-    const next = { from: masterName, pairs: some.map((p) => ({ ...p })) };
+    const next = { from: masterName, pairs: some.map((p) => ({ ...p })), direction };
     setCopied(next);
     try {
       localStorage.setItem(CLIP_KEY, JSON.stringify(next));
@@ -140,10 +187,13 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
     navigator.clipboard?.writeText(text).catch(() => {});
     setNote(t("Copied {n} pairs from {master}.", { n: next.pairs.length, master: masterName }));
   };
+  // Pairs name groups by their direction, so they only paste into the same one.
+  const pasteable = copied && (copied.direction ?? "ltr") === direction ? copied : null;
   const paste = async (overwrite: boolean) => {
+    const copied = pasteable;
     if (!copied) return;
     try {
-      onChanged(await backend.pasteKerning(masterId, copied.pairs, overwrite));
+      onChanged(await backend.pasteKerning(masterId, copied.pairs, overwrite, direction));
       await reload();
       setNote(overwrite
         ? t("Pasted {n} pairs from {master}, replacing values already here.", { n: copied.pairs.length, master: copied.from })
@@ -161,7 +211,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
 
   const set = async (left: string, right: string, value: number) => {
     try {
-      onChanged(await backend.setKerningPair(masterId, left, right, value));
+      onChanged(await backend.setKerningPair(masterId, left, right, value, direction));
       await reload();
       return true;
     } catch (e) {
@@ -224,7 +274,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
         // In every master that has the pair, as one run of steps.
         try {
           const info = await backend.fontInfo();
-          for (const m of info.masters) if (m.id !== masterId) onChanged(await backend.setKerningPair(m.id, p.left, p.right, 0));
+          for (const m of info.masters) if (m.id !== masterId) onChanged(await backend.setKerningPair(m.id, p.left, p.right, 0, direction));
         } catch (e) {
           onError(e);
           break;
@@ -249,6 +299,19 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
       <button type="button" className="kern-sort" onClick={() => setSort({ by, down: sort?.by === by && !sort.down })}>{label}{sort?.by === by ? (sort.down ? " ↓" : " ↑") : ""}</button>
     </th>
   );
+  const [firstLabel, secondLabel] = {
+    ltr: [t("Left"), t("Right")],
+    rtl: [t("Right (first)"), t("Left (second)")],
+    vertical: [t("Top (first)"), t("Bottom (second)")],
+  }[direction];
+  const show = (next: KernDirection) => {
+    if (next === direction) return;
+    setDirection(next);
+    setData(null);
+    setSelected(null);
+    setMarked(new Set());
+    setNote(null);
+  };
   // The preview draws the first glyph of a group in place of the group.
   const stand = (side: string, left: boolean) => (side.startsWith("@") ? membersOf(side, left)[0] ?? null : side);
 
@@ -256,6 +319,13 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
     <div className="kerningview">
       <div className="toolbar">
         <h2 className="k-subtitle">{t("Kerning — {master}", { master: masterName })}</h2>
+        <fieldset className="segmented" aria-label={t("Kerning direction")}>
+          {DIRECTIONS.map((d) => (
+            <button key={d} type="button" className={`segment${direction === d ? " is-selected" : ""}`} aria-pressed={direction === d} onClick={() => show(d)}>
+              {{ ltr: t("Left to right"), rtl: t("Right to left"), vertical: t("Vertical") }[d]}
+            </button>
+          ))}
+        </fieldset>
         <span className="spacer" />
         <label className="search kern-search">
           <SearchIcon />
@@ -272,13 +342,13 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
           <div className="kern-table-wrap" role="presentation" tabIndex={-1} onKeyDown={tableKey}>
             <table className="kern-table" ref={tableRef}>
               <thead>
-                <tr>{header("left", t("Left"))}{header("value", t("Value"), "num")}{header("right", t("Right"))}<th>{t("Type")}</th><th aria-label={t("Actions")} /></tr>
+                <tr>{header("left", firstLabel)}{header("value", t("Value"), "num")}{header("right", secondLabel)}<th>{t("Type")}</th><th aria-label={t("Actions")} /></tr>
               </thead>
               <tbody>
                 <tr className="add-row">
-                  <td><input className="metric-input side-input" placeholder={t("glyph or @group")} value={draft.left} onChange={(e) => setDraft({ ...draft, left: e.target.value })} list="kern-groups" aria-label={t("Left")} /></td>
+                  <td><input className="metric-input side-input" placeholder={t("glyph or @group")} value={draft.left} onChange={(e) => setDraft({ ...draft, left: e.target.value })} list="kern-groups" aria-label={firstLabel} /></td>
                   <td className="num"><input className="metric-input kern-value" placeholder="0" value={draft.value} onChange={(e) => setDraft({ ...draft, value: e.target.value })} aria-label={t("Kerning value")} /></td>
-                  <td><input className="metric-input side-input" placeholder={t("glyph or @group")} value={draft.right} onChange={(e) => setDraft({ ...draft, right: e.target.value })} list="kern-groups" aria-label={t("Right")} /></td>
+                  <td><input className="metric-input side-input" placeholder={t("glyph or @group")} value={draft.right} onChange={(e) => setDraft({ ...draft, right: e.target.value })} list="kern-groups" aria-label={secondLabel} /></td>
                   <td colSpan={2}>
                     <button className="btn btn-secondary btn-sm" onClick={async () => {
                       const v = Number(draft.value.replace("−", "-"));
@@ -309,21 +379,25 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
                 {!data.pairs.length && (
                   <div className="row">
                     {onOpenText && <button type="button" className="btn btn-primary" onClick={onOpenText}>{t("Open a Text Tab")}</button>}
-                    {copied && <button type="button" className="btn btn-secondary" onClick={() => paste(false)}>{t("Paste pairs from {master}", { master: copied.from })}</button>}
+                    {pasteable && <button type="button" className="btn btn-secondary" onClick={() => paste(false)}>{t("Paste pairs from {master}", { master: pasteable.from })}</button>}
                   </div>
                 )}
               </div>
             )}
             <datalist id="kern-groups">{data?.groups.map((g) => <option key={g} value={`@${g}`} />)}</datalist>
           </div>
+          <p className="k-caption muted kern-direction-note">{t("Each direction has its own pairs and groups. Vertical kerning uses top and bottom groups.")}</p>
+          {direction === "vertical" && current && [...new Set([stand(current.left, true), stand(current.right, false)])].map((g) => g && (
+            <VerticalInfo key={g} glyph={g} masterId={masterId} version={version} onChanged={onChanged} onError={onError} />
+          ))}
           <footer className="kern-footer">
             <button type="button" className="btn btn-danger btn-sm" disabled={!chosen.length} title={t("Delete pair")} aria-label={t("Delete the selected pair")}
               onClick={remove}>−</button>
             <button type="button" className="btn btn-secondary btn-sm" title={t("Removes zero pairs, pairs naming missing glyphs or groups, and exceptions equal to their group")} onClick={() => tidy(false)}>{t("Clean Up")}</button>
             <button type="button" className="btn btn-secondary btn-sm" title={t("Moves glyph pairs one step up to their groups (T–m → @T–m → @T–@n); real exceptions stay")} onClick={() => tidy(true)}>{t("Compress")}</button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={!data?.pairs.length} onClick={copy}>{t("Copy")}</button>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={!copied} onClick={() => paste(true)}>{t("Paste (Overwrite)")}</button>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={!copied} onClick={() => paste(false)}>{t("Paste (Keep)")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!pasteable} onClick={() => paste(true)}>{t("Paste (Overwrite)")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!pasteable} onClick={() => paste(false)}>{t("Paste (Keep)")}</button>
             <label className="check-row" title={t("Compress, Clean Up and deleting pairs work on every master")}>
               <input type="checkbox" checked={allMasters} onChange={(e) => setAllMasters(e.target.checked)} />
               <span className="k-caption">{t("All masters")}</span>
@@ -342,7 +416,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
           </footer>
         </div>
         <aside className="kern-side" aria-label={t("Pair details")}>
-          <PairPreview masterId={masterId} version={version} left={current ? stand(current.left, true) : null} right={current ? stand(current.right, false) : null} />
+          <PairPreview masterId={masterId} version={version} direction={direction} value={current?.value ?? 0} left={current ? stand(current.left, true) : null} right={current ? stand(current.right, false) : null} />
           <p className="k-overline muted">{t("Search options")}</p>
           <select className="select kern-match" value={options.match} onChange={(e) => setOptions({ ...options, match: e.target.value as Match })} aria-label={t("How the filter matches")}>
             <option value="contains">{t("Pair contains")}</option>
@@ -351,8 +425,8 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
           </select>
           <label className="check-row"><input type="checkbox" checked={options.groups} onChange={(e) => setOptions({ ...options, groups: e.target.checked })} /><span className="k-body">{t("Is a group")}</span></label>
           <label className="check-row"><input type="checkbox" checked={options.exceptions} onChange={(e) => setOptions({ ...options, exceptions: e.target.checked })} /><span className="k-body">{t("Is not a group")}</span></label>
-          <label className="check-row"><input type="checkbox" checked={options.left} onChange={(e) => setOptions({ ...options, left: e.target.checked })} /><span className="k-body">{t("Search left side")}</span></label>
-          <label className="check-row"><input type="checkbox" checked={options.right} onChange={(e) => setOptions({ ...options, right: e.target.checked })} /><span className="k-body">{t("Search right side")}</span></label>
+          <label className="check-row"><input type="checkbox" checked={options.left} onChange={(e) => setOptions({ ...options, left: e.target.checked })} /><span className="k-body">{direction === "ltr" ? t("Search left side") : t("Search first side")}</span></label>
+          <label className="check-row"><input type="checkbox" checked={options.right} onChange={(e) => setOptions({ ...options, right: e.target.checked })} /><span className="k-body">{direction === "ltr" ? t("Search right side") : t("Search second side")}</span></label>
           <label className="check-row" title={fontSelection.length ? undefined : t("Select glyphs in the Glyphs tab first.")}>
             <input type="checkbox" checked={options.selected} disabled={!fontSelection.length && !options.selected} onChange={(e) => setOptions({ ...options, selected: e.target.checked })} />
             <span className="k-body">{t("Only glyphs selected in the Glyphs tab")}</span>
@@ -360,16 +434,16 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
           <button type="button" className="btn btn-link kern-reset" onClick={() => setOptions(DEFAULT_OPTIONS)}>{t("Reset options")}</button>
           {current && ([[current.left, true], [current.right, false]] as const).filter(([side]) => side.startsWith("@")).map(([side, left]) => (
             <div key={`${side}:${left}`} className="kern-group-members">
-              <p className="k-caption muted">{left ? t("Group {name} (left side)", { name: side }) : t("Group {name} (right side)", { name: side })}</p>
+              <p className="k-caption muted">{t("Group {name} · {side}", { name: side, side: left ? firstLabel : secondLabel })}</p>
               <label className="info-field" title={t("Renames the group in every glyph and pair")}>
                 <span className="k-caption muted">{t("Rename group")}</span>
-                <input key={`${side}:${left}`} className="metric-input anchor-name-input" aria-label={left ? t("Rename left group") : t("Rename right group")} defaultValue={side.slice(1)}
+                <input key={`${side}:${left}`} className="metric-input anchor-name-input" aria-label={t("Rename group")} defaultValue={side.slice(1)}
                   onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
                   onBlur={async (e) => {
                     const name = e.target.value.trim().replace(/^@/, "");
                     if (!name || name === side.slice(1)) { e.target.value = side.slice(1); return; }
                     try {
-                      onChanged(await backend.renameKerningGroup(left, side.slice(1), name));
+                      onChanged(await backend.renameKerningGroup(EDGES[direction][left ? 0 : 1], side.slice(1), name));
                       setSelected(left ? `@${name}|${current.right}` : `${current.left}|@${name}`);
                       await reload();
                     } catch (err) {

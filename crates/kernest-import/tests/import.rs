@@ -2781,16 +2781,17 @@ unitsPerEm = 1000;
     fs::write(&path, text).unwrap();
     let imp = import(&path).unwrap();
     assert!(imp.warnings.is_empty(), "{:?}", imp.warnings);
-    let pairs = &imp.font.kerning["m01"];
-    let value = |l: &str, r: &str| {
+    let value = |pairs: &[KernPair], l: &str, r: &str| {
         pairs
             .iter()
             .find(|p| p.left == l && p.right == r)
             .map(|p| p.value)
     };
-    assert_eq!(value("@beh", "alef"), Some(-40.0));
-    // The RTL pair replaces the LTR pair with the same sides.
-    assert_eq!(value("alef", "beh"), Some(-12.0));
+    // Each direction keeps its own list, so the same sides can differ.
+    assert_eq!(value(&imp.font.kerning["m01"], "alef", "beh"), Some(5.0));
+    let rtl = &imp.font.kerning_rtl["m01"];
+    assert_eq!(value(rtl, "@beh", "alef"), Some(-40.0));
+    assert_eq!(value(rtl, "alef", "beh"), Some(-12.0));
 }
 
 #[test]
@@ -3597,5 +3598,70 @@ fn compiled_otf_keeps_postscript_hints() {
         imp.warnings.iter().any(|w| w.contains("blue zones became")),
         "{:?}",
         imp.warnings
+    );
+}
+
+#[test]
+fn glyphs_keeps_all_three_kinds_of_kerning_apart() {
+    let mut src = two_masters();
+    let bold = src.masters[1].id.clone();
+    for n in ["O", "o"] {
+        let g = src.glyph_mut(n).unwrap();
+        g.top_group = Some("bowl".into());
+        g.bottom_group = Some("base".into());
+    }
+    let pair = |l: &str, r: &str, v: f64| KernPair {
+        left: l.into(),
+        right: r.into(),
+        value: v,
+    };
+    src.kerning_rtl
+        .insert("m01".into(), vec![pair("@round", "T", -40.0)]);
+    src.kerning_vertical.insert(
+        "m01".into(),
+        vec![pair("@base", "@bowl", -60.0), pair("T", "@bowl", -25.0)],
+    );
+    src.kerning_vertical
+        .insert(bold, vec![pair("@base", "@bowl", -80.0)]);
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Kerning.glyphs");
+    kernest_import::write_glyphs(&src, &path).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    // Groups are named for the edge facing the other glyph, as Glyphs does.
+    for key in [
+        "@MMK_R_round",
+        "@MMK_T_base",
+        "@MMK_B_bowl",
+        "kernTop = bowl;",
+    ] {
+        assert!(text.contains(key), "{key} is missing from:\n{text}");
+    }
+    let f = import(&path).unwrap().font;
+    for n in ["O", "o"] {
+        let g = f.glyph(n).unwrap();
+        assert_eq!(g.top_group.as_deref(), Some("bowl"));
+        assert_eq!(g.bottom_group.as_deref(), Some("base"));
+    }
+    let sorted = |table: &BTreeMap<String, Vec<KernPair>>| {
+        let mut table = table.clone();
+        for v in table.values_mut() {
+            v.sort_by(|a, b| (&a.left, &a.right).cmp(&(&b.left, &b.right)));
+        }
+        table
+    };
+    assert_eq!(sorted(&f.kerning), sorted(&src.kerning));
+    assert_eq!(sorted(&f.kerning_rtl), sorted(&src.kerning_rtl));
+    assert_eq!(sorted(&f.kerning_vertical), sorted(&src.kerning_vertical));
+
+    // The same font saved as a Kernest folder keeps them too.
+    let folder = dir.path().join("Kerning.kernest");
+    kernest_core::package::save(&src, &folder).unwrap();
+    let back = kernest_core::package::open(&folder).unwrap();
+    assert_eq!(back.kerning_rtl, src.kerning_rtl);
+    assert_eq!(back.kerning_vertical, src.kerning_vertical);
+    assert_eq!(
+        back.glyph("O").unwrap().top_group,
+        src.glyph("O").unwrap().top_group
     );
 }

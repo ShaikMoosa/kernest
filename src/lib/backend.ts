@@ -1122,6 +1122,8 @@ export type TextItem =
       rsb: number | null;
       leftGroup: string | null;
       rightGroup: string | null;
+      topGroup: string | null;
+      bottomGroup: string | null;
       /** Resolved right to left by the bidi algorithm, for laying the line out. */
       rtl: boolean;
       /** Vertical advance and origin height (font units), for vertical text. */
@@ -1162,12 +1164,18 @@ export interface KernPair {
   value: number;
 }
 
+/** Which of the font's three kerning tables; it matches the text direction. */
+export type KernDirection = "ltr" | "rtl" | "vertical";
+/** A glyph's kerning groups, by the edge each is for. */
+export type GroupSide = "left" | "right" | "top" | "bottom";
+
 export interface KerningList {
   pairs: KernPair[];
   groups: string[];
-  /** Glyphs in each group when it is the left side of a pair (their right group). */
+  /** Glyphs in each group when it is the first side of a pair (which of their
+   * groups that is depends on the direction). */
   leftMembers?: Record<string, string[]>;
-  /** Glyphs in each group when it is the right side of a pair (their left group). */
+  /** Glyphs in each group when it is the second side of a pair. */
   rightMembers?: Record<string, string[]>;
   status: DocStatus;
 }
@@ -1327,11 +1335,12 @@ export interface Backend {
   /** Lays out text for a master, or at an interpolated `location` (axis tag → value). */
   textLayout(text: string, masterId: string, location?: Location, direction?: TextDirection): Promise<TextLayout>;
   /** Kerns two glyphs; `mode` decides whether their groups or the glyphs are kerned. 0 removes the pair. */
-  setGlyphKerning(masterId: string, left: string, right: string, mode: KernMode, value: number): Promise<{ left: string; right: string; value: number; status: DocStatus }>;
-  kerningList(masterId: string): Promise<KerningList>;
+  setGlyphKerning(masterId: string, left: string, right: string, mode: KernMode, value: number, direction?: KernDirection): Promise<{ left: string; right: string; value: number; status: DocStatus }>;
+  kerningList(masterId: string, direction?: KernDirection): Promise<KerningList>;
   /** Sets a pair by its sides (glyph names or @groups). 0 removes the pair. */
-  setKerningPair(masterId: string, left: string, right: string, value: number): Promise<DocStatus>;
+  setKerningPair(masterId: string, left: string, right: string, value: number, direction?: KernDirection): Promise<DocStatus>;
   setGlyphGroups(glyph: string, leftGroup: string | null, rightGroup: string | null): Promise<DocStatus>;
+  setGlyphVerticalGroups(glyph: string, topGroup: string | null, bottomGroup: string | null): Promise<DocStatus>;
   fontInfo(): Promise<FontInfo>;
   setFontInfo(familyName: string, unitsPerEm: number, versionMajor: number, versionMinor: number): Promise<FontInfo>;
   /** Sets the naming fields (Font Info › General). */
@@ -1500,7 +1509,7 @@ export interface Backend {
   /** Sets (or clears, with null) a metrics key such as "=n" and applies it. */
   setMetricsKey(glyph: string, masterId: string, metric: MetricName, key: string | null): Promise<LayerView>;
   /** Renames a kerning group in every glyph and pair (`leftSide`: the group a glyph has as the left of a pair). */
-  renameKerningGroup(leftSide: boolean, old: string, name: string): Promise<DocStatus>;
+  renameKerningGroup(side: GroupSide, old: string, name: string): Promise<DocStatus>;
   /** Glyph › Update Metrics: applies every metrics key in the font. */
   updateMetrics(): Promise<{ problems: string[]; status: DocStatus }>;
   /** Font View › Batch: applies a path operation to every selected glyph (one undo step);
@@ -1560,7 +1569,7 @@ export interface Backend {
   /** Sets category, subCategory, case, script or sortName on glyphs; "" is automatic. */
   setGlyphProperty(glyphs: string[], property: GlyphProperty, value: string): Promise<DocStatus>;
   setWritingDirection(glyph: string, direction: string): Promise<DocStatus>;
-  setVerticalMetric(glyph: string, masterId: string, which: "advance" | "tsb" | "bsb" | "reset", value: number | null): Promise<DocStatus>;
+  setVerticalMetric(glyph: string, masterId: string, which: "advance" | "origin" | "tsb" | "bsb" | "reset", value: number | null): Promise<DocStatus>;
   /** Replaces the saved smart and list filters. One undoable step. */
   setFilters(filters: GlyphFilter[]): Promise<DocStatus>;
   /** The glyph names a filter matches; read-only preview for the rule builder. */
@@ -1673,9 +1682,9 @@ export interface Backend {
   /** Downloads the setup program for `version`, checks its checksum, runs it and quits. */
   installUpdate(version: string): Promise<void>;
   /** Kerning › Compress (compress) or Clean Up, in one master or all, as one undo step. */
-  tidyKerning(masterId: string, allMasters: boolean, compress: boolean): Promise<{ tidy: KernTidy; status: DocStatus }>;
+  tidyKerning(masterId: string, allMasters: boolean, compress: boolean, direction?: KernDirection): Promise<{ tidy: KernTidy; status: DocStatus }>;
   /** Kerning › Paste: adds pairs; overwrite replaces values already there. */
-  pasteKerning(masterId: string, pairs: KernPair[], overwrite: boolean): Promise<DocStatus>;
+  pasteKerning(masterId: string, pairs: KernPair[], overwrite: boolean, direction?: KernDirection): Promise<DocStatus>;
   setPluginEnabled(name: string, enabled: boolean): Promise<Settings>;
   setShortcut(action: string, shortcut: string): Promise<Settings>;
   resetShortcuts(): Promise<Settings>;
@@ -2040,10 +2049,11 @@ const tauriBackend: Backend = {
   undo: () => invoke("undo"),
   redo: () => invoke("redo"),
   textLayout: (text, masterId, location, direction) => invoke("text_layout", { text, masterId, location: location ?? null, direction: direction ?? null }),
-  setGlyphKerning: (masterId, left, right, mode, value) => invoke("set_glyph_kerning", { masterId, left, right, mode, value }),
-  kerningList: (masterId) => invoke("kerning_list", { masterId }),
-  setKerningPair: (masterId, left, right, value) => invoke("set_kerning_pair", { masterId, left, right, value }),
+  setGlyphKerning: (masterId, left, right, mode, value, direction) => invoke("set_glyph_kerning", { masterId, left, right, mode, value, direction }),
+  kerningList: (masterId, direction) => invoke("kerning_list", { masterId, direction }),
+  setKerningPair: (masterId, left, right, value, direction) => invoke("set_kerning_pair", { masterId, left, right, value, direction }),
   setGlyphGroups: (glyph, leftGroup, rightGroup) => invoke("set_glyph_groups", { glyph, leftGroup, rightGroup }),
+  setGlyphVerticalGroups: (glyph, topGroup, bottomGroup) => invoke("set_glyph_vertical_groups", { glyph, topGroup, bottomGroup }),
   fontInfo: () => invoke("font_info"),
   setFontInfo: (familyName, unitsPerEm, versionMajor, versionMinor) => invoke("set_font_info", { familyName, unitsPerEm, versionMajor, versionMinor }),
   setFontNames: (names) => invoke("set_font_names", { names }),
@@ -2142,7 +2152,7 @@ const tauriBackend: Backend = {
   webPreview: () => invoke("web_preview"),
   exportUfo: (outDir, options) => invoke("export_ufo", { outDir, ...options }),
   setMetricsKey: (glyph, masterId, metric, key) => invoke("set_metrics_key", { glyph, masterId, metric, key }),
-  renameKerningGroup: (leftSide, old, name) => invoke("rename_kerning_group", { leftSide, old, new: name }),
+  renameKerningGroup: (side, old, name) => invoke("rename_kerning_group", { side, old, new: name }),
   updateMetrics: () => invoke("update_metrics"),
   batchPathOperation: (glyphs, masterId, operation, allMasters) =>
     invoke("batch_path_operation", { glyphs, masterId, operation, allMasters: allMasters ?? false }),
@@ -2250,8 +2260,8 @@ const tauriBackend: Backend = {
   setUpdateCheck: (enabled) => invoke("set_update_check", { enabled }),
   checkUpdates: (force) => invoke("check_updates", { force }),
   installUpdate: (version) => invoke("install_update", { version }),
-  tidyKerning: (masterId, allMasters, compress) => invoke("tidy_kerning", { masterId, allMasters, compress }),
-  pasteKerning: (masterId, pairs, overwrite) => invoke("paste_kerning", { masterId, pairs, overwrite }),
+  tidyKerning: (masterId, allMasters, compress, direction) => invoke("tidy_kerning", { masterId, allMasters, compress, direction }),
+  pasteKerning: (masterId, pairs, overwrite, direction) => invoke("paste_kerning", { masterId, pairs, overwrite, direction }),
   setPluginEnabled: (name, enabled) => invoke("set_plugin_enabled", { name, enabled }),
   setShortcut: (action, shortcut) => invoke("set_shortcut", { action, shortcut }),
   resetShortcuts: () => invoke("reset_shortcuts"),
@@ -3014,6 +3024,9 @@ const mockBackend: Backend = {
   async exportUfo() {
     throw "Exporting UFO sources needs the desktop app (npm run tauri dev).";
   },
+  async setGlyphVerticalGroups() {
+    throw "Vertical kerning groups need the desktop app (npm run tauri dev).";
+  },
   async renameKerningGroup() {
     throw "Kerning groups need the desktop app (npm run tauri dev).";
   },
@@ -3478,7 +3491,7 @@ const mockBackend: Backend = {
         const next = line[i + 1];
         const k = next && "name" in next ? pairValue(d, t.name, next.name) : null;
         return {
-          type: "glyph", name: g.name, unicode: g.unicode, incompatible: false, width: g.width, ...sb(d, g), leftGroup: g.leftGroup, rightGroup: g.rightGroup,
+          type: "glyph", name: g.name, unicode: g.unicode, incompatible: false, width: g.width, ...sb(d, g), leftGroup: g.leftGroup, rightGroup: g.rightGroup, topGroup: null, bottomGroup: null,
           rtl: false, vAdvance: METRICS.ascender - METRICS.descender, vOrigin: METRICS.ascender, tsb: null, bsb: null,
           kern: k?.value ?? 0, kernKind: k?.kind ?? null, kernLeft: k?.left ?? null, kernRight: k?.right ?? null, svg: pathsToSvg(resolved(d, g)),
         };

@@ -589,8 +589,8 @@ pub fn without_masters(
     for g in &mut f.glyphs {
         g.layers.retain(|l| !ids.contains(&l.master_id));
     }
-    for id in &ids {
-        f.kerning.remove(id);
+    for table in f.kerning_tables_mut() {
+        table.retain(|master, _| !ids.iter().any(|id| id == master));
     }
     // Each axis now spans only the masters that are left.
     let ranges = f
@@ -796,7 +796,9 @@ pub fn reduce_for_variable_with_warnings(
             for g in &mut f.glyphs {
                 g.layers.retain(|l| &l.master_id != id);
             }
-            f.kerning.remove(id);
+            for table in f.kerning_tables_mut() {
+                table.remove(id);
+            }
         }
     }
     f.axes = narrowed;

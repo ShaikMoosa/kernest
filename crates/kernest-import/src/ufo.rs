@@ -781,6 +781,8 @@ fn build(
         instances,
         glyphs,
         kerning,
+        kerning_rtl: Default::default(),
+        kerning_vertical: Default::default(),
         features: def.features.clone(),
         notes: String::new(),
         feature_settings: Default::default(),

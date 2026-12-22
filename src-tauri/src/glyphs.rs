@@ -338,7 +338,8 @@ pub fn set_writing_direction(state: Doc, glyph: String, direction: String) -> Cm
 }
 
 /// Sets one vertical metric of a glyph in a master: `advance` (vertical width),
-/// `tsb` (moves the vertical origin) or `bsb` (changes the advance). `reset` clears
+/// `origin` (the vertical origin's height), `tsb` (moves the vertical origin) or
+/// `bsb` (changes the advance). `reset` clears
 /// the layer's own values so the defaults apply. One undoable step.
 #[tauri::command]
 pub fn set_vertical_metric(
@@ -377,6 +378,7 @@ pub fn set_vertical_metric(
             }
             layer.vert_width = Some(v);
         }
+        "origin" => kernest_core::vertical::set_origin(&master, layer, need(value)?),
         "tsb" => kernest_core::vertical::set_tsb(&font, &master, layer, need(value)?)
             .ok_or_else(empty)?,
         "bsb" => kernest_core::vertical::set_bsb(&font, &master, layer, need(value)?)

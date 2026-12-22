@@ -424,8 +424,8 @@ fn scale(font: &mut Font, upm: u16) {
             *value = value.map(r);
         }
     }
-    for pairs in font.kerning.values_mut() {
-        for p in pairs {
+    for table in font.kerning_tables_mut() {
+        for p in table.values_mut().flatten() {
             p.value = r(p.value);
         }
     }

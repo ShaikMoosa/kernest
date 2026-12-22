@@ -29,7 +29,9 @@ use std::path::{Path, PathBuf};
 use kernest_core::designspace::{normalize_unclamped, Location};
 use kernest_core::exportparams;
 use kernest_core::interpolate::{check_glyph, Interpolator};
-use kernest_core::{structure, Font, Instance, KernPair, Layer, Master, Metrics, Shape};
+use kernest_core::{
+    structure, Font, Instance, KernDirection, KernPair, Layer, Master, Metrics, Shape,
+};
 use serde::Serialize;
 
 use ufo::{designspace, to_ufo, DsRule, DsSource, UfoSource};
@@ -294,6 +296,16 @@ fn master_source<'a>(
             })
             .collect(),
         kerning: font.kerning.get(&master.id).cloned().unwrap_or_default(),
+        kerning_rtl: font
+            .kerning_rtl
+            .get(&master.id)
+            .cloned()
+            .unwrap_or_default(),
+        kerning_vertical: font
+            .kerning_vertical
+            .get(&master.id)
+            .cloned()
+            .unwrap_or_default(),
         alternates: Vec::new(),
         location: master.location.clone(),
         instance: None,
@@ -362,9 +374,32 @@ fn instance_source<'a>(
         italic_angle: v[4],
     };
 
-    // Kerning: every pair that exists in any master, interpolated (missing = 0).
-    let keys: BTreeSet<(String, String)> = font
-        .kerning
+    let [kerning, kerning_rtl, kerning_vertical] =
+        KernDirection::ALL.map(|d| interpolated_kerning(font, &interp, d));
+    Ok(UfoSource {
+        font,
+        style_name: style,
+        metrics,
+        layers,
+        kerning,
+        kerning_rtl,
+        kerning_vertical,
+        alternates: Vec::new(),
+        location: location.clone(),
+        instance: None,
+        variable: false,
+    })
+}
+
+/// One direction's kerning at a location: every pair that exists in any master,
+/// interpolated (missing = 0).
+fn interpolated_kerning(
+    font: &Font,
+    interp: &Interpolator,
+    direction: KernDirection,
+) -> Vec<KernPair> {
+    let table = font.kerning_in(direction);
+    let keys: BTreeSet<(String, String)> = table
         .values()
         .flatten()
         .map(|p| (p.left.clone(), p.right.clone()))
@@ -374,8 +409,7 @@ fn instance_source<'a>(
         .masters
         .iter()
         .map(|m| {
-            let pairs: BTreeMap<(&str, &str), f64> = font
-                .kerning
+            let pairs: BTreeMap<(&str, &str), f64> = table
                 .get(&m.id)
                 .map(|ps| {
                     ps.iter()
@@ -389,8 +423,7 @@ fn instance_source<'a>(
         })
         .collect();
     let values = interp.values(&per_master);
-    let kerning = keys
-        .into_iter()
+    keys.into_iter()
         .zip(values)
         .filter_map(|((left, right), v)| {
             let value = v.round();
@@ -398,18 +431,7 @@ fn instance_source<'a>(
             let exception = !left.starts_with('@') || !right.starts_with('@');
             (value != 0.0 || exception).then_some(KernPair { left, right, value })
         })
-        .collect();
-    Ok(UfoSource {
-        font,
-        style_name: style,
-        metrics,
-        layers,
-        kerning,
-        alternates: Vec::new(),
-        location: location.clone(),
-        instance: None,
-        variable: false,
-    })
+        .collect()
 }
 
 /// The glyphs an instance takes from somewhere else in the design space:
@@ -1868,7 +1890,9 @@ pub fn export_ufo(
     for g in &mut work.glyphs {
         g.layers.retain(|l| ids.contains(l.master_id.as_str()));
     }
-    work.kerning.retain(|k, _| ids.contains(k.as_str()));
+    for table in work.kerning_tables_mut() {
+        table.retain(|k, _| ids.contains(k.as_str()));
+    }
 
     let mut report = UfoExportReport::default();
     if !opts.decompose_smart && work.glyphs.iter().any(|g| g.is_smart()) {
@@ -2201,6 +2225,92 @@ pub(crate) mod tests {
         let h = f.glyph_mut("H").unwrap().layer_mut(&bold).unwrap();
         h.width += 100.0;
         f
+    }
+
+    #[test]
+    fn right_to_left_and_vertical_kerning_compile_static_and_variable() {
+        let mut f = two_masters();
+        let bold = f.masters[1].id.clone();
+        for (name, cp) in [("alef-ar", 0x627), ("beh-ar", 0x628)] {
+            let mut g = f.glyph("H").unwrap().clone();
+            g.name = name.into();
+            g.unicodes = vec![kernest_core::model::Codepoint(cp)];
+            f.glyphs.push(g);
+        }
+        // Read first, a glyph kerns right to left by its left group; second, by its right.
+        f.glyph_mut("alef-ar").unwrap().left_group = Some("alef".into());
+        f.glyph_mut("beh-ar").unwrap().right_group = Some("beh".into());
+        f.glyph_mut("H").unwrap().bottom_group = Some("flat".into());
+        f.glyph_mut("O").unwrap().top_group = Some("round".into());
+        let pair = |l: &str, r: &str, v: f64| KernPair {
+            left: l.into(),
+            right: r.into(),
+            value: v,
+        };
+        for (master, more) in [("m01".to_string(), 0.0), (bold, -20.0)] {
+            f.kerning_rtl
+                .insert(master.clone(), vec![pair("@alef", "@beh", -80.0 + more)]);
+            f.kerning_vertical.insert(
+                master,
+                vec![
+                    pair("@flat", "@round", -60.0 + more),
+                    pair("H", "H", -30.0 + more),
+                ],
+            );
+        }
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(true, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        // How much closer the second glyph comes than without kerning, along the line.
+        let kerned = |bytes: &[u8], wght: f32, text: &str, vertical: bool| -> i32 {
+            let mut face = rustybuzz::Face::from_slice(bytes, 0).unwrap();
+            face.set_variations(&[rustybuzz::Variation {
+                tag: rustybuzz::ttf_parser::Tag::from_bytes(b"wght"),
+                value: wght,
+            }]);
+            let advance = |features: &[rustybuzz::Feature], text: &str| -> i32 {
+                let mut buf = rustybuzz::UnicodeBuffer::new();
+                buf.push_str(text);
+                buf.guess_segment_properties();
+                if vertical {
+                    buf.set_direction(rustybuzz::Direction::TopToBottom);
+                }
+                rustybuzz::shape(&face, features, buf)
+                    .glyph_positions()
+                    .iter()
+                    .map(|p| if vertical { -p.y_advance } else { p.x_advance })
+                    .sum()
+            };
+            let on = |tag: &[u8; 4], value: u32| {
+                rustybuzz::Feature::new(rustybuzz::ttf_parser::Tag::from_bytes(tag), value, ..)
+            };
+            let tag = if vertical { b"vkrn" } else { b"kern" };
+            advance(&[on(tag, 1)], text) - advance(&[on(tag, 0)], text)
+        };
+        for file in &r.files {
+            let bytes = std::fs::read(&file.path).unwrap();
+            let name = file.path.clone();
+            let weights: &[(f32, i32)] = match file.kind {
+                "variable" => &[(400.0, 0), (700.0, -20)],
+                _ if name.contains("Bold") => &[(700.0, -20)],
+                _ => &[(400.0, 0)],
+            };
+            for &(wght, more) in weights {
+                let at = format!("{name} at {wght}");
+                assert_eq!(
+                    kerned(&bytes, wght, "\u{627}\u{628}", false),
+                    -80 + more,
+                    "{at}"
+                );
+                assert_eq!(kerned(&bytes, wght, "HO", true), -60 + more, "{at}");
+                // rustybuzz ignores variations on single glyph pairs (the compiler's
+                // own horizontal kerning reads the same), so only static fonts show it.
+                if file.kind != "variable" {
+                    assert_eq!(kerned(&bytes, wght, "HH", true), -30 + more, "{at}");
+                }
+                assert_eq!(kerned(&bytes, wght, "OH", true), 0, "{at}");
+            }
+        }
     }
 
     #[test]

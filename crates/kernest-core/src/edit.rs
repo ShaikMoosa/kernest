@@ -5,9 +5,9 @@
 
 use crate::error::{Error, Result};
 use crate::geometry::{bounds, spacing_bounds};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::model::{Font, Glyph, GuideSide, KernPair, Layer, Shape};
+use crate::model::{Font, Glyph, GuideSide, KernDirection, KernPair, Layer, Shape};
 
 /// Moves everything in a layer horizontally (outlines, components, anchors).
 pub fn translate_x(layer: &mut Layer, dx: f64) {
@@ -207,6 +207,30 @@ pub fn glyphs_using(font: &Font, glyph: &str) -> Vec<GlyphUse> {
 /// Kerning groups of a glyph: (left group, right group).
 pub type Groups = (Option<String>, Option<String>);
 
+/// All four of a glyph's groups: left, right, top, bottom.
+pub type AllGroups = [Option<String>; 4];
+
+fn put_pairs(table: &mut BTreeMap<String, Vec<KernPair>>, master_id: &str, pairs: &[KernPair]) {
+    if pairs.is_empty() {
+        table.remove(master_id);
+    } else {
+        table.insert(master_id.to_string(), pairs.to_vec());
+    }
+}
+
+fn groups_of(g: &Glyph) -> AllGroups {
+    [
+        g.left_group.clone(),
+        g.right_group.clone(),
+        g.top_group.clone(),
+        g.bottom_group.clone(),
+    ]
+}
+
+fn put_groups(g: &mut Glyph, to: &AllGroups) {
+    [g.left_group, g.right_group, g.top_group, g.bottom_group] = to.clone();
+}
+
 /// One recorded edit, with the state before and after.
 #[derive(Debug, Clone)]
 pub enum Change {
@@ -217,14 +241,15 @@ pub enum Change {
         after: Box<Layer>,
     },
     Kerning {
+        direction: KernDirection,
         master_id: String,
         before: Vec<KernPair>,
         after: Vec<KernPair>,
     },
     Groups {
         glyph: String,
-        before: Groups,
-        after: Groups,
+        before: AllGroups,
+        after: AllGroups,
     },
     /// A structural edit (axes, masters, instances, info): whole-font snapshots.
     Font { before: Box<Font>, after: Box<Font> },
@@ -390,7 +415,10 @@ fn font_action(before: &Font, after: &Font) -> &'static str {
     } else if before.features != after.features || before.feature_settings != after.feature_settings
     {
         "Features"
-    } else if before.kerning != after.kerning {
+    } else if before.kerning != after.kerning
+        || before.kerning_rtl != after.kerning_rtl
+        || before.kerning_vertical != after.kerning_vertical
+    {
         "Kerning"
     } else if before.glyphs != after.glyphs {
         "Glyph Info"
@@ -674,26 +702,26 @@ impl History {
         (self.tt_hint_edits, self.tt_hints_removed)
     }
 
-    /// Replaces the kerning of a master and records the change.
+    /// Replaces the kerning of a master in one direction and records the change.
     pub fn apply_kerning(
         &mut self,
         font: &mut Font,
+        direction: KernDirection,
         master_id: &str,
         after: Vec<KernPair>,
     ) -> Result<bool> {
         if font.master(master_id).is_none() {
             return Err(Error::Invalid(format!("no master with id \"{master_id}\"")));
         }
-        let slot = font.kerning.entry(master_id.to_string()).or_default();
-        if *slot == after {
+        let table = font.kerning_in_mut(direction);
+        let before = table.get(master_id).cloned().unwrap_or_default();
+        if before == after {
             return Ok(false);
         }
-        let before = std::mem::replace(slot, after.clone());
-        if font.kerning.get(master_id).is_some_and(Vec::is_empty) {
-            font.kerning.remove(master_id);
-        }
+        put_pairs(table, master_id, &after);
         self.record_font(
             Change::Kerning {
+                direction,
                 master_id: master_id.into(),
                 before,
                 after,
@@ -703,29 +731,61 @@ impl History {
         Ok(true)
     }
 
-    /// Sets a glyph's kerning groups and records the change. Empty names clear a group.
+    /// Sets a glyph's left and right kerning groups and records the change. Empty
+    /// names clear a group.
     pub fn apply_groups(&mut self, font: &mut Font, glyph: &str, after: Groups) -> Result<bool> {
-        let clean = |g: Option<String>| {
-            g.map(|s| s.trim().trim_start_matches('@').to_string())
+        self.apply_all_groups(font, glyph, |g| {
+            [
+                after.0,
+                after.1,
+                g.top_group.clone(),
+                g.bottom_group.clone(),
+            ]
+        })
+    }
+
+    /// Sets a glyph's top and bottom groups, for vertical kerning.
+    pub fn apply_vertical_groups(
+        &mut self,
+        font: &mut Font,
+        glyph: &str,
+        after: Groups,
+    ) -> Result<bool> {
+        self.apply_all_groups(font, glyph, |g| {
+            [
+                g.left_group.clone(),
+                g.right_group.clone(),
+                after.0,
+                after.1,
+            ]
+        })
+    }
+
+    fn apply_all_groups(
+        &mut self,
+        font: &mut Font,
+        glyph: &str,
+        after: impl FnOnce(&Glyph) -> AllGroups,
+    ) -> Result<bool> {
+        let g = font
+            .glyph_mut(glyph)
+            .ok_or_else(|| Error::Invalid(format!("no glyph named \"{glyph}\"")))?;
+        let before = groups_of(g);
+        let after = after(g).map(|name| {
+            name.map(|s| s.trim().trim_start_matches('@').to_string())
                 .filter(|s| !s.is_empty())
-        };
-        let after = (clean(after.0), clean(after.1));
-        for name in [&after.0, &after.1].into_iter().flatten() {
+        });
+        for name in after.iter().flatten() {
             if name.chars().any(char::is_whitespace) {
                 return Err(Error::Invalid(format!(
                     "group name \"{name}\" cannot contain spaces"
                 )));
             }
         }
-        let g = font
-            .glyph_mut(glyph)
-            .ok_or_else(|| Error::Invalid(format!("no glyph named \"{glyph}\"")))?;
-        let before = (g.left_group.clone(), g.right_group.clone());
         if before == after {
             return Ok(false);
         }
-        g.left_group = after.0.clone();
-        g.right_group = after.1.clone();
+        put_groups(g, &after);
         self.record_font(
             Change::Groups {
                 glyph: glyph.into(),
@@ -820,16 +880,13 @@ impl History {
                 })
             }
             Change::Kerning {
+                direction,
                 master_id,
                 before,
                 after,
             } => {
                 let to = if forward { after } else { before };
-                if to.is_empty() {
-                    font.kerning.remove(master_id);
-                } else {
-                    font.kerning.insert(master_id.clone(), to.clone());
-                }
+                put_pairs(font.kerning_in_mut(*direction), master_id, to);
                 Some(Affected::Kerning {
                     master_id: master_id.clone(),
                 })
@@ -841,8 +898,7 @@ impl History {
             } => {
                 let g = font.glyph_mut(glyph)?;
                 let to = if forward { after } else { before };
-                g.left_group = to.0.clone();
-                g.right_group = to.1.clone();
+                put_groups(g, to);
                 touch_one(font, glyph);
                 Some(Affected::Groups {
                     glyph: glyph.clone(),
@@ -1229,7 +1285,9 @@ mod history_tests {
         let original = f.clone();
         let mut h = History::default();
         let pairs = crate::kerning::with_pair(&f.kerning["m01"], "H", "H", -5.0);
-        assert!(h.apply_kerning(&mut f, "m01", pairs).unwrap());
+        assert!(h
+            .apply_kerning(&mut f, KernDirection::Ltr, "m01", pairs)
+            .unwrap());
         assert!(h
             .apply_groups(&mut f, "T", (Some(" @T ".into()), Some("T".into())))
             .unwrap());
@@ -1250,10 +1308,12 @@ mod history_tests {
         assert_eq!(plain(&f), plain(&original));
         h.redo(&mut f);
         assert_eq!(
-            crate::kerning::pair_value(&f, "m01", "H", "H").map(|v| v.0),
+            crate::kerning::pair_value(&f, KernDirection::Ltr, "m01", "H", "H").map(|v| v.0),
             Some(-5.0)
         );
-        assert!(h.apply_kerning(&mut f, "nope", vec![]).is_err());
+        assert!(h
+            .apply_kerning(&mut f, KernDirection::Ltr, "nope", vec![])
+            .is_err());
     }
 }
 

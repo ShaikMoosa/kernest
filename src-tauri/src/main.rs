@@ -92,6 +92,7 @@ fn main() {
             spacing::tidy_kerning,
             spacing::paste_kerning,
             spacing::set_glyph_groups,
+            spacing::set_glyph_vertical_groups,
             fontinfo::font_info,
             fontinfo::set_font_info,
             fontinfo::set_hinting,

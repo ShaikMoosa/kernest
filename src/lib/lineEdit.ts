@@ -63,3 +63,15 @@ export function groupMates(glyphs: { name: string; leftGroup: string | null; rig
   if (!group) return [];
   return glyphs.filter((g) => g[key] === group && g.name !== name).slice(0, limit).map((g) => g.name);
 }
+
+/** The groups a pair is found by, in one direction: the first glyph's edge that
+ * faces the second, and the other way round. */
+export function pairGroups(
+  direction: "ltr" | "rtl" | "vertical",
+  first: { leftGroup: string | null; rightGroup: string | null; bottomGroup: string | null },
+  second: { leftGroup: string | null; rightGroup: string | null; topGroup: string | null },
+): [string | null, string | null] {
+  if (direction === "rtl") return [first.leftGroup, second.rightGroup];
+  if (direction === "vertical") return [first.bottomGroup, second.topGroup];
+  return [first.rightGroup, second.leftGroup];
+}

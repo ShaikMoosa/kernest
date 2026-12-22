@@ -282,10 +282,12 @@ pub fn remove_glyphs_with(font: &Font, names: &[String], options: RemoveOptions)
         }
     }
     f.glyphs.retain(|g| !gone.contains(g.name.as_str()));
-    for pairs in f.kerning.values_mut() {
-        pairs.retain(|p| !gone.contains(p.left.as_str()) && !gone.contains(p.right.as_str()));
+    for table in f.kerning_tables_mut() {
+        for pairs in table.values_mut() {
+            pairs.retain(|p| !gone.contains(p.left.as_str()) && !gone.contains(p.right.as_str()));
+        }
+        table.retain(|_, p| !p.is_empty());
     }
-    f.kerning.retain(|_, p| !p.is_empty());
     Ok(f)
 }
 

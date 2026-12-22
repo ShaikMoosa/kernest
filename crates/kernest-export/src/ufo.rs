@@ -1,10 +1,10 @@
 //! Converting one master of a Kernest font to a UFO (via norad), and writing a designspace.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use kernest_core::glyphdata::Category;
-use kernest_core::{Font, Instance, KernPair, Layer, Metrics, NodeKind, Shape};
+use kernest_core::{Font, Instance, KernDirection, KernPair, Layer, Metrics, NodeKind, Shape};
 use norad::{
     AffineTransform, Anchor, Codepoints, Component, Contour, ContourPoint, Glyph, Name, PointType,
 };
@@ -116,13 +116,179 @@ pub fn glyph(font: &Font, gname: &str, layer: &Layer) -> Result<Glyph, String> {
     Ok(out)
 }
 
-/// UFO kerning group names: a glyph's right group is used on the left of a pair (kern1),
-/// its left group on the right of a pair (kern2).
-fn kern_side(side: &str, first: bool) -> Result<Name, String> {
-    match side.strip_prefix('@') {
-        Some(g) => name(&format!("public.kern{}.{g}", if first { 1 } else { 2 })),
-        None => name(side),
+/// The glyphs a source writes, each with the glyph whose kerning groups it has
+/// (alternates kern like the glyph they replace).
+fn kern_members<'a>(src: &'a UfoSource) -> Vec<(&'a str, &'a kernest_core::Glyph)> {
+    let font = src.font;
+    let own = font.glyphs.iter().map(|g| (g.name.as_str(), g));
+    let alternates = src
+        .alternates
+        .iter()
+        .filter_map(|(alt, base)| Some((alt.as_str(), font.glyph(base)?)));
+    own.chain(alternates).collect()
+}
+
+/// Left-to-right and right-to-left kerning as UFO groups and pairs. The compiler has
+/// one table in reading order, so a glyph kerned right to left joins its groups the
+/// other way round (its left group when read first), as glyphsLib does.
+fn add_horizontal_kerning(src: &UfoSource, ufo: &mut norad::Font) -> Result<(), String> {
+    use kernest_core::kerning::GroupSide;
+    let font = src.font;
+    let members = kern_members(src);
+    // The glyphs right-to-left pairs name, directly or through a group.
+    let mut rtl: BTreeSet<&str> = BTreeSet::new();
+    for p in &src.kerning_rtl {
+        for (side, edge) in [
+            (&p.left, GroupSide::first(KernDirection::Rtl)),
+            (&p.right, GroupSide::second(KernDirection::Rtl)),
+        ] {
+            match side.strip_prefix('@') {
+                Some(group) => rtl.extend(
+                    members
+                        .iter()
+                        .filter(|(_, g)| edge.of(g).map(String::as_str) == Some(group))
+                        .map(|(n, _)| *n),
+                ),
+                None => rtl.extend(members.iter().filter(|(n, _)| n == side).map(|(n, _)| *n)),
+            }
+        }
     }
+    // Right-to-left groups are named apart so they don't merge with left-to-right
+    // groups of the same name.
+    let group_name = |group: &str, first: bool, is_rtl: bool| {
+        name(&format!(
+            "public.kern{}.{}{group}",
+            if first { 1 } else { 2 },
+            if is_rtl { "rtl." } else { "" }
+        ))
+    };
+    let mut groups: BTreeMap<Name, Vec<Name>> = BTreeMap::new();
+    for (member, g) in &members {
+        let is_rtl = rtl.contains(member);
+        let direction = if is_rtl {
+            KernDirection::Rtl
+        } else {
+            KernDirection::Ltr
+        };
+        for (edge, first) in [
+            (GroupSide::first(direction), true),
+            (GroupSide::second(direction), false),
+        ] {
+            if let Some(group) = edge.of(g) {
+                groups
+                    .entry(group_name(group, first, is_rtl)?)
+                    .or_default()
+                    .push(name(member)?);
+            }
+        }
+    }
+    // A right-to-left pair wins over the same left-to-right one, so it goes last.
+    for (pairs, is_rtl) in [(&src.kerning, false), (&src.kerning_rtl, true)] {
+        for p in pairs {
+            let side = |s: &str, first: bool| match s.strip_prefix('@') {
+                Some(group) => group_name(group, first, is_rtl),
+                None => name(s),
+            };
+            let (l, r) = (side(&p.left, true)?, side(&p.right, false)?);
+            // Pairs that refer to groups nobody belongs to would be rejected by the
+            // compiler.
+            if (p.left.starts_with('@') && !groups.contains_key(&l))
+                || (p.right.starts_with('@') && !groups.contains_key(&r))
+            {
+                continue;
+            }
+            if !p.left.starts_with('@') && font.glyph(&p.left).is_none()
+                || !p.right.starts_with('@') && font.glyph(&p.right).is_none()
+            {
+                continue;
+            }
+            ufo.kerning.entry(l).or_default().insert(r, p.value);
+        }
+    }
+    ufo.groups = groups;
+    Ok(())
+}
+
+/// The `vkrn` feature for vertical kerning, which UFO kerning can't hold. A variable
+/// font's values carry every master (in design units). Nothing is written when there
+/// is no vertical kerning or the feature code already has its own `vkrn`.
+fn vertical_kerning_feature(src: &UfoSource) -> Option<String> {
+    use kernest_core::kerning::GroupSide;
+    let font = src.font;
+    if src.kerning_vertical.is_empty()
+        || kernest_core::features::combined(font).contains("feature vkrn")
+    {
+        return None;
+    }
+    let exported: BTreeSet<&str> = src.layers.iter().map(|(n, _)| n.as_str()).collect();
+    let members = kern_members(src);
+    let glyphs_of = |side: &str, edge: GroupSide| -> Vec<&str> {
+        members
+            .iter()
+            .filter(|(n, g)| match side.strip_prefix('@') {
+                Some(group) => edge.of(g).map(String::as_str) == Some(group),
+                None => *n == side,
+            })
+            .map(|(n, _)| *n)
+            .filter(|n| exported.contains(n))
+            .collect()
+    };
+    let value = |p: &KernPair| -> String {
+        if !src.variable || font.masters.len() < 2 || font.axes.is_empty() {
+            return format!("{}", p.value.round());
+        }
+        let per_master: Vec<String> = font
+            .masters
+            .iter()
+            .map(|m| {
+                let at: Vec<String> = font
+                    .axes
+                    .iter()
+                    .map(|a| {
+                        let v = m.location.get(&a.tag).copied().unwrap_or(a.default);
+                        format!("{}={v}d", a.tag)
+                    })
+                    .collect();
+                let v = font
+                    .kerning_vertical
+                    .get(&m.id)
+                    .and_then(|k| k.iter().find(|q| q.left == p.left && q.right == p.right))
+                    .map_or(0.0, |q| q.value);
+                format!("{}:{}", at.join(","), v.round())
+            })
+            .collect();
+        format!("({})", per_master.join(" "))
+    };
+    // Exceptions are written glyph by glyph, the closest first (glyph and glyph, then
+    // glyph and group, then group and glyph); class pairs come after them.
+    let mut pairs: Vec<&KernPair> = src.kerning_vertical.iter().collect();
+    pairs.sort_by_key(|p| (p.left.starts_with('@'), p.right.starts_with('@')));
+    let mut seen: BTreeSet<(&str, &str)> = BTreeSet::new();
+    let mut lines = String::new();
+    for p in pairs {
+        let first = glyphs_of(&p.left, GroupSide::first(KernDirection::Vertical));
+        let second = glyphs_of(&p.right, GroupSide::second(KernDirection::Vertical));
+        if first.is_empty() || second.is_empty() {
+            continue;
+        }
+        let v = value(p);
+        if p.left.starts_with('@') && p.right.starts_with('@') {
+            lines.push_str(&format!(
+                "    pos [{}] [{}] {v};\n",
+                first.join(" "),
+                second.join(" ")
+            ));
+            continue;
+        }
+        for a in &first {
+            for b in &second {
+                if seen.insert((a, b)) {
+                    lines.push_str(&format!("    pos {a} {b} {v};\n"));
+                }
+            }
+        }
+    }
+    (!lines.is_empty()).then(|| format!("feature vkrn {{\n{lines}}} vkrn;\n"))
 }
 
 /// A box with a counter, used when the font has no `.notdef` glyph of its own.
@@ -155,6 +321,8 @@ pub struct UfoSource<'a> {
     /// Layer per glyph name, in glyph order.
     pub layers: Vec<(String, Layer)>,
     pub kerning: Vec<KernPair>,
+    pub kerning_rtl: Vec<KernPair>,
+    pub kerning_vertical: Vec<KernPair>,
     /// Generated glyphs (bracket alternates) and the glyph whose kerning groups they share.
     pub alternates: Vec<(String, String)>,
     /// Where this source sits in the design space (for the OS/2 weight and width class).
@@ -683,55 +851,7 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
         );
     }
 
-    // Kerning groups from the glyphs' left/right groups.
-    let mut groups: BTreeMap<Name, Vec<Name>> = BTreeMap::new();
-    for g in &font.glyphs {
-        if let Some(r) = &g.right_group {
-            groups
-                .entry(kern_side(&format!("@{r}"), true)?)
-                .or_default()
-                .push(name(&g.name)?);
-        }
-        if let Some(l) = &g.left_group {
-            groups
-                .entry(kern_side(&format!("@{l}"), false)?)
-                .or_default()
-                .push(name(&g.name)?);
-        }
-    }
-    // Alternates kern like the glyph they replace.
-    for (alt, base) in &src.alternates {
-        if let Some(g) = font.glyph(base) {
-            if let Some(r) = &g.right_group {
-                groups
-                    .entry(kern_side(&format!("@{r}"), true)?)
-                    .or_default()
-                    .push(name(alt)?);
-            }
-            if let Some(l) = &g.left_group {
-                groups
-                    .entry(kern_side(&format!("@{l}"), false)?)
-                    .or_default()
-                    .push(name(alt)?);
-            }
-        }
-    }
-    for p in &src.kerning {
-        let (l, r) = (kern_side(&p.left, true)?, kern_side(&p.right, false)?);
-        // Pairs that refer to groups nobody belongs to would be rejected by the compiler.
-        if (p.left.starts_with('@') && !groups.contains_key(&l))
-            || (p.right.starts_with('@') && !groups.contains_key(&r))
-        {
-            continue;
-        }
-        if !p.left.starts_with('@') && font.glyph(&p.left).is_none()
-            || !p.right.starts_with('@') && font.glyph(&p.right).is_none()
-        {
-            continue;
-        }
-        ufo.kerning.entry(l).or_default().insert(r, p.value);
-    }
-    ufo.groups = groups;
+    add_horizontal_kerning(src, &mut ufo)?;
     // Generated code plus the designer's own; a hand-written feature tag is never
     // generated, so the designer's version of a feature is the one compiled.
     ufo.features = kernest_core::features::combined_for(
@@ -741,6 +861,12 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
             location: Some(&src.location),
         },
     )?;
+    if let Some(code) = vertical_kerning_feature(src) {
+        if !ufo.features.is_empty() {
+            ufo.features.push('\n');
+        }
+        ufo.features.push_str(&code);
+    }
     add_vertical_metrics(src, &mut ufo);
     Ok(ufo)
 }

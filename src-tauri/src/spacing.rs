@@ -6,10 +6,12 @@ use kernest_core::bidi::{self, TextDirection};
 use kernest_core::designspace::Location;
 use kernest_core::geometry::{sidebearings, svg_path};
 use kernest_core::interpolate::{default_master, Interpolator};
-use kernest_core::kerning::{edit_keys, pair_value, validate_side, with_pair, EditMode, PairKind};
+use kernest_core::kerning::{
+    edit_keys, pair_value, validate_side, with_pair, EditMode, GroupSide, PairKind,
+};
 use kernest_core::text::{parse, Token};
 use kernest_core::vertical;
-use kernest_core::{Font, KernPair, Layer, Metrics, MetricsKeys, Shape};
+use kernest_core::{Font, KernDirection, KernPair, Layer, Metrics, MetricsKeys, Shape};
 use serde::Serialize;
 
 use crate::commands::{doc_mut, lock, status, CmdResult, DocStatus, Document};
@@ -30,6 +32,8 @@ pub enum TextItem {
         rsb: Option<f64>,
         left_group: Option<String>,
         right_group: Option<String>,
+        top_group: Option<String>,
+        bottom_group: Option<String>,
         /// Resolved right to left (bidi), for laying the line out.
         rtl: bool,
         /// Vertical advance and origin height (font units), for vertical text.
@@ -131,6 +135,8 @@ fn interpolated_font(
         instances: Vec::new(),
         glyphs,
         kerning: Default::default(),
+        kerning_rtl: Default::default(),
+        kerning_vertical: Default::default(),
         features: String::new(),
         notes: String::new(),
         feature_settings: Default::default(),
@@ -202,20 +208,25 @@ fn layout(
         }
         None => master.metrics,
     };
-    let kern_at = |left: &str, right: &str| -> Option<(f64, PairKind, String, String)> {
+    let kern_at = |direction: KernDirection,
+                   left: &str,
+                   right: &str|
+     -> Option<(f64, PairKind, String, String)> {
         match &interp {
-            None => pair_value(font, master_id, left, right),
+            None => pair_value(font, direction, master_id, left, right),
             Some(i) => {
                 let per: Vec<Vec<f64>> = font
                     .masters
                     .iter()
-                    .map(|m| vec![pair_value(font, &m.id, left, right).map_or(0.0, |p| p.0)])
+                    .map(|m| {
+                        vec![pair_value(font, direction, &m.id, left, right).map_or(0.0, |p| p.0)]
+                    })
                     .collect();
                 let v = i.values(&per)[0].round();
                 let src = font
                     .masters
                     .iter()
-                    .find_map(|m| pair_value(font, &m.id, left, right));
+                    .find_map(|m| pair_value(font, direction, &m.id, left, right));
                 src.map(|(_, kind, l, r)| (v, kind, l, r))
             }
         }
@@ -297,7 +308,14 @@ fn layout(
                             .copied()
                             .flatten()
                             .filter(|_| rtl.get(i + 1) == Some(&rtl[i]));
-                        let kern = next.and_then(|n| kern_at(name, n));
+                        let along = if vertical {
+                            KernDirection::Vertical
+                        } else if rtl[i] {
+                            KernDirection::Rtl
+                        } else {
+                            KernDirection::Ltr
+                        };
+                        let kern = next.and_then(|n| kern_at(along, name, n));
                         TextItem::Glyph {
                             name: name.clone(),
                             unicode: g.unicodes.first().map(|c| c.to_string()),
@@ -314,6 +332,8 @@ fn layout(
                             exit: d.exit,
                             left_group: g.left_group.clone(),
                             right_group: g.right_group.clone(),
+                            top_group: g.top_group.clone(),
+                            bottom_group: g.bottom_group.clone(),
                             kern: kern.as_ref().map_or(0.0, |k| k.0),
                             kern_kind: kern.as_ref().map(|k| k.1),
                             kern_left: kern.as_ref().map(|k| k.2.clone()),
@@ -366,8 +386,16 @@ fn mode_of(mode: &str) -> CmdResult<EditMode> {
     })
 }
 
+fn pairs_of(font: &Font, direction: KernDirection, master_id: &str) -> Vec<KernPair> {
+    font.kerning_in(direction)
+        .get(master_id)
+        .cloned()
+        .unwrap_or_default()
+}
+
 fn set_raw(
     doc: &mut Document,
+    direction: KernDirection,
     master_id: &str,
     left: &str,
     right: &str,
@@ -376,11 +404,11 @@ fn set_raw(
     if !value.is_finite() {
         return Err("Enter a number.".into());
     }
-    let pairs = doc.font.kerning.get(master_id).cloned().unwrap_or_default();
+    let pairs = pairs_of(&doc.font, direction, master_id);
     let next = with_pair(&pairs, left, right, value);
     if doc
         .history
-        .apply_kerning(&mut doc.font, master_id, next)
+        .apply_kerning(&mut doc.font, direction, master_id, next)
         .map_err(|e| e.to_string())?
     {
         doc.revision += 1;
@@ -408,7 +436,9 @@ pub fn set_glyph_kerning(
     right: String,
     mode: String,
     value: f64,
+    direction: Option<KernDirection>,
 ) -> CmdResult<KernEditResult> {
+    let direction = direction.unwrap_or_default();
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     for g in [&left, &right] {
@@ -416,8 +446,8 @@ pub fn set_glyph_kerning(
             return Err(format!("There is no glyph named \"{g}\"."));
         }
     }
-    let (l, r) = edit_keys(&doc.font, &left, &right, mode_of(&mode)?);
-    set_raw(doc, &master_id, &l, &r, value)?;
+    let (l, r) = edit_keys(&doc.font, direction, &left, &right, mode_of(&mode)?);
+    set_raw(doc, direction, &master_id, &l, &r, value)?;
     Ok(KernEditResult {
         left: l,
         right: r,
@@ -431,54 +461,53 @@ pub fn set_glyph_kerning(
 pub struct KerningList {
     pairs: Vec<KernPair>,
     groups: Vec<String>,
-    /// Glyphs in each group: as the left side of a pair (their right group) and as the
-    /// right side (their left group).
+    /// Glyphs in each group: as the first side of a pair (`left`) and as the second.
+    /// Which of a glyph's groups that is depends on the direction.
     left_members: std::collections::BTreeMap<String, Vec<String>>,
     right_members: std::collections::BTreeMap<String, Vec<String>>,
     status: DocStatus,
 }
 
 #[tauri::command]
-pub fn kerning_list(state: Doc, master_id: String) -> CmdResult<KerningList> {
+pub fn kerning_list(
+    state: Doc,
+    master_id: String,
+    direction: Option<KernDirection>,
+) -> CmdResult<KerningList> {
+    let direction = direction.unwrap_or_default();
+    let (first, second) = (GroupSide::first(direction), GroupSide::second(direction));
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     if doc.font.master(&master_id).is_none() {
         return Err(format!("No master with id \"{master_id}\""));
     }
-    let mut groups: Vec<String> = doc
-        .font
-        .glyphs
-        .iter()
-        .flat_map(|g| [g.left_group.clone(), g.right_group.clone()])
-        .flatten()
-        .collect();
-    groups.sort();
-    groups.dedup();
     let mut left_members: std::collections::BTreeMap<String, Vec<String>> = Default::default();
     let mut right_members: std::collections::BTreeMap<String, Vec<String>> = Default::default();
     for g in &doc.font.glyphs {
-        if let Some(r) = &g.right_group {
+        if let Some(group) = first.of(g) {
             left_members
-                .entry(r.clone())
+                .entry(group.clone())
                 .or_default()
                 .push(g.name.clone());
         }
-        if let Some(l) = &g.left_group {
+        if let Some(group) = second.of(g) {
             right_members
-                .entry(l.clone())
+                .entry(group.clone())
                 .or_default()
                 .push(g.name.clone());
         }
     }
+    let mut groups: Vec<String> = left_members
+        .keys()
+        .chain(right_members.keys())
+        .cloned()
+        .collect();
+    groups.sort();
+    groups.dedup();
     Ok(KerningList {
         left_members,
         right_members,
-        pairs: doc
-            .font
-            .kerning
-            .get(&master_id)
-            .cloned()
-            .unwrap_or_default(),
+        pairs: pairs_of(&doc.font, direction, &master_id),
         groups,
         status: status(doc),
     })
@@ -495,13 +524,13 @@ pub struct KernTidyResult {
 #[tauri::command]
 pub fn rename_kerning_group(
     state: Doc,
-    left_side: bool,
+    side: GroupSide,
     old: String,
     new: String,
 ) -> CmdResult<DocStatus> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    let (next, _, _) = kernest_core::kerning::rename_group(&doc.font, left_side, &old, &new)?;
+    let (next, _, _) = kernest_core::kerning::rename_group(&doc.font, side, &old, &new)?;
     if doc
         .history
         .apply_font(&mut doc.font, next)
@@ -519,7 +548,9 @@ pub fn tidy_kerning(
     master_id: String,
     all_masters: bool,
     compress: bool,
+    direction: Option<KernDirection>,
 ) -> CmdResult<KernTidyResult> {
+    let direction = direction.unwrap_or_default();
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     if doc.font.master(&master_id).is_none() {
@@ -533,17 +564,17 @@ pub fn tidy_kerning(
     let mut next = doc.font.clone();
     let mut tidy = kernest_core::kerning::KernTidy::default();
     for id in ids {
-        let pairs = next.kerning.get(&id).cloned().unwrap_or_default();
+        let pairs = pairs_of(&next, direction, &id);
         let (out, t) = if compress {
-            kernest_core::kerning::compress_pairs(&next, &pairs)
+            kernest_core::kerning::compress_pairs(&next, direction, &pairs)
         } else {
-            kernest_core::kerning::clean_up_pairs(&next, &pairs)
+            kernest_core::kerning::clean_up_pairs(&next, direction, &pairs)
         };
         tidy += t;
         if out.is_empty() {
-            next.kerning.remove(&id);
+            next.kerning_in_mut(direction).remove(&id);
         } else {
-            next.kerning.insert(id, out);
+            next.kerning_in_mut(direction).insert(id, out);
         }
     }
     if doc
@@ -567,7 +598,9 @@ pub fn paste_kerning(
     master_id: String,
     pairs: Vec<KernPair>,
     overwrite: bool,
+    direction: Option<KernDirection>,
 ) -> CmdResult<DocStatus> {
+    let direction = direction.unwrap_or_default();
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     for p in &pairs {
@@ -577,16 +610,11 @@ pub fn paste_kerning(
             return Err("A pasted kerning value isn't a number.".into());
         }
     }
-    let existing = doc
-        .font
-        .kerning
-        .get(&master_id)
-        .cloned()
-        .unwrap_or_default();
+    let existing = pairs_of(&doc.font, direction, &master_id);
     let next = kernest_core::kerning::paste_pairs(&existing, &pairs, overwrite);
     if doc
         .history
-        .apply_kerning(&mut doc.font, &master_id, next)
+        .apply_kerning(&mut doc.font, direction, &master_id, next)
         .map_err(|e| e.to_string())?
     {
         doc.revision += 1;
@@ -602,13 +630,21 @@ pub fn set_kerning_pair(
     left: String,
     right: String,
     value: f64,
+    direction: Option<KernDirection>,
 ) -> CmdResult<DocStatus> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let (left, right) = (left.trim().to_string(), right.trim().to_string());
     validate_side(&doc.font, &left)?;
     validate_side(&doc.font, &right)?;
-    set_raw(doc, &master_id, &left, &right, value)?;
+    set_raw(
+        doc,
+        direction.unwrap_or_default(),
+        &master_id,
+        &left,
+        &right,
+        value,
+    )?;
     Ok(status(doc))
 }
 
@@ -625,6 +661,26 @@ pub fn set_glyph_groups(
     if doc
         .history
         .apply_groups(&mut doc.font, &glyph, (left_group, right_group))
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(status(doc))
+}
+
+/// Sets a glyph's top and bottom groups, for vertical kerning (empty clears).
+#[tauri::command]
+pub fn set_glyph_vertical_groups(
+    state: Doc,
+    glyph: String,
+    top_group: Option<String>,
+    bottom_group: Option<String>,
+) -> CmdResult<DocStatus> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    if doc
+        .history
+        .apply_vertical_groups(&mut doc.font, &glyph, (top_group, bottom_group))
         .map_err(|e| e.to_string())?
     {
         doc.revision += 1;
@@ -725,15 +781,26 @@ mod tests {
         doc.history
             .apply_groups(&mut doc.font, "o", (Some("o".into()), Some("o".into())))
             .unwrap();
-        let (l, r) = edit_keys(&doc.font, "T", "o", mode_of("group").unwrap());
-        set_raw(&mut doc, "m01", &l, &r, -70.0).unwrap();
+        let (l, r) = edit_keys(
+            &doc.font,
+            KernDirection::Ltr,
+            "T",
+            "o",
+            mode_of("group").unwrap(),
+        );
+        set_raw(&mut doc, KernDirection::Ltr, "m01", &l, &r, -70.0).unwrap();
         assert!(doc.font.kerning["m01"]
             .iter()
             .any(|p| p.left == "@T" && p.right == "@o" && p.value == -70.0));
         // The existing T–o exception still wins in lookup.
-        assert_eq!(pair_value(&doc.font, "m01", "T", "o").unwrap().0, -60.0);
+        assert_eq!(
+            pair_value(&doc.font, KernDirection::Ltr, "m01", "T", "o")
+                .unwrap()
+                .0,
+            -60.0
+        );
         assert!(mode_of("sideways").is_err());
-        assert!(set_raw(&mut doc, "m01", "T", "o", f64::NAN).is_err());
+        assert!(set_raw(&mut doc, KernDirection::Ltr, "m01", "T", "o", f64::NAN).is_err());
     }
 }
 

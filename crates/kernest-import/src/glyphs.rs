@@ -393,49 +393,16 @@ pub fn import(path: &Path) -> Result<Imported, String> {
     let side = |s: &str| -> String {
         s.strip_prefix("@MMK_L_")
             .or_else(|| s.strip_prefix("@MMK_R_"))
+            .or_else(|| s.strip_prefix("@MMK_T_"))
+            .or_else(|| s.strip_prefix("@MMK_B_"))
             .map(|g| format!("@{g}"))
             .unwrap_or_else(|| s.to_string())
     };
-    // Right-to-left pairs (kerningRTL) join the same list, in the order Glyphs stores
-    // them: fontc and glyphsLib compile them that way, flipping only the group sides,
-    // which Kernest's `@group` names don't record. An RTL pair wins over the same LTR one.
-    let mut kerning = BTreeMap::new();
-    for (mid, ltr) in g.kerning_ltr.iter() {
-        let Some(id) = ids.get(mid.as_str()) else {
-            continue;
-        };
-        let pairs: Vec<KernPair> = ltr
-            .iter()
-            .map(|((l, r), v)| KernPair {
-                left: side(l),
-                right: side(r),
-                value: v.0,
-            })
-            .collect();
-        if !pairs.is_empty() {
-            kerning.insert(id.clone(), pairs);
-        }
-    }
-    for (mid, rtl) in g.kerning_rtl.iter() {
-        let Some(id) = ids.get(mid.as_str()) else {
-            continue;
-        };
-        let list: &mut Vec<KernPair> = kerning.entry(id.clone()).or_default();
-        for ((l, r), v) in rtl.iter() {
-            let (left, right) = (side(l), side(r));
-            list.retain(|p| !(p.left == left && p.right == right));
-            list.push(KernPair {
-                left,
-                right,
-                value: v.0,
-            });
-        }
-    }
-    let kerning: BTreeMap<String, Vec<KernPair>> = kerning
-        .into_iter()
-        .filter(|(_, v)| !v.is_empty())
-        .map(|(k, v)| (k, sorted_pairs(v)))
-        .collect();
+    // Right-to-left pairs (kerningRTL) are in reading order; each side's prefix says
+    // which group it means, which the direction already tells us. Vertical kerning
+    // isn't read by glyphs-reader, so it comes from the file (read_vertical_kerning).
+    let kerning = kern_table(g.kerning_ltr.iter(), &ids, side);
+    let kerning_rtl = kern_table(g.kerning_rtl.iter(), &ids, side);
 
     // Variable font settings are read from the source later (variable_settings_from).
     let instances: Vec<Instance> = g
@@ -484,6 +451,8 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         instances,
         glyphs,
         kerning,
+        kerning_rtl,
+        kerning_vertical: Default::default(),
         features,
         notes: String::new(),
         feature_settings: Default::default(),
@@ -598,6 +567,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
             read_virtual_masters(&root, &mut font);
             read_numbers(&root, &mut font, &master_ids);
             read_instance_swaps(&root, &mut font, &mut warnings);
+            read_vertical_kerning(&root, &mut font, &master_ids);
         }
         Err(e) => warnings.push(format!("Master guides couldn't be read: {e}")),
     }
@@ -774,6 +744,15 @@ fn read_extras(
         let Some(d) = dicts.get(&g.name) else {
             continue;
         };
+        // Top and bottom groups (Glyphs 3 and Glyphs 2 key names).
+        let group = |keys: [&str; 2]| {
+            keys.iter()
+                .find_map(|k| d.get(k).and_then(|v| v.as_str()))
+                .filter(|v| !v.is_empty())
+                .map(str::to_string)
+        };
+        g.top_group = group(["kernTop", "topKerningGroup"]);
+        g.bottom_group = group(["kernBottom", "bottomKerningGroup"]);
         if let Some(tags) = d.get("tags").and_then(|t| t.as_array()) {
             g.tags = tags
                 .iter()
@@ -1804,6 +1783,71 @@ fn read_root(path: &Path) -> Result<glyphs_reader::Plist, String> {
     };
     let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
     glyphs_reader::Plist::parse(&text).map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// One of glyphs-reader's kerning tables, keyed by Kernest's master ids.
+fn kern_table<'a, S: std::ops::Deref<Target = str> + 'a>(
+    source: impl Iterator<Item = (&'a String, &'a BTreeMap<(S, S), OrderedFloat<f64>>)>,
+    ids: &HashMap<&str, String>,
+    side: impl Fn(&str) -> String,
+) -> BTreeMap<String, Vec<KernPair>> {
+    source
+        .filter_map(|(mid, list)| {
+            let id = ids.get(mid.as_str())?;
+            let pairs: Vec<KernPair> = list
+                .iter()
+                .map(|((l, r), v)| KernPair {
+                    left: side(l),
+                    right: side(r),
+                    value: v.0,
+                })
+                .collect();
+            (!pairs.is_empty()).then(|| (id.clone(), sorted_pairs(pairs)))
+        })
+        .collect()
+}
+
+/// Vertical kerning (`kerningVertical`, `vertKerning` in Glyphs 2): master id → upper
+/// side → lower side → value.
+fn read_vertical_kerning(
+    root: &glyphs_reader::Plist,
+    font: &mut Font,
+    master_ids: &HashMap<String, String>,
+) {
+    let side = |s: &str| {
+        ["@MMK_T_", "@MMK_B_", "@MMK_L_", "@MMK_R_"]
+            .iter()
+            .find_map(|p| s.strip_prefix(p))
+            .map_or_else(|| s.to_string(), |g| format!("@{g}"))
+    };
+    let Some(masters) = root
+        .get("kerningVertical")
+        .or_else(|| root.get("vertKerning"))
+        .and_then(|k| k.as_dict())
+    else {
+        return;
+    };
+    for (gid, firsts) in masters {
+        let (Some(id), Some(firsts)) = (master_ids.get(gid.as_str()), firsts.as_dict()) else {
+            continue;
+        };
+        let mut pairs = Vec::new();
+        for (first, seconds) in firsts {
+            for (second, value) in seconds.as_dict().into_iter().flatten() {
+                if let Some(value) = value.as_f64() {
+                    pairs.push(KernPair {
+                        left: side(first),
+                        right: side(second),
+                        value,
+                    });
+                }
+            }
+        }
+        if !pairs.is_empty() {
+            font.kerning_vertical
+                .insert(id.clone(), sorted_pairs(pairs));
+        }
+    }
 }
 
 /// Font custom parameters Kernest reads into its own settings; every other one is

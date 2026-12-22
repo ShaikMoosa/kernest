@@ -1,15 +1,17 @@
 //! Kerning lookup and editing.
 //!
-//! A pair's sides are a glyph name or `@group`. For a pair of glyphs (L, R):
-//! - L's side uses L's **right** group (the side facing R),
-//! - R's side uses R's **left** group.
+//! A pair's sides are a glyph name or `@group`. A pair is (first, second) in reading
+//! order, and each side uses the glyph's group on the edge facing the other:
+//! - left to right: the first's **right** group, the second's **left** group,
+//! - right to left: the first's **left** group, the second's **right** group,
+//! - vertical: the first's (upper) **bottom** group, the second's **top** group.
 //!
 //! Lookup order, most specific first: glyph–glyph, glyph–@group, @group–glyph,
 //! @group–@group. A glyph-level pair is an *exception* to its group kerning.
 
 use serde::Serialize;
 
-use crate::model::{Font, KernPair};
+use crate::model::{Font, Glyph, KernDirection, KernPair};
 
 /// Where a kerning value came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -34,31 +36,89 @@ pub enum EditMode {
     Exception,
 }
 
-/// The kerning key for a glyph on the left side of a pair (its right group, or itself).
-pub fn left_key(font: &Font, glyph: &str, use_group: bool) -> String {
-    match font.glyph(glyph).and_then(|g| g.right_group.as_ref()) {
+/// One of a glyph's four kerning groups, by the edge it is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GroupSide {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl GroupSide {
+    pub fn of(self, g: &Glyph) -> Option<&String> {
+        match self {
+            Self::Left => g.left_group.as_ref(),
+            Self::Right => g.right_group.as_ref(),
+            Self::Top => g.top_group.as_ref(),
+            Self::Bottom => g.bottom_group.as_ref(),
+        }
+    }
+
+    fn slot(self, g: &mut Glyph) -> &mut Option<String> {
+        match self {
+            Self::Left => &mut g.left_group,
+            Self::Right => &mut g.right_group,
+            Self::Top => &mut g.top_group,
+            Self::Bottom => &mut g.bottom_group,
+        }
+    }
+
+    /// The group the first glyph of a pair in this direction is found by.
+    pub fn first(direction: KernDirection) -> Self {
+        match direction {
+            KernDirection::Ltr => Self::Right,
+            KernDirection::Rtl => Self::Left,
+            KernDirection::Vertical => Self::Bottom,
+        }
+    }
+
+    /// The group the second glyph of a pair in this direction is found by.
+    pub fn second(direction: KernDirection) -> Self {
+        match direction {
+            KernDirection::Ltr => Self::Left,
+            KernDirection::Rtl => Self::Right,
+            KernDirection::Vertical => Self::Top,
+        }
+    }
+}
+
+fn key(font: &Font, glyph: &str, side: GroupSide, use_group: bool) -> String {
+    match font.glyph(glyph).and_then(|g| side.of(g)) {
         Some(g) if use_group => format!("@{g}"),
         _ => glyph.to_string(),
     }
 }
 
-/// The kerning key for a glyph on the right side of a pair (its left group, or itself).
-pub fn right_key(font: &Font, glyph: &str, use_group: bool) -> String {
-    match font.glyph(glyph).and_then(|g| g.left_group.as_ref()) {
-        Some(g) if use_group => format!("@{g}"),
-        _ => glyph.to_string(),
-    }
+/// The kerning key for a glyph read first in a pair (its group, or itself).
+pub fn first_key(font: &Font, direction: KernDirection, glyph: &str, use_group: bool) -> String {
+    key(font, glyph, GroupSide::first(direction), use_group)
+}
+
+/// The kerning key for a glyph read second in a pair (its group, or itself).
+pub fn second_key(font: &Font, direction: KernDirection, glyph: &str, use_group: bool) -> String {
+    key(font, glyph, GroupSide::second(direction), use_group)
 }
 
 /// The keys an edit of the pair (left, right) writes to, for the given mode.
-pub fn edit_keys(font: &Font, left: &str, right: &str, mode: EditMode) -> (String, String) {
+pub fn edit_keys(
+    font: &Font,
+    direction: KernDirection,
+    left: &str,
+    right: &str,
+    mode: EditMode,
+) -> (String, String) {
     let (lg, rg) = match mode {
         EditMode::Group => (true, true),
         EditMode::LeftException => (false, true),
         EditMode::RightException => (true, false),
         EditMode::Exception => (false, false),
     };
-    (left_key(font, left, lg), right_key(font, right, rg))
+    (
+        first_key(font, direction, left, lg),
+        second_key(font, direction, right, rg),
+    )
 }
 
 fn find(pairs: &[KernPair], l: &str, r: &str) -> Option<f64> {
@@ -71,12 +131,16 @@ fn find(pairs: &[KernPair], l: &str, r: &str) -> Option<f64> {
 /// Kerning between two glyphs in a master, with where it came from.
 pub fn pair_value(
     font: &Font,
+    direction: KernDirection,
     master_id: &str,
     left: &str,
     right: &str,
 ) -> Option<(f64, PairKind, String, String)> {
-    let pairs = font.kerning.get(master_id)?;
-    let (lg, rg) = (left_key(font, left, true), right_key(font, right, true));
+    let pairs = font.kerning_in(direction).get(master_id)?;
+    let (lg, rg) = (
+        first_key(font, direction, left, true),
+        second_key(font, direction, right, true),
+    );
     let candidates = [
         (left.to_string(), right.to_string()),
         (left.to_string(), rg.clone()),
@@ -120,13 +184,12 @@ pub fn with_pair(pairs: &[KernPair], left: &str, right: &str, value: f64) -> Vec
     out
 }
 
-/// Renames a kerning group everywhere (Handbook 8.2.4): the glyphs in it, and every
-/// pair of every master that names it. `left_side` is the group a glyph has as the
-/// left side of a pair (its right group); otherwise the one it has as the right side.
-/// Returns the font and how many glyphs and pairs changed.
+/// Renames a kerning group everywhere (Handbook 8.2.4): the glyphs that have it on
+/// `side`, and every pair of every master and direction that finds a glyph by that
+/// side. Returns the font and how many glyphs and pairs changed.
 pub fn rename_group(
     font: &Font,
-    left_side: bool,
+    side: GroupSide,
     old: &str,
     new: &str,
 ) -> Result<(Font, usize, usize), String> {
@@ -137,15 +200,7 @@ pub fn rename_group(
     let members = |f: &Font, name: &str| {
         f.glyphs
             .iter()
-            .filter(|g| {
-                if left_side {
-                    &g.right_group
-                } else {
-                    &g.left_group
-                }
-                .as_deref()
-                    == Some(name)
-            })
+            .filter(|g| side.of(g).map(String::as_str) == Some(name))
             .count()
     };
     if members(font, old) == 0 {
@@ -157,11 +212,7 @@ pub fn rename_group(
     let mut f = font.clone();
     let mut glyphs = 0;
     for g in &mut f.glyphs {
-        let slot = if left_side {
-            &mut g.right_group
-        } else {
-            &mut g.left_group
-        };
+        let slot = side.slot(g);
         if slot.as_deref() == Some(old) {
             *slot = Some(new.to_string());
             glyphs += 1;
@@ -169,12 +220,18 @@ pub fn rename_group(
     }
     let (from, to) = (format!("@{old}"), format!("@{new}"));
     let mut pairs = 0;
-    for list in f.kerning.values_mut() {
-        for p in list.iter_mut() {
-            let side = if left_side { &mut p.left } else { &mut p.right };
-            if *side == from {
-                *side = to.clone();
-                pairs += 1;
+    for direction in KernDirection::ALL {
+        for list in f.kerning_in_mut(direction).values_mut() {
+            for p in list.iter_mut() {
+                for (slot, by) in [
+                    (&mut p.left, GroupSide::first(direction)),
+                    (&mut p.right, GroupSide::second(direction)),
+                ] {
+                    if by == side && *slot == from {
+                        *slot = to.clone();
+                        pairs += 1;
+                    }
+                }
             }
         }
     }
@@ -226,7 +283,11 @@ fn close(a: f64, b: f64) -> bool {
 /// Compress (S56), one step: each pair with a glyph side moves up to the glyph's
 /// group, left side first (T–m → @T–m, then @T–@n). A pair the group kerning already
 /// gives is removed; one that differs from it stays as a real exception.
-pub fn compress_pairs(font: &Font, pairs: &[KernPair]) -> (Vec<KernPair>, KernTidy) {
+pub fn compress_pairs(
+    font: &Font,
+    direction: KernDirection,
+    pairs: &[KernPair],
+) -> (Vec<KernPair>, KernTidy) {
     let mut out: Vec<KernPair> = pairs.to_vec();
     let mut tidy = KernTidy::default();
     let lookup = |list: &[KernPair], l: &str, r: &str| find(list, l, r);
@@ -239,12 +300,12 @@ pub fn compress_pairs(font: &Font, pairs: &[KernPair]) -> (Vec<KernPair>, KernTi
             continue;
         }
         let lg = if l_glyph {
-            left_key(font, &p.left, true)
+            first_key(font, direction, &p.left, true)
         } else {
             p.left.clone()
         };
         let rg = if r_glyph {
-            right_key(font, &p.right, true)
+            second_key(font, direction, &p.right, true)
         } else {
             p.right.clone()
         };
@@ -295,17 +356,19 @@ pub fn compress_pairs(font: &Font, pairs: &[KernPair]) -> (Vec<KernPair>, KernTi
 /// Clean Up (S56): removes pairs that do nothing: zero values, sides naming a glyph or
 /// group that doesn't exist, and glyph-level pairs equal to the group kerning they
 /// fall under.
-pub fn clean_up_pairs(font: &Font, pairs: &[KernPair]) -> (Vec<KernPair>, KernTidy) {
-    let left_groups: std::collections::HashSet<&str> = font
-        .glyphs
-        .iter()
-        .filter_map(|g| g.right_group.as_deref())
-        .collect();
-    let right_groups: std::collections::HashSet<&str> = font
-        .glyphs
-        .iter()
-        .filter_map(|g| g.left_group.as_deref())
-        .collect();
+pub fn clean_up_pairs(
+    font: &Font,
+    direction: KernDirection,
+    pairs: &[KernPair],
+) -> (Vec<KernPair>, KernTidy) {
+    let groups_on = |side: GroupSide| -> std::collections::HashSet<&str> {
+        font.glyphs
+            .iter()
+            .filter_map(|g| side.of(g).map(String::as_str))
+            .collect()
+    };
+    let left_groups = groups_on(GroupSide::first(direction));
+    let right_groups = groups_on(GroupSide::second(direction));
     let exists = |side: &str, groups: &std::collections::HashSet<&str>| match side.strip_prefix('@')
     {
         Some(g) => groups.contains(g),
@@ -329,12 +392,12 @@ pub fn clean_up_pairs(font: &Font, pairs: &[KernPair]) -> (Vec<KernPair>, KernTi
         let lg = if p.left.starts_with('@') {
             p.left.clone()
         } else {
-            left_key(font, &p.left, true)
+            first_key(font, direction, &p.left, true)
         };
         let rg = if p.right.starts_with('@') {
             p.right.clone()
         } else {
-            right_key(font, &p.right, true)
+            second_key(font, direction, &p.right, true)
         };
         // The most general pair that applies, other than this one.
         let general = [
@@ -421,17 +484,17 @@ mod tests {
                 },
             ],
         );
-        let (g, glyphs, pairs) = rename_group(&f, true, "H", "@Stem").unwrap();
+        let (g, glyphs, pairs) = rename_group(&f, GroupSide::Right, "H", "@Stem").unwrap();
         assert_eq!((glyphs, pairs), (2, 1));
         assert_eq!(g.glyph("I").unwrap().right_group.as_deref(), Some("Stem"));
         // The same name on the other side is a different group.
         assert_eq!(g.glyph("O").unwrap().left_group.as_deref(), Some("H"));
         assert_eq!(g.kerning["m01"][0].left, "@Stem");
         assert_eq!(g.kerning["m01"][1].right, "@H");
-        assert!(rename_group(&f, true, "Nope", "x").is_err());
-        assert!(rename_group(&f, true, "H", "a b").is_err());
+        assert!(rename_group(&f, GroupSide::Right, "Nope", "x").is_err());
+        assert!(rename_group(&f, GroupSide::Right, "H", "a b").is_err());
         f.glyph_mut("O").unwrap().right_group = Some("Stem".into());
-        assert!(rename_group(&f, true, "H", "Stem").is_err());
+        assert!(rename_group(&f, GroupSide::Right, "H", "Stem").is_err());
     }
 
     #[test]
@@ -443,12 +506,12 @@ mod tests {
             kp("T", "o", -40.0),
             kp("T", "n", -60.0),
         ];
-        let (once, t1) = compress_pairs(&f, &pairs);
+        let (once, t1) = compress_pairs(&f, KernDirection::Ltr, &pairs);
         // T–m moves to @T–m; T–o differs from @T–@o (kept); T–n moves to @T–n.
         assert!(once.contains(&kp("@T", "m", -60.0)), "{once:?}");
         assert!(once.contains(&kp("T", "o", -40.0)));
         assert_eq!(t1.kept, 1);
-        let (twice, _) = compress_pairs(&f, &once);
+        let (twice, _) = compress_pairs(&f, KernDirection::Ltr, &once);
         // @T–m becomes @T–@n; @T–n then equals it and is removed.
         assert!(twice.contains(&kp("@T", "@n", -60.0)), "{twice:?}");
         assert!(!twice.iter().any(|p| p.left == "@T" && p.right == "n"));
@@ -466,7 +529,7 @@ mod tests {
             kp("T", "m", 0.0),
             kp("T", "n", -30.0),
         ];
-        let (out, tidy) = clean_up_pairs(&f, &pairs);
+        let (out, tidy) = clean_up_pairs(&f, KernDirection::Ltr, &pairs);
         assert_eq!(out, vec![kp("@T", "@o", -70.0), kp("T", "n", -30.0)]);
         assert_eq!(tidy.removed, 4);
     }
@@ -521,41 +584,41 @@ mod tests {
         let f = font();
         // Glyph exception wins over the group pair.
         assert_eq!(
-            pair_value(&f, "m01", "T", "o").map(|v| (v.0, v.1)),
+            pair_value(&f, KernDirection::Ltr, "m01", "T", "o").map(|v| (v.0, v.1)),
             Some((-40.0, PairKind::Exception))
         );
         // Group-to-glyph.
         assert_eq!(
-            pair_value(&f, "m01", "L", "T").map(|v| (v.0, v.1)),
+            pair_value(&f, KernDirection::Ltr, "m01", "L", "T").map(|v| (v.0, v.1)),
             Some((-80.0, PairKind::Exception))
         );
         // Nothing for unrelated glyphs.
-        assert_eq!(pair_value(&f, "m01", "H", "H"), None);
-        assert_eq!(pair_value(&f, "m02", "T", "o"), None);
+        assert_eq!(pair_value(&f, KernDirection::Ltr, "m01", "H", "H"), None);
+        assert_eq!(pair_value(&f, KernDirection::Ltr, "m02", "T", "o"), None);
     }
 
     #[test]
     fn edit_keys_follow_mode() {
         let f = font();
         assert_eq!(
-            edit_keys(&f, "T", "o", EditMode::Group),
+            edit_keys(&f, KernDirection::Ltr, "T", "o", EditMode::Group),
             ("@T".into(), "@o".into())
         );
         assert_eq!(
-            edit_keys(&f, "T", "o", EditMode::LeftException),
+            edit_keys(&f, KernDirection::Ltr, "T", "o", EditMode::LeftException),
             ("T".into(), "@o".into())
         );
         assert_eq!(
-            edit_keys(&f, "T", "o", EditMode::RightException),
+            edit_keys(&f, KernDirection::Ltr, "T", "o", EditMode::RightException),
             ("@T".into(), "o".into())
         );
         assert_eq!(
-            edit_keys(&f, "T", "o", EditMode::Exception),
+            edit_keys(&f, KernDirection::Ltr, "T", "o", EditMode::Exception),
             ("T".into(), "o".into())
         );
         // Glyphs without groups fall back to themselves.
         assert_eq!(
-            edit_keys(&f, "H", "I", EditMode::Group),
+            edit_keys(&f, KernDirection::Ltr, "H", "I", EditMode::Group),
             ("H".into(), "I".into())
         );
     }

@@ -11,16 +11,65 @@
 //! metrics, colour palettes and colour layers are written as Glyphs stores them. A
 //! radial gradient's separate focus point has no Glyphs equivalent and is left out.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
 use kernest_core::color::Paint;
-use kernest_core::{Font, Glyph, Guide, Layer, NodeKind, Shape};
+use kernest_core::{Font, Glyph, Guide, KernPair, Layer, NodeKind, Shape};
 
 /// Writes `font` as a Glyphs 3 `.glyphs` file at `path`.
 pub fn write_glyphs(font: &Font, path: &Path) -> Result<(), String> {
     std::fs::write(path, glyphs_source(font))
         .map_err(|e| format!("could not write \"{}\": {e}", path.display()))
+}
+
+/// One kerning table (`kerningLTR` and the like), with the group prefixes of its
+/// first and second sides.
+fn write_kerning(
+    s: &mut String,
+    font: &Font,
+    table: &BTreeMap<String, Vec<KernPair>>,
+    key: &str,
+    [first, second]: [&str; 2],
+) {
+    let side = |s: &str, prefix: &str| match s.strip_prefix('@') {
+        Some(g) => format!("@MMK_{prefix}_{g}"),
+        None => s.to_string(),
+    };
+    let mut masters: Vec<String> = Vec::new();
+    for m in &font.masters {
+        let Some(pairs) = table.get(&m.id).filter(|p| !p.is_empty()) else {
+            continue;
+        };
+        let mut firsts: Vec<(String, Vec<(String, f64)>)> = Vec::new();
+        for p in pairs {
+            let l = side(&p.left, first);
+            let r = side(&p.right, second);
+            match firsts.iter_mut().find(|(k, _)| *k == l) {
+                Some((_, rs)) => rs.push((r, p.value)),
+                None => firsts.push((l, vec![(r, p.value)])),
+            }
+        }
+        let first_entries: Vec<String> = firsts
+            .iter()
+            .map(|(l, rs)| {
+                let seconds: Vec<String> = rs
+                    .iter()
+                    .map(|(r, v)| format!("{} = {};", q(r), num(*v)))
+                    .collect();
+                format!("{} = {{\n{}\n}};", q(l), seconds.join("\n"))
+            })
+            .collect();
+        masters.push(format!(
+            "{} = {{\n{}\n}};",
+            q(master_gid(m)),
+            first_entries.join("\n")
+        ));
+    }
+    if !masters.is_empty() {
+        let _ = writeln!(s, "{key} = {{\n{}\n}};", masters.join("\n"));
+    }
 }
 
 /// A number as Glyphs writes it: no trailing `.0` on whole values.
@@ -891,6 +940,12 @@ fn glyph(font: &Font, g: &Glyph) -> String {
     if let Some(k) = &g.right_group {
         let _ = writeln!(s, "kernRight = {};", q(k));
     }
+    if let Some(k) = &g.top_group {
+        let _ = writeln!(s, "kernTop = {};", q(k));
+    }
+    if let Some(k) = &g.bottom_group {
+        let _ = writeln!(s, "kernBottom = {};", q(k));
+    }
     if let Some(d) = &g.last_change {
         let _ = writeln!(
             s,
@@ -1569,50 +1624,15 @@ fn glyphs_source_text(font: &Font) -> String {
         let _ = writeln!(s, "instances = (\n{}\n);", insts.join(",\n"));
     }
 
-    // Kerning: master id → left side → right side → value, groups as @MMK_L_/@MMK_R_.
-    if !font.kerning.is_empty() {
-        let side = |s: &str, left: bool| -> String {
-            match s.strip_prefix('@') {
-                Some(g) => format!("@MMK_{}_{g}", if left { "L" } else { "R" }),
-                None => s.to_string(),
-            }
-        };
-        let mut masters_k: Vec<String> = Vec::new();
-        for m in &font.masters {
-            let Some(pairs) = font.kerning.get(&m.id) else {
-                continue;
-            };
-            if pairs.is_empty() {
-                continue;
-            }
-            let mut lefts: Vec<(String, Vec<(String, f64)>)> = Vec::new();
-            for p in pairs {
-                let l = side(&p.left, true);
-                let r = side(&p.right, false);
-                match lefts.iter_mut().find(|(k, _)| *k == l) {
-                    Some((_, rs)) => rs.push((r, p.value)),
-                    None => lefts.push((l, vec![(r, p.value)])),
-                }
-            }
-            let left_entries: Vec<String> = lefts
-                .iter()
-                .map(|(l, rs)| {
-                    let rights: Vec<String> = rs
-                        .iter()
-                        .map(|(r, v)| format!("{} = {};", q(r), num(*v)))
-                        .collect();
-                    format!("{} = {{\n{}\n}};", q(l), rights.join("\n"))
-                })
-                .collect();
-            masters_k.push(format!(
-                "{} = {{\n{}\n}};",
-                q(master_gid(m)),
-                left_entries.join("\n")
-            ));
-        }
-        if !masters_k.is_empty() {
-            let _ = writeln!(s, "kerningLTR = {{\n{}\n}};", masters_k.join("\n"));
-        }
+    // Kerning: master id → first side → second side → value. Groups carry a prefix
+    // naming the edge: a left-to-right pair is @MMK_L_ then @MMK_R_, right to left the
+    // other way round, and vertical @MMK_T_ (the upper glyph) then @MMK_B_.
+    for (table, key, prefixes) in [
+        (&font.kerning, "kerningLTR", ["L", "R"]),
+        (&font.kerning_rtl, "kerningRTL", ["R", "L"]),
+        (&font.kerning_vertical, "kerningVertical", ["T", "B"]),
+    ] {
+        write_kerning(&mut s, font, table, key, prefixes);
     }
 
     let feat = features(&font.features);

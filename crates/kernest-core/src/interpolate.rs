@@ -2,7 +2,7 @@
 
 use crate::designspace::{design_bounds, normalize, normalize_unclamped, Location, VariationModel};
 use crate::model::{
-    in_bracket, AxisRange, Font, KernPair, Layer, Master, Metrics, NodeKind, Shape,
+    in_bracket, AxisRange, Font, KernDirection, KernPair, Layer, Master, Metrics, NodeKind, Shape,
 };
 
 /// The master at the default location of every axis, or the first master.
@@ -459,37 +459,42 @@ pub fn add_master_at(font: &Font, location: &Location, name: &str) -> Result<Fon
         layer.master_id = id.clone();
         g.layers.push(layer);
     }
-    // Kerning: every pair any master carries, interpolated across the masters (a
-    // master without the pair contributes 0).
-    let mut pairs: Vec<(String, String)> = Vec::new();
-    for k in font.kerning.values() {
-        for p in k {
-            let key = (p.left.clone(), p.right.clone());
-            if !pairs.contains(&key) {
-                pairs.push(key);
+    // Kerning, in each direction: every pair any master carries, interpolated across
+    // the masters (a master without the pair contributes 0).
+    for direction in KernDirection::ALL {
+        let table = font.kerning_in(direction);
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        for k in table.values() {
+            for p in k {
+                let key = (p.left.clone(), p.right.clone());
+                if !pairs.contains(&key) {
+                    pairs.push(key);
+                }
             }
         }
-    }
-    let mut kern = Vec::new();
-    for (left, right) in pairs {
-        let v: Vec<Vec<f64>> = font
-            .masters
-            .iter()
-            .map(|m| {
-                let val = font
-                    .kerning
-                    .get(&m.id)
-                    .and_then(|k| k.iter().find(|p| p.left == left && p.right == right))
-                    .map_or(0.0, |p| p.value);
-                vec![val]
-            })
-            .collect();
-        let value = it.values(&v)[0];
-        if value != 0.0 {
-            kern.push(KernPair { left, right, value });
+        let mut kern = Vec::new();
+        for (left, right) in pairs {
+            let v: Vec<Vec<f64>> = font
+                .masters
+                .iter()
+                .map(|m| {
+                    let val = table
+                        .get(&m.id)
+                        .and_then(|k| k.iter().find(|p| p.left == left && p.right == right))
+                        .map_or(0.0, |p| p.value);
+                    vec![val]
+                })
+                .collect();
+            let value = it.values(&v)[0];
+            if value != 0.0 {
+                kern.push(KernPair { left, right, value });
+            }
+        }
+        // Left-to-right always gets an entry, even an empty one.
+        if !kern.is_empty() || direction == KernDirection::Ltr {
+            f.kerning_in_mut(direction).insert(id.clone(), kern);
         }
     }
-    f.kerning.insert(id.clone(), kern);
     let dflt = default_master(font);
     f.masters.push(Master {
         id,
@@ -516,7 +521,7 @@ pub fn generate_instances(font: &Font) -> Result<Font, String> {
     }
     let mut out = font.clone();
     out.masters.clear();
-    out.kerning.clear();
+    out.kerning_tables_mut().into_iter().for_each(|t| t.clear());
     out.instances.clear();
     out.variable_fonts.clear();
     for g in &mut out.glyphs {
@@ -542,10 +547,12 @@ pub fn generate_instances(font: &Font) -> Result<Font, String> {
             layer.master_id = id.clone();
             out_glyph.layers.push(layer);
         }
-        out.kerning.insert(
-            id.clone(),
-            grown.kerning.get(&src.id).cloned().unwrap_or_default(),
-        );
+        out.kerning.insert(id.clone(), Vec::new());
+        for direction in KernDirection::ALL {
+            if let Some(k) = grown.kerning_in(direction).get(&src.id) {
+                out.kerning_in_mut(direction).insert(id.clone(), k.clone());
+            }
+        }
         let mut master = src.clone();
         master.id = id;
         out.masters.push(master);

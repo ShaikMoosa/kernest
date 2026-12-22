@@ -293,6 +293,8 @@ mod tests {
                 .filter_map(|g| Some((g.name.clone(), g.layer(&m.id)?.clone())))
                 .collect(),
             kerning: font.kerning.get(&m.id).cloned().unwrap_or_default(),
+            kerning_rtl: Vec::new(),
+            kerning_vertical: Vec::new(),
             alternates: Vec::new(),
             location: m.location.clone(),
             instance: None,
@@ -335,10 +337,15 @@ mod tests {
         );
         let text = afm(&source(&f), &header(), &|n| n.to_string());
         assert_eq!(kpx(&text), ["KPX L T -90"], "{text}");
-        let editor = kernest_core::kerning::pair_value(&f, &id, "L", "T").map(|v| v.0);
+        let editor =
+            kernest_core::kerning::pair_value(&f, kernest_core::KernDirection::Ltr, &id, "L", "T")
+                .map(|v| v.0);
         assert_eq!(editor, Some(-90.0));
         // The reversed pair isn't kerned by that group pair.
-        assert_eq!(kernest_core::kerning::pair_value(&f, &id, "T", "L"), None);
+        assert_eq!(
+            kernest_core::kerning::pair_value(&f, kernest_core::KernDirection::Ltr, &id, "T", "L"),
+            None
+        );
     }
 
     /// The most specific pair wins in the editor's order, and the flattened values
@@ -369,8 +376,14 @@ mod tests {
         let text = afm(&source(&f), &header(), &|n| n.to_string());
         for line in kpx(&text) {
             let parts: Vec<&str> = line.split(' ').collect();
-            let want = kernest_core::kerning::pair_value(&f, &id, parts[1], parts[2])
-                .map(|v| v.0.round() as i32);
+            let want = kernest_core::kerning::pair_value(
+                &f,
+                kernest_core::KernDirection::Ltr,
+                &id,
+                parts[1],
+                parts[2],
+            )
+            .map(|v| v.0.round() as i32);
             assert_eq!(Some(parts[3].parse::<i32>().unwrap()), want, "{line}");
         }
         assert!(kpx(&text).contains(&"KPX I O -40"), "{text}");
