@@ -58,13 +58,15 @@ interface ToolbarProps {
   onTool: (tool: Tool) => void;
   onSelectShape: (shape: SelectShape) => void;
   onAddComponent: () => void;
+  /** Back to typing text (SMO-463). */
+  onText?: () => void;
   /** The glyph already has TrueType hints, so Simple mode keeps their tool. */
   hasTtHints?: boolean;
   /** Likewise for interpolation curves. */
   hasCurves?: boolean;
 }
 
-export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, hasTtHints, hasCurves }: ToolbarProps) {
+export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, onText, hasTtHints, hasCurves }: ToolbarProps) {
   const [open, setOpen] = useState<string | null>(null);
   const simple = useSimpleMode();
   const lasso = selectShape === "lasso";
@@ -86,6 +88,14 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
   return (
     <div className="edit-toolbar" role="toolbar" aria-label={t("Tools")}>
       {open && <span className="tool-menu-scrim" onPointerDown={() => setOpen(null)} />}
+      {onText && (
+        <span className="tool-group">
+          <button type="button" className="tool tool-main" title={`${t("Text")} · T`} aria-label={t("Text")} onClick={onText}>
+            {svg(<path d="M5 6V4h14v2M12 4v16M9 20h6" />)}
+            <span className="tool-label">{t("Text")}</span>
+          </button>
+        </span>
+      )}
       {groups.map((g) => {
         const active = g.entries.find((e) => e.checked);
         const shown = active ?? g.entries.find((e) => e.key === last[g.id]) ?? g.entries[0];

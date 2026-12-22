@@ -3263,4 +3263,6 @@ export const es: Dict = {
   "Write the mapping as user=design pairs, such as 300=40, 700=120.": "Escribe la correspondencia como pares usuario=diseño, por ejemplo 300=40, 700=120.",
   "This variable font's own user=design mapping for the axis (Axis Mappings). Empty uses the font's.": "Correspondencia usuario=diseño propia de esta fuente variable para el eje (Axis Mappings). Vacío usa la de la fuente.",
   "{name} mapping of {font}": "Correspondencia de {name} en {font}",
+  "Show Group Members": "Mostrar miembros del grupo",
+  "Kerning with {glyph}": "Kerning con {glyph}",
 };

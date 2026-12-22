@@ -239,6 +239,11 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .tab-close:hover { background: var(--k-bg-subtle); color: var(--k-text-primary); }
 .tab-panel { flex: 1; display: flex; min-height: 0; }
 .tab-panel[hidden] { display: none; }
+.line-text, .line-editor { flex: 1; display: flex; min-width: 0; min-height: 0; }
+.line-text[hidden] { display: none; }
+.line-metrics text, .context-metrics text { font-size: 10px; fill: var(--k-text-muted); pointer-events: none; }
+.group-mate { fill: var(--k-text-muted); opacity: .22; pointer-events: none; }
+.context-glyph { fill: var(--k-text-muted); opacity: .45; }
 
 /* ---------- Edit view (S05) ---------- */
 .editor { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; }

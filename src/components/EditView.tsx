@@ -45,6 +45,7 @@ import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionO
 import { MasterOverlay } from "./MasterOverlay";
 import { labelName } from "../lib/colorLabels";
 import { getVisibleOrder, neighbourGlyph } from "../lib/visibleOrder";
+import type { LineGlyph } from "../lib/lineEdit";
 
 type AnnotSub = "select" | Annotation["kind"];
 interface Pt { x: number; y: number }
@@ -312,6 +313,15 @@ interface Props {
   onOpenGlyph?: (name: string) => void;
   /** Opens the keyboard shortcuts. */
   onHelp?: () => void;
+  /** The rest of the line of text, placed around this glyph (SMO-463). */
+  around?: LineGlyph[];
+  /** A double-click on another glyph of the line. */
+  onPickAround?: (at: { line: number; index: number }) => void;
+  /** T, or Esc with nothing to cancel: back to typing. */
+  onTextMode?: () => void;
+  /** The canvas position to open at, and where it is now. */
+  startView?: View;
+  onView?: (view: View) => void;
 }
 
 /** S05 · Edit View — draw and edit one glyph layer. */
@@ -352,7 +362,7 @@ function AnchorMark({ at, shape, className }: { at: { x: number; y: number }; sh
   return <circle cx={at.x} cy={at.y} r={5} className={className} />;
 }
 
-export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp }: Props) {
+export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, onView }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -532,7 +542,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   // Focus dims every path but this one, so a single contour can be worked on in peace.
   const [focusPath, setFocusPath] = useState<number | null>(null);
   const [tool, setTool] = useState<Tool>("select");
-  const [view, setView] = useState<View>({ s: 0.5, ox: 0, oy: 0 });
+  const [view, setView] = useState<View>(startView ?? { s: 0.5, ox: 0, oy: 0 });
+  const viewed = useRef(onView);
+  useEffect(() => { viewed.current = onView; });
   const [size, setSize] = useState({ w: 800, h: 600 });
   const [cursor, setCursor] = useState<Pt | null>(null);
   const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
@@ -675,7 +687,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const fitted = useRef(false);
+  const fitted = useRef(!!startView);
   const drag = useRef<null | { mode: string; startScreen: Pt; startWorld: Pt; base: EditPath[]; baseComps: Comp[]; baseAnchors: LayerView["anchors"]; moved: boolean; anchor?: string; selMode?: SelectMode; lasso?: LassoPt[]; stroke?: Pt[]; pi?: number; ni?: number; startView?: View; lastPaths?: EditPath[]; lastComps?: Comp[]; lastAnchors?: LayerView["anchors"]; scope?: GuideScope; gi?: number; angle?: number; baseLocal?: Guide[]; baseGlobal?: Guide[]; lastGuide?: Guide; lastIn?: Pt; lastWorld?: Pt; turn?: boolean }>(null);
   const pen = useRef<{ path: number | null; pendingOut: Pt | null }>({ path: null, pendingOut: null });
   // View › Show Master Compatibility / Show All Masters: every layer, fetched again
@@ -1433,6 +1445,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       fit();
     }
   }, [layer, size, fit]);
+
+  useEffect(() => { if (fitted.current) viewed.current?.(view); }, [view]);
 
   const toScreen = (x: number, y: number): Pt => ({ x: view.ox + x * view.s, y: view.oy - y * view.s });
   const toWorld = (sx: number, sy: number): Pt => ({ x: (sx - view.ox) / view.s, y: (view.oy - sy) / view.s });
@@ -2767,6 +2781,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         else if (latest.current.guideSel) setGuideSel(null);
         else if (pen.current.path !== null) pen.current = { path: null, pendingOut: null };
         else if (focusPath !== null) setFocusPath(null);
+        else if (onTextMode && !e.defaultPrevented && !selection.size && !compSel.size && !anchorSel.size && !measureNow.current && !drag.current && !document.querySelector("dialog[open], [role=dialog], [role=menu]")) { onTextMode(); return; }
         else { setSelection(new Set()); setCompSel(new Set()); setAnchorSel(new Set()); }
         setMeasureLine(null);
         setMeasurement(null);
@@ -2787,6 +2802,11 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       // since Shift changes the character.
       if (e.shiftKey && !e.altKey && !e.ctrlKey && (e.code === "Digit1" || e.code === "Digit2")) {
         runCommand(e.code === "Digit1" ? "zoom-fit" : "zoom-selection");
+        e.preventDefault();
+        return;
+      }
+      if (onTextMode && !e.altKey && !e.shiftKey && !e.ctrlKey && e.key.toLowerCase() === "t") {
+        onTextMode();
         e.preventDefault();
         return;
       }
@@ -2816,7 +2836,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool]);
+  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool, onTextMode]);
 
   const glyphNames = useMemo(() => new Set(glyphs.map((g) => g.name)), [glyphs]);
 
@@ -3228,6 +3248,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             }
             if (tool !== "select") return;
             const sp = local(e);
+            // Another glyph of the line, when nothing of this one is under the pointer.
+            if (onPickAround && !hitNode(sp) && !hitAnchor(sp) && hitFill(toWorld(sp.x, sp.y)) === null) {
+              const w = toWorld(sp.x, sp.y), m = layer.metrics;
+              const other = around.find((g) => w.x >= g.x && w.x < g.x + g.width && w.y >= g.y + m.descender && w.y < g.y + m.ascender);
+              if (other && (w.x < 0 || w.x >= layer.width)) { onPickAround(other); return; }
+            }
             // A picked shape opens to its points: the handles go and nodes can be picked.
             if (boxFor === selection && hitFill(toWorld(sp.x, sp.y)) !== null) {
               setSelection(new Set());
@@ -3367,6 +3393,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             const q = toScreen(n.x, n.y);
             return <circle key={`bn${pi}:${ni}`} cx={q.x} cy={q.y} r={2.5 * nodeScale} className={`background-node${n.kind === "offcurve" ? " is-off" : ""}`} pointerEvents="none" />;
           }))}
+          {/* The rest of the line of text */}
+          <g transform={world} pointerEvents="none">
+            {around.map((g) => <path key={`${g.line}:${g.index}`} d={g.svg} transform={`translate(${g.x} ${g.y})`} className="context-glyph" />)}
+          </g>
+          {showMetrics && around.map((g) => {
+            const at = toScreen(g.x + g.width / 2, g.y + layer.metrics.descender);
+            const sides = [g.lsb, g.width, g.rsb].map((v) => (v === null ? "–" : Math.round(v))).join(" · ");
+            return <g key={`m${g.line}:${g.index}`} className="context-metrics"><text x={at.x} y={at.y + 14} textAnchor="middle">{sides}</text></g>;
+          })}
           {/* Glyph */}
           <g transform={world}>
             {/* While editing the background, the outline is the tinted reference. */}
@@ -4076,6 +4111,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           <output className="locked-badge canvas-badge k-caption" title={t("This glyph is locked. Unlock it to edit.")}>{t("Locked")}</output>
         )}
         <EditToolbar tool={tool} selectShape={selectShape} preset={preset} hasTtHints={(layer?.ttHints?.length ?? 0) > 0} hasCurves={!!layer?.hasCurves}
+          onText={onTextMode}
           onTool={(id) => { setTool(id); pen.current = { path: null, pendingOut: null }; }}
           onSelectShape={setSelectShape} onAddComponent={() => setPicking(true)} />
         <ViewControls

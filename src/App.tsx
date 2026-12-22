@@ -34,6 +34,8 @@ import { FontViewScreen } from "./components/FontViewScreen";
 import { EditView, sendEditCommand } from "./components/EditView";
 import { AddIcon, CloseIcon } from "./components/Icons";
 import { TextView } from "./components/TextView";
+import { LineTab } from "./components/LineTab";
+import { glyphText } from "./lib/lineEdit";
 import { KerningView } from "./components/KerningView";
 import { FontInfoView } from "./components/FontInfoView";
 import { ExportDialog } from "./components/ExportDialog";
@@ -526,13 +528,32 @@ export default function App() {
   }, [confirmDiscard]);
 
   // ---------- Tabs ----------
-  // Tab ids: "g:<glyph>" for Edit View, "text:<n>" for text views, "kerning" for the kerning window.
+  // Tab ids: "text:<n>" for Edit View tabs (a line of text), "kerning" for the kerning
+  // window, "info" for Font settings.
 
   const openTab = useCallback((id: string) => {
     setTabs((t) => (t.includes(id) ? t : [...t, id]));
     setActive(id);
   }, []);
-  const openGlyph = useCallback((name: string) => openTab(`g:${name}`), [openTab]);
+  const textCounter = useRef(0);
+  // SMO-463: the glyph each tab is editing in place (none while it is in text mode),
+  // and the glyph a tab was opened for.
+  const [editingGlyphs, setEditingGlyphs] = useState<Record<string, string | null>>({});
+  const editingRef = useRef(editingGlyphs);
+  useEffect(() => { editingRef.current = editingGlyphs; }, [editingGlyphs]);
+  const openedFor = useRef<Record<string, string>>({});
+  const setEditing = useCallback((id: string, name: string | null) => setEditingGlyphs((m) => ((m[id] ?? null) === name ? m : { ...m, [id]: name })), []);
+  const tabsRef = useRef<string[]>([]);
+  useEffect(() => { tabsRef.current = tabs; }, [tabs]);
+  const openGlyph = useCallback((name: string) => {
+    const open = tabsRef.current.find((id) => editingRef.current[id] === name);
+    if (open) { setActive(open); return; }
+    const id = `text:${++textCounter.current}`;
+    openedFor.current[id] = name;
+    setEditing(id, name);
+    openTab(id);
+  }, [openTab, setEditing]);
+  const activeGlyph = active ? editingGlyphs[active] ?? null : null;
 
   // SMO-75: a kernest:// link opens its font, then a tab for each of its glyphs
   // (glyphs the font doesn't have are named in a message). An effect event: the
@@ -563,7 +584,6 @@ export default function App() {
     const off = listen<KernestLink>("open-link", (e) => { openLink(e.payload); });
     return () => { off.then((f) => f()); };
   }, []);
-  const textCounter = useRef(0);
   // Text tabs are named after their sample text.
   const [textTitles, setTextTitles] = useState<Record<string, string>>({});
   const titleSetters = useRef(new Map<string, (title: string) => void>());
@@ -599,7 +619,7 @@ export default function App() {
       if (glyph) openGlyph(glyph.name);
       else setToast({ kind: "info", text: t("Add a glyph before starting to draw.") });
     }
-    if (step === 2) { const text = tabs.find(id => id.startsWith("text:")); if (text) setActive(text); else newTextTab(); }
+    if (step === 2) { const text = tabs.find(id => id.startsWith("text:") && !editingRef.current[id]); if (text) setActive(text); else newTextTab(); }
     if (step === 3) openKerning();
     if (step === 4) openTab("info");
     if (step === 5) setExporting(true);
@@ -641,9 +661,13 @@ export default function App() {
   useEffect(() => {
     if (!font) return;
     const names = new Set(font.glyphs.map((g) => g.name));
-    const gone = tabs.filter((t) => t.startsWith("g:") && !names.has(t.slice(2)));
-    for (const t of gone) closeTab(t);
-  }, [font, tabs, closeTab]);
+    // A tab that holds nothing but that glyph goes; a longer text stays.
+    const gone = tabs.filter((id) => {
+      const g = openedFor.current[id];
+      return g !== undefined && !names.has(g) && (textTitles[id] ?? `/${g}`) === `/${g}`;
+    });
+    for (const id of gone) closeTab(id);
+  }, [font, tabs, textTitles, closeTab]);
 
   // The Font View is refreshed lazily when it becomes visible after edits.
   useEffect(() => {
@@ -656,8 +680,8 @@ export default function App() {
   // tab's preview text. Other tabs, and no font, send null so the window empties.
   const previewSource = useMemo((): PreviewSource | null => {
     if (!font || active === null) return null;
-    if (active.startsWith("g:")) {
-      const g = active.slice(2);
+    if (activeGlyph) {
+      const g = activeGlyph;
       return { text: previewTexts[g] ?? defaultPreviewText(g), masterId: font.masterId, version: docVersion * 100000 + (versions[g] ?? 0), title: g };
     }
     if (active.startsWith("text:")) {
@@ -665,7 +689,7 @@ export default function App() {
       return { text, masterId: font.masterId, version: docVersion, title: text };
     }
     return null;
-  }, [font, active, previewTexts, textTitles, docVersion, versions]);
+  }, [font, active, activeGlyph, previewTexts, textTitles, docVersion, versions]);
   const previewSourceRef = useRef(previewSource);
   previewSourceRef.current = previewSource;
   useEffect(() => { if (isTauri) emit(PREVIEW_EVENTS.source, previewSource).catch(() => {}); }, [previewSource]);
@@ -679,10 +703,10 @@ export default function App() {
   }, [docVersion, versions, font?.path, sendFontState]);
   // /Placeholder in a sample string there stands for the glyph last edited.
   useEffect(() => {
-    if (!active?.startsWith("g:")) return;
-    fontState.current = { ...fontState.current, glyph: active.slice(2) };
+    if (!activeGlyph) return;
+    fontState.current = { ...fontState.current, glyph: activeGlyph };
     sendFontState();
-  }, [active, sendFontState]);
+  }, [activeGlyph, sendFontState]);
   useEffect(() => {
     if (!isTauri) return;
     const offs = [
@@ -714,13 +738,13 @@ export default function App() {
     const names = new Set(view.glyphs.map((g) => g.name));
     setVersions((v) => {
       const next = { ...v };
-      for (const id of tabsRef.current) if (id.startsWith("g:") && names.has(id.slice(2))) next[id.slice(2)] = (next[id.slice(2)] ?? 0) + 1;
+      for (const id of tabsRef.current) {
+        const g = editingRef.current[id];
+        if (g && names.has(g)) next[g] = (next[g] ?? 0) + 1;
+      }
       return next;
     });
   }, [show]);
-  const tabsRef = useRef<string[]>([]);
-  tabsRef.current = tabs;
-
   const onStructureChanged = useCallback((s: DocStatus) => {
     setStatus(s);
     // Returned so callers that activate freshly saved data (filters) wait for the
@@ -733,7 +757,7 @@ export default function App() {
   }, [font, fail]);
 
   /** The glyphs a Glyph-menu action acts on: the open glyph tab, or the Font View selection. */
-  const glyphTargets = active?.startsWith("g:") ? [active.slice(2)] : active === null ? fontSelection : [];
+  const glyphTargets = useMemo(() => (activeGlyph ? [activeGlyph] : active === null ? fontSelection : []), [activeGlyph, active, fontSelection]);
 
   // ---------- Filters ----------
   const [filterDialog, setFilterDialog] = useState<FilterName | null>(null);
@@ -742,7 +766,7 @@ export default function App() {
     (() => { try { return JSON.parse(localStorage.getItem("kernest.lastFilter") ?? "null"); } catch { return null; } })()
   );
   /** The glyph a filter dialog previews: the open tab, else the first selected or drawn glyph. */
-  const filterGlyph = active?.startsWith("g:") ? active.slice(2) : fontSelection[0] ?? font?.glyphs[0]?.name ?? "";
+  const filterGlyph = activeGlyph ?? fontSelection[0] ?? font?.glyphs[0]?.name ?? "";
 
   const applyFilter = useCallback(async (name: FilterName, params: FilterParams, glyphs: string[], allMasters: boolean) => {
     if (!font || !filterGlyph) return;
@@ -772,7 +796,7 @@ export default function App() {
   useEffect(() => {
     vectorDropRef.current = {
       enabled: !!font,
-      inGlyph: active?.startsWith("g:") ? active.slice(2) : null,
+      inGlyph: activeGlyph,
       drop: (paths, target) => setSvgDialog({ mode: "files", files: paths, glyph: target ?? undefined }),
     };
   });
@@ -783,9 +807,9 @@ export default function App() {
     if (files.length) setSvgDialog({ mode: "files", files });
   }, [font]);
 
-  const pasteSvg = useCallback(() => {
-    if (active?.startsWith("g:")) setSvgDialog({ mode: "paste", glyph: active.slice(2) });
-  }, [active]);
+  const pasteSvg = () => {
+    if (activeGlyph) setSvgDialog({ mode: "paste", glyph: activeGlyph });
+  };
 
   const applySvg = useCallback(async (placement: SvgPlacement, svgText: string | null) => {
     if (!font || !svgDialog) return;
@@ -898,7 +922,7 @@ export default function App() {
     if (!font) return;
     setScriptRunning(true);
     setScriptError(null);
-    const current = active?.startsWith("g:") ? active.slice(2) : filterGlyph || undefined;
+    const current = activeGlyph ?? (filterGlyph || undefined);
     try {
       const r = await backend.runScript({ ...opts, current, masterId: font.masterId, glyphs: glyphTargets });
       if (r.error) setScriptError(translateMessage(r.error));
@@ -908,7 +932,7 @@ export default function App() {
     } finally {
       setScriptRunning(false);
     }
-  }, [font, active, filterGlyph, glyphTargets, onStructureChanged]);
+  }, [activeGlyph, font, filterGlyph, glyphTargets, onStructureChanged]);
 
   const runScriptPath = useCallback((path: string, name?: string) => {
     setScriptOutput([]);
@@ -956,13 +980,13 @@ export default function App() {
   /** A filter plug-in runs over the chosen glyphs as one undo step; errors stay in the dialog. */
   const applyPluginFilter = useCallback(async (plugin: PluginInfo, params: Record<string, number | string | boolean>, glyphs: string[]) => {
     if (!font) return;
-    const current = active?.startsWith("g:") ? active.slice(2) : filterGlyph || undefined;
+    const current = activeGlyph ?? (filterGlyph || undefined);
     const r = await backend.runFilterPlugin({ name: plugin.name, params, current, masterId: font.masterId, glyphs });
     if (!r.ok) throw new Error(r.error ? translateMessage(r.error) : t("The plug-in failed."));
     setPluginFilter(null);
     onStructureChanged((await backend.fontView(font.masterId)).status);
     setToast({ kind: "info", text: t("Plug-in applied.") });
-  }, [font, active, filterGlyph, onStructureChanged]);
+  }, [activeGlyph, font, filterGlyph, onStructureChanged]);
 
   const reloadScripts = useCallback(() => { backend.listScripts().then(setScripts, fail); }, [fail]);
   const reloadPlugins = useCallback(() => { backend.listPlugins().then(setPlugins, fail); }, [fail]);
@@ -1231,7 +1255,7 @@ export default function App() {
   }, [font, active, show, fail, refreshAll]);
 
   // Undo history in use (SMO-83): the glyph's own in its Edit View tab, the font's elsewhere.
-  const undoGlyph = font && active?.startsWith("g:") ? active.slice(2) : null;
+  const undoGlyph = font ? activeGlyph : null;
   useEffect(() => {
     if (!font) return;
     backend.setUndoContext(undoGlyph).then(setStatus, () => {});
@@ -1239,7 +1263,7 @@ export default function App() {
 
   const openInfo = useCallback(() => openTab("info"), [openTab]);
 
-  const inGlyph = font !== null && active !== null && active.startsWith("g:");
+  const inGlyph = font !== null && activeGlyph !== null;
 
   // One handler per shortcut action id; the registry below decides when each fires.
   const shortcutHandlers = useMemo<Record<string, () => void>>(() => ({
@@ -1330,7 +1354,7 @@ export default function App() {
     const g = font?.glyphs.find((x) => x.name === name);
     if (!g) return null;
     return (
-      <GlyphInspector key={g.name} glyph={g} onRename={(next) => { applyRename({ [g.name]: next }).then(() => openTab(`g:${next}`), fail); }} onSetUnicodes={(text) => setUnicodes(g.name, text)}
+      <GlyphInspector key={g.name} glyph={g} onRename={(next) => { applyRename({ [g.name]: next }).then(() => openGlyph(next), fail); }} onSetUnicodes={(text) => setUnicodes(g.name, text)}
         onSetGroups={(left, right) => { backend.setGlyphGroups(g.name, left, right).then(onStructureChanged, fail); }}
         onSetExport={(on) => { backend.setGlyphExport([g.name], on).then(onStructureChanged, fail); }}
         onSetProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} />
@@ -1338,7 +1362,7 @@ export default function App() {
   };
 
   const masterIcon = font?.masters.find((m) => m.id === font.masterId)?.icon;
-  const tabLabel = (id: string) => (id.startsWith("g:") ? id.slice(2) : id === "kerning" ? t("Kerning") : id === "info" ? t("Font settings")
+  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width })) : []), [font]);
 
@@ -1485,9 +1509,9 @@ export default function App() {
         { label: t("Keep Layer Selection in Sync"), onSelect: toggleSelectionSync, checked: keepSelectionSync },
         { label: t("Find…"), onSelect: font ? () => { setActive(null); setTimeout(() => fontViewCommand("find"), 50); } : undefined, separatorBefore: true },
         { label: t("Find and Replace…"), onSelect: font ? () => setRenameOpen(true) : undefined },
-        { label: t("Select Sample Text…"), shortcut: shortcutText("select-sample"), onSelect: active?.startsWith("text:") ? () => sendSampleCommand(0) : undefined },
-        { label: t("Select Next Sample String"), shortcut: shortcutText("next-sample"), onSelect: active?.startsWith("text:") ? () => sendSampleCommand(1) : undefined },
-        { label: t("Select Previous Sample String"), shortcut: shortcutText("previous-sample"), onSelect: active?.startsWith("text:") ? () => sendSampleCommand(-1) : undefined },
+        { label: t("Select Sample Text…"), shortcut: shortcutText("select-sample"), onSelect: active?.startsWith("text:") && !activeGlyph ? () => sendSampleCommand(0) : undefined },
+        { label: t("Select Next Sample String"), shortcut: shortcutText("next-sample"), onSelect: active?.startsWith("text:") && !activeGlyph ? () => sendSampleCommand(1) : undefined },
+        { label: t("Select Previous Sample String"), shortcut: shortcutText("previous-sample"), onSelect: active?.startsWith("text:") && !activeGlyph ? () => sendSampleCommand(-1) : undefined },
         { label: t("Edit Background"), shortcut: shortcutText("edit-background"), onSelect: inGlyph ? () => sendEditCommand("edit-background") : undefined, separatorBefore: true },
         { label: t("Selection to Background"), shortcut: shortcutText("selection-to-background"), onSelect: inGlyph ? () => sendEditCommand("to-background") : undefined },
         { label: t("Add to Background"), shortcut: shortcutText("add-to-background"), onSelect: inGlyph ? () => sendEditCommand("add-to-background") : undefined },
@@ -1501,7 +1525,7 @@ export default function App() {
         { label: t("Add Glyphs…"), shortcut: shortcutText("add-glyphs"), onSelect: font ? showAddGlyphs : undefined },
         { label: t("New Glyph…"), onSelect: font ? showAddGlyphs : undefined },
         { label: t("Duplicate Glyph"), onSelect: font && glyphTargets.length ? () => { duplicateGlyphs(glyphTargets); } : undefined },
-        { label: t("Add Image…"), onSelect: active?.startsWith("g:") ? () => window.dispatchEvent(new CustomEvent("kernest:add-image")) : undefined },
+        { label: t("Add Image…"), onSelect: activeGlyph ? () => window.dispatchEvent(new CustomEvent("kernest:add-image")) : undefined },
         { label: glyphTargets.length > 1 ? tn(glyphTargets.length, "Remove {n} Glyph", "Remove {n} Glyphs") : t("Remove Glyph"), shortcut: shortcutText("remove-glyph"), onSelect: font && glyphTargets.length ? () => removeGlyphs(glyphTargets) : undefined },
         { label: t("Rename Glyphs…"), onSelect: font ? () => setRenameOpen(true) : undefined },
         { label: t("Add Component…"), shortcut: shortcutText("add-component"), onSelect: inGlyph ? () => sendEditCommand("add-component") : undefined, separatorBefore: true },
@@ -1686,7 +1710,7 @@ export default function App() {
                 <span className="k-label">{t("Glyphs")}</span>
               </button>
               {tabs.map((id) => (
-                <div key={id} role="tab" tabIndex={0} aria-selected={active === id} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setActive(id); }} onContextMenu={(e) => { e.preventDefault(); setTabMenu({ x: e.clientX, y: e.clientY, id }); }} className={`doc-tab${active === id ? " is-selected" : ""}${id.startsWith("g:") ? "" : " is-tool"}`} onClick={() => setActive(id)}>
+                <div key={id} role="tab" tabIndex={0} aria-selected={active === id} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setActive(id); }} onContextMenu={(e) => { e.preventDefault(); setTabMenu({ x: e.clientX, y: e.clientY, id }); }} className={`doc-tab${active === id ? " is-selected" : ""}${editingGlyphs[id] ? "" : " is-tool"}`} onClick={() => setActive(id)}>
                   <span className="k-label">{tabLabel(id)}</span>
                   <button className="tab-close" aria-label={t("Close {name}", { name: tabLabel(id) })} onClick={(e) => { e.stopPropagation(); closeTabRemembered(id); }}>
                     <CloseIcon size={12} />
@@ -1698,7 +1722,7 @@ export default function App() {
             <span className="spacer" />
             <PanelToggles />
             {settingsReady && settings.onboarding.welcomeDone && settings.onboarding.tourEnabled && (
-              <GuidedTour onboarding={settings.onboarding} onChange={changeOnboarding} onNavigate={navigateTour} editing={!!active?.startsWith("g:")} />
+              <GuidedTour onboarding={settings.onboarding} onChange={changeOnboarding} onNavigate={navigateTour} editing={!!activeGlyph} />
             )}
             {font.masters.length > 1 && (
               <label className="master-picker">
@@ -1714,7 +1738,7 @@ export default function App() {
               </label>
             )}
             <button className="btn btn-secondary" title={t("Text (Ctrl+T)")}
-              onClick={() => { const text = tabs.find((id) => id.startsWith("text:")); if (text) setActive(text); else newTextTab(); }}>{t("Text")}</button>
+              onClick={() => { const text = tabs.find((id) => id.startsWith("text:") && !editingRef.current[id]); if (text) setActive(text); else newTextTab(); }}>{t("Text")}</button>
             <button className="btn btn-secondary" onClick={openInfo} title={t("Font settings (Ctrl+I)")}>{t("Font settings")}</button>
             <button className="btn btn-primary" onClick={() => setExporting(true)} title={t("Export fonts (Ctrl+E)")}>{t("Export")}</button>
           </div>
@@ -1732,18 +1756,25 @@ export default function App() {
             onAddNamed={(name) => backend.addGlyphs(name, []).then((r) => { onStructureChanged(r.status); setToast({ kind: "info", text: r.added.length ? tn(r.added.length, "Added {n} glyph", "Added {n} glyphs") : t("{name} is already in the font", { name }) }); }, fail)} />}
           {tabs.map((id) => (
             <div key={id} className="tab-panel" hidden={active !== id}>
-              {id.startsWith("g:") ? (
-                <EditView glyph={id.slice(2)} masterId={layerOf[id.slice(2)] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [id.slice(2)]: key === font.masterId ? undefined : key }))} version={versions[id.slice(2)] ?? 0} active={active === id} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} showHints={showHints} showInfo={showInfo} fillPreview={fillPreview} showBackgroundNodes={showBackgroundNodes} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters}
-                  onAligned={(text) => setToast({ kind: "info", text, action: { label: t("Undo"), run: () => { undoRedo(false); } } })}
-                  glyphSection={glyphSection(id.slice(2))}
-                  showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[id.slice(2)]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [id.slice(2)]: text }))}
-                  onOpenPreviewWindow={isTauri ? openPreviewWindow : undefined} onOpenGlyph={openGlyph} onHelp={() => openSettingsAt("shortcuts")} />
-              ) : id === "info" ? (
+              {id === "info" ? (
                 <FontInfoView version={docVersion} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} />
               ) : id === "kerning" ? (
                 <KerningView masterId={font.masterId} masterName={font.masters.find((m) => m.id === font.masterId)?.name ?? ""} version={docVersion} onChanged={s => { onCommitted(s); recordMilestone("kerned"); }} onError={fail} fontSelection={fontSelection} onOpenText={newTextTab} focus={kerningFocus} />
               ) : (
-                <TextView masterId={font.masterId} version={docVersion} active={active === id} onChanged={onCommitted} onError={fail} onOpenGlyph={openGlyph} onOpenKerning={openKerningPair} shortcuts={settings.shortcuts} textWidth={settings.appearance.textWidth} autoDirection={settings.appearance.autoDirection} onMilestone={recordMilestone} onTitle={textTitleSetter(id)} />
+                <LineTab active={active === id} startEditing={openedFor.current[id] !== undefined} onEditing={(name) => setEditing(id, name)}
+                  text={(line) => (
+                    <TextView masterId={font.masterId} version={docVersion} active={line.active} editing={line.editing} onEdit={line.onEdit} onPlaced={line.onPlaced} startText={openedFor.current[id] === undefined ? undefined : glyphText(openedFor.current[id])} glyphs={font.glyphs} onChanged={onCommitted} onError={fail} onOpenGlyph={openGlyph} onOpenKerning={openKerningPair} shortcuts={settings.shortcuts} textWidth={settings.appearance.textWidth} autoDirection={settings.appearance.autoDirection} onMilestone={recordMilestone} onTitle={textTitleSetter(id)} />
+                  )}
+                  editor={(line) => {
+                    const glyph = line.placed.name;
+                    return (
+                      <EditView glyph={glyph} masterId={layerOf[glyph] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [glyph]: key === font.masterId ? undefined : key }))} version={versions[glyph] ?? 0} active={active === id} around={line.placed.around} startView={line.startView} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} showHints={showHints} showInfo={showInfo} fillPreview={fillPreview} showBackgroundNodes={showBackgroundNodes} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters}
+                        onAligned={(text) => setToast({ kind: "info", text, action: { label: t("Undo"), run: () => { undoRedo(false); } } })}
+                        glyphSection={glyphSection(glyph)}
+                        showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[glyph]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [glyph]: text }))}
+                        onOpenPreviewWindow={isTauri ? openPreviewWindow : undefined} onOpenGlyph={openGlyph} onHelp={() => openSettingsAt("shortcuts")} />
+                    );
+                  }} />
               )}
             </div>
           ))}
@@ -1901,7 +1932,7 @@ export default function App() {
       {tabMenu && <ContextMenu x={tabMenu.x} y={tabMenu.y} label={t("Tab")} onClose={closeTabMenu} items={[
         { label: t("Close Tab"), shortcut: shortcutText("close"), onSelect: () => closeTabRemembered(tabMenu.id) },
         { label: t("Close Other Tabs"), onSelect: tabs.length > 1 ? () => { for (const other of tabs) if (other !== tabMenu.id) closeTabRemembered(other); setActive(tabMenu.id); } : undefined },
-        ...(tabMenu.id.startsWith("g:") ? [{ label: t("Open in Window"), separatorBefore: true, onSelect: isTauri ? () => { setActive(tabMenu.id); backend.openGlyphWindow(tabMenu.id.slice(2)).catch(fail); } : undefined }] : []),
+        ...(editingGlyphs[tabMenu.id] ? [{ label: t("Open in Window"), separatorBefore: true, onSelect: isTauri ? () => { setActive(tabMenu.id); backend.openGlyphWindow(editingGlyphs[tabMenu.id]!).catch(fail); } : undefined }] : []),
         { label: t("Preview Window"), separatorBefore: true, shortcut: shortcutText("preview-window"), onSelect: isTauri ? () => { setActive(tabMenu.id); openPreviewWindow(); } : undefined },
       ]} />}
       <ConfirmHost />

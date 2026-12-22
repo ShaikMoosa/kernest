@@ -3462,4 +3462,6 @@ export const ar: Dict = {
   "Write the mapping as user=design pairs, such as 300=40, 700=120.": "اكتب التعيين على هيئة أزواج مستخدم=تصميم، مثل 300=40, 700=120.",
   "This variable font's own user=design mapping for the axis (Axis Mappings). Empty uses the font's.": "تعيين مستخدم=تصميم الخاص بهذا الخط المتغير للمحور (Axis Mappings). اتركه فارغًا لاستخدام تعيين الخط.",
   "{name} mapping of {font}": "تعيين {name} في {font}",
+  "Show Group Members": "إظهار أعضاء المجموعة",
+  "Kerning with {glyph}": "تقنين المسافة مع {glyph}",
 };

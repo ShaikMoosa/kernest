@@ -12,6 +12,8 @@ import { firstStrongRtl, visualOrder } from "../lib/bidi";
 import { kernBar, loadKerningPreview, saveKerningPreview, withKerning, type KerningPreview } from "../lib/kerningPreview";
 import { SHORTCUT_ACTIONS, effectiveShortcut, findTextShortcut } from "../lib/shortcuts";
 import { formatDistance, loadMeasureLine, measureSpans, saveMeasureLine } from "../lib/measureLine";
+import { glyphText, groupMates, placeAround } from "../lib/lineEdit";
+import type { LineText } from "./LineTab";
 
 const FIRST_TEXT = allSamples(loadGroups())[0] ?? "";
 const MISSING_WIDTH = 500;
@@ -169,6 +171,14 @@ interface Props {
   /** Bumped by the app after any change to the font, so the layout refreshes. */
   version: number;
   active: boolean;
+  /** The glyph edited in place (SMO-463), or null while typing. */
+  editing: LineText["editing"];
+  onEdit: LineText["onEdit"];
+  onPlaced: LineText["onPlaced"];
+  /** What the tab starts with, when it was opened for a glyph. */
+  startText?: string;
+  /** The font's glyphs and their kerning groups, for Show Group Members. */
+  glyphs?: { name: string; leftGroup: string | null; rightGroup: string | null }[];
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
   onOpenGlyph: (name: string) => void;
@@ -194,8 +204,11 @@ function languagesIn(view: FeaturesView): string[] {
 }
 
 /** S06 · Text view for spacing and kerning. */
-export function TextView({ masterId, version, active, onChanged, onError, onOpenGlyph, onOpenKerning, textWidth = 16000, autoDirection = true, onMilestone, onTitle, shortcuts = NO_OVERRIDES }: Props) {
-  const [text, setText] = useState(FIRST_TEXT);
+export function TextView({ masterId, version, active, editing, onEdit, onPlaced, startText, glyphs = [], onChanged, onError, onOpenGlyph, onOpenKerning, textWidth = 16000, autoDirection = true, onMilestone, onTitle, shortcuts = NO_OVERRIDES }: Props) {
+  const [text, setText] = useState(startText ?? FIRST_TEXT);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [showMates, setShowMates] = useState(false);
+  const [mates, setMates] = useState<Record<string, { svg: string; width: number }>>({});
   const [sampleGroups, setSampleGroups] = useState(loadGroups);
   useEffect(() => onSamplesChanged(() => setSampleGroups(loadGroups())), []);
   const samples = useMemo(() => allSamples(sampleGroups), [sampleGroups]);
@@ -528,25 +541,63 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
     if (best > 0) dragKern(e, line, best - 1);
   }
 
-  function glyphAt(e: React.MouseEvent): string | null {
+  function spotAt(e: React.MouseEvent): { line: number; index: number } | null {
     const r = svgRef.current!.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
-    const hit = (rows: Row[]) => {
-      for (let li = 0; li < rows.length; li++) {
-        const i = rows[li].cells.findIndex((c) => x >= c.box.x && x < c.box.x + c.box.w && y >= c.box.y && y < c.box.y + c.box.h);
-        if (i >= 0) return { li, i };
-      }
-      return null;
-    };
-    if (showShaped) {
-      const h = hit(sGeom.rows);
-      return h ? shaped.lines[h.li][h.i].name : null;
+    const rows = showShaped ? sGeom.rows : geom.rows;
+    for (let line = 0; line < rows.length; line++) {
+      const index = rows[line].cells.findIndex((c) => x >= c.box.x && x < c.box.x + c.box.w && y >= c.box.y && y < c.box.y + c.box.h);
+      if (index >= 0) return { line, index };
     }
-    if (!layout) return null;
-    const h = hit(geom.rows);
-    const it = h ? layout.lines[h.li][h.i] : undefined;
-    return it?.type === "glyph" ? it.name : null;
+    return null;
   }
+
+  // ---------- Editing in place (SMO-463) ----------
+
+  /** A double-clicked letter is edited where it is; a shaped one opens in its own tab. */
+  const editAt = (e: React.MouseEvent) => {
+    const at = spotAt(e);
+    if (!at) return;
+    if (showShaped) onOpenGlyph(shaped.lines[at.line][at.index].name);
+    else if (layout?.lines[at.line][at.index]?.type === "glyph") onEdit(at);
+  };
+
+  const placed = useRef(onPlaced);
+  useEffect(() => { placed.current = onPlaced; });
+  useEffect(() => {
+    if (editing && layout) placed.current(placeAround(geom.rows, layout.lines, editing, scale));
+  }, [editing, layout, geom, scale]);
+  // Back in text mode the cursor is after the glyph that was edited, ready to type.
+  const wasEditing = useRef(editing);
+  useEffect(() => {
+    const was = wasEditing.current;
+    wasEditing.current = editing;
+    if (!was || editing) return;
+    setCursor({ line: was.line, pos: was.index + 1 });
+    inputRef.current?.focus();
+  }, [editing]);
+  /** Edits the glyph before the cursor, or the one after it. */
+  const editAtCursor = () => {
+    const line = layout?.lines[cursor.line] ?? [];
+    const index = [cursor.pos - 1, cursor.pos].find((i) => line[i]?.type === "glyph");
+    if (index !== undefined) onEdit({ line: cursor.line, index });
+  };
+  const escape = useRef(editAtCursor);
+  useEffect(() => { escape.current = editAtCursor; });
+  const busy = useRef(false);
+  useEffect(() => { busy.current = picking || featOpen; });
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      // Esc in a field of the inspector or a dialog keeps its own meaning.
+      const field = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
+      if (e.key !== "Escape" || e.defaultPrevented || busy.current || (field && e.target !== inputRef.current) || document.querySelector("dialog[open], [role=dialog], [role=menu]")) return;
+      e.preventDefault();
+      escape.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active]);
 
   // ---------- Keyboard ----------
 
@@ -650,6 +701,14 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
   // ---------- Render ----------
 
   const current: Glyph | undefined = after?.type === "glyph" ? after : before?.type === "glyph" ? before : undefined;
+  // The current glyph's kerning with the glyph on each side of it.
+  const at = current ? (layout?.lines[cursor.line] ?? []).indexOf(current) : -1;
+  const beside = (i: number) => { const it = layout?.lines[cursor.line]?.[i]; return it?.type === "glyph" ? it : undefined; };
+  const prev = beside(at - 1), next = beside(at + 1);
+  const neighbours = current && at >= 0 ? [
+    ...(prev ? [{ label: t("Kerning with {glyph}", { glyph: prev.name }), left: prev, right: current }] : []),
+    ...(next ? [{ label: t("Kerning with {glyph}", { glyph: next.name }), left: current, right: next }] : []),
+  ] : [];
   const hasGroups = !!pair && !!(pair.left.rightGroup || pair.right.leftGroup);
   // The engine also calls a pair an exception when only one glyph has a group; here it
   // means the value in use is more specific than what "All similar letters" would write.
@@ -661,6 +720,19 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
     { id: "leftException", label: t("This {glyph} with all similar letters", { glyph: pair.left.name }), note: pair.left.rtl ? t("Makes an exception for the right glyph") : t("Makes an exception for the left glyph") },
     { id: "rightException", label: t("All similar letters with this {glyph}", { glyph: pair.right.name }), note: pair.left.rtl ? t("Makes an exception for the left glyph") : t("Makes an exception for the right glyph") },
   ] : [];
+  // Show Group Members: the other glyphs of the pair's kerning groups, behind it.
+  const mateNames = showMates && pair && direction === "ltr"
+    ? [...groupMates(glyphs, pair.left.name, "left"), ...groupMates(glyphs, pair.right.name, "right")].join(" ")
+    : "";
+  useEffect(() => {
+    if (!mateNames) return;
+    let live = true;
+    backend.textLayout(mateNames.split(" ").map(glyphText).join(""), masterId, location, direction).then((r) => {
+      if (live) setMates(Object.fromEntries(r.lines.flat().flatMap((it) => (it.type === "glyph" ? [[it.name, { svg: it.svg, width: it.width }]] : []))));
+    }, onError);
+    return () => { live = false; };
+  }, [mateNames, masterId, location, direction, version, onError]);
+
   // The cursor's line at reading size, on a solid ground.
   const sample = useMemo(() => {
     const items = layout?.lines[cursor.line] ?? [];
@@ -685,7 +757,7 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
       <div className="text-main">
       {picking && active && <SamplePicker groups={sampleGroups} current={text} onPick={setText} onClose={() => setPicking(false)} />}
       <div className="toolbar" role="toolbar" aria-label={t("Text tools")}>
-        <input className="text-input" value={text} dir="auto" onChange={(e) => setText(e.target.value)} aria-label={t("Sample text")} placeholder={t("Type text, or /glyphname")} spellCheck={false} />
+        <input ref={inputRef} className="text-input" value={text} dir="auto" onChange={(e) => setText(e.target.value)} aria-label={t("Sample text")} placeholder={t("Type text, or /glyphname")} spellCheck={false} />
         <select className="select" aria-label={t("Sample strings")} value="" onChange={(e) => e.target.value && setText(e.target.value)}>
           <option value="">{t("Samples…")}</option>
           {sampleGroups.map((g, i) => <optgroup key={i} label={g.name}>{g.strings.map((p, j) => <option key={j} value={p}>{p}</option>)}</optgroup>)}
@@ -732,6 +804,7 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
         </div>
               <span className="k-overline muted">{t("On the canvas")}</span>
         <label className="check-row k-caption"><input type="checkbox" checked={showMetrics} onChange={(e) => setShowMetrics(e.target.checked)} /> {t("Metrics")}</label>
+        <label className="check-row k-caption"><input type="checkbox" checked={showMates} onChange={(e) => setShowMates(e.target.checked)} /> {t("Show Group Members")}</label>
         <label className="check-row k-caption" title={t("Measurement line: the distances from each glyph's edges to its outline, and between crossings, at one height ({keys})", { keys: keysOf("text-measure") })}>
           <input type="checkbox" checked={measureLn.show} onChange={(e) => setMeasureLn((m) => ({ ...m, show: e.target.checked }))} /> {t("Measure")}
         </label>
@@ -787,7 +860,7 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
       )}
       {text.trim() && <p className="k-caption muted text-tip">{t("Type to change the text. Double-click a letter to edit its outline.")}</p>}
       <div className="text-canvas" ref={canvasRef} hidden={!text.trim()}>
-        <svg ref={svgRef} width={width} height={height} style={{ minWidth: "100%" }} data-direction={direction} onMouseDown={placeCursor} onDoubleClick={(e) => { const n = glyphAt(e); if (n) onOpenGlyph(n); }}>
+        <svg ref={svgRef} width={width} height={height} style={{ minWidth: "100%" }} data-direction={direction} onMouseDown={placeCursor} onDoubleClick={editAt}>
           {!showShaped && layout?.lines.map((ln, li) => {
             const row = geom.rows[li];
             if (!row) return null;
@@ -803,6 +876,15 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
                   </g>
                 ))}
                 {showMetrics && vertical && <line x1={by} x2={by} y1={0} y2={height} className="metric-line baseline" />}
+                {showMates && cursor.line === li && pair && direction === "ltr" && ([["left", cursor.pos - 1], ["right", cursor.pos]] as const).map(([side, i]) => (
+                  groupMates(glyphs, side === "left" ? pair.left.name : pair.right.name, side).map((name) => {
+                    const mate = mates[name], cell = row.cells[i], own = ln[i];
+                    if (!mate || !cell || own?.type !== "glyph") return null;
+                    // The left side of a pair lines up on its right edge.
+                    const x = side === "left" ? cell.ox + (own.width - mate.width) * scale : cell.ox;
+                    return <path key={`${side}:${name}`} d={mate.svg} transform={`translate(${x} ${cell.oy}) scale(${scale} ${-scale})`} className="group-mate" />;
+                  })
+                ))}
                 {ln.map((it, i) => {
                   const cell = row.cells[i];
                   const b = cell.box;
@@ -811,6 +893,13 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
                   return it.type === "glyph" ? (
                     <g key={i}>
                       {showMetrics && <rect x={b.x} y={b.y} width={b.w} height={b.h} className="sb-box" />}
+                      {showMetrics && !vertical && (
+                        <g className="line-metrics">
+                          {it.lsb !== null && <text x={b.x + 2} y={b.y - 4}>{Math.round(it.lsb)}</text>}
+                          <text x={b.x + b.w / 2} y={b.y - 16} textAnchor="middle">{Math.round(it.width)}</text>
+                          {it.rsb !== null && <text x={b.x + b.w - 2} y={b.y - 4} textAnchor="end">{Math.round(it.rsb)}</text>}
+                        </g>
+                      )}
                       {it.svg ? (<>
                         {it.color?.length ? (
                           <g transform={`translate(${ox} ${cell.oy}) scale(${scale} ${scale})`}><title>{it.name}</title><ColorGlyph layers={it.color} palette={layout?.palette ?? []} /></g>
@@ -1025,6 +1114,9 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
             )}
             <section className="text-inspector-section">
               <h3 className="k-body-strong">{t("Spacing of {glyph}", { glyph: current.name })}</h3>
+              {!vertical && neighbours.map(({ label, left, right }) => (
+                <NumField key={label} label={label} value={kernOff ? null : left.kern} disabled={previewing || kernOff} onCommit={(v) => kern(left, right, () => v)} />
+              ))}
               <div className="text-inspector-row">
           {vertical ? (<>
             <NumField label={t("TSB")} value={current.tsb} disabled={current.tsb === null || previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "tsb", v)} />

@@ -173,7 +173,14 @@ The order glyphs appear in the Glyphs tab is the order they export in. Drag a ce
 
 The list at the top of the left panel opens another glyph; **Help and shortcuts** is at the foot of the panel, and **+** by **Anchors** in the panel on the right adds one. Nodes, anchors, guides and resize handles thicken under the pointer, and a locked glyph draws them in red. Right-click a glyph tab and choose **Open in Window** to keep a large view of that glyph beside your work.
 
-Each glyph opens in its own tab. **Layers** and **Shapes** are on the left, the canvas in the middle and the **inspector** on the right. The tool bar floats at the bottom of the canvas; its six groups (Move, Draw, Shape, Cut, Measure, More) open with the small arrow or a right-click. Each tool has a one-letter shortcut:
+A tab holds a line of text. Opening a glyph gives a tab whose line is that glyph, and you edit glyphs where they stand in the line, with their neighbours and kerning around them:
+
+- **T**, the **Text** button in the tool bar, or **Esc** with nothing selected switches to typing.
+- **Esc** again, or a double-click on a letter, edits it in place. Esc takes the letter before the cursor.
+- While editing, double-click a neighbouring letter to edit that one. The line stays where it is.
+- With **Show Metrics** on, each neighbour is labelled with its left sidebearing, width and right sidebearing.
+
+Each glyph you open gets its own tab. **Layers** and **Shapes** are on the left, the canvas in the middle and the **inspector** on the right. The tool bar floats at the bottom of the canvas; its six groups (Move, Draw, Shape, Cut, Measure, More) open with the small arrow or a right-click. Each tool has a one-letter shortcut:
 
 | Tool | Key | What it does |
 |---|---|---|
@@ -598,7 +605,7 @@ An anchor is a named point that tells other glyphs where to sit: a mark above a 
 ## Spacing and kerning
 
 - **Text tabs** (Window › New Text Tab, Ctrl+T): type sample text to see your glyphs together.
-  - Click between two glyphs to place the cursor. The panel on the right shows that pair and the glyph after the cursor: the kerning **Value**, then **Spacing of** the glyph (**Left**, **Width**, **Right**) and its **Left group** and **Right group**.
+  - Click between two glyphs to place the cursor. The panel on the right shows that pair and the glyph after the cursor: the kerning **Value**, then **Spacing of** the glyph (its kerning with the glyph on each side, **Left**, **Width**, **Right**) and its **Left group** and **Right group**.
   - **With the mouse:** drag sideways between two letters, or drag the value badge under the cursor, to kern them. Drag the two small grips at the top of a glyph to change its left or right sidebearing. Escape cancels a drag.
   - **Apply to** appears when the pair has a kerning group: **All similar letters** (every glyph in the same groups) or **Only this pair** (an exception), with the two one-sided exceptions under **More exceptions**. It goes back to **All similar letters** when you move to another pair.
   - Glyphs that are not drawn yet show as a dashed box with the character.
@@ -620,7 +627,7 @@ An anchor is a named point that tells other glyphs where to sit: a mark above a 
     - **No kerning** sets the text without kerning, also in Shape preview and the Preview strip, and turns the kerning shortcuts and fields off. Use it to judge the spacing alone.
     - **Show kerning** (the default) shows and edits kerning as above.
     - **Kerning, spacing locked** shows kerning but locks the LSB, width and RSB fields, so only kerning can change.
-  - **Options** also holds **Show at** (the master, an instance or a custom location), **Metrics** and **Shape preview**, which previews OpenType features on the sample text (see [Features](#features)).
+  - **Options** also holds **Show at** (the master, an instance or a custom location), **Metrics** (which also labels every glyph's sidebearings and width), **Show Group Members** (the other glyphs of the pair's kerning groups, drawn faintly behind it, in left-to-right text) and **Shape preview**, which previews OpenType features on the sample text (see [Features](#features)).
   - The **Preview** strip at the bottom shows the text in every master at once; the status bar names the pair at the cursor and its kerning. The tab is named after its text.
   - The **Samples** menu lists the strings from **Settings › Sample strings**, by group. **Edit › Select Sample Text** (Ctrl+Alt+F) opens them in a picker: choose with the arrow keys and Enter, or click; **Keep open** leaves it up. **Edit › Select Next / Previous Sample String** step through them; assign keys in **Settings › Keyboard shortcuts**.
   - **Writing direction:** the three buttons in the toolbar set the tab to **left to right**, **right to left** or **vertical** (Ctrl+Alt+Shift+L, R or V). Each tab keeps its own direction.
