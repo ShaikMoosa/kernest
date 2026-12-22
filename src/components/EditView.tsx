@@ -58,6 +58,8 @@ interface GuideRef { scope: GuideScope; index: number }
 const SELECT_SHAPE_KEY = "kernest.selectShape";
 /** Fit Curve's preset range (SMO-48), kept between sessions. */
 const FIT_CURVE_KEY = "kernest.fitCurve";
+/** Height the floating tool bar takes at the bottom of the canvas, with its margin (px). */
+const TOOLBAR_SPACE = 88;
 function storedFitRange(): { min: number; max: number } {
   try {
     const v = JSON.parse(localStorage.getItem(FIT_CURVE_KEY) ?? "null") as { min?: unknown; max?: unknown } | null;
@@ -1428,19 +1430,29 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     };
   }, [loaded, active]);
 
+  /** The view the last fit made, to tell whether the person has zoomed or panned since. */
+  const autoView = useRef<View | null>(null);
   const fit = useCallback(() => {
     const l = latest.current.layer;
     const m = measured.current;
     if (!l || !m) return;
     const { ascender, descender } = l.metrics;
-    const h = (ascender - descender) * 1.3;
+    // Fit above the floating tool bar, so the descender isn't behind it.
+    const free = Math.max(m.h - TOOLBAR_SPACE, 100);
+    const h = (ascender - descender) * 1.15;
     const w = Math.max(l.width, 200) * 1.6;
-    const s = Math.min(m.h / h, m.w / w);
-    setView({ s, ox: m.w / 2 - (l.width * s) / 2, oy: m.h / 2 + ((ascender + descender) / 2) * s });
+    const s = Math.min(free / h, m.w / w);
+    autoView.current = { s, ox: m.w / 2 - (l.width * s) / 2, oy: free / 2 + ((ascender + descender) / 2) * s };
+    setView(autoView.current);
   }, []);
 
+  // Fits on opening, and again when the canvas changes size while still as fitted.
+  const fittedSize = useRef(size);
   useEffect(() => {
-    if (layer && !fitted.current && measured.current) {
+    if (!layer || !measured.current) return;
+    const resized = fittedSize.current !== size;
+    fittedSize.current = size;
+    if (!fitted.current || (resized && view === autoView.current)) {
       fitted.current = true;
       fit();
     }

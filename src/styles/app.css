@@ -72,7 +72,7 @@ button { cursor: default; }
   background: none; border: 0; padding: 0; color: var(--k-text-accent); font: 400 13px/18px var(--k-font-ui);
   display: inline-flex; align-items: center; gap: var(--k-space-4); text-decoration: none; cursor: pointer;
 }
-.icon-btn { width: 32px; height: 32px; border: 0; border-radius: var(--k-radius-md); background: none; display: grid; place-items: center; color: var(--k-text-secondary); }
+.icon-btn { width: 32px; height: 32px; border: 0; border-radius: var(--k-radius-md); background: none; display: grid; place-items: center; color: var(--k-text-secondary); flex: none; }
 .icon-btn:hover { background: var(--k-bg-hover); }
 .search {
   display: flex; align-items: center; gap: var(--k-space-8); height: var(--k-control-lg); padding: 0 var(--k-space-8);
@@ -241,7 +241,10 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .tab-panel[hidden] { display: none; }
 .line-text, .line-editor { flex: 1; display: flex; min-width: 0; min-height: 0; }
 .line-text[hidden] { display: none; }
-.line-metrics text, .context-metrics text { font-size: 10px; fill: var(--k-text-muted); pointer-events: none; }
+.line-metrics text, .context-metrics text { font-size: 12px; fill: var(--k-text-muted); pointer-events: none; }
+/* The numbers are read left to right, so their anchors don't flip in an RTL interface. */
+.line-metrics text { direction: ltr; }
+.line-metrics line { stroke: var(--k-border-strong); }
 .group-mate { fill: var(--k-text-muted); opacity: .22; pointer-events: none; }
 .context-glyph { fill: var(--k-text-muted); opacity: .45; }
 
@@ -411,7 +414,11 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .info-sep { width: 1px; align-self: stretch; background: var(--k-border-default); margin: 0 var(--k-space-4); }
 .info-count { min-width: 136px; padding-bottom: 7px; }
 /* SMO-92: the reference point picker and the two-point distance in the info panel. */
-.info-origin { align-self: flex-end; margin-bottom: 4px; }
+/* The point grid sits beside X and Y, with W and H under them. */
+.inspector-fields:has(> .info-origin) { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); }
+.info-origin { grid-row: span 2; align-self: end; margin-bottom: 0; }
+.inspector-fields:has(> .info-origin) > .info-field .metric-input { width: 100%; box-sizing: border-box; }
+.inspector-fields > .info-measure { grid-column: 1 / -1; }
 .info-measure { display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px; align-self: flex-end; white-space: nowrap; }
 .info-measure-value { font: 600 14px var(--k-font-code); font-variant-numeric: tabular-nums; }
 
@@ -606,6 +613,8 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .kerningview .statusbar { grid-column: auto; }
 .segment, .toolbar .zoom { white-space: nowrap; }
 .textview .toolbar .zoom { width: 52px; }
+/* The sample strings are long; keep the list narrow so the toolbar fits a small window. */
+.textview .toolbar > .select { width: 180px; min-width: 0; }
 
 /* ---------- Masters & Font Info ---------- */
 .glyph-cell { position: relative; }
@@ -919,10 +928,10 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .transform-head[aria-expanded="false"] svg { transform: rotate(-90deg); }
 .transform-body { display: flex; align-items: flex-end; gap: var(--k-space-8); padding: 0 var(--k-space-12) var(--k-space-8); flex-wrap: wrap; }
 .origin-picker {
-  display: grid; grid-template-columns: repeat(3, 14px); grid-template-rows: repeat(3, 14px); gap: 2px;
-  padding: 4px; border: 1px solid var(--k-border-strong); border-radius: var(--k-radius-md);
+  display: grid; grid-template-columns: repeat(3, 32px); grid-template-rows: repeat(3, 32px);
+  padding: 2px; border: 1px solid var(--k-border-strong); border-radius: var(--k-radius-md);
 }
-.origin-dot { width: 14px; height: 14px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; border-radius: 3px; }
+.origin-dot { width: 32px; height: 32px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; border-radius: 3px; }
 .origin-dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--k-border-strong); }
 .origin-dot:hover::after { background: var(--k-text-muted); }
 .origin-dot.is-active::after { background: var(--k-accent-default); }
@@ -1749,14 +1758,16 @@ output.notice { display: block; }
 .search { min-height: 34px; }
 .search input { align-self: stretch; }
 .search-regex { min-width: 32px; min-height: 32px; }
-.tab-close { width: 24px; height: 32px; margin-inline-end: calc(-1 * var(--k-space-4)); }
+.tab-close { flex: none; width: 32px; height: 32px; margin-inline-end: calc(-1 * var(--k-space-4)); }
 .doc-tab:has(.tab-close) { min-width: 80px; justify-content: space-between; }
 .transform-head, summary { min-height: 32px; }
 summary { line-height: 32px; }
 .kern-side .check-row { height: 32px; }
 .start-links .link { min-height: 32px; }
-/* The flyout caret looks small; its hit area is 32 px. */
-.tool-caret::after { content: ""; position: absolute; inset: -9px; }
+/* The flyout caret looks small; its hit area is 32 px. It reaches outward, clear of
+   the tool's own icon, and sits above the next group, which would cut it off. */
+.tool-caret { z-index: 1; }
+.tool-caret::after { content: ""; position: absolute; top: -12px; bottom: -6px; inset-inline-start: -6px; inset-inline-end: -12px; }
 small { font-size: 12px; }
 input[type="range"] { min-height: 32px; }
 .list-th { min-height: 32px; }

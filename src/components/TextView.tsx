@@ -17,6 +17,7 @@ import type { LineText } from "./LineTab";
 
 const FIRST_TEXT = allSamples(loadGroups())[0] ?? "";
 const MISSING_WIDTH = 500;
+const SIDE_INSET = 5;
 const PREVIEWS: { id: KerningPreview; label: string }[] = [
   { id: "off", label: "No kerning" },
   { id: "on", label: "Show kerning" },
@@ -153,6 +154,36 @@ function GroupField({ label, value, disabled, onCommit }: { label: string; value
           if (e.key === "Escape") { setText(shown); (e.target as HTMLInputElement).blur(); }
         }} />
     </label>
+  );
+}
+
+/** The part of a box no neighbour covers: negative kerning makes boxes overlap. */
+function ownSpan(box: Box, cells: Placed[]): Box {
+  let from = box.x, to = box.x + box.w;
+  for (const { box: other } of cells) {
+    if (other.x < box.x) from = Math.max(from, other.x + other.w);
+    else if (other.x > box.x) to = Math.min(to, other.x);
+  }
+  return { ...box, x: from, w: Math.max(0, to - from) };
+}
+
+/**
+ * A glyph's width, with its sidebearings under it, above its box. A tick at each
+ * edge keeps neighbours' numbers apart, and numbers wider than the box are left
+ * out (the inspector shows them).
+ */
+function LineMetrics({ box, lsb, width, rsb }: { box: Box; lsb: number | null; width: number; rsb: number | null }) {
+  // About the width of a 12 px digit.
+  const room = (...values: (number | null)[]) => values.map((v) => (v === null ? 0 : String(Math.round(v)).length * 7)).reduce((a, b) => a + b, 0);
+  const sides = room(lsb, rsb) + 3 * SIDE_INSET <= box.w;
+  return (
+    <g className="line-metrics">
+      <line x1={box.x} x2={box.x} y1={box.y - 16} y2={box.y} />
+      <line x1={box.x + box.w} x2={box.x + box.w} y1={box.y - 16} y2={box.y} />
+      {room(width) + 2 <= box.w && <text x={box.x + box.w / 2} y={box.y - 18} textAnchor="middle">{Math.round(width)}</text>}
+      {sides && lsb !== null && <text x={box.x + SIDE_INSET} y={box.y - 4}>{Math.round(lsb)}</text>}
+      {sides && rsb !== null && <text x={box.x + box.w - SIDE_INSET} y={box.y - 4} textAnchor="end">{Math.round(rsb)}</text>}
+    </g>
   );
 }
 
@@ -708,9 +739,12 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
   const at = current ? (layout?.lines[cursor.line] ?? []).indexOf(current) : -1;
   const beside = (i: number) => { const it = layout?.lines[cursor.line]?.[i]; return it?.type === "glyph" ? it : undefined; };
   const prev = beside(at - 1), next = beside(at + 1);
+  // The sides are those on screen: in right-to-left text the previous glyph is on the right.
+  const onLeft = (name: string) => t("Kerning with {glyph} on the left", { glyph: name });
+  const onRight = (name: string) => t("Kerning with {glyph} on the right", { glyph: name });
   const neighbours = current && at >= 0 ? [
-    ...(prev ? [{ label: t("Kerning with {glyph}", { glyph: prev.name }), left: prev, right: current }] : []),
-    ...(next ? [{ label: t("Kerning with {glyph}", { glyph: next.name }), left: current, right: next }] : []),
+    ...(prev ? [{ label: (current.rtl ? onRight : onLeft)(prev.name), left: prev, right: current }] : []),
+    ...(next ? [{ label: (current.rtl ? onLeft : onRight)(next.name), left: current, right: next }] : []),
   ] : [];
   const groupsOfPair = pair ? pairGroups(along(pair.left), pair.left, pair.right) : null;
   const hasGroups = !!groupsOfPair?.some(Boolean);
@@ -898,11 +932,7 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
                     <g key={i}>
                       {showMetrics && <rect x={b.x} y={b.y} width={b.w} height={b.h} className="sb-box" />}
                       {showMetrics && !vertical && (
-                        <g className="line-metrics">
-                          {it.lsb !== null && <text x={b.x + 2} y={b.y - 4}>{Math.round(it.lsb)}</text>}
-                          <text x={b.x + b.w / 2} y={b.y - 16} textAnchor="middle">{Math.round(it.width)}</text>
-                          {it.rsb !== null && <text x={b.x + b.w - 2} y={b.y - 4} textAnchor="end">{Math.round(it.rsb)}</text>}
-                        </g>
+                        <LineMetrics box={ownSpan(b, row.cells)} lsb={it.lsb} width={it.width} rsb={it.rsb} />
                       )}
                       {it.svg ? (<>
                         {it.color?.length ? (
