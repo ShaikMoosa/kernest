@@ -45,7 +45,7 @@ import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionO
 import { MasterOverlay } from "./MasterOverlay";
 import { labelName } from "../lib/colorLabels";
 import { getVisibleOrder, neighbourGlyph } from "../lib/visibleOrder";
-import type { LineGlyph } from "../lib/lineEdit";
+import { glyphUnder, type LineGlyph } from "../lib/lineEdit";
 
 type AnnotSub = "select" | Annotation["kind"];
 interface Pt { x: number; y: number }
@@ -3250,9 +3250,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             const sp = local(e);
             // Another glyph of the line, when nothing of this one is under the pointer.
             if (onPickAround && !hitNode(sp) && !hitAnchor(sp) && hitFill(toWorld(sp.x, sp.y)) === null) {
-              const w = toWorld(sp.x, sp.y), m = layer.metrics;
-              const other = around.find((g) => w.x >= g.x && w.x < g.x + g.width && w.y >= g.y + m.descender && w.y < g.y + m.ascender);
-              if (other && (w.x < 0 || w.x >= layer.width)) { onPickAround(other); return; }
+              const other = glyphUnder(around, toWorld(sp.x, sp.y), layer.width, layer.metrics);
+              if (other) { onPickAround(other); return; }
             }
             // A picked shape opens to its points: the handles go and nodes can be picked.
             if (boxFor === selection && hitFill(toWorld(sp.x, sp.y)) !== null) {

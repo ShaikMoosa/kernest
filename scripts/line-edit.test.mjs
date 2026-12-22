@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { glyphText, groupMates, placeAround } from "../src/lib/lineEdit.ts";
+import { glyphText, glyphUnder, groupMates, placeAround } from "../src/lib/lineEdit.ts";
 
 const g = (name, width) => ({ type: "glyph", name, svg: name, width, lsb: 1, rsb: 2 });
 const rows = [{ cells: [{ ox: 10, oy: 100 }, { ox: 70, oy: 100 }, { ox: 120, oy: 90 }] }];
@@ -21,4 +21,10 @@ const glyphs = [
 assert.deepEqual(groupMates(glyphs, "O", "left"), ["D", "Q"]);
 assert.deepEqual(groupMates(glyphs, "O", "right"), ["Q"]);
 assert.deepEqual(groupMates(glyphs, "H", "left"), []);
+const metrics = { ascender: 800, descender: -200 };
+const beside = { name: "A", x: -600, y: 0, width: 600 };
+const below = { name: "B", x: -50, y: -1000, width: 600 };
+assert.equal(glyphUnder([beside, below], { x: -10, y: 100 }, 500, metrics), beside);
+assert.equal(glyphUnder([beside, below], { x: 100, y: -600 }, 500, metrics), below);
+assert.equal(glyphUnder([beside, below], { x: 100, y: 100 }, 500, metrics), undefined);
 console.log("line-edit: ok");

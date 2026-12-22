@@ -43,6 +43,15 @@ export function placeAround(rows: { cells: { ox: number; oy: number }[] }[], lin
   return { line: at.line, index: at.index, name: current.name, around };
 }
 
+/**
+ * The other glyph at a point, outside the edited glyph's own box (which is `width`
+ * wide): beside it in horizontal text, above or below it in vertical text.
+ */
+export function glyphUnder(around: LineGlyph[], p: { x: number; y: number }, width: number, m: { ascender: number; descender: number }): LineGlyph | undefined {
+  const inside = (x: number, y: number, w: number) => p.x >= x && p.x < x + w && p.y >= y + m.descender && p.y < y + m.ascender;
+  return inside(0, 0, width) ? undefined : around.find((g) => inside(g.x, g.y, g.width));
+}
+
 /** The text that puts one glyph on a line by itself. */
 export const glyphText = (name: string) => `/${name} `;
 
