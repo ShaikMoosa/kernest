@@ -514,6 +514,8 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .doc-tab.is-tool .k-label { color: var(--k-text-accent); }
 .textview, .kerningview { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
 .text-input { flex: 0 1 360px; min-width: 160px; height: var(--k-control-md); padding: 0 var(--k-space-8); border: 1px solid var(--k-border-strong); border-radius: var(--k-radius-md); background: var(--k-bg-surface); outline: 0; font: 400 13px var(--k-font-ui); user-select: text; }
+/* In a column the 360px basis would be a height. */
+.dialog-body > .text-input { flex: none; }
 .text-input:focus, .select:focus { border-color: var(--k-border-focus); }
 .select { height: var(--k-control-md); padding: 0 var(--k-space-6); border: 1px solid var(--k-border-strong); border-radius: var(--k-radius-md); background: var(--k-bg-surface); font: 500 12px var(--k-font-ui); }
 .size-slider { width: 120px; accent-color: var(--k-accent-default); }

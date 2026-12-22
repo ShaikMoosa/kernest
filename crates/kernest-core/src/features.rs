@@ -1084,19 +1084,36 @@ pub fn check(font: &Font) -> Vec<Diagnostic> {
         }];
     }
 
-    let (tree, parse_errors) = fea_rs::parse::parse_string(text.to_string());
+    // The glyph names have to be known while parsing: without them `-` in a name
+    // (`yeh-ar.medi`) reads as a range, and the parser panics on such a ligature.
+    let glyph_map = match fea_rs::GlyphMap::new(font.glyphs.iter().map(|g| g.name.as_str())) {
+        Ok(m) => m,
+        Err(e) => {
+            return vec![Diagnostic {
+                line: 1,
+                column: 1,
+                message: e.to_string(),
+            }]
+        }
+    };
+    let source: std::sync::Arc<str> = text.into();
+    let parsed = fea_rs::parse::parse_root(
+        "features".into(),
+        Some(&glyph_map),
+        Box::new(move |_: &std::path::Path| Ok(source.clone())),
+    );
+    let (tree, parse_errors) = match parsed {
+        Ok(p) => p,
+        Err(e) => {
+            return vec![Diagnostic {
+                line: 1,
+                column: 1,
+                message: e.to_string(),
+            }]
+        }
+    };
     let mut sets = vec![parse_errors];
     if !sets[0].has_errors() {
-        let glyph_map = match fea_rs::GlyphMap::new(font.glyphs.iter().map(|g| g.name.as_str())) {
-            Ok(m) => m,
-            Err(e) => {
-                return vec![Diagnostic {
-                    line: 1,
-                    column: 1,
-                    message: e.to_string(),
-                }]
-            }
-        };
         let validated = fea_rs::compile::validate(
             &tree,
             &glyph_map,
@@ -1999,5 +2016,13 @@ mod tests {
         f.features = generate(&f);
         f.feature_settings.automatic.clear();
         assert!(check(&f).is_empty(), "{:?}\n{}", check(&f), f.features);
+    }
+
+    #[test]
+    fn a_ligature_of_hyphenated_names_is_read() {
+        let mut f = font_with(&["yeh-ar.medi", "zain-ar.fina", "yeh_zain-ar.fina"]);
+        f.features =
+            "feature dlig {\n sub yeh-ar.medi zain-ar.fina by yeh_zain-ar.fina;\n} dlig;\n".into();
+        assert!(check(&f).is_empty(), "{:?}", check(&f));
     }
 }
