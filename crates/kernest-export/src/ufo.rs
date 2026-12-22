@@ -1039,7 +1039,12 @@ pub fn designspace(font: &Font, sources: &[DsSource], rules: &[DsRule]) -> Strin
         x.push_str("</location></source>\n");
     }
     x.push_str("  </sources>\n  <instances>\n");
-    for i in font.instances.iter().filter(|i| i.export) {
+    // A variable font can't reach an extrapolated instance.
+    for i in font
+        .instances
+        .iter()
+        .filter(|i| i.export && crate::within_masters(font, &i.location))
+    {
         let family = i.family(&font.info.family_name);
         let _ = write!(
             x,
@@ -1085,10 +1090,22 @@ pub fn designspace(font: &Font, sources: &[DsSource], rules: &[DsRule]) -> Strin
                     continue;
                 };
                 let _ = write!(x, "<axis-subset name=\"{}\"", xml_escape(&a.name));
-                if let Some(lo) = sub.min {
+                // A designspace has one mapping per axis, the font's: ranges written
+                // in the setting's own user values are converted to it.
+                let font_value = |v: f64| match vf.axis_mappings.get(&sub.tag) {
+                    Some(map) => {
+                        let own = kernest_core::designspace::remap_axis(a, map);
+                        kernest_core::designspace::design_to_user(
+                            a,
+                            kernest_core::designspace::user_to_design(&own, v),
+                        )
+                    }
+                    None => v,
+                };
+                if let Some(lo) = sub.min.map(font_value) {
                     let _ = write!(x, " userminimum=\"{lo}\"");
                 }
-                if let Some(hi) = sub.max {
+                if let Some(hi) = sub.max.map(font_value) {
                     let _ = write!(x, " usermaximum=\"{hi}\"");
                 }
                 x.push_str("/>");

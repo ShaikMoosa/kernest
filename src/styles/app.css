@@ -639,6 +639,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .fi-vf-axis { gap: var(--k-space-4); }
 .fi-vf-range { display: flex; align-items: center; gap: var(--k-space-4); }
 .fi-vf-glyphs-hint { align-self: center; }
+.fi-instance-note { flex-basis: 100%; }
 .fi-names { flex-basis: 100%; }
 .fi-names > summary { cursor: pointer; color: var(--k-text-secondary); padding: var(--k-space-4) 0; }
 .fi-names > .fi-row { padding-top: var(--k-space-8); }
@@ -1183,6 +1184,8 @@ hr.menu-separator { border: 0; }
 .annot-text-input { width: 220px; height: auto; text-align: start; font: 400 12px/1.4 var(--k-font-ui, sans-serif); padding: 4px 6px; }
 
 /* Interpolation curves (HOI tool): blue here, purple the master up the axis, yellow the one down. */
+.hoi-timing { width: 48px; height: 32px; flex: none; border-left: 1px solid var(--k-border-default); border-bottom: 1px solid var(--k-border-default); overflow: visible; }
+.hoi-timing polyline { fill: none; stroke: var(--k-canvas-curve); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .hoi .hoi-line { stroke: var(--k-canvas-curve); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.7; }
 .hoi.is-curved .hoi-line { stroke-dasharray: none; opacity: 1; }
 .hoi.is-selected .hoi-line { stroke-width: 2; }

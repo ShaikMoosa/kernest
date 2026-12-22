@@ -1973,6 +1973,7 @@ fn variable_settings_from(
         let mut processing = kernest_core::GlyphProcessing::default();
         let mut origin: Option<String> = None;
         let mut export_stat = true;
+        let mut axis_mappings = BTreeMap::new();
         for p in inst
             .get("customParameters")
             .and_then(|p| p.as_array())
@@ -2042,6 +2043,31 @@ fn variable_settings_from(
                     })
                 }
                 "Export STAT Table" => export_stat = !is_off(p),
+                "Axis Mappings" => {
+                    for (tag, points) in p
+                        .get("value")
+                        .and_then(|v| v.as_dict())
+                        .into_iter()
+                        .flatten()
+                    {
+                        let Some(axis) = font.axes.iter().find(|a| a.tag == tag.as_str()) else {
+                            continue;
+                        };
+                        let mut map: Vec<(f64, f64)> = points
+                            .as_dict()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|(u, d)| Some((u.parse().ok()?, num(d)?)))
+                            .collect();
+                        map.sort_by(|a, b| a.0.total_cmp(&b.0));
+                        match kernest_core::designspace::check_axis_mapping(axis, &map) {
+                            Ok(()) => {
+                                axis_mappings.insert(axis.tag.clone(), map);
+                            }
+                            Err(e) => warnings.push(format!("{name}: {e} It was left out.")),
+                        }
+                    }
+                }
                 "Rename Glyphs" => rename = swaps_in(p),
                 "Disable Masters" => disabled = list(),
                 n if kernest_core::featureedits::is_feature_parameter(n) => {}
@@ -2076,6 +2102,7 @@ fn variable_settings_from(
             name,
             file_name,
             axes: Vec::new(),
+            axis_mappings,
             glyphs,
             rename_glyphs: rename,
             remove_glyphs: Vec::new(),
@@ -2099,6 +2126,7 @@ fn variable_settings_from(
         let vf_file = param("Variable Font File Name");
         if vf_family.is_some() || vf_file.is_some() {
             out.push(kernest_core::VariableFontSetting {
+                axis_mappings: Default::default(),
                 origin: None,
                 export_stat: true,
                 processing: Default::default(),

@@ -60,9 +60,10 @@ fn elidable_from_instances(font: &Font) -> Vec<(String, f64)> {
 
 /// The instances whose style name is the STAT entry of axis `tag`.
 fn styled<'a>(font: &'a Font, tag: &'a str) -> impl Iterator<Item = &'a kernest_core::Instance> {
-    font.instances
-        .iter()
-        .filter(move |i| i.names.style_name_stat_axis.as_deref() == Some(tag))
+    font.instances.iter().filter(move |i| {
+        i.names.style_name_stat_axis.as_deref() == Some(tag)
+            && crate::within_masters(font, &i.location)
+    })
 }
 
 /// Adds a STAT table built from the axes' value labels. A font with no labels is

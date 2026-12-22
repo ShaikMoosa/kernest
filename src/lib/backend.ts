@@ -860,6 +860,8 @@ export interface VariableFontSetting extends GlyphProcessing {
   fileName: string;
   /** Per-axis user-range restrictions; an absent bound uses the full axis range. Omitted when empty. */
   axes?: VariableAxisSubset[];
+  /** This variable font's own [user, design] mapping points by axis tag ("Axis Mappings"); an axis not listed uses the font's. */
+  axisMappings?: Record<string, [number, number][]>;
   /** Glyphs to include (empty = all); components are pulled in automatically. Omitted when empty. */
   glyphs?: string[];
   renameGlyphs?: [string, string][];

@@ -3,6 +3,7 @@ import { componentMatrix, componentParts, endNear, featureT, insertOnSegment, jo
 import { TextGlyphList } from "./TextGlyphList";
 import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
+import { timing } from "../lib/hoiTiming";
 import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
@@ -3993,6 +3994,10 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                   <option value="handles">{t("Handles")}</option>
                   <option value="rotation">{t("Rotation")}</option>
                 </select>
+                <svg className="hoi-timing" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={t("Interpolation timing")}>
+                  <title>{t("Interpolation timing: how far the node has travelled at each step to the next master. Steep parts move faster.")}</title>
+                  <polyline points={timing((s) => hoiAt(kind, k.p0, k.p1!, s)).map((v, i, all) => `${(i / (all.length - 1)) * 100},${100 - v * 100}`).join(" ")} />
+                </svg>
                 {kind?.type === "through" && <>
                   <MetricField onInvalid={onError} label="X" value={kind.x} onCommit={(v) => put({ ...kind, x: v })} />
                   <MetricField onInvalid={onError} label="Y" value={kind.y} onCommit={(v) => put({ ...kind, y: v })} />

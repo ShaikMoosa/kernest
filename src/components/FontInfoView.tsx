@@ -1236,6 +1236,13 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                 </label>
               )}
               {locFields(it.location, (loc) => patch({ location: loc }), it.name)}
+              {info.masters.length > 1 && info.axes.some((a) => {
+                const at = (l: Location) => l[a.tag] ?? designBounds(a)[1];
+                const span = info.masters.map((m) => at(m.location));
+                return at(it.location) < Math.min(...span) || at(it.location) > Math.max(...span);
+              }) && (
+                <span className="k-caption muted fi-instance-note">{t("Outside the masters: extrapolated, and only in static fonts.")}</span>
+              )}
               <label className="info-field" title={t("OS/2 weight class, 100 (Thin) to 900 (Black). Empty picks it from the weight axis.")}><span className="k-caption muted">{t("Weight class")}</span>
                 <Field label={t("Weight class")} value={it.weightClass ?? ""} width={88} placeholder={t("Automatic")} onCommit={(v) => {
                   if (v.trim() === "") return patch({ weightClass: undefined });
@@ -1356,13 +1363,33 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
               <div className="fi-row">
                 {info.axes.map((a) => {
                   const sub = (vf.axes ?? []).find((s) => s.tag === a.tag);
+                  const own = vf.axisMappings?.[a.tag];
+                  // With its own mapping, this variable font's ranges are in its own user values.
+                  const [low, , high] = designBounds(a);
+                  const bound = (design: number, fallback: number) => (own ? fmtCoord(designToUser({ ...a, map: own }, design)) : String(fallback));
+                  const setMapping = (v: string) => {
+                    const parts = v.split(",").map((s) => s.trim()).filter(Boolean);
+                    const points = parts.map((s) => s.split("=").map((n) => (n.trim() === "" ? NaN : Number(n))) as [number, number]);
+                    if (points.some((p) => p.length !== 2 || !p.every(Number.isFinite))) {
+                      onError(t("Write the mapping as user=design pairs, such as 300=40, 700=120."));
+                      return false;
+                    }
+                    const rest = { ...vf.axisMappings };
+                    if (points.length) rest[a.tag] = points.sort((p, q) => p[0] - q[0]);
+                    else delete rest[a.tag];
+                    patch({ axisMappings: Object.keys(rest).length ? rest : undefined });
+                  };
                   return (
                     <div key={a.tag} className="info-field fi-vf-axis">
                       <span className="k-caption muted">{a.name} ({a.tag})</span>
                       <span className="fi-vf-range">
-                        <Field label={t("{name} minimum", { name: a.name })} value={sub?.min ?? ""} width={72} placeholder={String(a.min)} onCommit={(v) => setRange(a.tag, "min", v)} />
+                        <Field label={t("{name} minimum", { name: a.name })} value={sub?.min ?? ""} width={72} placeholder={bound(low, a.min)} onCommit={(v) => setRange(a.tag, "min", v)} />
                         <span className="k-caption muted">–</span>
-                        <Field label={t("{name} maximum", { name: a.name })} value={sub?.max ?? ""} width={72} placeholder={String(a.max)} onCommit={(v) => setRange(a.tag, "max", v)} />
+                        <Field label={t("{name} maximum", { name: a.name })} value={sub?.max ?? ""} width={72} placeholder={bound(high, a.max)} onCommit={(v) => setRange(a.tag, "max", v)} />
+                      </span>
+                      <span title={t("This variable font's own user=design mapping for the axis (Axis Mappings). Empty uses the font's.")}>
+                        <Field label={t("{name} mapping of {font}", { name: a.name, font: vf.name })} value={(own ?? []).map(([u, d]) => `${u}=${d}`).join(", ")} width={168} numeric={false}
+                          placeholder={(a.map ?? []).map(([u, d]) => `${u}=${d}`).join(", ") || `${fmtCoord(low)}=${fmtCoord(low)}, ${fmtCoord(high)}=${fmtCoord(high)}`} onCommit={setMapping} />
                       </span>
                     </div>
                   );
