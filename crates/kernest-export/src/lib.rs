@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use kernest_core::designspace::{normalize_unclamped, Location};
 use kernest_core::exportparams;
 use kernest_core::interpolate::{check_glyph, Interpolator};
+use kernest_core::kerning::pair_value;
 use kernest_core::{
     structure, Font, Instance, KernDirection, KernPair, Layer, Master, Metrics, Shape,
 };
@@ -418,7 +419,20 @@ fn interpolated_kerning(
                 })
                 .unwrap_or_default();
             keys.iter()
-                .map(|(l, r)| pairs.get(&(l.as_str(), r.as_str())).copied().unwrap_or(0.0))
+                .map(|(l, r)| {
+                    pairs
+                        .get(&(l.as_str(), r.as_str()))
+                        .copied()
+                        // A vertical exception this master lacks takes its group value,
+                        // as in the variable font's `vkrn`.
+                        .or_else(|| {
+                            (direction == KernDirection::Vertical)
+                                .then(|| pair_value(font, direction, &m.id, l, r))
+                                .flatten()
+                                .map(|p| p.0)
+                        })
+                        .unwrap_or(0.0)
+                })
                 .collect()
         })
         .collect();
@@ -2311,6 +2325,98 @@ pub(crate) mod tests {
                 assert_eq!(kerned(&bytes, wght, "OH", true), 0, "{at}");
             }
         }
+    }
+
+    #[test]
+    fn a_glyph_kerned_both_ways_and_an_exception_in_one_master_compile() {
+        let mut f = two_masters();
+        let bold = f.masters[1].id.clone();
+        for (name, cp) in [("beh-ar", 0x628), ("period", 0x2e)] {
+            let mut g = f.glyph("H").unwrap().clone();
+            g.name = name.into();
+            g.unicodes = vec![kernest_core::model::Codepoint(cp)];
+            f.glyphs.push(g);
+        }
+        // The period is in a group on each side, left to right and right to left.
+        let g = f.glyph_mut("period").unwrap();
+        g.left_group = Some("dot".into());
+        g.right_group = Some("dot".into());
+        f.glyph_mut("beh-ar").unwrap().right_group = Some("beh".into());
+        f.glyph_mut("beh-ar").unwrap().left_group = Some("beh".into());
+        f.glyph_mut("H").unwrap().bottom_group = Some("flat".into());
+        f.glyph_mut("O").unwrap().top_group = Some("round".into());
+        let pair = |l: &str, r: &str, v: f64| KernPair {
+            left: l.into(),
+            right: r.into(),
+            value: v,
+        };
+        for master in ["m01".to_string(), bold.clone()] {
+            f.kerning
+                .insert(master.clone(), vec![pair("H", "@dot", -40.0)]);
+            f.kerning_rtl
+                .insert(master.clone(), vec![pair("@beh", "@dot", -70.0)]);
+            f.kerning_vertical
+                .insert(master, vec![pair("@flat", "@round", -60.0)]);
+        }
+        // Only the bold master has the exception.
+        f.kerning_vertical
+            .get_mut(&bold)
+            .unwrap()
+            .push(pair("H", "O", -10.0));
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(true, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let kerned = |bytes: &[u8], wght: f32, text: &str, vertical: bool| -> i32 {
+            let mut face = rustybuzz::Face::from_slice(bytes, 0).unwrap();
+            face.set_variations(&[rustybuzz::Variation {
+                tag: rustybuzz::ttf_parser::Tag::from_bytes(b"wght"),
+                value: wght,
+            }]);
+            let advance = |on: u32| -> i32 {
+                let mut buf = rustybuzz::UnicodeBuffer::new();
+                buf.push_str(text);
+                buf.guess_segment_properties();
+                let tag = if vertical { b"vkrn" } else { b"kern" };
+                if vertical {
+                    buf.set_direction(rustybuzz::Direction::TopToBottom);
+                }
+                let tag = rustybuzz::ttf_parser::Tag::from_bytes(tag);
+                rustybuzz::shape(&face, &[rustybuzz::Feature::new(tag, on, ..)], buf)
+                    .glyph_positions()
+                    .iter()
+                    .map(|p| if vertical { -p.y_advance } else { p.x_advance })
+                    .sum()
+            };
+            advance(1) - advance(0)
+        };
+        for file in &r.files {
+            let bytes = std::fs::read(&file.path).unwrap();
+            let bold_file = file.path.contains("Bold");
+            let weights: &[f32] = match file.kind {
+                "variable" => &[400.0, 700.0],
+                _ if bold_file => &[700.0],
+                _ => &[400.0],
+            };
+            for &wght in weights {
+                let at = format!("{} at {wght}", file.path);
+                assert_eq!(kerned(&bytes, wght, "H.", false), -40, "{at}");
+                assert_eq!(kerned(&bytes, wght, "\u{628}.", false), -70, "{at}");
+                // rustybuzz ignores variations on single glyph pairs, so the
+                // exception is read from the static fonts.
+                if file.kind != "variable" {
+                    let want = if wght > 500.0 { -10 } else { -60 };
+                    assert_eq!(kerned(&bytes, wght, "HO", true), want, "{at}");
+                }
+            }
+        }
+        // The variable font's feature gives the regular master the group value.
+        let src = to_ufo(&master_source(&f, &f.masters[0], "Regular", false))
+            .unwrap()
+            .features;
+        assert!(
+            src.contains("pos H O (wght=400d:-60 wght=700d:-10);"),
+            "{src}"
+        );
     }
 
     #[test]

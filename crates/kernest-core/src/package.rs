@@ -615,7 +615,7 @@ pub fn open(dir: &Path) -> Result<Font> {
         String::new()
     };
 
-    let font = Font {
+    let mut font = Font {
         info: file.info,
         axes: file.axes,
         masters: file.masters,
@@ -633,6 +633,9 @@ pub fn open(dir: &Path) -> Result<Font> {
         variable_fonts: file.variable_fonts,
         export_presets: file.export_presets,
     };
+    if file.format_version < 41 {
+        crate::kerning::move_rtl_pairs(&mut font);
+    }
     font.validate()?;
     Ok(font)
 }
