@@ -54,17 +54,19 @@ impl Documents {
         *self.active.lock().unwrap_or_else(|e| e.into_inner()) = Some(label.to_string());
     }
 
-    /// Forgets a closed window's font; another open window becomes the active one.
-    pub fn remove(&self, label: &str, open: &[String]) {
+    /// Forgets a closed window's font. When it was the active one, another open
+    /// window takes over and is returned.
+    pub fn remove(&self, label: &str, open: &[String]) -> Option<String> {
         self.docs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(label);
-        if self.active() == label {
-            if let Some(next) = open.iter().find(|l| *l != label) {
-                self.set_active(next);
-            }
+        if self.active() != label {
+            return None;
         }
+        let next = open.iter().find(|l| *l != label)?;
+        self.set_active(next);
+        Some(next.clone())
     }
 
     /// Every window that has a font, the main window first, then in opening order.
@@ -166,9 +168,15 @@ pub fn glyph_clipboard(clipboard: State<Clipboard>) -> CmdResult<Option<String>>
     Ok(clipboard.0.lock().map_err(|e| e.to_string())?.clone())
 }
 
-/// Brings forward the window that already has the font at `path`, if one does.
+/// Brings forward the window that already has the font at `path`, if one does,
+/// and hands another window the `link` to follow.
 #[tauri::command]
-pub fn focus_font(app: AppHandle, path: String) -> CmdResult<bool> {
+pub fn focus_font(
+    app: AppHandle,
+    webview: Webview,
+    path: String,
+    link: Option<Link>,
+) -> CmdResult<bool> {
     let open = app.state::<Documents>().with_fonts();
     let already = open
         .iter()
@@ -178,6 +186,13 @@ pub fn focus_font(app: AppHandle, path: String) -> CmdResult<bool> {
     };
     let _ = window.unminimize();
     window.set_focus().map_err(|e| e.to_string())?;
+    if let Some(link) = link {
+        // Not to the caller itself, which would ask again.
+        if window.label() != webview.label() {
+            app.emit_to(window.label(), "open-link", link)
+                .map_err(|e| e.to_string())?;
+        }
+    }
     Ok(true)
 }
 
@@ -318,6 +333,12 @@ pub(crate) fn focused(app: &AppHandle, label: &str) {
     let docs = app.state::<Documents>();
     let changed = docs.active() != label;
     docs.set_active(label);
+    activated(app, label, changed);
+}
+
+/// Follows the window that is now the active one.
+pub(crate) fn activated(app: &AppHandle, label: &str, changed: bool) {
+    let docs = app.state::<Documents>();
     // Custom glyph data belongs to the folder of the font being worked on.
     let folder = {
         let state = docs.of(label);
@@ -346,7 +367,8 @@ mod tests {
         // A preview window sees the window used last.
         docs.set_active("font-1");
         assert!(Arc::ptr_eq(&docs.of("preview"), &second));
-        docs.remove("font-1", &["main".into(), "preview".into()]);
+        let next = docs.remove("font-1", &["main".into(), "preview".into()]);
+        assert_eq!(next.as_deref(), Some("main"));
         assert_eq!(docs.active(), "main");
         assert!(!Arc::ptr_eq(&docs.of("font-1"), &second));
     }
