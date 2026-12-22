@@ -87,6 +87,85 @@ const SAME_TAG: &[&str] = &[
 /// parts are substituted by them.
 const LIGATURE_TAGS: &[&str] = &["dlig", "hlig", "rlig", "afrc"];
 
+/// Features `aalt` does not refer to: those that compose or shape rather than
+/// offer alternates, as in Glyphs' own `aalt`.
+const NOT_IN_AALT: &[&str] = &[
+    "aalt", "ccmp", "liga", "dlig", "rlig", "hlig", "afrc", "cpsp", "vert", "vrt2", "nukt", "akhn",
+    "rphf", "rkrf", "pref", "blwf", "half", "pstf", "vatu", "haln", "cjct", "pres", "abvs", "blws",
+    "psts",
+];
+
+/// The parts of a ligature named for its script, as in `beh_reh-ar.fina` or
+/// `yod_yod-hb`: the script suffix belongs to every part. Arabic parts take the
+/// joined forms that give the ligature its own form.
+fn script_ligature(name: &str, has: impl Fn(&str) -> bool) -> Option<Vec<String>> {
+    let (base, form) = name.split_once('.').unwrap_or((name, ""));
+    // Yiddish's double yod is named as one word.
+    if name == "yodyod-hb" {
+        return has("yod-hb").then(|| vec!["yod-hb".to_string(); 2]);
+    }
+    let (stem, script) = base.rsplit_once('-')?;
+    // Lam-alef is required, so `rlig` has it. Glyphs lists lam with alef maksura
+    // here as well.
+    let lam_alef = stem.starts_with("lam_alef") && !stem.starts_with("lam_alefMaksura");
+    if !stem.contains('_') || lam_alef || crate::indicfeatures::is_indic(name) {
+        return None;
+    }
+    let stems: Vec<&str> = stem.split('_').collect();
+    let parts: Vec<String> = if script == "ar" {
+        if !matches!(form, "" | "init" | "medi" | "fina") {
+            return None;
+        }
+        let first = if matches!(form, "" | "init") {
+            "init"
+        } else {
+            "medi"
+        };
+        let last = if matches!(form, "" | "fina") {
+            "fina"
+        } else {
+            "medi"
+        };
+        stems
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let joined = match i {
+                    0 => first,
+                    i if i + 1 == stems.len() => last,
+                    _ => "medi",
+                };
+                format!("{p}-ar.{joined}")
+            })
+            .collect()
+    } else if form.is_empty() {
+        stems.iter().map(|p| format!("{p}-{script}")).collect()
+    } else {
+        return None;
+    };
+    parts.iter().all(|p| has(p)).then_some(parts)
+}
+
+/// Ligature features skip marks, so that a vowel sign between two letters does
+/// not keep them apart. Rules that are about marks come first, without the flag.
+fn ignore_marks(font: &Font, lines: &mut Vec<String>) {
+    let is_mark = |name: &str| {
+        font.glyph(name)
+            .is_some_and(|g| g.category() == crate::glyphdata::Category::Mark)
+    };
+    let (mut out, rest): (Vec<String>, Vec<String>) =
+        std::mem::take(lines).into_iter().partition(|line| {
+            let input = line.trim().trim_start_matches("sub ");
+            let input = input.split(" by ").next().unwrap_or_default();
+            input.split_whitespace().any(is_mark)
+        });
+    if !rest.is_empty() {
+        out.push("  lookupflag IgnoreMarks;".to_string());
+        out.extend(rest);
+    }
+    *lines = out;
+}
+
 /// Tags the designer wrote by hand. Anything here is left out of generation.
 pub fn handwritten_tags(font: &Font) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
@@ -244,7 +323,7 @@ fn frac(font: &Font) -> Option<Vec<String>> {
     let fraction = named_or_encoded(font, "fraction", 0x2044)?;
     let figs: Vec<(&str, &str, &str)> = FIGURES
         .iter()
-        .filter(|f| font.glyph(f).is_some())
+        .filter(|f| font.glyph(f).is_some_and(|g| g.export))
         .filter_map(|f| numr_dnom(font, f).map(|(n, d)| (*f, n, d)))
         .collect();
     if figs.is_empty() {
@@ -255,7 +334,7 @@ fn frac(font: &Font) -> Option<Vec<String>> {
     let numr = join(figs.iter().map(|f| f.1).collect());
     let dnom = join(figs.iter().map(|f| f.2).collect());
     let mut lines = Vec::new();
-    if font.glyph("slash").is_some() {
+    if font.glyph("slash").is_some_and(|g| g.export) {
         lines.extend([
             "  lookup FractionBar {".to_string(),
             format!("    sub slash by {fraction};"),
@@ -277,7 +356,7 @@ fn frac(font: &Font) -> Option<Vec<String>> {
 /// `ordn`'s contextual part: `ordfeminine` and `ordmasculine` after figures, and the
 /// numero sign from `N o period`. Suffixed `.ordn` glyphs are added by the suffix rules.
 fn ordn(font: &Font) -> Option<Vec<String>> {
-    let has = |n: &str| font.glyph(n).is_some();
+    let has = |n: &str| font.glyph(n).is_some_and(|g| g.export);
     let figs: Vec<&str> = FIGURES.iter().copied().filter(|f| has(f)).collect();
     let mut lines = Vec::new();
     if !figs.is_empty() {
@@ -381,7 +460,8 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
     let mut alternates: BTreeMap<String, Vec<String>> = BTreeMap::new();
     // (script, language) → (base, alternate), from `.loclXXX` names.
     let mut locl: LoclRules = BTreeMap::new();
-    let has = |n: &str| font.glyph(n).is_some();
+    // A rule that names a glyph left out of the font would not compile.
+    let has = |n: &str| font.glyph(n).is_some_and(|g| g.export);
     fn put(blocks: &mut BTreeMap<String, Vec<String>>, tag: &str, base: &str, alt: &str) {
         blocks
             .entry(tag.to_string())
@@ -393,8 +473,28 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
         blocks.entry(tag.to_string()).or_default().push(line);
     }
 
-    for g in &font.glyphs {
+    for g in font.glyphs.iter().filter(|g| g.export) {
         let name = g.name.as_str();
+        if let Some(parts) = script_ligature(name, has) {
+            let line = format!("  sub {} by {name};", parts.join(" "));
+            put_line(&mut blocks, "dlig", line);
+            continue;
+        }
+        // `zeroinferior`, `onesuperior`: the other way of naming these figures.
+        for (ending, tags) in [("inferior", &["subs", "sinf"][..]), ("superior", &["sups"])] {
+            let Some(base) = name.strip_suffix(ending).filter(|b| has(b)) else {
+                continue;
+            };
+            // A suffixed glyph for the same place wins.
+            if !["subs", "sinf", "sups"]
+                .iter()
+                .any(|s| tags.contains(s) && has(&format!("{base}.{s}")))
+            {
+                for tag in tags {
+                    put(&mut blocks, tag, base, name);
+                }
+            }
+        }
         if let Some((base, suf)) = name.rsplit_once('.') {
             // f_f_i.dlig, one_fraction_two.afrc: the parts become the ligature.
             if LIGATURE_TAGS.contains(&suf) && !has(base) && base.contains('_') {
@@ -638,10 +738,13 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
         locl.entry((Some("latn"), "CAT".to_string())).or_default();
         for l in ["l", "L"] {
             if has(l) {
-                contextual.push((
-                    "CAT",
-                    format!("  sub {l} periodcentered' {l} by periodcentered.loclCAT;"),
-                ));
+                // Between capitals the dot sits higher, if there is a glyph for it.
+                let dot = if l == "L" && has("periodcentered.loclCAT.case") {
+                    "periodcentered.loclCAT.case"
+                } else {
+                    "periodcentered.loclCAT"
+                };
+                contextual.push(("CAT", format!("  sub {l} periodcentered' {l} by {dot};")));
             }
         }
     }
@@ -685,7 +788,17 @@ fn collect(font: &Font) -> BTreeMap<String, Vec<String>> {
         }
     }
 
-    if !alternates.is_empty() {
+    for tag in ["rlig", "liga", "dlig"] {
+        if let Some(lines) = blocks.get_mut(tag) {
+            ignore_marks(font, lines);
+        }
+    }
+
+    // `aalt` also refers to the other features; `generate` adds those lines, for
+    // the features that are switched on.
+    let hand = handwritten_tags(font);
+    let referenced = |t: &String| !NOT_IN_AALT.contains(&t.as_str()) && !hand.contains(t);
+    if !alternates.is_empty() || blocks.keys().any(referenced) {
         let lines: Vec<String> = alternates
             .iter()
             .map(|(base, alts)| format!("  sub {base} from [{}];", alts.join(" ")))
@@ -824,19 +937,29 @@ pub fn generate(font: &Font) -> String {
     let blocks = collect(font);
     let hand = handwritten_tags(font);
     let mut out = String::new();
-    for tag in ordered_tags(font) {
+    let written: Vec<String> = ordered_tags(font)
+        .into_iter()
+        .filter(|t| font.feature_settings.automatic.contains(t) && !hand.contains(t))
+        .collect();
+    for tag in &written {
         let tag = tag.as_str();
-        if !font.feature_settings.automatic.contains(tag) || hand.contains(tag) {
-            continue;
-        }
         let Some(lines) = blocks.get(tag) else {
             continue;
         };
+        let mut lines = lines.clone();
+        if tag == "aalt" {
+            let references = written
+                .iter()
+                .filter(|t| !NOT_IN_AALT.contains(&t.as_str()))
+                .filter(|t| blocks.get(*t).is_some_and(|l| !l.is_empty()))
+                .map(|t| format!("  feature {t};"));
+            lines.splice(0..0, references);
+        }
         if lines.is_empty() {
             continue;
         }
         out.push_str(&format!("feature {tag} {{\n"));
-        for l in lines {
+        for l in &lines {
             out.push_str(l);
             out.push('\n');
         }
@@ -1073,6 +1196,71 @@ mod tests {
     }
 
     #[test]
+    fn names_as_glyphs_writes_them() {
+        // SMO-470: the rules Glyphs generates for Rubik.
+        let mut f = font_with(&[
+            "zero",
+            "zeroinferior",
+            "one",
+            "onesuperior",
+            "beh-ar.init",
+            "beh-ar.medi",
+            "reh-ar.fina",
+            "beh_reh-ar",
+            "beh_reh-ar.fina",
+            "lam-ar.init",
+            "alef-ar.fina",
+            "alefMaksura-ar.fina",
+            "lam_alef-ar",
+            "lam_alefMaksura-ar",
+            "yod-hb",
+            "yodyod-hb",
+            "l",
+            "L",
+            "periodcentered",
+            "periodcentered.loclCAT",
+            "periodcentered.loclCAT.case",
+        ]);
+        enable_all(&mut f);
+        let code = generate(&f);
+        for expected in [
+            "feature subs {\n  sub zero by zeroinferior;",
+            "feature sinf {\n  sub zero by zeroinferior;",
+            "feature sups {\n  sub one by onesuperior;",
+            "feature dlig {\n  lookupflag IgnoreMarks;\n",
+            "  sub beh-ar.init reh-ar.fina by beh_reh-ar;",
+            "  sub beh-ar.medi reh-ar.fina by beh_reh-ar.fina;",
+            "  sub L periodcentered' L by periodcentered.loclCAT.case;",
+            "  sub l periodcentered' l by periodcentered.loclCAT;",
+            "  feature subs;\n",
+        ] {
+            assert!(code.contains(expected), "missing {expected:?} in:\n{code}");
+        }
+        assert!(code.contains("  sub yod-hb yod-hb by yodyod-hb;"), "{code}");
+        // Lam-alef is required only; with alef maksura it is in both.
+        let dlig = code.split("feature dlig {").nth(1).unwrap();
+        let dlig = dlig.split("} dlig;").next().unwrap();
+        assert!(dlig.contains("by lam_alefMaksura-ar;"), "{dlig}");
+        assert!(!dlig.contains("by lam_alef-ar;"), "{dlig}");
+        assert!(!code.contains("feature dlig;"), "{code}");
+        // A feature that is switched off is not referred to.
+        f.feature_settings.automatic.remove("sinf");
+        assert!(!generate(&f).contains("feature sinf;"));
+    }
+
+    #[test]
+    fn glyphs_that_are_not_exported_are_left_out() {
+        let mut f = font_with(&["a", "a.case", "b", "b.case", "f", "i", "f_i"]);
+        for name in ["b", "f_i"] {
+            f.glyph_mut(name).unwrap().export = false;
+        }
+        enable_all(&mut f);
+        let code = generate(&f);
+        assert!(code.contains("sub a by a.case;"), "{code}");
+        assert!(!code.contains("b.case") && !code.contains("f_i"), "{code}");
+    }
+
+    #[test]
     fn variant_suffixes_get_their_features() {
         // SMO-470: width, kana and character variant alternates.
         let mut f = font_with(&[
@@ -1127,7 +1315,10 @@ mod tests {
             liga.contains("sub f i by f_i;") && liga.contains("sub t t by t_t.liga;"),
             "{g}"
         );
-        assert!(g.contains("feature dlig {\n  sub c t by c_t;"), "{g}");
+        assert!(
+            g.contains("feature dlig {\n  lookupflag IgnoreMarks;\n  sub c t by c_t;"),
+            "{g}"
+        );
     }
 
     #[test]
@@ -1643,9 +1834,9 @@ mod tests {
         enable_all(&mut f);
         let code = generate(&f);
         for expected in [
-            "feature dlig {\n  sub f f i by f_f_i.dlig;\n} dlig;",
+            "feature dlig {\n  lookupflag IgnoreMarks;\n  sub f f i by f_f_i.dlig;\n} dlig;",
             "feature hlig {\n  sub c t by c_t.hlig;\n} hlig;",
-            "feature rlig {\n  sub x x by x_x.rlig;\n} rlig;",
+            "feature rlig {\n  lookupflag IgnoreMarks;\n  sub x x by x_x.rlig;\n} rlig;",
             "feature afrc {\n  sub one fraction two by one_fraction_two.afrc;\n} afrc;",
             "feature sinf {\n  sub a by a.sinf;",
             "  sub a by a.ordn;",
