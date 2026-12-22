@@ -125,6 +125,7 @@ export async function pickMetricsSource(): Promise<string | null> {
     multiple: false,
     title: t("Import metrics from"),
     filters: [
+      { name: t("Kernest metrics"), extensions: ["kmetrics"] },
       { name: t("AFM metrics"), extensions: ["afm"] },
       { name: t("Kernest font"), extensions: ["kernest"] },
       { name: t("Font sources"), extensions: ["glyphs", "designspace", "plist"] },
@@ -133,6 +134,16 @@ export async function pickMetricsSource(): Promise<string | null> {
     ],
   });
   return typeof picked === "string" ? picked : null;
+}
+
+/** Picks where to write a metrics file (File › Export Metrics…). */
+export async function pickMetricsSavePath(name: string): Promise<string | null> {
+  if (!isTauri) return null;
+  return save({
+    title: t("Export metrics"),
+    defaultPath: `${name}.kmetrics`,
+    filters: [{ name: t("Kernest metrics"), extensions: ["kmetrics"] }],
+  });
 }
 
 /** Picks another font to copy masters from (Font Info › Masters › Add from font…). */

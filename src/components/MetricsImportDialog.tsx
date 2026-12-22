@@ -7,18 +7,29 @@ interface Props {
   path: string;
   info: MetricsSourceInfo;
   onCancel: () => void;
-  onApply: (sourceMasterId: string, keep: KeepSide, widths: boolean, kerning: boolean) => Promise<void>;
+  /** How many glyphs are selected, for "Selected glyphs only". */
+  selected: number;
+  onApply: (sourceMasterId: string, keep: KeepSide, widths: boolean, kerning: boolean, selectedOnly: boolean, keepAligned: boolean) => Promise<void>;
 }
+
+const MODES: [KeepSide, string, string][] = [
+  ["left", "Left sidebearing and width", "The right sidebearing follows."],
+  ["right", "Right sidebearing and width", "The left sidebearing follows."],
+  ["both", "Both sidebearings", "The width follows."],
+  ["center", "Width, outline centred", "Both sidebearings become equal."],
+];
 
 const STORAGE_KEY = "kernest.metricsKeep";
 
 /**
- * S24 · Import widths, sidebearings and kerning from an AFM file or another font.
- * The chosen sidebearing stays fixed while the imported width is applied.
+ * S24 · Import widths, sidebearings and kerning from an AFM file, a metrics file
+ * or another font.
  */
-export function MetricsImportDialog({ path, info, onCancel, onApply }: Props) {
+export function MetricsImportDialog({ path, info, selected, onCancel, onApply }: Props) {
+  const [selectedOnly, setSelectedOnly] = useState(false);
+  const [keepAligned, setKeepAligned] = useState(true);
   const [sourceMasterId, setSourceMasterId] = useState(info.masters[0]?.id ?? "");
-  const [keep, setKeep] = useState<KeepSide>(() => (localStorage.getItem(STORAGE_KEY) === "right" ? "right" : "left"));
+  const [keep, setKeep] = useState<KeepSide>(() => MODES.find(([id]) => id === localStorage.getItem(STORAGE_KEY))?.[0] ?? "left");
   const [widths, setWidths] = useState(true);
   const [kerning, setKerning] = useState(info.kerningPairs > 0);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +48,7 @@ export function MetricsImportDialog({ path, info, onCancel, onApply }: Props) {
     setBusy(true);
     try {
       localStorage.setItem(STORAGE_KEY, keep);
-      await onApply(sourceMasterId, keep, widths, kerning);
+      await onApply(sourceMasterId, keep, widths, kerning, selectedOnly && selected > 0, keepAligned);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -76,15 +87,20 @@ export function MetricsImportDialog({ path, info, onCancel, onApply }: Props) {
             </label>
           </div>
           {widths && (
-            <div className="svg-placements" role="radiogroup" aria-label={t("Keep sidebearing")}>
-              <span className="k-label">{t("Keep sidebearing")}</span>
+            <div className="svg-placements" role="radiogroup" aria-label={t("Import")}>
+              {MODES.map(([id, label, hint]) => (
+                <label key={id} className="check-row">
+                  <input type="radio" name="keep-side" checked={keep === id} onChange={() => setKeep(id)} />
+                  <span className="k-label">{t(label)}<span className="muted k-caption"> — {t(hint)}</span></span>
+                </label>
+              ))}
               <label className="check-row">
-                <input type="radio" name="keep-side" checked={keep === "left"} onChange={() => setKeep("left")} />
-                <span className="k-label">{t("Left")}<span className="muted k-caption"> — {t("The outline slides to keep the source's left sidebearing.")}</span></span>
+                <input type="checkbox" checked={keepAligned} onChange={(e) => setKeepAligned(e.target.checked)} />
+                <span className="k-label">{t("Keep aligned components")}</span>
               </label>
               <label className="check-row">
-                <input type="radio" name="keep-side" checked={keep === "right"} onChange={() => setKeep("right")} />
-                <span className="k-label">{t("Right")}<span className="muted k-caption"> — {t("The outline slides to keep the source's right sidebearing.")}</span></span>
+                <input type="checkbox" checked={selectedOnly && selected > 0} disabled={selected === 0} onChange={(e) => setSelectedOnly(e.target.checked)} />
+                <span className="k-label">{t("Selected glyphs only")}</span>
               </label>
             </div>
           )}

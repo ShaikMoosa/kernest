@@ -1861,6 +1861,8 @@ pub struct UfoExportOptions {
     pub decompose_smart: bool,
     /// Write colour layers as named UFO layers instead of leaving them out.
     pub color_layers: bool,
+    /// Name the glyphs by their production names.
+    pub production_names: bool,
 }
 
 /// The UFO folders and designspace written, with anything the format can't carry.
@@ -1887,6 +1889,23 @@ pub fn export_ufo(
     } else {
         font.clone()
     });
+    if opts.production_names {
+        let renames: std::collections::BTreeMap<String, String> = work
+            .glyphs
+            .iter()
+            .filter_map(|g| {
+                let p = g
+                    .production_name
+                    .clone()
+                    .or_else(|| g.custom_entry().and_then(|e| e.production))?;
+                (p != g.name).then(|| (g.name.clone(), p))
+            })
+            .collect();
+        work = kernest_core::rename::rename_glyphs(&work, &renames)?.0;
+        for g in &mut work.glyphs {
+            g.production_name = None;
+        }
+    }
     let selected: Vec<Master> = if opts.masters.is_empty() {
         work.masters.clone()
     } else {
@@ -3151,6 +3170,7 @@ pub(crate) mod tests {
             masters: vec![],
             decompose_smart: false,
             color_layers: false,
+            production_names: false,
         };
         let all = export_ufo(&f, dir.path(), &opts).unwrap();
         assert_eq!(all.files.len(), 3);
@@ -3193,6 +3213,7 @@ pub(crate) mod tests {
                 masters: vec![],
                 decompose_smart: false,
                 color_layers: true,
+                production_names: false,
             },
         )
         .unwrap();
@@ -3207,6 +3228,7 @@ pub(crate) mod tests {
                 masters: vec![],
                 decompose_smart: false,
                 color_layers: false,
+                production_names: false,
             },
         )
         .unwrap();
@@ -3330,6 +3352,7 @@ pub(crate) mod tests {
                 masters: vec![],
                 decompose_smart: false,
                 color_layers: false,
+                production_names: false,
             },
         )
         .unwrap();

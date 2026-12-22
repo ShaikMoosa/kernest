@@ -1,3 +1,4 @@
+import { askUser } from "../lib/confirm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { componentMatrix, componentParts, endNear, featureT, insertOnSegment, joinEnds, mirrorHandle, nearestT, nudgeProportional, openAt } from "../lib/pathGestures";
 import { TextGlyphList } from "./TextGlyphList";
@@ -100,7 +101,7 @@ export type EditCommand = "add-component" | "cut" | "copy" | "paste" | "correct-
   | "edit-background" | "to-background" | "add-to-background" | "swap-background" | "clear-background"
   | "open-corner" | "reconnect-nodes" | "connect-nodes" | "close-open-paths" | "make-node-first" | "reverse-contours" | "tidy-up" | "round-coordinates"
   | "harmonize" | "super-smooth" | "align-selection" | "component-from-selection" | "union" | "subtract" | "intersect" | "focus-path" | "clear-focus"
-  | "select-all" | "deselect-all" | "invert-selection" | "zoom-in" | "zoom-out" | "zoom-fit" | "zoom-actual" | "zoom-selection" | "duplicate" | "delete" | "delete-open" | "shape-order";
+  | "select-all" | "deselect-all" | "invert-selection" | "zoom-in" | "zoom-out" | "zoom-fit" | "zoom-actual" | "zoom-selection" | "duplicate" | "delete" | "delete-open" | "shape-order" | "copy-svg";
 export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new CustomEvent("kernest:edit", { detail: name }));
 
 // Clipboard shared by all Edit View tabs; also mirrored to the system clipboard as JSON.
@@ -1157,6 +1158,19 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       }
     });
   }), [glyph, masterId, strokeCall]);
+
+  // SMO-478 · Another app's outlines, added to the layer; ones that would land
+  // outside the glyph can be moved to the origin first.
+  const pasteOutlines = useCallback((text: string) => strokeCall(async () => {
+    let r = await backend.pasteOutlines(glyph, masterId, text);
+    if (r.outside) {
+      const move = await askUser({ title: t("Paste outlines"), message: t("These outlines would land outside the glyph. Move them to the origin?"), okLabel: t("Move") });
+      r = await backend.pasteOutlines(glyph, masterId, text, move);
+    }
+    if (r.warnings.length) onWarning?.(r.warnings.map((w) => translateMessage(w)).join(" "));
+    onStructureChanged?.(r.status);
+    return backend.glyphLayer(glyph, masterId);
+  }), [glyph, masterId, strokeCall, onWarning, onStructureChanged]);
 
   // SMO-72: the TrueType Instructor saves the layer's whole hint list.
   const saveTt = useCallback((list: TtHint[]) => strokeCall(() => backend.setTtHints(glyph, masterId, list)), [glyph, masterId, strokeCall]);
@@ -2644,7 +2658,17 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       }
       return;
     }
+    if (name === "copy-svg") {
+      await backend.layerSvg(glyph, masterId).then((svg) => navigator.clipboard.writeText(svg)).catch(onError);
+      return;
+    }
     if (name === "paste") {
+      // SMO-478 · Outlines copied in Illustrator, Affinity or Figma arrive as SVG or EPS.
+      const text = (await navigator.clipboard.readText().catch(() => "")).trim();
+      if (text.startsWith("%!") || (text.startsWith("<") && text.includes("<svg"))) {
+        await pasteOutlines(text);
+        return;
+      }
       const clip = await readClipboard();
       if (!clip) return;
       const { paths, comps } = latest.current;
@@ -2655,7 +2679,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       setCompSel(new Set(clip.components.map((_, i) => comps.length + i)));
       commit(nextPaths, nextComps);
     }
-  }, [commit, selectedContent, accept, glyph, masterId, onError, toggleBackground, currentSelection, runPathEdit, zoomAt, fit, tool]);
+  }, [commit, selectedContent, accept, glyph, masterId, onError, toggleBackground, currentSelection, runPathEdit, zoomAt, fit, tool, pasteOutlines]);
 
   useEffect(() => {
     if (!active) return;
@@ -2948,6 +2972,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         add(cmd(t("Copy"), "copy", "Ctrl+C"));
       }
       add(cmd(t("Paste"), "paste", "Ctrl+V"));
+      add(cmd(t("Copy as SVG"), "copy-svg"));
       if (picked) {
         add(cmd(t("Duplicate"), "duplicate", "Ctrl+D"));
         add({ ...cmd(t("Delete"), "delete", "Del"), danger: true });

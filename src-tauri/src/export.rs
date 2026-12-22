@@ -133,6 +133,7 @@ pub async fn export_ufo(
     masters: Option<Vec<String>>,
     decompose_smart: Option<bool>,
     color_layers: Option<bool>,
+    production_names: Option<bool>,
 ) -> CmdResult<UfoExportReport> {
     let out_dir = PathBuf::from(out_dir.trim());
     if out_dir.as_os_str().is_empty() {
@@ -152,6 +153,7 @@ pub async fn export_ufo(
         masters: masters.unwrap_or_default(),
         decompose_smart: decompose_smart.unwrap_or(false),
         color_layers: color_layers.unwrap_or(false),
+        production_names: production_names.unwrap_or(false),
     };
     tauri::async_runtime::spawn_blocking(move || kernest_export::export_ufo(&font, &out_dir, &opts))
         .await

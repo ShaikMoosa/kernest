@@ -30,6 +30,7 @@ export function UfoExportDialog({ fontPath, onClose }: { fontPath: string | null
   const [picked, setPicked] = useState<string[]>([]);
   const [decomposeSmart, setDecomposeSmart] = useState(false);
   const [colorLayers, setColorLayers] = useState(false);
+  const [productionNames, setProductionNames] = useState(false);
   const [dir, setDir] = useState(() => loadDir() || (fontPath ? fontPath.replace(/[\\/][^\\/]+$/, "") : ""));
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<UfoExportReport | null>(null);
@@ -60,7 +61,7 @@ export function UfoExportDialog({ fontPath, onClose }: { fontPath: string | null
     setReport(null);
     try {
       saveDir(dir.trim());
-      setReport(await backend.exportUfo(dir.trim(), { masters: picked, decomposeSmart, colorLayers }));
+      setReport(await backend.exportUfo(dir.trim(), { masters: picked, decomposeSmart, colorLayers, productionNames }));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -105,6 +106,13 @@ export function UfoExportDialog({ fontPath, onClose }: { fontPath: string | null
               <span className="export-text">
                 <span className="k-body-strong">{t("Colour layers")}</span>
                 <span className="k-caption muted">{t("Write colour layers as named UFO layers.")}</span>
+              </span>
+            </label>
+            <label className="check-row export-option" aria-label={t("Production names")}>
+              <input type="checkbox" checked={productionNames} onChange={(e) => setProductionNames(e.target.checked)} />
+              <span className="export-text">
+                <span className="k-body-strong">{t("Production names")}</span>
+                <span className="k-caption muted">{t("Name the glyphs by their production names.")}</span>
               </span>
             </label>
           </fieldset>

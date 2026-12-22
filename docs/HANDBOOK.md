@@ -686,6 +686,13 @@ The buttons along the bottom of the Kerning window tidy the pairs of the current
 - Pasting a glyph whose name is taken by a drawn glyph adds it as `A.001`. **Paste Special** can paste only some data: outlines, width, sidebearings, metrics keys or kerning groups, in the active master or all.
 - **Alternates next to base** in Font View shows `a.sc` right after `a`.
 
+## Vector apps and metrics
+
+- **Ctrl+V** in Edit View adds outlines copied in Illustrator, Affinity or Figma (SVG or EPS); if they would land outside the glyph, Kernest offers to move them. **Copy as SVG** in the canvas menu copies the layer for a vector app.
+- **Import Outlines** offers to add glyphs for files named after ones the font lacks. A stroked path in a PDF becomes a stroked path with the same width.
+- **File › Export Metrics…** writes one master's widths, sidebearings, kerning and groups to a `.kmetrics` file (Kernest's own format). **Import Metrics** reads it, an AFM file or a font, in four sidebearing modes, for all or the selected glyphs, optionally leaving aligned components alone.
+- UFO export can name glyphs by their **production names**.
+
 ## Masters, axes and instances
 
 In **Font Info**:

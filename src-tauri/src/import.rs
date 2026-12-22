@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use kernest_core::{geometry, Font, Shape};
 use kernest_import::{
-    apply_metrics, from_font, import, parse_afm, vector_shapes, write_glyphs, KeepSide, Placement,
-    VectorKind, EXTENSIONS,
+    apply_metrics_to, from_font, import, parse_afm, parse_metrics, vector_shapes, write_glyphs,
+    write_metrics, KeepSide, MetricsScope, Placement, VectorKind, EXTENSIONS,
 };
 use serde::Serialize;
 use tauri::State;
@@ -215,6 +215,8 @@ pub struct SvgFilesResult {
     /// Glyphs whose outlines were replaced, matched by file name.
     changed: Vec<String>,
     warnings: Vec<String>,
+    /// Files whose name matches no glyph, so the glyph can be added for them.
+    unmatched: Vec<String>,
     status: DocStatus,
 }
 
@@ -326,8 +328,10 @@ fn import_svg_files_in(
     master_id: &str,
     placement: Placement,
     target: Option<&str>,
+    add_missing: bool,
 ) -> CmdResult<SvgFilesResult> {
     let mut next = doc.font.clone();
+    let mut unmatched = Vec::new();
     let mut changed: Vec<String> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
     let mut skipped_locked = false;
@@ -338,10 +342,18 @@ fn import_svg_files_in(
             warnings.push(format!("\"{path}\" has no usable file name."));
             continue;
         };
+        if add_missing && next.glyph(stem).is_none() {
+            let added = kernest_core::glyphset::parse_glyph_list(stem)
+                .and_then(|list| kernest_core::glyphset::add_glyphs(&next, &list))?;
+            next = added.font;
+        }
         let stem = match (next.glyph(stem), target) {
             (Some(_), _) => stem.to_string(),
             (None, Some(t)) if single && next.glyph(t).is_some() => t.to_string(),
             _ => {
+                if kernest_core::glyphset::valid_name(stem) {
+                    unmatched.push(path.clone());
+                }
                 warnings.push(format!("No glyph named \"{stem}\"; the file was left out."));
                 continue;
             }
@@ -398,8 +410,125 @@ fn import_svg_files_in(
     Ok(SvgFilesResult {
         changed,
         warnings,
+        unmatched,
         status: status(doc),
     })
+}
+
+/// What pasting outlines from another app did.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PastedOutlines {
+    /// The outlines would land outside the glyph; nothing was pasted yet.
+    outside: bool,
+    warnings: Vec<String>,
+    status: DocStatus,
+}
+
+/// Plain paste of SVG or EPS from another app: the outlines are added to the layer.
+/// When they would land outside it and `fit` isn't given, nothing changes and the
+/// answer says so; `fit` then moves them to the origin, or leaves them where they are.
+#[tauri::command]
+pub fn paste_outlines(
+    state: Doc,
+    glyph: String,
+    master_id: String,
+    text: String,
+    fit: Option<bool>,
+) -> CmdResult<PastedOutlines> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    paste_outlines_in(doc, &glyph, &master_id, &text, fit)
+}
+
+fn paste_outlines_in(
+    doc: &mut Document,
+    glyph: &str,
+    key: &str,
+    text: &str,
+    fit: Option<bool>,
+) -> CmdResult<PastedOutlines> {
+    ensure_glyph_unlocked(&doc.font, glyph)?;
+    let Some(layer) = doc.font.glyph(glyph).and_then(|g| g.layer(key)) else {
+        return Err(format!("\"{glyph}\" has no layer \"{key}\""));
+    };
+    let kind = if text.starts_with("%!") {
+        VectorKind::Eps
+    } else {
+        VectorKind::Svg
+    };
+    let placement = if fit == Some(true) {
+        Placement::KeepSizeAtOrigin
+    } else {
+        Placement::KeepAsIs
+    };
+    let cap = cap_height(&doc.font, glyph, key);
+    let (mut shapes, warnings) = vector_shapes(kind, text.as_bytes(), placement, cap)?;
+    if fit.is_none() {
+        let mut alone = kernest_core::Layer::new("paste", layer.width);
+        alone.shapes = shapes.clone();
+        let metrics = doc.font.master(&layer.master_id).map(|m| m.metrics);
+        let upm = f64::from(doc.font.info.units_per_em);
+        let outside = geometry::bounds(&doc.font, &alone).is_some_and(|b| {
+            let (top, bottom) = metrics.map_or((upm, -upm), |m| (m.ascender, m.descender));
+            let room = upm * 0.2;
+            b.max_y > top + room
+                || b.min_y < bottom - room
+                || b.max_x > layer.width + upm
+                || b.min_x < -upm
+        });
+        if outside {
+            return Ok(PastedOutlines {
+                outside: true,
+                warnings,
+                status: status(doc),
+            });
+        }
+    }
+    let mut next = doc.font.clone();
+    if let Some(l) = next.glyph_mut(glyph).and_then(|g| g.layer_mut(key)) {
+        l.shapes.append(&mut shapes);
+    }
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(PastedOutlines {
+        outside: false,
+        warnings,
+        status: status(doc),
+    })
+}
+
+/// A layer as an SVG document, for pasting into a vector app. The box runs from the
+/// ascender to the descender over the glyph's width.
+#[tauri::command]
+pub fn layer_svg(state: Doc, glyph: String, master_id: String) -> CmdResult<String> {
+    let mut guard = lock(&state)?;
+    let font = &doc_mut(&mut guard)?.font;
+    let layer = font
+        .glyph(&glyph)
+        .and_then(|g| g.layer(&master_id))
+        .ok_or_else(|| format!("\"{glyph}\" has no layer \"{master_id}\""))?;
+    let (top, bottom) = font.master(&layer.master_id).map_or((800.0, -200.0), |m| {
+        (m.metrics.ascender, m.metrics.descender)
+    });
+    // Strokes are written as the outlines they draw.
+    let drawn = kernest_core::stroke::expand_font(font);
+    let layer = drawn
+        .glyph(&glyph)
+        .and_then(|g| g.layer(&master_id))
+        .unwrap_or(layer);
+    Ok(format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 {y} {w} {h}\"><path transform=\"scale(1 -1)\" d=\"{d}\"/></svg>",
+        w = layer.width,
+        h = top - bottom,
+        y = -top,
+        d = geometry::svg_path(&drawn, layer),
+    ))
 }
 
 #[tauri::command]
@@ -409,12 +538,20 @@ pub fn import_svg_files(
     master_id: String,
     placement: String,
     target: Option<String>,
+    add_missing: Option<bool>,
 ) -> CmdResult<SvgFilesResult> {
     let placement = parse_placement(&placement)?;
     let files = read_vector_files(&paths);
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    import_svg_files_in(doc, files, &master_id, placement, target.as_deref())
+    import_svg_files_in(
+        doc,
+        files,
+        &master_id,
+        placement,
+        target.as_deref(),
+        add_missing.unwrap_or(false),
+    )
 }
 
 // ---------- Import metrics (S24) ----------
@@ -478,14 +615,34 @@ fn extension(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+fn read_metrics_file(path: &Path) -> CmdResult<kernest_import::SourceMetrics> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("\"{}\" couldn't be read: {e}", path.display()))?;
+    parse_metrics(&text)
+}
+
+/// File › Export Metrics: one master's spacing and kerning as a `.kmetrics` file.
+#[tauri::command]
+pub fn export_metrics(state: Doc, master_id: String, path: String) -> CmdResult<()> {
+    let text = {
+        let mut guard = lock(&state)?;
+        write_metrics(&doc_mut(&mut guard)?.font, &master_id)?
+    };
+    std::fs::write(&path, text).map_err(|e| format!("\"{path}\" couldn't be written: {e}"))
+}
+
 /// Reads a metrics source without touching the open font, for the import dialog.
 #[tauri::command]
 pub async fn read_metrics_source(path: String) -> CmdResult<MetricsSourceInfo> {
     let p = PathBuf::from(path.trim());
-    if extension(&p) == "afm" {
-        let m = read_afm(&p)?;
+    if extension(&p) == "afm" || extension(&p) == "kmetrics" {
+        let (kind, m) = if extension(&p) == "afm" {
+            ("afm", read_afm(&p)?)
+        } else {
+            ("metrics", read_metrics_file(&p)?)
+        };
         return Ok(MetricsSourceInfo {
-            kind: "afm".into(),
+            kind: kind.into(),
             masters: Vec::new(),
             glyphs: m.widths.len(),
             kerning_pairs: m.kerning.len(),
@@ -517,9 +674,10 @@ fn import_metrics_in(
     keep: KeepSide,
     widths: bool,
     kerning: bool,
+    scope: &MetricsScope,
 ) -> CmdResult<MetricsResult> {
     let (next, changed, warnings) =
-        apply_metrics(&doc.font, master_id, src, keep, widths, kerning)?;
+        apply_metrics_to(&doc.font, master_id, src, keep, widths, kerning, scope)?;
     if doc
         .history
         .apply_font(&mut doc.font, next)
@@ -534,6 +692,7 @@ fn import_metrics_in(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn import_metrics(
     state: Doc,
@@ -543,11 +702,15 @@ pub async fn import_metrics(
     keep: String,
     widths: bool,
     kerning: bool,
+    only: Option<Vec<String>>,
+    keep_aligned: Option<bool>,
 ) -> CmdResult<MetricsResult> {
     let keep =
         KeepSide::parse(&keep).ok_or_else(|| format!("Unknown sidebearing option \"{keep}\"."))?;
     let p = PathBuf::from(path.trim());
-    let src = if extension(&p) == "afm" {
+    let src = if extension(&p) == "kmetrics" {
+        read_metrics_file(&p)?
+    } else if extension(&p) == "afm" {
         read_afm(&p)?
     } else {
         let font = tauri::async_runtime::spawn_blocking(move || load_source_font(&p))
@@ -562,7 +725,18 @@ pub async fn import_metrics(
     };
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    import_metrics_in(doc, &src, &master_id, keep, widths, kerning)
+    import_metrics_in(
+        doc,
+        &src,
+        &master_id,
+        keep,
+        widths,
+        kerning,
+        &MetricsScope {
+            only: only.unwrap_or_default(),
+            keep_aligned: keep_aligned.unwrap_or(false),
+        },
+    )
 }
 
 #[cfg(test)]
@@ -653,6 +827,7 @@ mod svg_tests {
             "m01",
             Placement::FitCapHeight,
             None,
+            false,
         )
         .unwrap();
         assert_eq!(r.changed, vec!["A".to_string()]);
@@ -679,6 +854,7 @@ mod svg_tests {
             "m01",
             Placement::KeepSizeAtOrigin,
             None,
+            false,
         )
         .unwrap();
         assert_eq!(r.changed.len(), 2);
@@ -710,7 +886,16 @@ mod metrics_tests {
         let src = parse_afm(afm).unwrap();
         let mut doc = Document::new(sample_font(), None);
         let original = doc.font.clone();
-        let r = import_metrics_in(&mut doc, &src, "m01", KeepSide::Left, true, true).unwrap();
+        let r = import_metrics_in(
+            &mut doc,
+            &src,
+            "m01",
+            KeepSide::Left,
+            true,
+            true,
+            &MetricsScope::default(),
+        )
+        .unwrap();
         assert_eq!(r.changed, vec!["H".to_string()]);
         assert!(r.status.can_undo && r.status.dirty);
         assert_eq!(
