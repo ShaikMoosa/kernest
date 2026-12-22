@@ -49,7 +49,7 @@ import { AboutDialog } from "./components/AboutDialog";
 import { ScriptDialog } from "./components/ScriptDialog";
 import { PluginFilterDialog } from "./components/PluginFilterDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
-import { CompareDialog, CompareMastersDialog } from "./components/CompareDialog";
+import { CompareDialog, type CompareValue, CompareMastersDialog } from "./components/CompareDialog";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { isProjectPath, project, type ProjectView } from "./lib/project";
 import { language, LANGUAGES, saveLanguage, t, tn, translateMessage, type Lang } from "./lib/i18n";
@@ -982,11 +982,41 @@ export default function App() {
     const path = await pickFontSource(pickCompareSource);
     if (!path) return;
     try {
+      comparedPath.current = path;
       setCompare(await backend.compareFonts(path));
     } catch (e) {
       fail(e);
     }
   }, [font, fail]);
+
+  // SMO-494 · Use Left / Use Right: writes one compared value through the ordinary
+  // edit commands (so it can be undone), then compares again.
+  const comparedPath = useRef("");
+  const useCompared = async (v: CompareValue, into: "left" | "right") => {
+    if (!font || !compare) return;
+    const fonts = compare.mode !== "masters";
+    const target = (into === "right" ? compare.otherId : compare.currentId) ?? "";
+    try {
+      const info = await backend.fontInfo();
+      // Kerning and metric rows name their master.
+      const named = (name: string) => info.masters.find((m) => m.name === name) ?? info.masters.find((m) => m.id === target);
+      if (v.kind === "width") await backend.setMetric(v.glyph, target, "width", v.value);
+      else if (v.kind === "kerning") {
+        const m = fonts ? named(v.master) : info.masters.find((x) => x.id === target);
+        if (m) await backend.setKerningPair(m.id, v.left, v.right, v.value ?? 0, v.direction);
+      } else if (v.kind === "metric") {
+        const m = fonts ? named(v.master) : info.masters.find((x) => x.id === target);
+        if (m) await backend.updateMaster(m.id, m.name, m.location, { ...m.metrics, [v.field]: v.value });
+      } else if (v.field === "familyName" || v.field === "version") {
+        const [major, minor] = v.field === "version" ? v.value.split(".").map(Number) : [info.versionMajor, info.versionMinor];
+        await backend.setFontInfo(v.field === "familyName" ? v.value : info.familyName, info.unitsPerEm, major, minor);
+      } else await backend.setFontNames({ ...info.names, [v.field]: v.value });
+      await refreshAll(font.masterId);
+      setCompare(fonts ? await backend.compareFonts(comparedPath.current) : await backend.compareMasters(compare.currentId ?? "", compare.otherId ?? ""));
+    } catch (e) {
+      fail(e);
+    }
+  };
 
   // SMO-64 · File › Compare Masters…: two masters of the open font.
   const [pickMasters, setPickMasters] = useState(false);
@@ -2076,7 +2106,7 @@ export default function App() {
         />
       )}
       {compare && (
-        <CompareDialog report={compare} currentFamily={font?.familyName ?? ""} onClose={() => setCompare(null)} onOpenGlyph={openGlyph} />
+        <CompareDialog report={compare} currentFamily={font?.familyName ?? ""} onClose={() => setCompare(null)} onOpenGlyph={openGlyph} onUse={useCompared} />
       )}
       {projectView && <ProjectDialog view={projectView} onChange={setProjectView} onClose={() => { closeProject().catch(fail); }} />}
       {pickMasters && font && (

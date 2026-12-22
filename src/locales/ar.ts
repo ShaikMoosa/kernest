@@ -3504,4 +3504,9 @@ export const ar: Dict = {
   "Open a .ufo folder": "فتح مجلد ‎.ufo",
   "Kernest opens .kernest fonts, .glyphs files, .glyphspackage and .ufo folders and .glyphsproject projects, and imports .designspace, .otf, .ttf and .woff2 fonts.": "يفتح Kernest خطوط ‎.kernest وملفات ‎.glyphs ومجلدات ‎.glyphspackage و‎.ufo ومشاريع ‎.glyphsproject، ويستورد خطوط ‎.designspace و‎.otf و‎.ttf و‎.woff2.",
   "A UFO can't hold these changes: {list}.": "لا يمكن لملف UFO أن يحتوي على هذه التغييرات: {list}.",
+  "Use Left": "استخدام الأيسر",
+  "Use Right": "استخدام الأيمن",
+  "{name}: drag onto a point to start there, or onto another start point to swap the shapes": "{name}: اسحب إلى نقطة للبدء منها، أو إلى نقطة بداية أخرى لتبديل الشكلين",
+  "Shape Order": "ترتيب الأشكال",
+  "Shapes with the same number interpolate with each other. Drag a row or use the arrows to change a layer's order.": "الأشكال ذات الرقم نفسه تُستكمل فيما بينها. اسحب صفاً أو استخدم الأسهم لتغيير ترتيب الطبقة.",
 };

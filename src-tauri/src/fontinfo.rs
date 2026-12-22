@@ -629,6 +629,9 @@ pub fn add_master_from(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompareView {
+    /// The master each side's glyphs were read from; empty for another font's.
+    current_id: String,
+    other_id: String,
     file_name: String,
     family_name: String,
     /// "fonts" (the open font and a file) or "masters" (two masters of the open font).
@@ -669,7 +672,13 @@ pub fn compare_fonts(app: AppHandle, state: Doc, path: String) -> CmdResult<Comp
         kernest_core::compare::compare_fonts(f, &other)
     };
     let file_name = crate::docs::source_name(&path, &other);
+    let current_id = {
+        let mut guard = lock(&state)?;
+        default_master(&doc_mut(&mut guard)?.font).id.clone()
+    };
     let view = CompareView {
+        current_id,
+        other_id: String::new(),
         file_name,
         family_name: other.info.family_name.clone(),
         mode: "fonts",
@@ -699,6 +708,8 @@ pub fn compare_masters(state: Doc, a: String, b: String) -> CmdResult<CompareVie
                 .unwrap_or_default()
         };
         CompareView {
+            current_id: a.clone(),
+            other_id: b.clone(),
             file_name: String::new(),
             family_name: f.info.family_name.clone(),
             mode: "masters",
