@@ -1040,7 +1040,18 @@ export interface CidView {
   identity: boolean;
 }
 
+/** A vertical metric with a name and the glyphs it is for (SMO-492). */
+export interface NamedMetric {
+  name: string;
+  filter?: string;
+  /** By master id. */
+  values: Record<string, Zone>;
+}
+
 export interface FontInfo {
+  /** Missing in the browser preview. */
+  namedMetrics?: NamedMetric[];
+  stemFilters?: Record<string, string>;
   familyName: string;
   unitsPerEm: number;
   versionMajor: number;
@@ -1488,6 +1499,12 @@ export interface Backend {
   compareGlyph(glyph: string): Promise<{ current?: CompareSide | null; other?: CompareSide | null }>;
   /** S43 · One interpolated master per instance, opened as a new unsaved document. */
   generateInstances(): Promise<FontView>;
+  scaleUpm(upm: number): Promise<FontInfo>;
+  setNamedMetrics(metrics: NamedMetric[]): Promise<FontInfo>;
+  setStemFilter(name: string, filter: string): Promise<FontInfo>;
+  glyphMetricLines(glyph: string, masterId: string): Promise<[string, number, number][]>;
+  moveMaster(id: string, to: number): Promise<FontInfo>;
+  setMetricEverywhere(field: keyof Metrics, value: number): Promise<FontInfo>;
   updateMaster(id: string, name: string, location: Location, metrics: Metrics): Promise<FontInfo>;
   removeMaster(id: string): Promise<FontInfo>;
   setInstances(instances: Instance[]): Promise<FontInfo>;
@@ -2143,6 +2160,12 @@ const tauriBackend: Backend = {
   moveColorLayer: (glyph, key, up) => invoke("move_color_layer", { glyph, key, up }),
   setAxes: (axes) => invoke("set_axes", { axes }),
   addMaster: (copyFrom, name, location) => invoke("add_master", { copyFrom, name, location }),
+  scaleUpm: (upm) => invoke("scale_upm", { upm }),
+  setNamedMetrics: (metrics) => invoke("set_named_metrics", { metrics }),
+  setStemFilter: (name, filter) => invoke("set_stem_filter", { name, filter }),
+  glyphMetricLines: (glyph, masterId) => invoke("glyph_metric_lines", { glyph, masterId }),
+  moveMaster: (id, to) => invoke("move_master", { id, to }),
+  setMetricEverywhere: (field, value) => invoke("set_metric_everywhere", { field, value }),
   addMasterAtInstance: (name, location) => invoke("add_master_at_instance", { name, location }),
   previewForeignMasters: (path) => invoke("preview_foreign_masters", { path }),
   addMasterFrom: (path, masterId, name, location) => invoke("add_master_from", { path, masterId, name, location }),
@@ -2716,6 +2739,12 @@ const mockBackend: Backend = {
     if (unitsPerEm < 16 || unitsPerEm > 16384) throw "Units per em must be between 16 and 16384.";
     return editMeta(need(), (m) => Object.assign(m, { familyName: familyName.trim(), unitsPerEm, versionMajor, versionMinor }));
   },
+  async scaleUpm() { throw new Error("Not available in the browser preview."); },
+  async setNamedMetrics() { throw new Error("Not available in the browser preview."); },
+  async setStemFilter() { throw new Error("Not available in the browser preview."); },
+  async glyphMetricLines() { return []; },
+  async moveMaster() { throw new Error("Not available in the browser preview."); },
+  async setMetricEverywhere() { throw new Error("Not available in the browser preview."); },
   async setFontNames(names) {
     const trim = Object.fromEntries(Object.entries(names).map(([k, v]) => [k, v.trim()])) as unknown as FontNames;
     return editMeta(need(), (m) => { m.names = trim; });

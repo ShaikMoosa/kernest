@@ -704,6 +704,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     ))).then((found) => { if (live) setOverlays(found.filter((o) => o !== null)); });
     return () => { live = false; };
   }, [seen, glyph, masterId, version, layersVersion]);
+  // SMO-492 · Named metrics that apply to this glyph: name, position, overshoot.
+  const [namedLines, setNamedLines] = useState<[string, number, number][]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    backend.glyphMetricLines(glyph, masterId).then((l) => { if (!cancelled) setNamedLines(l); }, () => { if (!cancelled) setNamedLines([]); });
+    return () => { cancelled = true; };
+  }, [glyph, masterId, version]);
   const [compat, setCompat] = useState<Compatibility | null>(null);
   useEffect(() => {
     if (!showCompatibility && !showAllMasters) { setCompat(null); return; }
@@ -2885,8 +2892,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   if (!layer) return <div className="editor"><div className="editor-loading k-caption muted">Loading {glyph}…</div></div>;
 
   const { ascender, capHeight, xHeight, descender } = layer.metrics;
-  const zoneLines = [0, xHeight, capHeight, ascender, descender];
-  const lines: [string, number][] = [[t("Ascender"), ascender], [t("Cap height"), capHeight], [t("x-height"), xHeight], [t("Baseline"), 0], [t("Descender"), descender]];
+  const zoneLines = [0, xHeight, capHeight, ascender, descender, ...namedLines.map(([, y]) => y)];
+  const lines: [string, number][] = [[t("Ascender"), ascender], [t("Cap height"), capHeight], [t("x-height"), xHeight], [t("Baseline"), 0], [t("Descender"), descender], ...namedLines.map(([name, y]): [string, number] => [name, y])];
   const x0 = toScreen(0, 0).x, x1 = toScreen(layer.width, 0).x;
   // Stroked paths are drawn as their stroke outlines (from the engine) plus a thin
   // centre line; every other path is filled as usual.
@@ -3347,7 +3354,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           {showMetrics && lines.map(([label, y]) => {
             const sy = toScreen(0, y).y;
             return (
-              <g key={label}>
+              <g key={`${label}:${y}`}>
                 <line x1={0} x2={size.w} y1={sy} y2={sy} className={y === 0 ? "metric-line baseline" : "metric-line"} />
                 {metricNames && <text x={16} y={sy - 4} className="metric-label">{label} {`\u2066${Math.round(y)}\u2069`}</text>}
               </g>

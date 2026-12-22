@@ -174,6 +174,13 @@ pub struct FontInfo {
     /// by master id. A master without a value uses 0.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub numbers: BTreeMap<String, BTreeMap<String, f64>>,
+    /// Vertical metrics beyond the standard ones: small cap, shoulder, another
+    /// script's ascender… (SMO-492).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub named_metrics: Vec<NamedMetric>,
+    /// Which glyphs a stem is for, by stem name; see [`crate::scope`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stem_filters: BTreeMap<String, String>,
     /// CID-keyed font (SMO-59): the character collection and each glyph's CID.
     /// `None` exports a name-keyed CFF.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -805,6 +812,19 @@ impl VerticalMetrics {
             &mut self.vhea_line_gap,
         ]
     }
+}
+
+/// A vertical metric with a name and the glyphs it is for.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NamedMetric {
+    pub name: String,
+    /// See [`crate::scope`]; empty: every glyph.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub filter: String,
+    /// Position and overshoot, by master id.
+    #[serde(default)]
+    pub values: BTreeMap<String, Zone>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -1906,6 +1926,8 @@ impl Font {
                 custom_parameters: Vec::new(),
                 virtual_masters: Vec::new(),
                 numbers: BTreeMap::new(),
+                named_metrics: Vec::new(),
+                stem_filters: BTreeMap::new(),
                 cid: None,
                 keyboard_increments: None,
                 disables_automatic_alignment: false,

@@ -90,6 +90,8 @@ pub struct MasterView {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FontInfoView {
+    named_metrics: Vec<kernest_core::NamedMetric>,
+    stem_filters: BTreeMap<String, String>,
     family_name: String,
     units_per_em: u16,
     version_major: u16,
@@ -150,6 +152,8 @@ pub struct FontInfoView {
 fn info_view(doc: &Document) -> FontInfoView {
     let f = &doc.font;
     FontInfoView {
+        named_metrics: f.info.named_metrics.clone(),
+        stem_filters: f.info.stem_filters.clone(),
         family_name: f.info.family_name.clone(),
         units_per_em: f.info.units_per_em,
         version_major: f.info.version_major,
@@ -551,6 +555,100 @@ pub fn set_axes(state: Doc, axes: Vec<Axis>) -> CmdResult<FontInfoView> {
     edit(&state, |f| structure::set_axes(f, axes))
 }
 
+/// A copy of `copy_from`, or an empty master when it is "".
+fn empty_or_copy(
+    f: &Font,
+    copy_from: &str,
+    name: &str,
+    location: &BTreeMap<String, f64>,
+) -> Result<(Font, String), String> {
+    if copy_from.is_empty() {
+        structure::add_empty_master(f, name, location)
+    } else {
+        structure::add_master(f, copy_from, name, location)
+    }
+}
+
+#[tauri::command]
+pub fn set_named_metrics(
+    state: Doc,
+    metrics: Vec<kernest_core::NamedMetric>,
+) -> CmdResult<FontInfoView> {
+    if metrics.iter().any(|m| m.name.trim().is_empty()) {
+        return Err("Enter a metric name.".into());
+    }
+    edit(&state, |f| {
+        let mut next = f.clone();
+        next.info.named_metrics = metrics;
+        Ok(next)
+    })
+}
+
+/// Which glyphs a stem is for; an empty filter is every glyph.
+#[tauri::command]
+pub fn set_stem_filter(state: Doc, name: String, filter: String) -> CmdResult<FontInfoView> {
+    edit(&state, |f| {
+        let mut next = f.clone();
+        if filter.trim().is_empty() {
+            next.info.stem_filters.remove(&name);
+        } else {
+            next.info
+                .stem_filters
+                .insert(name, filter.trim().to_string());
+        }
+        Ok(next)
+    })
+}
+
+/// The named metrics that apply to a glyph in a master.
+#[tauri::command]
+pub fn glyph_metric_lines(
+    state: Doc,
+    glyph: String,
+    master_id: String,
+) -> CmdResult<Vec<(String, f64, f64)>> {
+    let mut guard = lock(&state)?;
+    let font = &doc_mut(&mut guard)?.font;
+    let g = font
+        .glyph(&glyph)
+        .ok_or_else(|| format!("No glyph called {glyph}."))?;
+    Ok(font
+        .info
+        .named_metrics
+        .iter()
+        .filter(|m| kernest_core::scope::applies(&m.filter, g))
+        .filter_map(|m| {
+            let v = m.values.get(&master_id)?;
+            Some((m.name.clone(), v.position, v.size))
+        })
+        .collect())
+}
+
+/// Scales every length in the font to a new units per em (SMO-492).
+#[tauri::command]
+pub fn scale_upm(state: Doc, upm: u16) -> CmdResult<FontInfoView> {
+    if !(16..=16384).contains(&upm) {
+        return Err("Units per em must be between 16 and 16384.".into());
+    }
+    edit(&state, |f| {
+        let mut next = f.clone();
+        kernest_core::exportparams::scale(&mut next, upm);
+        Ok(next)
+    })
+}
+
+#[tauri::command]
+pub fn move_master(state: Doc, id: String, to: usize) -> CmdResult<FontInfoView> {
+    edit(&state, |f| structure::move_master(f, &id, to))
+}
+
+#[tauri::command]
+pub fn set_metric_everywhere(state: Doc, field: String, value: f64) -> CmdResult<FontInfoView> {
+    edit(&state, |f| {
+        structure::set_metric_everywhere(f, &field, value)
+    })
+}
+
 #[tauri::command]
 pub fn add_master(
     state: Doc,
@@ -559,7 +657,7 @@ pub fn add_master(
     location: BTreeMap<String, f64>,
 ) -> CmdResult<FontInfoView> {
     edit(&state, |f| {
-        structure::add_master(f, &copy_from, &name, &location).map(|(f, _)| f)
+        empty_or_copy(f, &copy_from, &name, &location).map(|(f, _)| f)
     })
 }
 
