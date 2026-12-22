@@ -767,6 +767,8 @@ export default function App() {
   );
   /** The glyph a filter dialog previews: the open tab, else the first selected or drawn glyph. */
   const filterGlyph = activeGlyph ?? fontSelection[0] ?? font?.glyphs[0]?.name ?? "";
+  /** The glyph a script or plug-in is run from. */
+  const currentGlyph = filterGlyph || undefined;
 
   const applyFilter = useCallback(async (name: FilterName, params: FilterParams, glyphs: string[], allMasters: boolean) => {
     if (!font || !filterGlyph) return;
@@ -922,9 +924,8 @@ export default function App() {
     if (!font) return;
     setScriptRunning(true);
     setScriptError(null);
-    const current = activeGlyph ?? (filterGlyph || undefined);
     try {
-      const r = await backend.runScript({ ...opts, current, masterId: font.masterId, glyphs: glyphTargets });
+      const r = await backend.runScript({ ...opts, current: currentGlyph, masterId: font.masterId, glyphs: glyphTargets });
       if (r.error) setScriptError(translateMessage(r.error));
       if (r.applied) onStructureChanged((await backend.fontView(font.masterId)).status);
     } catch (e) {
@@ -932,7 +933,7 @@ export default function App() {
     } finally {
       setScriptRunning(false);
     }
-  }, [activeGlyph, font, filterGlyph, glyphTargets, onStructureChanged]);
+  }, [font, currentGlyph, glyphTargets, onStructureChanged]);
 
   const runScriptPath = useCallback((path: string, name?: string) => {
     setScriptOutput([]);
@@ -980,13 +981,12 @@ export default function App() {
   /** A filter plug-in runs over the chosen glyphs as one undo step; errors stay in the dialog. */
   const applyPluginFilter = useCallback(async (plugin: PluginInfo, params: Record<string, number | string | boolean>, glyphs: string[]) => {
     if (!font) return;
-    const current = activeGlyph ?? (filterGlyph || undefined);
-    const r = await backend.runFilterPlugin({ name: plugin.name, params, current, masterId: font.masterId, glyphs });
+    const r = await backend.runFilterPlugin({ name: plugin.name, params, current: currentGlyph, masterId: font.masterId, glyphs });
     if (!r.ok) throw new Error(r.error ? translateMessage(r.error) : t("The plug-in failed."));
     setPluginFilter(null);
     onStructureChanged((await backend.fontView(font.masterId)).status);
     setToast({ kind: "info", text: t("Plug-in applied.") });
-  }, [activeGlyph, font, filterGlyph, onStructureChanged]);
+  }, [font, currentGlyph, onStructureChanged]);
 
   const reloadScripts = useCallback(() => { backend.listScripts().then(setScripts, fail); }, [fail]);
   const reloadPlugins = useCallback(() => { backend.listPlugins().then(setPlugins, fail); }, [fail]);
