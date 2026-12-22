@@ -239,3 +239,32 @@ fn what_a_ufo_cannot_hold_is_named() {
     font.notes = "Kept in .kernest only".into();
     assert!(!kept.losses(&font).unwrap().is_empty());
 }
+
+#[test]
+fn what_is_not_read_stays_in_a_rewritten_glyph() {
+    let (_dir, root) = ufo(3);
+    let path = root.join("glyphs/A_.glif");
+    let text = std::fs::read_to_string(&path).unwrap().replace(
+        "</outline>",
+        "<contour><point x=\"1\" y=\"1\"/><point x=\"9\" y=\"9\"/></contour></outline><anchor x=\"3\" y=\"4\"/>",
+    );
+    std::fs::write(&path, text).unwrap();
+    let (mut font, mut kept) = open(&root);
+    let layer = &mut glyph(&mut font, "A").layers[0];
+    layer.anchors.push(Anchor {
+        name: "top".into(),
+        x: 250.0,
+        y: 700.0,
+    });
+    layer.shapes.push(layer.shapes[0].clone());
+    layer.background = Some(kernest_core::Background {
+        shapes: layer.shapes.clone(),
+        anchors: Vec::new(),
+    });
+    save(&mut kept, &root, &font);
+    let after = files(&root);
+    let a = &after["glyphs/A_.glif"];
+    assert!(a.contains("x=\"9\" y=\"9\""), "{a}");
+    assert!(a.contains("x=\"3\" y=\"4\""), "{a}");
+    assert!(!after["glyphs.public.background/A_.glif"].contains("unicode"));
+}
