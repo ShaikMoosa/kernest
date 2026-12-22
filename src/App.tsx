@@ -1012,14 +1012,16 @@ export default function App() {
     try {
       const info = await backend.fontInfo();
       // Kerning and metric rows name their master.
-      const named = (name: string) => info.masters.find((m) => m.name === name) ?? info.masters.find((m) => m.id === target);
+      const named = (name: string) => info.masters.find((m) => m.name === name);
       if (v.kind === "width") await backend.setMetric(v.glyph, target, "width", v.value);
       else if (v.kind === "kerning") {
         const m = fonts ? named(v.master) : info.masters.find((x) => x.id === target);
-        if (m) await backend.setKerningPair(m.id, v.left, v.right, v.value ?? 0, v.direction);
+        if (!m) return fail("That master doesn't exist.");
+        await backend.setKerningPair(m.id, v.left, v.right, v.value ?? 0, v.direction);
       } else if (v.kind === "metric") {
         const m = fonts ? named(v.master) : info.masters.find((x) => x.id === target);
-        if (m) await backend.updateMaster(m.id, m.name, m.location, { ...m.metrics, [v.field]: v.value });
+        if (!m) return fail("That master doesn't exist.");
+        await backend.updateMaster(m.id, m.name, m.location, { ...m.metrics, [v.field]: v.value });
       } else if (v.field === "familyName" || v.field === "version") {
         const [major, minor] = v.field === "version" ? v.value.split(".").map(Number) : [info.versionMajor, info.versionMinor];
         await backend.setFontInfo(v.field === "familyName" ? v.value : info.familyName, info.unitsPerEm, major, minor);

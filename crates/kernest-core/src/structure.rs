@@ -617,6 +617,11 @@ pub fn add_master(
             table.insert(id.clone(), k);
         }
     }
+    for metric in &mut f.info.named_metrics {
+        if let Some(zone) = metric.values.get(copy_from).copied() {
+            metric.values.insert(id.clone(), zone);
+        }
+    }
     f.masters.push(crate::model::Master {
         id: id.clone(),
         name: name.into(),
@@ -823,6 +828,18 @@ pub fn add_master_from(
             if !kept.is_empty() {
                 f.kerning_in_mut(direction).insert(id.clone(), kept);
             }
+        }
+    }
+    // Named metrics of the same name and scope take the source master's values.
+    for metric in &mut f.info.named_metrics {
+        let zone = source
+            .info
+            .named_metrics
+            .iter()
+            .find(|m| m.name == metric.name && m.filter == metric.filter)
+            .and_then(|m| m.values.get(master_id));
+        if let Some(zone) = zone {
+            metric.values.insert(id.clone(), *zone);
         }
     }
     f.masters.push(Master {
@@ -1147,6 +1164,26 @@ mod other_settings_tests {
 mod tests {
     use super::*;
     use crate::sample::sample_font;
+
+    #[test]
+    fn a_copied_master_gets_the_named_metric_values() {
+        let mut f = crate::sample::sample_font();
+        let from = f.masters[0].id.clone();
+        let zone = crate::model::Zone {
+            position: 500.0,
+            size: 10.0,
+        };
+        f.info.named_metrics = vec![crate::model::NamedMetric {
+            name: "shoulder".into(),
+            filter: String::new(),
+            values: BTreeMap::from([(from.clone(), zone)]),
+        }];
+        let (next, id) = add_master(&f, &from, "Copy", &Default::default()).unwrap();
+        assert_eq!(next.info.named_metrics[0].values.get(&id), Some(&zone));
+        let (other, _) = add_master_from(&f, &f, &from, "Again", &Default::default()).unwrap();
+        let new = other.masters.last().unwrap().id.clone();
+        assert_eq!(other.info.named_metrics[0].values.get(&new), Some(&zone));
+    }
 
     #[test]
     fn sets_line_spacing_and_refuses_bad_values() {

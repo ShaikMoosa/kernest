@@ -112,7 +112,10 @@ pub(crate) fn shapes(
         warnings.push("Images were left out; only vector outlines can be imported.".into());
     }
 
-    let (s, dx, dy) = placement_transform(placement, b, cap_height, &mut warnings);
+    let (s, dx, mut dy) = placement_transform(placement, b, cap_height, &mut warnings);
+    if placement == Placement::KeepAsIs {
+        dy += own_offset(svg);
+    }
     let mut shapes: Vec<Shape> = Vec::new();
     for c in &contours {
         if let Some(path) = contour_path(c, s, dx, dy) {
@@ -137,6 +140,36 @@ pub(crate) fn shapes(
         shapes = layer.shapes;
     }
     Ok((shapes, warnings))
+}
+
+/// Marks SVG that Kernest wrote, whose coordinates are font units.
+const OWN_MARK: &str = "data-kernest=\"outline\"";
+
+/// One layer's outline as SVG (Copy as SVG). `d` is in font units (y up); the view box
+/// runs from the ascender down to the descender.
+pub fn outline_svg(width: f64, top: f64, bottom: f64, d: &str) -> String {
+    // A zero-width SVG (combining marks) can't be read back.
+    let w = width.max(1.0);
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" {OWN_MARK} width=\"{w}\" height=\"{h}\" viewBox=\"0 {y} {w} {h}\"><path transform=\"scale(1 -1)\" d=\"{d}\"/></svg>",
+        h = top - bottom,
+        y = -top,
+    )
+}
+
+/// usvg moves the view box's corner to the canvas origin. In Kernest's own SVG that
+/// corner is at the ascender, so pasting it back has to add the move again.
+fn own_offset(svg: &str) -> f64 {
+    let Some(head) = svg.find("<svg").and_then(|i| svg[i..].split('>').next()) else {
+        return 0.0;
+    };
+    if !head.contains(OWN_MARK) {
+        return 0.0;
+    }
+    head.split_once("viewBox=\"")
+        .and_then(|(_, rest)| rest.split_whitespace().nth(1))
+        .and_then(|y| y.parse::<f64>().ok())
+        .map_or(0.0, |y| -y)
 }
 
 /// The scale and offset mapping SVG canvas coordinates to font space:
@@ -429,6 +462,22 @@ fn set_smooth(nodes: &mut [Node]) {
 mod tests {
     use super::*;
     use kernest_core::{geometry, Font, Layer};
+
+    #[test]
+    fn kernests_own_svg_pastes_back_where_it_was() {
+        let d = "M 50 -20 L 150 -20 L 150 700 L 50 700 Z";
+        for width in [300.0, 0.0] {
+            let text = outline_svg(width, 800.0, -200.0, d);
+            let (shapes, _) = svg_shapes(&text, Placement::KeepAsIs, 700.0).unwrap();
+            let Shape::Path(p) = &shapes[0] else {
+                panic!("a path");
+            };
+            let ys: Vec<f64> = p.nodes.iter().map(|n| n.y).collect();
+            let xs: Vec<f64> = p.nodes.iter().map(|n| n.x).collect();
+            assert!(ys.contains(&-20.0) && ys.contains(&700.0), "{ys:?}");
+            assert!(xs.contains(&50.0) && xs.contains(&150.0), "{xs:?}");
+        }
+    }
 
     fn bounds_of(shapes: Vec<Shape>) -> geometry::Rect {
         let f = Font::new("Test", Vec::<u32>::new());
