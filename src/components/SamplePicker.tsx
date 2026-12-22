@@ -25,11 +25,11 @@ export function SamplePicker({ groups, current, onPick, onClose }: { groups: Sam
     el?.addEventListener("keydown", onKey);
     return () => el?.removeEventListener("keydown", onKey);
   }, []);
+  // The string selected when the picker opened: it takes the focus once.
+  const opened = useRef(current);
   useEffect(() => {
     const items = list.current?.querySelectorAll<HTMLButtonElement>("button");
-    ([...(items ?? [])].find((b) => b.dataset.text === current) ?? items?.[0])?.focus();
-    // Focus once, when the picker opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    ([...(items ?? [])].find((b) => b.dataset.text === opened.current) ?? items?.[0])?.focus();
   }, []);
   return (
     <dialog open ref={box} className="sample-picker" aria-label={t("Select Sample Text")}>
