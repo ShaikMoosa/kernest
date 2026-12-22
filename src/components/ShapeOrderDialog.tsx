@@ -58,11 +58,15 @@ export function ShapeOrderDialog({ glyph, masterId, onReorder, onClose }: {
     );
     return () => { live = false; };
   }, [glyph, masterId, turn]);
+  // Listening once: the editor redraws on the same Escape, and a listener swapped
+  // mid-event would never hear it.
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; }, [onClose]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   const move = (l: CompatLayer, from: number, to: number) => {
     const order = shapesOf(l).map((s) => s.index);
