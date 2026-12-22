@@ -832,6 +832,13 @@ fn build(
         tempfile::tempdir().map_err(|e| format!("could not create a temporary folder: {e}"))?;
     let family = file_stem(&font.info.family_name);
     let mut report = ExportReport::default();
+    let flat;
+    let font = if over.decompose_transformed {
+        flat = decompose_transformed(font)?;
+        &flat
+    } else {
+        font
+    };
 
     if !opts.ttf && !opts.otf && !opts.woff2 && !opts.woff {
         return Err("Choose at least one format: TTF, OTF, WOFF2 or WOFF.".into());
@@ -1312,13 +1319,6 @@ fn build(
         .filter_map(|g| Some((g.production_name.clone()?, g.name.clone())))
         .collect();
     if opts.statics {
-        let flat;
-        let font = if over.decompose_transformed {
-            flat = decompose_transformed(font)?;
-            &flat
-        } else {
-            font
-        };
         let targets = static_targets(font);
         for (i, (style, location, inst)) in targets.iter().enumerate() {
             // Masters this instance is interpolated without.
