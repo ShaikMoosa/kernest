@@ -515,7 +515,13 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
     const keys = (e: KeyboardEvent) => onKeys(e);
     el.addEventListener("contextmenu", menuAt);
     el.addEventListener("keydown", keys);
-    return () => { el.removeEventListener("contextmenu", menuAt); el.removeEventListener("keydown", keys); };
+    // Ctrl+V works before anything in the grid has focus, such as in a window just switched to.
+    const pasteOutside = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "v" || e.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
+      onKeys(e);
+    };
+    window.addEventListener("keydown", pasteOutside);
+    return () => { el.removeEventListener("contextmenu", menuAt); el.removeEventListener("keydown", keys); window.removeEventListener("keydown", pasteOutside); };
   }, []);
 
   const glyphInfo = (
