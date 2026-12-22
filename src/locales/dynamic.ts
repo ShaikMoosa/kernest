@@ -499,4 +499,7 @@ export const DYNAMIC_KEYS = [
   "The designer",
   "The manufacturer",
   "The four-letter vendor ID",
+  "Outlines and anchors",
+  "Only some of the data",
+  "Pastes what you tick into the selected glyphs, or into glyphs with the same names when none is selected.",
 ];
