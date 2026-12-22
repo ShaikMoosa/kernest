@@ -860,7 +860,6 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
       )}
       {text.trim() && <p className="k-caption muted text-tip">{t("Type to change the text. Double-click a letter to edit its outline.")}</p>}
       <div className="text-canvas" ref={canvasRef} hidden={!text.trim()}>
-        {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer work on a drawing; its keys (arrows, Esc) are handled on the window */}
         <svg ref={svgRef} width={width} height={height} style={{ minWidth: "100%" }} data-direction={direction} onMouseDown={placeCursor} onDoubleClick={editAt}>
           {!showShaped && layout?.lines.map((ln, li) => {
             const row = geom.rows[li];
