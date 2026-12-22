@@ -47,6 +47,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             windows::open_preview_window,
             windows::open_glyph_window,
+            windows::open_text_preview_window,
+            features::preview_font_bytes,
             commands::glyph_sets,
             launch::take_launch_paths,
             launch::take_launch_links,

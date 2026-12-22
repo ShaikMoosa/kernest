@@ -5,13 +5,15 @@ import { t } from "../lib/i18n";
 import { ColorGlyph } from "./ColorGlyph";
 import { TextGlyphList } from "./TextGlyphList";
 import { wrapRows } from "../lib/onboarding";
-import { loadSamples, onSamplesChanged } from "../lib/samples";
+import { allSamples, loadGroups, onSamplesChanged, stepSample } from "../lib/samples";
+import { SAMPLE_COMMAND } from "../lib/sampleCommands";
+import { SamplePicker } from "./SamplePicker";
 import { firstStrongRtl, visualOrder } from "../lib/bidi";
 import { kernBar, loadKerningPreview, saveKerningPreview, withKerning, type KerningPreview } from "../lib/kerningPreview";
 import { SHORTCUT_ACTIONS, effectiveShortcut, findTextShortcut } from "../lib/shortcuts";
 import { formatDistance, loadMeasureLine, measureSpans, saveMeasureLine } from "../lib/measureLine";
 
-const PRESETS = loadSamples();
+const FIRST_TEXT = allSamples(loadGroups())[0] ?? "";
 const MISSING_WIDTH = 500;
 const PREVIEWS: { id: KerningPreview; label: string }[] = [
   { id: "off", label: "No kerning" },
@@ -193,9 +195,21 @@ function languagesIn(view: FeaturesView): string[] {
 
 /** S06 · Text view for spacing and kerning. */
 export function TextView({ masterId, version, active, onChanged, onError, onOpenGlyph, onOpenKerning, textWidth = 16000, autoDirection = true, onMilestone, onTitle, shortcuts = NO_OVERRIDES }: Props) {
-  const [text, setText] = useState(PRESETS[0]);
-  const [samples, setSamples] = useState(loadSamples);
-  useEffect(() => onSamplesChanged(() => setSamples(loadSamples())), []);
+  const [text, setText] = useState(FIRST_TEXT);
+  const [sampleGroups, setSampleGroups] = useState(loadGroups);
+  useEffect(() => onSamplesChanged(() => setSampleGroups(loadGroups())), []);
+  const samples = useMemo(() => allSamples(sampleGroups), [sampleGroups]);
+  const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const on = (e: Event) => {
+      const step = (e as CustomEvent<number>).detail;
+      if (step === 0) setPicking(true);
+      else setText((old) => stepSample(allSamples(loadGroups()), old, step));
+    };
+    window.addEventListener(SAMPLE_COMMAND, on);
+    return () => window.removeEventListener(SAMPLE_COMMAND, on);
+  }, [active]);
   useEffect(() => { onTitle?.(text.trim()); }, [text, onTitle]);
   // The tab's writing direction (session state, per tab).
   const [direction, setDirection] = useState<TextDirection>("ltr");
@@ -669,15 +683,16 @@ export function TextView({ masterId, version, active, onChanged, onError, onOpen
       {active && <TextGlyphList masterId={masterId} version={version} current={current?.name}
         onPick={(g) => { setText((old) => `${old}${g.character?.trim() && g.character !== "/" ? g.character : `/${g.name} `}`); setCursor({ line: Number.MAX_SAFE_INTEGER, pos: Number.MAX_SAFE_INTEGER }); }} />}
       <div className="text-main">
+      {picking && active && <SamplePicker groups={sampleGroups} current={text} onPick={setText} onClose={() => setPicking(false)} />}
       <div className="toolbar" role="toolbar" aria-label={t("Text tools")}>
         <input className="text-input" value={text} dir="auto" onChange={(e) => setText(e.target.value)} aria-label={t("Sample text")} placeholder={t("Type text, or /glyphname")} spellCheck={false} />
         <select className="select" aria-label={t("Sample strings")} value="" onChange={(e) => e.target.value && setText(e.target.value)}>
           <option value="">{t("Samples…")}</option>
-          {samples.map((p, i) => <option key={`${i}:${p}`} value={p}>{p}</option>)}
+          {sampleGroups.map((g, i) => <optgroup key={i} label={g.name}>{g.strings.map((p, j) => <option key={j} value={p}>{p}</option>)}</optgroup>)}
         </select>
         {([[-1, "‹", t("Previous sample string")], [1, "›", t("Next sample string")]] as const).map(([step, mark, label]) => (
           <button key={step} type="button" className="icon-btn" aria-label={label} title={label} disabled={!samples.length}
-            onClick={() => setText((old) => { const at = samples.indexOf(old); return samples[at < 0 ? (step > 0 ? 0 : samples.length - 1) : (at + step + samples.length) % samples.length]; })}>{mark}</button>
+            onClick={() => setText((old) => stepSample(samples, old, step))}>{mark}</button>
         ))}
         <span className="toolbar-sep" />
         <div className="segmented dir-seg" role="radiogroup" aria-label={t("Writing direction")}>

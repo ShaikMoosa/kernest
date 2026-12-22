@@ -5,6 +5,7 @@
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
 
 pub const PREVIEW_LABEL: &str = "preview";
+pub const TEXT_PREVIEW_LABEL: &str = "text-preview";
 
 /// Opens the preview window, or brings it forward when it is already open.
 /// Async on purpose: building a window from a synchronous command deadlocks on Windows.
@@ -24,6 +25,27 @@ pub async fn open_preview_window(app: AppHandle) -> Result<(), String> {
     .title("Kernest Preview")
     .inner_size(960.0, 280.0)
     .min_inner_size(360.0, 140.0)
+    .build()
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Window › Text Preview (SMO-485): long passages set in the font.
+#[tauri::command]
+pub async fn open_text_preview_window(app: AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window(TEXT_PREVIEW_LABEL) {
+        let _ = w.unminimize();
+        w.show().map_err(|e| e.to_string())?;
+        return w.set_focus().map_err(|e| e.to_string());
+    }
+    WebviewWindowBuilder::new(
+        &app,
+        TEXT_PREVIEW_LABEL,
+        WebviewUrl::App("index.html?window=text".into()),
+    )
+    .title("Kernest Text Preview")
+    .inner_size(760.0, 620.0)
+    .min_inner_size(420.0, 260.0)
     .build()
     .map_err(|e| e.to_string())?;
     Ok(())
@@ -62,7 +84,8 @@ pub async fn open_glyph_window(app: AppHandle, glyph: String) -> Result<(), Stri
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
     if window.label() == "main" && matches!(event, WindowEvent::Destroyed) {
         for (label, w) in window.app_handle().webview_windows() {
-            if label == PREVIEW_LABEL || label.starts_with("glyph-") {
+            if label == PREVIEW_LABEL || label == TEXT_PREVIEW_LABEL || label.starts_with("glyph-")
+            {
                 let _ = w.close();
             }
         }

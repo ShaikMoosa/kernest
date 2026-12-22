@@ -8,6 +8,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewSource } from "./lib/previewEvents";
+import { sendSampleCommand } from "./lib/sampleCommands";
 import { defaultPreviewText } from "./lib/previewPane";
 import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
 import { classifyPath, forgetRecent, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickMetricsSource, pickSavePath, pickScript, pickSourceToImport, pickSvgFiles, rememberRecent, showStartAtLaunch, type RecentFont } from "./lib/desktop";
@@ -581,6 +582,10 @@ export default function App() {
   }, [openTab]);
   // SMO-36: the preview pane under glyph tabs (text kept per glyph) and the preview window.
   const [previewTexts, setPreviewTexts] = useState<Record<string, string>>({});
+  const openTextPreview = () => {
+    if (!isTauri) return fail(t("The preview window needs the desktop app (npm run tauri dev)."));
+    backend.openTextPreviewWindow().catch(fail);
+  };
   const openPreviewWindow = useCallback(() => {
     if (!isTauri) return fail(t("The preview window needs the desktop app (npm run tauri dev)."));
     backend.openPreviewWindow().catch(fail);
@@ -664,10 +669,14 @@ export default function App() {
   const previewSourceRef = useRef(previewSource);
   previewSourceRef.current = previewSource;
   useEffect(() => { if (isTauri) emit(PREVIEW_EVENTS.source, previewSource).catch(() => {}); }, [previewSource]);
+  // The Text Preview window reloads the font when this number changes.
+  const fontStamp = useMemo(() => Object.values(versions).reduce((n, v) => n + v, docVersion * 100000), [docVersion, versions]);
+  const fontStampRef = useRef(fontStamp);
+  useEffect(() => { fontStampRef.current = fontStamp; if (isTauri) emit(PREVIEW_EVENTS.font, fontStamp).catch(() => {}); }, [fontStamp, font?.path]);
   useEffect(() => {
     if (!isTauri) return;
     const offs = [
-      listen(PREVIEW_EVENTS.ready, () => { emit(PREVIEW_EVENTS.source, previewSourceRef.current).catch(() => {}); }),
+      listen(PREVIEW_EVENTS.ready, () => { emit(PREVIEW_EVENTS.source, previewSourceRef.current).catch(() => {}); emit(PREVIEW_EVENTS.font, fontStampRef.current).catch(() => {}); }),
       listen<string>(PREVIEW_EVENTS.openGlyph, (e) => { openGlyph(e.payload); getCurrentWindow().setFocus().catch(() => {}); }),
     ];
     return () => { offs.forEach((p) => p.then((f) => f())); };
@@ -1257,6 +1266,9 @@ export default function App() {
     "macro-panel": openMacro,
     "show-preview": togglePreview,
     "preview-window": openPreviewWindow,
+    "select-sample": () => sendSampleCommand(0),
+    "next-sample": () => sendSampleCommand(1),
+    "previous-sample": () => sendSampleCommand(-1),
     "settings": () => setSettingsOpen(true),
     "duplicate": () => sendEditCommand("duplicate"),
   }), [showNewFont, open, importSource, save, saveAs, active, closeTabRemembered, closeFont, openInfo, undoRedo, newTextTab, openKerning, showAddGlyphs, removeGlyphs, glyphTargets, setAnchors, repeatFilter, toggleMetrics, toggleAnchors, toggleGuides, toggleBackground, toggleBoundingBox, toggleCompatibility, showSidebar, toggleSidebar, openMacro, togglePreview, openPreviewWindow]);
@@ -1463,6 +1475,9 @@ export default function App() {
         { label: t("Keep Layer Selection in Sync"), onSelect: toggleSelectionSync, checked: keepSelectionSync },
         { label: t("Find…"), onSelect: font ? () => { setActive(null); setTimeout(() => fontViewCommand("find"), 50); } : undefined, separatorBefore: true },
         { label: t("Find and Replace…"), onSelect: font ? () => setRenameOpen(true) : undefined },
+        { label: t("Select Sample Text…"), shortcut: shortcutText("select-sample"), onSelect: active?.startsWith("text:") ? () => sendSampleCommand(0) : undefined },
+        { label: t("Select Next Sample String"), shortcut: shortcutText("next-sample"), onSelect: active?.startsWith("text:") ? () => sendSampleCommand(1) : undefined },
+        { label: t("Select Previous Sample String"), shortcut: shortcutText("previous-sample"), onSelect: active?.startsWith("text:") ? () => sendSampleCommand(-1) : undefined },
         { label: t("Edit Background"), shortcut: shortcutText("edit-background"), onSelect: inGlyph ? () => sendEditCommand("edit-background") : undefined, separatorBefore: true },
         { label: t("Selection to Background"), shortcut: shortcutText("selection-to-background"), onSelect: inGlyph ? () => sendEditCommand("to-background") : undefined },
         { label: t("Add to Background"), shortcut: shortcutText("add-to-background"), onSelect: inGlyph ? () => sendEditCommand("add-to-background") : undefined },
@@ -1578,6 +1593,7 @@ export default function App() {
         { label: t("New Text Tab"), shortcut: shortcutText("new-text-tab"), onSelect: font ? newTextTab : undefined },
         { label: t("Kerning"), shortcut: shortcutText("kerning"), onSelect: font ? openKerning : undefined },
         { label: t("Preview Window"), shortcut: shortcutText("preview-window"), onSelect: isTauri ? openPreviewWindow : undefined },
+        { label: t("Text Preview"), onSelect: font && isTauri ? openTextPreview : undefined },
         { label: t("Macro Panel"), shortcut: shortcutText("macro-panel"), onSelect: openMacro },
         { label: t("Plugin Manager"), onSelect: () => openSettingsAt("plugins"), separatorBefore: true },
         { label: t("Settings…"), shortcut: shortcutText("settings"), onSelect: () => openSettingsAt() },

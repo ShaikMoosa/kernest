@@ -1,42 +1,77 @@
-// Settings › Sample strings: the texts offered in the text tab's Samples menu.
-// Kept per user in this browser profile (a convenience, like the recent fonts list).
+// Settings › Sample strings (Handbook 16.4): named groups of texts for text tabs
+// and the Text Preview window. Kept per user in this browser profile.
 
-export const DEFAULT_SAMPLES = [
-  "HOHOHAVATAR To LT",
-  "nnonnoonon HHOHHOOHOH",
-  "Hamburgefontsiv",
-  "/H/O/H/n/o/n LTLTLT ToTo",
-  "/A/V/A/W/A/T/A/Y",
-  "0123456789 $€£¥",
+export interface SampleGroup { name: string; strings: string[] }
+
+/** `\n` in a string breaks the line; `/name ` sets a glyph; `/Placeholder` mirrors
+ * the glyph being edited. */
+export const DEFAULT_GROUPS: SampleGroup[] = [
+  { name: "Spacing", strings: ["nnonnoonon HHOHHOOHOH", "nn/Placeholder nn oo/Placeholder oo", "HH/Placeholder HH OO/Placeholder OO"] },
+  { name: "Kerning", strings: ["HOHOHAVATAR To LT", "/H/O/H/n/o/n LTLTLT ToTo", "/A/V/A/W/A/T/A/Y"] },
+  { name: "Proofing", strings: ["Hamburgefontsiv", "0123456789 $€£¥", "Hamburgefontsiv\\nsecond line"] },
 ];
 
-const KEY = "kernest.sampleStrings";
+/** The list kept before there were groups. */
+const OLD_DEFAULTS = ["HOHOHAVATAR To LT", "nnonnoonon HHOHHOOHOH", "Hamburgefontsiv", "/H/O/H/n/o/n LTLTLT ToTo", "/A/V/A/W/A/T/A/Y", "0123456789 $€£¥"];
+
+const KEY = "kernest.sampleGroups";
+const OLD_KEY = "kernest.sampleStrings";
 const EVENT = "kernest:samples";
 
-export function loadSamples(): string[] {
+const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === "string");
+
+/** The stored groups, else the defaults; `old` is the stored flat list, whose own
+ * strings are kept as a group of their own. */
+export function parseGroups(raw: string | null, old: string | null): SampleGroup[] {
   try {
-    const raw = localStorage.getItem(KEY);
-    const list = raw ? (JSON.parse(raw) as unknown) : null;
-    if (Array.isArray(list) && list.every((s) => typeof s === "string")) return list.length ? list : DEFAULT_SAMPLES;
+    const groups = raw ? (JSON.parse(raw) as unknown) : null;
+    if (Array.isArray(groups) && groups.length && groups.every((g) => typeof g?.name === "string" && isStrings(g?.strings))) return groups as SampleGroup[];
+    const list = old ? (JSON.parse(old) as unknown) : null;
+    if (isStrings(list)) {
+      const own = list.filter((s) => !OLD_DEFAULTS.includes(s));
+      if (own.length) return [...DEFAULT_GROUPS, { name: "My strings", strings: own }];
+    }
   } catch {
     // Unreadable storage: fall back to the defaults.
   }
-  return DEFAULT_SAMPLES;
+  return DEFAULT_GROUPS;
 }
 
-export function saveSamples(list: string[]) {
-  const clean = list.map((s) => s.trim()).filter(Boolean);
+export function loadGroups(): SampleGroup[] {
+  try {
+    return parseGroups(localStorage.getItem(KEY), localStorage.getItem(OLD_KEY));
+  } catch {
+    return DEFAULT_GROUPS;
+  }
+}
+
+export function saveGroups(groups: SampleGroup[]) {
+  const clean = groups.map((g) => ({ name: g.name, strings: g.strings.map((s) => s.trim()).filter(Boolean) }));
   try {
     if (clean.length) localStorage.setItem(KEY, JSON.stringify(clean));
     else localStorage.removeItem(KEY);
+    localStorage.removeItem(OLD_KEY);
   } catch {
     // A convenience only.
   }
   window.dispatchEvent(new Event(EVENT));
 }
 
-/** Calls `on` whenever the list changes (from Settings). Returns the unsubscribe. */
+export const allSamples = (groups: SampleGroup[]): string[] => groups.flatMap((g) => g.strings);
+
+/** The string `step` places on from `current`, wrapping around; from a text that
+ * isn't a sample, the first (or last) one. */
+export function stepSample(list: string[], current: string, step: number): string {
+  if (!list.length) return current;
+  const at = list.indexOf(current);
+  return list[at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length];
+}
+
+/** Calls `on` whenever the groups change (from Settings, in any window). Returns the
+ * unsubscribe. */
 export function onSamplesChanged(on: () => void): () => void {
+  const other = (e: StorageEvent) => { if (e.key === KEY) on(); };
   window.addEventListener(EVENT, on);
-  return () => window.removeEventListener(EVENT, on);
+  window.addEventListener("storage", other);
+  return () => { window.removeEventListener(EVENT, on); window.removeEventListener("storage", other); };
 }

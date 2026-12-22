@@ -494,6 +494,8 @@ Type **/Placeholder** in the preview text (or press the **Placeholder** button) 
 - Drag the line above the area to change its height, or focus it and press ↑ or ↓. Double-click a glyph in the preview to open it.
 - The area's height, size, colours and the master or instance are remembered.
 
+**Window › Text Preview** opens a window for long passages, set in the font as it would export and shaped by Windows. Characters the font lacks use a system font. Pick a master or instance and a size; **Sample group** adds a group's strings; **Find** (Ctrl+F) searches and replaces, with **Pattern** for regular expressions such as `\s` (spaces) or `\d` (digits). **Vertical** and **Right to left** change the layout, and **Keep on Top** pins the window.
+
 **Window › Preview Window** (Ctrl+Alt+Shift+P), or **Open in Window** in the preview area, opens the same preview in a separate window, for example on a second display. It mirrors the current tab: the preview text of a glyph tab, or the text of a text tab. It is empty while another tab, or no font, is open. **Keep on Top** keeps it in front of the main window. The window has its own master or instance, size and colour choices, and it closes when Kernest closes.
 
 ### Fit Curve and Dimensions panels
@@ -620,7 +622,7 @@ An anchor is a named point that tells other glyphs where to sit: a mark above a 
     - **Kerning, spacing locked** shows kerning but locks the LSB, width and RSB fields, so only kerning can change.
   - **Options** also holds **Show at** (the master, an instance or a custom location), **Metrics** and **Shape preview**, which previews OpenType features on the sample text (see [Features](#features)).
   - The **Preview** strip at the bottom shows the text in every master at once; the status bar names the pair at the cursor and its kerning. The tab is named after its text.
-  - The **Samples** menu lists the strings from **Settings › Sample strings**, where you can add, edit and remove them.
+  - The **Samples** menu lists the strings from **Settings › Sample strings**, by group. **Edit › Select Sample Text** (Ctrl+Alt+F) opens them in a picker: choose with the arrow keys and Enter, or click; **Keep open** leaves it up. **Edit › Select Next / Previous Sample String** step through them; assign keys in **Settings › Keyboard shortcuts**.
   - **Writing direction:** the three buttons in the toolbar set the tab to **left to right**, **right to left** or **vertical** (Ctrl+Alt+Shift+L, R or V). Each tab keeps its own direction.
     - Right to left, lines start at the right edge. The arrow keys follow the text, so ← moves to the next glyph, and Alt+→ tightens the pair at the cursor. Latin words and numbers inside right-to-left text keep their own order (a simplified bidi algorithm). Glyphs take their direction from their **Writing direction** property, else from their Unicode value or name. Kerning between glyphs of different directions isn't applied.
     - Vertical text runs top to bottom in columns from right to left. It uses each glyph's vertical metrics (see [Glyph properties](#glyphs-tab)), and the spacing fields become **TSB**, **Height** and **BSB**. Kerning is horizontal only, so it can't be edited here.
@@ -1033,7 +1035,7 @@ folder. Kernest seeds two samples:
 
 **Window › Settings…** (Ctrl+,) has these tabs, besides Appearance and Updates:
 
-- **Sample strings:** the texts in the Samples menu of text tabs.
+- **Sample strings:** groups of texts for text tabs and the Text Preview window. Add or delete a group on the left, and write one string per line; `\n` breaks a line, `/glyphname` sets a glyph and `/Placeholder` the glyph being edited. **Reset All** restores the standard groups and deletes your own.
 - **Plugins:** enable, disable and open plug-ins.
 - **Shortcuts:** every keyboard action, its current shortcut, **Change** to record a new
   one and **Reset** to restore the defaults. Search by name or key, or show only the ones

@@ -340,6 +340,18 @@ pub(crate) fn preview_font(
     }
 }
 
+/// The font as it would export, for the Text Preview window to load (SMO-485).
+#[tauri::command]
+pub fn preview_font_bytes(
+    state: State<AppState>,
+    master_id: String,
+    location: Option<Location>,
+) -> CmdResult<tauri::ipc::Response> {
+    let mut guard = lock(&state)?;
+    let (bytes, _) = preview_font(doc_mut(&mut guard)?, &master_id, location.as_ref())?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 fn shape(
     doc: &mut Document,
     text: &str,
