@@ -680,6 +680,15 @@ The buttons along the bottom of the Kerning window tidy the pairs of the current
 
 ## Masters, axes and instances
 
+In **Font Info**:
+
+- The globe beside a name field holds that name in other languages; export writes them into the font's name table.
+- **Scale the font to** a new units per em scales outlines, metrics and kerning.
+- **Named metrics** add lines such as small cap or shoulder, or another script's ascender, with a position and overshoot per master. A metric or a stem can be limited to a category, a case or a script; Edit View draws only the lines that apply to the glyph.
+- Under Masters, drag ⠿ to reorder them, copy from **Nothing** to add an empty master, and tick **A metric typed here changes every master** to edit them together.
+- An axis can be **Hidden** from apps' sliders. **Copy parameters** and **Paste parameters** move custom parameters between fonts.
+
+
 **Instance as master** (Font settings › Styles) adds a master at the chosen instance, with the outlines the font interpolates there. Drag styles in the list to reorder them.
 
 In Font settings › Styles, **Add for each master** adds an instance at every master that has none, and **Move up** / **Move down** reorder them. In a text tab, **‹** and **›** step through the sample strings.

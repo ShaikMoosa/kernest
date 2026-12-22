@@ -487,11 +487,13 @@ mod marker_tests {
     fn the_check_can_be_switched_off() {
         let mut f = crate::sample::sample_font();
         assert!(!markers_off(&f));
-        f.info.custom_parameters.push(crate::model::CustomParameter {
-            name: "Enforce Compatibility Check".into(),
-            value: "0".into(),
-            disabled: false,
-        });
+        f.info
+            .custom_parameters
+            .push(crate::model::CustomParameter {
+                name: "Enforce Compatibility Check".into(),
+                value: "0".into(),
+                disabled: false,
+            });
         assert!(markers_off(&f));
         f.info.custom_parameters[0].disabled = true;
         assert!(!markers_off(&f));

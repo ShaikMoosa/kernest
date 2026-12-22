@@ -356,7 +356,7 @@ pub fn to_quadratic(layer: &mut Layer, tolerance: f64) {
 }
 
 /// Every length in the font, scaled to a new units-per-em.
-fn scale(font: &mut Font, upm: u16) {
+pub fn scale(font: &mut Font, upm: u16) {
     let k = f64::from(upm) / f64::from(font.info.units_per_em.max(1));
     if (k - 1.0).abs() < f64::EPSILON {
         return;
@@ -391,6 +391,15 @@ fn scale(font: &mut Font, upm: u16) {
                 h.width = r(h.width);
             }
         }
+    }
+    for v in font
+        .info
+        .named_metrics
+        .iter_mut()
+        .flat_map(|m| m.values.values_mut())
+    {
+        v.position = r(v.position);
+        v.size = r(v.size);
     }
     for m in &mut font.masters {
         let x = &mut m.metrics;

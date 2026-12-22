@@ -2,7 +2,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useRef, us
 import { askUser } from "../lib/confirm";
 import { useSimpleMode } from "../lib/mode";
 import { HeightsDrawing } from "./HeightsDrawing";
-import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VerticalMetrics, type VirtualMaster } from "../lib/backend";
+import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VerticalMetrics, type VirtualMaster, type NamedMetric, type Zone } from "../lib/backend";
 import { designBounds, designToUser, hasMap, userToDesign } from "../lib/axisMap";
 import { hasLabels, statStyleName } from "../lib/statName";
 import { pickMasterSource } from "../lib/desktop";
@@ -33,7 +33,84 @@ const AXIS_PRESETS: Axis[] = [
   { name: "Width", tag: "wdth", min: 75, default: 100, max: 125 },
   { name: "Optical size", tag: "opsz", min: 8, default: 14, max: 72 },
   { name: "Slant", tag: "slnt", min: -12, default: 0, max: 0 },
+  { name: "Italic", tag: "ital", min: 0, default: 0, max: 1 },
 ];
+
+const SCOPE_CATEGORIES: [string, string][] = [["Letter", "Letter"], ["Number", "Number"], ["Punctuation", "Punctuation"], ["Mark", "Mark"], ["Symbol", "Symbol"]];
+const SCOPE_CASES: [string, string][] = [["upper", "Uppercase"], ["lower", "Lowercase"], ["smallCaps", "Small caps"]];
+
+/** Which glyphs a metric or stem is for, as a Glyphs filter (SMO-492). */
+function ScopeFields({ filter, label, onChange }: { filter: string; label: string; onChange: (filter: string) => unknown }) {
+  const parts: Record<string, string> = {};
+  const simple = filter.split(" AND ").filter(Boolean).every((c) => {
+    const m = /^\s*(category|script|case)\s*==\s*"([^"]*)"\s*$/.exec(c);
+    if (m) parts[m[1]] = m[2];
+    return !!m;
+  });
+  if (!simple) return <Field label={t("Filter of {name}", { name: label })} value={filter} width={220} numeric={false} onCommit={(v) => onChange(v)} />;
+  const set = (key: string, value: string) => onChange(Object.entries({ ...parts, [key]: value }).filter(([, v]) => v).map(([k, v]) => `${k} == "${v}"`).join(" AND "));
+  return (
+    <>
+      <select className="select" value={parts.category ?? ""} aria-label={t("Category of {name}", { name: label })} onChange={(e) => set("category", e.target.value)}>
+        <option value="">{t("Any category")}</option>
+        {SCOPE_CATEGORIES.map(([v, en]) => <option key={v} value={v}>{t(en)}</option>)}
+      </select>
+      <select className="select" value={parts.case ?? ""} aria-label={t("Case of {name}", { name: label })} onChange={(e) => set("case", e.target.value)}>
+        <option value="">{t("Any case")}</option>
+        {SCOPE_CASES.map(([v, en]) => <option key={v} value={v}>{t(en)}</option>)}
+      </select>
+      <Field label={t("Script of {name}", { name: label })} value={parts.script ?? ""} width={88} mono={false} numeric={false} placeholder={t("Any script")} onCommit={(v) => set("script", v.trim().toLowerCase())} />
+    </>
+  );
+}
+
+/** Name table IDs of the fields that can have values in other languages. */
+const NAME_IDS: Partial<Record<string, number>> = {
+  copyright: 0, trademark: 7, manufacturer: 8, designer: 9, description: 10,
+  manufacturerUrl: 11, designerUrl: 12, license: 13, licenseUrl: 14, sampleText: 19,
+};
+
+/** Windows language IDs offered for localized names. */
+const LANGUAGES: [number, string][] = [
+  [0x0401, "العربية"], [0x0405, "Čeština"], [0x0406, "Dansk"], [0x0407, "Deutsch"], [0x0408, "Ελληνικά"],
+  [0x0c0a, "Español"], [0x040c, "Français"], [0x040d, "עברית"], [0x0439, "हिन्दी"], [0x0410, "Italiano"],
+  [0x0411, "日本語"], [0x0412, "한국어"], [0x0413, "Nederlands"], [0x0415, "Polski"], [0x0416, "Português"],
+  [0x0419, "Русский"], [0x041d, "Svenska"], [0x041f, "Türkçe"], [0x0804, "中文（简体）"], [0x0404, "中文（繁體）"],
+];
+
+/**
+ * The globe beside a name field (SMO-492): the field's values in other languages,
+ * kept as "Name Table Entry" parameters, which export writes into the name table.
+ */
+function Localized({ id, label, params, onSave }: {
+  id: number; label: string; params: CustomParameter[]; onSave: (list: CustomParameter[]) => Promise<boolean>;
+}) {
+  const head = new RegExp(`^\\s*${id}\\s+3\\s+1\\s+(\\d+)\\s*;\\s*`);
+  const rows = params.flatMap((p, i) => {
+    const m = p.name === "Name Table Entry" ? head.exec(p.value) : null;
+    return m ? [{ i, lang: Number(m[1]), value: p.value.slice(m[0].length) }] : [];
+  });
+  const entry = (lang: number, value: string) => ({ name: "Name Table Entry", value: `${id} 3 1 ${lang}; ${value}`, disabled: false });
+  const unused = LANGUAGES.filter(([code]) => !rows.some((r) => r.lang === code));
+  return (
+    <details className="fi-localized">
+      <summary className="k-caption" title={t("{name} in other languages", { name: label })}>🌐 {rows.length || ""}</summary>
+      {rows.map((r) => (
+        <div key={r.lang} className="row">
+          <span className="k-caption muted">{LANGUAGES.find(([code]) => code === r.lang)?.[1] ?? r.lang}</span>
+          <Field label={`${label} ${r.lang}`} value={r.value} width={200} mono={false} numeric={false}
+            onCommit={(v) => onSave(params.map((p, i) => (i === r.i ? entry(r.lang, v) : p)))} />
+          <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: label })} onClick={() => onSave(params.filter((_, i) => i !== r.i))}><CloseIcon size={14} /></button>
+        </div>
+      ))}
+      <select className="select" value="" aria-label={t("Add a language for {name}", { name: label })}
+        onChange={(e) => { if (e.target.value) onSave([...params, entry(Number(e.target.value), "")]); }}>
+        <option value="">{t("Add language…")}</option>
+        {unused.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+      </select>
+    </details>
+  );
+}
 
 const num = (s: string) => Number(s.trim().replace("−", "-"));
 
@@ -465,8 +542,22 @@ function AddOs2Param({ onAdd }: { onAdd: (p: CustomParameter) => unknown }) {
 
 /** A list of custom parameters: name, value (checkboxes for fsType), on, remove. */
 function ParamsTable({ params, onSave }: { params: CustomParameter[]; onSave: (list: CustomParameter[]) => Promise<boolean> }) {
+  // Rows go through the system clipboard, so they can move to another font.
+  const paste = async () => {
+    try {
+      const data = JSON.parse(await navigator.clipboard.readText());
+      if (data?.format !== "kernest-parameters/1" || !Array.isArray(data.parameters)) return;
+      await onSave([...params, ...data.parameters.filter((p: CustomParameter) => typeof p?.name === "string" && typeof p?.value === "string")]);
+    } catch {
+      // Nothing to paste.
+    }
+  };
   return (
     <div className="fi-params" role="table" aria-label={t("Custom parameters")}>
+      <div className="row">
+        <button type="button" className="btn btn-link btn-sm" disabled={!params.length} onClick={() => navigator.clipboard.writeText(JSON.stringify({ format: "kernest-parameters/1", parameters: params }))}>{t("Copy parameters")}</button>
+        <button type="button" className="btn btn-link btn-sm" onClick={paste}>{t("Paste parameters")}</button>
+      </div>
       <div className="fi-params-row fi-params-head" role="row">
         <span className="k-caption muted" role="columnheader">{t("Property")}</span>
         <span className="k-caption muted" role="columnheader">{t("Value")}</span>
@@ -542,6 +633,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
   // Drafts while editing axes or instances. A ref mirrors them so commits that land
   // in the same instant (blur, then click Apply) always build on the latest draft.
   const [axes, setAxesState] = useState<Axis[] | null>(null);
+  const [together, setTogether] = useState(false);
   const [instances, setInstState] = useState<Instance[] | null>(null);
   const [variableFonts, setVfState] = useState<VariableFontSetting[] | null>(null);
   const drafts = useRef<{ axes: Axis[] | null; instances: Instance[] | null; variableFonts: VariableFontSetting[] | null }>({ axes: null, instances: null, variableFonts: null });
@@ -675,7 +767,9 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                 if (!Number.isInteger(upm) || upm < 16 || upm > 16384) { onError(t("Units per em must be a whole number between 16 and 16384.")); return false; }
                 return apply(() => backend.setFontInfo(info.familyName, upm, info.versionMajor, info.versionMinor));
               }} />
-            </label>
+              <span className="k-caption muted" title={t("Outlines, metrics and kerning are scaled with it. You can undo this.")}>{t("Scale the font to")}</span>
+              <Field label={t("Scale the font to")} value="" width={72} placeholder="2000" onCommit={(v) => (v.trim() ? apply(() => backend.scaleUpm(Math.round(num(v)))) : undefined)} />
+              </label>
             <DateField value={info.date ?? null} onCommit={(v) => apply(() => backend.setFontDate(v))} />
             <label className="info-field"><span className="k-caption muted">{t("Version")}</span>
               <Field label={t("Version")} value={`${info.versionMajor}.${String(info.versionMinor).padStart(3, "0")}`} numeric={false}
@@ -702,6 +796,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
               <label key={key} className="info-field"><span className="k-caption muted">{label}</span>
                 <Field label={label} value={info.names[key]} width={width} mono={false} numeric={false}
                   onCommit={(v) => apply(() => backend.setFontNames({ ...info.names, [key]: v }))} />
+                {NAME_IDS[key] !== undefined && <Localized id={NAME_IDS[key]} label={label} params={info.customParameters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />}
               </label>
             ); })}
           </div>
@@ -717,6 +812,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
               <label key={key} className="info-field"><span className="k-caption muted">{label}</span>
                 <Field label={label} value={info.names[key]} width={width} mono={false} numeric={false}
                   onCommit={(v) => apply(() => backend.setFontNames({ ...info.names, [key]: v }))} />
+                {NAME_IDS[key] !== undefined && <Localized id={NAME_IDS[key]} label={label} params={info.customParameters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />}
               </label>
             ); })}
           </div>
@@ -809,6 +905,10 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                             title={t("Name the values on this axis")} onClick={() => setLabelsOpen(labelsExpanded ? null : a.tag)}>
                             {labels.length ? tn(labels.length, "{n} value", "{n} values") : t("Values")}
                           </button>
+                          <label className="check-row" title={t("Apps don't list this axis among their sliders")}>
+                            <input type="checkbox" checked={!!a.hidden} onChange={(e) => set({ hidden: e.target.checked || undefined })} />
+                            <span className="k-caption">{t("Hidden")}</span>
+                          </label>
                           <button className="icon-btn" aria-label={t("Remove {name}", { name: a.name })} title={t("Remove axis")} onClick={() => setAxes(curAxes().filter((_, j) => j !== i))}><CloseIcon size={14} /></button>
                         </td>
                       </tr>
@@ -913,9 +1013,51 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
               <FolderIcon size={14} /> {t("Add from font…")}
             </button>
           </div>
-          {info.masters.map((m) => (
-            <div key={m.id} className="fi-master">
+          <details className="fi-named" open={!!info.namedMetrics?.length}>
+            <summary className="k-caption">{t("Named metrics")}</summary>
+            {(info.namedMetrics ?? []).map((n, i) => {
+              const all = info.namedMetrics ?? [];
+              const save = (patch: Partial<NamedMetric> | null) => apply(() => backend.setNamedMetrics(patch ? all.map((x, j) => (j === i ? { ...x, ...patch } : x)) : all.filter((_, j) => j !== i)));
+              return (
+                <div key={i} className="fi-row">
+                  <Field label={t("Metric name")} value={n.name} width={120} mono={false} numeric={false} onCommit={(v) => save({ name: v })} />
+                  <ScopeFields filter={n.filter ?? ""} label={n.name} onChange={(filter) => save({ filter })} />
+                  {info.masters.map((m) => {
+                    const v = n.values[m.id] ?? { position: 0, size: 0 };
+                    const set = (patch: Partial<Zone>) => save({ values: { ...n.values, [m.id]: { ...v, ...patch } } });
+                    return (
+                      <span key={m.id} className="row">
+                        <span className="k-caption muted">{m.name}</span>
+                        <Field label={t("Position of {name} in {master}", { name: n.name, master: m.name })} value={v.position} width={64} onCommit={(x) => set({ position: num(x) })} />
+                        <Field label={t("Overshoot of {name} in {master}", { name: n.name, master: m.name })} value={v.size} width={48} onCommit={(x) => set({ size: num(x) })} />
+                      </span>
+                    );
+                  })}
+                  <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: n.name })} onClick={() => save(null)}><CloseIcon size={14} /></button>
+                </div>
+              );
+            })}
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => apply(() => backend.setNamedMetrics([...(info.namedMetrics ?? []), {
+              name: t("Metric {n}", { n: (info.namedMetrics?.length ?? 0) + 1 }),
+              values: Object.fromEntries(info.masters.map((m) => [m.id, { position: m.metrics.xHeight, size: 0 }])),
+            }]))}><AddIcon size={14} /> {t("Add metric")}</button>
+          </details>
+          {info.masters.length > 1 && (
+            <label className="check-row">
+              <input type="checkbox" checked={together} onChange={(e) => setTogether(e.target.checked)} />
+              <span className="k-body">{t("A metric typed here changes every master")}</span>
+            </label>
+          )}
+          {info.masters.map((m, at) => (
+            <div key={m.id} className="fi-master"
+              onDragOver={(e) => { if (e.dataTransfer.types.includes("application/x-kernest-master")) e.preventDefault(); }}
+              onDrop={(e) => { const id = e.dataTransfer.getData("application/x-kernest-master"); if (id) { e.preventDefault(); apply(() => backend.moveMaster(id, at)); } }}>
               <div className="fi-row">
+                {info.masters.length > 1 && (
+                  <button type="button" className="icon-btn" draggable aria-label={t("Move {name}", { name: m.name })} title={t("Drag to reorder the masters; arrow keys work too")}
+                    onDragStart={(e) => e.dataTransfer.setData("application/x-kernest-master", m.id)}
+                    onKeyDown={(e) => { const to = e.key === "ArrowUp" ? at - 1 : e.key === "ArrowDown" ? at + 1 : -1; if (to >= 0 && to < info.masters.length) { e.preventDefault(); apply(() => backend.moveMaster(m.id, to)); } }}>⠿</button>
+                )}
                 <label className="info-field"><span className="k-caption muted">{t("Name")}</span>
                   <Field label={t("Master name")} value={m.name} width={160} mono={false} numeric={false} onCommit={(v) => updateMaster(m, { name: v })} />
                 </label>
@@ -927,7 +1069,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                 {(["ascender", "capHeight", "xHeight", "descender", "italicAngle"] as const).map((k) => (
                   <label key={k} className="info-field">
                     <span className="k-caption muted">{t({ ascender: "Ascender", capHeight: "Cap height", xHeight: "x-height", descender: "Descender", italicAngle: "Italic angle" }[k])}</span>
-                    <Field label={`${m.name} ${k}`} value={m.metrics[k]} width={64} onCommit={(v) => updateMaster(m, { metrics: { ...m.metrics, [k]: num(v) } })} />
+                    <Field label={`${m.name} ${k}`} value={m.metrics[k]} width={64} onCommit={(v) => (together ? apply(() => backend.setMetricEverywhere(k, num(v))) : updateMaster(m, { metrics: { ...m.metrics, [k]: num(v) } }))} />
                   </label>
                 ))}
                 <span className="spacer" />
@@ -979,6 +1121,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                         </label>
                         <label className="info-field"><span className="k-caption muted">{t("Width")}</span>
                           <Field label={t("Stem width")} value={s.value} onCommit={(v) => apply(() => backend.setStems(m.id, m.stems.map((x, j) => (j === i ? { ...x, value: num(v) } : x))))} />
+                          <ScopeFields filter={info.stemFilters?.[s.name] ?? ""} label={s.name} onChange={(filter) => apply(() => backend.setStemFilter(s.name, filter))} />
                         </label>
                         <button className="icon-btn" aria-label={t("Remove stem")} title={t("Remove stem")}
                           onClick={() => apply(() => backend.setStems(m.id, m.stems.filter((_, j) => j !== i)))}><CloseIcon size={14} /></button>
@@ -1098,6 +1241,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                 <label className="info-field"><span className="k-caption muted">{t("Copy outlines from")}</span>
                   <select className="select" value={adding.copyFrom} onChange={(e) => setAdding({ ...adding, copyFrom: e.target.value })}>
                     {info.masters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    <option value="">{t("Nothing (empty master)")}</option>
                   </select>
                 </label>
                 {locFields(adding.location, (loc) => setAdding({ ...adding, location: loc }), t("New master"))}

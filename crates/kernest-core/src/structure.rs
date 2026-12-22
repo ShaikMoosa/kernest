@@ -632,6 +632,64 @@ pub fn add_master(
     Ok((f, id))
 }
 
+/// Adds a master whose glyphs keep their widths but have nothing drawn (SMO-492).
+pub fn add_empty_master(
+    font: &Font,
+    name: &str,
+    location: &BTreeMap<String, f64>,
+) -> R<(Font, String)> {
+    let from = crate::interpolate::default_master(font).id.clone();
+    let (mut f, id) = add_master(font, &from, name, location)?;
+    for g in &mut f.glyphs {
+        if let Some(l) = g.layers.iter_mut().find(|l| l.key() == id) {
+            l.shapes.clear();
+            l.anchors.clear();
+            l.guides.clear();
+            l.hints.clear();
+            l.tt_hints.clear();
+            l.background = None;
+            l.annotations.clear();
+        }
+    }
+    for table in f.kerning_tables_mut() {
+        table.remove(&id);
+    }
+    Ok((f, id))
+}
+
+/// Moves a master to position `to` in the font's list of masters.
+pub fn move_master(font: &Font, id: &str, to: usize) -> R<Font> {
+    let at = font
+        .masters
+        .iter()
+        .position(|m| m.id == id)
+        .ok_or_else(|| format!("No master with id \"{id}\"."))?;
+    let mut f = font.clone();
+    let m = f.masters.remove(at);
+    f.masters.insert(to.min(f.masters.len()), m);
+    Ok(f)
+}
+
+/// Sets one vertical metric to the same value in every master.
+pub fn set_metric_everywhere(font: &Font, field: &str, value: f64) -> R<Font> {
+    if !value.is_finite() {
+        return Err("Enter a number.".into());
+    }
+    let mut f = font.clone();
+    for m in &mut f.masters {
+        let x = &mut m.metrics;
+        *match field {
+            "ascender" => &mut x.ascender,
+            "capHeight" => &mut x.cap_height,
+            "xHeight" => &mut x.x_height,
+            "descender" => &mut x.descender,
+            "italicAngle" => &mut x.italic_angle,
+            _ => return Err(format!("There is no metric called \"{field}\".")),
+        } = value;
+    }
+    Ok(f)
+}
+
 /// A glyph in the current font whose incoming layer can't interpolate with the default.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1550,5 +1608,23 @@ mod tests {
             &BTreeMap::from([("wght".into(), 2000.0)])
         )
         .is_err());
+    }
+}
+
+#[cfg(test)]
+mod master_tests {
+    use super::*;
+
+    #[test]
+    fn empty_masters_order_and_shared_metrics() {
+        let f = crate::sample::sample_font();
+        let (f, id) = add_empty_master(&f, "Blank", &Default::default()).unwrap();
+        let h = f.glyph("H").unwrap().layer(&id).unwrap();
+        assert!(h.shapes.is_empty() && h.width > 0.0);
+        let f = move_master(&f, &id, 0).unwrap();
+        assert_eq!(f.masters[0].id, id);
+        let f = set_metric_everywhere(&f, "xHeight", 512.0).unwrap();
+        assert!(f.masters.iter().all(|m| m.metrics.x_height == 512.0));
+        assert!(set_metric_everywhere(&f, "nope", 1.0).is_err());
     }
 }

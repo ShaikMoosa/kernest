@@ -64,6 +64,7 @@ pub mod presets;
 pub mod processing;
 pub mod rename;
 pub mod sample;
+pub mod scope;
 pub mod smart;
 pub mod smartfilter;
 pub mod stroke;

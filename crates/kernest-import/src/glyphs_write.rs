@@ -1460,7 +1460,12 @@ fn glyphs_source_text(font: &Font) -> String {
     for m in &font.masters {
         let std = std_pos(m);
         for z in &m.alignment_zones {
-            if !std.contains(&z.position) && !custom.contains(&z.position) {
+            let named = font.info.named_metrics.iter().any(|n| {
+                n.values
+                    .get(&m.id)
+                    .is_some_and(|v| v.position == z.position)
+            });
+            if !named && !std.contains(&z.position) && !custom.contains(&z.position) {
                 custom.push(z.position);
             }
         }
@@ -1476,6 +1481,20 @@ fn glyphs_source_text(font: &Font) -> String {
     ];
     for p in &custom {
         metric_defs.push(format!("{{name = {};}}", q(&format!("zone {}", num(*p)))));
+    }
+    for n in &font.info.named_metrics {
+        let key = if ["ascender", "cap height", "x-height", "descender"].contains(&n.name.as_str())
+        {
+            "type"
+        } else {
+            "name"
+        };
+        let filter = if n.filter.is_empty() {
+            String::new()
+        } else {
+            format!(" filter = {};", q(&n.filter))
+        };
+        metric_defs.push(format!("{{{key} = {};{filter}}}", q(&n.name)));
     }
     let _ = writeln!(s, "metrics = (\n{}\n);", metric_defs.join(",\n"));
 
@@ -1495,11 +1514,14 @@ fn glyphs_source_text(font: &Font) -> String {
         let defs: Vec<String> = stem_defs
             .iter()
             .map(|(n, h)| {
-                if *h {
-                    format!("{{name = {}; horizontal = 1;}}", q(n))
-                } else {
-                    format!("{{name = {};}}", q(n))
-                }
+                let horizontal = if *h { " horizontal = 1;" } else { "" };
+                let filter = font
+                    .info
+                    .stem_filters
+                    .get(n)
+                    .map(|f| format!(" filter = {};", q(f)))
+                    .unwrap_or_default();
+                format!("{{name = {};{horizontal}{filter}}}", q(n))
             })
             .collect();
         let _ = writeln!(s, "stems = (\n{}\n);", defs.join(",\n"));
@@ -1544,6 +1566,15 @@ fn glyphs_source_text(font: &Font) -> String {
                     .map(|o| format!(" over = {};", num(o)))
                     .unwrap_or_default();
                 mvals.push(format!("{{pos = {};{over_part}}}", num(*p)));
+            }
+            for n in &font.info.named_metrics {
+                let v = n.values.get(&m.id);
+                let position = v.map_or(0.0, |v| v.position);
+                let over = v
+                    .filter(|v| v.size != 0.0)
+                    .map(|v| format!(" over = {};", num(v.size)))
+                    .unwrap_or_default();
+                mvals.push(format!("{{pos = {};{over}}}", num(position)));
             }
             let mut e = format!(
                 "{{\naxesValues = (\n{}\n);\nid = {};\nmetricValues = (\n{}\n);\n",

@@ -139,6 +139,8 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         custom_parameters: Vec::new(),
         virtual_masters: Vec::new(),
         numbers: BTreeMap::new(),
+        named_metrics: Vec::new(),
+        stem_filters: BTreeMap::new(),
         cid: None,
         keyboard_increments: None,
         disables_automatic_alignment: false,
@@ -506,6 +508,8 @@ pub fn import(path: &Path) -> Result<Imported, String> {
             }
             font.info.ps_hinting = h.ps.filter(|p| *p != kernest_core::PsHinting::default());
             font.info.export_kern_table = h.export_kern_table;
+            font.info.named_metrics = h.named_metrics.clone();
+            font.info.stem_filters = h.stem_filters.clone();
             match kernest_core::hinting::check_gasp(&h.gasp) {
                 Ok(()) => font.info.gasp = h.gasp,
                 Err(e) => warnings.push(format!("gasp Table: {e} It was left out.")),
@@ -2846,9 +2850,22 @@ pub fn ttfautohint_options(text: &str) -> (Option<kernest_core::Hinting>, Vec<St
     (found.then_some(h), unsupported)
 }
 
+/// The name of a metric beyond the standard ones: one with a name of its own, or a
+/// standard type limited to some glyphs. Kernest's own "zone …" entries aren't.
+fn named_metric(def: &glyphs_reader::Plist) -> Option<String> {
+    let text = |key: &str| def.get(key).and_then(|v| v.as_str());
+    match (text("name"), text("type"), text("filter")) {
+        (Some(name), _, _) if !name.starts_with("zone ") => Some(name.to_string()),
+        (None, Some(kind), Some(_)) => Some(kind.to_string()),
+        _ => None,
+    }
+}
+
 /// Alignment zones, stems and hinting settings read straight from the source
 /// (glyphs-reader doesn't keep them). Masters are keyed by Glyphs master id.
 struct SourceHinting {
+    named_metrics: Vec<kernest_core::NamedMetric>,
+    stem_filters: std::collections::BTreeMap<String, String>,
     masters: HashMap<String, (Vec<kernest_core::Zone>, Vec<kernest_core::Stem>)>,
     control_instructions: Option<String>,
     ps: Option<kernest_core::PsHinting>,
@@ -2877,6 +2894,8 @@ fn read_source_hinting(path: &Path) -> Result<SourceHinting, String> {
         ps: None,
         gasp: Vec::new(),
         export_kern_table: false,
+        named_metrics: Vec::new(),
+        stem_filters: Default::default(),
     };
     let empty = Vec::new();
     let masters = root
@@ -2936,7 +2955,43 @@ fn read_source_hinting(path: &Path) -> Result<SourceHinting, String> {
                     });
                 }
             }
+            if let Some(values) = m.get("metricValues").and_then(|v| v.as_array()) {
+                let mut at = 0;
+                for (metric, value) in metrics.iter().zip(values) {
+                    let Some(name) = named_metric(metric) else {
+                        continue;
+                    };
+                    if out.named_metrics.len() == at {
+                        out.named_metrics.push(kernest_core::NamedMetric {
+                            name,
+                            filter: metric
+                                .get("filter")
+                                .and_then(|f| f.as_str())
+                                .unwrap_or_default()
+                                .to_string(),
+                            values: Default::default(),
+                        });
+                    }
+                    out.named_metrics[at].values.insert(
+                        id.to_string(),
+                        kernest_core::Zone {
+                            position: num(value.get("pos")).unwrap_or(0.0),
+                            size: num(value.get("over")).unwrap_or(0.0),
+                        },
+                    );
+                    at += 1;
+                }
+            }
             out.masters.insert(id.to_string(), (zones, stem_list));
+        }
+        for def in stems {
+            if let (Some(name), Some(filter)) = (
+                def.get("name").and_then(|n| n.as_str()),
+                def.get("filter").and_then(|f| f.as_str()),
+            ) {
+                out.stem_filters
+                    .insert(name.to_string(), filter.to_string());
+            }
         }
     } else {
         for m in masters {

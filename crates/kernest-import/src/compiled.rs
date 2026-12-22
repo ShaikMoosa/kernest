@@ -656,6 +656,8 @@ fn font_info(font: &FontRef, upem: u16) -> FontInfo {
         control_instructions: String::new(),
         virtual_masters: Vec::new(),
         numbers: BTreeMap::new(),
+        named_metrics: Vec::new(),
+        stem_filters: BTreeMap::new(),
         cid: None,
         keyboard_increments: None,
         disables_automatic_alignment: false,
