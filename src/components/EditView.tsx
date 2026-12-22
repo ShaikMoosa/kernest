@@ -1456,7 +1456,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       fitted.current = true;
       fit();
     }
-  }, [layer, size, fit]);
+  }, [layer, size, view, fit]);
 
   useEffect(() => { if (fitted.current) viewed.current?.(view); }, [view]);
 
