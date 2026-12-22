@@ -195,6 +195,17 @@ pub fn option_warnings(hinting: &Hinting) -> Vec<String> {
 }
 
 /// The font with a table set: replaced if it's there, added if not.
+/// The font with a version 3 `post` table: the same metrics, no glyph names.
+pub(crate) fn without_glyph_names(font: &[u8]) -> Result<Vec<u8>, String> {
+    let mut post = FontRef::new(font)
+        .ok()
+        .and_then(|f| f.table_data(Tag::new(b"post")))
+        .and_then(|d| d.as_bytes().get(..32).map(<[u8]>::to_vec))
+        .ok_or("the font has no post table")?;
+    post[..4].copy_from_slice(&0x0003_0000u32.to_be_bytes());
+    put_table(font, b"post", &post)
+}
+
 pub(crate) fn put_table(font: &[u8], tag: &[u8; 4], data: &[u8]) -> Result<Vec<u8>, String> {
     let f = FontRef::new(font).map_err(|e| format!("not a valid font: {e}"))?;
     let mut b = FontBuilder::new();

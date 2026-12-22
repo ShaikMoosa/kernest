@@ -965,7 +965,19 @@ pub fn designspace(font: &Font, sources: &[DsSource], rules: &[DsRule]) -> Strin
     }
     x.push_str("  </axes>\n");
     if !rules.is_empty() {
-        x.push_str("  <rules>\n");
+        // rclt runs after the other substitutions, rvrn (the default) before.
+        let late = font.info.custom_parameters.iter().any(|p| {
+            !p.disabled
+                && p.name == "Feature for Feature Variations"
+                && p.value
+                    .trim_matches(|c: char| c == '"' || c.is_whitespace())
+                    == "rclt"
+        });
+        x.push_str(if late {
+            "  <rules processing=\"last\">\n"
+        } else {
+            "  <rules>\n"
+        });
         for r in rules {
             let _ = write!(
                 x,
