@@ -581,6 +581,7 @@ fn build(
         keyboard_increments: None,
         disables_automatic_alignment: false,
         disables_nice_names: false,
+        glyphs_version: None,
     };
 
     // Masters, with the default one first so it is the reference for empty layers.

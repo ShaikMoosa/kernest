@@ -154,6 +154,10 @@ pub struct FontInfo {
     /// fonts; production names aren't used.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disables_nice_names: bool,
+    /// The format version `.glyphs` files are written in (SMO-464): 2, or `None`
+    /// for 3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glyphs_version: Option<u8>,
     /// Sets OS/2 fsSelection bit 7 so applications use the typo metrics for line
     /// spacing ("Use Typo Metrics" in Glyphs).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1906,6 +1910,7 @@ impl Font {
                 keyboard_increments: None,
                 disables_automatic_alignment: false,
                 disables_nice_names: false,
+                glyphs_version: None,
             },
             axes: Vec::new(),
             masters: vec![master],

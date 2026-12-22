@@ -1708,6 +1708,20 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
           </label>
         </section>
 
+        <section className="fi-section" data-group="other" aria-labelledby="fi-glyphs-version">
+          <div className="fi-head">
+            <h2 id="fi-glyphs-version" className="k-subtitle">{t(".glyphs format")}</h2>
+            <span className="k-caption muted">{t("The version .glyphs files are saved in. Saving warns about anything the version can't hold.")}</span>
+          </div>
+          <label className="info-field">
+            <span className="k-caption muted">{t("Format version")}</span>
+            <select className="select" value={info.glyphsVersion} onChange={(e) => apply(() => backend.setGlyphsVersion(Number(e.target.value)))}>
+              <option value={3}>{t("Glyphs {n}", { n: 3 })}</option>
+              <option value={2}>{t("Glyphs {n}", { n: 2 })}</option>
+            </select>
+          </label>
+        </section>
+
         <section className="fi-section" data-group="other" aria-labelledby="fi-palettes">
           <div className="fi-head">
             <h2 id="fi-palettes" className="k-subtitle">{t("Colour palettes")}</h2>

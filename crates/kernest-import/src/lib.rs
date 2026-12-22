@@ -9,6 +9,7 @@
 mod compiled;
 mod feadecompile;
 mod glyphs;
+mod glyphs2;
 mod glyphs_write;
 mod inplace;
 mod metrics;
@@ -20,7 +21,7 @@ mod vector;
 mod woff2;
 
 pub use glyphs::ttfautohint_options;
-pub use glyphs_write::{glyphs_source, write_glyphs};
+pub use glyphs_write::{glyphs_source, glyphs_source_as, write_glyphs};
 pub use inplace::{losses, InPlace, Saved};
 pub use metrics::{apply_metrics, from_font, parse_afm, KeepSide, SourceMetrics};
 pub use project::{

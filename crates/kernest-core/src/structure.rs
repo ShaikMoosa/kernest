@@ -157,6 +157,17 @@ pub fn set_other_switches(font: &Font, no_alignment: bool, no_nice_names: bool) 
     Ok(f)
 }
 
+/// The format version `.glyphs` files are written in (SMO-464). Version 3 is the
+/// default and is stored as none.
+pub fn set_glyphs_version(font: &Font, version: u8) -> R<Font> {
+    if !matches!(version, 2 | 3) {
+        return Err("Kernest writes Glyphs format 2 or 3.".into());
+    }
+    let mut f = font.clone();
+    f.info.glyphs_version = (version != 3).then_some(version);
+    Ok(f)
+}
+
 /// The custom parameter Glyphs uses for a master icon drawn from a glyph.
 pub const MASTER_ICON_PARAMETER: &str = "Master Icon Glyph Name";
 

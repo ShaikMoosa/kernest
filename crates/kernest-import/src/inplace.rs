@@ -1,4 +1,4 @@
-//! Saving a Glyphs 3 `.glyphs` file back where it came from (SMO-464).
+//! Saving a `.glyphs` file (format 2 or 3) back where it came from (SMO-464).
 //!
 //! Kernest doesn't model everything a Glyphs file holds (plug-in `userData`, saved
 //! tabs, and so on), so a save is a three-way merge: the file as it was read, what
@@ -10,7 +10,7 @@ use std::path::Path;
 
 use kernest_core::Font;
 
-use crate::glyphs_write::glyphs_source;
+use crate::glyphs_write::{glyphs_source, glyphs_source_as, version_of};
 use crate::plist::{Kind, Value};
 
 /// What is kept from a `.glyphs` file while its font is being edited.
@@ -22,6 +22,8 @@ pub struct InPlace {
     opened: Font,
     /// Kernest's master ids to the file's.
     masters: Vec<(String, String)>,
+    /// The format version of `original`.
+    version: u8,
 }
 
 pub struct Saved {
@@ -32,11 +34,15 @@ pub struct Saved {
 
 impl InPlace {
     /// Keeps `text`, which was read as `font`. `None` for files that can't be saved
-    /// in place yet: Glyphs 2 files and anything Kernest can't pair up.
+    /// in place: other format versions and anything Kernest can't pair up.
     pub fn new(text: String, font: &Font) -> Option<InPlace> {
         let root = Value::parse(&text).ok()?;
-        let version: i64 = root.get(".formatVersion")?.text()?.parse().ok()?;
-        if version != 3 {
+        // Glyphs 2 files don't say their version.
+        let version: u8 = match root.get(".formatVersion") {
+            Some(v) => v.text()?.parse().ok()?,
+            None => 2,
+        };
+        if !matches!(version, 2 | 3) {
             return None;
         }
         let Kind::Array(masters) = &root.get("fontMaster")?.kind else {
@@ -55,6 +61,7 @@ impl InPlace {
             original: text,
             opened: font.clone(),
             masters,
+            version,
         })
     }
 
@@ -65,7 +72,17 @@ impl InPlace {
 
     /// The file's text for `font`.
     pub fn save(&self, font: &Font) -> Result<Saved, String> {
-        let new = glyphs_source(font);
+        let version = version_of(font);
+        let new = glyphs_source_as(font, version)?;
+        if version != self.version {
+            return Ok(Saved {
+                text: self.converted(&new)?,
+                warning: Some(format!(
+                    "Saving as Glyphs {} rewrites the file: of the data Kernest doesn't edit, only userData and saved tabs are kept.",
+                    version
+                )),
+            });
+        }
         match self.merged(&new) {
             Ok(text) => Ok(Saved {
                 text,
@@ -80,6 +97,43 @@ impl InPlace {
         }
     }
 
+    /// `new`, a file in the other format version, with the file's master ids and
+    /// the data both versions hold the same way.
+    fn converted(&self, new: &str) -> Result<String, String> {
+        let original = Value::parse(&self.original)?;
+        let mut out = Value::parse(new)?;
+        self.file_ids(&mut out);
+        keep(&mut out, &original, &["userData", "DisplayStrings"]);
+        if let (Kind::Dict(entries), Some(Kind::Array(old))) =
+            (&mut out.kind, original.get("glyphs").map(|g| &g.kind))
+        {
+            let old: HashMap<&str, &Value> = old
+                .iter()
+                .filter_map(|g| Some((g.get("glyphname")?.text()?, g)))
+                .collect();
+            for (key, value) in entries {
+                let Kind::Array(glyphs) = &mut value.kind else {
+                    continue;
+                };
+                if key == "glyphs" {
+                    for g in glyphs {
+                        if let Some(was) = g
+                            .get("glyphname")
+                            .and_then(Value::text)
+                            .and_then(|n| old.get(n))
+                        {
+                            keep(g, was, &["userData"]);
+                        }
+                    }
+                }
+            }
+        }
+        let mut text = String::new();
+        out.write(&mut text);
+        text.push('\n');
+        Ok(text)
+    }
+
     /// Records that `text` was written for `font`.
     pub fn saved(&mut self, text: String, font: &Font) {
         // The ids in the new file are the ones it was merged with.
@@ -90,16 +144,20 @@ impl InPlace {
         }
         self.original = text;
         self.opened = font.clone();
+        self.version = version_of(font);
     }
 
     fn merged(&self, new: &str) -> Result<String, String> {
         let original = Value::parse(&self.original)?;
-        let mut base = Value::parse(&glyphs_source(&self.opened))?;
+        let mut base = Value::parse(&glyphs_source_as(&self.opened, self.version)?)?;
         let mut now = Value::parse(new)?;
         self.file_ids(&mut base);
         self.file_ids(&mut now);
         let mut merged = merge(&original, &base, &now);
         feature_code(&mut merged, &base, &now);
+        if self.version == 2 {
+            master_names(&mut merged, &base, &now);
+        }
         let mut text = String::new();
         merged.write(&mut text);
         if self.original.ends_with('\n') {
@@ -135,14 +193,22 @@ impl InPlace {
                 Kind::Atom { .. } => {}
                 Kind::Array(items) => items.iter_mut().for_each(|i| walk(i, key, ids)),
                 Kind::Dict(entries) => {
-                    let kerning = key.starts_with("kerning");
+                    let kerning = key.starts_with("kerning") || key == "vertKerning";
+                    // Glyphs names a variable font's origin master by its id.
+                    let origin = entries
+                        .iter()
+                        .any(|(k, v)| k == "name" && v.text() == Some("Variable Font Origin"));
                     for (k, value) in entries {
                         if kerning {
                             if let Some(id) = ids.get(k.as_str()) {
                                 *k = (*id).to_string();
                             }
                         }
-                        let k = k.clone();
+                        let k = if origin && k == "value" {
+                            "id".to_string()
+                        } else {
+                            k.clone()
+                        };
                         walk(value, &k, ids);
                     }
                 }
@@ -151,6 +217,60 @@ impl InPlace {
         }
         walk(v, "", &ids);
     }
+}
+
+/// A Glyphs 2 master is named by `weight`, `width` and `custom` together, so a
+/// renamed one keeps only the `custom` Kernest writes.
+fn master_names(merged: &mut Value, base: &Value, new: &Value) {
+    fn find<'a>(root: &'a Value, id: &str) -> Option<&'a Value> {
+        match &root.get("fontMaster")?.kind {
+            Kind::Array(list) => list
+                .iter()
+                .find(|m| m.get("id").and_then(Value::text) == Some(id)),
+            _ => None,
+        }
+    }
+    let Kind::Dict(entries) = &mut merged.kind else {
+        return;
+    };
+    let Some((_, masters)) = entries.iter_mut().find(|(k, _)| k == "fontMaster") else {
+        return;
+    };
+    let mut changed = false;
+    if let Kind::Array(list) = &mut masters.kind {
+        for m in list {
+            let Some(id) = m.get("id").and_then(Value::text).map(str::to_string) else {
+                continue;
+            };
+            let name = |root| find(root, &id).and_then(|m| m.get("custom")?.text());
+            if name(base) == name(new) {
+                continue;
+            }
+            if let Kind::Dict(d) = &mut m.kind {
+                d.retain(|(k, _)| k != "weight" && k != "width");
+                m.rebuild();
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        masters.rebuild();
+        merged.rebuild();
+    }
+}
+
+/// Sets `keys` of the dictionary `into` to what `from` holds for them.
+fn keep(into: &mut Value, from: &Value, keys: &[&str]) {
+    let Kind::Dict(entries) = &mut into.kind else {
+        return;
+    };
+    for key in keys {
+        if let Some(v) = from.get(key) {
+            entries.retain(|(k, _)| k != key);
+            entries.push((key.to_string(), v.clone()));
+        }
+    }
+    into.rebuild();
 }
 
 /// `text` as Kernest reads and writes it again.
@@ -345,7 +465,7 @@ fn differences(font: &Font) -> Result<BTreeSet<String>, String> {
         std::process::id(),
         std::thread::current().id()
     ));
-    std::fs::write(&file, glyphs_source(font)).map_err(|e| e.to_string())?;
+    crate::write_glyphs(font, &file)?;
     let back = crate::import(&file).map(|i| i.font);
     let _ = std::fs::remove_file(&file);
     let json = |f: &Font| serde_json::to_value(f).map_err(|e| e.to_string());

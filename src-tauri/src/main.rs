@@ -106,6 +106,7 @@ fn main() {
             fontinfo::set_grid,
             fontinfo::set_keyboard_increments,
             fontinfo::set_other_switches,
+            fontinfo::set_glyphs_version,
             fontinfo::set_master_icon,
             fontinfo::set_master_guides,
             fontinfo::set_vertical_metrics,

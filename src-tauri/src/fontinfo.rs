@@ -123,6 +123,8 @@ pub struct FontInfoView {
     keyboard_increments: kernest_core::KeyboardIncrements,
     disables_automatic_alignment: bool,
     disables_nice_names: bool,
+    /// The format version `.glyphs` files are written in (SMO-464).
+    glyphs_version: u8,
     /// OS/2 fsSelection bit 7: applications use the typo metrics for line spacing.
     use_typo_metrics: bool,
     custom_parameters: Vec<kernest_core::CustomParameter>,
@@ -195,6 +197,7 @@ fn info_view(doc: &Document) -> FontInfoView {
         keyboard_increments: f.info.keyboard_increments.unwrap_or_default(),
         disables_automatic_alignment: f.info.disables_automatic_alignment,
         disables_nice_names: f.info.disables_nice_names,
+        glyphs_version: f.info.glyphs_version.unwrap_or(3),
         use_typo_metrics: f.info.use_typo_metrics,
         custom_parameters: f.info.custom_parameters.clone(),
         os2_warnings: kernest_core::os2params::check(f),
@@ -352,6 +355,12 @@ pub fn set_other_switches(
     edit(&state, |f| {
         structure::set_other_switches(f, no_alignment, no_nice_names)
     })
+}
+
+/// The format version of `.glyphs` files (Font Info › Other, SMO-464).
+#[tauri::command]
+pub fn set_glyphs_version(state: Doc, version: u8) -> CmdResult<FontInfoView> {
+    edit(&state, |f| structure::set_glyphs_version(f, version))
 }
 
 /// Sets or clears the glyph a master's icon is drawn from (SMO-68).

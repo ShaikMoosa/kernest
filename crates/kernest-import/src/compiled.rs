@@ -660,6 +660,7 @@ fn font_info(font: &FontRef, upem: u16) -> FontInfo {
         keyboard_increments: None,
         disables_automatic_alignment: false,
         disables_nice_names: false,
+        glyphs_version: None,
     }
 }
 

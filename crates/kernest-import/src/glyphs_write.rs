@@ -20,7 +20,7 @@ use kernest_core::{Font, Glyph, Guide, KernPair, Layer, NodeKind, Shape};
 
 /// Writes `font` as a Glyphs 3 `.glyphs` file at `path`.
 pub fn write_glyphs(font: &Font, path: &Path) -> Result<(), String> {
-    std::fs::write(path, glyphs_source(font))
+    std::fs::write(path, glyphs_source_as(font, version_of(font))?)
         .map_err(|e| format!("could not write \"{}\": {e}", path.display()))
 }
 
@@ -73,7 +73,7 @@ fn write_kerning(
 }
 
 /// A number as Glyphs writes it: no trailing `.0` on whole values.
-fn num(v: f64) -> String {
+pub(crate) fn num(v: f64) -> String {
     if v == v.trunc() && v.abs() < 1e15 {
         format!("{}", v as i64)
     } else {
@@ -1205,6 +1205,20 @@ fn hinting_options(h: &kernest_core::Hinting) -> String {
         }
     }
     s
+}
+
+/// The format version a font's `.glyphs` files are written in.
+pub(crate) fn version_of(font: &Font) -> u8 {
+    font.info.glyphs_version.unwrap_or(3)
+}
+
+/// The `.glyphs` text for a font in format version 2 or 3.
+pub fn glyphs_source_as(font: &Font, version: u8) -> Result<String, String> {
+    match version {
+        2 => crate::glyphs2::from_v3(&glyphs_source(font)),
+        3 => Ok(glyphs_source(font)),
+        other => Err(format!("Kernest can't write Glyphs format {other}.")),
+    }
 }
 
 /// The full `.glyphs` plist text for a font.
