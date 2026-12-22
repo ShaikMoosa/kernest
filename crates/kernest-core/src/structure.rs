@@ -550,6 +550,22 @@ fn check_location(font: &Font, loc: &BTreeMap<String, f64>) -> R<BTreeMap<String
     Ok(out)
 }
 
+/// An instance may sit outside the axes: its static font is extrapolated.
+fn instance_location(font: &Font, loc: &BTreeMap<String, f64>) -> R<BTreeMap<String, f64>> {
+    let mut out = BTreeMap::new();
+    for a in &font.axes {
+        let v = loc
+            .get(&a.tag)
+            .copied()
+            .unwrap_or_else(|| crate::designspace::design_bounds(a).1);
+        if !v.is_finite() {
+            return Err(format!("{} needs a number.", a.name));
+        }
+        out.insert(a.tag.clone(), v);
+    }
+    Ok(out)
+}
+
 fn new_master_id(font: &Font) -> String {
     (1..)
         .map(|n| format!("m{n:02}"))
@@ -839,7 +855,7 @@ pub fn set_instances(font: &Font, instances: Vec<Instance>) -> R<Font> {
                 None => format!("Instance name \"{}\" is used twice.", i.name),
             });
         }
-        i.location = check_location(font, &i.location)?;
+        i.location = instance_location(font, &i.location)?;
         check_names(&mut i.names, &i.name)?;
         out.push(i);
     }
@@ -928,9 +944,22 @@ pub fn set_variable_fonts(font: &Font, list: Vec<VariableFontSetting>) -> R<Font
                 ));
             }
         }
+        s.axis_mappings.retain(|_, map| !map.is_empty());
+        for (tag, map) in &s.axis_mappings {
+            let Some(a) = font.axes.iter().find(|a| &a.tag == tag) else {
+                return Err(format!(
+                    "Variable font \"{}\" maps unknown axis \"{tag}\".",
+                    s.name
+                ));
+            };
+            crate::designspace::check_axis_mapping(a, map)
+                .map_err(|e| format!("{}: {e}", s.name))?;
+        }
+        // Ranges are read in this variable font's own user values.
+        let mapped = crate::designspace::with_axis_mappings(font, &s);
         let mut tags = HashSet::new();
         for sub in &s.axes {
-            let Some(a) = font.axes.iter().find(|a| a.tag == sub.tag) else {
+            let Some(a) = mapped.axes.iter().find(|a| a.tag == sub.tag) else {
                 return Err(format!(
                     "Variable font \"{}\" subsets unknown axis \"{}\".",
                     s.name, sub.tag
@@ -1257,6 +1286,7 @@ mod tests {
         use crate::model::{VariableAxisSubset, VariableFontSetting};
         let f = set_axes(&sample_font(), vec![wght()]).unwrap();
         let vf = |name: &str, file: &str| VariableFontSetting {
+            axis_mappings: Default::default(),
             origin: None,
             export_stat: true,
             processing: Default::default(),
@@ -1401,7 +1431,9 @@ mod tests {
         assert_eq!(f.instances.len(), 2);
         assert!(set_instances(&f, vec![i("A", 300.0), i("A", 400.0)]).is_err());
         assert!(set_instances(&f, vec![i(" ", 300.0)]).is_err());
-        assert!(set_instances(&f, vec![i("X", 2000.0)]).is_err());
+        // Outside the axis: extrapolated, so allowed. Not-a-number is not.
+        assert!(set_instances(&f, vec![i("X", 2000.0)]).is_ok());
+        assert!(set_instances(&f, vec![i("X", f64::NAN)]).is_err());
         // Names are unique per family: one "Bold" in each family is fine.
         let fam = |mut x: Instance, f: &str| {
             x.family_name = Some(f.into());

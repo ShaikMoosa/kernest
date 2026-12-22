@@ -26,7 +26,7 @@ pub mod woff2;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use kernest_core::designspace::{normalize, Location};
+use kernest_core::designspace::{normalize_unclamped, Location};
 use kernest_core::exportparams;
 use kernest_core::interpolate::{check_glyph, Interpolator};
 use kernest_core::{structure, Font, Instance, KernPair, Layer, Master, Metrics};
@@ -313,11 +313,11 @@ fn instance_source<'a>(
     location: &Location,
 ) -> Result<UfoSource<'a>, String> {
     // On a master: use it directly (works even if other masters are incompatible).
-    let norm = normalize(font, location);
+    let norm = normalize_unclamped(font, location);
     if let Some(m) = font
         .masters
         .iter()
-        .find(|m| normalize(font, &m.location) == norm)
+        .find(|m| normalize_unclamped(font, &m.location) == norm)
     {
         return Ok(master_source(font, m, style, true));
     }
@@ -431,7 +431,7 @@ fn static_targets(font: &Font) -> Vec<(String, Location, Option<&Instance>)> {
 
 /// Whether `loc` lies inside the span of `font`'s masters on every axis, so it can
 /// be interpolated without extrapolating.
-fn within_masters(font: &Font, loc: &Location) -> bool {
+pub(crate) fn within_masters(font: &Font, loc: &Location) -> bool {
     font.axes.iter().all(|a| {
         let df = kernest_core::designspace::design_bounds(a).1;
         let at = |l: &Location| l.get(&a.tag).copied().unwrap_or(df);
@@ -453,8 +453,9 @@ fn variable_subset(
     font: &Font,
     vf: &kernest_core::VariableFontSetting,
 ) -> Result<(Font, Vec<String>), String> {
+    let font = kernest_core::designspace::with_axis_mappings(font, vf);
     let (base, ranges, mut warnings) =
-        kernest_core::designspace::without_masters(font, &vf.disabled_masters)?;
+        kernest_core::designspace::without_masters(&font, &vf.disabled_masters)?;
     let mut setting = vf.clone();
     for r in ranges {
         match setting.axes.iter_mut().find(|s| s.tag == r.tag) {
@@ -741,6 +742,20 @@ fn build(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
     }
     // OS/2 and post parameters with values that can't be used (SMO-27).
     report.warnings.extend(kernest_core::os2params::check(font));
+    if opts.variable && font.masters.len() > 1 {
+        let outside: Vec<String> = font
+            .instances
+            .iter()
+            .filter(|i| i.export && !within_masters(font, &i.location))
+            .map(|i| format!("\"{}\"", i.name))
+            .collect();
+        if !outside.is_empty() {
+            report.warnings.push(format!(
+                "Extrapolated instances are left out of variable fonts: {}.",
+                outside.join(", ")
+            ));
+        }
+    }
     // Text tokens Kernest doesn't know stay as written (SMO-75).
     let unknown = kernest_core::tokens::unknown_in_font(font);
     if !unknown.is_empty() {
@@ -2177,6 +2192,7 @@ pub(crate) mod tests {
 
     fn vf_setting(name: &str, disabled: &[&str]) -> kernest_core::VariableFontSetting {
         kernest_core::VariableFontSetting {
+            axis_mappings: Default::default(),
             origin: None,
             export_stat: true,
             processing: Default::default(),
@@ -2191,6 +2207,25 @@ pub(crate) mod tests {
             remove_glyphs: Vec::new(),
             disabled_masters: disabled.iter().map(|s| s.to_string()).collect(),
         }
+    }
+
+    #[test]
+    fn a_variable_font_setting_can_map_an_axis_its_own_way() {
+        let mut f = two_masters();
+        let mut mapped = vf_setting("Mapped", &[]);
+        mapped
+            .axis_mappings
+            .insert("wght".into(), vec![(1.0, 400.0), (9.0, 700.0)]);
+        f.variable_fonts = vec![vf_setting("Plain", &[]), mapped];
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(true, false, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let axes = |label: &str| {
+            let file = r.files.iter().find(|x| x.style == label).unwrap();
+            fvar_axes(&std::fs::read(&file.path).unwrap())
+        };
+        assert_eq!(axes("Plain"), vec![(400.0, 400.0, 700.0)]);
+        assert_eq!(axes("Mapped"), vec![(1.0, 1.0, 9.0)]);
     }
 
     #[test]
@@ -2481,6 +2516,23 @@ pub(crate) mod tests {
 
     /// Handbook 6.3.1 (Active): only active instances export; with none active the
     /// masters export instead.
+    #[test]
+    fn extrapolated_instances_export_static_only() {
+        let mut f = two_masters();
+        f.instances = vec![
+            weight_instance("Regular", 400.0, true),
+            weight_instance("Ultra", 850.0, true),
+        ];
+        let out = tempfile::tempdir().unwrap();
+        let report = export(&f, &ExportOptions::ttf(true, true, out.path())).unwrap();
+        assert!(report.problems.is_empty(), "{:?}", report.problems);
+        assert!(report
+            .warnings
+            .iter()
+            .any(|w| w.contains("Extrapolated") && w.contains("Ultra")));
+        assert!(report.files.iter().any(|x| x.style == "Ultra"));
+    }
+
     #[test]
     fn only_active_instances_export() {
         let mut f = two_masters();
@@ -3084,6 +3136,7 @@ pub(crate) mod tests {
             &f,
             vec![
                 VariableFontSetting {
+                    axis_mappings: Default::default(),
                     origin: None,
                     export_stat: true,
                     processing: Default::default(),
@@ -3103,6 +3156,7 @@ pub(crate) mod tests {
                     disabled_masters: Vec::new(),
                 },
                 VariableFontSetting {
+                    axis_mappings: Default::default(),
                     origin: None,
                     export_stat: true,
                     processing: Default::default(),
@@ -4648,6 +4702,7 @@ pub(crate) mod tests {
     fn variable_font_family_name_and_entries() {
         let mut f = two_masters();
         f.variable_fonts = vec![kernest_core::VariableFontSetting {
+            axis_mappings: Default::default(),
             origin: None,
             export_stat: true,
             processing: Default::default(),
@@ -4683,6 +4738,7 @@ pub(crate) mod tests {
         f.glyphs.push(alt);
         f.feature_settings.automatic = ["ss01".to_string()].into();
         let setting = |name: &str, feature_parameters| kernest_core::VariableFontSetting {
+            axis_mappings: Default::default(),
             origin: None,
             export_stat: true,
             processing: Default::default(),
@@ -5234,6 +5290,7 @@ pub(crate) mod tests {
         f.glyphs.push(comp);
         let setting =
             |name: &str, glyphs: Vec<String>, decompose| kernest_core::VariableFontSetting {
+                axis_mappings: Default::default(),
                 origin: None,
                 export_stat: true,
                 feature_parameters: Vec::new(),

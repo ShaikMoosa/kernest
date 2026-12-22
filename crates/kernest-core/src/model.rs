@@ -615,6 +615,10 @@ pub struct VariableFontSetting {
     /// Per-axis user-range restrictions. An axis not listed keeps its full range.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub axes: Vec<VariableAxisSubset>,
+    /// This variable font's own user → design mapping points by axis tag ("Axis
+    /// Mappings" on a variable font setting). An axis not listed uses the font's.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub axis_mappings: std::collections::BTreeMap<String, Vec<(f64, f64)>>,
     /// Glyphs to keep; empty keeps every glyph. `.notdef` and component targets are
     /// always kept so the subset still composes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

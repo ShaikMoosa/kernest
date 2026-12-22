@@ -47,6 +47,59 @@ fn map_value(pts: &[(f64, f64)], v: f64) -> f64 {
     pts[pts.len() - 1].1
 }
 
+/// Whether `map` can be a variable font's own mapping of `axis`: it must rise and
+/// reach both ends of the axis.
+pub fn check_axis_mapping(axis: &Axis, map: &[(f64, f64)]) -> Result<(), String> {
+    let rises = map.iter().all(|(u, d)| u.is_finite() && d.is_finite())
+        && map.windows(2).all(|w| w[1].0 > w[0].0 && w[1].1 >= w[0].1);
+    if map.len() < 2 || !rises {
+        return Err(format!(
+            "The \"{}\" mapping needs two or more points, user values strictly up and design values never down.",
+            axis.name
+        ));
+    }
+    let (min, _, max) = design_bounds(axis);
+    if map[0].1 > min + 1e-6 || map[map.len() - 1].1 < max - 1e-6 {
+        return Err(format!(
+            "The \"{}\" mapping must reach design values {min} and {max}.",
+            axis.name
+        ));
+    }
+    Ok(())
+}
+
+/// `axis` read through another mapping: the same design space, with its user range
+/// and value names in the new user values.
+pub fn remap_axis(axis: &Axis, map: &[(f64, f64)]) -> Axis {
+    let mut new = axis.clone();
+    new.map = map.to_vec();
+    let (min, default, max) = design_bounds(axis);
+    new.min = design_to_user(&new, min);
+    new.default = design_to_user(&new, default);
+    new.max = design_to_user(&new, max);
+    let moved = |new: &Axis, v: f64| design_to_user(new, user_to_design(axis, v));
+    let mut labels = axis.labels.clone();
+    for l in &mut labels {
+        l.value = moved(&new, l.value);
+        l.min = l.min.map(|v| moved(&new, v));
+        l.max = l.max.map(|v| moved(&new, v));
+        l.linked_value = l.linked_value.map(|v| moved(&new, v));
+    }
+    new.labels = labels;
+    new
+}
+
+/// The font with the variable font setting's own axis mappings in place.
+pub fn with_axis_mappings(font: &Font, setting: &crate::model::VariableFontSetting) -> Font {
+    let mut f = font.clone();
+    for a in &mut f.axes {
+        if let Some(map) = setting.axis_mappings.get(&a.tag) {
+            *a = remap_axis(a, map);
+        }
+    }
+    f
+}
+
 /// The axis extremes in design coordinates: the map applied to min/default/max.
 /// Masters and instances live in design space, so this is what interpolation uses.
 pub fn design_bounds(axis: &Axis) -> (f64, f64, f64) {
@@ -60,18 +113,38 @@ pub fn design_bounds(axis: &Axis) -> (f64, f64, f64) {
 /// Maps a design-space location to normalised coordinates in [-1, 1]
 /// (default → 0, minimum → -1, maximum → 1). Missing axes use their default.
 pub fn normalize(font: &Font, loc: &Location) -> Location {
+    normalize_by(font, loc, true)
+}
+
+/// [`normalize`] without holding the location inside the axes, for extrapolating:
+/// a value beyond an end lands beyond -1 or 1.
+pub fn normalize_unclamped(font: &Font, loc: &Location) -> Location {
+    normalize_by(font, loc, false)
+}
+
+fn normalize_by(font: &Font, loc: &Location, clamp: bool) -> Location {
     let mut out = Location::new();
     for axis in &font.axes {
         let (min, default, max) = design_bounds(axis);
-        let v = loc
-            .get(&axis.tag)
-            .copied()
-            .unwrap_or(default)
-            .clamp(min, max);
-        let n = if v < default && default > min {
-            (v - default) / (default - min)
-        } else if v > default && max > default {
-            (v - default) / (max - default)
+        let mut v = loc.get(&axis.tag).copied().unwrap_or(default);
+        if clamp {
+            v = v.clamp(min, max);
+        }
+        // A default at one end has only one side to measure with.
+        let below = if default > min {
+            default - min
+        } else {
+            max - default
+        };
+        let above = if max > default {
+            max - default
+        } else {
+            default - min
+        };
+        let n = if v < default && below > 0.0 {
+            (v - default) / below
+        } else if v > default && above > 0.0 {
+            (v - default) / above
         } else {
             0.0
         };
@@ -92,6 +165,53 @@ pub fn support_scalar(loc: &Location, support: &Region) -> f64 {
         let v = loc.get(axis).copied().unwrap_or(0.0);
         if v == peak {
             continue;
+        }
+        if v <= lower || upper <= v {
+            return 0.0;
+        }
+        scalar *= if v < peak {
+            (v - lower) / (peak - lower)
+        } else {
+            (v - upper) / (peak - upper)
+        };
+    }
+    scalar
+}
+
+/// [`support_scalar`] that carries the outermost regions on past the masters
+/// (fontTools `extrapolate`). `ranges` is what the masters span on each axis; inside
+/// it this is the same as [`support_scalar`].
+fn support_scalar_beyond(
+    loc: &Location,
+    support: &Region,
+    ranges: &BTreeMap<String, (f64, f64)>,
+) -> f64 {
+    let mut scalar = 1.0;
+    for (axis, &(lower, peak, upper)) in support {
+        if peak == 0.0 || lower > peak || peak > upper || (lower < 0.0 && upper > 0.0) {
+            continue;
+        }
+        let v = loc.get(axis).copied().unwrap_or(0.0);
+        if v == peak {
+            continue;
+        }
+        let (min, max) = ranges.get(axis).copied().unwrap_or((0.0, 0.0));
+        if v < min && lower <= min {
+            if peak <= min && peak < upper {
+                scalar *= (v - upper) / (peak - upper);
+                continue;
+            } else if min < peak {
+                scalar *= (v - lower) / (peak - lower);
+                continue;
+            }
+        } else if max < v && max <= upper {
+            if max <= peak && lower < peak {
+                scalar *= (v - lower) / (peak - lower);
+                continue;
+            } else if peak < max {
+                scalar *= (v - upper) / (peak - upper);
+                continue;
+            }
         }
         if v <= lower || upper <= v {
             return 0.0;
@@ -343,11 +463,28 @@ impl VariationModel {
     /// Interpolates value vectors (one per master, in master order, all the same length)
     /// at a normalised location.
     pub fn interpolate(&self, master_values: &[Vec<f64>], loc: &Location) -> Vec<f64> {
+        self.sum(master_values, |s| support_scalar(loc, s))
+    }
+
+    /// [`interpolate`](Self::interpolate), extrapolating linearly when `loc` lies
+    /// outside what the masters span. Only static instances can use this.
+    pub fn extrapolate(&self, master_values: &[Vec<f64>], loc: &Location) -> Vec<f64> {
+        let mut ranges: BTreeMap<String, (f64, f64)> = BTreeMap::new();
+        for l in &self.locations {
+            for (axis, &v) in l {
+                let r = ranges.entry(axis.clone()).or_insert((0.0, 0.0));
+                *r = (r.0.min(v), r.1.max(v));
+            }
+        }
+        self.sum(master_values, |s| support_scalar_beyond(loc, s, &ranges))
+    }
+
+    fn sum(&self, master_values: &[Vec<f64>], scalar_of: impl Fn(&Region) -> f64) -> Vec<f64> {
         let n = master_values.first().map_or(0, Vec::len);
         let deltas = self.deltas(master_values);
         let mut out = vec![0.0; n];
         for (d, s) in deltas.iter().zip(&self.supports) {
-            let scalar = support_scalar(loc, s);
+            let scalar = scalar_of(s);
             if scalar != 0.0 {
                 for (o, v) in out.iter_mut().zip(d) {
                     *o += v * scalar;
@@ -531,6 +668,7 @@ pub fn reduce_for_variable_with_warnings(
     )
     .map_err(|e| format!("{}: {e}", setting.name))?;
     f.variable_fonts.clear();
+    f = with_axis_mappings(&f, setting);
     let mut narrowed = f.axes.clone();
     for sub in &setting.axes {
         let Some(a) = narrowed.iter_mut().find(|a| a.tag == sub.tag) else {
@@ -701,6 +839,30 @@ mod tests {
     }
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-9
+    }
+
+    #[test]
+    fn a_variable_font_can_map_an_axis_its_own_way() {
+        let mut a = mapped_axis();
+        a.labels = vec![crate::model::AxisValue {
+            name: "Bold".into(),
+            value: a.max,
+            min: None,
+            max: None,
+            elidable: false,
+            linked_value: None,
+        }];
+        let (min, _, max) = design_bounds(&a);
+        let map = vec![(1.0, min), (2.0, max)];
+        check_axis_mapping(&a, &map).unwrap();
+        let own = remap_axis(&a, &map);
+        assert_eq!((own.min, own.max), (1.0, 2.0));
+        assert_eq!(design_bounds(&own).0, min);
+        assert_eq!(design_bounds(&own).2, max);
+        assert_eq!(own.labels[0].value, 2.0);
+        assert_eq!(remap_axis(&own, &map), own);
+        assert!(check_axis_mapping(&a, &[(1.0, min), (2.0, max - 1.0)]).is_err());
+        assert!(check_axis_mapping(&a, &[(2.0, min), (1.0, max)]).is_err());
     }
 
     #[test]
@@ -881,6 +1043,7 @@ mod tests {
         let f = two_master_font();
         let setting =
             |min: Option<f64>, max: Option<f64>, glyphs: Vec<String>| VariableFontSetting {
+                axis_mappings: Default::default(),
                 origin: None,
                 export_stat: true,
                 processing: Default::default(),

@@ -353,6 +353,7 @@ fn glyphs_disable_masters_round_trip() {
     let mut src = two_masters();
     src.instances[0].disabled_masters = vec!["Bold".into()];
     src.variable_fonts = vec![VariableFontSetting {
+        axis_mappings: Default::default(),
         origin: None,
         export_stat: true,
         processing: Default::default(),
@@ -379,6 +380,33 @@ fn glyphs_disable_masters_round_trip() {
         f.variable_fonts[0].disabled_masters,
         vec!["Bold".to_string()]
     );
+}
+
+#[test]
+fn glyphs_variable_setting_axis_mappings_round_trip() {
+    let mut src = two_masters();
+    let mappings = BTreeMap::from([("wght".to_string(), vec![(1.0, 400.0), (9.0, 700.0)])]);
+    src.variable_fonts = vec![VariableFontSetting {
+        axis_mappings: mappings.clone(),
+        origin: None,
+        export_stat: true,
+        processing: Default::default(),
+        feature_parameters: Vec::new(),
+        family_name: None,
+        name_records: Vec::new(),
+        name: "Mapped".into(),
+        file_name: "Sample-Mapped-VF".into(),
+        axes: Vec::new(),
+        glyphs: Vec::new(),
+        rename_glyphs: Vec::new(),
+        remove_glyphs: Vec::new(),
+        disabled_masters: Vec::new(),
+    }];
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Mapped.glyphs");
+    kernest_import::write_glyphs(&src, &path).unwrap();
+    let f = import(&path).unwrap().font;
+    assert_eq!(f.variable_fonts[0].axis_mappings, mappings);
 }
 
 /// The creation date (Glyphs `date`) survives a trip through `.glyphs` (SMO-32).
@@ -456,6 +484,7 @@ fn glyphs_feature_parameters_round_trip() {
         param("Replace Class", "Figures; one.osf two.osf", true),
     ];
     src.variable_fonts = vec![VariableFontSetting {
+        axis_mappings: Default::default(),
         origin: None,
         export_stat: true,
         processing: Default::default(),
@@ -505,6 +534,7 @@ fn glyphs_processing_parameters_round_trip() {
         keep_overlaps: true,
     };
     src.variable_fonts = vec![VariableFontSetting {
+        axis_mappings: Default::default(),
         origin: None,
         export_stat: true,
         feature_parameters: Vec::new(),
@@ -549,6 +579,7 @@ fn glyphs_variable_font_parameters_round_trip() {
     src.instances[0].names.elidable_stat_axes = vec!["wght".into()];
     src.instances[0].names.style_name_stat_axis = Some("wght".into());
     src.variable_fonts = vec![VariableFontSetting {
+        axis_mappings: Default::default(),
         origin: Some(bold.clone()),
         export_stat: false,
         feature_parameters: Vec::new(),
@@ -2280,6 +2311,7 @@ fn designspace_variable_fonts_round_trip() {
     let mut src = two_masters();
     src.variable_fonts = vec![
         VariableFontSetting {
+            axis_mappings: Default::default(),
             origin: None,
             export_stat: true,
             processing: Default::default(),
@@ -2299,6 +2331,7 @@ fn designspace_variable_fonts_round_trip() {
             disabled_masters: Vec::new(),
         },
         VariableFontSetting {
+            axis_mappings: Default::default(),
             origin: None,
             export_stat: true,
             processing: Default::default(),
@@ -2647,6 +2680,7 @@ fn glyphs_round_trip_keeps_custom_parameters_and_variable_settings() {
     ];
     src.variable_fonts = vec![
         VariableFontSetting {
+            axis_mappings: Default::default(),
             origin: None,
             export_stat: true,
             processing: Default::default(),
@@ -2662,6 +2696,7 @@ fn glyphs_round_trip_keeps_custom_parameters_and_variable_settings() {
             disabled_masters: Vec::new(),
         },
         VariableFontSetting {
+            axis_mappings: Default::default(),
             origin: None,
             export_stat: true,
             processing: Default::default(),

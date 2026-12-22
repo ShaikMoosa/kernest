@@ -33,6 +33,15 @@ fn num(v: f64) -> String {
 }
 
 /// A plist string atom, quoted and escaped when it isn't a bare word.
+/// One axis of an "Axis Mappings" value: `tag = { user = design; };`.
+fn mapping_entry(tag: &str, map: &[(f64, f64)]) -> String {
+    let pts: Vec<String> = map
+        .iter()
+        .map(|(u, d)| format!("{} = {};", num(*u), num(*d)))
+        .collect();
+    format!("{} = {{\n{}\n}};", q(tag), pts.join("\n"))
+}
+
 fn q(s: &str) -> String {
     let bare = !s.is_empty()
         && s.chars()
@@ -1295,14 +1304,7 @@ fn glyphs_source_text(font: &Font) -> String {
     if !mapped.is_empty() {
         let entries: Vec<String> = mapped
             .iter()
-            .map(|a| {
-                let pts: Vec<String> = a
-                    .map
-                    .iter()
-                    .map(|(u, d)| format!("{} = {};", num(*u), num(*d)))
-                    .collect();
-                format!("{} = {{\n{}\n}};", q(&a.tag), pts.join("\n"))
-            })
+            .map(|a| mapping_entry(&a.tag, &a.map))
             .collect();
         params.push(format!(
             "{{\nname = \"Axis Mappings\";\nvalue = {{\n{}\n}};\n}}",
@@ -1792,6 +1794,17 @@ value = {};
             "{{\nname = fileName;\nvalue = {};\n}}",
             q(&vf.file_name)
         )];
+        if !vf.axis_mappings.is_empty() {
+            let entries: Vec<String> = vf
+                .axis_mappings
+                .iter()
+                .map(|(tag, map)| mapping_entry(tag, map))
+                .collect();
+            vp.push(format!(
+                "{{\nname = \"Axis Mappings\";\nvalue = {{\n{}\n}};\n}}",
+                entries.join("\n")
+            ));
+        }
         if !vf.rename_glyphs.is_empty() {
             let v: Vec<String> = vf
                 .rename_glyphs

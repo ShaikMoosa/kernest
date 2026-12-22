@@ -1,6 +1,6 @@
 //! Master compatibility and interpolating glyph layers at any design-space location.
 
-use crate::designspace::{normalize, Location, VariationModel};
+use crate::designspace::{design_bounds, normalize, normalize_unclamped, Location, VariationModel};
 use crate::model::{
     in_bracket, AxisRange, Font, KernPair, Layer, Master, Metrics, NodeKind, Shape,
 };
@@ -299,7 +299,7 @@ impl Interpolator {
         };
         Ok(Self {
             model,
-            location: normalize(font, location),
+            location: normalize_unclamped(font, location),
             design: location.clone(),
             default_id,
             master_ids,
@@ -311,7 +311,7 @@ impl Interpolator {
     /// Interpolates arbitrary per-master numbers (in master order), e.g. kerning values.
     pub fn values(&self, per_master: &[Vec<f64>]) -> Vec<f64> {
         match &self.model {
-            Some(m) => m.interpolate(per_master, &self.location),
+            Some(m) => m.extrapolate(per_master, &self.location),
             None => per_master.first().cloned().unwrap_or_default(),
         }
     }
@@ -396,17 +396,40 @@ impl Interpolator {
         let per_source: Vec<Vec<f64>> = sources.iter().map(|(_, l)| values(l)).collect();
         let vals = if sources.len() == self.master_ids.len() {
             match &self.model {
-                Some(m) => m.interpolate(&per_source, &self.location),
+                Some(m) => m.extrapolate(&per_source, &self.location),
                 None => per_source[0].clone(),
             }
         } else {
             let locs: Vec<Location> = sources.iter().map(|(l, _)| l.clone()).collect();
             VariationModel::new(&locs, &self.axis_order)
                 .map_err(|e| format!("\"{glyph}\": {e}"))?
-                .interpolate(&per_source, &self.location)
+                .extrapolate(&per_source, &self.location)
         };
         Ok(plain(&rebuild(template, &vals)))
     }
+}
+
+/// Widens the axes to take in `location`, so a master made at an extrapolated
+/// place is inside them. A mapped axis can't be widened without a new mapping point.
+fn widen_axes(font: &mut Font, location: &Location) -> Result<(), String> {
+    for a in &mut font.axes {
+        let (min, _, max) = design_bounds(a);
+        let Some(&v) = location.get(&a.tag) else {
+            continue;
+        };
+        if v >= min && v <= max {
+            continue;
+        }
+        if !a.map.is_empty() {
+            return Err(format!(
+                "{v} is outside the \"{}\" axis; add an axis mapping point for it first.",
+                a.name
+            ));
+        }
+        a.min = a.min.min(v);
+        a.max = a.max.max(v);
+    }
+    Ok(())
 }
 
 /// Adds a master interpolated at `location` (design units): its metrics, a layer for
@@ -415,6 +438,7 @@ impl Interpolator {
 pub fn add_master_at(font: &Font, location: &Location, name: &str) -> Result<Font, String> {
     let it = Interpolator::new(font, location)?;
     let mut f = font.clone();
+    widen_axes(&mut f, location)?;
     let id = (1..)
         .map(|n| format!("m{n:02}"))
         .find(|id| f.master(id).is_none())
@@ -499,6 +523,7 @@ pub fn generate_instances(font: &Font) -> Result<Font, String> {
         g.layers.clear();
     }
     for inst in &font.instances {
+        widen_axes(&mut out, &inst.location)?;
         // Interpolate against the SOURCE masters, then move the new master into `out`.
         let grown = add_master_at(font, &inst.location, &inst.name)?;
         let src = grown
@@ -625,6 +650,41 @@ mod tests {
                 nodes: vec![],
             }));
         assert!(check_glyph(&f, "I")[0].contains("2 shapes"));
+    }
+
+    #[test]
+    fn instances_outside_the_masters_are_extrapolated() {
+        let f = two_masters();
+        let width = |w: f64| {
+            let at = BTreeMap::from([("wght".to_string(), w)]);
+            Interpolator::new(&f, &at)
+                .unwrap()
+                .layer(&f, "H")
+                .unwrap()
+                .width
+        };
+        let (regular, bold) = (width(400.0), width(700.0));
+        let step = (bold - regular) / 300.0;
+        assert!((width(850.0) - (bold + 150.0 * step)).abs() < 1e-6);
+        assert!((width(250.0) - (regular - 150.0 * step)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_master_made_outside_an_axis_widens_it() {
+        let f = two_masters();
+        let at = BTreeMap::from([("wght".to_string(), 900.0)]);
+        let out = add_master_at(&f, &at, "Black").unwrap();
+        assert_eq!(out.axes[0].max, 900.0);
+        // What was interpolated between the old masters is unchanged.
+        let mid = BTreeMap::from([("wght".to_string(), 550.0)]);
+        let width = |f: &Font| {
+            Interpolator::new(f, &mid)
+                .unwrap()
+                .layer(f, "H")
+                .unwrap()
+                .width
+        };
+        assert!((width(&f) - width(&out)).abs() < 1e-6);
     }
 
     #[test]

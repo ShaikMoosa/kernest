@@ -185,6 +185,7 @@ pub fn import_designspace(path: &Path) -> Result<Imported, String> {
         .variable_fonts
         .iter()
         .map(|vf| VariableFontSetting {
+            axis_mappings: Default::default(),
             origin: None,
             export_stat: true,
             processing: Default::default(),
