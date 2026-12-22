@@ -1438,8 +1438,8 @@ export interface Backend {
   openGlyphWindow(glyph: string): Promise<void>;
   /** SMO-465: another font window, which opens `request` or follows `link`. */
   openFontWindow(request: string | null, link?: KernestLink): Promise<void>;
-  /** Brings forward the window that already has this font; false when none does. */
-  focusFont(path: string): Promise<boolean>;
+  /** Brings forward the window that already has this font, which follows `link`; false when none does. */
+  focusFont(path: string, link?: KernestLink): Promise<boolean>;
   /** The fonts open in the other windows. */
   openFonts(): Promise<OpenFont[]>;
   /** Whether this window is the font window used last (it drives the previews). */
@@ -2104,7 +2104,7 @@ const tauriBackend: Backend = {
   previewFontBytes: (masterId, location) => invoke("preview_font_bytes", { masterId, location: location ?? null }),
   openGlyphWindow: (glyph) => invoke("open_glyph_window", { glyph }),
   openFontWindow: (request, link) => invoke("open_font_window", { request, link }),
-  focusFont: (path) => invoke("focus_font", { path }),
+  focusFont: (path, link) => invoke("focus_font", { path, link }),
   openFonts: () => invoke("open_fonts"),
   isActiveDocument: () => invoke("is_active_document"),
   compareFamily: () => invoke("compare_family"),

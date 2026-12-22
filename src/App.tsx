@@ -55,6 +55,7 @@ import { isProjectPath, project, type ProjectView } from "./lib/project";
 import { language, LANGUAGES, saveLanguage, t, tn, translateMessage, type Lang } from "./lib/i18n";
 import { copyGlyphsToClipboard, readGlyphClipboard } from "./lib/glyphClipboard";
 import { pickFontSource } from "./lib/fontSources";
+import { useStable } from "./lib/useStable";
 import { FamilyDialog, FontSourceHost } from "./components/OpenFonts";
 import { formatGlyphNames, NAME_FORMATS, type NameFormat } from "./lib/glyphNames";
 import { fileName, imageDropPlan, isImageDrop, isVectorDrop } from "./lib/imageDrop";
@@ -308,21 +309,21 @@ export default function App() {
   // whatever is opened next goes to a new window.
   const hasFont = useRef(false);
   useEffect(() => { hasFont.current = !!font; }, [font]);
-  const inNewWindow = useCallback(async (request: string) => {
+  const inNewWindow = async (request: string) => {
     if (!isTauri || !hasFont.current) return false;
     await backend.openFontWindow(request).catch(fail);
     return true;
-  }, [fail]);
+  };
   /** A font file that is already open is brought forward; else as `inNewWindow`. */
-  const elsewhere = useCallback(async (path: string) => {
+  const elsewhere = async (path: string) => {
     if (await backend.focusFont(path)) return true;
     return inNewWindow(path);
-  }, [inNewWindow]);
+  };
 
-  const showNewFont = useCallback(async () => {
+  const showNewFont = useStable(async () => {
     if (await inNewWindow("kernest:new")) return;
     if (await confirmDiscard()) backend.glyphSets().then(setGlyphSets, fail);
-  }, [inNewWindow, confirmDiscard, fail]);
+  });
 
   const openPath = useCallback(async (path: string, confirmed = false) => {
     if (!confirmed && !(await confirmDiscard())) return;
@@ -336,11 +337,11 @@ export default function App() {
     }
   }, [confirmDiscard, loadDocument, fail]);
 
-  const open = useCallback(async () => {
+  const open = useStable(async () => {
     if (!isTauri) return fail(t("Opening files needs the desktop app (npm run tauri dev)."));
     const path = await pickFontToOpen();
     if (path && !(await elsewhere(path)) && (await confirmDiscard())) await openPath(path, true);
-  }, [openPath, elsewhere, confirmDiscard, fail]);
+  });
 
   const importPath = useCallback(async (path: string, confirmed = false) => {
     if (!confirmed && !(await confirmDiscard())) return;
@@ -360,11 +361,11 @@ export default function App() {
     }
   }, [confirmDiscard, loadDocument, fail]);
 
-  const importSource = useCallback(async (folder = false) => {
+  const importSource = useStable(async (folder: boolean = false) => {
     if (!isTauri) return fail(t("Importing fonts needs the desktop app (npm run tauri dev)."));
     const path = await pickSourceToImport(folder);
     if (path && !(await elsewhere(path)) && (await confirmDiscard())) await importPath(path, true);
-  }, [elsewhere, confirmDiscard, importPath, fail]);
+  });
 
   /** SMO-67: opens a .glyphsproject in the Project window. */
   const openProjectAt = useCallback(async (path: string) => {
@@ -404,7 +405,7 @@ export default function App() {
   }, [projectView]);
 
   /** Opens a .kernest font or imports a source or compiled font, from Explorer or a drop on the window. */
-  const openAny = useCallback(async (path: string) => {
+  const openAny = async (path: string) => {
     if (isProjectPath(path)) return openProjectAt(path);
     const kind = classifyPath(path);
     if (kind === "kernest" || kind === "source" || kind === "compiled") {
@@ -413,12 +414,12 @@ export default function App() {
       return kind === "kernest" ? openPath(file) : importPath(file);
     }
     fail(t("Kernest opens .kernest fonts and .glyphsproject projects, and imports .glyphs, .glyphspackage, .ufo, .designspace, .otf, .ttf and .woff2 fonts."));
-  }, [openPath, importPath, elsewhere, fail, openProjectAt]);
+  };
 
-  const openSample = useCallback(async () => {
+  const openSample = async () => {
     if (await inNewWindow("kernest:sample")) return;
     if (await confirmDiscard()) backend.openSample().then(loadDocument, fail);
-  }, [inNewWindow, confirmDiscard, loadDocument, fail]);
+  };
   /** What this window was opened to do. */
   const startWith = useEffectEvent((request: string) => {
     if (request === "kernest:new") showNewFont().catch(fail);
@@ -491,7 +492,7 @@ export default function App() {
     };
   }, [fail]);
 
-  const finishWelcome = useCallback(async (action: StartAction | null, experience: "beginner" | "experienced") => {
+  const finishWelcome = async (action: StartAction | null, experience: "beginner" | "experienced") => {
     // New to type design: start with the expert tools out of the way.
     setSimpleMode(experience === "beginner");
     await changeOnboarding({ ...settings.onboarding, welcomeDone: true, experience, tourEnabled: action !== null && experience === "beginner", tourStep: 0 });
@@ -499,7 +500,7 @@ export default function App() {
     if (action === "open") await open();
     if (action === "sample") await openSample();
     if (action === "import") await importSource(false);
-  }, [settings.onboarding, changeOnboarding, showNewFont, open, openSample, importSource]);
+  };
 
   const refreshStatusAfterSave = useCallback(async () => {
     const view = await backend.fontView(font?.masterId);
@@ -607,7 +608,7 @@ export default function App() {
     const here = kind === "kernest" && !!font?.path && same(font.path) === same(kernestRoot(link.path));
     // Another font than this window's opens in its own window, tabs and all.
     if (!here && !isProjectPath(link.path)) {
-      if (kind === "kernest" && (await backend.focusFont(kernestRoot(link.path)))) return;
+      if (kind === "kernest" && (await backend.focusFont(kernestRoot(link.path), link))) return;
       if (hasFont.current) { await backend.openFontWindow(null, link); return; }
     }
     // Unsaved changes are asked about first: Cancel leaves everything as it is.
@@ -1282,12 +1283,12 @@ export default function App() {
     }
   }, [targetGlyphs, fail]);
 
-  const pasteSpecial = useCallback(async (mode: PasteMode, glyphs: ClipGlyph[], bases: ClipGlyph[]) => {
+  const pasteSpecial = async (mode: PasteMode, glyphs: ClipGlyph[], bases: ClipGlyph[]) => {
     const r = await backend.pasteSpecial(mode, glyphTargets, glyphs, bases);
     setPasteOpen(false);
     onStructureChanged(r.status);
     setToast({ kind: "info", text: tn(glyphs.length, "Pasted {n} glyph", "Pasted {n} glyphs") });
-  }, [glyphTargets, onStructureChanged]);
+  };
 
   /** Font View drag (or Font Info text): a new working glyph order, in one undo step. */
   const reorderGlyphs = useCallback(async (order: string[]) => {

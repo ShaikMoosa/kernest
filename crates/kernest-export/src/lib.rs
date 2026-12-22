@@ -759,8 +759,17 @@ fn measured_stems_notes(font: &Font) -> Vec<String> {
 /// Exports several fonts into the same folder (SMO-465). Nothing is written when
 /// two of them would go to the same file.
 pub fn export_all(fonts: &[(Font, ExportOptions)]) -> Result<ExportReport, String> {
+    // A font with one master has no variable font to ask for.
+    let fonts: Vec<(&Font, ExportOptions)> = fonts
+        .iter()
+        .map(|(font, opts)| {
+            let mut opts = opts.clone();
+            opts.variable &= font.masters.len() > 1 && !font.axes.is_empty();
+            (font, opts)
+        })
+        .collect();
     let mut seen: BTreeMap<String, String> = BTreeMap::new();
-    for (font, opts) in fonts {
+    for (font, opts) in &fonts {
         // The parameters may rename or move what is written.
         let (whole, over, _) = exportparams::apply(font, &font.info.custom_parameters);
         let opts = with_overrides(opts, &over);
@@ -781,7 +790,7 @@ pub fn export_all(fonts: &[(Font, ExportOptions)]) -> Result<ExportReport, Strin
         }
     }
     let mut all = ExportReport::default();
-    for (font, opts) in fonts {
+    for (font, opts) in &fonts {
         let family = &font.info.family_name;
         match export(font, opts) {
             Ok(report) => {
@@ -2047,6 +2056,30 @@ pub(crate) mod tests {
             .warnings
             .iter()
             .any(|w| w.contains("Keep Overlapping Components")));
+    }
+
+    /// SMO-465: Export All asks a one-master font for no variable font, and writes
+    /// nothing when two fonts would share a file.
+    #[test]
+    fn export_all_fits_each_font_and_refuses_clashes() {
+        let mut one = sample_font();
+        one.info.family_name = "Solo".into();
+        one.masters.truncate(1);
+        let keep = one.masters[0].id.clone();
+        for g in &mut one.glyphs {
+            g.layers.retain(|l| l.master_id == keep);
+        }
+        let out = tempfile::tempdir().unwrap();
+        let opts = ExportOptions::ttf(true, true, out.path());
+        let r = export_all(&[(one.clone(), opts.clone())]).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        assert!(r.files.iter().all(|f| f.kind == "static") && !r.files.is_empty());
+
+        let out = tempfile::tempdir().unwrap();
+        let opts = ExportOptions::ttf(false, true, out.path());
+        let err = export_all(&[(one.clone(), opts.clone()), (one, opts)]).unwrap_err();
+        assert!(err.contains("Nothing was exported"), "{err}");
+        assert_eq!(std::fs::read_dir(out.path()).unwrap().count(), 0);
     }
 
     /// Handbook 7.1.4 (SMO-65): "Write AFM" puts a `Font-Regular.afm` next to each

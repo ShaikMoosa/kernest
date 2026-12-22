@@ -96,7 +96,10 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
                 .map(|(label, _)| label.clone())
                 .filter(|l| is_font_window(l) && l != window.label())
                 .collect();
-            app.state::<Documents>().remove(window.label(), &fonts);
+            // The previews move on to the window that takes over.
+            if let Some(next) = app.state::<Documents>().remove(window.label(), &fonts) {
+                crate::docs::activated(app, &next, true);
+            }
             if fonts.is_empty() {
                 for (label, w) in open {
                     if label == PREVIEW_LABEL
