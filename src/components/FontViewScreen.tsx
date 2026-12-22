@@ -1,3 +1,4 @@
+import { alternatesNextToBase } from "../lib/alternates";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GlyphPropertiesFields, ColorLabelPicker } from "./GlyphPropertiesFields";
 import { labelCss, labelKey, labelName } from "../lib/colorLabels";
@@ -258,9 +259,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
   const [alternatesNext, setAlternatesNext] = useState(() => localStorage.getItem("kernest.alternatesNextToBase") === "1");
   const ordered = useMemo(() => {
     if (!alternatesNext) return shown;
-    const at = new Map(shown.map((g, i) => [g.name, i]));
-    const place = (name: string) => at.get(name.slice(0, name.indexOf(".", 1))) ?? at.get(name) ?? 0;
-    return [...shown].sort((a, b) => place(a.name) - place(b.name) || at.get(a.name)! - at.get(b.name)!);
+    return alternatesNextToBase(shown);
   }, [shown, alternatesNext]);
   useEffect(() => { setVisibleOrder(ordered.map((g) => g.name)); }, [ordered]);
   // The labels in use, for Sidebar › Colours: key, label, how many glyphs carry it.

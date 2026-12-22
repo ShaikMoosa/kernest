@@ -303,7 +303,38 @@ pub fn apply_metrics_to(
     if kerning && !src.kerning.is_empty() {
         let mut k = next.kerning.get(master_id).cloned().unwrap_or_default();
         let mut dropped = 0usize;
-        for p in &src.kerning {
+        // "Selected glyphs only": the pairs that have a selected glyph, or its group, on a side.
+        let picked: Vec<&kernest_core::Glyph> = scope
+            .only
+            .iter()
+            .filter_map(|name| next.glyph(name))
+            .collect();
+        let chosen = |side: &str, first: bool| match side.strip_prefix('@') {
+            None => scope.only.iter().any(|n| n == side),
+            Some(group) => picked.iter().any(|g| {
+                // The first glyph of a pair kerns with its right side, the second with its left.
+                let (own, from) = if first {
+                    (&g.right_group, src.right_groups.get(&g.name))
+                } else {
+                    (&g.left_group, src.left_groups.get(&g.name))
+                };
+                own.as_ref().or(from).is_some_and(|x| x == group)
+            }),
+        };
+        let pairs: Vec<&KernPair> = src
+            .kerning
+            .iter()
+            .filter(|p| scope.only.is_empty() || chosen(&p.left, true) || chosen(&p.right, false))
+            .collect();
+        // Groups named by those pairs: (on the first side, on the second side).
+        let used = |first: bool| -> std::collections::BTreeSet<&str> {
+            pairs
+                .iter()
+                .filter_map(|p| if first { &p.left } else { &p.right }.strip_prefix('@'))
+                .collect()
+        };
+        let (firsts, seconds) = (used(true), used(false));
+        for &p in &pairs {
             if !side_exists(&next, &p.left) || !side_exists(&next, &p.right) {
                 dropped += 1;
                 continue;
@@ -320,11 +351,20 @@ pub fn apply_metrics_to(
         next.kerning.insert(master_id.to_string(), k);
         // The groups the pairs refer to come along, where a glyph has none.
         for g in &mut next.glyphs {
+            let all = scope.only.is_empty() || scope.only.contains(&g.name);
             if g.left_group.is_none() {
-                g.left_group = src.left_groups.get(&g.name).cloned();
+                g.left_group = src
+                    .left_groups
+                    .get(&g.name)
+                    .filter(|x| all || seconds.contains(x.as_str()))
+                    .cloned();
             }
             if g.right_group.is_none() {
-                g.right_group = src.right_groups.get(&g.name).cloned();
+                g.right_group = src
+                    .right_groups
+                    .get(&g.name)
+                    .filter(|x| all || firsts.contains(x.as_str()))
+                    .cloned();
             }
         }
         if dropped > 0 {
@@ -358,6 +398,43 @@ fn side_exists(font: &Font, side: &str) -> bool {
 mod tests {
     use super::*;
     use kernest_core::{Layer, Node, NodeKind, Path, Shape};
+
+    #[test]
+    fn selected_glyphs_only_takes_just_their_kerning() {
+        let mut f = one_glyph();
+        for name in ["V", "O", "T"] {
+            f.glyphs.push(kernest_core::Glyph::new(name, Vec::new()));
+        }
+        let pair = |left: &str, right: &str| KernPair {
+            left: left.into(),
+            right: right.into(),
+            value: -40.0,
+        };
+        let mut src = SourceMetrics {
+            kerning: vec![pair("A", "V"), pair("T", "O"), pair("@A", "@round")],
+            ..Default::default()
+        };
+        src.right_groups.insert("A".into(), "A".into());
+        src.left_groups.insert("O".into(), "round".into());
+        src.right_groups.insert("T".into(), "T".into());
+        let scope = Scope {
+            only: vec!["A".into()],
+            keep_aligned: false,
+        };
+        let (next, _, _) =
+            apply_metrics_to(&f, "m01", &src, KeepSide::Left, false, true, &scope).unwrap();
+        let sides: Vec<(&str, &str)> = next.kerning["m01"]
+            .iter()
+            .map(|p| (p.left.as_str(), p.right.as_str()))
+            .collect();
+        assert_eq!(sides, vec![("A", "V"), ("@A", "@round")]);
+        // The partner group comes along; an unrelated glyph is left alone.
+        assert_eq!(
+            next.glyph("O").unwrap().left_group.as_deref(),
+            Some("round")
+        );
+        assert_eq!(next.glyph("T").unwrap().right_group, None);
+    }
 
     const AFM: &str = "StartFontMetrics 4.1\nFontName Test\nStartCharMetrics 2\nC 65 ; WX 600 ; N A ; B 10 0 590 700 ;\nC 86 ; WX 550 ; N V ; B 5 0 545 700 ;\nEndCharMetrics\nStartKernData\nStartKernPairs 1\nKPX A V -50\nEndKernPairs\nEndKernData\nEndFontMetrics\n";
 

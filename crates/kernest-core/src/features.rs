@@ -1045,6 +1045,31 @@ pub fn combined_for(font: &Font, ctx: &crate::featuretokens::Context) -> Result<
     }
 }
 
+/// Where the first `include (…)` statement starts, comments and strings aside.
+fn find_include(text: &str) -> Option<usize> {
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
+    let (mut comment, mut quoted, mut last) = (false, false, ' ');
+    for (at, c) in text.char_indices() {
+        if c == '\n' {
+            comment = false;
+        } else if !comment && c == '"' {
+            quoted = !quoted;
+        } else if !quoted && c == '#' {
+            comment = true;
+        } else if !comment
+            && !quoted
+            && !word(last)
+            && text[at..]
+                .strip_prefix("include")
+                .is_some_and(|rest| rest.trim_start().starts_with('('))
+        {
+            return Some(at);
+        }
+        last = c;
+    }
+    None
+}
+
 /// Checks the hand-written feature text against the font's glyph order and returns
 /// errors with 1-based line/column positions relative to that text.
 pub fn check(font: &Font) -> Vec<Diagnostic> {
@@ -1075,7 +1100,7 @@ pub fn check(font: &Font) -> Vec<Diagnostic> {
     }
     let text = expanded.as_str();
     // parse_string panics on include statements; report them instead of crashing.
-    if let Some(pos) = text.find("include(") {
+    if let Some(pos) = find_include(text) {
         let (line, column) = line_col(text, pos);
         return vec![Diagnostic {
             line,
@@ -1182,6 +1207,19 @@ fn line_col(text: &str, offset: usize) -> (usize, usize) {
 mod tests {
     use super::*;
     use crate::model::Glyph;
+
+    #[test]
+    fn spaced_include_gets_the_include_message() {
+        let mut f = crate::sample::sample_font();
+        f.features = "include (other.fea);".into();
+        let found = check(&f);
+        assert!(
+            found[0].message.starts_with("include statements"),
+            "{found:?}"
+        );
+        assert_eq!(find_include("# include(x)\nfeature kern {} kern;"), None);
+        assert_eq!(find_include("a;\n include\t(x.fea);"), Some(4));
+    }
 
     fn font_with(names: &[&str]) -> Font {
         let mut f = Font::new("Test", std::iter::empty());

@@ -356,15 +356,74 @@ pub fn paste_parts(
                 false,
             )?
             .0;
+            // Setting a sidebearing changes the width: put the copied width back,
+            // moving the side that wasn't pasted. With both, the sidebearings win.
+            if parts.width && !(parts.lsb && parts.rsb) {
+                f = keep_width(&f, &name, master, src.width, parts.rsb)?;
+            }
         }
     }
     Ok(f)
+}
+
+/// Gives a master layer the width `width`; `keep_right` holds the right sidebearing
+/// (the outline moves), otherwise the left one holds.
+fn keep_width(font: &Font, name: &str, master: &str, width: f64, keep_right: bool) -> R<Font> {
+    let glyphs = [name.to_string()];
+    let set = |lsb, width| {
+        crate::batch::set_metrics(font, &glyphs, master, lsb, None, width, false).map(|r| r.0)
+    };
+    if !keep_right {
+        return set(None, Some(width));
+    }
+    let now = font.glyph(name).and_then(|g| {
+        g.layers
+            .iter()
+            .find(|l| l.is_master() && l.master_id == master)
+    });
+    match now.and_then(|l| Some((l.width, crate::geometry::bounds(font, l)?.min_x))) {
+        Some((w, lsb)) => set(Some(lsb + width - w), None),
+        None => set(None, Some(width)),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::sample::sample_font;
+
+    #[test]
+    fn pasted_width_survives_a_pasted_sidebearing() {
+        let f = sample_font();
+        let m = f.masters[0].id.clone();
+        let measure = |f: &Font, name: &str| {
+            let l = f.glyph(name).unwrap().layer(&m).unwrap();
+            let b = crate::geometry::bounds(f, l).unwrap();
+            (l.width, b.min_x, l.width - b.max_x)
+        };
+        let mut clip = clip_of(&f, "H");
+        clip.layers[0].width += 137.0;
+        let mut from = f.clone();
+        *from.glyph_mut("H").unwrap() = clip.clone();
+        let (width, lsb, rsb) = measure(&from, "H");
+        for (left, right) in [(true, false), (false, true)] {
+            let parts = Parts {
+                width: true,
+                lsb: left,
+                rsb: right,
+                master_id: Some(m.clone()),
+                ..Default::default()
+            };
+            let out = paste_parts(&f, &["o".into()], &[clip.clone()], &[], &parts).unwrap();
+            let got = measure(&out, "o");
+            assert!((got.0 - width).abs() < 1e-6, "{got:?}");
+            if left {
+                assert!((got.1 - lsb).abs() < 1e-6, "{got:?}");
+            } else {
+                assert!((got.2 - rsb).abs() < 1e-6, "{got:?}");
+            }
+        }
+    }
 
     fn clip_of(f: &Font, name: &str) -> Glyph {
         f.glyph(name).unwrap().clone()

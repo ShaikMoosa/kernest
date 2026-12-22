@@ -522,12 +522,11 @@ pub fn layer_svg(state: Doc, glyph: String, master_id: String) -> CmdResult<Stri
         .glyph(&glyph)
         .and_then(|g| g.layer(&master_id))
         .unwrap_or(layer);
-    Ok(format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 {y} {w} {h}\"><path transform=\"scale(1 -1)\" d=\"{d}\"/></svg>",
-        w = layer.width,
-        h = top - bottom,
-        y = -top,
-        d = geometry::svg_path(&drawn, layer),
+    Ok(kernest_import::outline_svg(
+        layer.width,
+        top,
+        bottom,
+        &geometry::svg_path(&drawn, layer),
     ))
 }
 

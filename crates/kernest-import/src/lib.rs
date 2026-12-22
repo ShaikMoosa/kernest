@@ -33,7 +33,7 @@ pub use project::{
     open_project, open_source, project_source, read_project, relative_path, resolve, write_project,
     GlyphsProject, OpenedProject,
 };
-pub use svg::{svg_shapes, Placement};
+pub use svg::{outline_svg, svg_shapes, Placement};
 pub use ufo_inplace::UfoInPlace;
 pub use vector::{eps_to_svg, pdf_to_svg, vector_shapes, VectorKind};
 pub use woff2::decode as decode_woff2;
