@@ -3994,7 +3994,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
                   <option value="handles">{t("Handles")}</option>
                   <option value="rotation">{t("Rotation")}</option>
                 </select>
-                <svg className="hoi-timing" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={t("Interpolation timing")}>
+                <svg className="hoi-timing" viewBox="0 0 100 100" preserveAspectRatio="none">
                   <title>{t("Interpolation timing: how far the node has travelled at each step to the next master. Steep parts move faster.")}</title>
                   <polyline points={timing((s) => hoiAt(kind, k.p0, k.p1!, s)).map((v, i, all) => `${(i / (all.length - 1)) * 100},${100 - v * 100}`).join(" ")} />
                 </svg>

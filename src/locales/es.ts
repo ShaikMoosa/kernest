@@ -3258,7 +3258,6 @@ export const es: Dict = {
   "Search by regular expression, such as \\s for spaces or \\d for digits": "Buscar con una expresión regular, como \\s para espacios o \\d para cifras",
   "Open a font in the main window to preview text in it.": "Abre una fuente en la ventana principal para ver texto con ella.",
   "Type or paste text": "Escribe o pega texto",
-  "Interpolation timing": "Ritmo de interpolación",
   "Interpolation timing: how far the node has travelled at each step to the next master. Steep parts move faster.": "Ritmo de interpolación: cuánto ha avanzado el nodo en cada paso hacia el siguiente máster. Las partes empinadas se mueven más deprisa.",
   "Outside the masters: extrapolated, and only in static fonts.": "Fuera de los másteres: se extrapola y solo aparece en fuentes estáticas.",
   "Write the mapping as user=design pairs, such as 300=40, 700=120.": "Escribe la correspondencia como pares usuario=diseño, por ejemplo 300=40, 700=120.",

@@ -175,7 +175,7 @@ pub fn weight_class(font: &Font, location: &BTreeMap<String, f64>, style: &str) 
             .get("wght")
             .copied()
             .unwrap_or_else(|| kernest_core::designspace::design_bounds(a).1);
-        let v = kernest_core::designspace::design_to_user(a, d);
+        let v = kernest_core::designspace::design_to_user_beyond(a, d);
         return v.round().clamp(1.0, 1000.0) as u32;
     }
     let s: String = style
@@ -214,7 +214,7 @@ pub fn width_class(font: &Font, location: &BTreeMap<String, f64>) -> Option<u8> 
         .get("wdth")
         .copied()
         .unwrap_or_else(|| kernest_core::designspace::design_bounds(a).1);
-    let v = kernest_core::designspace::design_to_user(a, d);
+    let v = kernest_core::designspace::design_to_user_beyond(a, d);
     const STEPS: [(f64, u8); 9] = [
         (50.0, 1),
         (62.5, 2),

@@ -32,7 +32,6 @@ fn num(v: f64) -> String {
     }
 }
 
-/// A plist string atom, quoted and escaped when it isn't a bare word.
 /// One axis of an "Axis Mappings" value: `tag = { user = design; };`.
 fn mapping_entry(tag: &str, map: &[(f64, f64)]) -> String {
     let pts: Vec<String> = map
@@ -42,6 +41,7 @@ fn mapping_entry(tag: &str, map: &[(f64, f64)]) -> String {
     format!("{} = {{\n{}\n}};", q(tag), pts.join("\n"))
 }
 
+/// A plist string atom, quoted and escaped when it isn't a bare word.
 fn q(s: &str) -> String {
     let bare = !s.is_empty()
         && s.chars()

@@ -27,6 +27,27 @@ pub fn design_to_user(axis: &Axis, v: f64) -> f64 {
     map_value(&inverted, v)
 }
 
+/// [`design_to_user`] for an extrapolated place: beyond the mapping's ends the
+/// last segment carries on, instead of stopping at the end.
+pub fn design_to_user_beyond(axis: &Axis, v: f64) -> f64 {
+    let n = axis.map.len();
+    if n >= 2 {
+        let (low, high) = (axis.map[0], axis.map[n - 1]);
+        let ends = if v < low.1 {
+            Some((low, axis.map[1]))
+        } else if v > high.1 {
+            Some((axis.map[n - 2], high))
+        } else {
+            None
+        };
+        // A flat segment says nothing about what lies past it.
+        if let Some(((u0, d0), (u1, d1))) = ends.filter(|(a, b)| b.1 > a.1) {
+            return u0 + (v - d0) / (d1 - d0) * (u1 - u0);
+        }
+    }
+    design_to_user(axis, v)
+}
+
 fn map_value(pts: &[(f64, f64)], v: f64) -> f64 {
     if pts.is_empty() {
         return v;
@@ -839,6 +860,17 @@ mod tests {
     }
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-9
+    }
+
+    #[test]
+    fn a_mapping_carries_on_past_its_ends_for_extrapolation() {
+        let mut a = mapped_axis();
+        a.map = vec![(100.0, 20.0), (400.0, 80.0), (900.0, 180.0)];
+        assert!(close(design_to_user_beyond(&a, 200.0), 1000.0));
+        assert!(close(design_to_user_beyond(&a, 10.0), 50.0));
+        assert!(close(design_to_user_beyond(&a, 80.0), 400.0));
+        a.map.clear();
+        assert!(close(design_to_user_beyond(&a, 1200.0), 1200.0));
     }
 
     #[test]

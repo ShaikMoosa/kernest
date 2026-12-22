@@ -3457,7 +3457,6 @@ export const ar: Dict = {
   "Search by regular expression, such as \\s for spaces or \\d for digits": "البحث بتعبير نمطي، مثل \\s للمسافات أو \\d للأرقام",
   "Open a font in the main window to preview text in it.": "افتح خطًا في النافذة الرئيسية لمعاينة النص به.",
   "Type or paste text": "اكتب النص أو الصقه",
-  "Interpolation timing": "توقيت الاستيفاء",
   "Interpolation timing: how far the node has travelled at each step to the next master. Steep parts move faster.": "توقيت الاستيفاء: المسافة التي قطعتها العقدة عند كل خطوة نحو الأصل التالي. الأجزاء شديدة الانحدار تتحرك أسرع.",
   "Outside the masters: extrapolated, and only in static fonts.": "خارج الأصول: يُستنبط خارجيًا، ويظهر في الخطوط الثابتة فقط.",
   "Write the mapping as user=design pairs, such as 300=40, 700=120.": "اكتب التعيين على هيئة أزواج مستخدم=تصميم، مثل 300=40, 700=120.",
