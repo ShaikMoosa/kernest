@@ -79,15 +79,28 @@ pub async fn import_font(
 /// Opens a `.glyphs` file as the document itself: Save writes it back (SMO-464).
 /// Files that can't be saved in place yet open as an unsaved copy, with a note.
 #[tauri::command]
-pub async fn open_glyphs(state: Doc, path: String) -> CmdResult<ImportView> {
+pub async fn open_glyphs(
+    state: Doc,
+    settings: State<'_, crate::settings::SettingsState>,
+    path: String,
+) -> CmdResult<ImportView> {
+    let keep_names = settings
+        .0
+        .lock()
+        .map_err(|_| "Internal error: settings lock poisoned")?
+        .user
+        .keep_imported_names;
     let source = PathBuf::from(path.trim());
     let file = source.clone();
     let (mut imported, kept) = tauri::async_runtime::spawn_blocking(move || {
-        // Glyph names stay as the file has them.
         let text = std::fs::read_to_string(&file)
             .map_err(|e| format!("could not read \"{}\": {e}", file.display()))?;
-        let imported = import(&file)?;
+        let mut imported = import(&file)?;
         let kept = kernest_import::InPlace::new(text, &imported.font);
+        // A file saved in place keeps its glyph names; a copy is named like an import.
+        if kept.is_none() {
+            name_glyphs(&mut imported, keep_names)?;
+        }
         Ok::<_, String>((imported, kept))
     })
     .await
@@ -117,6 +130,11 @@ pub async fn open_glyphs(state: Doc, path: String) -> CmdResult<ImportView> {
 /// their code point (`uni0041`) get standard names, with a note.
 fn import_with_names(path: &Path, keep_names: bool) -> CmdResult<kernest_import::Imported> {
     let mut imported = import(path)?;
+    name_glyphs(&mut imported, keep_names)?;
+    Ok(imported)
+}
+
+fn name_glyphs(imported: &mut kernest_import::Imported, keep_names: bool) -> CmdResult<()> {
     if !keep_names {
         let (font, n) = kernest_core::rename::standard_names(&imported.font)?;
         if n > 0 {
@@ -128,7 +146,7 @@ fn import_with_names(path: &Path, keep_names: bool) -> CmdResult<kernest_import:
             });
         }
     }
-    Ok(imported)
+    Ok(())
 }
 
 /// Writes the open font as a Glyphs 3 `.glyphs` source. This is a copy out: the
