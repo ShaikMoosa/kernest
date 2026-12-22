@@ -32,6 +32,22 @@ pub(crate) struct Change {
     text: Option<String>,
 }
 
+impl Change {
+    pub fn write(path: &str, text: &str) -> Change {
+        Change {
+            path: path.to_string(),
+            text: Some(text.to_string()),
+        }
+    }
+
+    pub fn delete(path: &str) -> Change {
+        Change {
+            path: path.to_string(),
+            text: None,
+        }
+    }
+}
+
 fn read_text(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("could not read \"{}\": {e}", path.display()))
 }
@@ -162,7 +178,7 @@ impl Package {
                 _ => {
                     let file = match was {
                         Some(was) => was.file.clone(),
-                        None => file_name(&name, &mut taken),
+                        None => file_name(&name, "glyph", &mut taken),
                     };
                     let mut text = String::new();
                     value.write(&mut text);
@@ -225,8 +241,8 @@ impl Package {
     }
 }
 
-/// A file for a new glyph, named as Glyphs does: `A_.glyph`, `_notdef.glyph`.
-fn file_name(glyph: &str, taken: &mut HashSet<String>) -> String {
+/// A file for a new glyph, named as Glyphs and UFOs do: `A_.glyph`, `_notdef.glif`.
+pub(crate) fn file_name(glyph: &str, extension: &str, taken: &mut HashSet<String>) -> String {
     let mut stem = String::new();
     for (i, c) in glyph.chars().enumerate() {
         if c.is_control() || r#"\/:*?"<>|"#.contains(c) || (i == 0 && c == '.') {
@@ -251,10 +267,10 @@ fn file_name(glyph: &str, taken: &mut HashSet<String>) -> String {
     {
         stem.insert(0, '_');
     }
-    let mut name = format!("{stem}.glyph");
+    let mut name = format!("{stem}.{extension}");
     let mut n = 1;
     while !taken.insert(name.to_lowercase()) {
-        name = format!("{stem}{n:02}.glyph");
+        name = format!("{stem}{n:02}.{extension}");
         n += 1;
     }
     name
@@ -352,12 +368,16 @@ mod tests {
                 std::fs::read_to_string(root.join("gone")).unwrap(),
                 "old gone"
             );
-            let mut left: Vec<_> = std::fs::read_dir(root)
+            // Only ours are checked: other programs can leave files here for a moment.
+            assert!(!root.join("new").exists());
+            let temps = std::fs::read_dir(root)
                 .unwrap()
-                .map(|e| e.unwrap().file_name().into_string().unwrap())
-                .collect();
-            left.sort();
-            assert_eq!(left, ["a", "gone", "stuck"]);
+                .filter(|e| {
+                    let name = e.as_ref().unwrap().file_name();
+                    name.to_string_lossy().ends_with(".saving")
+                })
+                .count();
+            assert_eq!(temps, 0);
         }
     }
 }

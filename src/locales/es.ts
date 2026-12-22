@@ -3300,6 +3300,9 @@ export const es: Dict = {
   "Glyphs {n}": "Glyphs {n}",
   "Open .glyphspackage…": "Abrir .glyphspackage…",
   "Open a .glyphspackage folder": "Abrir una carpeta .glyphspackage",
-  "Kernest opens .kernest fonts, .glyphs files, .glyphspackage folders and .glyphsproject projects, and imports .ufo, .designspace, .otf, .ttf and .woff2 fonts.": "Kernest abre fuentes .kernest, archivos .glyphs, carpetas .glyphspackage y proyectos .glyphsproject, e importa fuentes .ufo, .designspace, .otf, .ttf y .woff2.",
   "A .glyphspackage holds Glyphs 3 files. Choose Glyphs 3 in Font settings, or save a .glyphs copy.": "Un .glyphspackage contiene archivos de Glyphs 3. Elija Glyphs 3 en Ajustes de la fuente o guarde una copia .glyphs.",
+  "Open UFO…": "Abrir UFO…",
+  "Open a .ufo folder": "Abrir una carpeta .ufo",
+  "Kernest opens .kernest fonts, .glyphs files, .glyphspackage and .ufo folders and .glyphsproject projects, and imports .designspace, .otf, .ttf and .woff2 fonts.": "Kernest abre fuentes .kernest, archivos .glyphs, carpetas .glyphspackage y .ufo y proyectos .glyphsproject, e importa fuentes .designspace, .otf, .ttf y .woff2.",
+  "A UFO can't hold these changes: {list}.": "Un UFO no puede contener estos cambios: {list}.",
 };

@@ -2870,6 +2870,7 @@ dependencies = [
  "lopdf",
  "norad",
  "ordered-float",
+ "plist",
  "read-fonts 0.44.0",
  "serde",
  "serde_json",

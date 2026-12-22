@@ -23,14 +23,14 @@ export function classifyPath(path: string): "kernest" | "source" | "compiled" | 
   return null;
 }
 
-/** A `.glyphs` file or a `.glyphspackage` (or a file inside one): opened and saved where it is. */
-export function isGlyphsSource(path: string): boolean {
-  return /\.glyphs$/i.test(path) || /\.glyphspackage([\\/]|$)/i.test(path);
+/** A `.glyphs` file, or a `.glyphspackage` or `.ufo` (or a file inside one): opened and saved where it is. */
+export function isNativeSource(path: string): boolean {
+  return /\.glyphs$/i.test(path) || /\.(glyphspackage|ufo)([\\/]|$)/i.test(path);
 }
 
-/** The .glyphspackage folder a path is in (or is); other paths are returned as they are. */
-export function glyphsRoot(path: string): string {
-  const m = /^(.*?\.glyphspackage)(?:[\\/]|$)/i.exec(path);
+/** The .glyphspackage or .ufo folder a path is in (or is); other paths are returned as they are. */
+export function sourceRoot(path: string): string {
+  const m = /^(.*?\.(?:glyphspackage|ufo))(?:[\\/]|$)/i.exec(path);
   return m ? m[1] : path;
 }
 
@@ -73,6 +73,13 @@ export async function pickGlyphsToOpen(): Promise<string | null> {
 export async function pickGlyphsPackageToOpen(): Promise<string | null> {
   if (!isTauri) return null;
   const picked = await open({ directory: true, multiple: false, title: t("Open a .glyphspackage folder") });
+  return typeof picked === "string" ? picked : null;
+}
+
+/** A UFO is a folder too. */
+export async function pickUfoToOpen(): Promise<string | null> {
+  if (!isTauri) return null;
+  const picked = await open({ directory: true, multiple: false, title: t("Open a .ufo folder") });
   return typeof picked === "string" ? picked : null;
 }
 

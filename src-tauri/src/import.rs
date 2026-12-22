@@ -92,20 +92,32 @@ pub async fn open_glyphs(
         .keep_imported_names;
     let source = resolve(Path::new(path.trim()));
     let file = source.clone();
-    let (mut imported, kept) = tauri::async_runtime::spawn_blocking(move || {
+    let (mut imported, kept, ufo) = tauri::async_runtime::spawn_blocking(move || {
         let mut imported = import(&file)?;
-        let kept = kernest_import::InPlace::open(&file, &imported.font);
+        let ufo = kernest_import::UfoInPlace::open(&file, &imported.font);
+        let kept = match ufo {
+            Some(_) => None,
+            None => kernest_import::InPlace::open(&file, &imported.font),
+        };
         // A file saved in place keeps its glyph names; a copy is named like an import.
-        if kept.is_none() {
+        if kept.is_none() && ufo.is_none() {
             name_glyphs(&mut imported, keep_names)?;
         }
-        Ok::<_, String>((imported, kept))
+        Ok::<_, String>((imported, kept, ufo))
     })
     .await
     .map_err(|e| format!("Opening stopped unexpectedly: {e}"))??;
     crate::commands::load_custom_glyph_data(source.parent());
-    let in_place = kept.is_some();
-    let view = if let Some(kept) = kept {
+    let in_place = kept.is_some() || ufo.is_some();
+    let view = if let Some(ufo) = ufo {
+        // Saving keeps the groups Kernest doesn't edit where they are.
+        imported
+            .warnings
+            .retain(|w| !w.contains("not kerning groups"));
+        let mut doc = Document::new(imported.font, Some(source.clone()));
+        doc.ufo = Some(ufo);
+        replace(&state, doc)?
+    } else if let Some(kept) = kept {
         let mut doc = Document::new(imported.font, Some(source.clone()));
         doc.glyphs = Some(kept);
         replace(&state, doc)?

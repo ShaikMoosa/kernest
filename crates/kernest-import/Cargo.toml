@@ -11,6 +11,8 @@ kernest-core = { path = "../kernest-core" }
 brotli-decompressor = "6"
 glyphs-reader = "2.0.0"
 norad = "0.19.2"
+plist = "1"
+tempfile = "3"
 ordered-float = "5"
 read-fonts = "0.44"
 skrifa = "0.47"
@@ -21,4 +23,3 @@ lopdf = { version = "0.48", default-features = false }
 
 [dev-dependencies]
 kernest-export = { path = "../kernest-export" }
-tempfile = "3"
