@@ -44,6 +44,7 @@ test("a rebinding in Settings › Shortcuts replaces the default", () => {
 test("no two default shortcuts share keys", () => {
   const seen = new Map();
   for (const a of SHORTCUT_ACTIONS) {
+    if (!a.default) continue; // Unassigned until the user chooses keys.
     const k = a.default.toLowerCase();
     assert.ok(!seen.has(k), `${a.id} and ${seen.get(k)} both use ${a.default}`);
     seen.set(k, a.id);
