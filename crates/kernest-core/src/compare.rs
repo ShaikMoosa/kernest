@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 
 use crate::interpolate::default_master;
-use crate::model::{Font, Layer, Shape};
+use crate::model::{Font, KernDirection, Layer, Shape};
 
 /// One differing Font Info or metrics field, with both values as display strings.
 #[derive(Debug, Clone, Serialize)]
@@ -63,6 +63,7 @@ pub struct GlyphDiff {
 pub struct KernDiff {
     /// The master it was found in (the current side's name).
     pub master: String,
+    pub direction: KernDirection,
     pub left: String,
     pub right: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -250,8 +251,13 @@ fn glyph_rows<'a>(
     out
 }
 
-fn kerning_map(f: &Font, master: &str, s: f64) -> BTreeMap<(String, String), f64> {
-    f.kerning
+fn kerning_map(
+    f: &Font,
+    direction: KernDirection,
+    master: &str,
+    s: f64,
+) -> BTreeMap<(String, String), f64> {
+    f.kerning_in(direction)
         .get(master)
         .map(|pairs| {
             pairs
@@ -264,6 +270,7 @@ fn kerning_map(f: &Font, master: &str, s: f64) -> BTreeMap<(String, String), f64
 
 fn kerning_rows(
     master: &str,
+    direction: KernDirection,
     ck: BTreeMap<(String, String), f64>,
     ok: BTreeMap<(String, String), f64>,
     out: &mut Vec<KernDiff>,
@@ -279,6 +286,7 @@ fn kerning_rows(
         if differs {
             out.push(KernDiff {
                 master: master.to_string(),
+                direction,
                 left,
                 right,
                 current: cv,
@@ -480,12 +488,15 @@ pub fn compare_fonts(current: &Font, other: &Font) -> FontComparison {
 
     // Kerning in every pair of masters.
     for (c, o) in pairs {
-        kerning_rows(
-            &c.name,
-            kerning_map(current, &c.id, 1.0),
-            kerning_map(other, &o.id, s),
-            &mut out.kerning,
-        );
+        for direction in KernDirection::ALL {
+            kerning_rows(
+                &c.name,
+                direction,
+                kerning_map(current, direction, &c.id, 1.0),
+                kerning_map(other, direction, &o.id, s),
+                &mut out.kerning,
+            );
+        }
     }
 
     out.features = feature_rows(&current.features, &other.features);
@@ -531,12 +542,15 @@ pub fn compare_masters(font: &Font, a: &str, b: &str) -> Result<FontComparison, 
         1.0,
         false,
     );
-    kerning_rows(
-        &ma.name,
-        kerning_map(font, a, 1.0),
-        kerning_map(font, b, 1.0),
-        &mut out.kerning,
-    );
+    for direction in KernDirection::ALL {
+        kerning_rows(
+            &ma.name,
+            direction,
+            kerning_map(font, direction, a, 1.0),
+            kerning_map(font, direction, b, 1.0),
+            &mut out.kerning,
+        );
+    }
     Ok(out)
 }
 

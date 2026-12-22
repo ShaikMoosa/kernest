@@ -24,9 +24,16 @@ pub struct Font {
     pub instances: Vec<Instance>,
     /// Glyphs in glyph order.
     pub glyphs: Vec<Glyph>,
-    /// Kerning per master id.
+    /// Left-to-right kerning per master id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub kerning: BTreeMap<String, Vec<KernPair>>,
+    /// Right-to-left kerning per master id. A pair's sides are in reading order:
+    /// `left` is the glyph read first (it stands on the right).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub kerning_rtl: BTreeMap<String, Vec<KernPair>>,
+    /// Vertical kerning per master id: `left` is the upper glyph, `right` the lower.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub kerning_vertical: BTreeMap<String, Vec<KernPair>>,
     /// OpenType feature code (AFDKO syntax).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub features: String,
@@ -899,6 +906,12 @@ pub struct Glyph {
     pub left_group: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub right_group: Option<String>,
+    /// Groups for vertical kerning: the one for this glyph's top edge and the one
+    /// for its bottom edge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bottom_group: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1029,6 +1042,8 @@ impl Glyph {
             export: true,
             left_group: None,
             right_group: None,
+            top_group: None,
+            bottom_group: None,
             tags: Vec::new(),
             note: None,
             last_change: None,
@@ -1376,6 +1391,35 @@ impl Background {
 }
 
 impl Font {
+    /// One direction's kerning, per master id.
+    pub fn kerning_in(&self, direction: KernDirection) -> &BTreeMap<String, Vec<KernPair>> {
+        match direction {
+            KernDirection::Ltr => &self.kerning,
+            KernDirection::Rtl => &self.kerning_rtl,
+            KernDirection::Vertical => &self.kerning_vertical,
+        }
+    }
+
+    pub fn kerning_in_mut(
+        &mut self,
+        direction: KernDirection,
+    ) -> &mut BTreeMap<String, Vec<KernPair>> {
+        match direction {
+            KernDirection::Ltr => &mut self.kerning,
+            KernDirection::Rtl => &mut self.kerning_rtl,
+            KernDirection::Vertical => &mut self.kerning_vertical,
+        }
+    }
+
+    /// All three kerning tables, for edits that reach every pair (renames, scaling).
+    pub fn kerning_tables_mut(&mut self) -> [&mut BTreeMap<String, Vec<KernPair>>; 3] {
+        [
+            &mut self.kerning,
+            &mut self.kerning_rtl,
+            &mut self.kerning_vertical,
+        ]
+    }
+
     /// Whether the font has vertical metrics: a layer with a vertical width or origin,
     /// or a master with vhea values. Export then writes vhea and vmtx.
     pub fn uses_vertical_metrics(&self) -> bool {
@@ -1387,7 +1431,7 @@ impl Font {
             g.layers
                 .iter()
                 .any(|l| l.vert_width.is_some() || l.vert_origin.is_some())
-        })
+        }) || self.kerning_vertical.values().any(|p| !p.is_empty())
     }
 }
 
@@ -1739,6 +1783,20 @@ pub struct Anchor {
     pub y: f64,
 }
 
+/// Which of a font's three kerning tables.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum KernDirection {
+    #[default]
+    Ltr,
+    Rtl,
+    Vertical,
+}
+
+impl KernDirection {
+    pub const ALL: [KernDirection; 3] = [Self::Ltr, Self::Rtl, Self::Vertical];
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KernPair {
     /// Glyph name, or `@group` for a kerning group.
@@ -1854,6 +1912,8 @@ impl Font {
             glyphs,
             instances: Vec::new(),
             kerning: BTreeMap::new(),
+            kerning_rtl: BTreeMap::new(),
+            kerning_vertical: BTreeMap::new(),
             features: String::new(),
             notes: String::new(),
             feature_settings: FeatureSettings::default(),

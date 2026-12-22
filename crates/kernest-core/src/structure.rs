@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, HashSet};
 use serde::Serialize;
 
 use crate::designspace::{normalize, Location};
-use crate::model::{Axis, Font, Instance, KernPair, Layer, Master, Metrics, VariableFontSetting};
+use crate::model::{
+    Axis, Font, Instance, KernDirection, KernPair, Layer, Master, Metrics, VariableFontSetting,
+};
 
 type R<T> = Result<T, String>;
 
@@ -599,8 +601,10 @@ pub fn add_master(
             g.layers.push(l);
         }
     }
-    if let Some(k) = f.kerning.get(copy_from).cloned() {
-        f.kerning.insert(id.clone(), k);
+    for table in f.kerning_tables_mut() {
+        if let Some(k) = table.get(copy_from).cloned() {
+            table.insert(id.clone(), k);
+        }
     }
     f.masters.push(crate::model::Master {
         id: id.clone(),
@@ -730,27 +734,26 @@ pub fn add_master_from(
     }
     // Keep kerning only for sides this font knows: a glyph name, or a group some glyph uses.
     let glyphs: HashSet<&str> = current.glyphs.iter().map(|g| g.name.as_str()).collect();
-    let mut groups: HashSet<&str> = HashSet::new();
-    for g in &current.glyphs {
-        if let Some(l) = &g.left_group {
-            groups.insert(l);
-        }
-        if let Some(r) = &g.right_group {
-            groups.insert(r);
-        }
-    }
+    let groups: HashSet<&str> = current
+        .glyphs
+        .iter()
+        .flat_map(|g| [&g.left_group, &g.right_group, &g.top_group, &g.bottom_group])
+        .filter_map(|group| group.as_deref())
+        .collect();
     let resolves = |side: &str| match side.strip_prefix('@') {
         Some(g) => groups.contains(g),
         None => glyphs.contains(side),
     };
-    if let Some(pairs) = source.kerning.get(master_id) {
-        let kept: Vec<KernPair> = pairs
-            .iter()
-            .filter(|p| resolves(&p.left) && resolves(&p.right))
-            .cloned()
-            .collect();
-        if !kept.is_empty() {
-            f.kerning.insert(id.clone(), kept);
+    for direction in KernDirection::ALL {
+        if let Some(pairs) = source.kerning_in(direction).get(master_id) {
+            let kept: Vec<KernPair> = pairs
+                .iter()
+                .filter(|p| resolves(&p.left) && resolves(&p.right))
+                .cloned()
+                .collect();
+            if !kept.is_empty() {
+                f.kerning_in_mut(direction).insert(id.clone(), kept);
+            }
         }
     }
     f.masters.push(Master {
@@ -815,7 +818,9 @@ pub fn remove_master(font: &Font, id: &str) -> R<Font> {
     f.glyphs
         .iter_mut()
         .for_each(|g| g.layers.retain(|l| l.master_id != id));
-    f.kerning.remove(id);
+    for table in f.kerning_tables_mut() {
+        table.remove(id);
+    }
     Ok(f)
 }
 

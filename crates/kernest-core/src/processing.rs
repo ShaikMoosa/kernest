@@ -96,7 +96,11 @@ fn rename(font: &mut Font, pairs: &[[String; 2]]) -> R<()> {
                 map.insert(a.clone(), b.clone());
             }
         }
-        for pairs in font.kerning.values_mut() {
+        for pairs in font
+            .kerning_tables_mut()
+            .into_iter()
+            .flat_map(|t| t.values_mut())
+        {
             for p in pairs.iter_mut() {
                 if let Some(to) = map.get(&p.left) {
                     p.left = to.clone();

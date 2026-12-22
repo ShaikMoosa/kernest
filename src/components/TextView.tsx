@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { attachCursive, cursiveReach } from "../lib/cursive";
-import { backend, type DocStatus, type FeaturesView, type FontInfo, type KernMode, type Location, type MetricName, type Milestone, type ShapedView, type TextDirection, type TextItem, type TextLayout } from "../lib/backend";
+import { backend, type DocStatus, type FeaturesView, type FontInfo, type KernDirection, type KernMode, type Location, type MetricName, type Milestone, type ShapedView, type TextDirection, type TextItem, type TextLayout } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { ColorGlyph } from "./ColorGlyph";
 import { TextGlyphList } from "./TextGlyphList";
@@ -12,7 +12,7 @@ import { firstStrongRtl, visualOrder } from "../lib/bidi";
 import { kernBar, loadKerningPreview, saveKerningPreview, withKerning, type KerningPreview } from "../lib/kerningPreview";
 import { SHORTCUT_ACTIONS, effectiveShortcut, findTextShortcut } from "../lib/shortcuts";
 import { formatDistance, loadMeasureLine, measureSpans, saveMeasureLine } from "../lib/measureLine";
-import { glyphText, groupMates, placeAround } from "../lib/lineEdit";
+import { glyphText, groupMates, pairGroups, placeAround } from "../lib/lineEdit";
 import type { LineText } from "./LineTab";
 
 const FIRST_TEXT = allSamples(loadGroups())[0] ?? "";
@@ -183,7 +183,7 @@ interface Props {
   onError: (e: unknown) => void;
   onOpenGlyph: (name: string) => void;
   /** Opens the Kerning window with this pair selected (a click on a kerning bar). */
-  onOpenKerning?: (left: string, right: string) => void;
+  onOpenKerning?: (left: string, right: string, direction: KernDirection) => void;
   textWidth?: number;
   /** Follow the writing direction of the text's first letter (Appearance setting). */
   autoDirection?: boolean;
@@ -248,7 +248,7 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
     const em = rawLayout.metrics.ascender - rawLayout.metrics.descender;
     const lines = kernOff ? rawLayout.lines.map((l) => l.map((it) => (it.type === "glyph" ? { ...it, kern: 0 } : it))) : rawLayout.lines;
     const advance = vertical
-      ? (item: TextItem) => (item.type === "glyph" ? item.vAdvance : em)
+      ? (item: TextItem) => (item.type === "glyph" ? item.vAdvance + item.kern : em)
       : (item: TextItem) => (item.type === "glyph" ? item.width + item.kern : MISSING_WIDTH);
     return { ...rawLayout, lines: wrapRows(lines, wrapWidth, advance) };
   }, [rawLayout, wrapWidth, vertical, kernOff]);
@@ -259,7 +259,9 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
   const line = layout?.lines[cursor.line] ?? [];
   const before = line[cursor.pos - 1];
   const after = line[cursor.pos];
-  const pair = !vertical && before?.type === "glyph" && after?.type === "glyph" ? { left: before, right: after } : null;
+  const pair = before?.type === "glyph" && after?.type === "glyph" ? { left: before, right: after } : null;
+  // The kerning table a pair belongs to: the direction its glyphs run in.
+  const along = (g: { rtl: boolean }) => (vertical ? "vertical" : g.rtl ? "rtl" : "ltr");
   // "Apply to" belongs to one pair: moving on goes back to the whole group.
   const pairKey = pair ? `${pair.left.name} ${pair.right.name}` : "";
   const [choice, setChoice] = useState<{ pair: string; mode: KernMode }>({ pair: "", mode: "group" });
@@ -395,10 +397,11 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
   const kern = useCallback((left: Glyph, right: Glyph, value: (current: number) => number) => {
     const m = latest.current.mode;
     run(async () => {
-      if (m === "group" && left.kernLeft && left.kernRight) return backend.setKerningPair(masterId, left.kernLeft, left.kernRight, value(left.kern));
-      return (await backend.setGlyphKerning(masterId, left.name, right.name, m, value(left.kern))).status;
+      const direction = vertical ? "vertical" : left.rtl ? "rtl" : "ltr";
+      if (m === "group" && left.kernLeft && left.kernRight) return backend.setKerningPair(masterId, left.kernLeft, left.kernRight, value(left.kern), direction);
+      return (await backend.setGlyphKerning(masterId, left.name, right.name, m, value(left.kern), direction)).status;
     }, "kerned");
-  }, [masterId, run]);
+  }, [masterId, run, vertical]);
 
   /** Follows the pointer sideways and commits the change on release; Escape cancels. */
   function startDrag(e: React.MouseEvent, sign: number, preview: (delta: number) => Drag, commit: (delta: number) => void) {
@@ -442,8 +445,9 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
   }
 
   const setMetric = (glyph: string, metric: MetricName, v: number) => run(async () => (await backend.setMetric(glyph, masterId, metric, v)).status, "spaced");
-  const setVertical = (glyph: string, which: "advance" | "tsb" | "bsb", v: number) => run(() => backend.setVerticalMetric(glyph, masterId, which, v), "spaced");
+  const setVertical = (glyph: string, which: "advance" | "origin" | "tsb" | "bsb", v: number) => run(() => backend.setVerticalMetric(glyph, masterId, which, v), "spaced");
   const setGroups = (glyph: string, l: string | null, r: string | null) => run(() => backend.setGlyphGroups(glyph, l, r));
+  const setVerticalGroups = (glyph: string, top: string | null, bottom: string | null) => run(() => backend.setGlyphVerticalGroups(glyph, top, bottom));
 
   // ---------- Geometry ----------
 
@@ -461,7 +465,7 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
       const em = asc - desc;
       if (it.type === "missing") return { adv: MISSING_WIDTH, kern: 0, rtl: it.rtl, vAdv: em, xOff: vertical ? -MISSING_WIDTH / 2 : 0, yOff: vertical ? -asc : 0 };
       const at = joined[li]?.[i];
-      return { adv: at?.adv ?? it.width, kern: vertical ? 0 : it.kern, rtl: it.rtl, vAdv: it.vAdvance, xOff: at?.dx ?? -it.width / 2, yOff: at?.dy ?? -it.vOrigin };
+      return { adv: at?.adv ?? it.width, kern: vertical ? 0 : it.kern, rtl: it.rtl, vAdv: it.vAdvance + (vertical ? it.kern : 0), xOff: at?.dx ?? -it.width / 2, yOff: at?.dy ?? -it.vOrigin };
     }));
     return layoutRows(items, { scale, pad, asc, desc, lineH, vertical, paraRtl, ordered: false, minLen, ...cursiveReach(joined.map((line) => line ?? [])) });
   }, [layout, scale, asc, desc, lineH, vertical, paraRtl, minLen]);
@@ -611,16 +615,15 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
     const pairText = (g: Glyph) => (g.kernLeft ? `${g.kernLeft} | ${g.kernRight}` : `${g.name} | ${right?.name ?? "?"}`);
     if (id === "text-kern-decrease" || id === "text-kern-increase" || id === "text-kern-exception") {
       if (kernOff) return showFlash(t("Kerning preview off · kerning shortcuts are off"));
-      if (dir === "vertical") return showFlash(t("Kerning is horizontal only."));
       if (!left || !right) return showFlash(t("Place the cursor between two glyphs to kern them."));
       if (id === "text-kern-exception") {
         if (left.kernKind === "exception" && left.kernLeft && left.kernRight) {
           const [l, r] = [left.kernLeft, left.kernRight];
-          run(() => backend.setKerningPair(masterId, l, r, 0), "kerned");
+          run(() => backend.setKerningPair(masterId, l, r, 0, along(left)), "kerned");
           return showFlash(t("Exception removed: {pair}", { pair: `${l} | ${r}` }));
         }
         if (left.kern === 0) return showFlash(t("There is no kerning here to make an exception of."));
-        run(async () => (await backend.setGlyphKerning(masterId, left.name, right.name, "exception", left.kern)).status, "kerned");
+        run(async () => (await backend.setGlyphKerning(masterId, left.name, right.name, "exception", left.kern, along(left))).status, "kerned");
         return showFlash(t("Exception {pair}: {value}", { pair: `${left.name} | ${right.name}`, value: left.kern }));
       }
       // In right-to-left text the next glyph is on the left, so the keys turn around.
@@ -709,11 +712,12 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
     ...(prev ? [{ label: t("Kerning with {glyph}", { glyph: prev.name }), left: prev, right: current }] : []),
     ...(next ? [{ label: t("Kerning with {glyph}", { glyph: next.name }), left: current, right: next }] : []),
   ] : [];
-  const hasGroups = !!pair && !!(pair.left.rightGroup || pair.right.leftGroup);
+  const groupsOfPair = pair ? pairGroups(along(pair.left), pair.left, pair.right) : null;
+  const hasGroups = !!groupsOfPair?.some(Boolean);
   // The engine also calls a pair an exception when only one glyph has a group; here it
   // means the value in use is more specific than what "All similar letters" would write.
   const groupKey = (name: string, group: string | null) => (group ? `@${group}` : name);
-  const excepted = !!pair?.left.kernLeft && (pair.left.kernLeft !== groupKey(pair.left.name, pair.left.rightGroup) || pair.left.kernRight !== groupKey(pair.right.name, pair.right.leftGroup));
+  const excepted = !!pair?.left.kernLeft && !!groupsOfPair && (pair.left.kernLeft !== groupKey(pair.left.name, groupsOfPair[0]) || pair.left.kernRight !== groupKey(pair.right.name, groupsOfPair[1]));
   const applyTo: { id: KernMode; label: string; note: string }[] = pair ? [
     { id: "group", label: t("All similar letters"), note: t("Every glyph in the same groups") },
     { id: "exception", label: t("Only this pair"), note: t("Makes an exception") },
@@ -931,7 +935,7 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
                         return (
                           <g className={`kern-bar-group${exception ? " is-exception" : ""}`} role="button" aria-label={tip}
                             onMouseDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
-                            onClick={() => it.kernLeft && it.kernRight && onOpenKerning?.(it.kernLeft, it.kernRight)}>
+                            onClick={() => it.kernLeft && it.kernRight && onOpenKerning?.(it.kernLeft, it.kernRight, along(it))}>
                             <title>{tip}</title>
                             <rect x={cx - Math.max(bar.w, 16) / 2} y={by + 2} width={Math.max(bar.w, 16)} height={exception ? 36 : 28} className="kern-hit" />
                             <rect x={bar.x} y={by + 4} width={Math.max(bar.w, 2)} height={6} className={`kern-bar ${it.kern < 0 ? "neg" : "pos"}`} />
@@ -1122,6 +1126,7 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
             <NumField label={t("TSB")} value={current.tsb} disabled={current.tsb === null || previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "tsb", v)} />
             <NumField label={t("Height")} value={current.vAdvance} disabled={previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "advance", v)} />
             <NumField label={t("BSB")} value={current.bsb} disabled={current.bsb === null || previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "bsb", v)} />
+            <NumField label={t("Origin")} value={current.vOrigin} disabled={previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "origin", v)} />
           </>) : (<>
             <NumField label={t("Left")} value={current.lsb} disabled={current.lsb === null || previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "lsb", v)} />
             <NumField label={t("Width")} value={current.width} disabled={previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "width", v)} />
@@ -1129,8 +1134,13 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
           </>)}
               </div>
               <div className="text-inspector-row">
-                <GroupField label={t("Left group")} value={current.leftGroup} disabled={previewing} onCommit={(v) => setGroups(current.name, v, current.rightGroup)} />
-                <GroupField label={t("Right group")} value={current.rightGroup} disabled={previewing} onCommit={(v) => setGroups(current.name, current.leftGroup, v)} />
+                {vertical ? (<>
+                  <GroupField label={t("Top group")} value={current.topGroup} disabled={previewing} onCommit={(v) => setVerticalGroups(current.name, v, current.bottomGroup)} />
+                  <GroupField label={t("Bottom group")} value={current.bottomGroup} disabled={previewing} onCommit={(v) => setVerticalGroups(current.name, current.topGroup, v)} />
+                </>) : (<>
+                  <GroupField label={t("Left group")} value={current.leftGroup} disabled={previewing} onCommit={(v) => setGroups(current.name, v, current.rightGroup)} />
+                  <GroupField label={t("Right group")} value={current.rightGroup} disabled={previewing} onCommit={(v) => setGroups(current.name, current.leftGroup, v)} />
+                </>)}
               </div>
             </section>
             {!vertical && sample.paths.length > 0 && (

@@ -5,7 +5,9 @@
 //! ```text
 //! MyFont.kernest/
 //!   font.json        format version, info, axes, masters, glyph order
-//!   kerning.json     kerning per master (omitted when empty)
+//!   kerning.json     left-to-right kerning per master (omitted when empty)
+//!   kerning-rtl.json, kerning-vertical.json
+//!                    the other directions, the same way
 //!   features.fea     OpenType feature code (omitted when empty)
 //!   glyphs/
 //!     A_.json        one file per glyph
@@ -25,8 +27,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, IoContext, Result};
 use crate::model::{
-    Axis, FeatureSettings, Font, FontInfo, Glyph, Instance, KernPair, Master, Shape,
+    Axis, FeatureSettings, Font, FontInfo, Glyph, Instance, KernDirection, KernPair, Master, Shape,
 };
+
+/// Each direction's kerning is kept in its own file.
+const KERNING_FILES: [(KernDirection, &str); 3] = [
+    (KernDirection::Ltr, "kerning.json"),
+    (KernDirection::Rtl, "kerning-rtl.json"),
+    (KernDirection::Vertical, "kerning-vertical.json"),
+];
 
 /// Format version written by this build.
 /// Version 2 adds colour palettes and colour layers; version 3 adds the component
@@ -66,11 +75,12 @@ use crate::model::{
 /// rules such as path counts and predicates, and None groups; version 38 adds guides
 /// with a locked angle, a side they follow or the glyphs they show in; version 39 adds
 /// an instance's style name as a STAT entry; version 40 adds a variable font's own
-/// axis mappings.
+/// axis mappings; version 41 adds right-to-left and vertical kerning and top and
+/// bottom kerning groups.
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 40;
+pub const FORMAT_VERSION: u32 = 41;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -184,11 +194,14 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
         }
     }
 
-    let kerning_path = dir.join("kerning.json");
-    if font.kerning.values().all(Vec::is_empty) {
-        let _ = fs::remove_file(&kerning_path);
-    } else {
-        write_atomic(&kerning_path, &to_json(&font.kerning, &kerning_path)?)?;
+    for (direction, file) in KERNING_FILES {
+        let path = dir.join(file);
+        let table = font.kerning_in(direction);
+        if table.values().all(Vec::is_empty) {
+            let _ = fs::remove_file(&path);
+        } else {
+            write_atomic(&path, &to_json(table, &path)?)?;
+        }
     }
 
     let fea_path = dir.join("features.fea");
@@ -374,6 +387,12 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
                 || l.parts.iter().any(|p| p.crossing.is_some())
         })
     });
+    let has_v41 = !font.kerning_rtl.is_empty()
+        || !font.kerning_vertical.is_empty()
+        || font
+            .glyphs
+            .iter()
+            .any(|g| g.top_group.is_some() || g.bottom_group.is_some());
     let has_v40 = font
         .variable_fonts
         .iter()
@@ -433,7 +452,9 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v40 {
+        format_version: if has_v41 {
+            41
+        } else if has_v40 {
             40
         } else if has_v39 {
             39
@@ -579,12 +600,14 @@ pub fn open(dir: &Path) -> Result<Font> {
         }
     }
 
-    let kerning_path = dir.join("kerning.json");
-    let kerning: BTreeMap<String, Vec<KernPair>> = if kerning_path.exists() {
-        read_json(&kerning_path)?
-    } else {
-        BTreeMap::new()
-    };
+    let mut kerning: [BTreeMap<String, Vec<KernPair>>; 3] = Default::default();
+    for (table, (_, file)) in kerning.iter_mut().zip(KERNING_FILES) {
+        let path = dir.join(file);
+        if path.exists() {
+            *table = read_json(&path)?;
+        }
+    }
+    let [kerning, kerning_rtl, kerning_vertical] = kerning;
     let fea_path = dir.join("features.fea");
     let features = if fea_path.exists() {
         fs::read_to_string(&fea_path).at(&fea_path)?
@@ -599,6 +622,8 @@ pub fn open(dir: &Path) -> Result<Font> {
         instances: file.instances,
         glyphs,
         kerning,
+        kerning_rtl,
+        kerning_vertical,
         features,
         palettes: file.palettes,
         master_palettes: file.master_palettes,

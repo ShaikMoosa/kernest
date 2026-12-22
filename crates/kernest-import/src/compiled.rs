@@ -217,6 +217,8 @@ fn build(font: &FontRef) -> Result<Imported, String> {
         instances,
         glyphs,
         kerning,
+        kerning_rtl: Default::default(),
+        kerning_vertical: Default::default(),
         features: decompiled.code,
         notes: String::new(),
         feature_settings: Default::default(),

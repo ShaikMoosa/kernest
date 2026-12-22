@@ -79,7 +79,11 @@ pub fn rename_glyphs(font: &Font, renames: &BTreeMap<String, String>) -> R<(Font
             .map(|(name, c)| (renames.get(&name).cloned().unwrap_or(name), c))
             .collect();
     }
-    for pairs in next.kerning.values_mut() {
+    for pairs in next
+        .kerning_tables_mut()
+        .into_iter()
+        .flat_map(|t| t.values_mut())
+    {
         for pair in pairs {
             // Group references start with '@' and are never glyph-name keys.
             if let Some(new) = renames.get(&pair.left) {

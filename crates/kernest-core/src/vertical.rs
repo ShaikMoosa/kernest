@@ -36,6 +36,11 @@ pub fn sidebearings(font: &Font, master: &Master, layer: &Layer) -> Option<(f64,
     geometry::bounds(font, layer).map(|b| (origin - b.max_y, b.min_y - (origin - advance)))
 }
 
+/// Puts the layer's vertical origin at height `y`, keeping its advance.
+pub fn set_origin(master: &Master, layer: &mut Layer, y: f64) {
+    layer.vert_origin = Some(typo(master).0 - y);
+}
+
 /// Sets the layer's top sidebearing by moving its vertical origin; the bottom
 /// sidebearing stays where it was. `None` for an empty layer.
 pub fn set_tsb(font: &Font, master: &Master, layer: &mut Layer, tsb: f64) -> Option<()> {
@@ -63,6 +68,15 @@ pub fn set_bsb(font: &Font, master: &Master, layer: &mut Layer, bsb: f64) -> Opt
 mod tests {
     use super::*;
     use crate::sample::sample_font;
+
+    #[test]
+    fn the_origin_is_set_as_a_height() {
+        let f = sample_font();
+        let m = f.masters[0].clone();
+        let mut l = f.glyph("H").unwrap().layers[0].clone();
+        set_origin(&m, &mut l, 850.0);
+        assert_eq!(origin_and_advance(&m, &l).0, 850.0);
+    }
 
     #[test]
     fn defaults_and_edits() {

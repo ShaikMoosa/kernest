@@ -10,7 +10,7 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
 import { sendSampleCommand } from "./lib/sampleCommands";
 import { defaultPreviewText } from "./lib/previewPane";
-import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
+import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
 import { classifyPath, forgetRecent, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickMetricsSource, pickSavePath, pickScript, pickSourceToImport, pickSvgFiles, rememberRecent, showStartAtLaunch, type RecentFont } from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut } from "./lib/shortcuts";
@@ -643,9 +643,9 @@ export default function App() {
   const newTextTab = useCallback(() => openTab(`text:${++textCounter.current}`), [openTab]);
   const openKerning = useCallback(() => openTab("kerning"), [openTab]);
   // A click on a kerning bar in a text tab opens the Kerning window on that pair.
-  const [kerningFocus, setKerningFocus] = useState<{ left: string; right: string; seq: number } | null>(null);
-  const openKerningPair = useCallback((left: string, right: string) => {
-    setKerningFocus((f) => ({ left, right, seq: (f?.seq ?? 0) + 1 }));
+  const [kerningFocus, setKerningFocus] = useState<{ left: string; right: string; direction: KernDirection; seq: number } | null>(null);
+  const openKerningPair = useCallback((left: string, right: string, direction: KernDirection) => {
+    setKerningFocus((f) => ({ left, right, direction, seq: (f?.seq ?? 0) + 1 }));
     openTab("kerning");
   }, [openTab]);
   // SMO-36: the preview pane under glyph tabs (text kept per glyph) and the preview window.
