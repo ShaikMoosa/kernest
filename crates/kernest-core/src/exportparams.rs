@@ -3,7 +3,7 @@
 //! another UPM and where the files go. A parameter Kernest can't apply is named in
 //! the export report rather than passed over in silence.
 
-use crate::model::{Codepoint, CustomParameter, Font, Shape};
+use crate::model::{Codepoint, CustomParameter, Font, Layer, Node, NodeKind, Shape};
 
 /// What the parameters ask of the files, beyond changes to the font itself.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -23,6 +23,31 @@ pub struct Overrides {
     pub skip_outside_masters: bool,
     /// "DisableAllAutomaticBehaviour": no hinting, automatic features or alignment.
     pub manual: bool,
+    /// "TrueType Curve Error": how far, in units, a quadratic curve may stray.
+    pub curve_error: Option<f64>,
+    /// "Remove post names for webfonts".
+    pub no_web_glyph_names: bool,
+    /// "InterpolationWeightY": the weight an instance takes its heights from.
+    pub weight_y: Option<f64>,
+    /// "Local Interpolation": (design location in axis order, glyphs that use it).
+    pub local: Vec<(Vec<f64>, Vec<String>)>,
+    /// "Keep Transformed Components" switched off.
+    pub decompose_transformed: bool,
+}
+
+impl Overrides {
+    /// An instance's own parameters, with the font's where the instance has none
+    /// (the settings that aren't already part of the export options).
+    pub fn over(mut self, font: &Overrides) -> Overrides {
+        self.curve_error = self.curve_error.or(font.curve_error);
+        self.no_web_glyph_names |= font.no_web_glyph_names;
+        self.weight_y = self.weight_y.or(font.weight_y);
+        if self.local.is_empty() {
+            self.local = font.local.clone();
+        }
+        self.decompose_transformed |= font.decompose_transformed;
+        self
+    }
 }
 
 /// Parameters Kernest always satisfies, whatever their value.
@@ -33,16 +58,8 @@ const ALWAYS: &[&str] = &[
     "Decompose Brace Layers",
 ];
 
-/// Parameters Kernest's compiler has no switch for.
-const UNSUPPORTED: &[&str] = &[
-    "Feature for Feature Variations",
-    "Local Interpolation",
-    "InterpolationWeightY",
-    "Keep Overlapping Components",
-    "Keep Transformed Components",
-    "TrueType Curve Error",
-    "Remove post names for webfonts",
-];
+/// The features a variable font can put its glyph swaps in.
+const VARIATION_FEATURES: &[&str] = &["rvrn", "rclt"];
 
 /// Whether a parameter of this name changes what an export builds (or is reported).
 pub fn handles(name: &str) -> bool {
@@ -61,8 +78,15 @@ pub fn handles(name: &str) -> bool {
         "Ignore out of bounds instances",
         "Propagate Anchors",
         "DisableAllAutomaticBehaviour",
+        "Feature for Feature Variations",
+        "Local Interpolation",
+        "InterpolationWeightY",
+        "Keep Overlapping Components",
+        "Keep Transformed Components",
+        "TrueType Curve Error",
+        "Remove post names for webfonts",
     ];
-    APPLIED.contains(&name) || UNSUPPORTED.contains(&name)
+    APPLIED.contains(&name)
 }
 
 /// The text of a value. One read from a `.glyphs` file is kept as the property list
@@ -228,14 +252,107 @@ pub fn apply(font: &Font, params: &[CustomParameter]) -> (Font, Overrides, Vec<S
                     }
                 }
             }
+            "TrueType Curve Error" => match value.parse::<f64>() {
+                Ok(e) if (0.05..=100.0).contains(&e) => over.curve_error = Some(e),
+                _ => warnings.push(bad(p)),
+            },
+            "Remove post names for webfonts" => over.no_web_glyph_names = on(value),
+            "InterpolationWeightY" => match value.parse::<f64>() {
+                Ok(w) if w.is_finite() => over.weight_y = Some(w),
+                _ => warnings.push(bad(p)),
+            },
+            "Local Interpolation" => match local_interpolation(value) {
+                Some(entry) => over.local.push(entry),
+                None => warnings.push(bad(p)),
+            },
+            // The export's glyph swaps read this from the font (see the designspace).
+            "Feature for Feature Variations" => {
+                if !VARIATION_FEATURES.contains(&value) {
+                    warnings.push(format!(
+                        "{}: glyph swaps can only go in {}; they stay in rvrn.",
+                        p.name,
+                        VARIATION_FEATURES.join(" or ")
+                    ));
+                }
+            }
+            "Keep Transformed Components" => over.decompose_transformed = !on(value),
+            // Overlapping components are never taken apart, so only "off" differs.
+            "Keep Overlapping Components" => {
+                if !on(value) {
+                    warnings.push(format!(
+                        "{}: Kernest always keeps overlapping components.",
+                        p.name
+                    ));
+                }
+            }
             name if ALWAYS.contains(&name) => {}
-            name if UNSUPPORTED.contains(&name) => warnings.push(format!(
-                "{name} isn't applied: Kernest's compiler has no setting for it."
-            )),
             _ => {}
         }
     }
     (out, over, warnings)
+}
+
+/// `120; include: a, g, s`: one value per axis, then the glyphs.
+fn local_interpolation(value: &str) -> Option<(Vec<f64>, Vec<String>)> {
+    let (values, glyphs) = value.split_once("include:")?;
+    let values: Vec<f64> = values
+        .split([';', ','])
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(|v| v.parse().ok().filter(|v: &f64| v.is_finite()))
+        .collect::<Option<_>>()?;
+    let glyphs: Vec<String> = words(glyphs).map(str::to_string).collect();
+    (!values.is_empty() && !glyphs.is_empty()).then_some((values, glyphs))
+}
+
+/// Redraws a layer's cubic curves as TrueType quadratics within `tolerance` units.
+pub fn to_quadratic(layer: &mut Layer, tolerance: f64) {
+    for shape in &mut layer.shapes {
+        let Shape::Path(path) = shape else {
+            continue;
+        };
+        let n = path.nodes.len();
+        let mut dropped = vec![false; n];
+        let mut curves: Vec<Option<Vec<Node>>> = vec![None; n];
+        for (i, curve) in curves.iter_mut().enumerate() {
+            // The two handles and the point before them; a closed path wraps round.
+            if path.nodes[i].kind != NodeKind::Curve || n < 4 || (!path.closed && i < 3) {
+                continue;
+            }
+            let at = |back: usize| (i + n - back) % n;
+            let (h1, h2) = (at(2), at(1));
+            if path.nodes[h1].kind != NodeKind::OffCurve
+                || path.nodes[h2].kind != NodeKind::OffCurve
+            {
+                continue;
+            }
+            let point = |j: usize| kurbo::Point::new(path.nodes[j].x, path.nodes[j].y);
+            let cubic = kurbo::CubicBez::new(point(at(3)), point(h1), point(h2), point(i));
+            let Some(spline) = cubic.approx_spline(tolerance) else {
+                continue;
+            };
+            let points = spline.points();
+            let handles = points[1..points.len() - 1].iter().map(|p| Node {
+                x: p.x,
+                y: p.y,
+                kind: NodeKind::OffCurve,
+                smooth: false,
+                g2: false,
+            });
+            let mut end = path.nodes[i];
+            end.kind = NodeKind::QCurve;
+            *curve = Some(handles.chain([end]).collect());
+            dropped[h1] = true;
+            dropped[h2] = true;
+        }
+        path.nodes = (0..n)
+            .flat_map(|i| match curves[i].take() {
+                Some(curve) => curve,
+                None if dropped[i] => Vec::new(),
+                None => vec![path.nodes[i]],
+            })
+            .collect();
+    }
 }
 
 /// Every length in the font, scaled to a new units-per-em.
@@ -385,6 +502,73 @@ mod tests {
     }
 
     #[test]
+    fn compiler_settings_are_read() {
+        let (_, over, warnings) = apply(
+            &sample_font(),
+            &[
+                param("TrueType Curve Error", "0.6"),
+                param("Remove post names for webfonts", "1"),
+                param("InterpolationWeightY", "90"),
+                param("Local Interpolation", "\"120; include: a, g, s\""),
+                param("Keep Transformed Components", "0"),
+                param("Keep Overlapping Components", "1"),
+                param("Feature for Feature Variations", "rclt"),
+            ],
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!((over.curve_error, over.weight_y), (Some(0.6), Some(90.0)));
+        assert!(over.no_web_glyph_names && over.decompose_transformed);
+        assert_eq!(
+            over.local,
+            vec![(vec![120.0], vec!["a".into(), "g".into(), "s".into()])]
+        );
+        let (_, _, warnings) = apply(
+            &sample_font(),
+            &[param("Feature for Feature Variations", "rlig")],
+        );
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+    }
+
+    #[test]
+    fn cubic_curves_become_quadratic_ones() {
+        let o = |x, y| Node::new(x, y, NodeKind::OffCurve);
+        let c = |x, y| Node::new(x, y, NodeKind::Curve);
+        // A closed path whose last curve wraps round to the first point.
+        let mut layer = Layer::new("m01", 500.0);
+        layer.shapes.push(Shape::Path(crate::model::Path {
+            closed: true,
+            nodes: vec![
+                c(0.0, 0.0),
+                o(0.0, 275.0),
+                o(225.0, 500.0),
+                c(500.0, 500.0),
+                o(500.0, 225.0),
+                o(275.0, 0.0),
+            ],
+            locked: false,
+            stroke: None,
+            mask: false,
+        }));
+        let nodes = |e: f64| {
+            let mut l = layer.clone();
+            to_quadratic(&mut l, e);
+            let Shape::Path(p) = &l.shapes[0] else {
+                panic!("a path")
+            };
+            p.nodes.clone()
+        };
+        let (fine, rough) = (nodes(0.5), nodes(50.0));
+        assert!(fine.len() > rough.len(), "{} {}", fine.len(), rough.len());
+        assert!(fine.iter().all(|n| n.kind != NodeKind::Curve));
+        let on: Vec<(f64, f64)> = fine
+            .iter()
+            .filter(|n| n.kind == NodeKind::QCurve)
+            .map(|n| (n.x, n.y))
+            .collect();
+        assert_eq!(on, [(0.0, 0.0), (500.0, 500.0)]);
+    }
+
+    #[test]
     fn file_settings_and_reports() {
         let (_, over, warnings) = apply(
             &sample_font(),
@@ -395,7 +579,7 @@ mod tests {
                 param("Save as TrueType", "1"),
                 param("Don't use Production Names", "1"),
                 param("Ignore out of bounds instances", "1"),
-                param("TrueType Curve Error", "0.5"),
+                param("TrueType Curve Error", "lots"),
                 param("Update Features", "1"),
                 param("Scale to UPM", "7"),
             ],

@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use kernest_core::designspace::{normalize_unclamped, Location};
 use kernest_core::exportparams;
 use kernest_core::interpolate::{check_glyph, Interpolator};
-use kernest_core::{structure, Font, Instance, KernPair, Layer, Master, Metrics};
+use kernest_core::{structure, Font, Instance, KernPair, Layer, Master, Metrics, Shape};
 use serde::Serialize;
 
 use ufo::{designspace, to_ufo, DsRule, DsSource, UfoSource};
@@ -412,6 +412,98 @@ fn instance_source<'a>(
     })
 }
 
+/// The glyphs an instance takes from somewhere else in the design space:
+/// "Local Interpolation" whole glyphs, "InterpolationWeightY" their heights.
+fn split_interpolation(
+    font: &Font,
+    src: &mut UfoSource,
+    location: &Location,
+    over: &exportparams::Overrides,
+    warnings: &mut Vec<String>,
+) -> Result<(), String> {
+    for (values, glyphs) in &over.local {
+        let mut at = location.clone();
+        for (axis, v) in font.axes.iter().zip(values) {
+            at.insert(axis.tag.clone(), *v);
+        }
+        let other = instance_source(font, src.style_name, &at)?;
+        for name in glyphs {
+            let found = other.layers.iter().find(|(n, _)| n == name);
+            match (found, src.layers.iter_mut().find(|(n, _)| n == name)) {
+                (Some((_, from)), Some((_, to))) => *to = from.clone(),
+                _ => warnings.push(format!("Local Interpolation: there is no glyph {name}.")),
+            }
+        }
+    }
+    let Some(weight) = over.weight_y else {
+        return Ok(());
+    };
+    let Some(axis) = font
+        .axes
+        .iter()
+        .find(|a| a.tag == "wght")
+        .or_else(|| font.axes.first())
+    else {
+        warnings.push("InterpolationWeightY: the font has no axis.".into());
+        return Ok(());
+    };
+    let mut at = location.clone();
+    at.insert(axis.tag.clone(), weight);
+    let other = instance_source(font, src.style_name, &at)?;
+    let tall: HashMap<&str, &Layer> = other.layers.iter().map(|(n, l)| (n.as_str(), l)).collect();
+    for (name, layer) in &mut src.layers {
+        if let Some(from) = tall.get(name.as_str()) {
+            take_heights(layer, from);
+        }
+    }
+    Ok(())
+}
+
+/// `from`'s y coordinates on `layer`'s points, anchors and components.
+fn take_heights(layer: &mut Layer, from: &Layer) {
+    for (to, from) in layer.shapes.iter_mut().zip(&from.shapes) {
+        match (to, from) {
+            (Shape::Path(to), Shape::Path(from)) if to.nodes.len() == from.nodes.len() => {
+                for (n, f) in to.nodes.iter_mut().zip(&from.nodes) {
+                    n.y = f.y;
+                }
+            }
+            (
+                Shape::Component { transform: to, .. },
+                Shape::Component {
+                    transform: from, ..
+                },
+            ) => to[5] = from[5],
+            _ => {}
+        }
+    }
+    for a in &mut layer.anchors {
+        if let Some(f) = from.anchors.iter().find(|f| f.name == a.name) {
+            a.y = f.y;
+        }
+    }
+}
+
+/// The font with scaled, turned or slanted components as outlines ("Keep
+/// Transformed Components" off).
+fn decompose_transformed(font: &Font) -> Result<Font, String> {
+    let decompose_glyphs = font
+        .glyphs
+        .iter()
+        .filter(|g| {
+            g.layers.iter().flat_map(|l| &l.shapes).any(|s| {
+                matches!(s, Shape::Component { transform, .. } if transform[..4] != [1.0, 0.0, 0.0, 1.0])
+            })
+        })
+        .map(|g| g.name.clone())
+        .collect();
+    let processing = kernest_core::GlyphProcessing {
+        decompose_glyphs,
+        ..Default::default()
+    };
+    kernest_core::processing::prepare(font, &[], &[], &processing).map(|(f, _)| f)
+}
+
 /// The static fonts an export makes, as (style name, location, instance): the
 /// exporting instances, or the masters when no instance exports.
 fn static_targets(font: &Font) -> Vec<(String, Location, Option<&Instance>)> {
@@ -671,7 +763,7 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
         }
     }
     if !opts.statics || !rest.instances.iter().any(own) {
-        let mut report = build(&rest, &opts)?;
+        let mut report = build(&rest, &opts, &over)?;
         warnings.append(&mut report.warnings);
         report.warnings = warnings;
         return Ok(report);
@@ -684,21 +776,21 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
     let mut common = opts.clone();
     common.statics = rest.instances.iter().any(|i| i.export);
     let mut report = if common.statics || common.variable {
-        build(&rest, &common)?
+        build(&rest, &common, &over)?
     } else {
         ExportReport::default()
     };
     warnings.append(&mut report.warnings);
     for instance in special {
-        let (mut one, over, notes) = exportparams::apply(&whole, &instance.custom_parameters);
+        let (mut one, own, notes) = exportparams::apply(&whole, &instance.custom_parameters);
         warnings.extend(notes.into_iter().map(|w| format!("{}: {w}", instance.name)));
-        if over.skip_outside_masters && !within_masters(&one, &instance.location) {
+        if own.skip_outside_masters && !within_masters(&one, &instance.location) {
             continue;
         }
-        let mut alone = with_overrides(&opts, &over);
+        let mut alone = with_overrides(&opts, &own);
         alone.variable = false;
         one.instances = vec![instance];
-        let built = build(&one, &alone)?;
+        let built = build(&one, &alone, &own.over(&over))?;
         report.files.extend(built.files);
         report.problems.extend(built.problems);
         warnings.extend(built.warnings);
@@ -729,7 +821,11 @@ fn with_overrides(opts: &ExportOptions, over: &exportparams::Overrides) -> Expor
 
 /// Builds the requested fonts into `opts.out_dir`. Targets that fail are listed in
 /// `problems`; the others are still written.
-fn build(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
+fn build(
+    font: &Font,
+    opts: &ExportOptions,
+    over: &exportparams::Overrides,
+) -> Result<ExportReport, String> {
     std::fs::create_dir_all(&opts.out_dir)
         .map_err(|e| format!("could not create {}: {e}", opts.out_dir.display()))?;
     let tmp =
@@ -756,6 +852,33 @@ fn build(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
             ));
         }
     }
+    if opts.variable
+        && (over.curve_error.is_some() || over.weight_y.is_some() || !over.local.is_empty())
+    {
+        report.warnings.push(
+            "TrueType Curve Error, InterpolationWeightY and Local Interpolation change static fonts only."
+                .into(),
+        );
+    }
+    // Manual hints name points of the outlines as fontc converts them.
+    let hinted_by_hand = font
+        .glyphs
+        .iter()
+        .any(|g| g.layers.iter().any(|l| !l.tt_hints.is_empty()));
+    let curve_error = over.curve_error.filter(|_| !hinted_by_hand);
+    if over.curve_error.is_some() && hinted_by_hand {
+        report.warnings.push(
+            "TrueType Curve Error isn't applied to a font with manual TrueType hints.".into(),
+        );
+    }
+    // Webfonts without glyph names get a version 3 post table.
+    let web = |tt: &[u8]| -> Result<Vec<u8>, String> {
+        if over.no_web_glyph_names {
+            hint::without_glyph_names(tt)
+        } else {
+            Ok(tt.to_vec())
+        }
+    };
     // Text tokens Kernest doesn't know stay as written (SMO-75).
     let unknown = kernest_core::tokens::unknown_in_font(font);
     if !unknown.is_empty() {
@@ -1060,7 +1183,7 @@ fn build(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
                 )?;
             }
             if opts.woff2 {
-                match woff2::to_woff2(&tt) {
+                match web(&tt).and_then(|tt| woff2::to_woff2(&tt)) {
                     Ok(w) => emit(
                         report,
                         "variable",
@@ -1073,7 +1196,7 @@ fn build(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
                 }
             }
             if opts.woff {
-                match woff::to_woff(&tt) {
+                match web(&tt).and_then(|tt| woff::to_woff(&tt)) {
                     Ok(w) => emit(
                         report,
                         "variable",
@@ -1189,6 +1312,13 @@ fn build(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
         .filter_map(|g| Some((g.production_name.clone()?, g.name.clone())))
         .collect();
     if opts.statics {
+        let flat;
+        let font = if over.decompose_transformed {
+            flat = decompose_transformed(font)?;
+            &flat
+        } else {
+            font
+        };
         let targets = static_targets(font);
         for (i, (style, location, inst)) in targets.iter().enumerate() {
             // Masters this instance is interpolated without.
@@ -1265,6 +1395,7 @@ fn build(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
             let mut filter_warnings = Vec::new();
             let built = instance_source(font, style, location).and_then(|mut src| {
                 src.instance = *inst;
+                split_interpolation(font, &mut src, location, over, &mut filter_warnings)?;
                 let processing = inst.map(|i| &i.processing);
                 // PreFilter runs before overlaps are removed, Filter after (SMO-28).
                 if let Some(p) = processing {
@@ -1290,7 +1421,24 @@ fn build(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
                 }
                 let path = tmp.path().join(format!("instance{i}.ufo"));
                 let ufo = to_ufo(&src)?;
-                ufo.save(&path)
+                // The TrueType outlines, when they aren't left to the compiler: the
+                // cubic ones stay as they are for OTF.
+                let quadratic = match curve_error {
+                    Some(error) => {
+                        let cubic = src.layers.clone();
+                        for (_, layer) in &mut src.layers {
+                            exportparams::to_quadratic(layer, error);
+                        }
+                        let q = to_ufo(&src);
+                        src.layers = cubic;
+                        Some(q?)
+                    }
+                    None => None,
+                };
+                quadratic
+                    .as_ref()
+                    .unwrap_or(&ufo)
+                    .save(&path)
                     .map_err(|e| format!("could not write a UFO: {e}"))?;
                 Ok((compile(&path)?, ufo, src))
             });
@@ -1404,7 +1552,7 @@ fn build(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
                         }
                     }
                     if opts.woff2 {
-                        match woff2::to_woff2(&tt) {
+                        match web(&tt).and_then(|tt| woff2::to_woff2(&tt)) {
                             Ok(w) => emit(
                                 &mut report,
                                 "static",
@@ -1417,7 +1565,7 @@ fn build(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
                         }
                     }
                     if opts.woff {
-                        match woff::to_woff(&tt) {
+                        match web(&tt).and_then(|tt| woff::to_woff(&tt)) {
                             Ok(w) => emit(
                                 &mut report,
                                 "static",
@@ -1797,7 +1945,7 @@ pub(crate) mod tests {
             value: value.into(),
             disabled: false,
         };
-        font.info.custom_parameters = vec![param("TrueType Curve Error", "1")];
+        font.info.custom_parameters = vec![param("Keep Overlapping Components", "0")];
         let instance = |name: &str, params| Instance {
             name: name.into(),
             location: Default::default(),
@@ -1842,7 +1990,7 @@ pub(crate) mod tests {
         assert!(report
             .warnings
             .iter()
-            .any(|w| w.contains("TrueType Curve Error")));
+            .any(|w| w.contains("Keep Overlapping Components")));
     }
 
     /// Handbook 7.1.4 (SMO-65): "Write AFM" puts a `Font-Regular.afm` next to each
@@ -3308,6 +3456,63 @@ pub(crate) mod tests {
 
     /// Handbook 10.3.2 (Minimal Multiple Masters Setup): two masters on one axis give
     /// a variable font and any instance between them, with every point interpolated.
+    /// SMO-474: parameters that steer the compiler and the interpolation.
+    #[test]
+    fn compiler_parameters_change_the_fonts() {
+        let param = |name: &str, value: &str| kernest_core::CustomParameter {
+            name: name.into(),
+            value: value.into(),
+            disabled: false,
+        };
+        let mut f = two_masters();
+        triangle_h(&mut f, 400.0);
+        // The bold H is taller too.
+        let bold = f.masters[1].id.clone();
+        let h = f.glyph_mut("H").unwrap().layer_mut(&bold).unwrap();
+        if let Shape::Path(p) = &mut h.shapes[0] {
+            p.nodes[2].y = 900.0;
+        }
+        let mut tall = instance("Tall", 550.0, None);
+        tall.custom_parameters = vec![param("InterpolationWeightY", "700")];
+        let mut local = instance("Local", 400.0, None);
+        local.custom_parameters = vec![param("Local Interpolation", "700; include: H")];
+        f.instances = vec![instance("Plain", 550.0, None), tall, local];
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let style =
+            |s: &str| std::fs::read(&r.files.iter().find(|x| x.style == s).unwrap().path).unwrap();
+        assert_eq!(glyph_bounds(&style("Plain"), 'H'), (0, 0, 250, 800));
+        assert_eq!(glyph_bounds(&style("Tall"), 'H'), (0, 0, 250, 900));
+        assert_eq!(glyph_bounds(&style("Local"), 'H'), (0, 0, 400, 900));
+        assert_eq!(
+            glyph_bounds(&style("Local"), 'O'),
+            glyph_bounds(&style("Plain"), 'O')
+        );
+
+        // A rougher curve error makes smaller outlines; names go from webfonts only.
+        let size = |params: Vec<kernest_core::CustomParameter>| {
+            let mut f = sample_font();
+            f.info.custom_parameters = params;
+            let out = tempfile::tempdir().unwrap();
+            let mut opts = ExportOptions::ttf(false, true, out.path());
+            opts.woff = true;
+            let r = export(&f, &opts).unwrap();
+            assert!(r.problems.is_empty(), "{:?}", r.problems);
+            let len = |format: &str| r.files.iter().find(|x| x.format == format).unwrap().bytes;
+            (len("ttf"), len("woff"))
+        };
+        let (fine, rough) = (
+            size(vec![param("TrueType Curve Error", "0.1")]),
+            size(vec![param("TrueType Curve Error", "40")]),
+        );
+        assert!(rough.0 < fine.0, "{rough:?} {fine:?}");
+        let plain = size(Vec::new());
+        let unnamed = size(vec![param("Remove post names for webfonts", "1")]);
+        assert_eq!(unnamed.0, plain.0);
+        assert!(unnamed.1 < plain.1, "{unnamed:?} {plain:?}");
+    }
+
     #[test]
     fn two_masters_interpolate_outlines_and_metrics() {
         let mut f = two_masters();

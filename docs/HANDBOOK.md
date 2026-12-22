@@ -740,6 +740,15 @@ Open **Font settings** (Ctrl+I) to set:
   - Untick **On** to keep a parameter without applying it. When a parameter names something the code doesn't have, a note appears under the parameters and in the export report. The export goes on without that parameter.
   - These parameters come from Glyphs files and go back to them. A font that uses them saves at format version 23.
 
+- **Compiler parameters** (custom parameters on the font or an instance):
+  - **TrueType Curve Error** is how far, in units, a TrueType curve may stray from the curve you drew. A larger number makes smaller files. It isn't applied to a font with manual TrueType hints.
+  - **InterpolationWeightY** takes an instance's heights from another weight than its widths.
+  - **Local Interpolation** interpolates some glyphs elsewhere: `120; include: a, g, s` gives one value per axis, then the glyphs.
+  - **Keep Transformed Components**, set to 0, turns scaled, turned or slanted components into outlines. Overlapping components are always kept.
+  - **Remove post names for webfonts** leaves glyph names out of WOFF and WOFF2 files.
+  - **Feature for Feature Variations** set to `rclt` applies a variable font's glyph swaps after the other substitutions; `rvrn`, the default, applies them before. Other features aren't supported.
+  - The curve, InterpolationWeightY and Local Interpolation settings change static fonts only.
+
 A font with masks, annotations, images, interpolation curves, virtual masters or glyph swaps saves at format version 14.
 
 **Number values** (Font settings › Masters) are named numbers with a value per master, such as a `padding` of 24 in Regular and 48 in Bold. Feature code uses them as `$padding` or `${padding*2}` (see [Features](#features)). **Add number** adds one; rename it or remove it in its row. They come from and go back to Glyphs files.
