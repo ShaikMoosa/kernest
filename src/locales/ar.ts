@@ -3484,7 +3484,6 @@ export const ar: Dict = {
   "Glyphs files": "ملفات Glyphs",
   "Opening .glyphs needs the desktop app (npm run tauri dev).": "يتطلب فتح ‎.glyphs تطبيق سطح المكتب (npm run tauri dev).",
   "Save this .glyphs file?": "هل تريد حفظ ملف ‎.glyphs هذا؟",
-  "Kernest opens .kernest fonts, .glyphs files and .glyphsproject projects, and imports .glyphspackage, .ufo, .designspace, .otf, .ttf and .woff2 fonts.": "يفتح Kernest خطوط ‎.kernest وملفات ‎.glyphs ومشاريع ‎.glyphsproject، ويستورد خطوط ‎.glyphspackage و‎.ufo و‎.designspace و‎.otf و‎.ttf و‎.woff2.",
   "Drop to open a .kernest or .glyphs font, or import .ufo or .designspace": "أفلت لفتح خط ‎.kernest أو ‎.glyphs، أو لاستيراد ‎.ufo أو ‎.designspace",
   "This file can't be saved in place, so it opened as a copy. Save keeps it as a .kernest font.": "لا يمكن حتى الآن حفظ سوى ملفات Glyphs 3 في مكانها، لذا فُتح هذا الملف كنسخة. يحفظه أمر الحفظ كخط ‎.kernest.",
   "Another program changed the file since it was opened or saved here. Saving replaces those changes.": "غيّر برنامج آخر الملف منذ فتحه أو حفظه هنا. سيؤدي الحفظ إلى استبدال تلك التغييرات.",
@@ -3498,4 +3497,8 @@ export const ar: Dict = {
   "Glyphs 2 files hold at most three axes.": "تستوعب ملفات Glyphs 2 ثلاثة محاور على الأكثر.",
   "Saving as Glyphs {version} rewrites the file: of the data Kernest doesn't edit, only saved tabs and the userData of the font, masters, instances, glyphs and layers are kept.": "الحفظ بتنسيق Glyphs ‏{version} يعيد كتابة الملف: من البيانات التي لا يحرّرها Kernest لا يُحتفظ إلا بعلامات التبويب المحفوظة وبـ userData الخاص بالخط والأساتذة والنسخ والحروف والطبقات.",
   "Glyphs {n}": "Glyphs {n}",
+  "Open .glyphspackage…": "فتح ‎.glyphspackage…",
+  "Open a .glyphspackage folder": "فتح مجلد ‎.glyphspackage",
+  "Kernest opens .kernest fonts, .glyphs files, .glyphspackage folders and .glyphsproject projects, and imports .ufo, .designspace, .otf, .ttf and .woff2 fonts.": "يفتح Kernest خطوط ‎.kernest وملفات ‎.glyphs ومجلدات ‎.glyphspackage ومشاريع ‎.glyphsproject، ويستورد خطوط ‎.ufo و‎.designspace و‎.otf و‎.ttf و‎.woff2.",
+  "A .glyphspackage holds Glyphs 3 files. Choose Glyphs 3 in Font settings, or save a .glyphs copy.": "يحتوي ‎.glyphspackage على ملفات Glyphs 3. اختر Glyphs 3 في إعدادات الخط، أو احفظ نسخة ‎.glyphs.",
 };

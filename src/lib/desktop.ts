@@ -23,6 +23,17 @@ export function classifyPath(path: string): "kernest" | "source" | "compiled" | 
   return null;
 }
 
+/** A `.glyphs` file or a `.glyphspackage` (or a file inside one): opened and saved where it is. */
+export function isGlyphsSource(path: string): boolean {
+  return /\.glyphs$/i.test(path) || /\.glyphspackage([\\/]|$)/i.test(path);
+}
+
+/** The .glyphspackage folder a path is in (or is); other paths are returned as they are. */
+export function glyphsRoot(path: string): string {
+  const m = /^(.*?\.glyphspackage)(?:[\\/]|$)/i.exec(path);
+  return m ? m[1] : path;
+}
+
 /** The .kernest folder a path is in (or is), e.g. for a file dropped from inside it. */
 export function kernestRoot(path: string): string {
   const m = /^(.*?\.kernest)(?:[\\/]|$)/i.exec(path);
@@ -55,6 +66,13 @@ export async function pickFontToOpen(): Promise<string | null> {
 export async function pickGlyphsToOpen(): Promise<string | null> {
   if (!isTauri) return null;
   const picked = await open({ multiple: false, title: t("Open a .glyphs file"), filters: [{ name: t("Glyphs files"), extensions: ["glyphs"] }] });
+  return typeof picked === "string" ? picked : null;
+}
+
+/** A `.glyphspackage` is a folder, so it has its own picker. */
+export async function pickGlyphsPackageToOpen(): Promise<string | null> {
+  if (!isTauri) return null;
+  const picked = await open({ directory: true, multiple: false, title: t("Open a .glyphspackage folder") });
   return typeof picked === "string" ? picked : null;
 }
 

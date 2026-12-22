@@ -3285,7 +3285,6 @@ export const es: Dict = {
   "Glyphs files": "Archivos de Glyphs",
   "Opening .glyphs needs the desktop app (npm run tauri dev).": "Para abrir .glyphs se necesita la aplicación de escritorio (npm run tauri dev).",
   "Save this .glyphs file?": "¿Guardar este archivo .glyphs?",
-  "Kernest opens .kernest fonts, .glyphs files and .glyphsproject projects, and imports .glyphspackage, .ufo, .designspace, .otf, .ttf and .woff2 fonts.": "Kernest abre fuentes .kernest, archivos .glyphs y proyectos .glyphsproject, e importa fuentes .glyphspackage, .ufo, .designspace, .otf, .ttf y .woff2.",
   "Drop to open a .kernest or .glyphs font, or import .ufo or .designspace": "Suelta para abrir una fuente .kernest o .glyphs, o importar .ufo o .designspace",
   "This file can't be saved in place, so it opened as a copy. Save keeps it as a .kernest font.": "Por ahora solo se pueden guardar en su sitio los archivos de Glyphs 3, así que este se abrió como copia. Guardar lo conserva como fuente .kernest.",
   "Another program changed the file since it was opened or saved here. Saving replaces those changes.": "Otro programa cambió el archivo desde que se abrió o se guardó aquí. Al guardar se reemplazan esos cambios.",
@@ -3299,4 +3298,8 @@ export const es: Dict = {
   "Glyphs 2 files hold at most three axes.": "Los archivos de Glyphs 2 admiten tres ejes como máximo.",
   "Saving as Glyphs {version} rewrites the file: of the data Kernest doesn't edit, only saved tabs and the userData of the font, masters, instances, glyphs and layers are kept.": "Guardar como Glyphs {version} reescribe el archivo: de los datos que Kernest no edita, solo se conservan las pestañas guardadas y el userData de la fuente, los másters, las instancias, los glifos y las capas.",
   "Glyphs {n}": "Glyphs {n}",
+  "Open .glyphspackage…": "Abrir .glyphspackage…",
+  "Open a .glyphspackage folder": "Abrir una carpeta .glyphspackage",
+  "Kernest opens .kernest fonts, .glyphs files, .glyphspackage folders and .glyphsproject projects, and imports .ufo, .designspace, .otf, .ttf and .woff2 fonts.": "Kernest abre fuentes .kernest, archivos .glyphs, carpetas .glyphspackage y proyectos .glyphsproject, e importa fuentes .ufo, .designspace, .otf, .ttf y .woff2.",
+  "A .glyphspackage holds Glyphs 3 files. Choose Glyphs 3 in Font settings, or save a .glyphs copy.": "Un .glyphspackage contiene archivos de Glyphs 3. Elija Glyphs 3 en Ajustes de la fuente o guarde una copia .glyphs.",
 };

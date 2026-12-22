@@ -1228,6 +1228,7 @@ fn save_notes(
     path: &Path,
     font: &Font,
 ) -> CmdResult<Vec<String>> {
+    source.can_save(font)?;
     let mut notes = Vec::new();
     if !source.unchanged_on_disk(path) {
         notes.push(
@@ -1262,7 +1263,11 @@ pub fn save_font(state: Doc, path: Option<String>) -> CmdResult<String> {
     if path.is_none() {
         if let (Some(source), Some(target)) = (&mut doc.glyphs, &doc.path) {
             let saved = source.save(&doc.font)?;
-            replace_file(target, &saved.text)?;
+            if source.is_package() {
+                source.write_package(target, &saved.text, &doc.font)?;
+            } else {
+                replace_file(target, &saved.text)?;
+            }
             source.saved(saved.text, &doc.font);
             doc.saved_revision = doc.revision;
             return Ok(target.display().to_string());

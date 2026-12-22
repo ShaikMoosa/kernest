@@ -776,5 +776,6 @@ export const ENGINE_MESSAGES = [
   "This file can't be saved in place, so it opened as a copy. Save keeps it as a .kernest font.",
   "Another program changed the file since it was opened or saved here. Saving replaces those changes.",
   "A .glyphs file can't hold these changes: {list}.",
+  "A .glyphspackage holds Glyphs 3 files. Choose Glyphs 3 in Font settings, or save a .glyphs copy.",
   "Data in the file that Kernest doesn't edit couldn't be carried over ({why}).",
 ];
