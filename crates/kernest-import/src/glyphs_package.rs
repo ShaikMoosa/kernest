@@ -3,7 +3,7 @@
 //! that a save touches only the files whose content changed.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::plist::{Kind, Value};
 
@@ -261,35 +261,103 @@ fn file_name(glyph: &str, taken: &mut HashSet<String>) -> String {
 }
 
 /// Writes `changes` into the package at `dir`. Every new file is written beside its
-/// target first, so a failure there changes nothing.
+/// target first; if anything fails, the files already changed are put back.
 pub(crate) fn write(dir: &Path, changes: &[Change]) -> Result<(), String> {
     let fail =
         |path: &Path, e: std::io::Error| format!("could not write \"{}\": {e}", path.display());
-    let mut ready = Vec::new();
-    let staged = changes.iter().try_for_each(|c| {
-        let Some(text) = &c.text else { return Ok(()) };
-        let target = dir.join(&c.path);
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| fail(parent, e))?;
+    let mut temps = Vec::new();
+    // What each target held before, for the ones changed so far.
+    let mut done: Vec<(PathBuf, Option<Vec<u8>>)> = Vec::new();
+    // Only a missing file counts as new: one that can't be read can't be put back.
+    let held = |path: &Path| match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(fail(path, e)),
+    };
+    let mut apply = || {
+        for c in changes {
+            let Some(text) = &c.text else { continue };
+            let target = dir.join(&c.path);
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| fail(parent, e))?;
+            }
+            let mut temp = target.clone().into_os_string();
+            temp.push(".saving");
+            temps.push((PathBuf::from(temp), target));
+            let (temp, target) = &temps[temps.len() - 1];
+            std::fs::write(temp, text).map_err(|e| fail(target, e))?;
         }
-        let mut temp = target.clone().into_os_string();
-        temp.push(".saving");
-        std::fs::write(&temp, text).map_err(|e| fail(&target, e))?;
-        ready.push((temp, target));
-        Ok::<_, String>(())
-    });
-    if let Err(e) = staged {
-        for (temp, _) in ready {
+        for (temp, target) in &temps {
+            let before = held(target)?;
+            std::fs::rename(temp, target).map_err(|e| fail(target, e))?;
+            done.push((target.clone(), before));
+        }
+        for c in changes.iter().filter(|c| c.text.is_none()) {
+            let target = dir.join(&c.path);
+            let before = held(&target)?;
+            match std::fs::remove_file(&target) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(fail(&target, e));
+                }
+                _ => done.push((target, before)),
+            }
+        }
+        Ok(())
+    };
+    let result: Result<(), String> = apply();
+    if result.is_err() {
+        for (target, before) in done.iter().rev() {
+            // The first error is the one to report.
+            let _ = match before {
+                Some(bytes) => std::fs::write(target, bytes),
+                None => std::fs::remove_file(target),
+            };
+        }
+        for (temp, _) in &temps {
             let _ = std::fs::remove_file(temp);
         }
-        return Err(e);
     }
-    for (temp, target) in ready {
-        std::fs::rename(temp, &target).map_err(|e| fail(&target, e))?;
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn change(path: &str, text: Option<&str>) -> Change {
+        Change {
+            path: path.to_string(),
+            text: text.map(str::to_string),
+        }
     }
-    for c in changes.iter().filter(|c| c.text.is_none()) {
-        let target = dir.join(&c.path);
-        std::fs::remove_file(&target).map_err(|e| fail(&target, e))?;
+
+    #[test]
+    fn a_failed_save_leaves_the_package_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join("a"), "old a").unwrap();
+        std::fs::write(root.join("gone"), "old gone").unwrap();
+        // A folder where a file is expected, so that step fails.
+        std::fs::create_dir(root.join("stuck")).unwrap();
+        for last in [change("stuck", None), change("stuck", Some("x"))] {
+            let changes = [
+                change("a", Some("new a")),
+                change("new", Some("new file")),
+                change("gone", None),
+                last,
+            ];
+            assert!(write(root, &changes).is_err());
+            assert_eq!(std::fs::read_to_string(root.join("a")).unwrap(), "old a");
+            assert_eq!(
+                std::fs::read_to_string(root.join("gone")).unwrap(),
+                "old gone"
+            );
+            let mut left: Vec<_> = std::fs::read_dir(root)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .collect();
+            left.sort();
+            assert_eq!(left, ["a", "gone", "stuck"]);
+        }
     }
-    Ok(())
 }
