@@ -45,7 +45,7 @@ export function GlyphInfoDialog({ onAdd, onClose }: { onAdd: (name: string) => P
                   <td>
                     {r.inFont
                       ? <span className="k-caption muted">{t("In font")}</span>
-                      : <button type="button" className="btn btn-link btn-sm" onClick={() => onAdd(String.fromCodePoint(r.unicode)).then(() => setAdded((n) => n + 1))}>{t("Add to Font")}</button>}
+                      : <button type="button" className="btn btn-link btn-sm" onClick={() => onAdd(r.name).then(() => setAdded((n) => n + 1))}>{t("Add to Font")}</button>}
                   </td>
                 </tr>
               ))}

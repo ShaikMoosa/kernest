@@ -46,3 +46,12 @@ fn renaming_moves_the_automatic_code_point() {
     follow_names(&mut f, &[("H".to_string(), "H.alt".to_string())].into());
     assert!(f.glyph("H.alt").unwrap().unicodes.is_empty());
 }
+
+#[test]
+fn glyph_info_finds_composites_by_name() {
+    let rows = kernest_core::glyphdata::search("aogonek", 10);
+    assert_eq!(
+        rows.first().map(|r| (r.name.as_str(), r.unicode)),
+        Some(("aogonek", 0x105))
+    );
+}

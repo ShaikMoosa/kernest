@@ -847,6 +847,13 @@ pub fn parts(name: &str) -> Option<&'static [&'static str]> {
 }
 
 /// The code point a composite's production-style name stands for (`Aacute` → U+00C1).
+pub fn composite_name(cp: u32) -> Option<&'static str> {
+    DECOMPOSITIONS
+        .iter()
+        .find(|(c, _, _)| *c == cp)
+        .map(|(_, n, _)| *n)
+}
+
 pub fn codepoint(name: &str) -> Option<u32> {
     DECOMPOSITIONS
         .iter()

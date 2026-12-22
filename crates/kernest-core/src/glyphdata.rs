@@ -539,7 +539,8 @@ pub fn search(query: &str, limit: usize) -> Vec<InfoRow> {
             .and_then(|hex| u32::from_str_radix(hex, 16).ok()),
     };
     let row = |cp: u32| {
-        let name = name_for(cp);
+        // A composite goes by its readable name (`aogonek`, not `uni0105`).
+        let name = crate::decompose::composite_name(cp).map_or_else(|| name_for(cp), String::from);
         let glyph = Glyph::new(name.clone(), vec![crate::model::Codepoint(cp)]);
         InfoRow {
             category: glyph.category().label(),
@@ -551,7 +552,7 @@ pub fn search(query: &str, limit: usize) -> Vec<InfoRow> {
     if let Some(cp) = single.filter(|&cp| char::from_u32(cp).is_some_and(|c| !c.is_control())) {
         return vec![row(cp)];
     }
-    INFO_BLOCKS
+    let mut rows: Vec<InfoRow> = INFO_BLOCKS
         .iter()
         .flat_map(|&(a, b)| a..=b)
         .filter(|&cp| is_drawable(cp))
@@ -561,8 +562,11 @@ pub fn search(query: &str, limit: usize) -> Vec<InfoRow> {
                 || r.category.to_lowercase() == lower
                 || r.script.to_lowercase() == lower
         })
-        .take(limit)
-        .collect()
+        .collect();
+    // The glyph named exactly comes first.
+    rows.sort_by_key(|r| r.name != query);
+    rows.truncate(limit);
+    rows
 }
 
 pub const GLYPH_SETS: &[GlyphSet] = &[
