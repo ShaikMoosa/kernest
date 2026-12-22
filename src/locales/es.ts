@@ -3305,4 +3305,9 @@ export const es: Dict = {
   "Open a .ufo folder": "Abrir una carpeta .ufo",
   "Kernest opens .kernest fonts, .glyphs files, .glyphspackage and .ufo folders and .glyphsproject projects, and imports .designspace, .otf, .ttf and .woff2 fonts.": "Kernest abre fuentes .kernest, archivos .glyphs, carpetas .glyphspackage y .ufo y proyectos .glyphsproject, e importa fuentes .designspace, .otf, .ttf y .woff2.",
   "A UFO can't hold these changes: {list}.": "Un UFO no puede contener estos cambios: {list}.",
+  "Use Left": "Usar la izquierda",
+  "Use Right": "Usar la derecha",
+  "{name}: drag onto a point to start there, or onto another start point to swap the shapes": "{name}: arrastra a un punto para empezar ahí, o a otro punto inicial para intercambiar las formas",
+  "Shape Order": "Orden de formas",
+  "Shapes with the same number interpolate with each other. Drag a row or use the arrows to change a layer's order.": "Las formas con el mismo número se interpolan entre sí. Arrastra una fila o usa las flechas para cambiar el orden de una capa.",
 };

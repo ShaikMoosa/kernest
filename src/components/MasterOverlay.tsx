@@ -1,3 +1,4 @@
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { Compatibility, CompatLayer, CompatSegment } from "../lib/backend";
 import { t } from "../lib/i18n";
 
@@ -28,13 +29,40 @@ function link(points: Pt[], className: string, key: string) {
  * points, components and anchors across layers. All Masters draws each other layer's
  * outline in its own colour, with a legend that switches layers.
  */
-export function MasterOverlay({ data, mode, current, toScreen, onPickLayer }: {
+export function MasterOverlay({ data, mode, current, toScreen, onPickLayer, onSwapShapes, onSetStart }: {
   data: Compatibility;
   mode: "compat" | "all";
   current: string;
   toScreen: (x: number, y: number) => Pt;
   onPickLayer?: (key: string) => void;
+  /** Swaps two of a layer's shapes, by their positions among its shapes. */
+  onSwapShapes?: (key: string, a: number, b: number) => void;
+  /** Starts a layer's path (by its number among the paths) at another node. */
+  onSetStart?: (key: string, path: number, node: number) => void;
 }) {
+  // A start point being dragged: the layer, its path and where the pointer is.
+  const [drag, setDrag] = useState<{ key: string; path: number; at: Pt } | null>(null);
+  const svg = useRef<SVGSVGElement | null>(null);
+  const local = (e: ReactPointerEvent) => {
+    const box = svg.current!.getBoundingClientRect();
+    return { x: e.clientX - box.left, y: e.clientY - box.top };
+  };
+  const near = (a: Pt, at: [number, number]) => {
+    const q = toScreen(at[0], at[1]);
+    return Math.hypot(q.x - a.x, q.y - a.y);
+  };
+  // Dropped on another path's start point, the two shapes swap; dropped on a point
+  // of its own path, the path starts there.
+  const drop = (at: Pt) => {
+    const layer = drag && data.layers.find((l) => l.key === drag.key);
+    const path = drag && layer ? layer.paths[drag.path] : undefined;
+    setDrag(null);
+    if (!drag || !layer || !path) return;
+    const other = layer.paths.find((p) => p !== path && near(at, p.start) <= 10);
+    if (other) return onSwapShapes?.(layer.key, path.index, other.index);
+    const [hit] = (path.points ?? []).filter((p) => near(at, p[1]) <= 10).sort((a, b) => near(at, a[1]) - near(at, b[1]));
+    if (hit && near(toScreen(path.start[0], path.start[1]), hit[1]) > 0.5) onSetStart?.(layer.key, drag.path, hit[0]);
+  };
   const here = data.layers.find((l) => l.key === current);
   const others = data.layers.filter((l) => l.key !== current);
   const hue = (l: CompatLayer) => data.layers.indexOf(l) % HUES;
@@ -94,6 +122,25 @@ export function MasterOverlay({ data, mode, current, toScreen, onPickLayer }: {
         const q = toScreen(p.start[0], p.start[1]);
         return <text key={`n${p.index}`} x={q.x + 6} y={q.y - 6} className={`compat-label ${status(p)}`}>{p.index + 1}</text>;
       })}
+      {/* The points a dragged start point can be dropped on. */}
+      {drag && data.layers.find((l) => l.key === drag.key)?.paths[drag.path]?.points?.map(([i, at]) => {
+        const q = toScreen(at[0], at[1]);
+        return <circle key={`t${i}`} cx={q.x} cy={q.y} r={5} className="compat-target" />;
+      })}
+      {(onSwapShapes || onSetStart) && data.layers.flatMap((l) => l.paths.map((p, k) => {
+        const q = drag?.key === l.key && drag.path === k ? drag.at : toScreen(p.start[0], p.start[1]);
+        return (
+          <circle key={`h${l.key}:${k}`} cx={q.x} cy={q.y} r={6} pointerEvents="all"
+            className={`compat-handle${l.key === current ? " is-current" : ""}`}
+            ref={(node) => { if (node) svg.current = node.ownerSVGElement; }}
+            onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); setDrag({ key: l.key, path: k, at: local(e) }); }}
+            onPointerMove={(e) => { if (drag) { e.stopPropagation(); setDrag({ ...drag, at: local(e) }); } }}
+            onPointerUp={(e) => { if (drag) { e.stopPropagation(); drop(local(e)); } }}
+            onPointerCancel={() => setDrag(null)}>
+            <title>{t("{name}: drag onto a point to start there, or onto another start point to swap the shapes", { name: l.name })}</title>
+          </circle>
+        );
+      }))}
       {here && here.components.map((c) => {
         const q = toScreen(c.at[0], c.at[1]);
         return (

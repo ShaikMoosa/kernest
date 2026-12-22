@@ -707,6 +707,7 @@ export interface GlyphDiff {
 
 /** A kerning pair with differing values, or present on one side only. */
 export interface KernDiff {
+  direction?: KernDirection;
   /** The master it differs in (the current side's name). */
   master: string;
   left: string;
@@ -733,6 +734,9 @@ export interface CompareSide {
 
 /** S42 · The compare-fonts report window payload. */
 export interface CompareView {
+  /** The master each side's glyphs were read from; "" for another font's. */
+  currentId?: string;
+  otherId?: string;
   fileName: string;
   familyName: string;
   /** "fonts": the open font and a file; "masters": two masters of the open font. */
@@ -2346,7 +2350,9 @@ export interface CompatLayer {
   key: string;
   name: string;
   master: boolean;
-  paths: { index: number; start: [number, number]; center: [number, number]; closed: boolean; segments: CompatSegment[]; status: CompatSegment["status"] }[];
+  paths: { index: number; start: [number, number]; center: [number, number]; closed: boolean; /** The on-curve points as [node index, position]. */
+  points?: [number, [number, number]][];
+  segments: CompatSegment[]; status: CompatSegment["status"] }[];
   components: { index: number; base: string; at: [number, number]; status: CompatSegment["status"] }[];
   anchors: { name: string; at: [number, number]; missingElsewhere: boolean }[];
 }

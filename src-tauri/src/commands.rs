@@ -680,7 +680,8 @@ fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> 
                     }
                 }),
                 svg: layer.map(|l| svg_path(font, l)).unwrap_or_default(),
-                compatible: check_glyph(font, &g.name).is_empty(),
+                compatible: kernest_core::compat::markers_off(font)
+                    || check_glyph(font, &g.name).is_empty(),
                 interpolation_warnings: font.masters.len() > 1
                     && kernest_core::interpolation_quality::has_warnings(font, &g.name),
                 locked: g.locked,

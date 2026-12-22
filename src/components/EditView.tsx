@@ -43,6 +43,7 @@ import { fitStroke } from "../lib/pencil";
 import { currentTension, selectionSpan, setTension, stemMatches, tensionPresets, type StemLike } from "../lib/fitTension";
 import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionOnSwitch, lineToCurve, movePointsOnly, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, penInHandle, segmentKeys, stepPoint, toggleSmooth, wheelPan, type Segment } from "../lib/editTools";
 import { MasterOverlay } from "./MasterOverlay";
+import { ShapeOrderDialog } from "./ShapeOrderDialog";
 import { labelName } from "../lib/colorLabels";
 import { getVisibleOrder, neighbourGlyph } from "../lib/visibleOrder";
 import { glyphUnder, type LineGlyph } from "../lib/lineEdit";
@@ -613,6 +614,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const [ttPreview, setTtPreview] = useState<TtPreview | null>(null);
   const [ttPreviewError, setTtPreviewError] = useState<string | null>(null);
   const [shapesOpen, setShapesOpen] = useState(false);
+  const [shapeWindow, setShapeWindow] = useState(false);
   const [orderAll, setOrderAll] = useState(true);
   // A smart handle being dragged: which component, which handle, the value so far.
   const [smartDrag, setSmartDrag] = useState<{ ci: number; h: SmartHandle; value: number } | null>(null);
@@ -1122,6 +1124,32 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       }
     });
   }, [accept, onError]);
+
+  // Master Compatibility (SMO-494): edits to any layer of the glyph, then the layer
+  // being edited is read again.
+  const swapShapes = useCallback((key: string, a: number, b: number) => strokeCall(async () => {
+    const found = compat?.layers.find((l) => l.key === key);
+    const count = (found?.paths.length ?? 0) + (found?.components.length ?? 0);
+    const order = Array.from({ length: count }, (_, i) => (i === a ? b : i === b ? a : i));
+    await backend.reorderShapes(glyph, key, order, false);
+    return backend.glyphLayer(glyph, masterId);
+  }), [compat, glyph, masterId, strokeCall]);
+  const setStartNode = useCallback((key: string, path: number, node: number) => strokeCall(async () => {
+    await backend.pathEdit(glyph, key, "make-node-first", { nodes: [[path, node]] });
+    return backend.glyphLayer(glyph, masterId);
+  }), [glyph, masterId, strokeCall]);
+
+  const reorderLayer = useCallback((key: string, order: number[]) => new Promise<void>((done) => {
+    strokeCall(async () => {
+      try {
+        await backend.reorderShapes(glyph, key, order, false);
+        return await backend.glyphLayer(glyph, masterId);
+      } finally {
+        // After the layer is taken in, so the window reads the new order.
+        setTimeout(done);
+      }
+    });
+  }), [glyph, masterId, strokeCall]);
 
   // SMO-72: the TrueType Instructor saves the layer's whole hint list.
   const saveTt = useCallback((list: TtHint[]) => strokeCall(() => backend.setTtHints(glyph, masterId, list)), [glyph, masterId, strokeCall]);
@@ -2487,7 +2515,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       if (l && m) setView({ s: 1, ox: m.w / 2 - l.width / 2, oy: m.h / 2 + (l.metrics.ascender + l.metrics.descender) / 2 });
       return;
     }
-    if (name === "shape-order") return setShapesOpen(true);
+    if (name === "shape-order") return setShapeWindow(true);
     if (name === "focus-path") {
       const sel = [...latest.current.selection].map(parseKey);
       if (sel.length) setFocusPath(sel[0][0]);
@@ -3197,6 +3225,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             );
           })()}
         </div>
+        {shapeWindow && <ShapeOrderDialog glyph={glyph} masterId={masterId} onReorder={reorderLayer} onClose={() => setShapeWindow(false)} />}
         {onHelp && <button type="button" className="btn btn-link edit-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>}
         </aside>
       )}
@@ -3654,7 +3683,8 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             return <path key={o.key} className="layer-overlay" d={o.d} transform={`translate(${at.x} ${at.y}) scale(${view.s} ${-view.s})`} />;
           })}
           {compat && (showCompatibility || showAllMasters) && !editingBackground && (
-            <MasterOverlay data={compat} mode={showCompatibility ? "compat" : "all"} current={masterId} toScreen={toScreen} onPickLayer={onPickLayer} />
+            <MasterOverlay data={compat} mode={showCompatibility ? "compat" : "all"} current={masterId} toScreen={toScreen} onPickLayer={onPickLayer}
+              onSwapShapes={layer.glyphLocked ? undefined : swapShapes} onSetStart={layer.glyphLocked ? undefined : setStartNode} />
           )}
           {showBoundingBox && (() => {
             let b: Bounds | null = svgBounds(outline);

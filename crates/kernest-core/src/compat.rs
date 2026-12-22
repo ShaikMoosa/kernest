@@ -46,6 +46,8 @@ pub struct PathView {
     /// The middle of the path's points.
     pub center: [f64; 2],
     pub closed: bool,
+    /// The on-curve points, as (node index, position): where the path can start.
+    pub points: Vec<(usize, [f64; 2])>,
     pub segments: Vec<Segment>,
     /// The worst status of its segments (incompatible if other layers lack the path).
     pub status: Status,
@@ -132,6 +134,15 @@ fn angle_between(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> Option<f
         .to_degrees()
         .rem_euclid(360.0);
     Some(diff.min(360.0 - diff))
+}
+
+/// Whether the font's "Enforce Compatibility Check" parameter is switched to 0, which
+/// turns off the markers for glyphs whose masters don't interpolate (SMO-494).
+pub fn markers_off(font: &Font) -> bool {
+    font.info
+        .custom_parameters
+        .iter()
+        .any(|p| p.name == "Enforce Compatibility Check" && !p.disabled && p.value.trim() == "0")
 }
 
 /// The compatibility of `glyph` across its masters and intermediate layers, judged
@@ -257,6 +268,16 @@ pub fn master_compatibility(font: &Font, glyph: &str, reference: &str) -> R<Comp
                     [(min[0] + max[0]) / 2.0, (min[1] + max[1]) / 2.0]
                 },
                 closed: *closed,
+                points: match layer.shapes.get(*index) {
+                    Some(Shape::Path(p)) => p
+                        .nodes
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, n)| n.kind != NodeKind::OffCurve)
+                        .map(|(i, n)| (i, [n.x, n.y]))
+                        .collect(),
+                    _ => Vec::new(),
+                },
                 segments,
                 status,
             });
@@ -455,5 +476,24 @@ mod tests {
         assert_eq!(c.layers[0].paths[1].status, Status::Incompatible);
         assert!(master_compatibility(&g, "nope", "m01").is_err());
         assert!(master_compatibility(&g, "H", "nope").is_err());
+    }
+}
+
+#[cfg(test)]
+mod marker_tests {
+    use super::*;
+
+    #[test]
+    fn the_check_can_be_switched_off() {
+        let mut f = crate::sample::sample_font();
+        assert!(!markers_off(&f));
+        f.info.custom_parameters.push(crate::model::CustomParameter {
+            name: "Enforce Compatibility Check".into(),
+            value: "0".into(),
+            disabled: false,
+        });
+        assert!(markers_off(&f));
+        f.info.custom_parameters[0].disabled = true;
+        assert!(!markers_off(&f));
     }
 }

@@ -1,10 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
-import { backend, errorMessage, type CompareSide, type CompareView, type FieldDiff, type GlyphDiff } from "../lib/backend";
+import { backend, errorMessage, type CompareSide, type CompareView, type FieldDiff, type GlyphDiff, type KernDiff } from "../lib/backend";
 import { CloseIcon } from "./Icons";
 import { t, tn } from "../lib/i18n";
 
+/** One value to copy to the other side (SMO-494). */
+export type CompareValue =
+  | { kind: "info"; field: string; value: string }
+  | { kind: "metric"; master: string; field: string; value: number }
+  | { kind: "width"; glyph: string; value: number }
+  | { kind: "kerning"; master: string; left: string; right: string; direction?: KernDiff["direction"]; value: number | null };
+
 interface Props {
   report: CompareView;
+  /** Writes a value into the left side (this font, or the first master) or the right one. */
+  onUse?: (value: CompareValue, into: "left" | "right") => void;
   currentFamily: string;
   onClose: () => void;
   /** Opens a glyph of the open font in Edit View (and closes the report). */
@@ -64,11 +73,24 @@ const matches = (query: string, ...texts: (string | number | undefined)[]) => {
   return !q || texts.some((s) => s !== undefined && String(s).toLowerCase().includes(q));
 };
 
-function FieldTable({ rows, label, left, right }: { rows: FieldDiff[]; label: (key: string) => string; left: string; right: string }) {
+/** Use Left and Use Right for one row; only the sides that can be written are offered. */
+function Use({ into, onUse }: { into: ("left" | "right")[]; onUse: (into: "left" | "right") => void }) {
+  return (
+    <td className="cmp-use">
+      {into.includes("right") && <button type="button" className="btn btn-link btn-sm" onClick={(e) => { e.stopPropagation(); onUse("right"); }}>{t("Use Left")}</button>}
+      {into.includes("left") && <button type="button" className="btn btn-link btn-sm" onClick={(e) => { e.stopPropagation(); onUse("left"); }}>{t("Use Right")}</button>}
+    </td>
+  );
+}
+
+function FieldTable({ rows, label, left, right, use }: {
+  rows: FieldDiff[]; label: (key: string) => string; left: string; right: string;
+  use?: (d: FieldDiff) => React.ReactNode;
+}) {
   return (
     <table className="fi-table cmp-table">
       <thead>
-        <tr><th>{t("Field")}</th><th>{left}</th><th>{right}</th></tr>
+        <tr><th>{t("Field")}</th><th>{left}</th><th>{right}</th>{use && <th>{t("Copy")}</th>}</tr>
       </thead>
       <tbody>
         {rows.map((d) => (
@@ -76,6 +98,7 @@ function FieldTable({ rows, label, left, right }: { rows: FieldDiff[]; label: (k
             <td className="k-label">{label(d.field)}</td>
             <td>{d.current || "—"}</td>
             <td>{d.other || "—"}</td>
+            {use?.(d)}
           </tr>
         ))}
       </tbody>
@@ -122,10 +145,10 @@ function GlyphBox({ side, label }: { side: CompareSide | null; label: string }) 
 /**
  * S42 / SMO-64 · The compare report: what differs between the open font and another one,
  * or between two of its masters — Font Info, master metrics, glyphs, kerning per master
- * and feature code. Read-only. Filters narrow it down, long sections page, and a glyph
+ * and feature code. Values, widths and kerning can be copied across. Filters narrow it down, long sections page, and a glyph
  * opens side by side.
  */
-export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph }: Props) {
+export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph, onUse }: Props) {
   const [query, setQuery] = useState("");
   const [sections, setSections] = useState<Set<Section>>(new Set(["info", "masters", "glyphs", "kerning", "features"]));
   const [kinds, setKinds] = useState<Set<GlyphKind>>(new Set(["missing", "structure", "outline", "width"]));
@@ -155,6 +178,10 @@ export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph }: P
   const fonts = report.mode !== "masters";
   const left = fonts ? t("This font") : report.currentLabel;
   const right = fonts ? t("Other font") : report.otherLabel;
+  // Another font is only read, so its values can come here but not go there.
+  const into: ("left" | "right")[] = fonts ? ["left"] : ["left", "right"];
+  // The value taken: the one on the side that isn't written.
+  const taken = <T,>(to: "left" | "right", a: T, b: T) => (to === "left" ? b : a);
   const onlyIn = (side?: "current" | "other") =>
     side === "current" ? (fonts ? t("Only in this font") : t("Only in {name}", { name: left }))
       : side === "other" ? (fonts ? t("Only in the other font") : t("Only in {name}", { name: right })) : "";
@@ -230,7 +257,8 @@ export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph }: P
           {sections.has("info") && fonts && (
             <section className="cmp-section" aria-labelledby="cmp-info">
               <h3 id="cmp-info" className="k-label">{t("Font settings")} <span className="muted">({count(info.length, report.info.length)})</span></h3>
-              {info.length ? <FieldTable rows={info} label={infoLabel} left={left} right={right} /> : <Empty filtered={report.info.length > 0} />}
+              {info.length ? <FieldTable rows={info} label={infoLabel} left={left} right={right}
+                use={onUse && ((d) => d.field === "unitsPerEm" ? <td>—</td> : <Use into={into} onUse={(to) => onUse({ kind: "info", field: d.field, value: taken(to, d.current, d.other) }, to)} />)} /> : <Empty filtered={report.info.length > 0} />}
             </section>
           )}
 
@@ -242,7 +270,8 @@ export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph }: P
                 <div key={m.name} className="cmp-master">
                   <span className="k-label cmp-master-name">{m.name}</span>
                   {m.onlyIn ? <span className="pill pill-group">{onlyIn(m.onlyIn)}</span>
-                    : m.metrics.length ? <FieldTable rows={m.metrics} label={metricLabel} left={left} right={right} /> : <Empty />}
+                    : m.metrics.length ? <FieldTable rows={m.metrics} label={metricLabel} left={left} right={right}
+                      use={onUse && ((d) => <Use into={into} onUse={(to) => onUse({ kind: "metric", master: m.name, field: d.field, value: Number(taken(to, d.current, d.other)) }, to)} />)} /> : <Empty />}
                 </div>
               ))}
             </section>
@@ -276,6 +305,7 @@ export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph }: P
                       <th rowSpan={2}>{t("Glyph")}</th>
                       <th colSpan={4}>{left}</th>
                       <th colSpan={4}>{right}</th>
+                      {onUse && <th rowSpan={2}>{t("Width")}</th>}
                     </tr>
                     <tr>
                       <th className="num">{t("Paths")}</th><th className="num">{t("Nodes")}</th><th className="num">{t("Components")}</th><th className="num">{t("Width")}</th>
@@ -300,6 +330,9 @@ export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph }: P
                             <td className="num">{g.paths?.[1]}</td><td className="num">{g.nodes?.[1]}</td><td className="num">{g.components?.[1]}</td><td className="num">{g.width?.[1]}</td>
                           </>
                         )}
+                        {onUse && (g.width && g.width[0] !== g.width[1]
+                          ? <Use into={into} onUse={(to) => onUse({ kind: "width", glyph: g.name, value: taken(to, g.width![0], g.width![1]) }, to)} />
+                          : <td>—</td>)}
                       </tr>
                     ))}
                   </tbody>
@@ -317,7 +350,7 @@ export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph }: P
                   <thead>
                     <tr>
                       {kernMasters && <th>{t("Master")}</th>}
-                      <th>{t("Left")}</th><th>{t("Right")}</th><th className="num">{left}</th><th className="num">{right}</th>
+                      <th>{t("Left")}</th><th>{t("Right")}</th><th className="num">{left}</th><th className="num">{right}</th>{onUse && <th>{t("Copy")}</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -328,6 +361,7 @@ export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph }: P
                         <td className="cmp-side">{k.right}</td>
                         <td className="num">{k.current ?? "—"}</td>
                         <td className="num">{k.other ?? "—"}</td>
+                        {onUse && <Use into={into} onUse={(to) => onUse({ kind: "kerning", master: k.master, left: k.left, right: k.right, direction: k.direction, value: taken(to, k.current, k.other) ?? null }, to)} />}
                       </tr>
                     ))}
                   </tbody>
