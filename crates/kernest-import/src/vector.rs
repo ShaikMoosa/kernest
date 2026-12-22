@@ -47,6 +47,10 @@ struct Builder {
     /// Filled paths: (path data, even-odd).
     filled: Vec<(String, bool)>,
     stroked: usize,
+    /// Stroked paths with their pen width, when they are kept as strokes (PDF).
+    strokes: Vec<(String, f64)>,
+    keep_strokes: bool,
+    line_width: f64,
     clipped: usize,
     text: bool,
     images: usize,
@@ -56,6 +60,7 @@ impl Builder {
     fn new() -> Self {
         Builder {
             ctm: vec![IDENTITY],
+            line_width: 1.0,
             ..Default::default()
         }
     }
@@ -113,7 +118,15 @@ impl Builder {
     }
 
     fn stroke(&mut self) {
-        if !std::mem::take(&mut self.current).trim().is_empty() {
+        let d = std::mem::take(&mut self.current);
+        if d.trim().is_empty() {
+            return;
+        }
+        let m = self.m();
+        let scale = (m[0] * m[3] - m[1] * m[2]).abs().sqrt();
+        if self.keep_strokes && self.line_width * scale > 0.0 {
+            self.strokes.push((d, self.line_width * scale));
+        } else {
             self.stroked += 1;
         }
     }
@@ -202,7 +215,11 @@ impl Builder {
                 self.fill(true);
                 *clip_pending = false;
             }
+            "w" | "setlinewidth" if take(1) => self.line_width = last(1)[0],
             "S" | "s" | "stroke" => {
+                if op == "s" {
+                    self.close();
+                }
                 self.stroke();
                 *clip_pending = false;
             }
@@ -235,13 +252,19 @@ impl Builder {
 
     /// The collected fills as SVG text, and what was left out.
     fn finish(self, empty: &str) -> Result<(String, Vec<String>), String> {
-        if self.filled.is_empty() {
+        if self.filled.is_empty() && self.strokes.is_empty() {
             return Err(empty.to_string());
         }
         let mut svg = String::from("<svg xmlns=\"http://www.w3.org/2000/svg\">");
         for (d, eo) in &self.filled {
             let rule = if *eo { " fill-rule=\"evenodd\"" } else { "" };
             svg.push_str(&format!("<path d=\"{}\"{rule}/>", d.trim()));
+        }
+        for (d, width) in &self.strokes {
+            svg.push_str(&format!(
+                "<path d=\"{}\" fill=\"none\" stroke=\"#000\" stroke-width=\"{width}\"/>",
+                d.trim()
+            ));
         }
         svg.push_str("</svg>");
         let mut warnings = Vec::new();
@@ -385,6 +408,7 @@ pub fn pdf_to_svg(bytes: &[u8]) -> Result<(String, Vec<String>), String> {
         .and_then(|o| deref_dict(&doc, o))
         .cloned();
     let mut b = Builder::new();
+    b.keep_strokes = true;
     let mut seen = HashSet::new();
     run_pdf_content(&doc, &content, resources.as_ref(), &mut b, 0, &mut seen);
     let mut warnings = Vec::new();
@@ -490,7 +514,11 @@ pub fn vector_shapes(
         VectorKind::Pdf => pdf_to_svg(bytes)?,
         VectorKind::Eps => eps_to_svg(bytes)?,
     };
-    let (shapes, mut more) = svg_shapes(&svg, placement, cap_height)?;
+    let (shapes, mut more) = if kind == VectorKind::Pdf {
+        crate::svg::shapes(&svg, placement, cap_height, true)?
+    } else {
+        svg_shapes(&svg, placement, cap_height)?
+    };
     warnings.append(&mut more);
     Ok((shapes, warnings))
 }
@@ -544,7 +572,7 @@ mod tests {
     }
 
     #[test]
-    fn pdf_fills_become_outlines_strokes_and_clips_dont() {
+    fn pdf_fills_become_outlines_strokes_stay_strokes_and_clips_dont() {
         let bytes = pdf("q 1 0 0 1 10 20 cm 0 0 100 50 re f Q\n\
              0 0 m 40 0 l S\n\
              0 0 300 300 re W n\n\
@@ -554,15 +582,14 @@ mod tests {
         let (shapes, warnings) =
             vector_shapes(VectorKind::Pdf, &bytes, Placement::KeepAsIs, 700.0).unwrap();
         let ps = paths(&shapes);
-        assert_eq!(ps.len(), 3, "{ps:?}");
+        assert_eq!(ps.len(), 4, "{ps:?}");
+        // The stroked line keeps its width, 1 by default.
+        assert_eq!(ps[3].stroke.as_ref().map(|s| s.width), Some(1.0));
+        assert!(!ps[3].closed);
         // The rectangle, moved by the cm transform.
         assert_eq!(
             corners(ps[0]),
             vec![(10.0, 20.0), (10.0, 70.0), (110.0, 20.0), (110.0, 70.0)]
-        );
-        assert!(
-            warnings.iter().any(|w| w.contains("stroked path")),
-            "{warnings:?}"
         );
         assert!(
             warnings.iter().any(|w| w.contains("Clipping paths")),
@@ -576,7 +603,7 @@ mod tests {
 
     #[test]
     fn a_pdf_without_fills_is_refused() {
-        let bytes = pdf("0 0 m 40 0 l S");
+        let bytes = pdf("0 0 m 40 0 l n");
         assert_eq!(
             vector_shapes(VectorKind::Pdf, &bytes, Placement::KeepAsIs, 700.0).unwrap_err(),
             "the PDF has no filled outlines to import."

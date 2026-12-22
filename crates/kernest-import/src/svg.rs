@@ -64,6 +64,16 @@ pub fn svg_shapes(
     placement: Placement,
     cap_height: f64,
 ) -> Result<(Vec<Shape>, Vec<String>), String> {
+    shapes(svg, placement, cap_height, false)
+}
+
+/// [`svg_shapes`]; with `keep_strokes`, stroked-only paths become stroked paths.
+pub(crate) fn shapes(
+    svg: &str,
+    placement: Placement,
+    cap_height: f64,
+    keep_strokes: bool,
+) -> Result<(Vec<Shape>, Vec<String>), String> {
     let tree = usvg::Tree::from_str(svg, &usvg::Options::default())
         .map_err(|e| format!("the SVG couldn't be read: {e}"))?;
 
@@ -73,6 +83,7 @@ pub fn svg_shapes(
     let text = text_elements(svg);
     let mut images = 0usize;
     let mut even_odd = false;
+    let mut strokes: Vec<(Contour, f64, bool)> = Vec::new();
     walk(
         tree.root(),
         &mut contours,
@@ -80,6 +91,7 @@ pub fn svg_shapes(
         &mut stroked,
         &mut images,
         &mut even_odd,
+        keep_strokes.then_some(&mut strokes),
     );
 
     let Some(b) = bounds else {
@@ -104,6 +116,11 @@ pub fn svg_shapes(
     let mut shapes: Vec<Shape> = Vec::new();
     for c in &contours {
         if let Some(path) = contour_path(c, s, dx, dy) {
+            shapes.push(Shape::Path(path));
+        }
+    }
+    for (c, width, closed) in &strokes {
+        if let Some(path) = stroke_path(c, *closed, width * s, s, dx, dy) {
             shapes.push(Shape::Path(path));
         }
     }
@@ -186,18 +203,34 @@ fn walk(
     stroked: &mut usize,
     images: &mut usize,
     even_odd: &mut bool,
+    mut strokes: Option<&mut Vec<(Contour, f64, bool)>>,
 ) {
     for node in group.children() {
         match node {
-            usvg::Node::Group(g) => walk(g, contours, bounds, stroked, images, even_odd),
+            usvg::Node::Group(g) => walk(
+                g,
+                contours,
+                bounds,
+                stroked,
+                images,
+                even_odd,
+                strokes.as_deref_mut(),
+            ),
             usvg::Node::Path(p) => {
-                let Some(fill) = p.fill() else {
-                    if p.stroke().is_some() {
-                        *stroked += 1;
+                let pen = match p.fill() {
+                    Some(fill) => {
+                        *even_odd |= fill.rule() == usvg::FillRule::EvenOdd;
+                        None
                     }
-                    continue;
+                    None => match (p.stroke(), strokes.is_some()) {
+                        (Some(st), true) => Some(f64::from(st.width().get())),
+                        (Some(_), false) => {
+                            *stroked += 1;
+                            continue;
+                        }
+                        _ => continue,
+                    },
                 };
-                *even_odd |= fill.rule() == usvg::FillRule::EvenOdd;
                 if let Some(bb) = p.abs_bounding_box() {
                     let e = [bb.left(), bb.top(), bb.right(), bb.bottom()];
                     *bounds = Some(match *bounds {
@@ -212,11 +245,12 @@ fn walk(
                 }
                 let t = p.abs_transform();
                 let mut current: Option<Contour> = None;
+                let mut found: Vec<(Contour, bool)> = Vec::new();
                 for seg in p.data().segments() {
                     match seg {
                         PathSegment::MoveTo(pt) => {
                             if let Some(c) = current.take() {
-                                contours.push(c);
+                                found.push((c, false));
                             }
                             current = Some(Contour {
                                 start: map(t, pt),
@@ -237,13 +271,24 @@ fn walk(
                         ),
                         PathSegment::Close => {
                             if let Some(c) = current.take() {
-                                contours.push(c);
+                                found.push((c, true));
                             }
                         }
                     }
                 }
                 if let Some(c) = current.take() {
-                    contours.push(c);
+                    found.push((c, false));
+                }
+                match (pen, strokes.as_deref_mut()) {
+                    (Some(width), Some(list)) => {
+                        let scale = f64::from((t.sx * t.sy - t.kx * t.ky).abs().sqrt());
+                        list.extend(
+                            found
+                                .into_iter()
+                                .map(|(c, closed)| (c, width * scale, closed)),
+                        );
+                    }
+                    _ => contours.extend(found.into_iter().map(|(c, _)| c)),
                 }
             }
             usvg::Node::Text(_) => {}
@@ -313,6 +358,41 @@ fn contour_path(c: &Contour, s: f64, dx: f64, dy: f64) -> Option<KPath> {
         stroke: None,
         mask: false,
         closed: true,
+        nodes,
+    })
+}
+
+/// A path drawn with a pen: open unless the source closed it.
+fn stroke_path(c: &Contour, closed: bool, width: f64, s: f64, dx: f64, dy: f64) -> Option<KPath> {
+    let at = |p: Point, kind: NodeKind| Node::new(s * p.x as f64 + dx, -s * p.y as f64 + dy, kind);
+    let mut segs = c.segs.clone();
+    // An open path starts with a line node; a closed one with its closing segment.
+    let mut first = NodeKind::Line;
+    let mut closing = Vec::new();
+    if closed && segs.last().is_some_and(|l| near(l.end, c.start)) {
+        if let Some(last) = segs.pop() {
+            first = last.kind;
+            closing = last.offs;
+        }
+    }
+    let mut nodes = vec![at(c.start, first)];
+    for seg in &segs {
+        nodes.extend(seg.offs.iter().map(|&o| at(o, NodeKind::OffCurve)));
+        nodes.push(at(seg.end, seg.kind));
+    }
+    nodes.extend(closing.into_iter().map(|o| at(o, NodeKind::OffCurve)));
+    if nodes.len() < 2 {
+        return None;
+    }
+    set_smooth(&mut nodes);
+    Some(KPath {
+        locked: false,
+        stroke: Some(kernest_core::stroke::PathStroke {
+            width,
+            ..Default::default()
+        }),
+        mask: false,
+        closed,
         nodes,
     })
 }

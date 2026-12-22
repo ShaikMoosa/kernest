@@ -11,7 +11,7 @@ import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib
 import { sendSampleCommand } from "./lib/sampleCommands";
 import { defaultPreviewText } from "./lib/previewPane";
 import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
-import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickSavePath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont } from "./lib/desktop";
+import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSavePath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont } from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut } from "./lib/shortcuts";
 import { loadTheme, saveTheme, type ThemePref } from "./lib/theme";
@@ -927,6 +927,12 @@ export default function App() {
       const notes = r.warnings.map((w) => translateMessage(w));
       if (r.changed.length) notes.unshift(tn(r.changed.length, "Imported outlines into {n} glyph.", "Imported outlines into {n} glyphs."));
       if (notes.length) setToast({ kind: "info", text: notes.join(" ") });
+      // SMO-478 · Files named after glyphs the font lacks: add them and import.
+      const missing = r.unmatched ?? [];
+      if (missing.length && (await askUser({ title: t("Add missing glyphs"), message: tn(missing.length, "{n} file is named after a glyph this font doesn't have. Add the glyph and import it?", "{n} files are named after glyphs this font doesn't have. Add the glyphs and import them?"), okLabel: t("Add") }))) {
+        onStructureChanged((await backend.importSvgFiles(missing, font.masterId, placement, undefined, true)).status);
+        await refreshAll(font.masterId);
+      }
     } else {
       const glyph = svgDialog.glyph ?? "";
       const r = await backend.importSvgText(glyph, layerOf[glyph] ?? font.masterId, svgText ?? "", placement);
@@ -935,7 +941,7 @@ export default function App() {
       const notes = r.warnings.map((w) => translateMessage(w));
       if (notes.length) setToast({ kind: "info", text: notes.join(" ") });
     }
-  }, [font, svgDialog, layerOf, onStructureChanged]);
+  }, [font, svgDialog, layerOf, onStructureChanged, refreshAll]);
 
   // ---------- Import metrics (S24) ----------
   const [metricsDialog, setMetricsDialog] = useState<{ path: string; info: MetricsSourceInfo } | null>(null);
@@ -952,15 +958,21 @@ export default function App() {
     }
   }, [font, fail]);
 
-  const applyMetrics = useCallback(async (sourceMasterId: string, keep: KeepSide, widths: boolean, kerning: boolean) => {
+  const applyMetrics = async (sourceMasterId: string, keep: KeepSide, widths: boolean, kerning: boolean, selectedOnly: boolean, keepAligned: boolean) => {
     if (!font || !metricsDialog) return;
-    const r = await backend.importMetrics(metricsDialog.path, font.masterId, sourceMasterId, keep, widths, kerning);
+    const r = await backend.importMetrics(metricsDialog.path, font.masterId, sourceMasterId, keep, widths, kerning, selectedOnly ? glyphTargets : [], keepAligned);
     setMetricsDialog(null);
     onStructureChanged(r.status);
     const notes = r.warnings.map((w) => translateMessage(w));
     if (r.changed.length) notes.unshift(tn(r.changed.length, "Imported metrics for {n} glyph.", "Imported metrics for {n} glyphs."));
     if (notes.length) setToast({ kind: "info", text: notes.join(" ") });
-  }, [font, metricsDialog, onStructureChanged]);
+  };
+
+  const exportMetrics = async () => {
+    if (!font) return;
+    const path = await pickMetricsSavePath(font.familyName);
+    if (path) backend.exportMetrics(font.masterId, path).then(() => setToast({ kind: "info", text: t("Metrics exported.") }), fail);
+  };
 
   // ---------- Import features (.fea) ----------
   const [featureDialog, setFeatureDialog] = useState<{ path: string; preview: FeatureImportPreview } | null>(null);
@@ -1607,6 +1619,7 @@ export default function App() {
         { label: t("Import Folder…"), onSelect: () => importSource(true) },
         { label: t("Import Outlines (SVG, PDF, EPS)…"), onSelect: font ? importSvgFiles : undefined },
         { label: t("Import Metrics…"), onSelect: font ? importMetrics : undefined },
+        { label: t("Export Metrics…"), onSelect: font ? exportMetrics : undefined },
         { label: t("Import Features…"), onSelect: font ? importFeatures : undefined },
         { label: t("Save"), shortcut: shortcutText("save"), onSelect: font ? save : undefined, separatorBefore: true },
         { label: t("Save As…"), shortcut: shortcutText("save-as"), onSelect: font ? saveAs : undefined },
@@ -1997,6 +2010,7 @@ export default function App() {
         <MetricsImportDialog
           path={metricsDialog.path}
           info={metricsDialog.info}
+          selected={glyphTargets.length}
           onCancel={() => setMetricsDialog(null)}
           onApply={applyMetrics}
         />

@@ -502,4 +502,12 @@ export const DYNAMIC_KEYS = [
   "Outlines and anchors",
   "Only some of the data",
   "Pastes what you tick into the selected glyphs, or into glyphs with the same names when none is selected.",
+  "Left sidebearing and width",
+  "The right sidebearing follows.",
+  "Right sidebearing and width",
+  "The left sidebearing follows.",
+  "Both sidebearings",
+  "The width follows.",
+  "Width, outline centred",
+  "Both sidebearings become equal.",
 ];

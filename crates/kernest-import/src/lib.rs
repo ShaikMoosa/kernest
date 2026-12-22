@@ -25,7 +25,10 @@ mod woff2;
 pub use glyphs::ttfautohint_options;
 pub use glyphs_write::{glyphs_source, glyphs_source_as, write_glyphs};
 pub use inplace::{losses, InPlace, Saved};
-pub use metrics::{apply_metrics, from_font, parse_afm, KeepSide, SourceMetrics};
+pub use metrics::{
+    apply_metrics, apply_metrics_to, from_font, parse_afm, parse_metrics, write_metrics, KeepSide,
+    Scope as MetricsScope, SourceMetrics,
+};
 pub use project::{
     open_project, open_source, project_source, read_project, relative_path, resolve, write_project,
     GlyphsProject, OpenedProject,

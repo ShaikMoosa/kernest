@@ -1571,11 +1571,15 @@ export interface Backend {
   importSvgText(glyph: string, masterId: string, svg: string, placement: SvgPlacement): Promise<SvgTextResult>;
   /** Imports one SVG file per glyph, matched by file name, as one undo step. */
   /** SVG, PDF or EPS files, one per glyph by name; a single unmatched file goes to `target`. */
-  importSvgFiles(paths: string[], masterId: string, placement: SvgPlacement, target?: string): Promise<SvgFilesResult>;
+  importSvgFiles(paths: string[], masterId: string, placement: SvgPlacement, target?: string, addMissing?: boolean): Promise<SvgFilesResult>;
+  /** Adds another app's SVG or EPS outlines to a layer; `outside` means nothing was pasted yet. */
+  pasteOutlines(glyph: string, masterId: string, text: string, fit?: boolean): Promise<{ outside: boolean; warnings: string[]; status: DocStatus }>;
+  layerSvg(glyph: string, masterId: string): Promise<string>;
+  exportMetrics(masterId: string, path: string): Promise<void>;
   /** Reads a metrics source (AFM or another font) without changing the open font. */
   readMetricsSource(path: string): Promise<MetricsSourceInfo>;
   /** Imports widths/sidebearings/kerning from a source into one master, as one undo step. */
-  importMetrics(path: string, masterId: string, sourceMasterId: string, keep: KeepSide, widths: boolean, kerning: boolean): Promise<MetricsResult>;
+  importMetrics(path: string, masterId: string, sourceMasterId: string, keep: KeepSide, widths: boolean, kerning: boolean, only?: string[], keepAligned?: boolean): Promise<MetricsResult>;
   /** Adds glyphs typed as names/characters/code points plus whole glyph sets. */
   addGlyphs(text: string, glyphSets: string[], replace?: boolean): Promise<AddGlyphsResult>;
   /** Glyph › Duplicate Glyph: copies named a.001 after each glyph. */
@@ -1858,15 +1862,17 @@ export interface SvgTextResult {
 
 export interface SvgFilesResult {
   changed: string[];
+  /** Files named after glyphs the font doesn't have. */
+  unmatched?: string[];
   warnings: string[];
   status: DocStatus;
 }
 
 /** Which sidebearing stays fixed when an imported width is applied (S24). */
-export type KeepSide = "left" | "right";
+export type KeepSide = "left" | "right" | "both" | "center";
 
 export interface MetricsSourceInfo {
-  kind: "afm" | "font";
+  kind: "afm" | "metrics" | "font";
   masters: { id: string; name: string }[];
   glyphs: number;
   kerningPairs: number;
@@ -1926,6 +1932,8 @@ export interface ExportFormats {
 
 /** Choices for exporting editable UFO sources (File › Export › UFO…). */
 export interface UfoExportOptions {
+  /** Name the glyphs by their production names. */
+  productionNames?: boolean;
   /** Master ids to include; empty means every master. */
   masters: string[];
   /** Flatten smart components to outlines instead of keeping them as components. */
@@ -2235,9 +2243,12 @@ const tauriBackend: Backend = {
   glyphsCopyCheck: () => invoke("glyphs_copy_check"),
   saveGlyphs: (path) => invoke("save_glyphs", { path }),
   importSvgText: (glyph, masterId, svg, placement) => invoke("import_svg_text", { glyph, masterId, svg, placement }),
-  importSvgFiles: (paths, masterId, placement, target) => invoke("import_svg_files", { paths, masterId, placement, target: target ?? null }),
+  importSvgFiles: (paths, masterId, placement, target, addMissing) => invoke("import_svg_files", { paths, masterId, placement, target: target ?? null, addMissing }),
+  pasteOutlines: (glyph, masterId, text, fit) => invoke("paste_outlines", { glyph, masterId, text, fit }),
+  layerSvg: (glyph, masterId) => invoke("layer_svg", { glyph, masterId }),
+  exportMetrics: (masterId, path) => invoke("export_metrics", { masterId, path }),
   readMetricsSource: (path) => invoke("read_metrics_source", { path }),
-  importMetrics: (path, masterId, sourceMasterId, keep, widths, kerning) => invoke("import_metrics", { path, masterId, sourceMasterId, keep, widths, kerning }),
+  importMetrics: (path, masterId, sourceMasterId, keep, widths, kerning, only, keepAligned) => invoke("import_metrics", { path, masterId, sourceMasterId, keep, widths, kerning, only, keepAligned }),
   addGlyphs: (text, glyphSets, replace) => invoke("add_glyphs", { text, glyphSets, replace }),
   removeGlyphs: (names, decompose, unlinkKeys) => invoke("remove_glyphs", { names, decompose: decompose ?? null, unlinkKeys: unlinkKeys ?? null }),
   duplicateGlyphs: (names) => invoke("duplicate_glyphs", { names }),
@@ -3163,6 +3174,9 @@ const mockBackend: Backend = {
   async importMetrics() {
     throw "Importing metrics needs the desktop app (npm run tauri dev).";
   },
+  async pasteOutlines() { throw new Error("Not available in the browser preview."); },
+  async layerSvg() { throw new Error("Not available in the browser preview."); },
+  async exportMetrics() { throw new Error("Not available in the browser preview."); },
   async updateGlyphInfo() { throw new Error("Not available in the browser preview."); },
   async searchGlyphInfo() { return []; },
   async addGlyphs() {

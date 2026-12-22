@@ -346,6 +346,7 @@ fn run(args: &Args) -> Result<u8, String> {
                             masters: vec![],
                             decompose_smart: false,
                             color_layers: true,
+                            production_names: false,
                         },
                     )?;
                     warnings.extend(report.problems);

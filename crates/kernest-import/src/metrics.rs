@@ -12,8 +12,14 @@ use kernest_core::{geometry, transform, Font, KernPair};
 /// Which sidebearing stays fixed when an imported width is applied.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeepSide {
+    /// Left sidebearing and width; the right one follows.
     Left,
+    /// Right sidebearing and width; the left one follows.
     Right,
+    /// Both sidebearings; the width follows.
+    Both,
+    /// The width, with the outline centred in it.
+    Center,
 }
 
 impl KeepSide {
@@ -21,13 +27,16 @@ impl KeepSide {
         match s {
             "left" => Some(Self::Left),
             "right" => Some(Self::Right),
+            "both" => Some(Self::Both),
+            "center" => Some(Self::Center),
             _ => None,
         }
     }
 }
 
 /// Metrics gathered from a source, keyed by glyph name.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct SourceMetrics {
     /// Advance width per glyph.
     pub widths: BTreeMap<String, f64>,
@@ -35,6 +44,9 @@ pub struct SourceMetrics {
     pub left: BTreeMap<String, f64>,
     /// Right sidebearing per glyph, when the source knows its outlines.
     pub right: BTreeMap<String, f64>,
+    /// Kerning group of each glyph's left and right side.
+    pub left_groups: BTreeMap<String, String>,
+    pub right_groups: BTreeMap<String, String>,
     /// Kerning pairs (glyph names or `@groups`).
     pub kerning: Vec<KernPair>,
 }
@@ -129,10 +141,45 @@ pub fn from_font(font: &Font, master_id: &str) -> Result<SourceMetrics, String> 
             }
         }
     }
+    for g in &font.glyphs {
+        if let Some(group) = &g.left_group {
+            m.left_groups.insert(g.name.clone(), group.clone());
+        }
+        if let Some(group) = &g.right_group {
+            m.right_groups.insert(g.name.clone(), group.clone());
+        }
+    }
     if let Some(k) = font.kerning.get(master_id) {
         m.kerning = k.clone();
     }
     Ok(m)
+}
+
+const METRICS_FORMAT: &str = "kernest-metrics/1";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct MetricsFile {
+    format: String,
+    #[serde(flatten)]
+    metrics: SourceMetrics,
+}
+
+/// A metrics file: one master's widths, sidebearings, kerning and groups.
+pub fn write_metrics(font: &Font, master_id: &str) -> Result<String, String> {
+    serde_json::to_string_pretty(&MetricsFile {
+        format: METRICS_FORMAT.into(),
+        metrics: from_font(font, master_id)?,
+    })
+    .map_err(|e| e.to_string())
+}
+
+pub fn parse_metrics(text: &str) -> Result<SourceMetrics, String> {
+    let file: MetricsFile = serde_json::from_str(text)
+        .map_err(|e| format!("the metrics file couldn't be read: {e}"))?;
+    if file.format != METRICS_FORMAT {
+        return Err("this isn't a Kernest metrics file.".into());
+    }
+    Ok(file.metrics)
 }
 
 /// Applies source metrics to a copy of `font`'s master `master_id`, returning the new
@@ -146,6 +193,35 @@ pub fn apply_metrics(
     widths: bool,
     kerning: bool,
 ) -> Result<(Font, Vec<String>, Vec<String>), String> {
+    apply_metrics_to(
+        font,
+        master_id,
+        src,
+        keep,
+        widths,
+        kerning,
+        &Scope::default(),
+    )
+}
+
+/// Which glyphs an import touches.
+#[derive(Debug, Default)]
+pub struct Scope {
+    /// Only these glyphs; empty: all.
+    pub only: Vec<String>,
+    /// Leave glyphs with automatically aligned components to follow their bases.
+    pub keep_aligned: bool,
+}
+
+pub fn apply_metrics_to(
+    font: &Font,
+    master_id: &str,
+    src: &SourceMetrics,
+    keep: KeepSide,
+    widths: bool,
+    kerning: bool,
+    scope: &Scope,
+) -> Result<(Font, Vec<String>, Vec<String>), String> {
     if font.master(master_id).is_none() {
         return Err(format!("no master with id \"{master_id}\""));
     }
@@ -157,6 +233,9 @@ pub fn apply_metrics(
 
     if widths {
         for (name, &w) in &src.widths {
+            if !scope.only.is_empty() && !scope.only.contains(name) {
+                continue;
+            }
             let Some(g) = next.glyph(name) else {
                 missing += 1;
                 continue;
@@ -168,6 +247,14 @@ pub fn apply_metrics(
             let Some(layer) = g.layer(master_id) else {
                 continue;
             };
+            let aligned = layer
+                .shapes
+                .iter()
+                .any(|s| matches!(s, kernest_core::Shape::Component { align: true, .. }));
+            if scope.keep_aligned && aligned {
+                continue;
+            }
+            let mut w = w;
             let mut new_layer = layer.clone();
             if let Some(b) = geometry::bounds(&next, layer) {
                 // Keep the chosen source sidebearing; fall back to the glyph's own
@@ -182,6 +269,17 @@ pub fn apply_metrics(
                             .unwrap_or(layer.width - b.max_x);
                         (w - rsb) - b.max_x
                     }
+                    KeepSide::Both => {
+                        let lsb = src.left.get(name).copied().unwrap_or(b.min_x);
+                        let rsb = src
+                            .right
+                            .get(name)
+                            .copied()
+                            .unwrap_or(layer.width - b.max_x);
+                        w = lsb + (b.max_x - b.min_x) + rsb;
+                        lsb - b.min_x
+                    }
+                    KeepSide::Center => (w - (b.max_x - b.min_x)) / 2.0 - b.min_x,
                 };
                 if dx.abs() > 1e-9 {
                     transform::apply(
@@ -220,6 +318,15 @@ pub fn apply_metrics(
             }
         }
         next.kerning.insert(master_id.to_string(), k);
+        // The groups the pairs refer to come along, where a glyph has none.
+        for g in &mut next.glyphs {
+            if g.left_group.is_none() {
+                g.left_group = src.left_groups.get(&g.name).cloned();
+            }
+            if g.right_group.is_none() {
+                g.right_group = src.right_groups.get(&g.name).cloned();
+            }
+        }
         if dropped > 0 {
             warnings.push(format!(
                 "{dropped} kerning pair{} referenced glyphs that aren't in this font and {was} left out.",

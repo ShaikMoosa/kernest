@@ -1096,6 +1096,7 @@ fn ufo_export_round_trip() {
         masters: vec![],
         decompose_smart: false,
         color_layers: false,
+        production_names: false,
     };
     let report = kernest_export::export_ufo(&src, dir.path(), &opts).unwrap();
     assert!(report.problems.is_empty(), "{:?}", report.problems);
@@ -2080,6 +2081,7 @@ fn ufo_hinting_round_trip() {
         masters: vec![],
         decompose_smart: false,
         color_layers: false,
+        production_names: false,
     };
     kernest_export::export_ufo(&src, dir.path(), &opts).unwrap();
     let imp = import(&dir.path().join("font.designspace")).unwrap();
@@ -2879,6 +2881,7 @@ fn ufo_round_trip_keeps_guides_and_backgrounds() {
         masters: vec![],
         decompose_smart: false,
         color_layers: false,
+        production_names: false,
     };
     kernest_export::export_ufo(&src, dir.path(), &opts).unwrap();
     let imp = import(&dir.path().join("font.designspace")).unwrap();
