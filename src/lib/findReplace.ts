@@ -27,6 +27,15 @@ export function findNext(text: string, query: string, o: FindOptions, from: numb
   return all.find(([start]) => start >= from) ?? all[0] ?? null;
 }
 
+/** The match starting at `from` replaced; patterns still see the text around it. */
+export function replaceAt(text: string, query: string, by: string, o: FindOptions, from: number): string {
+  const all = findPattern(query, o);
+  if (!all) return text;
+  const re = new RegExp(all.source, all.flags.replace("g", "y"));
+  re.lastIndex = from;
+  return o.regex ? text.replace(re, by) : text.replace(re, () => by);
+}
+
 /** Every match replaced. With a regular expression, `$1` in the replacement is the
  * first group; otherwise the replacement is taken as typed. */
 export function replaceAll(text: string, query: string, by: string, o: FindOptions): string {

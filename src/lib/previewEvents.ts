@@ -10,10 +10,17 @@ export interface PreviewSource {
   title: string;
 }
 
+export interface PreviewFontState {
+  /** A new number whenever the font changes. */
+  version: number;
+  /** The glyph last edited, for /Placeholder. */
+  glyph: string | null;
+}
+
 export const PREVIEW_EVENTS = {
   /** Main → preview: the current source, or null when there is nothing to show. */
   source: "kernest://preview-source",
-  /** Main → Text Preview: a number that changes when the font does. */
+  /** Main → Text Preview: a `PreviewFontState`. */
   font: "kernest://preview-font",
   /** Preview → main: the window is listening and wants the current source. */
   ready: "kernest://preview-ready",

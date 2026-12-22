@@ -9,7 +9,8 @@ export function SampleStringsSettings() {
   const [at, setAt] = useState(0);
   const group = groups[at] ?? groups[0];
   const update = (next: SampleGroup[]) => { setGroups(next); saveGroups(next); };
-  const change = (g: Partial<SampleGroup>) => setGroups(groups.map((old) => (old === group ? { ...old, ...g } : old)));
+  // Saved as typed: Escape closes the dialog without a blur.
+  const change = (g: Partial<SampleGroup>) => update(groups.map((old) => (old === group ? { ...old, ...g } : old)));
   return (
     <>
       <div className="settings-row">
@@ -34,9 +35,9 @@ export function SampleStringsSettings() {
           </div>
         </div>
         <div className="sample-group-edit">
-          <input className="text-input" value={group.name} aria-label={t("Group name")} onChange={(e) => change({ name: e.target.value })} onBlur={() => saveGroups(groups)} />
+          <input className="text-input" value={group.name} aria-label={t("Group name")} onChange={(e) => change({ name: e.target.value })} />
           <textarea className="text-input sample-lines" value={group.strings.join("\n")} aria-label={t("Sample strings")} spellCheck={false} dir="auto"
-            onChange={(e) => change({ strings: e.target.value.split("\n") })} onBlur={() => saveGroups(groups)} />
+            onChange={(e) => change({ strings: e.target.value.split("\n") })} />
         </div>
       </div>
     </>

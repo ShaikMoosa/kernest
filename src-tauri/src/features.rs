@@ -341,14 +341,15 @@ pub(crate) fn preview_font(
 }
 
 /// The font as it would export, for the Text Preview window to load (SMO-485).
-#[tauri::command]
+/// Off the main thread, and compiled from a copy so editing isn't held up.
+#[tauri::command(async)]
 pub fn preview_font_bytes(
     state: State<AppState>,
     master_id: String,
     location: Option<Location>,
 ) -> CmdResult<tauri::ipc::Response> {
-    let mut guard = lock(&state)?;
-    let (bytes, _) = preview_font(doc_mut(&mut guard)?, &master_id, location.as_ref())?;
+    let font = doc_mut(&mut lock(&state)?)?.font.clone();
+    let (bytes, _) = kernest_export::preview_ttf(&font, &master_id, location.as_ref())?;
     Ok(tauri::ipc::Response::new(bytes))
 }
 

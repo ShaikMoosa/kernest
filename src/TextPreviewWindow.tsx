@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { backend, type FontInfo, type Location } from "./lib/backend";
-import { findAll, findNext, replaceAll } from "./lib/findReplace";
-import { loadGroups, onSamplesChanged } from "./lib/samples";
-import { PREVIEW_EVENTS } from "./lib/previewEvents";
+import { findAll, findNext, replaceAll, replaceAt } from "./lib/findReplace";
+import { loadGroups, onSamplesChanged, sampleText } from "./lib/samples";
+import { PREVIEW_EVENTS, type PreviewFontState } from "./lib/previewEvents";
 import { t, tn } from "./lib/i18n";
 
 const KEY = "kernest.textPreview";
@@ -34,11 +34,11 @@ export function TextPreviewWindow() {
   }, [saved]);
 
   // The main window says when the font changes.
-  const [version, setVersion] = useState(0);
+  const [{ version, glyph }, setFontState] = useState<PreviewFontState>({ version: 0, glyph: null });
   useEffect(() => {
     let off: (() => void) | undefined;
     let live = true;
-    listen<number>(PREVIEW_EVENTS.font, (e) => setVersion(e.payload)).then((u) => {
+    listen<PreviewFontState>(PREVIEW_EVENTS.font, (e) => setFontState(e.payload)).then((u) => {
       if (live) { off = u; emit(PREVIEW_EVENTS.ready); } else u();
     });
     return () => { live = false; off?.(); };
@@ -87,11 +87,16 @@ export function TextPreviewWindow() {
 
   const [groups, setGroups] = useState(loadGroups);
   useEffect(() => onSamplesChanged(() => setGroups(loadGroups())), []);
-  const insertGroup = (i: number) => {
-    // `/name` and `/Placeholder` belong to the text tab; here the text is typed text.
-    const lines = groups[i].strings.map((s) => s.replaceAll("\\n", "\n")).join("\n");
-    set({ text: text ? `${text}\n${lines}` : lines });
+  const insertGroup = async (i: number) => {
+    // A font that can't be read leaves the glyph codes out.
+    const glyphs = await backend.fontView(masterId).then((v) => v.glyphs, () => []);
+    const chars = new Map(glyphs.flatMap((g) => (g.character ? [[g.name, g.character] as const] : [])));
+    const lines = groups[i].strings.map((s) => sampleText(s, chars, glyph)).join("\n");
+    setSaved((old) => ({ ...old, text: old.text ? `${old.text}\n${lines}` : lines }));
   };
+
+  // What is being typed in the size field, which may not be a size yet.
+  const [sizeDraft, setSizeDraft] = useState<string | null>(null);
 
   const area = useRef<HTMLTextAreaElement>(null);
   const [searching, setSearching] = useState(false);
@@ -118,7 +123,7 @@ export function TextPreviewWindow() {
     const { selectionStart: from, selectionEnd: to } = el;
     const hit = findNext(text, query, options, from);
     if (!hit || hit[0] !== from || hit[1] !== to) return select(from);
-    set({ text: text.slice(0, from) + replaceAll(text.slice(from, to), query, by, options) + text.slice(to) });
+    set({ text: replaceAt(text, query, by, options, from) });
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -140,8 +145,13 @@ export function TextPreviewWindow() {
           <optgroup label={t("Masters")}>{info?.masters.map((m) => <option key={m.id} value={`m:${m.id}`}>{m.name}</option>)}</optgroup>
           {!!info?.instances.length && <optgroup label={t("Instances")}>{info.instances.map((i) => <option key={i.name} value={`i:${i.name}`}>{i.name}</option>)}</optgroup>}
         </select>
-        <input className="text-input proof-size" type="number" min={6} max={400} value={size} aria-label={t("Size")}
-          onChange={(e) => set({ size: Math.min(400, Math.max(1, Number(e.target.value) || 1)) })} />
+        <input className="text-input proof-size" type="number" min={6} max={400} value={sizeDraft ?? size} aria-label={t("Size")}
+          onChange={(e) => {
+            setSizeDraft(e.target.value);
+            const n = Number(e.target.value);
+            if (n >= 6 && n <= 400) set({ size: n });
+          }}
+          onBlur={() => setSizeDraft(null)} />
         <select className="select" aria-label={t("Insert sample strings")} value="" onChange={(e) => e.target.value && insertGroup(Number(e.target.value))}>
           <option value="">{t("Sample group…")}</option>
           {groups.map((g, i) => <option key={i} value={i}>{g.name}</option>)}
@@ -169,7 +179,7 @@ export function TextPreviewWindow() {
       {!info && <p className="k-caption muted">{t("Open a font in the main window to preview text in it.")}</p>}
       <textarea ref={area} className={`proof-text${vertical ? " is-vertical" : ""}`} value={text} dir={rtl ? "rtl" : "ltr"} spellCheck={false}
         aria-label={t("Preview text")} placeholder={t("Type or paste text")}
-        style={{ fontFamily: family ? `"${family}"` : undefined, fontSize: size }}
+        style={{ fontFamily: info && family ? `"${family}"` : undefined, fontSize: size }}
         onChange={(e) => set({ text: e.target.value })} />
     </div>
   );

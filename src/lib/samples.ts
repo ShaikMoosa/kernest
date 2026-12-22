@@ -67,6 +67,16 @@ export function stepSample(list: string[], current: string, step: number): strin
   return list[at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length];
 }
 
+/** A sample string as plain text, for the Text Preview window: `\n` breaks the line,
+ * and `/name` and `/Placeholder` become the glyph's character. A glyph without one
+ * can't be typed, so it is left out. */
+export function sampleText(line: string, charOf: ReadonlyMap<string, string>, placeholder: string | null): string {
+  return line
+    .replaceAll("\\n", "\n")
+    .replace(/\/Placeholder(?![\w.-]) ?/g, placeholder ? `/${placeholder} ` : "")
+    .replace(/\/([A-Za-z0-9_.-]+) ?/g, (_, name: string) => charOf.get(name) ?? (name.length === 1 ? name : ""));
+}
+
 /** Calls `on` whenever the groups change (from Settings, in any window). Returns the
  * unsubscribe. */
 export function onSamplesChanged(on: () => void): () => void {
