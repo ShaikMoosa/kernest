@@ -11,7 +11,7 @@ import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib
 import { sendSampleCommand } from "./lib/sampleCommands";
 import { defaultPreviewText } from "./lib/previewPane";
 import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
-import { classifyPath, forgetRecent, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickMetricsSource, pickSavePath, pickScript, pickSourceToImport, pickSvgFiles, rememberRecent, showStartAtLaunch, type RecentFont } from "./lib/desktop";
+import { classifyPath, forgetRecent, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsToOpen, pickMetricsSource, pickSavePath, pickScript, pickSourceToImport, pickSvgFiles, rememberRecent, showStartAtLaunch, type RecentFont } from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut } from "./lib/shortcuts";
 import { loadTheme, saveTheme, type ThemePref } from "./lib/theme";
@@ -328,6 +328,13 @@ export default function App() {
   const openPath = useCallback(async (path: string, confirmed = false) => {
     if (!confirmed && !(await confirmDiscard())) return;
     try {
+      if (/\.glyphs$/i.test(path)) {
+        const r = await backend.openGlyphs(path);
+        loadDocument(r.view);
+        if (r.inPlace) setRecents(rememberRecent(r.source, r.view.familyName));
+        if (r.warnings.length > 0) setImportNotes({ source: r.source, familyName: r.view.familyName, warnings: r.warnings });
+        return r.view;
+      }
       const view = await backend.openFont(path);
       loadDocument(view);
       setRecents(rememberRecent(view.path ?? path, view.familyName));
@@ -340,6 +347,12 @@ export default function App() {
   const open = useStable(async () => {
     if (!isTauri) return fail(t("Opening files needs the desktop app (npm run tauri dev)."));
     const path = await pickFontToOpen();
+    if (path && !(await elsewhere(path)) && (await confirmDiscard())) await openPath(path, true);
+  });
+
+  const openGlyphsFile = useStable(async () => {
+    if (!isTauri) return fail(t("Opening files needs the desktop app (npm run tauri dev)."));
+    const path = await pickGlyphsToOpen();
     if (path && !(await elsewhere(path)) && (await confirmDiscard())) await openPath(path, true);
   });
 
@@ -411,9 +424,9 @@ export default function App() {
     if (kind === "kernest" || kind === "source" || kind === "compiled") {
       const file = kind === "kernest" ? kernestRoot(path) : path;
       if (await elsewhere(file)) return;
-      return kind === "kernest" ? openPath(file) : importPath(file);
+      return kind === "kernest" || /\.glyphs$/i.test(file) ? openPath(file) : importPath(file);
     }
-    fail(t("Kernest opens .kernest fonts and .glyphsproject projects, and imports .glyphs, .glyphspackage, .ufo, .designspace, .otf, .ttf and .woff2 fonts."));
+    fail(t("Kernest opens .kernest fonts, .glyphs files and .glyphsproject projects, and imports .glyphspackage, .ufo, .designspace, .otf, .ttf and .woff2 fonts."));
   };
 
   const openSample = async () => {
@@ -539,6 +552,8 @@ export default function App() {
     if (!font) return false;
     if (!font.path) return saveAs();
     try {
+      const notes = await backend.glyphsSaveCheck();
+      if (notes.length && !(await askUser({ title: t("Save this .glyphs file?"), message: notes.map(translateMessage).join(" "), okLabel: t("Save"), danger: true }))) return false;
       const saved = await backend.saveFont();
       setRecents(rememberRecent(saved, font.familyName));
       await refreshStatusAfterSave();
@@ -1522,6 +1537,7 @@ export default function App() {
         { label: t("New…"), shortcut: shortcutText("new-font"), onSelect: showNewFont },
         { label: t("New from Glyph Sets…"), onSelect: showNewFont },
         { label: t("Open…"), shortcut: shortcutText("open"), onSelect: open },
+        { label: t("Open .glyphs File…"), onSelect: openGlyphsFile },
         { label: t("Open Recent"), submenu: recents.length
           ? recents.filter((r, i) => recents.findIndex((x) => x.path.replace(/\\/g, "/").toLowerCase() === r.path.replace(/\\/g, "/").toLowerCase()) === i).slice(0, 10).map((r) => ({ label: `${r.familyName} — ${r.path.split(/[\\/]/).pop()}`, onSelect: () => { openAny(r.path); } }))
           : [{ label: t("No recent fonts") }] },
@@ -1730,7 +1746,7 @@ export default function App() {
     },
   ];
 
-  const title = font ? `${font.familyName}${font.path ? ".kernest" : ""}${status.dirty ? ` • ${t("Edited")}` : ""} — Kernest` : "Kernest";
+  const title = font ? `${font.familyName}${font.path ? (/\.glyphs$/i.test(font.path) ? ".glyphs" : ".kernest") : ""}${status.dirty ? ` • ${t("Edited")}` : ""} — Kernest` : "Kernest";
 
   const viewClasses = [
     settings.appearance.cellUnicode === false ? " hide-cell-unicode" : "",
@@ -1891,7 +1907,7 @@ export default function App() {
       )}
       {dropping && (
         <div className="drop-overlay" aria-hidden="true">
-          <div className="drop-card k-subtitle">{t("Drop to open a .kernest font, or import .glyphs, .ufo or .designspace")}</div>
+          <div className="drop-card k-subtitle">{t("Drop to open a .kernest or .glyphs font, or import .ufo or .designspace")}</div>
         </div>
       )}
       {importNotes && <ImportNotesDialog {...importNotes} onClose={() => setImportNotes(null)} />}

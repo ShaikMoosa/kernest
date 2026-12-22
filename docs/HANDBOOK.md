@@ -56,6 +56,16 @@ Each font has its own window, with its own tabs and undo history. Once a window 
 - **Compare with Font**, **Add masters from a font** and **Compare Family** list the other open fonts.
 - **Export › All open fonts** builds every style of every open font into one folder.
 
+### Working in a .glyphs file
+
+**File › Open .glyphs File…** (or double-clicking or dropping a `.glyphs` file) opens a Glyphs 3 file as the font itself: **Save** writes it back where it is.
+
+- Data Kernest doesn't edit, such as plug-in and script `userData` or saved tabs, stays in the file. Parts you didn't change keep their text exactly.
+- Before saving, Kernest asks if the file can't hold something you added, or if another program changed it since you opened it.
+- Once you edit feature code, the file's classes and prefixes are saved as one prefix.
+- **Save As** makes a `.kernest` font. **File › Import…** still opens a copy.
+- Glyphs 2 files open as a copy for now, and `.glyphspackage` and UFO are still imported.
+
 ### Opening fonts from Windows
 
 - **Right-click a `.kernest` folder › Open in Kernest.** A `.kernest` font is a folder, so double-clicking it opens it in Explorer, as with any folder. (On Windows 11, look under **Show more options** if it isn't on the short menu.)

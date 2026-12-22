@@ -1,0 +1,405 @@
+//! Saving a Glyphs 3 `.glyphs` file back where it came from (SMO-464).
+//!
+//! Kernest doesn't model everything a Glyphs file holds (plug-in `userData`, saved
+//! tabs, and so on), so a save is a three-way merge: the file as it was read, what
+//! Kernest writes for the font as it was opened, and what it writes now. Where the
+//! last two agree, the file keeps its own text.
+
+use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
+
+use kernest_core::Font;
+
+use crate::glyphs_write::glyphs_source;
+use crate::plist::{Kind, Value};
+
+/// What is kept from a `.glyphs` file while its font is being edited.
+#[derive(Clone)]
+pub struct InPlace {
+    /// The file's text as last read or written.
+    original: String,
+    /// The font as that text was read.
+    opened: Font,
+    /// Kernest's master ids to the file's.
+    masters: Vec<(String, String)>,
+}
+
+pub struct Saved {
+    pub text: String,
+    /// Set when the file's own extra data couldn't be carried over.
+    pub warning: Option<String>,
+}
+
+impl InPlace {
+    /// Keeps `text`, which was read as `font`. `None` for files that can't be saved
+    /// in place yet: Glyphs 2 files and anything Kernest can't pair up.
+    pub fn new(text: String, font: &Font) -> Option<InPlace> {
+        let root = Value::parse(&text).ok()?;
+        let version: i64 = root.get(".formatVersion")?.text()?.parse().ok()?;
+        if version != 3 {
+            return None;
+        }
+        let Kind::Array(masters) = &root.get("fontMaster")?.kind else {
+            return None;
+        };
+        if masters.len() != font.masters.len() {
+            return None;
+        }
+        let masters = font
+            .masters
+            .iter()
+            .zip(masters)
+            .map(|(m, v)| Some((m.id.clone(), v.get("id")?.text()?.to_string())))
+            .collect::<Option<Vec<_>>>()?;
+        Some(InPlace {
+            original: text,
+            opened: font.clone(),
+            masters,
+        })
+    }
+
+    /// Whether `path` still holds what was last read or written.
+    pub fn unchanged_on_disk(&self, path: &Path) -> bool {
+        std::fs::read_to_string(path).is_ok_and(|t| t == self.original)
+    }
+
+    /// The file's text for `font`.
+    pub fn save(&self, font: &Font) -> Result<Saved, String> {
+        let new = glyphs_source(font);
+        match self.merged(&new) {
+            Ok(text) => Ok(Saved {
+                text,
+                warning: None,
+            }),
+            Err(why) => Ok(Saved {
+                text: new,
+                warning: Some(format!(
+                    "Data in the file that Kernest doesn't edit couldn't be carried over ({why})."
+                )),
+            }),
+        }
+    }
+
+    /// Records that `text` was written for `font`.
+    pub fn saved(&mut self, text: String, font: &Font) {
+        // The ids in the new file are the ones it was merged with.
+        for m in &font.masters {
+            if !self.masters.iter().any(|(k, _)| *k == m.id) {
+                self.masters.push((m.id.clone(), m.id.clone()));
+            }
+        }
+        self.original = text;
+        self.opened = font.clone();
+    }
+
+    fn merged(&self, new: &str) -> Result<String, String> {
+        let original = Value::parse(&self.original)?;
+        let mut base = Value::parse(&glyphs_source(&self.opened))?;
+        let mut now = Value::parse(new)?;
+        self.file_ids(&mut base);
+        self.file_ids(&mut now);
+        let mut merged = merge(&original, &base, &now);
+        feature_code(&mut merged, &base, &now);
+        let mut text = String::new();
+        merged.write(&mut text);
+        if self.original.ends_with('\n') {
+            text.push('\n');
+        }
+        // The merged file must mean what Kernest would have written on its own.
+        if text != self.original && reread(&text)? != reread(new)? {
+            return Err("the merged file didn't read back the same".into());
+        }
+        Ok(text)
+    }
+
+    /// Puts the file's master ids where Kernest writes its own.
+    fn file_ids(&self, v: &mut Value) {
+        let ids: HashMap<&str, &str> = self
+            .masters
+            .iter()
+            .map(|(k, f)| (k.as_str(), f.as_str()))
+            .collect();
+        fn walk(v: &mut Value, key: &str, ids: &HashMap<&str, &str>) {
+            // Strings keep their source text unless they are replaced.
+            if let Kind::Atom { text, .. } = &mut v.kind {
+                if matches!(key, "id" | "layerId" | "associatedMasterId") {
+                    if let Some(id) = ids.get(text.as_str()) {
+                        *text = (*id).to_string();
+                        v.rebuild();
+                    }
+                }
+                return;
+            }
+            v.rebuild();
+            match &mut v.kind {
+                Kind::Atom { .. } => {}
+                Kind::Array(items) => items.iter_mut().for_each(|i| walk(i, key, ids)),
+                Kind::Dict(entries) => {
+                    let kerning = key.starts_with("kerning");
+                    for (k, value) in entries {
+                        if kerning {
+                            if let Some(id) = ids.get(k.as_str()) {
+                                *k = (*id).to_string();
+                            }
+                        }
+                        let k = k.clone();
+                        walk(value, &k, ids);
+                    }
+                }
+                Kind::Data(_) => {}
+            }
+        }
+        walk(v, "", &ids);
+    }
+}
+
+/// `text` as Kernest reads and writes it again.
+fn reread(text: &str) -> Result<String, String> {
+    let file = std::env::temp_dir().join(format!(
+        "kernest-check-{}-{:?}.glyphs",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    std::fs::write(&file, text).map_err(|e| e.to_string())?;
+    let read = crate::import(&file).map(|i| glyphs_source(&i.font));
+    let _ = std::fs::remove_file(&file);
+    read
+}
+
+/// Kernest keeps classes and prefixes as one piece of feature code, so once that
+/// code is edited the file's classes and prefixes are replaced, not merged.
+fn feature_code(merged: &mut Value, base: &Value, new: &Value) {
+    let changed = |key: &str| match (base.get(key), new.get(key)) {
+        (Some(b), Some(n)) => !b.same(n),
+        (None, None) => false,
+        _ => true,
+    };
+    if !changed("featurePrefixes") && !changed("classes") {
+        return;
+    }
+    let Kind::Dict(entries) = &mut merged.kind else {
+        return;
+    };
+    entries.retain(|(k, _)| k != "featurePrefixes" && k != "classes");
+    for key in ["classes", "featurePrefixes"] {
+        if let Some(v) = new.get(key) {
+            let at = entries
+                .iter()
+                .position(|(other, _)| other.as_str() > key)
+                .unwrap_or(entries.len());
+            entries.insert(at, (key.to_string(), v.clone()));
+        }
+    }
+    merged.rebuild();
+}
+
+/// The file's value after Kernest's view of it went from `base` to `new`.
+fn merge(original: &Value, base: &Value, new: &Value) -> Value {
+    if base.same(new) {
+        return original.clone();
+    }
+    match (&original.kind, &base.kind, &new.kind) {
+        (Kind::Dict(o), Kind::Dict(_), Kind::Dict(n)) => {
+            let mut out: Vec<(String, Value)> = Vec::new();
+            // The file's keys, in its order.
+            for (k, value) in o {
+                match (base.get(k), new.get(k)) {
+                    (Some(b), Some(n)) => out.push((k.clone(), merge(value, b, n))),
+                    // Kernest doesn't know the key.
+                    (None, None) => out.push((k.clone(), value.clone())),
+                    (None, Some(n)) => out.push((k.clone(), n.clone())),
+                    // Kernest wrote it before and doesn't now: it was removed.
+                    (Some(_), None) => {}
+                }
+            }
+            // Edited code is no longer the generated one, or Glyphs would replace it.
+            if base
+                .get("code")
+                .zip(new.get("code"))
+                .is_some_and(|(b, n)| !b.same(n))
+            {
+                out.retain(|(k, _)| k != "automatic");
+            }
+            // Keys the file didn't have, unless Kernest always adds them.
+            for (k, value) in n {
+                if original.get(k).is_none() && !base.get(k).is_some_and(|b| b.same(value)) {
+                    let at = out
+                        .iter()
+                        .position(|(other, _)| other > k)
+                        .unwrap_or(out.len());
+                    out.insert(at, (k.clone(), value.clone()));
+                }
+            }
+            Value::built(Kind::Dict(out))
+        }
+        (Kind::Array(o), Kind::Array(b), Kind::Array(n)) => {
+            let from_file = pair(o, b);
+            let from_base = pair(n, b);
+            let mut out: Vec<Value> = n
+                .iter()
+                .enumerate()
+                .filter_map(|(i, value)| match from_base[i] {
+                    Some(bi) => match from_file.iter().position(|p| *p == Some(bi)) {
+                        Some(oi) => Some(merge(&o[oi], &b[bi], value)),
+                        // Added by Kernest itself, not by an edit.
+                        None => (!b[bi].same(value)).then(|| value.clone()),
+                    },
+                    None => Some(value.clone()),
+                })
+                .collect();
+            // Entries Kernest didn't read stay where they were.
+            for (i, value) in o.iter().enumerate() {
+                if from_file[i].is_none() {
+                    out.insert(i.min(out.len()), value.clone());
+                }
+            }
+            Value::built(Kind::Array(out))
+        }
+        _ => new.clone(),
+    }
+}
+
+/// For each of `items`, the entry of `others` it stands for: by name or id, then by
+/// equal content, then in order when the same number are left on both sides.
+fn pair(items: &[Value], others: &[Value]) -> Vec<Option<usize>> {
+    let mut out = vec![None; items.len()];
+    let mut taken = BTreeSet::new();
+    for key in ["glyphname", "layerId", "id", "tag", "name", "key"] {
+        let index: HashMap<&str, usize> = others
+            .iter()
+            .enumerate()
+            .filter_map(|(i, v)| Some((v.get(key)?.text()?, i)))
+            .collect();
+        for (i, v) in items.iter().enumerate() {
+            let found = v
+                .get(key)
+                .and_then(Value::text)
+                .and_then(|t| index.get(t))
+                .copied();
+            if out[i].is_none() {
+                if let Some(j) = found.filter(|j| !taken.contains(j)) {
+                    out[i] = Some(j);
+                    taken.insert(j);
+                }
+            }
+        }
+    }
+    // Equal content, then equal but for the name (a renamed glyph or master).
+    for renamed in [false, true] {
+        for (i, v) in items.iter().enumerate() {
+            if out[i].is_none() {
+                let found = (0..others.len()).find(|j| {
+                    !taken.contains(j)
+                        && if renamed {
+                            same_but_name(&others[*j], v)
+                        } else {
+                            others[*j].same(v)
+                        }
+                });
+                if let Some(j) = found {
+                    out[i] = Some(j);
+                    taken.insert(j);
+                }
+            }
+        }
+    }
+    let left: Vec<usize> = (0..items.len()).filter(|i| out[*i].is_none()).collect();
+    let free: Vec<usize> = (0..others.len()).filter(|j| !taken.contains(j)).collect();
+    if left.len() == free.len() {
+        for (i, j) in left.into_iter().zip(free) {
+            out[i] = Some(j);
+        }
+    }
+    out
+}
+
+fn same_but_name(a: &Value, b: &Value) -> bool {
+    let (Kind::Dict(x), Kind::Dict(y)) = (&a.kind, &b.kind) else {
+        return false;
+    };
+    let named = |k: &str| matches!(k, "glyphname" | "name");
+    x.len() == y.len()
+        && x.iter().any(|(k, _)| named(k))
+        && x.iter()
+            .all(|(k, v)| named(k) || b.get(k).is_some_and(|w| v.same(w)))
+}
+
+/// What a `.glyphs` file can't hold of `font`: the parts that don't come back from
+/// writing and reading it, beyond those that didn't when the file was opened.
+pub fn losses(file: Option<&InPlace>, font: &Font) -> Result<Vec<String>, String> {
+    let now = differences(font)?;
+    if now.is_empty() {
+        return Ok(Vec::new());
+    }
+    let before = match file {
+        Some(f) => differences(&f.opened)?,
+        None => BTreeSet::new(),
+    };
+    Ok(now.difference(&before).cloned().collect())
+}
+
+/// The parts of `font` that change in a round trip through a `.glyphs` file.
+fn differences(font: &Font) -> Result<BTreeSet<String>, String> {
+    let file = std::env::temp_dir().join(format!(
+        "kernest-losses-{}-{:?}.glyphs",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    std::fs::write(&file, glyphs_source(font)).map_err(|e| e.to_string())?;
+    let back = crate::import(&file).map(|i| i.font);
+    let _ = std::fs::remove_file(&file);
+    let json = |f: &Font| serde_json::to_value(f).map_err(|e| e.to_string());
+    let mut out = BTreeSet::new();
+    compare(&json(font)?, &json(&back?)?, &mut Vec::new(), &mut out);
+    Ok(out)
+}
+
+/// Adds the name of each part that differs, two levels deep ("glyph A: color").
+fn compare(
+    a: &serde_json::Value,
+    b: &serde_json::Value,
+    path: &mut Vec<String>,
+    out: &mut BTreeSet<String>,
+) {
+    use serde_json::Value as Json;
+    if a == b {
+        return;
+    }
+    match (a, b) {
+        (Json::Object(x), Json::Object(y)) => {
+            for key in x.keys().chain(y.keys()).collect::<BTreeSet<_>>() {
+                path.push(key.clone());
+                compare(
+                    x.get(key).unwrap_or(&Json::Null),
+                    y.get(key).unwrap_or(&Json::Null),
+                    path,
+                    out,
+                );
+                path.pop();
+            }
+        }
+        (Json::Array(x), Json::Array(y)) if x.len() == y.len() => {
+            for (x, y) in x.iter().zip(y) {
+                let name = x.get("name").and_then(Json::as_str);
+                if let Some(name) = name {
+                    path.push(name.to_string());
+                }
+                compare(x, y, path, out);
+                if name.is_some() {
+                    path.pop();
+                }
+            }
+        }
+        _ => {
+            let part = match path.as_slice() {
+                [top, name, field, ..] if top == "glyphs" => format!("glyph {name}: {field}"),
+                [top, rest @ ..] => match rest.first() {
+                    Some(next) => format!("{top}: {next}"),
+                    None => top.clone(),
+                },
+                [] => "the font".into(),
+            };
+            out.insert(part);
+        }
+    }
+}

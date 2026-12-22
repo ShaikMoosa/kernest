@@ -51,6 +51,13 @@ export async function pickFontToOpen(): Promise<string | null> {
   return typeof picked === "string" ? picked : null;
 }
 
+/** A Glyphs file that is opened and saved where it is. */
+export async function pickGlyphsToOpen(): Promise<string | null> {
+  if (!isTauri) return null;
+  const picked = await open({ multiple: false, title: t("Open a .glyphs file"), filters: [{ name: t("Glyphs files"), extensions: ["glyphs"] }] });
+  return typeof picked === "string" ? picked : null;
+}
+
 /**
  * Import picks a file: a .glyphs or .designspace file, a compiled .otf/.ttf/.woff2
  * font, or any file inside a .glyphspackage or .ufo folder (such as fontinfo.plist).

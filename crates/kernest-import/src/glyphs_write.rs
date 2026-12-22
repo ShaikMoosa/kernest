@@ -1083,7 +1083,12 @@ fn feature_block(code: &str, i: usize) -> Option<(String, String, usize)> {
 
 fn features(code: &str) -> String {
     let (prefix, blocks) = split_features(code);
-    let prefix = prefix.trim();
+    // Reading puts a comment naming each prefix above its code; writing that comment
+    // back would add one more on every save.
+    let mut prefix = prefix.trim();
+    while let Some(rest) = prefix.strip_prefix("# Prefix: Prefix") {
+        prefix = rest.trim_start();
+    }
     let mut s = String::new();
     if !prefix.is_empty() {
         let _ = writeln!(

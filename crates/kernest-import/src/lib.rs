@@ -10,7 +10,9 @@ mod compiled;
 mod feadecompile;
 mod glyphs;
 mod glyphs_write;
+mod inplace;
 mod metrics;
+mod plist;
 mod project;
 mod svg;
 mod ufo;
@@ -19,6 +21,7 @@ mod woff2;
 
 pub use glyphs::ttfautohint_options;
 pub use glyphs_write::{glyphs_source, write_glyphs};
+pub use inplace::{losses, InPlace, Saved};
 pub use metrics::{apply_metrics, from_font, parse_afm, KeepSide, SourceMetrics};
 pub use project::{
     open_project, open_source, project_source, read_project, relative_path, resolve, write_project,

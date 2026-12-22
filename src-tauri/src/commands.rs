@@ -33,6 +33,8 @@ pub(crate) type PreviewFont = (
 pub struct Document {
     pub font: Font,
     pub path: Option<PathBuf>,
+    /// Set when `path` is a `.glyphs` file that Save writes back (SMO-464).
+    pub(crate) glyphs: Option<kernest_import::InPlace>,
     pub history: History,
     /// Incremented on every change; compared with `saved_revision` for the unsaved-changes state.
     pub(crate) revision: u64,
@@ -49,6 +51,7 @@ impl Document {
         Self {
             font,
             path,
+            glyphs: None,
             history: History::default(),
             revision: 0,
             saved_revision: 0,
@@ -1069,7 +1072,7 @@ pub(crate) fn replace_dirty(state: &AppState, font: Font) -> CmdResult<FontView>
     replace(state, doc)
 }
 
-fn replace(state: &AppState, doc: Document) -> CmdResult<FontView> {
+pub(crate) fn replace(state: &AppState, doc: Document) -> CmdResult<FontView> {
     load_custom_glyph_data(doc.path.as_deref().and_then(Path::parent));
     let mut guard = lock(state)?;
     let v = font_view_of(&doc, None)?;
@@ -1167,12 +1170,77 @@ pub fn open_font(state: Doc, path: String) -> CmdResult<FontView> {
     replace(&state, Document::new(font, Some(dir)))
 }
 
+/// What saving would lose or overwrite, to ask about first. Empty unless the open
+/// font is a `.glyphs` file.
+#[tauri::command]
+pub async fn glyphs_save_check(state: Doc) -> CmdResult<Vec<String>> {
+    let (source, path, font) = {
+        let mut guard = lock(&state)?;
+        let doc = doc_mut(&mut guard)?;
+        match (&doc.glyphs, &doc.path) {
+            (Some(source), Some(path)) => (source.clone(), path.clone(), doc.font.clone()),
+            _ => return Ok(Vec::new()),
+        }
+    };
+    // Off the main thread: a large font takes a moment to compare.
+    tauri::async_runtime::spawn_blocking(move || save_notes(&source, &path, &font))
+        .await
+        .map_err(|e| format!("Saving stopped unexpectedly: {e}"))?
+}
+
+fn save_notes(
+    source: &kernest_import::InPlace,
+    path: &Path,
+    font: &Font,
+) -> CmdResult<Vec<String>> {
+    let mut notes = Vec::new();
+    if !source.unchanged_on_disk(path) {
+        notes.push(
+            "Another program changed the file since it was opened or saved here. Saving replaces those changes."
+                .to_string(),
+        );
+    }
+    notes.extend(source.save(font)?.warning);
+    let lost = kernest_import::losses(Some(source), font)?;
+    if !lost.is_empty() {
+        let more = lost.len().saturating_sub(8);
+        let mut list = lost.into_iter().take(8).collect::<Vec<_>>().join(", ");
+        if more > 0 {
+            list.push_str(&format!(" and {more} more"));
+        }
+        notes.push(format!("A .glyphs file can't hold these changes: {list}."));
+    }
+    Ok(notes)
+}
+
+/// Writes through a temporary file, so a failed save leaves the old file whole.
+fn replace_file(target: &Path, text: &str) -> CmdResult<()> {
+    let mut temp = target.as_os_str().to_owned();
+    temp.push(".saving");
+    let temp = PathBuf::from(temp);
+    std::fs::write(&temp, text)
+        .and_then(|()| std::fs::rename(&temp, target))
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&temp);
+            format!("could not write \"{}\": {e}", target.display())
+        })
+}
+
 /// Saves to `path` if given (Save As), otherwise to the document's current path.
 /// Returns the path saved to.
 #[tauri::command]
 pub fn save_font(state: Doc, path: Option<String>) -> CmdResult<String> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
+    if path.is_none() {
+        if let (Some(source), Some(target)) = (&mut doc.glyphs, &doc.path) {
+            let saved = source.save(&doc.font)?;
+            replace_file(target, &saved.text)?;
+            source.saved(saved.text, &doc.font);
+            doc.saved_revision = doc.revision;
+            return Ok(target.display().to_string());
+        }
+    }
     let target = match path {
         Some(p) => {
             let mut p = PathBuf::from(p);
@@ -1190,6 +1258,7 @@ pub fn save_font(state: Doc, path: Option<String>) -> CmdResult<String> {
     // The folder's Explorer icon and tooltip (S70).
     crate::explorer::decorate(&target, &doc.font);
     doc.path = Some(target.clone());
+    doc.glyphs = None;
     doc.saved_revision = doc.revision;
     Ok(target.display().to_string())
 }
