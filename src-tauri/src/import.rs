@@ -12,8 +12,8 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::commands::{
-    doc_mut, ensure_glyph_unlocked, lock, replace_dirty, status, CmdResult, DocStatus, Document,
-    FontView,
+    doc_mut, ensure_glyph_unlocked, lock, replace, replace_dirty, status, CmdResult, DocStatus,
+    Document, FontView,
 };
 use crate::docs::Doc;
 
@@ -25,6 +25,8 @@ pub struct ImportView {
     warnings: Vec<String>,
     /// The file or package that was imported.
     source: String,
+    /// Save writes back to `source`.
+    in_place: bool,
 }
 
 /// `.ufo` and `.glyphspackage` sources are folders; accept the folder itself or any file
@@ -70,6 +72,44 @@ pub async fn import_font(
         view,
         warnings: imported.warnings,
         source: source.display().to_string(),
+        in_place: false,
+    })
+}
+
+/// Opens a `.glyphs` file as the document itself: Save writes it back (SMO-464).
+/// Files that can't be saved in place yet open as an unsaved copy, with a note.
+#[tauri::command]
+pub async fn open_glyphs(state: Doc, path: String) -> CmdResult<ImportView> {
+    let source = PathBuf::from(path.trim());
+    let file = source.clone();
+    let (mut imported, kept) = tauri::async_runtime::spawn_blocking(move || {
+        // Glyph names stay as the file has them.
+        let text = std::fs::read_to_string(&file)
+            .map_err(|e| format!("could not read \"{}\": {e}", file.display()))?;
+        let imported = import(&file)?;
+        let kept = kernest_import::InPlace::new(text, &imported.font);
+        Ok::<_, String>((imported, kept))
+    })
+    .await
+    .map_err(|e| format!("Opening stopped unexpectedly: {e}"))??;
+    crate::commands::load_custom_glyph_data(source.parent());
+    let in_place = kept.is_some();
+    let view = if let Some(kept) = kept {
+        let mut doc = Document::new(imported.font, Some(source.clone()));
+        doc.glyphs = Some(kept);
+        replace(&state, doc)?
+    } else {
+        imported.warnings.push(
+            "Only Glyphs 3 files can be saved in place so far, so this one opened as a copy. Save keeps it as a .kernest font."
+                .into(),
+        );
+        replace_dirty(&state, imported.font)?
+    };
+    Ok(ImportView {
+        view,
+        warnings: imported.warnings,
+        source: source.display().to_string(),
+        in_place,
     })
 }
 
@@ -114,14 +154,20 @@ pub async fn save_glyphs(state: Doc, path: String) -> CmdResult<String> {
     {
         out.set_extension("glyphs");
     }
-    let font = {
+    let (font, source) = {
         let mut guard = lock(&state)?;
-        doc_mut(&mut guard)?.font.clone()
+        let doc = doc_mut(&mut guard)?;
+        (doc.font.clone(), doc.glyphs.clone())
     };
     let written = out.clone();
-    tauri::async_runtime::spawn_blocking(move || write_glyphs(&font, &out))
-        .await
-        .map_err(|e| format!("Saving stopped unexpectedly: {e}"))??;
+    tauri::async_runtime::spawn_blocking(move || match source {
+        // A copy of an opened .glyphs file keeps the file's extra data.
+        Some(source) => std::fs::write(&out, source.save(&font)?.text)
+            .map_err(|e| format!("could not write \"{}\": {e}", out.display())),
+        None => write_glyphs(&font, &out),
+    })
+    .await
+    .map_err(|e| format!("Saving stopped unexpectedly: {e}"))??;
     Ok(written.display().to_string())
 }
 

@@ -1,0 +1,152 @@
+//! Saving a `.glyphs` file back keeps what Kernest doesn't edit (SMO-464).
+
+use kernest_core::sample::sample_font;
+use kernest_import::{glyphs_source, import, losses, InPlace};
+
+const ID: &str = "7C1C0B8E-1111-4C3A-9B7D-000000000001";
+
+/// A Glyphs 3 file as another app would leave it: its own master id, plug-in data
+/// and saved tabs.
+fn file() -> String {
+    glyphs_source(&sample_font())
+        .replace("m01", &format!("\"{ID}\""))
+        .replace(
+            ".formatVersion = 3;\n",
+            ".formatVersion = 3;\nDisplayStrings = (\n\"abc\"\n);\nuserData = {\ncom.example.tool = \"keep me\";\n};\n",
+        )
+        .replace(
+            "glyphname = H;\n",
+            "glyphname = H;\nuserData = {\nmyKey = 7;\n};\n",
+        )
+}
+
+fn open(
+    text: &str,
+) -> (
+    tempfile::TempDir,
+    std::path::PathBuf,
+    InPlace,
+    kernest_core::Font,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Test.glyphs");
+    std::fs::write(&path, text).unwrap();
+    let font = import(&path).unwrap().font;
+    let kept = InPlace::new(text.into(), &font).expect("a Glyphs 3 file");
+    (dir, path, kept, font)
+}
+
+#[test]
+fn saving_an_unchanged_font_leaves_the_file_as_it_was() {
+    let text = file();
+    let (_dir, path, kept, font) = open(&text);
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert_eq!(saved.text, text);
+    assert!(kept.unchanged_on_disk(&path));
+    assert_eq!(losses(Some(&kept), &font).unwrap(), Vec::<String>::new());
+}
+
+#[test]
+fn an_edit_changes_only_what_it_touched() {
+    let text = file();
+    let (_dir, path, mut kept, mut font) = open(&text);
+    let h = font.glyphs.iter_mut().find(|g| g.name == "H").unwrap();
+    h.layers[0].width += 25.0;
+    let width = h.layers[0].width;
+
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    for data in ["keep me", "myKey = 7", "DisplayStrings", ID] {
+        assert!(saved.text.contains(data), "{data} was lost");
+    }
+    assert!(!saved.text.contains("m01"));
+    let differing = text
+        .lines()
+        .zip(saved.text.lines())
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(differing, 1, "only the width line");
+    std::fs::write(&path, &saved.text).unwrap();
+    assert_eq!(
+        import(&path).unwrap().font.glyph("H").unwrap().layers[0].width,
+        width
+    );
+
+    // A second save starts from the file just written.
+    kept.saved(saved.text.clone(), &font);
+    assert_eq!(kept.save(&font).unwrap().text, saved.text);
+}
+
+#[test]
+fn removed_things_stay_removed_and_renamed_glyphs_keep_their_data() {
+    let (_dir, path, kept, mut font) = open(&file());
+    font.glyphs.retain(|g| g.name != "O");
+    font.glyphs.iter_mut().find(|g| g.name == "H").unwrap().name = "H.alt".into();
+    font.kerning.clear();
+
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(saved.text.contains("myKey = 7"));
+    std::fs::write(&path, &saved.text).unwrap();
+    let back = import(&path).unwrap().font;
+    assert!(back.glyph("O").is_none() && back.glyph("H").is_none());
+    assert!(back.glyph("H.alt").is_some());
+    assert!(back.kerning.is_empty());
+}
+
+#[test]
+fn only_glyphs_3_files_are_saved_in_place() {
+    let text = file().replace(".formatVersion = 3;\n", "");
+    assert!(InPlace::new(text, &sample_font()).is_none());
+}
+
+/// The file with its feature code laid out as Glyphs does: a class, two prefixes and
+/// an automatic feature.
+fn file_with_features() -> String {
+    let text = file();
+    let start = text.find("featurePrefixes = (").unwrap();
+    let end = start + text[start..].find("\n);\n").unwrap() + 4;
+    format!(
+        "{}classes = (\n{{\ncode = \"H O\";\nname = Round;\n}}\n);\nfeaturePrefixes = (\n{{\ncode = \"languagesystem DFLT dflt;\";\nname = Systems;\n}},\n{{\ncode = \"# helpers\";\nname = Helpers;\n}}\n);\nfeatures = (\n{{\nautomatic = 1;\ncode = \"sub H by O;\";\ntag = ss01;\n}}\n);\n{}",
+        &text[..start],
+        &text[end..]
+    )
+}
+
+#[test]
+fn feature_code_is_kept_until_it_is_edited() {
+    let text = file_with_features();
+    let (_dir, path, mut kept, mut font) = open(&text);
+    font.glyphs
+        .iter_mut()
+        .find(|g| g.name == "H")
+        .unwrap()
+        .layers[0]
+        .width += 1.0;
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    for part in [
+        "name = Round;",
+        "name = Systems;",
+        "name = Helpers;",
+        "automatic = 1;",
+    ] {
+        assert!(saved.text.contains(part), "{part} was lost");
+    }
+    kept.saved(saved.text, &font);
+
+    font.features = font.features.replace("sub H by O;", "sub O by H;");
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(saved.text.contains("keep me") && !saved.text.contains("automatic = 1;"));
+    std::fs::write(&path, &saved.text).unwrap();
+    let back = import(&path).unwrap().font.features;
+    assert_eq!(back.matches("@Round = [").count(), 1, "{back}");
+    assert_eq!(back.matches("sub O by H;").count(), 1, "{back}");
+    assert_eq!(
+        back.matches("languagesystem DFLT dflt;").count(),
+        1,
+        "{back}"
+    );
+}

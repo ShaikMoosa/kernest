@@ -1307,6 +1307,8 @@ export interface ImportResult {
   warnings: string[];
   /** The file or package that was imported. */
   source: string;
+  /** Save writes back to `source`. */
+  inPlace?: boolean;
 }
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -1529,6 +1531,10 @@ export interface Backend {
   pasteSpecial(mode: PasteMode, targets: string[], glyphs: ClipGlyph[], bases: ClipGlyph[]): Promise<{ status: DocStatus }>;
   /** Opens a .glyphs, .glyphspackage, .ufo or .designspace source as a new, unsaved font. */
   importFont(path: string): Promise<ImportResult>;
+  /** Opens a .glyphs file that Save writes back. */
+  openGlyphs(path: string): Promise<ImportResult>;
+  /** What saving a .glyphs file would lose or overwrite; empty otherwise. */
+  glyphsSaveCheck(): Promise<string[]>;
   /** Writes the open font as a Glyphs 3 .glyphs source (a copy out). Returns the path written. */
   saveGlyphs(path: string): Promise<string>;
   /** Pastes SVG text into one glyph's layer as one undo step. */
@@ -2165,6 +2171,8 @@ const tauriBackend: Backend = {
   copyGlyphs: (names) => invoke("copy_glyphs", { names }),
   pasteSpecial: (mode, targets, glyphs, bases) => invoke("paste_special", { mode, targets, glyphs, bases }),
   importFont: (path) => invoke("import_font", { path }),
+  openGlyphs: (path) => invoke("open_glyphs", { path }),
+  glyphsSaveCheck: () => invoke("glyphs_save_check"),
   saveGlyphs: (path) => invoke("save_glyphs", { path }),
   importSvgText: (glyph, masterId, svg, placement) => invoke("import_svg_text", { glyph, masterId, svg, placement }),
   importSvgFiles: (paths, masterId, placement, target) => invoke("import_svg_files", { paths, masterId, placement, target: target ?? null }),
@@ -3059,6 +3067,12 @@ const mockBackend: Backend = {
   },
   async importFont() {
     throw "Importing fonts needs the desktop app (npm run tauri dev).";
+  },
+  async openGlyphs() {
+    throw "Opening .glyphs needs the desktop app (npm run tauri dev).";
+  },
+  async glyphsSaveCheck() {
+    return [];
   },
   async saveGlyphs() {
     throw "Saving .glyphs needs the desktop app (npm run tauri dev).";

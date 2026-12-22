@@ -766,4 +766,10 @@ export const ENGINE_MESSAGES = [
   "A delta's sizes must be 1 to 255 pixels, and its shifts at most 8 pixels either way.",
   // SMO-75
   "Unknown text tokens were left as they are: {list}.",
+  // SMO-464
+  "Opening .glyphs needs the desktop app (npm run tauri dev).",
+  "Only Glyphs 3 files can be saved in place so far, so this one opened as a copy. Save keeps it as a .kernest font.",
+  "Another program changed the file since it was opened or saved here. Saving replaces those changes.",
+  "A .glyphs file can't hold these changes: {list}.",
+  "Data in the file that Kernest doesn't edit couldn't be carried over ({why}).",
 ];
