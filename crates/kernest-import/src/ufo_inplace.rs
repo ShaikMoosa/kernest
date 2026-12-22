@@ -36,6 +36,8 @@ pub struct UfoInPlace {
     files: Files,
     /// The font as they were read.
     opened: Font,
+    /// Glyphs renamed since then: the new name to the name in the files.
+    renames: BTreeMap<String, String>,
 }
 
 fn read(dir: &Path) -> Result<Files, String> {
@@ -675,6 +677,7 @@ fn glyph_changes(
     version: u8,
     opened: &Font,
     font: &Font,
+    renamed_from: &BTreeMap<String, String>,
     out: &mut Files,
     gone: &mut Vec<String>,
 ) -> Result<(), String> {
@@ -685,10 +688,19 @@ fn glyph_changes(
         .iter()
         .filter(|g| !new.contains(g.name.as_str()))
         .collect();
-    // A new name for a glyph that otherwise stayed the same, so its files move along.
+    // New names of glyphs, so their files move along: the renames Kernest made, then
+    // any glyph that otherwise stayed the same.
     let mut renames: BTreeMap<&str, &str> = BTreeMap::new();
     for g in &font.glyphs {
-        if old.contains_key(g.name.as_str()) {
+        let was = renamed_from
+            .get(&g.name)
+            .and_then(|name| removed.iter().find(|r| &r.name == name));
+        if let Some(was) = was.filter(|_| !old.contains_key(g.name.as_str())) {
+            renames.insert(&g.name, &was.name);
+        }
+    }
+    for g in &font.glyphs {
+        if old.contains_key(g.name.as_str()) || renames.contains_key(g.name.as_str()) {
             continue;
         }
         let was = removed.iter().find(|r| {
@@ -854,6 +866,7 @@ impl UfoInPlace {
         let ufo = UfoInPlace {
             files: read(path).ok()?,
             opened: font.clone(),
+            renames: BTreeMap::new(),
         };
         matches!(ufo.version().ok()?, 2 | 3).then_some(ufo)
     }
@@ -918,13 +931,34 @@ impl UfoInPlace {
         }
         group_changes(files, opened, font, &mut out)?;
         lib_changes(files, opened, font, &mut out)?;
-        glyph_changes(files, self.version()?, opened, font, &mut out, &mut gone)?;
+        glyph_changes(
+            files,
+            self.version()?,
+            opened,
+            font,
+            &self.renames,
+            &mut out,
+            &mut gone,
+        )?;
         // A name can move to another file and back within one save.
         gone.retain(|path| !out.contains_key(path));
         Ok((out, gone))
     }
 
     /// Writes `font` into the UFO at `path`.
+    /// Notes glyphs renamed in the font (old name to new), so that saving moves their
+    /// files, with what Kernest doesn't read, even when they were also edited.
+    pub fn renamed(&mut self, renames: &BTreeMap<String, String>) {
+        let added: Vec<(String, String)> = renames
+            .iter()
+            .map(|(old, new)| {
+                let origin = self.renames.get(old).unwrap_or(old);
+                (new.clone(), origin.clone())
+            })
+            .collect();
+        self.renames.extend(added);
+    }
+
     pub fn save(&mut self, path: &Path, font: &Font) -> Result<(), String> {
         let (written, gone) = self.changes(font)?;
         let changes: Vec<Change> = written
@@ -937,6 +971,17 @@ impl UfoInPlace {
             self.files.remove(&p);
         }
         self.files.extend(written);
+        // The files now have the font's names, so a rename that is undone later
+        // runs the other way.
+        let has = |name: &str| font.glyphs.iter().any(|g| g.name == name);
+        self.renames = std::mem::take(&mut self.renames)
+            .into_iter()
+            .filter_map(|(new, old)| match (has(&new), has(&old)) {
+                (true, false) => Some((old, new)),
+                (false, true) => Some((new, old)),
+                _ => None,
+            })
+            .collect();
         self.opened = font.clone();
         Ok(())
     }
