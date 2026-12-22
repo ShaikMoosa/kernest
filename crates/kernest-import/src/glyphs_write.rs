@@ -90,9 +90,13 @@ fn mapping_entry(tag: &str, map: &[(f64, f64)]) -> String {
     format!("{} = {{\n{}\n}};", q(tag), pts.join("\n"))
 }
 
-/// A plist string atom, quoted and escaped when it isn't a bare word.
+/// A plist string atom, quoted and escaped when it isn't a bare word, or when it
+/// would read back as a number (a layer named "1").
 fn q(s: &str) -> String {
+    let number = s.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '.')
+        && s.parse::<f64>().is_ok();
     let bare = !s.is_empty()
+        && !number
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || "_$/:.-".contains(c));
     if bare {
