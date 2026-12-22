@@ -1867,11 +1867,11 @@ input[type="range"] { min-height: 32px; }
 .kern-direction-note { padding: var(--k-space-8) var(--k-space-12) 0; margin: 0; }
 .kern-vertical-info { padding: var(--k-space-8) var(--k-space-12); }
 .kern-vertical-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--k-space-8); margin-top: var(--k-space-4); }
-.compat-handle { fill: var(--k-surface); fill-opacity: .6; stroke: var(--k-text-muted); stroke-width: 1.5; cursor: grab; }
-.compat-handle.is-current { stroke: var(--k-accent); stroke-width: 2; }
-.compat-target { fill: none; stroke: var(--k-accent); stroke-width: 1; pointer-events: none; }
+.compat-handle { fill: var(--k-bg-surface); fill-opacity: .6; stroke: var(--k-text-muted); stroke-width: 1.5; cursor: grab; }
+.compat-handle.is-current { stroke: var(--k-accent-default); stroke-width: 2; }
+.compat-target { fill: none; stroke: var(--k-accent-default); stroke-width: 1; pointer-events: none; }
 .shape-order-cols { display: flex; gap: var(--k-space-4, 16px); overflow-x: auto; }
 .shape-order-col { flex: 0 0 220px; }
-.shape-order-col svg { width: 100%; height: 200px; fill: none; stroke: var(--k-text); }
+.shape-order-col svg { width: 100%; height: 200px; fill: none; stroke: var(--k-text-primary); }
 .shape-order-col svg path { vector-effect: non-scaling-stroke; }
-.shape-order-col svg text { fill: var(--k-accent); stroke: none; }
+.shape-order-col svg text { fill: var(--k-accent-default); stroke: none; }
