@@ -90,13 +90,11 @@ pub async fn open_glyphs(
         .map_err(|_| "Internal error: settings lock poisoned")?
         .user
         .keep_imported_names;
-    let source = PathBuf::from(path.trim());
+    let source = resolve(Path::new(path.trim()));
     let file = source.clone();
     let (mut imported, kept) = tauri::async_runtime::spawn_blocking(move || {
-        let text = std::fs::read_to_string(&file)
-            .map_err(|e| format!("could not read \"{}\": {e}", file.display()))?;
         let mut imported = import(&file)?;
-        let kept = kernest_import::InPlace::new(text, &imported.font);
+        let kept = kernest_import::InPlace::open(&file, &imported.font);
         // A file saved in place keeps its glyph names; a copy is named like an import.
         if kept.is_none() {
             name_glyphs(&mut imported, keep_names)?;

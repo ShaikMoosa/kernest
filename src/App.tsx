@@ -11,7 +11,7 @@ import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib
 import { sendSampleCommand } from "./lib/sampleCommands";
 import { defaultPreviewText } from "./lib/previewPane";
 import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
-import { classifyPath, forgetRecent, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsToOpen, pickMetricsSource, pickSavePath, pickScript, pickSourceToImport, pickSvgFiles, rememberRecent, showStartAtLaunch, type RecentFont } from "./lib/desktop";
+import { classifyPath, forgetRecent, glyphsRoot, isGlyphsSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickSavePath, pickScript, pickSourceToImport, pickSvgFiles, rememberRecent, showStartAtLaunch, type RecentFont } from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut } from "./lib/shortcuts";
 import { loadTheme, saveTheme, type ThemePref } from "./lib/theme";
@@ -328,7 +328,7 @@ export default function App() {
   const openPath = useCallback(async (path: string, confirmed = false) => {
     if (!confirmed && !(await confirmDiscard())) return;
     try {
-      if (/\.glyphs$/i.test(path)) {
+      if (isGlyphsSource(path)) {
         const r = await backend.openGlyphs(path);
         loadDocument(r.view);
         if (r.inPlace) setRecents(rememberRecent(r.source, r.view.familyName));
@@ -353,6 +353,12 @@ export default function App() {
   const openGlyphsFile = useStable(async () => {
     if (!isTauri) return fail(t("Opening files needs the desktop app (npm run tauri dev)."));
     const path = await pickGlyphsToOpen();
+    if (path && !(await elsewhere(path)) && (await confirmDiscard())) await openPath(path, true);
+  });
+
+  const openGlyphsPackage = useStable(async () => {
+    if (!isTauri) return fail(t("Opening files needs the desktop app (npm run tauri dev)."));
+    const path = await pickGlyphsPackageToOpen();
     if (path && !(await elsewhere(path)) && (await confirmDiscard())) await openPath(path, true);
   });
 
@@ -422,11 +428,11 @@ export default function App() {
     if (isProjectPath(path)) return openProjectAt(path);
     const kind = classifyPath(path);
     if (kind === "kernest" || kind === "source" || kind === "compiled") {
-      const file = kind === "kernest" ? kernestRoot(path) : path;
+      const file = kind === "kernest" ? kernestRoot(path) : glyphsRoot(path);
       if (await elsewhere(file)) return;
-      return kind === "kernest" || /\.glyphs$/i.test(file) ? openPath(file) : importPath(file);
+      return kind === "kernest" || isGlyphsSource(file) ? openPath(file) : importPath(file);
     }
-    fail(t("Kernest opens .kernest fonts, .glyphs files and .glyphsproject projects, and imports .glyphspackage, .ufo, .designspace, .otf, .ttf and .woff2 fonts."));
+    fail(t("Kernest opens .kernest fonts, .glyphs files, .glyphspackage folders and .glyphsproject projects, and imports .ufo, .designspace, .otf, .ttf and .woff2 fonts."));
   };
 
   const openSample = async () => {
@@ -629,9 +635,9 @@ export default function App() {
     }
     const kind = classifyPath(link.path);
     const same = (p: string) => p.replace(/\\/g, "/").toLowerCase();
-    // A .kernest font or a .glyphs file is opened as itself; other sources are imported.
-    const glyphsFile = /\.glyphs$/i.test(link.path);
-    const file = kind === "kernest" ? kernestRoot(link.path) : link.path;
+    // A .kernest font or a Glyphs source is opened as itself; other sources are imported.
+    const glyphsFile = isGlyphsSource(link.path);
+    const file = kind === "kernest" ? kernestRoot(link.path) : glyphsRoot(link.path);
     const opens = kind === "kernest" || glyphsFile;
     const here = opens && !!font?.path && same(font.path) === same(file);
     // Another font than this window's opens in its own window, tabs and all.
@@ -1551,6 +1557,7 @@ export default function App() {
         { label: t("New from Glyph Sets…"), onSelect: showNewFont },
         { label: t("Open…"), shortcut: shortcutText("open"), onSelect: open },
         { label: t("Open .glyphs File…"), onSelect: openGlyphsFile },
+        { label: t("Open .glyphspackage…"), onSelect: openGlyphsPackage },
         { label: t("Open Recent"), submenu: recents.length
           ? recents.filter((r, i) => recents.findIndex((x) => x.path.replace(/\\/g, "/").toLowerCase() === r.path.replace(/\\/g, "/").toLowerCase()) === i).slice(0, 10).map((r) => ({ label: `${r.familyName} — ${r.path.split(/[\\/]/).pop()}`, onSelect: () => { openAny(r.path); } }))
           : [{ label: t("No recent fonts") }] },
@@ -1759,7 +1766,7 @@ export default function App() {
     },
   ];
 
-  const title = font ? `${font.familyName}${font.path ? (/\.glyphs$/i.test(font.path) ? ".glyphs" : ".kernest") : ""}${status.dirty ? ` • ${t("Edited")}` : ""} — Kernest` : "Kernest";
+  const title = font ? `${font.familyName}${font.path ? (/\.(glyphs|glyphspackage)$/i.exec(font.path)?.[0].toLowerCase() ?? ".kernest") : ""}${status.dirty ? ` • ${t("Edited")}` : ""} — Kernest` : "Kernest";
 
   const viewClasses = [
     settings.appearance.cellUnicode === false ? " hide-cell-unicode" : "",

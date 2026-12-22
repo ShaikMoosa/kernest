@@ -10,6 +10,7 @@ mod compiled;
 mod feadecompile;
 mod glyphs;
 mod glyphs2;
+mod glyphs_package;
 mod glyphs_write;
 mod inplace;
 mod metrics;

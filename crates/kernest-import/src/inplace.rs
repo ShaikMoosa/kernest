@@ -1,4 +1,5 @@
-//! Saving a `.glyphs` file (format 2 or 3) back where it came from (SMO-464).
+//! Saving a `.glyphs` file (format 2 or 3) or a `.glyphspackage` back where it came
+//! from (SMO-464).
 //!
 //! Kernest doesn't model everything a Glyphs file holds (plug-in `userData`, saved
 //! tabs, and so on), so a save is a three-way merge: the file as it was read, what
@@ -10,6 +11,7 @@ use std::path::Path;
 
 use kernest_core::Font;
 
+use crate::glyphs_package::{self, Package};
 use crate::glyphs_write::{glyphs_source, glyphs_source_as, version_of};
 use crate::plist::{Kind, Value};
 
@@ -24,6 +26,8 @@ pub struct InPlace {
     masters: Vec<(String, String)>,
     /// The format version of `original`.
     version: u8,
+    /// The files, when the source is a `.glyphspackage`; `original` is them joined.
+    package: Option<Package>,
 }
 
 pub struct Saved {
@@ -62,12 +66,50 @@ impl InPlace {
             opened: font.clone(),
             masters,
             version,
+            package: None,
         })
+    }
+
+    /// Keeps the source at `path`, a `.glyphs` file or a `.glyphspackage` folder,
+    /// which was read as `font`.
+    pub fn open(path: &Path, font: &Font) -> Option<InPlace> {
+        if !path.is_dir() {
+            return InPlace::new(std::fs::read_to_string(path).ok()?, font);
+        }
+        let package = Package::read(path).ok()?;
+        let kept = InPlace::new(package.joined().ok()?, font)?;
+        // Glyphs 2 has no packages.
+        (kept.version == 3).then_some(InPlace {
+            package: Some(package),
+            ..kept
+        })
+    }
+
+    pub fn is_package(&self) -> bool {
+        self.package.is_some()
+    }
+
+    /// Fails when `font` can't be saved back where it came from.
+    pub fn can_save(&self, font: &Font) -> Result<(), String> {
+        if self.package.is_some() && version_of(font) != 3 {
+            return Err("A .glyphspackage holds Glyphs 3 files. Choose Glyphs 3 in Font settings, or save a .glyphs copy.".into());
+        }
+        Ok(())
+    }
+
+    /// Writes `saved`, the text `save` gave for `font`, into the package at `path`.
+    pub fn write_package(&self, path: &Path, saved: &str, font: &Font) -> Result<(), String> {
+        self.can_save(font)?;
+        let package = self.package.as_ref().ok_or("this source isn't a package")?;
+        glyphs_package::write(path, &package.split(saved)?.1)
     }
 
     /// Whether `path` still holds what was last read or written.
     pub fn unchanged_on_disk(&self, path: &Path) -> bool {
-        std::fs::read_to_string(path).is_ok_and(|t| t == self.original)
+        match &self.package {
+            Some(package) => Package::read(path).is_ok_and(|p| p == *package),
+            None => std::fs::read_to_string(path).is_ok_and(|t| t == self.original),
+        }
     }
 
     /// The file's text for `font`.
@@ -123,6 +165,12 @@ impl InPlace {
         for m in &font.masters {
             if !self.masters.iter().any(|(k, _)| *k == m.id) {
                 self.masters.push((m.id.clone(), m.id.clone()));
+            }
+        }
+        if let Some(package) = &self.package {
+            // The text was split once already, to be written.
+            if let Ok((package, _)) = package.split(&text) {
+                self.package = Some(package);
             }
         }
         self.original = text;
