@@ -3514,6 +3514,23 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn glyph_swaps_can_run_late() {
+        let mut f = two_masters();
+        let rules = [DsRule {
+            glyph: "H".into(),
+            with: "O".into(),
+            ranges: Vec::new(),
+        }];
+        assert!(designspace(&f, &[], &rules).contains("<rules>"));
+        f.info.custom_parameters = vec![kernest_core::CustomParameter {
+            name: "Feature for Feature Variations".into(),
+            value: "rclt".into(),
+            disabled: false,
+        }];
+        assert!(designspace(&f, &[], &rules).contains("<rules processing=\"last\">"));
+    }
+
+    #[test]
     fn two_masters_interpolate_outlines_and_metrics() {
         let mut f = two_masters();
         triangle_h(&mut f, 400.0);
