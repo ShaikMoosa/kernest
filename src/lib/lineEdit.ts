@@ -1,0 +1,56 @@
+/** The line of text an Edit View tab holds: where the other glyphs sit around the
+ * one being edited, and which glyphs share its kerning groups (SMO-463). */
+
+/** An item of the line, placed around the edited glyph in font units, y up. */
+export interface LineGlyph {
+  line: number;
+  index: number;
+  name: string;
+  svg: string;
+  x: number;
+  y: number;
+  width: number;
+  lsb: number | null;
+  rsb: number | null;
+}
+
+/** The glyph being edited and everything around it. */
+export interface Placed {
+  line: number;
+  index: number;
+  name: string;
+  around: LineGlyph[];
+}
+
+export interface Spot { line: number; index: number }
+
+type Item = { type: "glyph"; name: string; svg: string; width: number; lsb: number | null; rsb: number | null } | { type: "missing" };
+
+/**
+ * `rows` are the laid-out cells (glyph origins in pixels, y down) at `scale` pixels
+ * a unit. Null when there is no glyph at `at`.
+ */
+export function placeAround(rows: { cells: { ox: number; oy: number }[] }[], lines: Item[][], at: Spot, scale: number): Placed | null {
+  const current = lines[at.line]?.[at.index];
+  const origin = rows[at.line]?.cells[at.index];
+  if (current?.type !== "glyph" || !origin) return null;
+  const around: LineGlyph[] = [];
+  lines.forEach((items, line) => items.forEach((it, index) => {
+    const cell = rows[line]?.cells[index];
+    if (it.type !== "glyph" || !cell || (line === at.line && index === at.index)) return;
+    around.push({ line, index, name: it.name, svg: it.svg, width: it.width, lsb: it.lsb, rsb: it.rsb, x: (cell.ox - origin.ox) / scale, y: (origin.oy - cell.oy) / scale });
+  }));
+  return { line: at.line, index: at.index, name: current.name, around };
+}
+
+/** The text that puts one glyph on a line by itself. */
+export const glyphText = (name: string) => `/${name} `;
+
+/** The other glyphs that kern like `name` on one side of a pair: on the left of it
+ * they share a right group, on the right a left group. */
+export function groupMates(glyphs: { name: string; leftGroup: string | null; rightGroup: string | null }[], name: string, side: "left" | "right", limit = 40): string[] {
+  const key = side === "left" ? "rightGroup" : "leftGroup";
+  const group = glyphs.find((g) => g.name === name)?.[key];
+  if (!group) return [];
+  return glyphs.filter((g) => g[key] === group && g.name !== name).slice(0, limit).map((g) => g.name);
+}
