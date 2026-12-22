@@ -4,12 +4,12 @@
 use kernest_core::model::{Anchor, Layer, Shape};
 use kernest_core::transform::{self, Selection};
 use kernest_core::{background, measure, structure, Guide};
-use tauri::State;
 
 use crate::commands::{
     doc_mut, ensure_glyph_unlocked, layer_view_font, layer_view_of, lock, to_component, to_path,
-    AppState, CmdResult, ComponentInput, Document, LayerView, PathDto,
+    CmdResult, ComponentInput, Document, LayerView, PathDto,
 };
+use crate::docs::Doc;
 
 /// The background as a layer, so the transform and measure engines can work on it.
 fn background_layer(doc: &Document, glyph: &str, key: &str) -> CmdResult<Layer> {
@@ -54,7 +54,7 @@ fn set_guides_in(
 /// Replaces a layer's local guides.
 #[tauri::command]
 pub fn set_guides(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     guides: Vec<Guide>,
@@ -88,7 +88,7 @@ fn set_guide_scope_in(
 /// as one undoable step.
 #[tauri::command]
 pub fn set_guide_scope(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     index: usize,
@@ -161,7 +161,7 @@ fn transform_in(
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn transform(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     selection: Selection,
@@ -261,7 +261,7 @@ fn align_preview_in(
 /// `None` when nothing would move.
 #[tauri::command]
 pub fn align_preview(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     selection: Selection,
@@ -288,7 +288,7 @@ pub fn align_preview(
 /// coordinate to align to instead of the selection's box (a metric line, the width).
 #[tauri::command]
 pub fn align_selection(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     selection: Selection,
@@ -337,7 +337,7 @@ fn background_edit_in(
 /// Moves the selection to / adds it to / swaps it with / clears the background.
 #[tauri::command]
 pub fn background_edit(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     edit: background::Edit,
@@ -372,7 +372,7 @@ fn measure_in(
 /// With `on_background`, the background's outlines are measured instead.
 #[tauri::command]
 pub fn measure(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     p0: [f64; 2],
@@ -398,7 +398,7 @@ pub fn measure(
 /// glyphs and glyphs without a layer give an empty list.
 #[tauri::command]
 pub fn measure_text_line(
-    state: State<AppState>,
+    state: Doc,
     glyphs: Vec<String>,
     master_id: String,
     y: f64,
@@ -459,7 +459,7 @@ fn update_background_in(
 /// background). An empty drawing removes the background.
 #[tauri::command]
 pub fn update_background(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     paths: Vec<PathDto>,

@@ -8,17 +8,17 @@ use std::path::{Path, PathBuf};
 
 use kernest_core::{Annotation, GlyphBitmap, GlyphSvg, LayerImage};
 use serde::{Deserialize, Serialize};
-use tauri::State;
 
 use crate::commands::{
-    doc_mut, ensure_glyph_unlocked, layer_view_of, lock, status, AppState, CmdResult, DocStatus,
-    Document, LayerView,
+    doc_mut, ensure_glyph_unlocked, layer_view_of, lock, status, CmdResult, DocStatus, Document,
+    LayerView,
 };
+use crate::docs::Doc;
 
 /// Replaces one layer's annotations (one undoable step).
 #[tauri::command]
 pub fn set_annotations(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     annotations: Vec<Annotation>,
@@ -40,7 +40,7 @@ pub fn set_annotations(
 /// Sets or (with `None`) removes a layer's image.
 #[tauri::command]
 pub fn set_layer_image(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     image: Option<LayerImage>,
@@ -61,7 +61,7 @@ pub fn set_layer_image(
 /// font unit.
 #[tauri::command]
 pub fn add_layer_image(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     file: String,
@@ -171,7 +171,7 @@ fn probe_image(file: &Path) -> Result<(u32, u32), String> {
 /// locked ones are listed instead.
 #[tauri::command]
 pub fn drop_images_on_glyphs(
-    state: State<AppState>,
+    state: Doc,
     master_id: String,
     drops: Vec<ImageDrop>,
 ) -> CmdResult<DropImagesResult> {
@@ -253,7 +253,7 @@ pub struct ImageData {
 /// The layer image's picture and pixel size, for drawing.
 #[tauri::command]
 pub fn layer_image_data(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
 ) -> CmdResult<Option<ImageData>> {
@@ -307,7 +307,7 @@ pub struct GlyphPicture {
 
 /// A glyph's sbix bitmaps (smallest first) and its SVG drawing.
 #[tauri::command]
-pub fn glyph_pictures(state: State<AppState>, glyph: String) -> CmdResult<Vec<GlyphPicture>> {
+pub fn glyph_pictures(state: Doc, glyph: String) -> CmdResult<Vec<GlyphPicture>> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     pictures(doc, &glyph)
@@ -402,7 +402,7 @@ fn edit_glyph(
 /// standing on the baseline at the left edge.
 #[tauri::command]
 pub fn add_glyph_bitmap(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     file: String,
     ppem: u16,
@@ -431,11 +431,7 @@ pub fn add_glyph_bitmap(
 
 /// Sets the glyph's SVG drawing from a file, scaled so it is as tall as the em.
 #[tauri::command]
-pub fn add_glyph_svg(
-    state: State<AppState>,
-    glyph: String,
-    file: String,
-) -> CmdResult<Vec<GlyphPicture>> {
+pub fn add_glyph_svg(state: Doc, glyph: String, file: String) -> CmdResult<Vec<GlyphPicture>> {
     let text = std::fs::read_to_string(&file).map_err(|e| format!("Couldn't read the SVG: {e}"))?;
     let (_, bx) = kernest_export::bitmap::svg_contents(&text)?;
     let mut guard = lock(&state)?;
@@ -463,7 +459,7 @@ pub fn add_glyph_svg(
 /// `scale` (when given) resizes it.
 #[tauri::command]
 pub fn place_glyph_picture(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     ppem: u16,
     x: f64,
@@ -498,11 +494,7 @@ pub fn place_glyph_picture(
 
 /// Removes a picture: the bitmap for `ppem`, or the SVG when `ppem` is 0.
 #[tauri::command]
-pub fn remove_glyph_picture(
-    state: State<AppState>,
-    glyph: String,
-    ppem: u16,
-) -> CmdResult<Vec<GlyphPicture>> {
+pub fn remove_glyph_picture(state: Doc, glyph: String, ppem: u16) -> CmdResult<Vec<GlyphPicture>> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     edit_glyph(doc, &glyph, |g| {

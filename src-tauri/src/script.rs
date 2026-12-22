@@ -12,10 +12,11 @@ use std::sync::{Arc, Mutex};
 
 use kernest_script::{DrawItem, Kind, OutputLine, Request, RunnerConfig, Selection};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, Webview};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::commands::{doc_mut, lock, AppState, CmdResult};
+use crate::docs::Documents;
 use crate::settings::{kernest_dir, SettingsState};
 
 /// The cancel token of the script currently running, if any.
@@ -306,7 +307,8 @@ fn selection(
 /// (unless it is a reporter). Holds the cancel token so `cancel_script` can stop it.
 fn execute(
     app: &AppHandle,
-    state: &State<AppState>,
+    label: &str,
+    state: &AppState,
     script_state: &State<ScriptState>,
     config: &RunnerConfig,
     request: Request,
@@ -325,7 +327,7 @@ fn execute(
     }
 
     let outcome = kernest_script::run(config, &request, token.clone(), |line| {
-        let _ = app.emit("script-output", &line);
+        let _ = app.emit_to(label, "script-output", &line);
     });
 
     {
@@ -423,6 +425,7 @@ pub fn list_plugins(app: AppHandle, settings: State<SettingsState>) -> CmdResult
 #[tauri::command]
 pub async fn run_script(
     app: AppHandle,
+    webview: Webview,
     code: Option<String>,
     path: Option<String>,
     current: Option<String>,
@@ -430,7 +433,7 @@ pub async fn run_script(
     glyphs: Vec<String>,
 ) -> CmdResult<ScriptResult> {
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
+        let state = app.state::<Documents>().of(webview.label());
         let settings = app.state::<SettingsState>();
         let script_state = app.state::<ScriptState>();
         let config = runner_config(&app, &settings_of(&settings)?)?;
@@ -450,7 +453,15 @@ pub async fn run_script(
         let mut request = Request::new(kind, font, sel);
         request.code = code;
         request.path = path;
-        execute(&app, &state, &script_state, &config, request, true)
+        execute(
+            &app,
+            webview.label(),
+            &state,
+            &script_state,
+            &config,
+            request,
+            true,
+        )
     })
     .await
     .map_err(|e| format!("Internal error: script task failed: {e}"))?
@@ -506,6 +517,7 @@ fn find_plugin(
 #[tauri::command]
 pub async fn run_filter_plugin(
     app: AppHandle,
+    webview: Webview,
     name: String,
     params: serde_json::Value,
     current: Option<String>,
@@ -513,7 +525,7 @@ pub async fn run_filter_plugin(
     glyphs: Vec<String>,
 ) -> CmdResult<ScriptResult> {
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
+        let state = app.state::<Documents>().of(webview.label());
         let settings = app.state::<SettingsState>();
         let script_state = app.state::<ScriptState>();
         let (entry, _manifest) = find_plugin(&app, &settings, &name)?;
@@ -529,7 +541,15 @@ pub async fn run_filter_plugin(
         let mut request = Request::new(Kind::Filter, font, sel);
         request.path = Some(entry.to_string_lossy().to_string());
         request.params = params;
-        execute(&app, &state, &script_state, &config, request, true)
+        execute(
+            &app,
+            webview.label(),
+            &state,
+            &script_state,
+            &config,
+            request,
+            true,
+        )
     })
     .await
     .map_err(|e| format!("Internal error: script task failed: {e}"))?
@@ -538,12 +558,13 @@ pub async fn run_filter_plugin(
 #[tauri::command]
 pub async fn reporter_draw(
     app: AppHandle,
+    webview: Webview,
     name: String,
     glyph: String,
     master_id: String,
 ) -> CmdResult<Vec<DrawItem>> {
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
+        let state = app.state::<Documents>().of(webview.label());
         let settings = app.state::<SettingsState>();
         let script_state = app.state::<ScriptState>();
         let (entry, _manifest) = find_plugin(&app, &settings, &name)?;
@@ -561,7 +582,15 @@ pub async fn reporter_draw(
         };
         let mut request = Request::new(Kind::Reporter, font, sel);
         request.path = Some(entry.to_string_lossy().to_string());
-        let result = execute(&app, &state, &script_state, &config, request, false)?;
+        let result = execute(
+            &app,
+            webview.label(),
+            &state,
+            &script_state,
+            &config,
+            request,
+            false,
+        )?;
         if !result.ok {
             return Err(result
                 .error

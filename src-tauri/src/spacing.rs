@@ -11,9 +11,9 @@ use kernest_core::text::{parse, Token};
 use kernest_core::vertical;
 use kernest_core::{Font, KernPair, Layer, Metrics, MetricsKeys, Shape};
 use serde::Serialize;
-use tauri::State;
 
-use crate::commands::{doc_mut, lock, status, AppState, CmdResult, DocStatus, Document};
+use crate::commands::{doc_mut, lock, status, CmdResult, DocStatus, Document};
+use crate::docs::Doc;
 
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -340,7 +340,7 @@ fn layout(
 
 #[tauri::command]
 pub fn text_layout(
-    state: State<AppState>,
+    state: Doc,
     text: String,
     master_id: String,
     location: Option<Location>,
@@ -402,7 +402,7 @@ pub struct KernEditResult {
 /// "rightException" | "exception". A value of 0 removes the pair.
 #[tauri::command]
 pub fn set_glyph_kerning(
-    state: State<AppState>,
+    state: Doc,
     master_id: String,
     left: String,
     right: String,
@@ -439,7 +439,7 @@ pub struct KerningList {
 }
 
 #[tauri::command]
-pub fn kerning_list(state: State<AppState>, master_id: String) -> CmdResult<KerningList> {
+pub fn kerning_list(state: Doc, master_id: String) -> CmdResult<KerningList> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     if doc.font.master(&master_id).is_none() {
@@ -494,7 +494,7 @@ pub struct KernTidyResult {
 /// Renames a kerning group in every glyph and pair, as one undo step.
 #[tauri::command]
 pub fn rename_kerning_group(
-    state: State<AppState>,
+    state: Doc,
     left_side: bool,
     old: String,
     new: String,
@@ -515,7 +515,7 @@ pub fn rename_kerning_group(
 /// Kerning › Compress or Clean Up (S56), in one master or all of them, as one undo step.
 #[tauri::command]
 pub fn tidy_kerning(
-    state: State<AppState>,
+    state: Doc,
     master_id: String,
     all_masters: bool,
     compress: bool,
@@ -563,7 +563,7 @@ pub fn tidy_kerning(
 /// values already there; otherwise only missing pairs are added.
 #[tauri::command]
 pub fn paste_kerning(
-    state: State<AppState>,
+    state: Doc,
     master_id: String,
     pairs: Vec<KernPair>,
     overwrite: bool,
@@ -597,7 +597,7 @@ pub fn paste_kerning(
 /// Sets a pair by its sides as written in the kerning window (glyph names or @groups).
 #[tauri::command]
 pub fn set_kerning_pair(
-    state: State<AppState>,
+    state: Doc,
     master_id: String,
     left: String,
     right: String,
@@ -615,7 +615,7 @@ pub fn set_kerning_pair(
 /// Sets a glyph's left and right kerning groups (empty clears).
 #[tauri::command]
 pub fn set_glyph_groups(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     left_group: Option<String>,
     right_group: Option<String>,

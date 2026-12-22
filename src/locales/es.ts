@@ -3265,4 +3265,13 @@ export const es: Dict = {
   "{name} mapping of {font}": "Correspondencia de {name} en {font}",
   "Show Group Members": "Mostrar miembros del grupo",
   "Kerning with {glyph}": "Kerning con {glyph}",
+  "Compare Family…": "Comparar familia…",
+  "Compare Family": "Comparar familia",
+  "All open fonts": "Todas las fuentes abiertas",
+  "{n} fonts, with all their styles": {"one": "{n} fuente, con todos sus estilos", "other": "{n} fuentes, con todos sus estilos"},
+  "another open font": "otra fuente abierta",
+  "Which font?": "¿Qué fuente?",
+  "Open in other windows:": "Abiertas en otras ventanas:",
+  "Choose a file…": "Elegir un archivo…",
+  "Missing glyphs": "Glifos que faltan",
 };

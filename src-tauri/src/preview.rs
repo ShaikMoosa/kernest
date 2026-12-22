@@ -10,9 +10,9 @@ use serde::Serialize;
 use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::{pen::PathElement, DrawSettings, HintingInstance, HintingMode};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
-use tauri::State;
 
-use crate::commands::{doc_mut, lock, status, AppState, CmdResult, DocStatus, Document};
+use crate::commands::{doc_mut, lock, status, CmdResult, DocStatus, Document};
+use crate::docs::Doc;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,7 +49,7 @@ pub struct PixelPreviewView {
 /// master or an interpolated location. Read-only: nothing to undo.
 #[tauri::command]
 pub fn pixel_preview(
-    state: State<AppState>,
+    state: Doc,
     text: String,
     master_id: String,
     location: Option<Location>,
@@ -186,7 +186,7 @@ pub struct TtPreviewView {
 /// would hint it (the autohinter, then its manual hints).
 #[tauri::command]
 pub fn tt_preview(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     ppem: u16,

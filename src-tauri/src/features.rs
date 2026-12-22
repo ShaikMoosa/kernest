@@ -15,12 +15,12 @@ use kernest_core::geometry::svg_path;
 use kernest_core::interpolate::Interpolator;
 use kernest_core::{Font, Layer, Metrics};
 use serde::Serialize;
-use tauri::State;
 
 use crate::commands::{
     color_views, css_palette, doc_mut, lock, status, AppState, CmdResult, ColorLayerView,
     DocStatus, Document,
 };
+use crate::docs::Doc;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -88,13 +88,13 @@ fn edit(
 }
 
 #[tauri::command]
-pub fn features(state: State<AppState>) -> CmdResult<FeaturesView> {
+pub fn features(state: Doc) -> CmdResult<FeaturesView> {
     let mut guard = lock(&state)?;
     Ok(view(doc_mut(&mut guard)?))
 }
 
 #[tauri::command]
-pub fn set_features(state: State<AppState>, text: String) -> CmdResult<FeaturesView> {
+pub fn set_features(state: Doc, text: String) -> CmdResult<FeaturesView> {
     edit(&state, |f| {
         let mut next = f.clone();
         next.features = text;
@@ -107,7 +107,7 @@ pub fn set_features(state: State<AppState>, text: String) -> CmdResult<FeaturesV
 /// code doesn't have. Empty when they all apply.
 #[tauri::command]
 pub fn check_feature_parameters(
-    state: State<AppState>,
+    state: Doc,
     parameters: Vec<kernest_core::CustomParameter>,
 ) -> CmdResult<Vec<String>> {
     let mut guard = lock(&state)?;
@@ -123,10 +123,7 @@ fn feature_parameter_warnings(
 }
 
 #[tauri::command]
-pub fn set_automatic_features(
-    state: State<AppState>,
-    automatic: Vec<String>,
-) -> CmdResult<FeaturesView> {
+pub fn set_automatic_features(state: Doc, automatic: Vec<String>) -> CmdResult<FeaturesView> {
     edit(&state, |f| {
         let mut next = f.clone();
         kernest_core::features::set_automatic(&mut next, automatic.into_iter().collect());
@@ -137,7 +134,7 @@ pub fn set_automatic_features(
 /// Features › Update (SMO-24): switches on every automatic feature the glyph names
 /// now allow, except the ones switched off.
 #[tauri::command]
-pub fn update_features(state: State<AppState>) -> CmdResult<FeaturesView> {
+pub fn update_features(state: Doc) -> CmdResult<FeaturesView> {
     edit(&state, |f| {
         let mut next = f.clone();
         kernest_core::features::update(&mut next);
@@ -147,7 +144,7 @@ pub fn update_features(state: State<AppState>) -> CmdResult<FeaturesView> {
 
 /// The order the generated features are written in (SMO-24), dragged in the list.
 #[tauri::command]
-pub fn set_feature_order(state: State<AppState>, order: Vec<String>) -> CmdResult<FeaturesView> {
+pub fn set_feature_order(state: Doc, order: Vec<String>) -> CmdResult<FeaturesView> {
     edit(&state, |f| {
         let mut next = f.clone();
         kernest_core::features::set_order(&mut next, order);
@@ -248,10 +245,7 @@ fn preview_in(doc: &Document, incoming: &str) -> CmdResult<FeatureImportPreview>
 
 /// Shows what a `.fea` file would add and replace, without changing the font.
 #[tauri::command]
-pub fn preview_feature_import(
-    state: State<AppState>,
-    path: String,
-) -> CmdResult<FeatureImportPreview> {
+pub fn preview_feature_import(state: Doc, path: String) -> CmdResult<FeatureImportPreview> {
     let incoming = read_fea(&path)?;
     let mut guard = lock(&state)?;
     preview_in(doc_mut(&mut guard)?, &incoming)
@@ -273,7 +267,7 @@ fn import_in(doc: &mut Document, incoming: &str) -> CmdResult<FeaturesView> {
 
 /// Merges a `.fea` file into the feature text as one undoable step.
 #[tauri::command]
-pub fn import_features(state: State<AppState>, path: String) -> CmdResult<FeaturesView> {
+pub fn import_features(state: Doc, path: String) -> CmdResult<FeaturesView> {
     let incoming = read_fea(&path)?;
     let mut guard = lock(&state)?;
     import_in(doc_mut(&mut guard)?, &incoming)
@@ -344,7 +338,7 @@ pub(crate) fn preview_font(
 /// Off the main thread, and compiled from a copy so editing isn't held up.
 #[tauri::command(async)]
 pub fn preview_font_bytes(
-    state: State<AppState>,
+    state: Doc,
     master_id: String,
     location: Option<Location>,
 ) -> CmdResult<tauri::ipc::Response> {
@@ -529,7 +523,7 @@ fn runs(line: &str, direction: Option<TextDirection>) -> Vec<(usize, usize, rust
 /// compiled preview of the current master, for the text view's feature preview.
 #[tauri::command]
 pub fn shape_text(
-    state: State<AppState>,
+    state: Doc,
     text: String,
     master_id: String,
     location: Option<Location>,

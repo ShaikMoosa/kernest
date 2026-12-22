@@ -171,6 +171,76 @@ pub fn paste_as_components(font: &Font, targets: &[String], glyphs: &[Glyph]) ->
     Ok(f)
 }
 
+/// The glyphs `names` use as components, however deep, without `names` themselves:
+/// they travel with a copy so its components find their bases in another font.
+pub fn component_bases(font: &Font, names: &[String]) -> Vec<Glyph> {
+    let mut seen: std::collections::BTreeSet<&str> = names.iter().map(String::as_str).collect();
+    let mut out = Vec::new();
+    let mut queue: Vec<&Glyph> = names.iter().filter_map(|n| font.glyph(n)).collect();
+    while let Some(g) = queue.pop() {
+        for shape in g.layers.iter().flat_map(|l| &l.shapes) {
+            if let Shape::Component { base, .. } = shape {
+                if let Some(b) = font.glyph(base) {
+                    if seen.insert(&b.name) {
+                        out.push(b.clone());
+                        queue.push(b);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Adds a copied glyph the font lacks, with a layer for every master. A code point
+/// another glyph has stays with that glyph.
+fn add(f: &mut Font, clip: &Glyph) {
+    let mut g = clip.clone();
+    remap_masters(&mut g, f);
+    g.unicodes
+        .retain(|u| !f.glyphs.iter().any(|x| x.unicodes.contains(u)));
+    g.locked = false;
+    let first = g.layers.iter().find(|l| l.is_master()).cloned();
+    if let Some(first) = first {
+        for m in &f.masters {
+            if !g
+                .layers
+                .iter()
+                .any(|l| l.is_master() && l.master_id == m.id)
+            {
+                let mut l = first.clone();
+                l.master_id = m.id.clone();
+                l.id = None;
+                g.layers.push(l);
+            }
+        }
+    }
+    f.glyphs.push(g);
+}
+
+/// Adds the component bases the font doesn't have; those it has stay as they are.
+pub fn add_missing(font: &Font, bases: &[Glyph]) -> Font {
+    let mut f = font.clone();
+    for clip in bases {
+        if f.glyph(&clip.name).is_none() {
+            add(&mut f, clip);
+        }
+    }
+    f
+}
+
+/// Edit › Paste: copied glyphs replace those of the same name and the others are
+/// added, so their components link up again.
+pub fn paste_glyphs(font: &Font, glyphs: &[Glyph], bases: &[Glyph]) -> R<Font> {
+    let new: Vec<Glyph> = glyphs
+        .iter()
+        .filter(|g| font.glyph(&g.name).is_none())
+        .cloned()
+        .collect();
+    let replaced = paste_same_named(font, glyphs)?;
+    Ok(add_missing(&add_missing(&replaced, &new), bases))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -260,6 +330,33 @@ mod tests {
         let out2 = paste_as_components(&f, &["A".into()], &[dup.clone(), dup]).unwrap();
         assert!(out2.glyph("brandnew").is_some() && out2.glyph("brandnew.001").is_some());
         out2.validate().unwrap();
+    }
+
+    #[test]
+    fn pasting_into_another_font_brings_component_bases() {
+        let mut from = sample_font();
+        let mut composite = clip_of(&from, "H");
+        composite.name = "Hcomp".into();
+        composite.unicodes.clear();
+        for l in &mut composite.layers {
+            l.shapes = vec![Shape::component("H", IDENTITY)];
+        }
+        from.glyphs.push(composite);
+        let bases = component_bases(&from, &["Hcomp".into()]);
+        assert_eq!(bases.len(), 1);
+        assert_eq!(bases[0].name, "H");
+
+        let mut to = sample_font();
+        to.glyphs.retain(|g| g.name != "H");
+        to.kerning.clear();
+        let out = paste_glyphs(&to, &[clip_of(&from, "Hcomp")], &bases).unwrap();
+        assert!(out.glyph("H").is_some() && out.glyph("Hcomp").is_some());
+        out.validate().unwrap();
+        // A base the font already has is left as it is.
+        let mut own = sample_font();
+        own.glyph_mut("H").unwrap().layers[0].width = 123.0;
+        let out = paste_glyphs(&own, &[clip_of(&from, "Hcomp")], &bases).unwrap();
+        assert_eq!(out.glyph("H").unwrap().layers[0].width, 123.0);
     }
 
     #[test]

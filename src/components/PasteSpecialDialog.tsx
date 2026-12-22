@@ -8,7 +8,7 @@ interface Props {
   /** The glyphs a selection or components paste lands in. */
   targets: string[];
   onCancel: () => void;
-  onPaste: (mode: PasteMode, glyphs: ClipGlyph[]) => Promise<void>;
+  onPaste: (mode: PasteMode, glyphs: ClipGlyph[], bases: ClipGlyph[]) => Promise<void>;
 }
 
 const MODES: { id: PasteMode; label: string; hint: string }[] = [
@@ -20,13 +20,14 @@ const MODES: { id: PasteMode; label: string; hint: string }[] = [
 /** Edit › Paste Special… — paste copied glyphs by name, into the selection, or as components. */
 export function PasteSpecialDialog({ targets, onCancel, onPaste }: Props) {
   const [clip, setClip] = useState<ClipGlyph[] | null>(null);
+  const [bases, setBases] = useState<ClipGlyph[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [mode, setMode] = useState<PasteMode>("same-name");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    readGlyphClipboard().then((g) => { setClip(g); setLoaded(true); });
+    readGlyphClipboard().then((g) => { setClip(g?.glyphs ?? null); setBases(g?.bases ?? []); setLoaded(true); });
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -40,7 +41,7 @@ export function PasteSpecialDialog({ targets, onCancel, onPaste }: Props) {
     if (!clip || !canPaste) return;
     setBusy(true);
     try {
-      await onPaste(mode, clip);
+      await onPaste(mode, clip, bases);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);

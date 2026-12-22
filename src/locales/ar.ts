@@ -3464,4 +3464,13 @@ export const ar: Dict = {
   "{name} mapping of {font}": "تعيين {name} في {font}",
   "Show Group Members": "إظهار أعضاء المجموعة",
   "Kerning with {glyph}": "تقنين المسافة مع {glyph}",
+  "Compare Family…": "مقارنة العائلة…",
+  "Compare Family": "مقارنة العائلة",
+  "All open fonts": "كل الخطوط المفتوحة",
+  "{n} fonts, with all their styles": {"zero": "{n} خط بكل أنماطه", "one": "خط واحد بكل أنماطه", "two": "خطان بكل أنماطهما", "few": "{n} خطوط بكل أنماطها", "many": "{n} خطًا بكل أنماطها", "other": "{n} خط بكل أنماطه"},
+  "another open font": "خط آخر مفتوح",
+  "Which font?": "أي خط؟",
+  "Open in other windows:": "مفتوحة في نوافذ أخرى:",
+  "Choose a file…": "اختيار ملف…",
+  "Missing glyphs": "محارف ناقصة",
 };

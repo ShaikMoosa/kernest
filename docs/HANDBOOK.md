@@ -47,6 +47,15 @@ A Kernest font is a **`.kernest` folder**. Inside it, `font.json` holds the font
 - **Save** (Ctrl+S) and **Save As** (Ctrl+Shift+S): the title bar shows **Edited** while there are unsaved changes, and Kernest asks before closing a font with unsaved changes.
 - **Open Sample Font**: a ready-made font to try things out with.
 
+### Several fonts at once
+
+Each font has its own window, with its own tabs and undo history. Once a window holds a font, opening, importing or creating another one opens a new window; a `.kernest` project that is already open comes to the front instead. Closing a window asks about that font's unsaved changes only, and **File › Exit** asks in each. The preview windows follow the font window used last.
+
+- **Copy glyphs** with Ctrl+C in the Glyphs tab and paste with Ctrl+V in another window: glyphs of the same name are replaced, the rest are added, and missing components come along.
+- **Kerning** copied in one window can be pasted in another.
+- **Compare with Font**, **Add masters from a font** and **Compare Family** list the other open fonts.
+- **Export › All open fonts** builds every style of every open font into one folder.
+
 ### Opening fonts from Windows
 
 - **Right-click a `.kernest` folder › Open in Kernest.** A `.kernest` font is a folder, so double-clicking it opens it in Explorer, as with any folder. (On Windows 11, look under **Show more options** if it isn't on the short menu.)
@@ -768,6 +777,8 @@ A font with masks, annotations, images, interpolation curves, virtual masters or
 - Type in the filter box to find a glyph, pair or field, switch sections on and off, and choose which kinds of glyph difference to list. Long sections show 200 rows at a time; **Show more** adds the next 200.
 
 The report changes neither font.
+
+**File › Compare Family…** lists the settings in which the open fonts differ, such as names, vertical metrics and missing glyphs.
 
 Switch the master you're editing with the buttons at the top right. Previews interpolate live.
 

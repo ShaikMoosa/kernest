@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
+use crate::docs::Doc;
 use kernest_core::edit::{component_creates_cycle, with_metric, Affected, History, MetricEdit};
 use kernest_core::geometry::{sidebearings, svg_path};
 use kernest_core::glyphdata::{codepoints_for, GLYPH_SETS};
@@ -19,7 +20,6 @@ use kernest_core::{
     SmartAxis,
 };
 use serde::{Deserialize, Serialize};
-use tauri::State;
 
 /// A compiled preview font with the revision and location it was built from,
 /// plus the glyph order its ids map to.
@@ -68,8 +68,12 @@ impl Document {
     }
 }
 
+/// One window's document, and what File › Compare last compared it with.
 #[derive(Default)]
-pub struct AppState(Mutex<Option<Document>>);
+pub struct AppState(
+    Mutex<Option<Document>>,
+    pub(crate) Mutex<Option<crate::fontinfo::CompareSource>>,
+);
 
 pub(crate) type CmdResult<T> = Result<T, String>;
 
@@ -1092,9 +1096,7 @@ pub fn glyph_data_files() -> Vec<kernest_core::customdata::LoadedFile> {
 /// Reads the custom glyph data files again (after adding or editing one) and returns
 /// what was read; the caller reloads Font View.
 #[tauri::command]
-pub fn reload_glyph_data(
-    state: State<AppState>,
-) -> CmdResult<Vec<kernest_core::customdata::LoadedFile>> {
+pub fn reload_glyph_data(state: Doc) -> CmdResult<Vec<kernest_core::customdata::LoadedFile>> {
     let dir = {
         let guard = lock(&state)?;
         guard.as_ref().and_then(|d| {
@@ -1141,21 +1143,18 @@ pub fn glyph_sets() -> Vec<GlyphSetInfo> {
 }
 
 #[tauri::command]
-pub fn new_font(
-    state: State<AppState>,
-    setup: kernest_core::wizard::NewFontSetup,
-) -> CmdResult<FontView> {
+pub fn new_font(state: Doc, setup: kernest_core::wizard::NewFontSetup) -> CmdResult<FontView> {
     load_custom_glyph_data(None);
     replace_dirty(&state, kernest_core::wizard::create_font(&setup)?)
 }
 
 #[tauri::command]
-pub fn open_sample(state: State<AppState>) -> CmdResult<FontView> {
+pub fn open_sample(state: Doc) -> CmdResult<FontView> {
     replace(&state, Document::new(sample::lesson_font(), None))
 }
 
 #[tauri::command]
-pub fn open_font(state: State<AppState>, path: String) -> CmdResult<FontView> {
+pub fn open_font(state: Doc, path: String) -> CmdResult<FontView> {
     let mut dir = PathBuf::from(&path);
     // Accept the package folder or any file inside it (e.g. font.json picked in a file dialog).
     if dir.is_file() {
@@ -1171,7 +1170,7 @@ pub fn open_font(state: State<AppState>, path: String) -> CmdResult<FontView> {
 /// Saves to `path` if given (Save As), otherwise to the document's current path.
 /// Returns the path saved to.
 #[tauri::command]
-pub fn save_font(state: State<AppState>, path: Option<String>) -> CmdResult<String> {
+pub fn save_font(state: Doc, path: Option<String>) -> CmdResult<String> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let target = match path {
@@ -1196,19 +1195,19 @@ pub fn save_font(state: State<AppState>, path: Option<String>) -> CmdResult<Stri
 }
 
 #[tauri::command]
-pub fn close_font(state: State<AppState>) -> CmdResult<()> {
+pub fn close_font(state: Doc) -> CmdResult<()> {
     *lock(&state)? = None;
     Ok(())
 }
 
 #[tauri::command]
-pub fn font_view(state: State<AppState>, master_id: Option<String>) -> CmdResult<FontView> {
+pub fn font_view(state: Doc, master_id: Option<String>) -> CmdResult<FontView> {
     let mut guard = lock(&state)?;
     font_view_of(doc_mut(&mut guard)?, master_id.as_deref())
 }
 
 #[tauri::command]
-pub fn doc_status(state: State<AppState>) -> CmdResult<DocStatus> {
+pub fn doc_status(state: Doc) -> CmdResult<DocStatus> {
     let mut guard = lock(&state)?;
     Ok(status(doc_mut(&mut guard)?))
 }
@@ -1216,11 +1215,7 @@ pub fn doc_status(state: State<AppState>) -> CmdResult<DocStatus> {
 // ---------- Editing commands ----------
 
 #[tauri::command]
-pub fn glyph_layer(
-    state: State<AppState>,
-    glyph: String,
-    master_id: String,
-) -> CmdResult<LayerView> {
+pub fn glyph_layer(state: Doc, glyph: String, master_id: String) -> CmdResult<LayerView> {
     let mut guard = lock(&state)?;
     layer_view_of(doc_mut(&mut guard)?, &glyph, &master_id)
 }
@@ -1228,7 +1223,7 @@ pub fn glyph_layer(
 /// Replaces the outlines and width of a layer. Components and anchors are kept.
 #[tauri::command]
 pub fn update_layer(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     width: f64,
@@ -1283,7 +1278,7 @@ pub fn update_layer(
 /// or moves the outlines sideways inside the width by `value` ("shift").
 #[tauri::command]
 pub fn set_metric(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     metric: String,
@@ -1323,7 +1318,7 @@ pub fn set_metric(
 /// One undoable step.
 #[tauri::command]
 pub fn set_glyph_hints(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     hints: Vec<Hint>,
@@ -1349,7 +1344,7 @@ pub fn set_glyph_hints(
 /// compatible. `paths` limits Add Extremes to those paths.
 #[tauri::command]
 pub fn path_operation(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     operation: String,
@@ -1623,7 +1618,7 @@ fn path_edit_in(
 
 /// A name for Component from Selection to suggest (`_part.<glyph>`).
 #[tauri::command]
-pub fn suggest_component_name(state: State<AppState>, glyph: String) -> CmdResult<String> {
+pub fn suggest_component_name(state: Doc, glyph: String) -> CmdResult<String> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     Ok(kernest_core::componentize::suggest_name(&doc.font, &glyph))
@@ -1633,7 +1628,7 @@ pub fn suggest_component_name(state: State<AppState>, glyph: String) -> CmdResul
 /// new glyph `name`, replaced by a component of it in every master. One undoable step.
 #[tauri::command]
 pub fn component_from_selection(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     selection: kernest_core::transform::Selection,
@@ -1656,7 +1651,7 @@ pub fn component_from_selection(
 
 #[tauri::command]
 pub fn path_edit(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     operation: String,
@@ -1682,7 +1677,7 @@ pub fn path_edit(
 /// (Handbook 9.1.9). One undoable step.
 #[tauri::command]
 pub fn set_component_locked(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     component: usize,
@@ -1824,7 +1819,7 @@ fn engine_svg(font: &Font, layer: &Layer) -> String {
 /// Makes the `path`-th path a mask (or not), in every master.
 #[tauri::command]
 pub fn set_path_mask(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     path: usize,
@@ -1869,12 +1864,7 @@ fn path_nodes(l: &kernest_core::Layer) -> PathNodes {
 /// The HOI tool's view of a master layer along `axis` (the first axis that has a
 /// neighbour when `axis` is empty or has none).
 #[tauri::command]
-pub fn hoi_view(
-    state: State<AppState>,
-    glyph: String,
-    master_id: String,
-    axis: String,
-) -> CmdResult<HoiView> {
+pub fn hoi_view(state: Doc, glyph: String, master_id: String, axis: String) -> CmdResult<HoiView> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     hoi_view_in(&doc.font, &glyph, &master_id, axis)
@@ -1937,7 +1927,7 @@ fn hoi_view_in(
 /// every master and intermediate layer of a glyph, judged against `master_id`.
 #[tauri::command]
 pub fn master_compatibility(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
 ) -> CmdResult<kernest_core::compat::Compatibility> {
@@ -1957,7 +1947,7 @@ pub struct GlyphUse {
 
 /// The glyphs that use `glyph` as a component, directly or nested, in font order.
 #[tauri::command]
-pub fn glyphs_using(state: State<AppState>, glyph: String) -> CmdResult<Vec<GlyphUse>> {
+pub fn glyphs_using(state: Doc, glyph: String) -> CmdResult<Vec<GlyphUse>> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     if doc.font.glyph(&glyph).is_none() {
@@ -1976,7 +1966,7 @@ pub fn glyphs_using(state: State<AppState>, glyph: String) -> CmdResult<Vec<Glyp
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn set_hoi(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     axis: String,
@@ -1994,7 +1984,7 @@ pub fn set_hoi(
 /// The TrueType Instructor (SMO-72 part 2): replaces a layer's manual TrueType hints.
 #[tauri::command]
 pub fn set_tt_hints(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     hints: Vec<kernest_core::TtHint>,
@@ -2009,7 +1999,7 @@ pub fn set_tt_hints(
 /// Shape Order: puts the layer's shapes (paths and components) in a new order.
 #[tauri::command]
 pub fn reorder_shapes(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     order: Vec<usize>,
@@ -2025,7 +2015,7 @@ pub fn reorder_shapes(
 /// Places a corner, cap or segment component on a path node, in every master.
 #[tauri::command]
 pub fn add_path_part(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     part: kernest_core::parts::PathPart,
@@ -2040,7 +2030,7 @@ pub fn add_path_part(
 /// Changes or (with `None`) removes one of the layer's parts, in every master.
 #[tauri::command]
 pub fn set_path_part(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     index: usize,
@@ -2055,11 +2045,7 @@ pub fn set_path_part(
 
 /// Decompose: the glyph's corner, cap and segment components become outline.
 #[tauri::command]
-pub fn decompose_parts(
-    state: State<AppState>,
-    glyph: String,
-    master_id: String,
-) -> CmdResult<LayerView> {
+pub fn decompose_parts(state: Doc, glyph: String, master_id: String) -> CmdResult<LayerView> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     stroke_edit(doc, &glyph, &master_id, |f| {
@@ -2088,7 +2074,7 @@ fn stroke_edit(
 
 /// Adds the `pixel` glyph the pixel tool draws with: a `size` square in every master.
 #[tauri::command]
-pub fn add_pixel_glyph(state: State<AppState>, size: f64) -> CmdResult<DocStatus> {
+pub fn add_pixel_glyph(state: Doc, size: f64) -> CmdResult<DocStatus> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let next = kernest_core::pixel::add_pixel_glyph(&doc.font, size)?;
@@ -2106,7 +2092,7 @@ pub fn add_pixel_glyph(state: State<AppState>, size: f64) -> CmdResult<DocStatus
 /// layer, as one undoable step.
 #[tauri::command]
 pub fn set_pixels(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     cells: Vec<[f64; 2]>,
@@ -2135,7 +2121,7 @@ pub fn set_pixels(
 /// Strokes the `path`-th path (or fills it again with `None`), in every master.
 #[tauri::command]
 pub fn set_path_stroke(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     path: usize,
@@ -2151,7 +2137,7 @@ pub fn set_path_stroke(
 /// Sets or clears the pen width at an on-curve node of a stroked path.
 #[tauri::command]
 pub fn set_pen_width(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     path: usize,
@@ -2167,11 +2153,7 @@ pub fn set_pen_width(
 
 /// Expand Outline: the glyph's stroked paths become outlines, in every layer.
 #[tauri::command]
-pub fn expand_strokes(
-    state: State<AppState>,
-    glyph: String,
-    master_id: String,
-) -> CmdResult<LayerView> {
+pub fn expand_strokes(state: Doc, glyph: String, master_id: String) -> CmdResult<LayerView> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     stroke_edit(doc, &glyph, &master_id, |f| {
@@ -2181,7 +2163,7 @@ pub fn expand_strokes(
 
 #[tauri::command]
 pub fn set_path_locked(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     path: usize,
@@ -2210,11 +2192,7 @@ fn set_glyph_locked_in(doc: &mut Document, glyph: &str, locked: bool) -> CmdResu
 }
 
 #[tauri::command]
-pub fn set_glyph_locked(
-    state: State<AppState>,
-    glyph: String,
-    locked: bool,
-) -> CmdResult<DocStatus> {
+pub fn set_glyph_locked(state: Doc, glyph: String, locked: bool) -> CmdResult<DocStatus> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     set_glyph_locked_in(doc, &glyph, locked)
@@ -2590,7 +2568,7 @@ fn run_filter_in(
 
 #[tauri::command]
 pub fn run_filter(
-    state: State<AppState>,
+    state: Doc,
     current: String,
     master_id: String,
     glyphs: Vec<String>,
@@ -2613,7 +2591,7 @@ pub fn run_filter(
 
 #[tauri::command]
 pub fn filter_preview(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     name: String,
@@ -2628,7 +2606,7 @@ pub fn filter_preview(
 /// "width", and applies it right away. One undoable step.
 #[tauri::command]
 pub fn set_metrics_key(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     metric: String,
@@ -2714,7 +2692,7 @@ pub fn set_metrics_key(
 /// Sets the smart values of component `index` (among the layer's components).
 #[tauri::command]
 pub fn set_component_smart(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     index: usize,
@@ -2745,7 +2723,7 @@ pub struct UpdateMetricsResult {
 
 /// Glyph › Update Metrics: applies every metrics key in the font (one undoable step).
 #[tauri::command]
-pub fn update_metrics(state: State<AppState>) -> CmdResult<UpdateMetricsResult> {
+pub fn update_metrics(state: Doc) -> CmdResult<UpdateMetricsResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let (next, problems) = kernest_core::metricskeys::apply_all(&doc.font);
@@ -2772,7 +2750,7 @@ pub struct BatchResult {
 /// step, across compatible masters just like the single-glyph command.
 #[tauri::command]
 pub fn batch_path_operation(
-    state: State<AppState>,
+    state: Doc,
     glyphs: Vec<String>,
     master_id: String,
     operation: String,
@@ -2810,7 +2788,7 @@ fn apply_batch(doc: &mut Document, next: kernest_core::Font) -> CmdResult<BatchR
 /// selected glyph around a point of its own box (one undoable step).
 #[tauri::command]
 pub fn batch_transform(
-    state: State<AppState>,
+    state: Doc,
     glyphs: Vec<String>,
     master_id: String,
     affine: [f64; 6],
@@ -2846,7 +2824,7 @@ pub struct BatchMetricsResult {
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn batch_set_metrics(
-    state: State<AppState>,
+    state: Doc,
     glyphs: Vec<String>,
     master_id: String,
     lsb: Option<f64>,
@@ -2875,10 +2853,7 @@ pub fn batch_set_metrics(
 /// Font View › Batch › Update Metrics: applies metrics keys only to the selected glyphs
 /// (one undoable step); referenced glyphs outside the selection keep their metrics.
 #[tauri::command]
-pub fn update_metrics_for(
-    state: State<AppState>,
-    glyphs: Vec<String>,
-) -> CmdResult<UpdateMetricsResult> {
+pub fn update_metrics_for(state: Doc, glyphs: Vec<String>) -> CmdResult<UpdateMetricsResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let (next, problems) = kernest_core::metricskeys::apply_some(&doc.font, Some(&glyphs));
@@ -2898,10 +2873,7 @@ pub fn update_metrics_for(
 /// Edit › Copy Glyph Names / Paste Special: the named glyphs with every master's layer,
 /// ready to put on the clipboard as JSON.
 #[tauri::command]
-pub fn copy_glyphs(
-    state: State<AppState>,
-    names: Vec<String>,
-) -> CmdResult<Vec<kernest_core::model::Glyph>> {
+pub fn copy_glyphs(state: Doc, names: Vec<String>) -> CmdResult<Vec<kernest_core::model::Glyph>> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let mut out = Vec::new();
@@ -2916,21 +2888,37 @@ pub fn copy_glyphs(
     Ok(out)
 }
 
-/// Edit › Paste Special: pastes copied glyphs into same-named glyphs, onto the selection
+/// The component bases that travel with a copy of these glyphs (SMO-465).
+#[tauri::command]
+pub fn component_bases(
+    state: Doc,
+    names: Vec<String>,
+) -> CmdResult<Vec<kernest_core::model::Glyph>> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    Ok(kernest_core::clipboard::component_bases(&doc.font, &names))
+}
+
+/// Edit › Paste and Paste Special: pastes copied glyphs into same-named glyphs, onto the selection
 /// in order, or as components of the selection — one undoable step.
 #[tauri::command]
 pub fn paste_special(
-    state: State<AppState>,
+    state: Doc,
     mode: String,
     targets: Vec<String>,
     glyphs: Vec<kernest_core::model::Glyph>,
+    bases: Vec<kernest_core::model::Glyph>,
 ) -> CmdResult<BatchResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
+    use kernest_core::clipboard;
+    // Components of the copy find their bases even when the font lacks them.
+    let font = clipboard::add_missing(&doc.font, &bases);
     let next = match mode.as_str() {
-        "same-name" => kernest_core::clipboard::paste_same_named(&doc.font, &glyphs)?,
-        "selection" => kernest_core::clipboard::paste_into_selection(&doc.font, &targets, &glyphs)?,
-        "components" => kernest_core::clipboard::paste_as_components(&doc.font, &targets, &glyphs)?,
+        "add" => clipboard::paste_glyphs(&doc.font, &glyphs, &bases)?,
+        "same-name" => clipboard::paste_same_named(&font, &glyphs)?,
+        "selection" => clipboard::paste_into_selection(&font, &targets, &glyphs)?,
+        "components" => clipboard::paste_as_components(&font, &targets, &glyphs)?,
         other => return Err(format!("Unknown paste mode \"{other}\"")),
     };
     if doc
@@ -2983,7 +2971,7 @@ fn step(state: &AppState, redo: bool) -> CmdResult<Option<UndoResult>> {
 /// Picks the undo history Undo and Redo use (SMO-83): a glyph's own while its
 /// Edit View tab is in front, the font's otherwise. Returns the new status.
 #[tauri::command]
-pub fn set_undo_context(state: State<AppState>, glyph: Option<String>) -> CmdResult<DocStatus> {
+pub fn set_undo_context(state: Doc, glyph: Option<String>) -> CmdResult<DocStatus> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     doc.history.set_context(match glyph {
@@ -2994,12 +2982,12 @@ pub fn set_undo_context(state: State<AppState>, glyph: Option<String>) -> CmdRes
 }
 
 #[tauri::command]
-pub fn undo(state: State<AppState>) -> CmdResult<Option<UndoResult>> {
+pub fn undo(state: Doc) -> CmdResult<Option<UndoResult>> {
     step(&state, false)
 }
 
 #[tauri::command]
-pub fn redo(state: State<AppState>) -> CmdResult<Option<UndoResult>> {
+pub fn redo(state: Doc) -> CmdResult<Option<UndoResult>> {
     step(&state, true)
 }
 
@@ -3968,7 +3956,7 @@ pub struct InterpolationFixed {
 /// Lines up contour order, direction and start points in every master and
 /// intermediate layer with the default master (one undo step).
 #[tauri::command]
-pub fn fix_interpolation(state: State<AppState>, glyph: String) -> CmdResult<InterpolationFixed> {
+pub fn fix_interpolation(state: Doc, glyph: String) -> CmdResult<InterpolationFixed> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let (next, changed) = kernest_core::interpolation_quality::fix(&doc.font, &glyph)?;

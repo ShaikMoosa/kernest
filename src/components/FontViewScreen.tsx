@@ -20,6 +20,8 @@ import { setVisibleOrder } from "../lib/visibleOrder";
 /** What the app does to glyphs for the right-click menu and keys (SMO-511). */
 export interface GlyphActions {
   copy: (names: string[]) => void;
+  /** Ctrl+V: copied glyphs replace their namesakes and the rest are added. */
+  paste: () => void;
   pasteSpecial: () => void;
   duplicate: (names: string[]) => void;
   remove: (names: string[]) => void;
@@ -402,10 +404,13 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
   }
 
   function glyphKeys(e: KeyboardEvent) {
-    if ((e.target as HTMLElement).closest("input, textarea, select") || !selection.size || !glyphActions) return;
-    const names = namesInOrder(selection);
+    if ((e.target as HTMLElement).closest("input, textarea, select") || !glyphActions) return;
     const key = e.key.toLowerCase();
-    if (e.key === "F2") rename(names);
+    const paste = e.ctrlKey && !e.altKey && !e.shiftKey && key === "v";
+    if (!selection.size && !paste) return;
+    const names = namesInOrder(selection);
+    if (paste) glyphActions.paste();
+    else if (e.key === "F2") rename(names);
     else if (e.key === "Delete") glyphActions.remove(names);
     else if (e.ctrlKey && !e.altKey && !e.shiftKey && key === "c") glyphActions.copy(names);
     else if (e.ctrlKey && !e.altKey && !e.shiftKey && key === "d") glyphActions.duplicate(names);

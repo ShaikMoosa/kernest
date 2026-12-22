@@ -51,7 +51,16 @@ function PairPreview({ masterId, left, right, version }: { masterId: string; lef
 }
 
 /** Kerning › Copy keeps the pairs here, so Paste works in another master or font. */
-let copiedKerning: { from: string; pairs: KernPair[] } | null = null;
+// Kept where every font window can read it (SMO-465).
+const CLIP_KEY = "kernest.kerningClipboard";
+interface CopiedKerning { from: string; pairs: KernPair[] }
+function readCopied(): CopiedKerning | null {
+  try {
+    return JSON.parse(localStorage.getItem(CLIP_KEY) ?? "null");
+  } catch {
+    return null;
+  }
+}
 
 type Match = "contains" | "exact" | "starts";
 interface SearchOptions { match: Match; groups: boolean; exceptions: boolean; left: boolean; right: boolean; selected: boolean }
@@ -79,7 +88,12 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
   const [showMembers, setShowMembers] = useState(false);
   const [allMasters, setAllMasters] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const [copied, setCopied] = useState(copiedKerning);
+  const [copied, setCopied] = useState(readCopied);
+  useEffect(() => {
+    const changed = (e: StorageEvent) => { if (e.key === CLIP_KEY) setCopied(readCopied()); };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, []);
   const [options, setOptions] = useState<SearchOptions>(DEFAULT_OPTIONS);
   const [selected, setSelected] = useState<string | null>(null);
   // Ctrl+click and Shift+click mark more pairs, to copy or delete them together.
@@ -115,20 +129,25 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
   const copy = () => {
     // Several marked pairs are copied on their own; otherwise the whole master.
     const some = marked.size > 1 ? (data?.pairs ?? []).filter((p) => marked.has(`${p.left}|${p.right}`)) : data?.pairs ?? [];
-    copiedKerning = { from: masterName, pairs: some.map((p) => ({ ...p })) };
-    setCopied(copiedKerning);
-    const text = copiedKerning.pairs.map((p) => `${p.left}\t${p.right}\t${p.value}`).join("\n");
+    const next = { from: masterName, pairs: some.map((p) => ({ ...p })) };
+    setCopied(next);
+    try {
+      localStorage.setItem(CLIP_KEY, JSON.stringify(next));
+    } catch {
+      // Without storage the copy stays in this window.
+    }
+    const text = next.pairs.map((p) => `${p.left}\t${p.right}\t${p.value}`).join("\n");
     navigator.clipboard?.writeText(text).catch(() => {});
-    setNote(t("Copied {n} pairs from {master}.", { n: copiedKerning.pairs.length, master: masterName }));
+    setNote(t("Copied {n} pairs from {master}.", { n: next.pairs.length, master: masterName }));
   };
   const paste = async (overwrite: boolean) => {
-    if (!copiedKerning) return;
+    if (!copied) return;
     try {
-      onChanged(await backend.pasteKerning(masterId, copiedKerning.pairs, overwrite));
+      onChanged(await backend.pasteKerning(masterId, copied.pairs, overwrite));
       await reload();
       setNote(overwrite
-        ? t("Pasted {n} pairs from {master}, replacing values already here.", { n: copiedKerning.pairs.length, master: copiedKerning.from })
-        : t("Pasted pairs from {master}, keeping values already here.", { master: copiedKerning.from }));
+        ? t("Pasted {n} pairs from {master}, replacing values already here.", { n: copied.pairs.length, master: copied.from })
+        : t("Pasted pairs from {master}, keeping values already here.", { master: copied.from }));
     } catch (e) {
       onError(e);
     }

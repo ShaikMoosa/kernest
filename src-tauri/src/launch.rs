@@ -3,23 +3,35 @@
 //! is already running (single instance), and `kernest://` links (SMO-75, registered by
 //! the installer), which Windows passes the same way.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
-use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State, Webview};
 
-/// Paths Kernest was started with, until the UI picks them up.
+use crate::docs::Documents;
+
+/// What each window is to open (paths Kernest was started with, or what a new
+/// window was opened for), until its UI picks them up.
 #[derive(Default)]
-pub struct LaunchPaths(pub Mutex<Vec<String>>);
+pub struct LaunchPaths(pub Mutex<HashMap<String, Vec<String>>>);
+
+impl LaunchPaths {
+    pub fn add(&self, label: &str, path: String) {
+        if let Ok(mut all) = self.0.lock() {
+            all.entry(label.to_string()).or_default().push(path);
+        }
+    }
+}
 
 /// `kernest://` links Kernest was started with, until the UI picks them up.
 #[derive(Default)]
-pub struct LaunchLinks(pub Mutex<Vec<Link>>);
+pub struct LaunchLinks(pub Mutex<HashMap<String, Vec<Link>>>);
 
 /// A `kernest://` link: the font to open, the glyphs to show in tabs, and whether
 /// the file is missing (the UI says so instead of opening it).
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Link {
     pub path: String,
@@ -91,13 +103,14 @@ pub fn links_from_args(args: impl IntoIterator<Item = String>) -> Vec<Link> {
         .collect()
 }
 
-/// The links Kernest was started with (once; later calls return nothing).
+/// The links the calling window was started with (once; later calls return nothing).
 #[tauri::command]
-pub fn take_launch_links(state: State<LaunchLinks>) -> Vec<Link> {
+pub fn take_launch_links(webview: Webview, state: State<LaunchLinks>) -> Vec<Link> {
     state
         .0
         .lock()
-        .map(|mut l| std::mem::take(&mut *l))
+        .ok()
+        .and_then(|mut l| l.remove(webview.label()))
         .unwrap_or_default()
 }
 
@@ -109,29 +122,32 @@ pub fn paths_from_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
         .collect()
 }
 
-/// The paths Kernest was started with (once; later calls return nothing).
+/// What the calling window was started to open (once; later calls return nothing).
 #[tauri::command]
-pub fn take_launch_paths(state: State<LaunchPaths>) -> Vec<String> {
+pub fn take_launch_paths(webview: Webview, state: State<LaunchPaths>) -> Vec<String> {
     state
         .0
         .lock()
-        .map(|mut p| std::mem::take(&mut *p))
+        .ok()
+        .and_then(|mut p| p.remove(webview.label()))
         .unwrap_or_default()
 }
 
 /// A second launch (for example "Open in Kernest" while Kernest is open): bring the
 /// window forward and hand its paths to the running app.
 pub fn on_second_instance(app: &AppHandle, argv: Vec<String>) {
-    if let Some(w) = app.get_webview_window("main") {
+    // The font window used last takes what was asked for.
+    let target = app.state::<Documents>().active();
+    if let Some(w) = app.get_webview_window(&target) {
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
     for link in links_from_args(argv.clone()) {
-        let _ = app.emit("open-link", link);
+        let _ = app.emit_to(&target, "open-link", link);
     }
     let paths = paths_from_args(argv);
     if !paths.is_empty() {
-        let _ = app.emit("open-paths", paths);
+        let _ = app.emit_to(&target, "open-paths", paths);
     }
 }
 

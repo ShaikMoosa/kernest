@@ -11,6 +11,7 @@ import { FeaturesSection } from "./FeaturesSection";
 import { NotesPreview } from "./NotesPreview";
 import { FS_TYPE_BITS, OS2_PARAMS, fsTypeBits, toggleFsType } from "../lib/os2Params";
 import { ForeignMasterDialog } from "./ForeignMasterDialog";
+import { pickFontSource } from "../lib/fontSources";
 import { CidSection } from "./CidSection";
 
 /** SMO-75 · The text tokens the export fills in (kernest_core::tokens::TOKENS). */
@@ -600,7 +601,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
     apply(() => backend.updateMaster(m.id, patch.name ?? m.name, patch.location ?? m.location, patch.metrics ?? m.metrics));
 
   const openForeign = async () => {
-    const path = await pickMasterSource();
+    const path = await pickFontSource(pickMasterSource);
     if (!path) return;
     try {
       const previews = await backend.previewForeignMasters(path);

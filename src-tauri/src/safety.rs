@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::commands::{lock, AppState, CmdResult};
+use crate::commands::{lock, CmdResult};
+use crate::docs::Doc;
 use crate::settings::{change, kernest_dir, SettingsState};
 
 pub fn logs_dir() -> PathBuf {
@@ -205,7 +206,7 @@ fn write_backup(
 /// frontend calls this every few minutes (Settings › User).
 #[tauri::command]
 pub async fn backup_font(
-    state: State<'_, AppState>,
+    state: Doc,
     settings: State<'_, SettingsState>,
 ) -> CmdResult<Option<String>> {
     let keep = settings
