@@ -539,6 +539,10 @@ pub fn rename_glyphs(state: Doc, renames: BTreeMap<String, String>) -> CmdResult
     let (next, changed) = rename::rename_glyphs(&doc.font, &renames)?;
     // The glyphs' undo histories follow their new names (SMO-83).
     doc.history.rename_glyphs(&renames);
+    // A UFO saved in place moves the glyphs' files to the new names.
+    if let Some(ufo) = &mut doc.ufo {
+        ufo.renamed(&renames);
+    }
     if doc
         .history
         .apply_font(&mut doc.font, next)

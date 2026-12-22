@@ -268,3 +268,26 @@ fn what_is_not_read_stays_in_a_rewritten_glyph() {
     assert!(a.contains("x=\"3\" y=\"4\""), "{a}");
     assert!(!after["glyphs.public.background/A_.glif"].contains("unicode"));
 }
+
+#[test]
+fn a_glyph_renamed_and_edited_keeps_its_file() {
+    let (_dir, root) = ufo(3);
+    let (mut font, mut kept) = open(&root);
+    kept.renamed(&[("A".to_string(), "Aa".to_string())].into());
+    let g = glyph(&mut font, "A");
+    g.name = "Aa".into();
+    g.layers[0].width += 10.0;
+    save(&mut kept, &root, &font);
+    let after = files(&root);
+    assert!(!after.contains_key("glyphs/A_.glif"));
+    assert!(after["glyphs/A_a.glif"].contains("com.example.glyph"));
+
+    // Undoing the rename after saving moves the file back.
+    let g = glyph(&mut font, "Aa");
+    g.name = "A".into();
+    g.layers[0].width += 10.0;
+    save(&mut kept, &root, &font);
+    let after = files(&root);
+    assert!(!after.contains_key("glyphs/A_a.glif"));
+    assert!(after["glyphs/A_.glif"].contains("com.example.glyph"));
+}
