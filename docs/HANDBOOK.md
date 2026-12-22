@@ -58,13 +58,15 @@ Each font has its own window, with its own tabs and undo history. Once a window 
 
 ### Working in a .glyphs file
 
-**File › Open .glyphs File…** (or double-clicking or dropping a `.glyphs` file) opens a Glyphs 3 file as the font itself: **Save** writes it back where it is.
+**File › Open .glyphs File…** (or double-clicking or dropping a `.glyphs` file) opens a Glyphs 2 or 3 file as the font itself: **Save** writes it back where it is, in the same version.
 
 - Data Kernest doesn't edit, such as plug-in and script `userData` or saved tabs, stays in the file. Parts you didn't change keep their text exactly.
 - Before saving, Kernest asks if the file can't hold something you added, or if another program changed it since you opened it.
 - Once you edit feature code, the file's classes and prefixes are saved as one prefix.
 - **Save As** makes a `.kernest` font. **File › Import…** still opens a copy.
-- Glyphs 2 files open as a copy for now, and `.glyphspackage` and UFO are still imported.
+- **Font settings › Other › .glyphs format** chooses the version. A Glyphs 2 font keeps that setting in a `.kernest` folder too, and **File › Export** or **Save As** writes `.glyphs` files in it. Changing the version of an open file rewrites it, keeping `userData` and saved tabs; Kernest asks first.
+- Glyphs 2 has no place for some things, such as right-to-left kerning, stem names, gradient colour layers, more than three axes, and variable font settings beyond the family and file names. Saving names what would be lost and asks.
+- `.glyphspackage` and UFO are still imported.
 
 ### Opening fonts from Windows
 

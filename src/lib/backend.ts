@@ -1074,6 +1074,8 @@ export interface FontInfo {
   disablesAutomaticAlignment: boolean;
   /** The glyph names are the exported names; production names aren't used. */
   disablesNiceNames: boolean;
+  /** The format version .glyphs files are written in: 2 or 3 (SMO-464). */
+  glyphsVersion: number;
   /** Applications use the typo metrics for line spacing (OS/2 fsSelection bit 7). */
   useTypoMetrics: boolean;
   /** Source parameters Kernest keeps but doesn't use (written back to .glyphs). */
@@ -1389,6 +1391,8 @@ export interface Backend {
   setKeyboardIncrements(increments: KeyboardIncrements): Promise<FontInfo>;
   /** Disable Automatic Alignment and Disable Nice Names (SMO-68). */
   setOtherSwitches(noAlignment: boolean, noNiceNames: boolean): Promise<FontInfo>;
+  /** The format version .glyphs files are written in (SMO-464). */
+  setGlyphsVersion(version: number): Promise<FontInfo>;
   /** Sets (or clears, with null) the glyph a master's icon is drawn from (SMO-68). */
   setMasterIcon(masterId: string, glyph: string | null): Promise<FontInfo>;
   /** Replaces a master's global guides, drawn in every glyph of that master. */
@@ -2086,6 +2090,7 @@ const tauriBackend: Backend = {
   setGrid: (grid) => invoke("set_grid", { grid }),
   setKeyboardIncrements: (increments) => invoke("set_keyboard_increments", { increments }),
   setOtherSwitches: (noAlignment, noNiceNames) => invoke("set_other_switches", { noAlignment, noNiceNames }),
+  setGlyphsVersion: (version) => invoke("set_glyphs_version", { version }),
   setMasterIcon: (masterId, glyph) => invoke("set_master_icon", { masterId, glyph }),
   setMasterGuides: (masterId, guides) => invoke("set_master_guides", { masterId, guides }),
   setVerticalMetrics: (masterId, vertical) => invoke("set_vertical_metrics", { masterId, vertical }),
@@ -2594,7 +2599,7 @@ function mockInfo(d: MockDoc): FontInfo {
   if (d.masters.length > 1 && d.axes.length === 0) warnings.push("There are several masters but no axes. Add an axis in Font settings › Axes.");
   if (d.axes.length && !d.masters.some((m) => d.axes.every((a) => (m.location[a.tag] ?? a.default) === a.default)))
     warnings.push("No master sits at the default location of every axis; interpolation needs one.");
-  return { ...metaCopy(d), hinting: d.hinting ?? DEFAULT_HINTING, controlInstructions: d.controlInstructions ?? "", psHinting: d.psHinting ?? DEFAULT_PS_HINTING, gasp: d.gasp ?? [], exportKernTable: false, cid: null, cidPresets: ["Adobe-Japan1-7", "Adobe-GB1-6", "Adobe-CNS1-7", "Adobe-Korea1-2", "Adobe-KR-9", "Adobe-Identity-0"], grid: d.grid ?? null, keyboardIncrements: DEFAULT_INCREMENTS, disablesAutomaticAlignment: false, disablesNiceNames: false, useTypoMetrics: false, customParameters: [], virtualMasters: [], numbers: {}, palettes: [], masterPalettes: {}, defaultMasterId: def.id, glyphOrder: d.glyphs.map((g) => g.name), warnings, incompatible: 0, status: status(d) };
+  return { ...metaCopy(d), hinting: d.hinting ?? DEFAULT_HINTING, controlInstructions: d.controlInstructions ?? "", psHinting: d.psHinting ?? DEFAULT_PS_HINTING, gasp: d.gasp ?? [], exportKernTable: false, cid: null, cidPresets: ["Adobe-Japan1-7", "Adobe-GB1-6", "Adobe-CNS1-7", "Adobe-Korea1-2", "Adobe-KR-9", "Adobe-Identity-0"], grid: d.grid ?? null, keyboardIncrements: DEFAULT_INCREMENTS, disablesAutomaticAlignment: false, disablesNiceNames: false, glyphsVersion: 3, useTypoMetrics: false, customParameters: [], virtualMasters: [], numbers: {}, palettes: [], masterPalettes: {}, defaultMasterId: def.id, glyphOrder: d.glyphs.map((g) => g.name), warnings, incompatible: 0, status: status(d) };
 }
 
 /** Applies a font-level edit as one undoable step (mirrors History::apply_font). */
@@ -2813,6 +2818,9 @@ const mockBackend: Backend = {
     throw "These settings need the desktop app (npm run tauri dev).";
   },
   async setOtherSwitches() {
+    throw "These settings need the desktop app (npm run tauri dev).";
+  },
+  async setGlyphsVersion() {
     throw "These settings need the desktop app (npm run tauri dev).";
   },
   async setMasterIcon() {

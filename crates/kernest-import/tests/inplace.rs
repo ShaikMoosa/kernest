@@ -96,8 +96,8 @@ fn removed_things_stay_removed_and_renamed_glyphs_keep_their_data() {
 }
 
 #[test]
-fn only_glyphs_3_files_are_saved_in_place() {
-    let text = file().replace(".formatVersion = 3;\n", "");
+fn other_format_versions_are_not_saved_in_place() {
+    let text = file().replace(".formatVersion = 3;", ".formatVersion = 4;");
     assert!(InPlace::new(text, &sample_font()).is_none());
 }
 

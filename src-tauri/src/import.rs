@@ -113,7 +113,7 @@ pub async fn open_glyphs(
         replace(&state, doc)?
     } else {
         imported.warnings.push(
-            "Only Glyphs 3 files can be saved in place so far, so this one opened as a copy. Save keeps it as a .kernest font."
+            "This file can't be saved in place, so it opened as a copy. Save keeps it as a .kernest font."
                 .into(),
         );
         replace_dirty(&state, imported.font)?

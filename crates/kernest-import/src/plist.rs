@@ -69,6 +69,8 @@ impl Value {
                 a == b
                     || (!qa
                         && !qb
+                        && !a.contains(['e', 'E'])
+                        && !b.contains(['e', 'E'])
                         && matches!((a.parse::<f64>(), b.parse::<f64>()), (Ok(x), Ok(y)) if x == y))
             }
             (Kind::Data(a), Kind::Data(b)) => a == b,

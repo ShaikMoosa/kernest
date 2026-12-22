@@ -80,7 +80,7 @@ const KERNING_FILES: [(KernDirection, &str); 3] = [
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 41;
+pub const FORMAT_VERSION: u32 = 42;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -387,6 +387,7 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
                 || l.parts.iter().any(|p| p.crossing.is_some())
         })
     });
+    let has_v42 = font.info.glyphs_version.is_some();
     let has_v41 = !font.kerning_rtl.is_empty()
         || !font.kerning_vertical.is_empty()
         || font
@@ -452,7 +453,9 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v41 {
+        format_version: if has_v42 {
+            42
+        } else if has_v41 {
             41
         } else if has_v40 {
             40

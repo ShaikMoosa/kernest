@@ -143,6 +143,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         keyboard_increments: None,
         disables_automatic_alignment: false,
         disables_nice_names: false,
+        glyphs_version: None,
     };
 
     // Glyphs in the file's order, then any the order doesn't mention.
@@ -538,6 +539,9 @@ pub fn import(path: &Path) -> Result<Imported, String> {
     }
     match root {
         Ok(root) => {
+            drop_unused_axes(&root, &mut font);
+            // Glyphs 2 files don't say their version; saving keeps it.
+            font.info.glyphs_version = root.get(".formatVersion").is_none().then_some(2);
             for m in root
                 .get("fontMaster")
                 .and_then(|m| m.as_array())
@@ -572,6 +576,45 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         Err(e) => warnings.push(format!("Master guides couldn't be read: {e}")),
     }
     Ok(Imported { font, warnings })
+}
+
+/// A Glyphs 2 file that names no axes is given Weight, Width and Custom ones by
+/// glyphs-reader; those that nothing moves along aren't the font's (SMO-464).
+fn drop_unused_axes(root: &glyphs_reader::Plist, font: &mut Font) {
+    let names_axes = root.get(".formatVersion").is_some()
+        || root
+            .get("customParameters")
+            .and_then(|p| p.as_array())
+            .unwrap_or(&[])
+            .iter()
+            .any(|p| p.get("name").and_then(|n| n.as_str()) == Some("Axes"));
+    if names_axes {
+        return;
+    }
+    let unused: Vec<String> = font
+        .axes
+        .iter()
+        .filter(|a| {
+            let mut at = font
+                .masters
+                .iter()
+                .map(|m| &m.location)
+                .chain(font.instances.iter().map(|i| &i.location))
+                .filter_map(|l| l.get(&a.tag));
+            let first = at.next();
+            a.map.is_empty() && at.all(|v| Some(v) == first)
+        })
+        .map(|a| a.tag.clone())
+        .collect();
+    font.axes.retain(|a| !unused.contains(&a.tag));
+    let locations = font
+        .masters
+        .iter_mut()
+        .map(|m| &mut m.location)
+        .chain(font.instances.iter_mut().map(|i| &mut i.location));
+    for l in locations {
+        l.retain(|tag, _| !unused.contains(tag));
+    }
 }
 
 fn k_color(c: &glyphs_reader::Color) -> KColor {
@@ -1515,7 +1558,12 @@ fn read_virtual_masters(root: &glyphs_reader::Plist, font: &mut Font) {
 
 /// Glyphs path attributes `mask = 1`: the masks of a layer, by path number.
 fn restore_masks(l: &mut Layer, ld: &glyphs_reader::Plist) {
-    let Some(list) = ld.get("shapes").and_then(|s| s.as_array()) else {
+    // Glyphs 2 lists paths apart from components.
+    let Some(list) = ld
+        .get("shapes")
+        .or_else(|| ld.get("paths"))
+        .and_then(|s| s.as_array())
+    else {
         return;
     };
     let masks: Vec<bool> = list

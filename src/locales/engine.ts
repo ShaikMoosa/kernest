@@ -9,6 +9,11 @@
  * the dictionaries (npm run check:i18n lists what's missing).
  */
 export const ENGINE_MESSAGES = [
+  // SMO-464 · The .glyphs format version.
+  "Kernest writes Glyphs format 2 or 3.",
+  "Kernest can't write Glyphs format {other}.",
+  "Glyphs 2 files hold at most three axes.",
+  "Saving as Glyphs {version} rewrites the file: of the data Kernest doesn't edit, only userData and saved tabs are kept.",
   // SMO-24 · Feature snippets: file errors and Kernest's own snippet titles.
   "{name} isn't valid JSON.",
   "{name} isn't a valid plist.",
@@ -768,7 +773,7 @@ export const ENGINE_MESSAGES = [
   "Unknown text tokens were left as they are: {list}.",
   // SMO-464
   "Opening .glyphs needs the desktop app (npm run tauri dev).",
-  "Only Glyphs 3 files can be saved in place so far, so this one opened as a copy. Save keeps it as a .kernest font.",
+  "This file can't be saved in place, so it opened as a copy. Save keeps it as a .kernest font.",
   "Another program changed the file since it was opened or saved here. Saving replaces those changes.",
   "A .glyphs file can't hold these changes: {list}.",
   "Data in the file that Kernest doesn't edit couldn't be carried over ({why}).",
