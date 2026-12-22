@@ -833,7 +833,7 @@ fn build(
     let family = file_stem(&font.info.family_name);
     let mut report = ExportReport::default();
     let flat;
-    let font = if over.decompose_transformed {
+    let font = if over.decompose_transformed == Some(true) {
         flat = decompose_transformed(font)?;
         &flat
     } else {
@@ -880,7 +880,7 @@ fn build(
     }
     // Webfonts without glyph names get a version 3 post table.
     let web = |tt: &[u8]| -> Result<Vec<u8>, String> {
-        if over.no_web_glyph_names {
+        if over.no_web_glyph_names == Some(true) {
             hint::without_glyph_names(tt)
         } else {
             Ok(tt.to_vec())
@@ -3454,8 +3454,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// Handbook 10.3.2 (Minimal Multiple Masters Setup): two masters on one axis give
-    /// a variable font and any instance between them, with every point interpolated.
     /// SMO-474: parameters that steer the compiler and the interpolation.
     #[test]
     fn compiler_parameters_change_the_fonts() {
@@ -3530,6 +3528,8 @@ pub(crate) mod tests {
         assert!(designspace(&f, &[], &rules).contains("<rules processing=\"last\">"));
     }
 
+    /// Handbook 10.3.2 (Minimal Multiple Masters Setup): two masters on one axis give
+    /// a variable font and any instance between them, with every point interpolated.
     #[test]
     fn two_masters_interpolate_outlines_and_metrics() {
         let mut f = two_masters();

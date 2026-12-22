@@ -25,14 +25,14 @@ pub struct Overrides {
     pub manual: bool,
     /// "TrueType Curve Error": how far, in units, a quadratic curve may stray.
     pub curve_error: Option<f64>,
-    /// "Remove post names for webfonts".
-    pub no_web_glyph_names: bool,
+    /// "Remove post names for webfonts". `None` where the parameter isn't set.
+    pub no_web_glyph_names: Option<bool>,
     /// "InterpolationWeightY": the weight an instance takes its heights from.
     pub weight_y: Option<f64>,
     /// "Local Interpolation": (design location in axis order, glyphs that use it).
     pub local: Vec<(Vec<f64>, Vec<String>)>,
-    /// "Keep Transformed Components" switched off.
-    pub decompose_transformed: bool,
+    /// "Keep Transformed Components" switched off. `None` where it isn't set.
+    pub decompose_transformed: Option<bool>,
 }
 
 impl Overrides {
@@ -40,12 +40,12 @@ impl Overrides {
     /// (the settings that aren't already part of the export options).
     pub fn over(mut self, font: &Overrides) -> Overrides {
         self.curve_error = self.curve_error.or(font.curve_error);
-        self.no_web_glyph_names |= font.no_web_glyph_names;
+        self.no_web_glyph_names = self.no_web_glyph_names.or(font.no_web_glyph_names);
         self.weight_y = self.weight_y.or(font.weight_y);
         if self.local.is_empty() {
             self.local = font.local.clone();
         }
-        self.decompose_transformed |= font.decompose_transformed;
+        self.decompose_transformed = self.decompose_transformed.or(font.decompose_transformed);
         self
     }
 }
@@ -256,7 +256,7 @@ pub fn apply(font: &Font, params: &[CustomParameter]) -> (Font, Overrides, Vec<S
                 Ok(e) if (0.05..=100.0).contains(&e) => over.curve_error = Some(e),
                 _ => warnings.push(bad(p)),
             },
-            "Remove post names for webfonts" => over.no_web_glyph_names = on(value),
+            "Remove post names for webfonts" => over.no_web_glyph_names = Some(on(value)),
             "InterpolationWeightY" => match value.parse::<f64>() {
                 Ok(w) if w.is_finite() => over.weight_y = Some(w),
                 _ => warnings.push(bad(p)),
@@ -275,7 +275,7 @@ pub fn apply(font: &Font, params: &[CustomParameter]) -> (Font, Overrides, Vec<S
                     ));
                 }
             }
-            "Keep Transformed Components" => over.decompose_transformed = !on(value),
+            "Keep Transformed Components" => over.decompose_transformed = Some(!on(value)),
             // Overlapping components are never taken apart, so only "off" differs.
             "Keep Overlapping Components" => {
                 if !on(value) {
@@ -517,7 +517,10 @@ mod tests {
         );
         assert!(warnings.is_empty(), "{warnings:?}");
         assert_eq!((over.curve_error, over.weight_y), (Some(0.6), Some(90.0)));
-        assert!(over.no_web_glyph_names && over.decompose_transformed);
+        assert_eq!(
+            (over.no_web_glyph_names, over.decompose_transformed),
+            (Some(true), Some(true))
+        );
         assert_eq!(
             over.local,
             vec![(vec![120.0], vec!["a".into(), "g".into(), "s".into()])]
@@ -527,6 +530,25 @@ mod tests {
             &[param("Feature for Feature Variations", "rlig")],
         );
         assert_eq!(warnings.len(), 1, "{warnings:?}");
+    }
+
+    #[test]
+    fn a_style_can_switch_a_font_setting_off() {
+        let read = |post: &str, keep: &str| {
+            let params = [
+                param("Remove post names for webfonts", post),
+                param("Keep Transformed Components", keep),
+            ];
+            apply(&sample_font(), &params).1
+        };
+        let both = |o: Overrides| (o.no_web_glyph_names, o.decompose_transformed);
+        let (font, style) = (read("1", "0"), read("0", "1"));
+        assert_eq!(both(style.over(&font)), (Some(false), Some(false)));
+        // A style that says nothing takes the font's.
+        assert_eq!(
+            both(Overrides::default().over(&font)),
+            (Some(true), Some(true))
+        );
     }
 
     #[test]
