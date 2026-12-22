@@ -521,14 +521,12 @@ fn edit_glif(
 
     if old.map(|o| o.shapes) != Some(d.shapes) {
         let before = old.map(|o| o.shapes).unwrap_or_default();
-        // The file's contours in the order they were read, without the ones that
-        // weren't (only off-curve points).
-        let contours: Vec<norad::Contour> = file
-            .contours
-            .iter()
-            .filter(|c| c.points.iter().any(|p| p.typ != PointType::OffCurve))
-            .cloned()
-            .collect();
+        // The file's contours in the order they were read. Ones that weren't (only
+        // off-curve points) stay as they are.
+        let (contours, unread): (Vec<norad::Contour>, Vec<norad::Contour>) =
+            std::mem::take(&mut file.contours)
+                .into_iter()
+                .partition(|c| c.points.iter().any(|p| p.typ != PointType::OffCurve));
         let components = file.components.clone();
         let old_paths: Vec<_> = before
             .iter()
@@ -580,10 +578,15 @@ fn edit_glif(
                 }
             }
         }
+        file.contours.extend(unread);
     }
     if old.map(|o| o.anchors) != Some(d.anchors) {
         let before = old.map(|o| o.anchors).unwrap_or_default();
-        let held = file.anchors.clone();
+        // Anchors without a name aren't read, so they stay as they are.
+        let (held, unnamed): (Vec<norad::Anchor>, Vec<norad::Anchor>) =
+            std::mem::take(&mut file.anchors)
+                .into_iter()
+                .partition(|a| a.name.is_some());
         file.anchors = d
             .anchors
             .iter()
@@ -597,6 +600,7 @@ fn edit_glif(
                 })
             })
             .collect();
+        file.anchors.extend(unnamed);
     }
     if old.map(|o| o.guides) != Some(d.guides) {
         file.guidelines = d
@@ -813,6 +817,12 @@ fn glyph_changes(
                     (g, after.unwrap_or(empty)),
                     ascender,
                 )?;
+                // A new background drawing is only a drawing.
+                if background && held.is_none() {
+                    file.codepoints = norad::Codepoints::new(std::iter::empty());
+                    file.note = None;
+                    file.lib.clear();
+                }
             }
             let target = match (&held, previous) {
                 (Some(file), None) => file.clone(),
