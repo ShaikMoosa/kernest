@@ -150,3 +150,23 @@ fn feature_code_is_kept_until_it_is_edited() {
         "{back}"
     );
 }
+
+/// Rubik names backup layers "1" and "2". Written without quotes they read back
+/// as numbers, and every edit then rewrote the file without its own data.
+#[test]
+fn a_name_that_looks_like_a_number_stays_text() {
+    let sample = sample_font();
+    let (font, _) = kernest_core::layers::add_backup(&sample, "H", "m01", "1").unwrap();
+    let text = glyphs_source(&font).replace(
+        "glyphname = H;\n",
+        "glyphname = H;\nuserData = {\nmyKey = 7;\n};\n",
+    );
+    assert!(text.contains("name = \"1\";"), "{text}");
+    let (_dir, _path, kept, mut font) = open(&text);
+    let h = font.glyphs.iter_mut().find(|g| g.name == "H").unwrap();
+    assert!(h.layers.iter().any(|l| l.backup.as_deref() == Some("1")));
+    h.layers[0].width += 25.0;
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(saved.text.contains("myKey = 7"));
+}
