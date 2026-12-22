@@ -128,3 +128,61 @@ fn glyphs_2_spellings_are_read_and_kept() {
         saved.text
     );
 }
+
+/// Plug-in data on masters, glyphs and layers survives a change of version.
+#[test]
+fn changing_the_version_keeps_user_data_everywhere() {
+    let text = glyphs_source_as(&sample_font(), 2)
+        .unwrap()
+        .replace(
+            "familyName = ",
+            "userData = {\nfontKey = 1;\n};\nfamilyName = ",
+        )
+        .replace(
+            "id = m01;\n",
+            "id = m01;\nuserData = {\nmasterKey = 2;\n};\n",
+        )
+        .replace(
+            "layerId = m01;\n",
+            "layerId = m01;\nuserData = {\nlayerKey = 3;\n};\n",
+        );
+    let (_dir, _, mut font) = read(&text);
+    let kept = InPlace::new(text.clone(), &font).unwrap();
+    font.info.glyphs_version = None;
+    let three = kept.save(&font).unwrap().text;
+    for key in ["fontKey = 1", "masterKey = 2", "layerKey = 3"] {
+        assert_eq!(
+            three.matches(key).count(),
+            text.matches(key).count(),
+            "{key}"
+        );
+    }
+}
+
+/// A one-master Glyphs 2 file whose only variation is an intermediate layer.
+#[test]
+fn an_axis_only_a_layer_moves_along_is_kept() {
+    let text = "{\nfamilyName = Fam;\nfontMaster = (\n{\nid = m01;\nweightValue = 400;\n}\n);\nunitsPerEm = 1000;\nglyphs = (\n{\nglyphname = A;\nlayers = (\n{\nlayerId = m01;\nwidth = 500;\n},\n{\nassociatedMasterId = m01;\nlayerId = L2;\nname = \"{600}\";\nwidth = 620;\n}\n);\n}\n);\n}\n";
+    let (_dir, _, font) = read(text);
+    assert_eq!(font.axes.len(), 1, "{:?}", font.axes);
+    let layer = &font.glyphs[0].layers[1];
+    assert_eq!(layer.location.as_ref().unwrap()["wght"], 600.0);
+    assert_eq!(layer.location.as_ref().unwrap().len(), 1);
+}
+
+#[test]
+fn layers_other_than_masters_keep_their_metrics_keys() {
+    let mut font = sample_font();
+    let g = font.glyphs.iter_mut().find(|g| g.name == "H").unwrap();
+    let mut backup = g.layers[0].clone();
+    backup.id = Some("backup".into());
+    backup.backup = Some("Draft".into());
+    backup.metrics_keys.left = Some("=O".into());
+    g.layers.push(backup);
+    for version in [2, 3] {
+        let (_dir, _, again) = read(&glyphs_source_as(&font, version).unwrap());
+        let layers = &again.glyph("H").unwrap().layers;
+        let draft = layers.iter().find(|l| l.backup.is_some()).unwrap();
+        assert_eq!(draft.metrics_keys.left.as_deref(), Some("=O"), "{version}");
+    }
+}

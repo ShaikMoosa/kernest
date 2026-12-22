@@ -1188,6 +1188,41 @@ pub async fn glyphs_save_check(state: Doc) -> CmdResult<Vec<String>> {
         .map_err(|e| format!("Saving stopped unexpectedly: {e}"))?
 }
 
+/// What writing a `.glyphs` copy of the open font would lose.
+#[tauri::command]
+pub async fn glyphs_copy_check(state: Doc) -> CmdResult<Vec<String>> {
+    let (source, font) = {
+        let mut guard = lock(&state)?;
+        let doc = doc_mut(&mut guard)?;
+        (doc.glyphs.clone(), doc.font.clone())
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut notes = Vec::new();
+        if let Some(source) = &source {
+            notes.extend(source.save(&font)?.warning);
+        }
+        notes.extend(loss_note(source.as_ref(), &font)?);
+        Ok(notes)
+    })
+    .await
+    .map_err(|e| format!("Saving stopped unexpectedly: {e}"))?
+}
+
+fn loss_note(source: Option<&kernest_import::InPlace>, font: &Font) -> CmdResult<Option<String>> {
+    let lost = kernest_import::losses(source, font)?;
+    if lost.is_empty() {
+        return Ok(None);
+    }
+    let more = lost.len().saturating_sub(8);
+    let mut list = lost.into_iter().take(8).collect::<Vec<_>>().join(", ");
+    if more > 0 {
+        list.push_str(&format!(" and {more} more"));
+    }
+    Ok(Some(format!(
+        "A .glyphs file can't hold these changes: {list}."
+    )))
+}
+
 fn save_notes(
     source: &kernest_import::InPlace,
     path: &Path,
@@ -1201,15 +1236,7 @@ fn save_notes(
         );
     }
     notes.extend(source.save(font)?.warning);
-    let lost = kernest_import::losses(Some(source), font)?;
-    if !lost.is_empty() {
-        let more = lost.len().saturating_sub(8);
-        let mut list = lost.into_iter().take(8).collect::<Vec<_>>().join(", ");
-        if more > 0 {
-            list.push_str(&format!(" and {more} more"));
-        }
-        notes.push(format!("A .glyphs file can't hold these changes: {list}."));
-    }
+    notes.extend(loss_note(Some(source), font)?);
     Ok(notes)
 }
 

@@ -595,14 +595,19 @@ fn drop_unused_axes(root: &glyphs_reader::Plist, font: &mut Font) {
         .axes
         .iter()
         .filter(|a| {
+            let layers = || font.glyphs.iter().flat_map(|g| &g.layers);
             let mut at = font
                 .masters
                 .iter()
                 .map(|m| &m.location)
                 .chain(font.instances.iter().map(|i| &i.location))
+                .chain(layers().filter_map(|l| l.location.as_ref()))
+                .chain(font.info.virtual_masters.iter().map(|v| &v.location))
                 .filter_map(|l| l.get(&a.tag));
             let first = at.next();
-            a.map.is_empty() && at.all(|v| Some(v) == first)
+            a.map.is_empty()
+                && at.all(|v| Some(v) == first)
+                && !layers().any(|l| l.bracket.iter().any(|r| r.tag == a.tag))
         })
         .map(|a| a.tag.clone())
         .collect();
@@ -611,7 +616,19 @@ fn drop_unused_axes(root: &glyphs_reader::Plist, font: &mut Font) {
         .masters
         .iter_mut()
         .map(|m| &mut m.location)
-        .chain(font.instances.iter_mut().map(|i| &mut i.location));
+        .chain(font.instances.iter_mut().map(|i| &mut i.location))
+        .chain(
+            font.glyphs
+                .iter_mut()
+                .flat_map(|g| g.layers.iter_mut())
+                .filter_map(|l| l.location.as_mut()),
+        )
+        .chain(
+            font.info
+                .virtual_masters
+                .iter_mut()
+                .map(|v| &mut v.location),
+        );
     for l in locations {
         l.retain(|tag, _| !unused.contains(tag));
     }
@@ -862,6 +879,9 @@ fn read_extras(
                 continue;
             };
             l.color_label = ld.get("color").and_then(color_label);
+            if !l.is_master() {
+                own_metrics_keys(l, ld);
+            }
             skipped_parts += restore_corners(l, ld);
             l.tt_hints = tt_hints_in(ld);
             restore_strokes(l, ld);
@@ -927,6 +947,7 @@ fn backup_layer(ld: &glyphs_reader::Plist, master_ids: &HashMap<String, String>)
     };
     l.anchors = anchors_in(ld);
     l.guides = guides_in(ld);
+    own_metrics_keys(&mut l, ld);
     if let Some(bg) = ld.get("background") {
         let shapes: Vec<Shape> = match bg.get("shapes").and_then(|s| s.as_array()) {
             Some(list) => list.iter().filter_map(shape_v3).collect(),
@@ -943,6 +964,21 @@ fn backup_layer(ld: &glyphs_reader::Plist, master_ids: &HashMap<String, String>)
         name
     });
     Some(l)
+}
+
+/// The metrics keys written on a layer itself. Master layers get theirs from
+/// `apply_metrics_keys`, which also reports the ones that can't be read.
+fn own_metrics_keys(l: &mut Layer, ld: &glyphs_reader::Plist) {
+    let slots = [
+        &mut l.metrics_keys.left,
+        &mut l.metrics_keys.right,
+        &mut l.metrics_keys.width,
+    ];
+    for (slot, key) in slots.into_iter().zip(keys_of(ld)) {
+        if let Some(key) = key.filter(|k| kernest_core::metricskeys::validate(k).is_ok()) {
+            *slot = Some(key);
+        }
+    }
 }
 
 /// Plist text on one line: line breaks outside quoted strings become spaces (plists

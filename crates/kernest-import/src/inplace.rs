@@ -78,7 +78,7 @@ impl InPlace {
             return Ok(Saved {
                 text: self.converted(&new)?,
                 warning: Some(format!(
-                    "Saving as Glyphs {} rewrites the file: of the data Kernest doesn't edit, only userData and saved tabs are kept.",
+                    "Saving as Glyphs {} rewrites the file: of the data Kernest doesn't edit, only saved tabs and the userData of the font, masters, instances, glyphs and layers are kept.",
                     version
                 )),
             });
@@ -103,30 +103,13 @@ impl InPlace {
         let original = Value::parse(&self.original)?;
         let mut out = Value::parse(new)?;
         self.file_ids(&mut out);
-        keep(&mut out, &original, &["userData", "DisplayStrings"]);
-        if let (Kind::Dict(entries), Some(Kind::Array(old))) =
-            (&mut out.kind, original.get("glyphs").map(|g| &g.kind))
-        {
-            let old: HashMap<&str, &Value> = old
-                .iter()
-                .filter_map(|g| Some((g.get("glyphname")?.text()?, g)))
-                .collect();
-            for (key, value) in entries {
-                let Kind::Array(glyphs) = &mut value.kind else {
-                    continue;
-                };
-                if key == "glyphs" {
-                    for g in glyphs {
-                        if let Some(was) = g
-                            .get("glyphname")
-                            .and_then(Value::text)
-                            .and_then(|n| old.get(n))
-                        {
-                            keep(g, was, &["userData"]);
-                        }
-                    }
-                }
-            }
+        keep(&mut out, &original, &["DisplayStrings"]);
+        keep_user_data(&mut out, &original);
+        for list in ["fontMaster", "instances", "glyphs"] {
+            keep_in_list(&mut out, &original, list, |item, was| {
+                keep_user_data(item, was);
+                keep_in_list(item, was, "layers", keep_user_data);
+            });
         }
         let mut text = String::new();
         out.write(&mut text);
@@ -256,6 +239,56 @@ fn master_names(merged: &mut Value, base: &Value, new: &Value) {
     if changed {
         masters.rebuild();
         merged.rebuild();
+    }
+}
+
+/// Runs `each` on every item of the list `key` in `into` and its counterpart in
+/// `from`.
+fn keep_in_list(into: &mut Value, from: &Value, key: &str, each: impl Fn(&mut Value, &Value)) {
+    let Some(Kind::Array(old)) = from.get(key).map(|v| &v.kind) else {
+        return;
+    };
+    let Kind::Dict(entries) = &mut into.kind else {
+        return;
+    };
+    let Some((_, list)) = entries.iter_mut().find(|(k, _)| k == key) else {
+        return;
+    };
+    if let Kind::Array(items) = &mut list.kind {
+        let pairs = pair(items, old);
+        for (item, at) in items.iter_mut().zip(pairs) {
+            if let Some(at) = at {
+                each(item, &old[at]);
+            }
+        }
+        list.rebuild();
+        into.rebuild();
+    }
+}
+
+/// Adds the `userData` `from` holds to `into`'s. What Kernest writes there itself
+/// stays as it wrote it, including by leaving it out.
+fn keep_user_data(into: &mut Value, from: &Value) {
+    let Some(Kind::Dict(old)) = from.get("userData").map(|v| &v.kind) else {
+        return;
+    };
+    let mut data = match into.get("userData").map(|v| &v.kind) {
+        Some(Kind::Dict(d)) => d.clone(),
+        _ => Vec::new(),
+    };
+    for (k, v) in old {
+        let kernest = k.starts_with("com.kernest.") || k == "PartSelection";
+        if !kernest && !data.iter().any(|(n, _)| n == k) {
+            data.push((k.clone(), v.clone()));
+        }
+    }
+    let Kind::Dict(entries) = &mut into.kind else {
+        return;
+    };
+    if !data.is_empty() {
+        entries.retain(|(k, _)| k != "userData");
+        entries.push(("userData".to_string(), Value::built(Kind::Dict(data))));
+        into.rebuild();
     }
 }
 
