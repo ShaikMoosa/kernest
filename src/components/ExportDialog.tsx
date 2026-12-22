@@ -60,6 +60,10 @@ export function ExportDialog({ fontPath, version, onChanged, onClose, onExported
   const setFormat = (k: keyof ExportFormats, v: boolean) => setFormats((f) => ({ ...f, [k]: v }));
   const [dir, setDir] = useState(() => loadDir() || (fontPath ? fontPath.replace(/[\\/][^\\/]+$/, "") : ""));
   const [busy, setBusy] = useState(false);
+  // SMO-465: the fonts open in other windows can be exported in the same run.
+  const [others, setOthers] = useState(0);
+  const [everyFont, setEveryFont] = useState(false);
+  useEffect(() => { backend.openFonts().then((f) => setOthers(f.length), () => setOthers(0)); }, []);
   const [report, setReport] = useState<ExportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedPreset, setSelectedPreset] = useState("");
@@ -136,7 +140,7 @@ export function ExportDialog({ fontPath, version, onChanged, onClose, onExported
   const staticStyles = !allInstances ? selectedInstances : exportedInstances.length ? exportedInstances.map((i) => i.name) : (info?.masters.map((m) => m.name) ?? []);
   const wantVariable = variable && canVariable;
   const noFormat = !formats.ttf && !formats.otf && !formats.woff2 && !formats.woff;
-  const nothing = (!wantVariable && !statics) || noFormat || (statics && !allInstances && selectedInstances.length === 0);
+  const nothing = noFormat || (everyFont ? !variable && !statics : (!wantVariable && !statics) || (statics && !allInstances && selectedInstances.length === 0));
   // Every style in every chosen format, for the button ("Export 4 fonts").
   const fileCount = ((statics ? staticStyles.length : 0) + (wantVariable ? 1 : 0)) * (["ttf", "otf", "woff2", "woff"] as const).filter((f) => formats[f]).length;
 
@@ -153,7 +157,9 @@ export function ExportDialog({ fontPath, version, onChanged, onClose, onExported
     try {
       saveDir(dir.trim());
       saveFormats(formats);
-      const result = await backend.exportFont(wantVariable, statics, dir.trim(), formats, allInstances ? [] : selectedInstances);
+      const result = everyFont
+        ? await backend.exportAll(variable, statics, dir.trim(), formats)
+        : await backend.exportFont(wantVariable, statics, dir.trim(), formats, allInstances ? [] : selectedInstances);
       setReport(result);
       if (result.files.length) onExported?.();
     } catch (e) {
@@ -225,6 +231,15 @@ export function ExportDialog({ fontPath, version, onChanged, onClose, onExported
               <button type="button" className="btn btn-secondary" onClick={browse} disabled={busy || !isTauri}>{t("Change…")}</button>
             </span>
           </label>
+          {others > 0 && (
+            <label className="check-row export-option" aria-label={t("All open fonts")}>
+              <input type="checkbox" checked={everyFont} disabled={busy} onChange={(e) => setEveryFont(e.target.checked)} />
+              <span className="export-text">
+                <span className="k-body-strong">{t("All open fonts")}</span>
+                <span className="k-caption muted">{tn(others + 1, "{n} font, with all its styles", "{n} fonts, with all their styles")}</span>
+              </span>
+            </label>
+          )}
           <details className="export-options">
             <summary className="k-body">{t("Options")} <span className="muted">{t("(formats, variable font, hinting, presets)")}</span></summary>
           <fieldset className="field" disabled={busy}>
@@ -337,7 +352,7 @@ export function ExportDialog({ fontPath, version, onChanged, onClose, onExported
           )}
         </div>
         <footer className="dialog-footer">
-          <span className="k-caption muted">{nothing ? t("Nothing to create yet.") : tn(fileCount, "{n} font will be created", "{n} fonts will be created")}</span>
+          <span className="k-caption muted">{nothing ? t("Nothing to create yet.") : everyFont ? tn(others + 1, "{n} font, with all its styles", "{n} fonts, with all their styles") : tn(fileCount, "{n} font will be created", "{n} fonts will be created")}</span>
           <span className="spacer" />
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>{report ? t("Done") : t("Cancel")}</button>
           <button type="button" className={`btn btn-primary${busy ? " is-busy" : ""}`} onClick={run} disabled={busy || nothing || !info}>{busy ? t("Exporting…") : t("Export")}</button>

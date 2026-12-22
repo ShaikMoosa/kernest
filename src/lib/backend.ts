@@ -3,7 +3,7 @@
 // mock stands in, so screens can be previewed and tested without the desktop shell.
 
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type PathStroke, clonePaths, pathsToSvg, pointBounds, rectPath, transformPaths, type EditPath } from "./outline";
 import { translateMessage } from "./i18n";
 import type { ColorLabel } from "./colorLabels";
@@ -1436,6 +1436,21 @@ export interface Backend {
   previewFontBytes(masterId: string, location?: Location): Promise<ArrayBuffer>;
   /** A window held on one glyph (desktop app only). */
   openGlyphWindow(glyph: string): Promise<void>;
+  /** SMO-465: another font window, which opens `request` or follows `link`. */
+  openFontWindow(request: string | null, link?: KernestLink): Promise<void>;
+  /** Brings forward the window that already has this font; false when none does. */
+  focusFont(path: string): Promise<boolean>;
+  /** The fonts open in the other windows. */
+  openFonts(): Promise<OpenFont[]>;
+  /** Whether this window is the font window used last (it drives the previews). */
+  isActiveDocument(): Promise<boolean>;
+  compareFamily(): Promise<FamilyReport>;
+  exportAll(variable: boolean, statics: boolean, outDir: string, options?: ExportFormats): Promise<ExportReport>;
+  exitApp(): Promise<void>;
+  componentBases(names: string[]): Promise<ClipGlyph[]>;
+  /** The copied glyphs, shared by all font windows. */
+  setGlyphClipboard(text: string): Promise<void>;
+  glyphClipboard(): Promise<string | null>;
   /** Moves a colour layer up or down the stack. */
   moveColorLayer(glyph: string, key: string, up: boolean): Promise<{ key: string; status: DocStatus }>;
   /** Adds a master copied from `copyFrom` (outlines, metrics, kerning). */
@@ -1502,7 +1517,7 @@ export interface Backend {
   /** The named glyphs with every master's layer, for the Kernest clipboard. */
   copyGlyphs(names: string[]): Promise<ClipGlyph[]>;
   /** Edit › Paste Special: same-named glyphs, the selection in order, or as components. */
-  pasteSpecial(mode: PasteMode, targets: string[], glyphs: ClipGlyph[]): Promise<{ status: DocStatus }>;
+  pasteSpecial(mode: PasteMode, targets: string[], glyphs: ClipGlyph[], bases: ClipGlyph[]): Promise<{ status: DocStatus }>;
   /** Opens a .glyphs, .glyphspackage, .ufo or .designspace source as a new, unsaved font. */
   importFont(path: string): Promise<ImportResult>;
   /** Writes the open font as a Glyphs 3 .glyphs source (a copy out). Returns the path written. */
@@ -1691,7 +1706,12 @@ export type BatchOperation =
   | "tidy-up"
   | "round-coordinates"
   | "decompose";
-export type PasteMode = "same-name" | "selection" | "components";
+export type PasteMode = "add" | "same-name" | "selection" | "components";
+/** A font open in another window; `path` stands for it where a file is asked for. */
+export interface OpenFont { path: string; familyName: string; fileName: string | null }
+/** File › Compare Family: the settings in which the open fonts differ. */
+export interface FamilyReport { fonts: string[]; rows: { key: string; values: string[] }[] }
+
 /** A glyph on the Kernest clipboard, as the engine serialises it (all masters' layers). */
 export interface ClipGlyph {
   name: string;
@@ -2083,6 +2103,16 @@ const tauriBackend: Backend = {
   openTextPreviewWindow: () => invoke("open_text_preview_window"),
   previewFontBytes: (masterId, location) => invoke("preview_font_bytes", { masterId, location: location ?? null }),
   openGlyphWindow: (glyph) => invoke("open_glyph_window", { glyph }),
+  openFontWindow: (request, link) => invoke("open_font_window", { request, link }),
+  focusFont: (path) => invoke("focus_font", { path }),
+  openFonts: () => invoke("open_fonts"),
+  isActiveDocument: () => invoke("is_active_document"),
+  compareFamily: () => invoke("compare_family"),
+  exportAll: (variable, statics, outDir, options) => invoke("export_all", { variable, statics, outDir, ...options }),
+  exitApp: () => invoke("exit_app"),
+  componentBases: (names) => invoke("component_bases", { names }),
+  setGlyphClipboard: (text) => invoke("set_glyph_clipboard", { text }),
+  glyphClipboard: () => invoke("glyph_clipboard"),
   moveColorLayer: (glyph, key, up) => invoke("move_color_layer", { glyph, key, up }),
   setAxes: (axes) => invoke("set_axes", { axes }),
   addMaster: (copyFrom, name, location) => invoke("add_master", { copyFrom, name, location }),
@@ -2123,7 +2153,7 @@ const tauriBackend: Backend = {
   dropImagesOnGlyphs: (masterId, drops) => invoke("drop_images_on_glyphs", { masterId, drops }),
   updateMetricsFor: (glyphs) => invoke("update_metrics_for", { glyphs }),
   copyGlyphs: (names) => invoke("copy_glyphs", { names }),
-  pasteSpecial: (mode, targets, glyphs) => invoke("paste_special", { mode, targets, glyphs }),
+  pasteSpecial: (mode, targets, glyphs, bases) => invoke("paste_special", { mode, targets, glyphs, bases }),
   importFont: (path) => invoke("import_font", { path }),
   saveGlyphs: (path) => invoke("save_glyphs", { path }),
   importSvgText: (glyph, masterId, svg, placement) => invoke("import_svg_text", { glyph, masterId, svg, placement }),
@@ -2234,7 +2264,7 @@ const tauriBackend: Backend = {
   reporterDraw: (name, glyph, masterId) => invoke("reporter_draw", { name, glyph, masterId }),
   openScriptsFolder: () => invoke("open_scripts_folder"),
   openPluginsFolder: () => invoke("open_plugins_folder"),
-  onScriptOutput: (cb) => listen<OutputLine>("script-output", (e) => cb(e.payload)),
+  onScriptOutput: (cb) => getCurrentWindow().listen<OutputLine>("script-output", (e) => cb(e.payload)),
   pythonInfo: () => invoke("python_info"),
 };
 
@@ -3288,6 +3318,32 @@ const mockBackend: Backend = {
   },
   async masterColorPaint() {
     throw "Colour fonts need the desktop app (npm run tauri dev).";
+  },
+  async openFontWindow() {
+    throw "This needs the desktop app (npm run tauri dev).";
+  },
+  async focusFont() {
+    return false;
+  },
+  async openFonts() {
+    return [];
+  },
+  async isActiveDocument() {
+    return true;
+  },
+  async compareFamily(): Promise<FamilyReport> {
+    throw "This needs the desktop app (npm run tauri dev).";
+  },
+  async exportAll(): Promise<ExportReport> {
+    throw "This needs the desktop app (npm run tauri dev).";
+  },
+  async exitApp() {},
+  async setGlyphClipboard() {},
+  async glyphClipboard() {
+    return null;
+  },
+  async componentBases() {
+    return [];
   },
   async openGlyphWindow() {
     throw "The preview window needs the desktop app (npm run tauri dev).";

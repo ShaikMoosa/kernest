@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use kernest_core::color::{self, Paint};
 use kernest_core::{layers, smart, AxisRange, Font, SmartAxis};
 use serde::Serialize;
-use tauri::State;
 
 use crate::commands::{
     css_palette_at, doc_mut, ensure_glyph_unlocked, lock, status, AppState, CmdResult, DocStatus,
 };
+use crate::docs::Doc;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,7 +37,7 @@ pub struct LayerInfo {
 
 /// Every layer of a glyph: master layers in master order, then brace and bracket layers.
 #[tauri::command]
-pub fn glyph_layers(state: State<AppState>, glyph: String) -> CmdResult<Vec<LayerInfo>> {
+pub fn glyph_layers(state: Doc, glyph: String) -> CmdResult<Vec<LayerInfo>> {
     let mut guard = lock(&state)?;
     let font = &doc_mut(&mut guard)?.font;
     let g = font
@@ -126,7 +126,7 @@ fn apply(
 /// Adds a brace layer at `location` (design units by axis tag), shown with `master_id`.
 #[tauri::command]
 pub fn add_brace_layer(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     location: BTreeMap<String, f64>,
@@ -139,7 +139,7 @@ pub fn add_brace_layer(
 /// Adds an alternate: bracket layers with `ranges` for every master.
 #[tauri::command]
 pub fn add_bracket_layers(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     ranges: Vec<AxisRange>,
@@ -152,7 +152,7 @@ pub fn add_bracket_layers(
 /// Moves a brace layer (`location`) or changes an alternate's ranges (`ranges`).
 #[tauri::command]
 pub fn update_layer_position(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     key: String,
     location: Option<BTreeMap<String, f64>>,
@@ -167,11 +167,7 @@ pub fn update_layer_position(
 
 /// Gives a glyph smart axes (an empty list makes it an ordinary glyph again).
 #[tauri::command]
-pub fn set_smart_axes(
-    state: State<AppState>,
-    glyph: String,
-    axes: Vec<SmartAxis>,
-) -> CmdResult<DocStatus> {
+pub fn set_smart_axes(state: Doc, glyph: String, axes: Vec<SmartAxis>) -> CmdResult<DocStatus> {
     let r = apply(&state, &glyph, |f| {
         Ok((smart::set_smart_axes(f, &glyph, axes)?, String::new()))
     })?;
@@ -181,7 +177,7 @@ pub fn set_smart_axes(
 /// Adds a smart pole layer for `master_id` at `pole` (axis name → value).
 #[tauri::command]
 pub fn add_smart_pole(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     pole: BTreeMap<String, f64>,
@@ -193,7 +189,7 @@ pub fn add_smart_pole(
 
 /// Removes a brace layer, or a whole alternate.
 #[tauri::command]
-pub fn remove_layer(state: State<AppState>, glyph: String, key: String) -> CmdResult<DocStatus> {
+pub fn remove_layer(state: Doc, glyph: String, key: String) -> CmdResult<DocStatus> {
     let r = apply(&state, &glyph, |f| {
         Ok((layers::remove_layer(f, &glyph, &key)?, String::new()))
     })?;
@@ -203,7 +199,7 @@ pub fn remove_layer(state: State<AppState>, glyph: String, key: String) -> CmdRe
 /// Saves the master layer's drawing as a backup named `name`.
 #[tauri::command]
 pub fn add_backup_layer(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     name: String,
@@ -216,7 +212,7 @@ pub fn add_backup_layer(
 /// Renames a backup layer.
 #[tauri::command]
 pub fn rename_backup_layer(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     key: String,
     name: String,
@@ -233,7 +229,7 @@ pub fn rename_backup_layer(
 /// Moves an extra layer before another of its master (empty: to the end).
 #[tauri::command]
 pub fn reorder_layer(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     key: String,
     before: String,
@@ -249,11 +245,7 @@ pub fn reorder_layer(
 
 /// Swaps a backup's drawing with its master's.
 #[tauri::command]
-pub fn use_backup_layer(
-    state: State<AppState>,
-    glyph: String,
-    key: String,
-) -> CmdResult<DocStatus> {
+pub fn use_backup_layer(state: Doc, glyph: String, key: String) -> CmdResult<DocStatus> {
     let r = apply(&state, &glyph, |f| {
         Ok((layers::use_backup(f, &glyph, &key)?, String::new()))
     })?;
@@ -262,11 +254,7 @@ pub fn use_backup_layer(
 
 /// Adds a colour layer on top of the glyph's others, in every master.
 #[tauri::command]
-pub fn add_color_layer(
-    state: State<AppState>,
-    glyph: String,
-    master_id: String,
-) -> CmdResult<LayerAdded> {
+pub fn add_color_layer(state: Doc, glyph: String, master_id: String) -> CmdResult<LayerAdded> {
     apply(&state, &glyph, |f| {
         color::add_color_layer(f, &glyph, &master_id)
     })
@@ -275,7 +263,7 @@ pub fn add_color_layer(
 /// Sets a colour layer's paint (in every master).
 #[tauri::command]
 pub fn set_color_paint(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     key: String,
     paint: Paint,
@@ -288,7 +276,7 @@ pub fn set_color_paint(
 /// Sets a colour layer's paint in one master only, so colours can differ between masters.
 #[tauri::command]
 pub fn set_master_paint(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     key: String,
     master_id: String,
@@ -313,7 +301,7 @@ pub struct MasterPaint {
 /// Reads one master's paint for the colour layer at `key`'s stack position.
 #[tauri::command]
 pub fn master_color_paint(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     key: String,
     master_id: String,
@@ -329,12 +317,7 @@ pub fn master_color_paint(
 
 /// Moves a colour layer up or down the stack (in every master).
 #[tauri::command]
-pub fn move_color_layer(
-    state: State<AppState>,
-    glyph: String,
-    key: String,
-    up: bool,
-) -> CmdResult<LayerAdded> {
+pub fn move_color_layer(state: Doc, glyph: String, key: String, up: bool) -> CmdResult<LayerAdded> {
     apply(&state, &glyph, |f| {
         Ok((color::move_color_layer(f, &glyph, &key, up)?, key.clone()))
     })

@@ -4,6 +4,8 @@
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
 
+use crate::docs::{is_font_window, Documents};
+
 pub const PREVIEW_LABEL: &str = "preview";
 pub const TEXT_PREVIEW_LABEL: &str = "text-preview";
 
@@ -80,14 +82,32 @@ pub async fn open_glyph_window(app: AppHandle, glyph: String) -> Result<(), Stri
     Ok(())
 }
 
-/// Closing the main window closes the other windows too, so Kernest quits.
+/// Closing the last font window closes the preview windows too, so Kernest quits.
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
-    if window.label() == "main" && matches!(event, WindowEvent::Destroyed) {
-        for (label, w) in window.app_handle().webview_windows() {
-            if label == PREVIEW_LABEL || label == TEXT_PREVIEW_LABEL || label.starts_with("glyph-")
-            {
-                let _ = w.close();
+    let app = window.app_handle();
+    match event {
+        WindowEvent::Focused(true) if is_font_window(window.label()) => {
+            crate::docs::focused(app, window.label());
+        }
+        WindowEvent::Destroyed if is_font_window(window.label()) => {
+            let open: Vec<(String, _)> = app.webview_windows().into_iter().collect();
+            let fonts: Vec<String> = open
+                .iter()
+                .map(|(label, _)| label.clone())
+                .filter(|l| is_font_window(l) && l != window.label())
+                .collect();
+            app.state::<Documents>().remove(window.label(), &fonts);
+            if fonts.is_empty() {
+                for (label, w) in open {
+                    if label == PREVIEW_LABEL
+                        || label == TEXT_PREVIEW_LABEL
+                        || label.starts_with("glyph-")
+                    {
+                        let _ = w.close();
+                    }
+                }
             }
         }
+        _ => {}
     }
 }

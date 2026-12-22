@@ -59,7 +59,8 @@ export function ForeignMasterDialog({ path, previews, axes, onCancel, onAdd }: P
     setSel((s) => ({ ...s, [id]: { ...s[id], ...part } }));
 
   const count = Object.keys(sel).length;
-  const name = path.split(/[\\/]/).pop() ?? path;
+  // `open:<window>` is a font open in another window (SMO-465).
+  const name = path.startsWith("open:") ? t("another open font") : path.split(/[\\/]/).pop() ?? path;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

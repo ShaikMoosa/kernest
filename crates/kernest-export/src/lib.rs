@@ -638,10 +638,9 @@ pub fn safe_file_name(s: &str) -> Option<String> {
     })
 }
 
-/// Checks that no two fonts of an export would be written to the same file (names
-/// are compared ignoring case, as Windows does). The error names the clashing fonts.
-fn check_file_clashes(font: &Font, opts: &ExportOptions) -> Result<(), String> {
-    let mut exts: Vec<&str> = Vec::new();
+/// The extensions an export writes.
+fn extensions(opts: &ExportOptions) -> Vec<&'static str> {
+    let mut exts: Vec<&'static str> = Vec::new();
     if opts.ttf {
         exts.push("ttf");
     }
@@ -654,6 +653,11 @@ fn check_file_clashes(font: &Font, opts: &ExportOptions) -> Result<(), String> {
     if opts.woff {
         exts.push("woff");
     }
+    exts
+}
+
+/// (file stem, what it is) for every font, variable and static, an export makes.
+fn planned_stems(font: &Font, opts: &ExportOptions) -> Vec<(String, String)> {
     // (stem, who) for every font, variable and static.
     let mut planned: Vec<(String, String)> = Vec::new();
     if opts.variable {
@@ -679,6 +683,14 @@ fn check_file_clashes(font: &Font, opts: &ExportOptions) -> Result<(), String> {
             planned.push((static_stem(font, &style, inst), who));
         }
     }
+    planned
+}
+
+/// Checks that no two fonts of an export would be written to the same file (names
+/// are compared ignoring case, as Windows does). The error names the clashing fonts.
+fn check_file_clashes(font: &Font, opts: &ExportOptions) -> Result<(), String> {
+    let exts = extensions(opts);
+    let planned = planned_stems(font, opts);
     // Lower-cased file name → (who, file name as written).
     let mut seen: BTreeMap<String, (&str, String)> = BTreeMap::new();
     for (stem, who) in &planned {
@@ -742,6 +754,50 @@ fn measured_stems_notes(font: &Font) -> Vec<String> {
         });
     }
     out
+}
+
+/// Exports several fonts into the same folder (SMO-465). Nothing is written when
+/// two of them would go to the same file.
+pub fn export_all(fonts: &[(Font, ExportOptions)]) -> Result<ExportReport, String> {
+    let mut seen: BTreeMap<String, String> = BTreeMap::new();
+    for (font, opts) in fonts {
+        // The parameters may rename or move what is written.
+        let (whole, over, _) = exportparams::apply(font, &font.info.custom_parameters);
+        let opts = with_overrides(opts, &over);
+        let mut own = std::collections::BTreeSet::new();
+        for ext in extensions(&opts) {
+            for (stem, _) in planned_stems(&whole, &opts) {
+                let path = opts.out_dir.join(format!("{stem}.{ext}"));
+                own.insert(path.display().to_string().to_lowercase());
+            }
+        }
+        for file in own {
+            if let Some(other) = seen.insert(file.clone(), font.info.family_name.clone()) {
+                return Err(format!(
+                    "\"{other}\" and \"{}\" would both be exported as {file}. Give one of them another family name. Nothing was exported.",
+                    font.info.family_name
+                ));
+            }
+        }
+    }
+    let mut all = ExportReport::default();
+    for (font, opts) in fonts {
+        let family = &font.info.family_name;
+        match export(font, opts) {
+            Ok(report) => {
+                all.files.extend(report.files);
+                all.problems.extend(report.problems);
+                all.warnings.extend(
+                    report
+                        .warnings
+                        .into_iter()
+                        .map(|w| format!("{family}: {w}")),
+                );
+            }
+            Err(e) => all.warnings.push(format!("{family}: {e}")),
+        }
+    }
+    Ok(all)
 }
 
 /// Builds the fonts, after the custom parameters that change what an export holds

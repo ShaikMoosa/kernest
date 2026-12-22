@@ -11,9 +11,9 @@ use std::sync::Mutex;
 
 use kernest_export::{export, ExportOptions, ExportReport};
 use serde::Serialize;
-use tauri::State;
 
 use crate::commands::{doc_mut, lock, AppState, CmdResult};
+use crate::docs::Doc;
 
 /// Fonts loaded by Test Install in this session.
 static TEST_FONTS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
@@ -145,10 +145,7 @@ fn options(out_dir: PathBuf, assets_dir: Option<PathBuf>) -> ExportOptions {
 /// Builds the static TTFs and loads them for this session only, replacing any fonts
 /// an earlier Test Install loaded.
 #[tauri::command]
-pub async fn test_install(
-    state: State<'_, AppState>,
-    instances: Option<Vec<String>>,
-) -> CmdResult<InstallReport> {
+pub async fn test_install(state: Doc, instances: Option<Vec<String>>) -> CmdResult<InstallReport> {
     let (font, assets) = current_font(&state)?;
     let font = kernest_core::presets::select_instances(&font, &instances.unwrap_or_default())?;
     let stamp = std::time::SystemTime::now()
@@ -203,7 +200,7 @@ pub fn user_fonts_dir() -> Option<PathBuf> {
 /// registered so they load at every sign-in, and loaded now.
 #[tauri::command]
 pub async fn install_for_user(
-    state: State<'_, AppState>,
+    state: Doc,
     instances: Option<Vec<String>>,
 ) -> CmdResult<InstallReport> {
     let (font, assets) = current_font(&state)?;
@@ -330,7 +327,7 @@ fn state_path(dir: &Path) -> PathBuf {
 /// Exports WOFF2 fonts into the web preview folder, starts the local server and
 /// returns the page address. Pages already open reload the fonts by themselves.
 #[tauri::command]
-pub async fn web_preview(state: State<'_, AppState>) -> CmdResult<String> {
+pub async fn web_preview(state: Doc) -> CmdResult<String> {
     let (font, assets) = current_font(&state)?;
     let dir = web_preview_dir().ok_or("Windows didn't say where app data goes.")?;
     let fonts_dir = dir.join("fonts");

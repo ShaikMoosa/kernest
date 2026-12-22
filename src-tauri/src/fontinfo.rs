@@ -1,7 +1,6 @@
 //! Commands for Font Info (family, axes, masters, instances) and compatibility.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use kernest_core::interpolate::{check_glyph, default_master};
 use kernest_core::{
@@ -9,11 +8,12 @@ use kernest_core::{
     VariableFontSetting, Zone,
 };
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::AppHandle;
 
 use crate::commands::{
     doc_mut, lock, replace_dirty, status, AppState, CmdResult, DocStatus, Document, FontView,
 };
+use crate::docs::Doc;
 
 /// The naming fields edited on the General tab. Empty strings clear a field.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -233,14 +233,14 @@ fn edit(
 }
 
 #[tauri::command]
-pub fn font_info(state: State<AppState>) -> CmdResult<FontInfoView> {
+pub fn font_info(state: Doc) -> CmdResult<FontInfoView> {
     let mut guard = lock(&state)?;
     Ok(info_view(doc_mut(&mut guard)?))
 }
 
 #[tauri::command]
 pub fn set_font_info(
-    state: State<AppState>,
+    state: Doc,
     family_name: String,
     units_per_em: u16,
     version_major: u16,
@@ -252,7 +252,7 @@ pub fn set_font_info(
 }
 
 #[tauri::command]
-pub fn set_font_names(state: State<AppState>, names: FontNames) -> CmdResult<FontInfoView> {
+pub fn set_font_names(state: Doc, names: FontNames) -> CmdResult<FontInfoView> {
     edit(&state, |f| {
         let mut next = f.clone();
         names.apply(&mut next.info);
@@ -263,7 +263,7 @@ pub fn set_font_names(state: State<AppState>, names: FontNames) -> CmdResult<Fon
 /// Font Info › Date (SMO-32): when the font was made, written to `head.created`.
 /// Any date form the sources use is accepted and kept in UTC; empty clears it.
 #[tauri::command]
-pub fn set_font_date(state: State<AppState>, date: Option<String>) -> CmdResult<FontInfoView> {
+pub fn set_font_date(state: Doc, date: Option<String>) -> CmdResult<FontInfoView> {
     let date = match date.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
         Some(d) => Some(kernest_core::fontdate::parse(d)?),
         None => None,
@@ -276,7 +276,7 @@ pub fn set_font_date(state: State<AppState>, date: Option<String>) -> CmdResult<
 }
 
 #[tauri::command]
-pub fn set_notes(state: State<AppState>, text: String) -> CmdResult<FontInfoView> {
+pub fn set_notes(state: Doc, text: String) -> CmdResult<FontInfoView> {
     edit(&state, |f| {
         let mut next = f.clone();
         next.notes = text;
@@ -285,14 +285,14 @@ pub fn set_notes(state: State<AppState>, text: String) -> CmdResult<FontInfoView
 }
 
 #[tauri::command]
-pub fn set_hinting(state: State<AppState>, hinting: Hinting) -> CmdResult<FontInfoView> {
+pub fn set_hinting(state: Doc, hinting: Hinting) -> CmdResult<FontInfoView> {
     edit(&state, |f| structure::set_hinting(f, hinting))
 }
 
 /// Replaces a master's alignment zones (Font Info › Masters).
 #[tauri::command]
 pub fn set_alignment_zones(
-    state: State<AppState>,
+    state: Doc,
     master_id: String,
     zones: Vec<Zone>,
 ) -> CmdResult<FontInfoView> {
@@ -303,11 +303,7 @@ pub fn set_alignment_zones(
 
 /// Replaces a master's standard stems (Font Info › Masters).
 #[tauri::command]
-pub fn set_stems(
-    state: State<AppState>,
-    master_id: String,
-    stems: Vec<Stem>,
-) -> CmdResult<FontInfoView> {
+pub fn set_stems(state: Doc, master_id: String, stems: Vec<Stem>) -> CmdResult<FontInfoView> {
     edit(&state, |f| {
         kernest_core::hinting::set_stems(f, &master_id, stems)
     })
@@ -315,7 +311,7 @@ pub fn set_stems(
 
 /// Sets the TTFAutohint control instructions (empty clears them).
 #[tauri::command]
-pub fn set_control_instructions(state: State<AppState>, text: String) -> CmdResult<FontInfoView> {
+pub fn set_control_instructions(state: Doc, text: String) -> CmdResult<FontInfoView> {
     edit(&state, |f| {
         kernest_core::hinting::set_control_instructions(f, text)
     })
@@ -323,19 +319,13 @@ pub fn set_control_instructions(state: State<AppState>, text: String) -> CmdResu
 
 /// Replaces the gasp table (Font Info › Hinting); an empty list clears it.
 #[tauri::command]
-pub fn set_gasp(
-    state: State<AppState>,
-    gasp: Vec<kernest_core::GaspRange>,
-) -> CmdResult<FontInfoView> {
+pub fn set_gasp(state: Doc, gasp: Vec<kernest_core::GaspRange>) -> CmdResult<FontInfoView> {
     edit(&state, |f| structure::set_gasp(f, gasp))
 }
 
 /// Sets or clears the PostScript blue zone controls (`None` restores defaults).
 #[tauri::command]
-pub fn set_ps_hinting(
-    state: State<AppState>,
-    ps_hinting: Option<PsHinting>,
-) -> CmdResult<FontInfoView> {
+pub fn set_ps_hinting(state: Doc, ps_hinting: Option<PsHinting>) -> CmdResult<FontInfoView> {
     edit(&state, |f| {
         kernest_core::hinting::set_ps_hinting(f, ps_hinting)
     })
@@ -344,7 +334,7 @@ pub fn set_ps_hinting(
 /// Sets the arrow-key steps (Font Info › Other, SMO-68); the defaults clear them.
 #[tauri::command]
 pub fn set_keyboard_increments(
-    state: State<AppState>,
+    state: Doc,
     increments: kernest_core::KeyboardIncrements,
 ) -> CmdResult<FontInfoView> {
     edit(&state, |f| {
@@ -355,7 +345,7 @@ pub fn set_keyboard_increments(
 /// Disable Automatic Alignment and Disable Nice Names (Font Info › Other, SMO-68).
 #[tauri::command]
 pub fn set_other_switches(
-    state: State<AppState>,
+    state: Doc,
     no_alignment: bool,
     no_nice_names: bool,
 ) -> CmdResult<FontInfoView> {
@@ -367,7 +357,7 @@ pub fn set_other_switches(
 /// Sets or clears the glyph a master's icon is drawn from (SMO-68).
 #[tauri::command]
 pub fn set_master_icon(
-    state: State<AppState>,
+    state: Doc,
     master_id: String,
     glyph: Option<String>,
 ) -> CmdResult<FontInfoView> {
@@ -378,14 +368,14 @@ pub fn set_master_icon(
 
 /// Sets or clears the edit view's snap grid (Font Info › General).
 #[tauri::command]
-pub fn set_grid(state: State<AppState>, grid: Option<Grid>) -> CmdResult<FontInfoView> {
+pub fn set_grid(state: Doc, grid: Option<Grid>) -> CmdResult<FontInfoView> {
     edit(&state, |f| structure::set_grid(f, grid))
 }
 
 /// Sets one master's line spacing and underline values.
 #[tauri::command]
 pub fn set_vertical_metrics(
-    state: State<AppState>,
+    state: Doc,
     master_id: String,
     vertical: kernest_core::VerticalMetrics,
 ) -> CmdResult<FontInfoView> {
@@ -397,7 +387,7 @@ pub fn set_vertical_metrics(
 /// Replaces the kept custom parameters; each value must be valid Glyphs syntax.
 #[tauri::command]
 pub fn set_custom_parameters(
-    state: State<AppState>,
+    state: Doc,
     parameters: Vec<kernest_core::CustomParameter>,
 ) -> CmdResult<FontInfoView> {
     for p in &parameters {
@@ -409,7 +399,7 @@ pub fn set_custom_parameters(
 /// Replaces one master's custom parameters; each value must be valid Glyphs syntax.
 #[tauri::command]
 pub fn set_master_custom_parameters(
-    state: State<AppState>,
+    state: Doc,
     master_id: String,
     parameters: Vec<kernest_core::CustomParameter>,
 ) -> CmdResult<FontInfoView> {
@@ -424,7 +414,7 @@ pub fn set_master_custom_parameters(
 /// Replaces the virtual masters.
 #[tauri::command]
 pub fn set_virtual_masters(
-    state: State<AppState>,
+    state: Doc,
     virtual_masters: Vec<kernest_core::VirtualMaster>,
 ) -> CmdResult<FontInfoView> {
     edit(&state, |f| {
@@ -435,7 +425,7 @@ pub fn set_virtual_masters(
 /// Replaces the number values used by feature tokens such as `$padding`.
 #[tauri::command]
 pub fn set_numbers(
-    state: State<AppState>,
+    state: Doc,
     numbers: std::collections::BTreeMap<String, std::collections::BTreeMap<String, f64>>,
 ) -> CmdResult<FontInfoView> {
     edit(&state, |f| structure::set_numbers(f, numbers))
@@ -443,7 +433,7 @@ pub fn set_numbers(
 
 /// What a feature token stands for (Alt+click in the feature editor).
 #[tauri::command]
-pub fn describe_feature_token(state: State<AppState>, token: String) -> CmdResult<String> {
+pub fn describe_feature_token(state: Doc, token: String) -> CmdResult<String> {
     let mut guard = crate::commands::lock(&state)?;
     let doc = crate::commands::doc_mut(&mut guard)?;
     kernest_core::featuretokens::describe(&doc.font, &token)
@@ -466,7 +456,7 @@ pub struct CidView {
 /// with `None` exports a name-keyed CFF again (and drops the mapping).
 #[tauri::command]
 pub fn set_cid(
-    state: State<AppState>,
+    state: Doc,
     registry: Option<String>,
     ordering: Option<String>,
     supplement: Option<u32>,
@@ -484,7 +474,7 @@ const MAX_MAPPING_BYTES: u64 = 20 * 1024 * 1024;
 /// Font Info › CID-keyed font › Import Mapping…: reads a glyph-name-to-CID file. The
 /// file is read before the font is locked.
 #[tauri::command]
-pub fn import_cid_mapping(state: State<AppState>, path: String) -> CmdResult<FontInfoView> {
+pub fn import_cid_mapping(state: Doc, path: String) -> CmdResult<FontInfoView> {
     let len = std::fs::metadata(&path)
         .map_err(|e| format!("Couldn't read the mapping file: {e}"))?
         .len();
@@ -499,26 +489,26 @@ pub fn import_cid_mapping(state: State<AppState>, path: String) -> CmdResult<Fon
 
 /// Font Info › CID-keyed font › Clear Mapping.
 #[tauri::command]
-pub fn clear_cid_mapping(state: State<AppState>) -> CmdResult<FontInfoView> {
+pub fn clear_cid_mapping(state: Doc) -> CmdResult<FontInfoView> {
     edit(&state, |f| kernest_core::cid::set_map(f, BTreeMap::new()))
 }
 
 /// Turns "Use Typo Metrics" on or off.
 /// Turns the legacy kern table on or off ("Export kern Table").
 #[tauri::command]
-pub fn set_export_kern_table(state: State<AppState>, on: bool) -> CmdResult<FontInfoView> {
+pub fn set_export_kern_table(state: Doc, on: bool) -> CmdResult<FontInfoView> {
     edit(&state, |f| structure::set_export_kern_table(f, on))
 }
 
 #[tauri::command]
-pub fn set_use_typo_metrics(state: State<AppState>, on: bool) -> CmdResult<FontInfoView> {
+pub fn set_use_typo_metrics(state: Doc, on: bool) -> CmdResult<FontInfoView> {
     edit(&state, |f| structure::set_use_typo_metrics(f, on))
 }
 
 /// Replaces a master's global guides.
 #[tauri::command]
 pub fn set_master_guides(
-    state: State<AppState>,
+    state: Doc,
     master_id: String,
     guides: Vec<Guide>,
 ) -> CmdResult<FontInfoView> {
@@ -529,7 +519,7 @@ pub fn set_master_guides(
 
 #[tauri::command]
 pub fn set_palettes(
-    state: State<AppState>,
+    state: Doc,
     palettes: Vec<Vec<kernest_core::color::Color>>,
 ) -> CmdResult<FontInfoView> {
     edit(&state, |f| kernest_core::color::set_palettes(f, palettes))
@@ -538,7 +528,7 @@ pub fn set_palettes(
 /// Sets or clears one master's palette override (`None` clears it).
 #[tauri::command]
 pub fn set_master_palettes(
-    state: State<AppState>,
+    state: Doc,
     master_id: String,
     palettes: Option<Vec<Vec<kernest_core::color::Color>>>,
 ) -> CmdResult<FontInfoView> {
@@ -548,13 +538,13 @@ pub fn set_master_palettes(
 }
 
 #[tauri::command]
-pub fn set_axes(state: State<AppState>, axes: Vec<Axis>) -> CmdResult<FontInfoView> {
+pub fn set_axes(state: Doc, axes: Vec<Axis>) -> CmdResult<FontInfoView> {
     edit(&state, |f| structure::set_axes(f, axes))
 }
 
 #[tauri::command]
 pub fn add_master(
-    state: State<AppState>,
+    state: Doc,
     copy_from: String,
     name: String,
     location: BTreeMap<String, f64>,
@@ -568,7 +558,7 @@ pub fn add_master(
 /// the font interpolates there now (Handbook 13.2 "Instance as Master").
 #[tauri::command]
 pub fn add_master_at_instance(
-    state: State<AppState>,
+    state: Doc,
     name: String,
     location: BTreeMap<String, f64>,
 ) -> CmdResult<FontInfoView> {
@@ -583,10 +573,11 @@ pub fn add_master_at_instance(
 /// Compatibility of every master in another font against this one, before adding any.
 #[tauri::command]
 pub fn preview_foreign_masters(
-    state: State<AppState>,
+    app: AppHandle,
+    state: Doc,
     path: String,
 ) -> CmdResult<Vec<structure::ForeignMasterPreview>> {
-    let source = crate::import::load_source_font(Path::new(path.trim()))?;
+    let source = crate::docs::source_font(&app, &path)?;
     let mut guard = lock(&state)?;
     let f = &doc_mut(&mut guard)?.font;
     source
@@ -608,13 +599,14 @@ pub struct AddMasterFromView {
 /// that had to be filled as empty layers.
 #[tauri::command]
 pub fn add_master_from(
-    state: State<AppState>,
+    app: AppHandle,
+    state: Doc,
     path: String,
     master_id: String,
     name: String,
     location: BTreeMap<String, f64>,
 ) -> CmdResult<AddMasterFromView> {
-    let source = crate::import::load_source_font(Path::new(path.trim()))?;
+    let source = crate::docs::source_font(&app, &path)?;
     let mut missing = Vec::new();
     let info = edit(&state, |f| {
         let (next, filled) = structure::add_master_from(f, &source, &master_id, &name, &location)?;
@@ -644,17 +636,15 @@ pub struct CompareView {
 /// copy and let go of the lock before it locks the document: the two locks are
 /// never held together.
 #[derive(Clone)]
-enum CompareSource {
+pub(crate) enum CompareSource {
     /// The other font, read from a file.
     File(std::sync::Arc<Font>),
     /// Two master ids of the open font.
     Masters(String, String),
 }
 
-static LAST_COMPARE: std::sync::Mutex<Option<CompareSource>> = std::sync::Mutex::new(None);
-
-fn remember(source: CompareSource) {
-    if let Ok(mut last) = LAST_COMPARE.lock() {
+fn remember(state: &AppState, source: CompareSource) {
+    if let Ok(mut last) = state.1.lock() {
         *last = Some(source);
     }
 }
@@ -662,18 +652,14 @@ fn remember(source: CompareSource) {
 /// Reads another font and reports how it differs from the open one. Read-only:
 /// neither font is changed, so there is nothing to undo.
 #[tauri::command]
-pub fn compare_fonts(state: State<AppState>, path: String) -> CmdResult<CompareView> {
-    let trimmed = path.trim();
-    let other = crate::import::load_source_font(Path::new(trimmed))?;
+pub fn compare_fonts(app: AppHandle, state: Doc, path: String) -> CmdResult<CompareView> {
+    let other = crate::docs::source_font(&app, &path)?;
     let comparison = {
         let mut guard = lock(&state)?;
         let f = &doc_mut(&mut guard)?.font;
         kernest_core::compare::compare_fonts(f, &other)
     };
-    let file_name = Path::new(trimmed)
-        .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| trimmed.to_string());
+    let file_name = crate::docs::source_name(&path, &other);
     let view = CompareView {
         file_name,
         family_name: other.info.family_name.clone(),
@@ -682,13 +668,13 @@ pub fn compare_fonts(state: State<AppState>, path: String) -> CmdResult<CompareV
         other_label: "Other font".into(),
         comparison,
     };
-    remember(CompareSource::File(std::sync::Arc::new(other)));
+    remember(&state, CompareSource::File(std::sync::Arc::new(other)));
     Ok(view)
 }
 
 /// File › Compare Masters… (SMO-64): two masters of the open font, side by side.
 #[tauri::command]
-pub fn compare_masters(state: State<AppState>, a: String, b: String) -> CmdResult<CompareView> {
+pub fn compare_masters(state: Doc, a: String, b: String) -> CmdResult<CompareView> {
     if a == b {
         return Err("Pick two different masters.".into());
     }
@@ -713,7 +699,7 @@ pub fn compare_masters(state: State<AppState>, a: String, b: String) -> CmdResul
         }
     };
     // The document lock is released before the comparison's own is taken.
-    remember(CompareSource::Masters(a, b));
+    remember(&state, CompareSource::Masters(a, b));
     Ok(view)
 }
 
@@ -749,12 +735,13 @@ fn side(font: &Font, glyph: &str, master: &str) -> Option<CompareSide> {
 
 /// A glyph from both sides of the last comparison, to draw them side by side.
 #[tauri::command]
-pub fn compare_glyph(state: State<AppState>, glyph: String) -> CmdResult<ComparePair> {
+pub fn compare_glyph(state: Doc, glyph: String) -> CmdResult<ComparePair> {
     // A copy of the source (the other font is shared, not copied), so the lock is
     // released before the document is locked.
-    let last = LAST_COMPARE
+    let last = state
+        .1
         .lock()
-        .map_err(|_| "The comparison is busy; try again.".to_string())?
+        .map_err(|_| "Internal error: compare lock poisoned")?
         .clone();
     let mut guard = lock(&state)?;
     let f = &doc_mut(&mut guard)?.font;
@@ -775,7 +762,7 @@ pub fn compare_glyph(state: State<AppState>, glyph: String) -> CmdResult<Compare
 /// font is only read; the result replaces it in the session and stays dirty until Save As,
 /// so generating writes nothing to disk.
 #[tauri::command]
-pub fn generate_instances(state: State<AppState>) -> CmdResult<FontView> {
+pub fn generate_instances(state: Doc) -> CmdResult<FontView> {
     let generated = {
         let mut guard = lock(&state)?;
         let f = &doc_mut(&mut guard)?.font;
@@ -786,7 +773,7 @@ pub fn generate_instances(state: State<AppState>) -> CmdResult<FontView> {
 
 #[tauri::command]
 pub fn update_master(
-    state: State<AppState>,
+    state: Doc,
     id: String,
     name: String,
     location: BTreeMap<String, f64>,
@@ -798,7 +785,7 @@ pub fn update_master(
 }
 
 #[tauri::command]
-pub fn remove_master(state: State<AppState>, id: String) -> CmdResult<FontInfoView> {
+pub fn remove_master(state: Doc, id: String) -> CmdResult<FontInfoView> {
     edit(&state, |f| structure::remove_master(f, &id))
 }
 
@@ -819,7 +806,7 @@ pub fn parse_name_records(text: String) -> CmdResult<Vec<kernest_core::NameRecor
 /// filters that can't be read. Empty when everything applies.
 #[tauri::command]
 pub fn check_glyph_processing(
-    state: State<AppState>,
+    state: Doc,
     rename_glyphs: Vec<[String; 2]>,
     remove_glyphs: Vec<String>,
     processing: kernest_core::GlyphProcessing,
@@ -835,13 +822,13 @@ pub fn check_glyph_processing(
 }
 
 #[tauri::command]
-pub fn set_instances(state: State<AppState>, instances: Vec<Instance>) -> CmdResult<FontInfoView> {
+pub fn set_instances(state: Doc, instances: Vec<Instance>) -> CmdResult<FontInfoView> {
     edit(&state, |f| structure::set_instances(f, instances))
 }
 
 #[tauri::command]
 pub fn set_variable_fonts(
-    state: State<AppState>,
+    state: Doc,
     variable_fonts: Vec<VariableFontSetting>,
 ) -> CmdResult<FontInfoView> {
     edit(&state, |f| structure::set_variable_fonts(f, variable_fonts))
@@ -849,7 +836,7 @@ pub fn set_variable_fonts(
 
 #[tauri::command]
 pub fn set_export_presets(
-    state: State<AppState>,
+    state: Doc,
     presets: Vec<kernest_core::presets::ExportPreset>,
 ) -> CmdResult<FontInfoView> {
     edit(&state, |f| kernest_core::presets::set_presets(f, presets))
@@ -857,7 +844,7 @@ pub fn set_export_presets(
 
 /// Sets the working glyph order (Font View drag or the Font Info text); export follows it.
 #[tauri::command]
-pub fn set_glyph_order(state: State<AppState>, order: Vec<String>) -> CmdResult<FontInfoView> {
+pub fn set_glyph_order(state: Doc, order: Vec<String>) -> CmdResult<FontInfoView> {
     edit(&state, |f| kernest_core::order::set_order(f, &order))
 }
 
@@ -870,7 +857,7 @@ pub struct GlyphIssues {
 
 /// Glyphs whose masters can't be interpolated, with the reasons.
 #[tauri::command]
-pub fn compatibility(state: State<AppState>) -> CmdResult<Vec<GlyphIssues>> {
+pub fn compatibility(state: Doc) -> CmdResult<Vec<GlyphIssues>> {
     let mut guard = lock(&state)?;
     let f = &doc_mut(&mut guard)?.font;
     Ok(f.glyphs

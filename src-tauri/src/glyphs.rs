@@ -9,11 +9,9 @@ use kernest_core::rename;
 use kernest_core::smartfilter::{self, Filter};
 use serde::Serialize;
 use std::collections::BTreeMap;
-use tauri::State;
 
-use crate::commands::{
-    doc_mut, ensure_glyph_unlocked, lock, status, AppState, CmdResult, DocStatus,
-};
+use crate::commands::{doc_mut, ensure_glyph_unlocked, lock, status, CmdResult, DocStatus};
+use crate::docs::Doc;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,11 +25,7 @@ pub struct AddGlyphsResult {
 /// Adds the glyphs typed in `text` (names, characters, U+ code points) plus every
 /// code point of the chosen glyph sets.
 #[tauri::command]
-pub fn add_glyphs(
-    state: State<AppState>,
-    text: String,
-    glyph_sets: Vec<String>,
-) -> CmdResult<AddGlyphsResult> {
+pub fn add_glyphs(state: Doc, text: String, glyph_sets: Vec<String>) -> CmdResult<AddGlyphsResult> {
     let mut list = parse_glyph_list(&text)?;
     let ids: Vec<&str> = glyph_sets.iter().map(String::as_str).collect();
     for cp in codepoints_for(&ids) {
@@ -73,7 +67,7 @@ pub struct LanguageCoverage {
 
 /// Per-language coverage for the Font View sidebar; read-only.
 #[tauri::command]
-pub fn language_coverage(state: State<AppState>) -> CmdResult<Vec<LanguageCoverage>> {
+pub fn language_coverage(state: Doc) -> CmdResult<Vec<LanguageCoverage>> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     Ok(kernest_core::glyphset::coverage(&doc.font)
@@ -95,7 +89,7 @@ pub struct MissingGlyph {
 
 /// The glyphs a language still needs; read-only, loaded when its row is opened.
 #[tauri::command]
-pub fn missing_glyphs(state: State<AppState>, language: String) -> CmdResult<Vec<MissingGlyph>> {
+pub fn missing_glyphs(state: Doc, language: String) -> CmdResult<Vec<MissingGlyph>> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     Ok(missing(&doc.font, &language)?
@@ -112,7 +106,7 @@ pub fn missing_glyphs(state: State<AppState>, language: String) -> CmdResult<Vec
 
 /// Adds every glyph a language is missing, as one undoable step.
 #[tauri::command]
-pub fn add_missing(state: State<AppState>, language: String) -> CmdResult<AddGlyphsResult> {
+pub fn add_missing(state: Doc, language: String) -> CmdResult<AddGlyphsResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let list = missing(&doc.font, &language)?;
@@ -141,11 +135,7 @@ pub fn add_missing(state: State<AppState>, language: String) -> CmdResult<AddGly
 /// Sets whether glyphs are exported (unexported glyphs, such as parts used only as
 /// components, are left out of compiled fonts). One undoable step.
 #[tauri::command]
-pub fn set_glyph_export(
-    state: State<AppState>,
-    names: Vec<String>,
-    export: bool,
-) -> CmdResult<DocStatus> {
+pub fn set_glyph_export(state: Doc, names: Vec<String>, export: bool) -> CmdResult<DocStatus> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     set_glyph_export_in(doc, &names, export)?;
@@ -176,11 +166,7 @@ fn set_glyph_export_in(
 /// Sets a glyph's tags, as typed comma-separated in the info box or the list view.
 /// One undoable step.
 #[tauri::command]
-pub fn set_glyph_tags(
-    state: State<AppState>,
-    glyph: String,
-    tags: Vec<String>,
-) -> CmdResult<DocStatus> {
+pub fn set_glyph_tags(state: Doc, glyph: String, tags: Vec<String>) -> CmdResult<DocStatus> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let next = with_tags(&doc.font, &glyph, &tags)?;
@@ -199,7 +185,7 @@ pub fn set_glyph_tags(
 /// One undoable step.
 #[tauri::command]
 pub fn set_glyph_unicodes(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     unicodes: String,
     take: bool,
@@ -237,7 +223,7 @@ fn with_tags(font: &Font, name: &str, tags: &[String]) -> Result<Font, String> {
 /// Sets a glyph's note, as typed in Font View's list (SMO-55; empty clears it).
 /// One undoable step.
 #[tauri::command]
-pub fn set_glyph_note(state: State<AppState>, glyph: String, note: String) -> CmdResult<DocStatus> {
+pub fn set_glyph_note(state: Doc, glyph: String, note: String) -> CmdResult<DocStatus> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let next = with_note(&doc.font, &glyph, &note)?;
@@ -263,11 +249,7 @@ fn with_note(font: &Font, name: &str, note: &str) -> Result<Font, String> {
 /// Sets a glyph's production name, as typed in the info box (empty clears it).
 /// One undoable step.
 #[tauri::command]
-pub fn set_production_name(
-    state: State<AppState>,
-    glyph: String,
-    name: String,
-) -> CmdResult<DocStatus> {
+pub fn set_production_name(state: Doc, glyph: String, name: String) -> CmdResult<DocStatus> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     ensure_glyph_unlocked(&doc.font, &glyph)?;
@@ -286,7 +268,7 @@ pub fn set_production_name(
 /// on the given glyphs; an empty value goes back to automatic. One undoable step.
 #[tauri::command]
 pub fn set_glyph_property(
-    state: State<AppState>,
+    state: Doc,
     glyphs: Vec<String>,
     property: String,
     value: String,
@@ -308,7 +290,7 @@ pub fn set_glyph_property(
 /// or layer key); `None` clears it. One undoable step.
 #[tauri::command]
 pub fn set_color_label(
-    state: State<AppState>,
+    state: Doc,
     glyphs: Vec<String>,
     layer: Option<String>,
     label: Option<kernest_core::ColorLabel>,
@@ -330,11 +312,7 @@ pub fn set_color_label(
 /// Sets a glyph's writing direction (`LTR`, `RTL`, `BIDI`; empty for automatic).
 /// One undoable step.
 #[tauri::command]
-pub fn set_writing_direction(
-    state: State<AppState>,
-    glyph: String,
-    direction: String,
-) -> CmdResult<DocStatus> {
+pub fn set_writing_direction(state: Doc, glyph: String, direction: String) -> CmdResult<DocStatus> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     ensure_glyph_unlocked(&doc.font, &glyph)?;
@@ -364,7 +342,7 @@ pub fn set_writing_direction(
 /// the layer's own values so the defaults apply. One undoable step.
 #[tauri::command]
 pub fn set_vertical_metric(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     which: String,
@@ -456,7 +434,7 @@ pub struct DuplicateResult {
 
 /// Glyph › Duplicate Glyph: copies named `a.001` right after each glyph.
 #[tauri::command]
-pub fn duplicate_glyphs(state: State<AppState>, names: Vec<String>) -> CmdResult<DuplicateResult> {
+pub fn duplicate_glyphs(state: Doc, names: Vec<String>) -> CmdResult<DuplicateResult> {
     if names.is_empty() {
         return Err("Select the glyphs to duplicate.".into());
     }
@@ -481,7 +459,7 @@ pub fn duplicate_glyphs(state: State<AppState>, names: Vec<String>) -> CmdResult
 /// cleared.
 #[tauri::command]
 pub fn remove_glyphs(
-    state: State<AppState>,
+    state: Doc,
     names: Vec<String>,
     decompose: Option<bool>,
     unlink_keys: Option<bool>,
@@ -514,7 +492,7 @@ pub fn remove_glyphs(
 
 /// Replaces the font's saved smart and list filters. One undoable step.
 #[tauri::command]
-pub fn set_filters(state: State<AppState>, filters: Vec<Filter>) -> CmdResult<DocStatus> {
+pub fn set_filters(state: Doc, filters: Vec<Filter>) -> CmdResult<DocStatus> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let next = smartfilter::set_filters(&doc.font, filters)?;
@@ -531,7 +509,7 @@ pub fn set_filters(state: State<AppState>, filters: Vec<Filter>) -> CmdResult<Do
 /// The glyph names a filter matches, for the rule builder's live count. Read-only:
 /// the filter being edited is passed in, not taken from the font.
 #[tauri::command]
-pub fn evaluate_filter(state: State<AppState>, filter: Filter) -> CmdResult<Vec<String>> {
+pub fn evaluate_filter(state: Doc, filter: Filter) -> CmdResult<Vec<String>> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     smartfilter::check_predicates(&doc.font, &filter.rules)?;
@@ -550,10 +528,7 @@ pub struct RenameResult {
 /// Renames glyphs from an old→new map (the find/replace pattern runs in the
 /// frontend) and updates every reference. One undoable step.
 #[tauri::command]
-pub fn rename_glyphs(
-    state: State<AppState>,
-    renames: BTreeMap<String, String>,
-) -> CmdResult<RenameResult> {
+pub fn rename_glyphs(state: Doc, renames: BTreeMap<String, String>) -> CmdResult<RenameResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     for old in renames.keys() {

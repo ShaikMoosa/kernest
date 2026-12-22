@@ -3,30 +3,20 @@
 use std::path::PathBuf;
 
 use kernest_export::{export, ExportOptions, ExportReport, UfoExportOptions, UfoExportReport};
-use tauri::State;
 
-use crate::commands::{doc_mut, lock, AppState, CmdResult};
+use crate::commands::{doc_mut, lock, CmdResult};
+use crate::docs::Doc;
 
-/// Builds a variable font and/or static fonts into `out_dir`, as TTF, OTF and/or WOFF2.
-/// The font is copied first so the editor stays responsive while compiling.
-#[allow(clippy::too_many_arguments)]
-#[tauri::command]
-pub async fn export_font(
-    state: State<'_, AppState>,
+/// The options of an export from the Export dialog; `assets_dir` is left to the
+/// caller, as each font has its own.
+pub(crate) fn options(
     variable: bool,
     statics: bool,
-    out_dir: String,
-    ttf: Option<bool>,
-    otf: Option<bool>,
-    woff2: Option<bool>,
-    woff: Option<bool>,
-    remove_overlaps: Option<bool>,
-    apply_metrics_keys: Option<bool>,
-    autohint: Option<bool>,
-    production_names: Option<bool>,
-    afm: Option<bool>,
-    instances: Option<Vec<String>>,
-) -> CmdResult<ExportReport> {
+    out_dir: &str,
+    [ttf, otf, woff2, woff]: [Option<bool>; 4],
+    [remove_overlaps, apply_metrics_keys, autohint]: [Option<bool>; 3],
+    [production_names, afm]: [Option<bool>; 2],
+) -> CmdResult<ExportOptions> {
     if !variable && !statics {
         return Err("Choose at least one kind of font to export.".into());
     }
@@ -41,6 +31,51 @@ pub async fn export_font(
             out_dir.display()
         ));
     }
+    Ok(ExportOptions {
+        variable,
+        statics,
+        ttf: ttf.unwrap_or(true),
+        otf: otf.unwrap_or(false),
+        woff2: woff2.unwrap_or(false),
+        woff: woff.unwrap_or(false),
+        remove_overlaps: remove_overlaps.unwrap_or(false),
+        apply_metrics_keys: apply_metrics_keys.unwrap_or(true),
+        autohint: autohint.unwrap_or(false),
+        production_names: production_names.unwrap_or(false),
+        afm: afm.unwrap_or(false),
+        out_dir,
+        assets_dir: None,
+    })
+}
+
+/// Builds a variable font and/or static fonts into `out_dir`, as TTF, OTF and/or WOFF2.
+/// The font is copied first so the editor stays responsive while compiling.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn export_font(
+    state: Doc,
+    variable: bool,
+    statics: bool,
+    out_dir: String,
+    ttf: Option<bool>,
+    otf: Option<bool>,
+    woff2: Option<bool>,
+    woff: Option<bool>,
+    remove_overlaps: Option<bool>,
+    apply_metrics_keys: Option<bool>,
+    autohint: Option<bool>,
+    production_names: Option<bool>,
+    afm: Option<bool>,
+    instances: Option<Vec<String>>,
+) -> CmdResult<ExportReport> {
+    let mut opts = options(
+        variable,
+        statics,
+        &out_dir,
+        [ttf, otf, woff2, woff],
+        [remove_overlaps, apply_metrics_keys, autohint],
+        [production_names, afm],
+    )?;
     let (font, assets_dir) = {
         let mut guard = lock(&state)?;
         let doc = doc_mut(&mut guard)?;
@@ -52,33 +87,15 @@ pub async fn export_font(
         (doc.font.clone(), dir)
     };
     let font = kernest_core::presets::select_instances(&font, &instances.unwrap_or_default())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        export(
-            &font,
-            &ExportOptions {
-                variable,
-                statics,
-                ttf: ttf.unwrap_or(true),
-                otf: otf.unwrap_or(false),
-                woff2: woff2.unwrap_or(false),
-                woff: woff.unwrap_or(false),
-                remove_overlaps: remove_overlaps.unwrap_or(false),
-                apply_metrics_keys: apply_metrics_keys.unwrap_or(true),
-                autohint: autohint.unwrap_or(false),
-                production_names: production_names.unwrap_or(false),
-                afm: afm.unwrap_or(false),
-                out_dir,
-                assets_dir,
-            },
-        )
-    })
-    .await
-    .map_err(|e| format!("Export stopped unexpectedly: {e}"))?
+    opts.assets_dir = assets_dir;
+    tauri::async_runtime::spawn_blocking(move || export(&font, &opts))
+        .await
+        .map_err(|e| format!("Export stopped unexpectedly: {e}"))?
 }
 
 #[tauri::command]
 pub async fn export_preset(
-    state: State<'_, AppState>,
+    state: Doc,
     name: String,
     out_dir: Option<String>,
 ) -> CmdResult<ExportReport> {
@@ -111,7 +128,7 @@ pub async fn export_preset(
 /// user's master selection, smart-component and colour-layer choices.
 #[tauri::command]
 pub async fn export_ufo(
-    state: State<'_, AppState>,
+    state: Doc,
     out_dir: String,
     masters: Option<Vec<String>>,
     decompose_smart: Option<bool>,

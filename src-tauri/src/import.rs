@@ -12,9 +12,10 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::commands::{
-    doc_mut, ensure_glyph_unlocked, lock, replace_dirty, status, AppState, CmdResult, DocStatus,
-    Document, FontView,
+    doc_mut, ensure_glyph_unlocked, lock, replace_dirty, status, CmdResult, DocStatus, Document,
+    FontView,
 };
+use crate::docs::Doc;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,7 +47,7 @@ fn resolve(path: &Path) -> PathBuf {
 
 #[tauri::command]
 pub async fn import_font(
-    state: State<'_, AppState>,
+    state: Doc,
     settings: State<'_, crate::settings::SettingsState>,
     path: String,
 ) -> CmdResult<ImportView> {
@@ -94,7 +95,7 @@ fn import_with_names(path: &Path, keep_names: bool) -> CmdResult<kernest_import:
 /// working document stays a `.kernest` font, since Glyphs cannot hold everything
 /// Kernest keeps (colour layers, guides, notes).
 #[tauri::command]
-pub async fn save_glyphs(state: State<'_, AppState>, path: String) -> CmdResult<String> {
+pub async fn save_glyphs(state: Doc, path: String) -> CmdResult<String> {
     let mut out = PathBuf::from(path.trim());
     if out.as_os_str().is_empty() {
         return Err("Choose where to save the .glyphs file.".into());
@@ -212,7 +213,7 @@ fn import_svg_text_in(
 
 #[tauri::command]
 pub fn import_svg_text(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     svg: String,
@@ -329,7 +330,7 @@ fn import_svg_files_in(
 
 #[tauri::command]
 pub fn import_svg_files(
-    state: State<AppState>,
+    state: Doc,
     paths: Vec<String>,
     master_id: String,
     placement: String,
@@ -461,7 +462,7 @@ fn import_metrics_in(
 
 #[tauri::command]
 pub async fn import_metrics(
-    state: State<'_, AppState>,
+    state: Doc,
     path: String,
     master_id: String,
     source_master_id: String,

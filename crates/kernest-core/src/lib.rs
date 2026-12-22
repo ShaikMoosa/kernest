@@ -27,6 +27,7 @@ pub mod designspace;
 pub mod edit;
 pub mod error;
 pub mod exportparams;
+pub mod family;
 pub mod fea_import;
 pub mod featureedits;
 pub mod featureprune;

@@ -10,7 +10,7 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
 import { sendSampleCommand } from "./lib/sampleCommands";
 import { defaultPreviewText } from "./lib/previewPane";
-import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
+import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
 import { classifyPath, forgetRecent, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickMetricsSource, pickSavePath, pickScript, pickSourceToImport, pickSvgFiles, rememberRecent, showStartAtLaunch, type RecentFont } from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut } from "./lib/shortcuts";
@@ -53,7 +53,9 @@ import { CompareDialog, CompareMastersDialog } from "./components/CompareDialog"
 import { ProjectDialog } from "./components/ProjectDialog";
 import { isProjectPath, project, type ProjectView } from "./lib/project";
 import { language, LANGUAGES, saveLanguage, t, tn, translateMessage, type Lang } from "./lib/i18n";
-import { copyGlyphsToClipboard } from "./lib/glyphClipboard";
+import { copyGlyphsToClipboard, readGlyphClipboard } from "./lib/glyphClipboard";
+import { pickFontSource } from "./lib/fontSources";
+import { FamilyDialog, FontSourceHost } from "./components/OpenFonts";
 import { formatGlyphNames, NAME_FORMATS, type NameFormat } from "./lib/glyphNames";
 import { fileName, imageDropPlan, isImageDrop, isVectorDrop } from "./lib/imageDrop";
 
@@ -168,6 +170,7 @@ export default function App() {
   useEffect(() => applyCanvasColors(settings.appearance, theme), [settings.appearance, theme]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [compare, setCompare] = useState<CompareView | null>(null);
+  const [family, setFamily] = useState<FamilyReport | null>(null);
   // SMO-67: the open Glyphs project, if any.
   const [projectView, setProjectView] = useState<ProjectView | null>(null);
   const [scriptDialog, setScriptDialog] = useState<{ mode: "macro" | "script"; name?: string } | null>(null);
@@ -301,9 +304,25 @@ export default function App() {
     return () => { unlisten.then((f) => f()); };
   }, [confirmDiscard]);
 
+  // SMO-465: each font has its own window. A window that holds one keeps it, and
+  // whatever is opened next goes to a new window.
+  const hasFont = useRef(false);
+  useEffect(() => { hasFont.current = !!font; }, [font]);
+  const inNewWindow = useCallback(async (request: string) => {
+    if (!isTauri || !hasFont.current) return false;
+    await backend.openFontWindow(request).catch(fail);
+    return true;
+  }, [fail]);
+  /** A font file that is already open is brought forward; else as `inNewWindow`. */
+  const elsewhere = useCallback(async (path: string) => {
+    if (await backend.focusFont(path)) return true;
+    return inNewWindow(path);
+  }, [inNewWindow]);
+
   const showNewFont = useCallback(async () => {
+    if (await inNewWindow("kernest:new")) return;
     if (await confirmDiscard()) backend.glyphSets().then(setGlyphSets, fail);
-  }, [confirmDiscard, fail]);
+  }, [inNewWindow, confirmDiscard, fail]);
 
   const openPath = useCallback(async (path: string, confirmed = false) => {
     if (!confirmed && !(await confirmDiscard())) return;
@@ -319,10 +338,9 @@ export default function App() {
 
   const open = useCallback(async () => {
     if (!isTauri) return fail(t("Opening files needs the desktop app (npm run tauri dev)."));
-    if (!(await confirmDiscard())) return;
     const path = await pickFontToOpen();
-    if (path) await openPath(path, true);
-  }, [openPath, confirmDiscard, fail]);
+    if (path && !(await elsewhere(path)) && (await confirmDiscard())) await openPath(path, true);
+  }, [openPath, elsewhere, confirmDiscard, fail]);
 
   const importPath = useCallback(async (path: string, confirmed = false) => {
     if (!confirmed && !(await confirmDiscard())) return;
@@ -344,10 +362,9 @@ export default function App() {
 
   const importSource = useCallback(async (folder = false) => {
     if (!isTauri) return fail(t("Importing fonts needs the desktop app (npm run tauri dev)."));
-    if (!(await confirmDiscard())) return;
     const path = await pickSourceToImport(folder);
-    if (path) await importPath(path, true);
-  }, [confirmDiscard, importPath, fail]);
+    if (path && !(await elsewhere(path)) && (await confirmDiscard())) await importPath(path, true);
+  }, [elsewhere, confirmDiscard, importPath, fail]);
 
   /** SMO-67: opens a .glyphsproject in the Project window. */
   const openProjectAt = useCallback(async (path: string) => {
@@ -390,10 +407,24 @@ export default function App() {
   const openAny = useCallback(async (path: string) => {
     if (isProjectPath(path)) return openProjectAt(path);
     const kind = classifyPath(path);
-    if (kind === "kernest") return openPath(kernestRoot(path));
-    if (kind === "source" || kind === "compiled") return importPath(path);
+    if (kind === "kernest" || kind === "source" || kind === "compiled") {
+      const file = kind === "kernest" ? kernestRoot(path) : path;
+      if (await elsewhere(file)) return;
+      return kind === "kernest" ? openPath(file) : importPath(file);
+    }
     fail(t("Kernest opens .kernest fonts and .glyphsproject projects, and imports .glyphs, .glyphspackage, .ufo, .designspace, .otf, .ttf and .woff2 fonts."));
-  }, [openPath, importPath, fail, openProjectAt]);
+  }, [openPath, importPath, elsewhere, fail, openProjectAt]);
+
+  const openSample = useCallback(async () => {
+    if (await inNewWindow("kernest:sample")) return;
+    if (await confirmDiscard()) backend.openSample().then(loadDocument, fail);
+  }, [inNewWindow, confirmDiscard, loadDocument, fail]);
+  /** What this window was opened to do. */
+  const startWith = useEffectEvent((request: string) => {
+    if (request === "kernest:new") showNewFont().catch(fail);
+    else if (request === "kernest:sample") openSample().catch(fail);
+    else openAnyRef.current(request);
+  });
 
   // Fonts from outside: the paths Kernest was started with, paths from a second launch
   // ("Open in Kernest" while it's running), and files dropped on the window.
@@ -408,15 +439,21 @@ export default function App() {
   useEffect(() => {
     if (!isTauri) return;
     // SMO-69: a crash log from the last session is offered once.
-    backend.takeCrashLog().then((log) => {
+    const main = getCurrentWindow().label === "main";
+    if (main) backend.takeCrashLog().then((log) => {
       if (log) setToast({ kind: "info", text: t("Kernest ran into an internal error last time and saved a crash log."), action: { label: t("Open Logs Folder"), run: () => { backend.openKernestFolder("logs").catch((e) => setToast({ kind: "danger", text: errorMessage(e) })); } } });
     }, () => {});
+    const openRest = (paths: string[]) => { for (const more of paths) backend.openFontWindow(more).catch(fail); };
     backend.takeLaunchPaths().then((p) => {
-      if (p[0]) openAnyRef.current(p[0]);
+      if (p[0]) { startWith(p[0]); openRest(p.slice(1)); }
       // Start window › Show at launch turned off: reopen the most recent font instead.
-      else if (!showStartAtLaunch()) { const last = loadRecents()[0]; if (last) openAnyRef.current(last.path); }
+      else if (main && !showStartAtLaunch()) { const last = loadRecents()[0]; if (last) openAnyRef.current(last.path); }
     }, () => {});
-    const offOpen = listen<string[]>("open-paths", (e) => { if (e.payload[0]) openAnyRef.current(e.payload[0]); });
+    const offOpen = getCurrentWindow().listen<string[]>("open-paths", async (e) => {
+      if (!e.payload[0]) return;
+      await openAnyRef.current(e.payload[0]);
+      openRest(e.payload.slice(1));
+    });
     // The glyph cell or list row under the pointer (positions come in physical pixels).
     const glyphAt = (pos: { x: number; y: number }) => {
       const r = window.devicePixelRatio || 1;
@@ -452,11 +489,7 @@ export default function App() {
       offOpen.then((f) => f());
       offDrop.then((f) => f());
     };
-  }, []);
-
-  const openSample = useCallback(async () => {
-    if (await confirmDiscard()) backend.openSample().then(loadDocument, fail);
-  }, [confirmDiscard, loadDocument, fail]);
+  }, [fail]);
 
   const finishWelcome = useCallback(async (action: StartAction | null, experience: "beginner" | "experienced") => {
     // New to type design: start with the expert tools out of the way.
@@ -527,6 +560,12 @@ export default function App() {
     setActive(null);
   }, [confirmDiscard]);
 
+  // The taskbar tells the font windows apart.
+  const familyName = font?.familyName;
+  useEffect(() => {
+    if (isTauri) getCurrentWindow().setTitle(familyName ? `${familyName} — Kernest` : "Kernest").catch(() => {});
+  }, [familyName]);
+
   // ---------- Tabs ----------
   // Tab ids: "text:<n>" for Edit View tabs (a line of text), "kerning" for the kerning
   // window, "info" for Font settings.
@@ -563,11 +602,19 @@ export default function App() {
       setToast({ kind: "danger", text: t("The file in the kernest:// link wasn't found: {path}", { path: link.path }) });
       return;
     }
-    // Unsaved changes are asked about first: Cancel leaves everything as it is.
-    if (!(await confirmDiscard())) return;
     const kind = classifyPath(link.path);
-    let view: FontView | undefined;
-    if (kind === "kernest") view = await openPath(kernestRoot(link.path), true);
+    const same = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+    const here = kind === "kernest" && !!font?.path && same(font.path) === same(kernestRoot(link.path));
+    // Another font than this window's opens in its own window, tabs and all.
+    if (!here && !isProjectPath(link.path)) {
+      if (kind === "kernest" && (await backend.focusFont(kernestRoot(link.path)))) return;
+      if (hasFont.current) { await backend.openFontWindow(null, link); return; }
+    }
+    // Unsaved changes are asked about first: Cancel leaves everything as it is.
+    if (!here && !(await confirmDiscard())) return;
+    let view: Pick<FontView, "glyphs"> | undefined;
+    if (here) view = font;
+    else if (kind === "kernest") view = await openPath(kernestRoot(link.path), true);
     else if (kind === "source" || kind === "compiled") view = await importPath(link.path, true);
     else if (isProjectPath(link.path)) await openProjectAt(link.path);
     // No font loaded (Cancel, a file that can't be read, a project): no tabs.
@@ -581,7 +628,7 @@ export default function App() {
   useEffect(() => {
     if (!isTauri) return;
     backend.takeLaunchLinks().then((links) => { if (links[0]) openLink(links[0]); }, () => {});
-    const off = listen<KernestLink>("open-link", (e) => { openLink(e.payload); });
+    const off = getCurrentWindow().listen<KernestLink>("open-link", (e) => { openLink(e.payload); });
     return () => { off.then((f) => f()); };
   }, []);
   // Text tabs are named after their sample text.
@@ -692,11 +739,17 @@ export default function App() {
   }, [font, active, activeGlyph, previewTexts, textTitles, docVersion, versions]);
   const previewSourceRef = useRef(previewSource);
   previewSourceRef.current = previewSource;
-  useEffect(() => { if (isTauri) emit(PREVIEW_EVENTS.source, previewSource).catch(() => {}); }, [previewSource]);
+  // Only the font window used last drives the preview windows (SMO-465).
+  const sendSource = useCallback((source: PreviewSource | null) => {
+    if (isTauri) backend.isActiveDocument().then((active) => (active ? emit(PREVIEW_EVENTS.source, source) : undefined)).catch(() => {});
+  }, []);
+  useEffect(() => { sendSource(previewSource); }, [previewSource, sendSource]);
   // The Text Preview window reloads the font on a new number, so count every change:
   // an edit, and also another font (which resets the glyph versions).
   const fontState = useRef<PreviewFontState>({ version: 0, glyph: null });
-  const sendFontState = useCallback(() => { if (isTauri) emit(PREVIEW_EVENTS.font, fontState.current).catch(() => {}); }, []);
+  const sendFontState = useCallback(() => {
+    if (isTauri) backend.isActiveDocument().then((active) => (active ? emit(PREVIEW_EVENTS.font, fontState.current) : undefined)).catch(() => {});
+  }, []);
   useEffect(() => {
     fontState.current = { ...fontState.current, version: fontState.current.version + 1 };
     sendFontState();
@@ -710,11 +763,20 @@ export default function App() {
   useEffect(() => {
     if (!isTauri) return;
     const offs = [
-      listen(PREVIEW_EVENTS.ready, () => { emit(PREVIEW_EVENTS.source, previewSourceRef.current).catch(() => {}); sendFontState(); }),
-      listen<string>(PREVIEW_EVENTS.openGlyph, (e) => { openGlyph(e.payload); getCurrentWindow().setFocus().catch(() => {}); }),
+      listen(PREVIEW_EVENTS.ready, () => { sendSource(previewSourceRef.current); sendFontState(); }),
+      listen<string>("document-active", (e) => {
+        if (e.payload !== getCurrentWindow().label) return;
+        sendSource(previewSourceRef.current);
+        sendFontState();
+      }),
+      listen<string>(PREVIEW_EVENTS.openGlyph, async (e) => {
+        if (!(await backend.isActiveDocument())) return;
+        openGlyph(e.payload);
+        getCurrentWindow().setFocus().catch(() => {});
+      }),
     ];
     return () => { offs.forEach((p) => p.then((f) => f())); };
-  }, [sendFontState, openGlyph]);
+  }, [sendFontState, openGlyph, sendSource]);
   // Glyph tabs showing a brace or bracket layer instead of the current master's layer.
   const [layerOf, setLayerOf] = useState<Record<string, string | undefined>>({});
   useEffect(() => setLayerOf({}), [font?.masterId]);
@@ -876,7 +938,7 @@ export default function App() {
   // S42 · Compare the open font with another one; the report changes nothing.
   const compareFont = useCallback(async () => {
     if (!font) return;
-    const path = await pickCompareSource();
+    const path = await pickFontSource(pickCompareSource);
     if (!path) return;
     try {
       setCompare(await backend.compareFonts(path));
@@ -1220,8 +1282,8 @@ export default function App() {
     }
   }, [targetGlyphs, fail]);
 
-  const pasteSpecial = useCallback(async (mode: PasteMode, glyphs: ClipGlyph[]) => {
-    const r = await backend.pasteSpecial(mode, glyphTargets, glyphs);
+  const pasteSpecial = useCallback(async (mode: PasteMode, glyphs: ClipGlyph[], bases: ClipGlyph[]) => {
+    const r = await backend.pasteSpecial(mode, glyphTargets, glyphs, bases);
     setPasteOpen(false);
     onStructureChanged(r.status);
     setToast({ kind: "info", text: tn(glyphs.length, "Pasted {n} glyph", "Pasted {n} glyphs") });
@@ -1460,7 +1522,7 @@ export default function App() {
         { label: t("New from Glyph Sets…"), onSelect: showNewFont },
         { label: t("Open…"), shortcut: shortcutText("open"), onSelect: open },
         { label: t("Open Recent"), submenu: recents.length
-          ? recents.filter((r, i) => recents.findIndex((x) => x.path.replace(/\\/g, "/").toLowerCase() === r.path.replace(/\\/g, "/").toLowerCase()) === i).slice(0, 10).map((r) => ({ label: `${r.familyName} — ${r.path.split(/[\\/]/).pop()}`, onSelect: () => { openPath(r.path).catch(fail); } }))
+          ? recents.filter((r, i) => recents.findIndex((x) => x.path.replace(/\\/g, "/").toLowerCase() === r.path.replace(/\\/g, "/").toLowerCase()) === i).slice(0, 10).map((r) => ({ label: `${r.familyName} — ${r.path.split(/[\\/]/).pop()}`, onSelect: () => { openAny(r.path); } }))
           : [{ label: t("No recent fonts") }] },
         { label: t("Open Sample Font"), onSelect: openSample },
         { label: t("New Project…"), onSelect: () => { newProject().catch(fail); }, separatorBefore: true },
@@ -1485,9 +1547,10 @@ export default function App() {
         { label: t("Generate Instances"), onSelect: font ? generateInstances : undefined },
         { label: t("Font Settings…"), shortcut: shortcutText("font-info"), onSelect: font ? openInfo : undefined, separatorBefore: true },
         { label: t("Compare with Font…"), onSelect: font ? compareFont : undefined },
+        { label: t("Compare Family…"), onSelect: font ? () => { backend.compareFamily().then(setFamily, fail); } : undefined },
         { label: t("Compare Masters…"), onSelect: font && font.masters.length > 1 ? () => setPickMasters(true) : undefined },
         { label: t("Settings…"), shortcut: shortcutText("settings"), onSelect: () => openSettingsAt() },
-        { label: t("Exit"), shortcut: "Alt+F4", onSelect: isTauri ? () => { getCurrentWindow().close().catch(fail); } : undefined, separatorBefore: true },
+        { label: t("Exit"), shortcut: "Alt+F4", onSelect: isTauri ? () => { backend.exitApp().catch(fail); } : undefined, separatorBefore: true },
       ],
     },
     {
@@ -1744,6 +1807,13 @@ export default function App() {
           </div>
           {active === null && <FontViewScreen glyphActions={{
             copy: (names) => { copyGlyphsToClipboard(names).then((n) => setToast({ kind: "info", text: tn(n, "Copied {n} glyph", "Copied {n} glyphs") }), fail); },
+            paste: () => {
+              readGlyphClipboard().then(async (clip) => {
+                if (!clip) return;
+                onStructureChanged((await backend.pasteSpecial("add", [], clip.glyphs, clip.bases)).status);
+                setToast({ kind: "info", text: tn(clip.glyphs.length, "Pasted {n} glyph", "Pasted {n} glyphs") });
+              }).catch(fail);
+            },
             pasteSpecial: () => setPasteOpen(true),
             duplicate: (names) => { duplicateGlyphs(names); },
             remove: (names) => { removeGlyphs(names); },
@@ -1784,7 +1854,7 @@ export default function App() {
           recents={recents}
           onNew={showNewFont}
           onOpen={open}
-          onOpenRecent={openPath}
+          onOpenRecent={openAny}
           onForgetRecent={(p) => setRecents(forgetRecent(p))}
           onSample={openSample}
           onImport={() => importSource(false)}
@@ -1795,6 +1865,7 @@ export default function App() {
         />
       )}
       {about && <AboutDialog onClose={() => setAbout(false)} />}
+      {family && <FamilyDialog report={family} onClose={() => setFamily(null)} />}
       {savePrompt && (
         <div className="scrim" role="presentation">
           <div className="dialog save-prompt" role="alertdialog" aria-modal="true" aria-labelledby="save-prompt-title" aria-describedby="save-prompt-text"
@@ -1936,6 +2007,7 @@ export default function App() {
         { label: t("Preview Window"), separatorBefore: true, shortcut: shortcutText("preview-window"), onSelect: isTauri ? () => { setActive(tabMenu.id); openPreviewWindow(); } : undefined },
       ]} />}
       <ConfirmHost />
+      <FontSourceHost />
       <Tooltips />
       {settingsOpen && (
         <SettingsDialog

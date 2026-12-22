@@ -5,12 +5,12 @@
 use kernest_core::anchors;
 use kernest_core::model::{Anchor, Font, Layer, Shape};
 use serde::{Deserialize, Serialize};
-use tauri::State;
 
 use crate::commands::{
-    doc_mut, ensure_glyph_unlocked, layer_view_of, lock, status, AppState, CmdResult, DocStatus,
-    Document, LayerView,
+    doc_mut, ensure_glyph_unlocked, layer_view_of, lock, status, CmdResult, DocStatus, Document,
+    LayerView,
 };
+use crate::docs::Doc;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -117,7 +117,7 @@ fn add_anchor_in(
 
 #[tauri::command]
 pub fn add_anchor(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     name: String,
@@ -150,7 +150,7 @@ fn move_anchors_in(
 
 #[tauri::command]
 pub fn move_anchors(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     moves: Vec<AnchorMove>,
@@ -177,7 +177,7 @@ fn set_anchor_context_in(
 /// Sets (or with an empty context removes) a contextual anchor's context (SMO-50).
 #[tauri::command]
 pub fn set_anchor_context(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     name: String,
@@ -212,7 +212,7 @@ fn rename_anchor_in(
 
 #[tauri::command]
 pub fn rename_anchor(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     old_name: String,
@@ -239,7 +239,7 @@ fn remove_anchors_in(
 
 #[tauri::command]
 pub fn remove_anchors(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     names: Vec<String>,
@@ -264,7 +264,7 @@ fn reset_anchors_in(
 
 #[tauri::command]
 pub fn reset_anchors(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     all_masters: bool,
@@ -300,10 +300,7 @@ fn set_default_anchors_in(
 }
 
 #[tauri::command]
-pub fn set_default_anchors(
-    state: State<AppState>,
-    glyphs: Vec<String>,
-) -> CmdResult<DefaultAnchorsResult> {
+pub fn set_default_anchors(state: Doc, glyphs: Vec<String>) -> CmdResult<DefaultAnchorsResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     set_default_anchors_in(doc, &glyphs)
@@ -334,7 +331,7 @@ fn set_component_align_in(
 
 #[tauri::command]
 pub fn set_component_align(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     index: usize,
@@ -361,7 +358,7 @@ fn set_component_anchor_in(
 /// one), in every master (SMO-89).
 #[tauri::command]
 pub fn set_component_anchor(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     index: usize,
@@ -389,10 +386,7 @@ fn create_composites_in(doc: &mut Document, names: &[String]) -> CmdResult<Compo
 }
 
 #[tauri::command]
-pub fn create_composites(
-    state: State<AppState>,
-    names: Vec<String>,
-) -> CmdResult<CompositesResult> {
+pub fn create_composites(state: Doc, names: Vec<String>) -> CmdResult<CompositesResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     create_composites_in(doc, &names)
@@ -401,7 +395,7 @@ pub fn create_composites(
 /// Appearance › Mark Cloud: the marks that attach to `anchor`, drawn on it.
 #[tauri::command]
 pub fn mark_cloud(
-    state: State<AppState>,
+    state: Doc,
     glyph: String,
     master_id: String,
     anchor: String,

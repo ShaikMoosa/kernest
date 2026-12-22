@@ -3,6 +3,7 @@
 
 mod anchors;
 mod commands;
+mod docs;
 mod explorer;
 mod export;
 mod features;
@@ -37,15 +38,30 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(commands::AppState::default())
+        .manage(docs::Documents::default())
         .manage(settings::SettingsState::default())
         .manage(script::ScriptState::default())
         .manage(project::ProjectState::default())
-        .manage(launch::LaunchPaths(std::sync::Mutex::new(launch_paths)))
-        .manage(launch::LaunchLinks(std::sync::Mutex::new(launch_links)))
+        .manage(launch::LaunchPaths(std::sync::Mutex::new(
+            std::collections::HashMap::from([("main".to_string(), launch_paths)]),
+        )))
+        .manage(docs::Clipboard::default())
+        .manage(launch::LaunchLinks(std::sync::Mutex::new(
+            std::collections::HashMap::from([("main".to_string(), launch_links)]),
+        )))
         .on_window_event(windows::on_window_event)
         .invoke_handler(tauri::generate_handler![
             windows::open_preview_window,
+            docs::open_font_window,
+            docs::focus_font,
+            docs::set_glyph_clipboard,
+            docs::glyph_clipboard,
+            docs::open_fonts,
+            docs::is_active_document,
+            docs::compare_family,
+            docs::export_all,
+            docs::exit_app,
+            commands::component_bases,
             windows::open_glyph_window,
             windows::open_text_preview_window,
             features::preview_font_bytes,
