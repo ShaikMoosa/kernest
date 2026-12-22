@@ -536,18 +536,6 @@ export default function App() {
     }
   }, [font, refreshStatusAfterSave, fail]);
 
-  const saveAsGlyphs = useCallback(async () => {
-    if (!font) return;
-    try {
-      const path = await pickGlyphsSavePath(font.familyName);
-      if (!path) return;
-      const saved = await backend.saveGlyphs(path);
-      setToast({ kind: "info", text: t("Saved to {path}", { path: saved }) });
-    } catch (e) {
-      fail(e);
-    }
-  }, [font, fail]);
-
   const save = useCallback(async (): Promise<boolean> => {
     if (!font) return false;
     if (!font.path) return saveAs();
@@ -564,6 +552,25 @@ export default function App() {
       return false;
     }
   }, [font, saveAs, refreshStatusAfterSave, fail]);
+
+  const saveAsGlyphs = useStable(async () => {
+    if (!font) return;
+    try {
+      const path = await pickGlyphsSavePath(font.familyName);
+      if (!path) return;
+      // Picking the open file itself is a Save, with the same questions.
+      const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+      if (font.path && norm(path) === norm(font.path)) {
+        await save();
+        return;
+      }
+      const saved = await backend.saveGlyphs(path);
+      setToast({ kind: "info", text: t("Saved to {path}", { path: saved }) });
+    } catch (e) {
+      fail(e);
+    }
+  });
+
   saveRef.current = save;
   fontNameRef.current = font?.familyName ?? "";
 
@@ -620,17 +627,21 @@ export default function App() {
     }
     const kind = classifyPath(link.path);
     const same = (p: string) => p.replace(/\\/g, "/").toLowerCase();
-    const here = kind === "kernest" && !!font?.path && same(font.path) === same(kernestRoot(link.path));
+    // A .kernest font or a .glyphs file is opened as itself; other sources are imported.
+    const glyphsFile = /\.glyphs$/i.test(link.path);
+    const file = kind === "kernest" ? kernestRoot(link.path) : link.path;
+    const opens = kind === "kernest" || glyphsFile;
+    const here = opens && !!font?.path && same(font.path) === same(file);
     // Another font than this window's opens in its own window, tabs and all.
     if (!here && !isProjectPath(link.path)) {
-      if (kind === "kernest" && (await backend.focusFont(kernestRoot(link.path), link))) return;
+      if (opens && (await backend.focusFont(file, link))) return;
       if (hasFont.current) { await backend.openFontWindow(null, link); return; }
     }
     // Unsaved changes are asked about first: Cancel leaves everything as it is.
     if (!here && !(await confirmDiscard())) return;
     let view: Pick<FontView, "glyphs"> | undefined;
     if (here) view = font;
-    else if (kind === "kernest") view = await openPath(kernestRoot(link.path), true);
+    else if (opens) view = await openPath(file, true);
     else if (kind === "source" || kind === "compiled") view = await importPath(link.path, true);
     else if (isProjectPath(link.path)) await openProjectAt(link.path);
     // No font loaded (Cancel, a file that can't be read, a project): no tabs.
