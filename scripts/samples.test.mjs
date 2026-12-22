@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { allSamples, DEFAULT_GROUPS, parseGroups, stepSample } from "../src/lib/samples.ts";
+import { allSamples, DEFAULT_GROUPS, parseGroups, sampleText, stepSample } from "../src/lib/samples.ts";
 
 test("groups are read back, and anything unreadable gives the defaults", () => {
   const own = [{ name: "Mine", strings: ["abc"] }];
@@ -22,4 +22,12 @@ test("next and previous step through every group and wrap", () => {
   assert.equal(stepSample(list, "typed", 1), "1");
   assert.equal(stepSample(list, "typed", -1), "3");
   assert.equal(stepSample([], "typed", 1), "typed");
+});
+
+test("glyph codes become characters for plain text", () => {
+  const chars = new Map([["n", "n"], ["eacute", "é"]]);
+  assert.equal(sampleText("nn/Placeholder nn", chars, "eacute"), "nnénn");
+  assert.equal(sampleText("nn/Placeholder nn", chars, null), "nnnn");
+  assert.equal(sampleText("/n/eacute/H x\\ny", chars, null), "néHx\ny");
+  assert.equal(sampleText("a/a.ss01 b", chars, null), "ab");
 });

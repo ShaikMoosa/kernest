@@ -7,7 +7,7 @@ import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
-import { PREVIEW_EVENTS, type PreviewSource } from "./lib/previewEvents";
+import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
 import { sendSampleCommand } from "./lib/sampleCommands";
 import { defaultPreviewText } from "./lib/previewPane";
 import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
@@ -669,18 +669,28 @@ export default function App() {
   const previewSourceRef = useRef(previewSource);
   previewSourceRef.current = previewSource;
   useEffect(() => { if (isTauri) emit(PREVIEW_EVENTS.source, previewSource).catch(() => {}); }, [previewSource]);
-  // The Text Preview window reloads the font when this number changes.
-  const fontStamp = useMemo(() => Object.values(versions).reduce((n, v) => n + v, docVersion * 100000), [docVersion, versions]);
-  const fontStampRef = useRef(fontStamp);
-  useEffect(() => { fontStampRef.current = fontStamp; if (isTauri) emit(PREVIEW_EVENTS.font, fontStamp).catch(() => {}); }, [fontStamp, font?.path]);
+  // The Text Preview window reloads the font on a new number, so count every change:
+  // an edit, and also another font (which resets the glyph versions).
+  const fontState = useRef<PreviewFontState>({ version: 0, glyph: null });
+  const sendFontState = useCallback(() => { if (isTauri) emit(PREVIEW_EVENTS.font, fontState.current).catch(() => {}); }, []);
+  useEffect(() => {
+    fontState.current = { ...fontState.current, version: fontState.current.version + 1 };
+    sendFontState();
+  }, [docVersion, versions, font?.path, sendFontState]);
+  // /Placeholder in a sample string there stands for the glyph last edited.
+  useEffect(() => {
+    if (!active?.startsWith("g:")) return;
+    fontState.current = { ...fontState.current, glyph: active.slice(2) };
+    sendFontState();
+  }, [active, sendFontState]);
   useEffect(() => {
     if (!isTauri) return;
     const offs = [
-      listen(PREVIEW_EVENTS.ready, () => { emit(PREVIEW_EVENTS.source, previewSourceRef.current).catch(() => {}); emit(PREVIEW_EVENTS.font, fontStampRef.current).catch(() => {}); }),
+      listen(PREVIEW_EVENTS.ready, () => { emit(PREVIEW_EVENTS.source, previewSourceRef.current).catch(() => {}); sendFontState(); }),
       listen<string>(PREVIEW_EVENTS.openGlyph, (e) => { openGlyph(e.payload); getCurrentWindow().setFocus().catch(() => {}); }),
     ];
     return () => { offs.forEach((p) => p.then((f) => f())); };
-  }, [openGlyph]);
+  }, [sendFontState, openGlyph]);
   // Glyph tabs showing a brace or bracket layer instead of the current master's layer.
   const [layerOf, setLayerOf] = useState<Record<string, string | undefined>>({});
   useEffect(() => setLayerOf({}), [font?.masterId]);

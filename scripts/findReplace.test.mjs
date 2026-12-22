@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findAll, findNext, replaceAll } from "../src/lib/findReplace.ts";
+import { findAll, findNext, replaceAll, replaceAt } from "../src/lib/findReplace.ts";
 
 const plain = { matchCase: false, regex: false };
 
@@ -19,4 +19,10 @@ test("patterns use groups; an invalid or empty one finds nothing", () => {
   assert.deepEqual(findAll("abc", "(", regex), []);
   assert.deepEqual(findAll("abc", "x*", regex), []);
   assert.equal(replaceAll("abc", "", "z", plain), "abc");
+});
+
+test("replacing one match keeps the pattern's surroundings", () => {
+  const regex = { matchCase: false, regex: true };
+  assert.equal(replaceAt("ac ab ab", "a(?=b)", "x", regex, 3), "ac xb ab");
+  assert.equal(replaceAt("abab", "ab", "$&", { matchCase: false, regex: false }, 2), "ab$&");
 });
