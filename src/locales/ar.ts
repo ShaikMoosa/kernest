@@ -3496,6 +3496,6 @@ export const ar: Dict = {
   "Kernest writes Glyphs format 2 or 3.": "يكتب Kernest تنسيق Glyphs ‏2 أو 3.",
   "Kernest can't write Glyphs format {other}.": "لا يستطيع Kernest كتابة تنسيق Glyphs ‏{other}.",
   "Glyphs 2 files hold at most three axes.": "تستوعب ملفات Glyphs 2 ثلاثة محاور على الأكثر.",
-  "Saving as Glyphs {version} rewrites the file: of the data Kernest doesn't edit, only userData and saved tabs are kept.": "الحفظ بتنسيق Glyphs ‏{version} يعيد كتابة الملف: من البيانات التي لا يحرّرها Kernest لا يُحتفظ إلا بـ userData وعلامات التبويب المحفوظة.",
+  "Saving as Glyphs {version} rewrites the file: of the data Kernest doesn't edit, only saved tabs and the userData of the font, masters, instances, glyphs and layers are kept.": "الحفظ بتنسيق Glyphs ‏{version} يعيد كتابة الملف: من البيانات التي لا يحرّرها Kernest لا يُحتفظ إلا بعلامات التبويب المحفوظة وبـ userData الخاص بالخط والأساتذة والنسخ والحروف والطبقات.",
   "Glyphs {n}": "Glyphs {n}",
 };

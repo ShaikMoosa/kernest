@@ -1539,7 +1539,9 @@ export interface Backend {
   openGlyphs(path: string): Promise<ImportResult>;
   /** What saving a .glyphs file would lose or overwrite; empty otherwise. */
   glyphsSaveCheck(): Promise<string[]>;
-  /** Writes the open font as a Glyphs 3 .glyphs source (a copy out). Returns the path written. */
+  /** What writing a .glyphs copy of the open font would lose. */
+  glyphsCopyCheck(): Promise<string[]>;
+  /** Writes the open font as a .glyphs source (a copy out). Returns the path written. */
   saveGlyphs(path: string): Promise<string>;
   /** Pastes SVG text into one glyph's layer as one undo step. */
   importSvgText(glyph: string, masterId: string, svg: string, placement: SvgPlacement): Promise<SvgTextResult>;
@@ -2178,6 +2180,7 @@ const tauriBackend: Backend = {
   importFont: (path) => invoke("import_font", { path }),
   openGlyphs: (path) => invoke("open_glyphs", { path }),
   glyphsSaveCheck: () => invoke("glyphs_save_check"),
+  glyphsCopyCheck: () => invoke("glyphs_copy_check"),
   saveGlyphs: (path) => invoke("save_glyphs", { path }),
   importSvgText: (glyph, masterId, svg, placement) => invoke("import_svg_text", { glyph, masterId, svg, placement }),
   importSvgFiles: (paths, masterId, placement, target) => invoke("import_svg_files", { paths, masterId, placement, target: target ?? null }),
@@ -3080,6 +3083,9 @@ const mockBackend: Backend = {
     throw "Opening .glyphs needs the desktop app (npm run tauri dev).";
   },
   async glyphsSaveCheck() {
+    return [];
+  },
+  async glyphsCopyCheck() {
     return [];
   },
   async saveGlyphs() {

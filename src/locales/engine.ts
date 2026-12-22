@@ -13,7 +13,7 @@ export const ENGINE_MESSAGES = [
   "Kernest writes Glyphs format 2 or 3.",
   "Kernest can't write Glyphs format {other}.",
   "Glyphs 2 files hold at most three axes.",
-  "Saving as Glyphs {version} rewrites the file: of the data Kernest doesn't edit, only userData and saved tabs are kept.",
+  "Saving as Glyphs {version} rewrites the file: of the data Kernest doesn't edit, only saved tabs and the userData of the font, masters, instances, glyphs and layers are kept.",
   // SMO-24 · Feature snippets: file errors and Kernest's own snippet titles.
   "{name} isn't valid JSON.",
   "{name} isn't a valid plist.",

@@ -149,7 +149,7 @@ fn name_glyphs(imported: &mut kernest_import::Imported, keep_names: bool) -> Cmd
     Ok(())
 }
 
-/// Writes the open font as a Glyphs 3 `.glyphs` source. This is a copy out: the
+/// Writes the open font as a `.glyphs` source in its format version. This is a copy out: the
 /// working document stays a `.kernest` font, since Glyphs cannot hold everything
 /// Kernest keeps (colour layers, guides, notes).
 #[tauri::command]

@@ -73,6 +73,7 @@ fn main() {
             commands::open_font,
             commands::save_font,
             commands::glyphs_save_check,
+            commands::glyphs_copy_check,
             import::open_glyphs,
             commands::close_font,
             commands::font_view,

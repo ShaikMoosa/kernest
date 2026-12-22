@@ -564,6 +564,8 @@ export default function App() {
         await save();
         return;
       }
+      const notes = await backend.glyphsCopyCheck();
+      if (notes.length && !(await askUser({ title: t("Save this .glyphs file?"), message: notes.map(translateMessage).join(" "), okLabel: t("Save"), danger: true }))) return;
       const saved = await backend.saveGlyphs(path);
       setToast({ kind: "info", text: t("Saved to {path}", { path: saved }) });
     } catch (e) {

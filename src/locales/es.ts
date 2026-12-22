@@ -3297,6 +3297,6 @@ export const es: Dict = {
   "Kernest writes Glyphs format 2 or 3.": "Kernest escribe el formato 2 o 3 de Glyphs.",
   "Kernest can't write Glyphs format {other}.": "Kernest no puede escribir el formato {other} de Glyphs.",
   "Glyphs 2 files hold at most three axes.": "Los archivos de Glyphs 2 admiten tres ejes como máximo.",
-  "Saving as Glyphs {version} rewrites the file: of the data Kernest doesn't edit, only userData and saved tabs are kept.": "Guardar como Glyphs {version} reescribe el archivo: de los datos que Kernest no edita, solo se conservan userData y las pestañas guardadas.",
+  "Saving as Glyphs {version} rewrites the file: of the data Kernest doesn't edit, only saved tabs and the userData of the font, masters, instances, glyphs and layers are kept.": "Guardar como Glyphs {version} reescribe el archivo: de los datos que Kernest no edita, solo se conservan las pestañas guardadas y el userData de la fuente, los másters, las instancias, los glifos y las capas.",
   "Glyphs {n}": "Glyphs {n}",
 };

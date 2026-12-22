@@ -328,6 +328,13 @@ fn run(args: &Args) -> Result<u8, String> {
                     vec![target.to_string_lossy().to_string()]
                 }
                 SourceFormat::Glyphs => {
+                    let lost = kernest_import::losses(None, &font)?;
+                    if !lost.is_empty() {
+                        warnings.push(format!(
+                            "A .glyphs file can't hold these changes: {}.",
+                            lost.join(", ")
+                        ));
+                    }
                     kernest_import::write_glyphs(&font, &target)?;
                     vec![target.to_string_lossy().to_string()]
                 }
