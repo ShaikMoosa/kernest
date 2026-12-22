@@ -9,6 +9,8 @@
 //! Lookup order, most specific first: glyph–glyph, glyph–@group, @group–glyph,
 //! @group–@group. A glyph-level pair is an *exception* to its group kerning.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::Serialize;
 
 use crate::model::{Font, Glyph, KernDirection, KernPair};
@@ -436,6 +438,118 @@ pub fn paste_pairs(existing: &[KernPair], pasted: &[KernPair], overwrite: bool) 
     out
 }
 
+/// Moves right-to-left kerning that versions before format 41 kept with the
+/// left-to-right pairs into its own table. Each pair keeps kerning the glyphs it did:
+/// a group is renamed where the other edge has the same members, and otherwise
+/// written out glyph by glyph. A group with no members on the old edge (Glyphs files
+/// name right-to-left groups by the new one) keeps its name.
+pub fn move_rtl_pairs(font: &mut Font) {
+    use crate::bidi::strong_glyph;
+    let strong: BTreeMap<&str, Option<bool>> = font
+        .glyphs
+        .iter()
+        .map(|g| (g.name.as_str(), strong_glyph(g)))
+        .collect();
+    let members = |side: &str, edge: GroupSide| -> BTreeSet<&str> {
+        match side.strip_prefix('@') {
+            Some(group) => font
+                .glyphs
+                .iter()
+                .filter(|g| edge.of(g).map(String::as_str) == Some(group))
+                .map(|g| g.name.as_str())
+                .collect(),
+            None => strong.keys().copied().filter(|n| *n == side).collect(),
+        }
+    };
+    let direction = |d| [GroupSide::first(d), GroupSide::second(d)];
+    let (old_edges, new_edges) = (direction(KernDirection::Ltr), direction(KernDirection::Rtl));
+    // One side of an old pair as right-to-left keys, with the glyphs each stands for.
+    let convert = |side: &str, i: usize| -> Vec<(String, BTreeSet<&str>)> {
+        let old = members(side, old_edges[i]);
+        if !side.starts_with('@') || old.is_empty() {
+            return vec![(side.to_string(), members(side, new_edges[i]))];
+        }
+        let same = std::iter::once(side[1..].to_string())
+            .chain(
+                font.glyphs
+                    .iter()
+                    .filter_map(|g| new_edges[i].of(g).cloned()),
+            )
+            .map(|g| format!("@{g}"))
+            .find(|g| members(g, new_edges[i]) == old);
+        match same {
+            Some(group) => vec![(group, old)],
+            None => old
+                .into_iter()
+                .map(|n| (n.to_string(), BTreeSet::from([n])))
+                .collect(),
+        }
+    };
+    let mut moved = Vec::new();
+    for (master, pairs) in &font.kerning {
+        let (mut rtl, ltr): (Vec<&KernPair>, Vec<&KernPair>) = pairs.iter().partition(|p| {
+            // Right to left when it names a right-to-left letter and no left-to-right one.
+            let found: Vec<Option<bool>> = [(&p.left, 0), (&p.right, 1)]
+                .into_iter()
+                .flat_map(|(side, i)| {
+                    let mut m = members(side, old_edges[i]);
+                    if m.is_empty() {
+                        m = members(side, new_edges[i]);
+                    }
+                    m.into_iter().map(|n| strong[n])
+                })
+                .collect();
+            found.contains(&Some(true)) && !found.contains(&Some(false))
+        });
+        if rtl.is_empty() {
+            continue;
+        }
+        // Groups first, so the exceptions to them are written over what they cover.
+        rtl.sort_by_key(|p| [&p.left, &p.right].map(|s| !s.starts_with('@')));
+        let mut out: Vec<(KernPair, BTreeSet<&str>, BTreeSet<&str>)> = Vec::new();
+        for p in rtl {
+            let seconds = convert(&p.right, 1);
+            for (left, lm) in convert(&p.left, 0) {
+                for (right, rm) in &seconds {
+                    for (q, ql, qr) in &mut out {
+                        let covered = !ql.is_empty()
+                            && !qr.is_empty()
+                            && ql.is_subset(&lm)
+                            && qr.is_subset(rm);
+                        if covered || (q.left == left && q.right == *right) {
+                            q.value = p.value;
+                        }
+                    }
+                    if !out
+                        .iter()
+                        .any(|(q, ..)| q.left == left && q.right == *right)
+                    {
+                        let pair = KernPair {
+                            left: left.clone(),
+                            right: right.clone(),
+                            value: p.value,
+                        };
+                        out.push((pair, lm.clone(), rm.clone()));
+                    }
+                }
+            }
+        }
+        moved.push((
+            master.clone(),
+            ltr.into_iter().cloned().collect::<Vec<_>>(),
+            out.into_iter().map(|(p, ..)| p).collect::<Vec<_>>(),
+        ));
+    }
+    for (master, ltr, rtl) in moved {
+        if ltr.is_empty() {
+            font.kerning.remove(&master);
+        } else {
+            font.kerning.insert(master.clone(), ltr);
+        }
+        font.kerning_rtl.insert(master, rtl);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -645,5 +759,51 @@ mod tests {
         assert!(validate_side(&f, "@").is_err());
         assert!(validate_side(&f, "nope").is_err());
         assert!(validate_side(&f, " ").is_err());
+    }
+
+    #[test]
+    fn old_right_to_left_kerning_moves_to_its_own_list() {
+        let mut f = sample_font();
+        let base = f.glyph("H").unwrap().clone();
+        for (name, cp, left, right) in [
+            ("beh-ar", 0x628, "tall", "beh"),
+            ("teh-ar", 0x62a, "flat", "beh"),
+            ("alef-ar", 0x627, "alef", "alef"),
+        ] {
+            let mut g = base.clone();
+            g.name = name.into();
+            g.unicodes = vec![crate::model::Codepoint(cp)];
+            g.left_group = Some(left.into());
+            g.right_group = Some(right.into());
+            f.glyphs.push(g);
+        }
+        let pair = |l: &str, r: &str, v: f64| KernPair {
+            left: l.into(),
+            right: r.into(),
+            value: v,
+        };
+        // @beh as the first side is beh and teh by their right group; no left group
+        // holds just those two, so it is written out.
+        f.kerning.insert(
+            "m01".into(),
+            vec![
+                pair("H", "O", -10.0),
+                pair("beh-ar", "@alef", -5.0),
+                pair("@beh", "@alef", -80.0),
+            ],
+        );
+        move_rtl_pairs(&mut f);
+        assert_eq!(f.kerning["m01"], vec![pair("H", "O", -10.0)]);
+        assert_eq!(
+            f.kerning_rtl["m01"],
+            vec![
+                pair("beh-ar", "@alef", -5.0),
+                pair("teh-ar", "@alef", -80.0),
+            ]
+        );
+        let value =
+            |f: &Font, l: &str| pair_value(f, KernDirection::Rtl, "m01", l, "alef-ar").map(|p| p.0);
+        assert_eq!(value(&f, "beh-ar"), Some(-5.0));
+        assert_eq!(value(&f, "teh-ar"), Some(-80.0));
     }
 }
