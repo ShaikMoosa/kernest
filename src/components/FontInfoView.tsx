@@ -558,12 +558,14 @@ function ParamsTable({ params, onSave }: { params: CustomParameter[]; onSave: (l
         <button type="button" className="btn btn-link btn-sm" disabled={!params.length} onClick={() => navigator.clipboard.writeText(JSON.stringify({ format: "kernest-parameters/1", parameters: params }))}>{t("Copy parameters")}</button>
         <button type="button" className="btn btn-link btn-sm" onClick={paste}>{t("Paste parameters")}</button>
       </div>
-      <div className="fi-params-row fi-params-head" role="row">
-        <span className="k-caption muted" role="columnheader">{t("Property")}</span>
-        <span className="k-caption muted" role="columnheader">{t("Value")}</span>
-        <span className="k-caption muted" role="columnheader">{t("On")}</span>
-        <span />
-      </div>
+      {params.length > 0 && (
+        <div className="fi-params-row fi-params-head" role="row">
+          <span className="k-caption muted" role="columnheader">{t("Property")}</span>
+          <span className="k-caption muted" role="columnheader">{t("Value")}</span>
+          <span className="k-caption muted" role="columnheader">{t("On")}</span>
+          <span />
+        </div>
+      )}
       {params.map((p, i) => {
         const save = (patch: Partial<CustomParameter>) => onSave(params.map((x, j) => (j === i ? { ...x, ...patch } : x)));
         return (
@@ -602,7 +604,7 @@ function InstanceParamsFields({ params, onChange }: { params: CustomParameter[] 
     <details className="fi-names fi-instance-params" open={list.length > 0 ? true : undefined}>
       <summary className="k-caption">{list.length > 0 ? tn(on, "OS/2 parameters ({n} parameter)", "OS/2 parameters ({n} parameters)") : t("OS/2 parameters")}</summary>
       <p className="k-caption muted">{t("Parameters for this instance's static fonts only. Its OS/2 values win over the master's and the font's; variable fonts don't use them.")}</p>
-      {list.length > 0 && <ParamsTable params={list} onSave={save} />}
+      <ParamsTable params={list} onSave={save} />
       <div className="fi-row">
         <AddOs2Param onAdd={(p) => onChange([...list, p])} />
       </div>
@@ -1645,11 +1647,10 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
               <AddIcon size={14} /> {t("Add parameter")}
             </button>
           </div>
-          {info.customParameters.length === 0 ? (
+          {info.customParameters.length === 0 && (
             <p className="k-caption muted">{t("None. Parameters appear here when you import a Glyphs file that has them.")}</p>
-          ) : (
-            <ParamsTable params={info.customParameters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />
           )}
+          <ParamsTable params={info.customParameters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />
           {(info.os2Warnings ?? []).length > 0 && (
             <ul className="notice notice-warning k-label fi-param-warnings">
               {info.os2Warnings!.map((w) => <li key={w}>{translateMessage(w)}</li>)}

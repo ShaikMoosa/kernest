@@ -91,7 +91,7 @@ export function MetricsImportDialog({ path, info, selected, onCancel, onApply }:
               {MODES.map(([id, label, hint]) => (
                 <label key={id} className="check-row">
                   <input type="radio" name="keep-side" checked={keep === id} onChange={() => setKeep(id)} />
-                  <span className="k-label">{t(label)}<span className="muted k-caption"> — {t(hint)}</span></span>
+                  <span className="k-label">{t(label)}<span className="muted k-caption">{t(hint)}</span></span>
                 </label>
               ))}
               <label className="check-row">

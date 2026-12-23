@@ -6,6 +6,8 @@ export interface Question {
   message: string;
   /** The button that goes ahead; say what it does, such as "Remove". */
   okLabel: string;
+  /** The other button, when "Cancel" doesn't say what it does. */
+  cancelLabel?: string;
   /** The action throws something away. */
   danger?: boolean;
   /** Choices shown as tick boxes; `askChoices` returns what was ticked. */

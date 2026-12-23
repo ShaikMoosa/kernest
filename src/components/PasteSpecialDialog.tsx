@@ -76,7 +76,7 @@ export function PasteSpecialDialog({ targets, onCancel, onPaste, masterId }: Pro
                       onChange={() => { setMode(m.id); setError(null); }} />
                     <span className="k-label">
                       {t(m.label)}
-                      <span className="muted k-caption"> — {t(m.hint)}</span>
+                      <span className="muted k-caption">{t(m.hint)}</span>
                     </span>
                   </label>
                 ))}

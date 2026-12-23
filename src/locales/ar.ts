@@ -331,6 +331,7 @@ export const ar: Dict = {
   "Ensure font has overlaps bit set correctly.": "يجب ضبط بت التداخلات بشكل صحيح",
   // ---------- App: prompts, notices, menus ----------
   "Discard": "تجاهل",
+  "Keep Existing": "الإبقاء على الموجود",
   "Cancel": "إلغاء",
   "Opening files needs the desktop app (npm run tauri dev).": "فتح الملفات يتطلب تطبيق سطح المكتب (npm run tauri dev).",
   "Importing…": "جارٍ الاستيراد…",
@@ -1642,6 +1643,7 @@ export const ar: Dict = {
   "Keep as is": "إبقاؤه كما هو",
   "Only flips the vertical axis; the coordinates stay as they are.": "يقلب المحور الرأسي فقط؛ وتبقى الإحداثيات كما هي.",
   "Strokes, text and images are left out; convert them to filled outlines in your vector editor first.": "تُستبعد الحدود والنص والصور؛ حوّلها إلى مخططات مملوءة في محرر المتجهات أولًا.",
+  "PDF strokes are kept as strokes. Other strokes, text and images are left out; convert them to filled outlines in your vector editor first.": "تُحفظ حدود PDF كحدود. تُستبعد الحدود الأخرى والنص والصور؛ حوّلها إلى مخططات مملوءة في محرر المتجهات أولًا.",
   "Export UFO sources to": "تصدير مصادر UFO إلى",
   "Export UFO · {name}": "تصدير UFO · {name}",
   "Each chosen master is written as a UFO source.": "تُكتب كل نسخة رئيسية مختارة كمصدر UFO.",
@@ -3501,8 +3503,9 @@ export const ar: Dict = {
   "Open a .ufo folder": "فتح مجلد ‎.ufo",
   "Kernest opens .kernest fonts, .glyphs files, .glyphspackage and .ufo folders and .glyphsproject projects, and imports .designspace, .otf, .ttf and .woff2 fonts.": "يفتح Kernest خطوط ‎.kernest وملفات ‎.glyphs ومجلدات ‎.glyphspackage و‎.ufo ومشاريع ‎.glyphsproject، ويستورد خطوط ‎.designspace و‎.otf و‎.ttf و‎.woff2.",
   "A UFO can't hold these changes: {list}.": "لا يمكن لملف UFO أن يحتوي على هذه التغييرات: {list}.",
-  "Use Left": "استخدام الأيسر",
-  "Use Right": "استخدام الأيمن",
+  // Compare mirrors its columns in Arabic: the "left" side is the one shown on the right.
+  "Use Left": "استخدام الأيمن",
+  "Use Right": "استخدام الأيسر",
   "{name}: drag onto a point to start there, or onto another start point to swap the shapes": "{name}: اسحب إلى نقطة للبدء منها، أو إلى نقطة بداية أخرى لتبديل الشكلين",
   "Shape Order": "ترتيب الأشكال",
   "Shapes with the same number interpolate with each other. Drag a row or use the arrows to change a layer's order.": "الأشكال ذات الرقم نفسه تُستكمل فيما بينها. اسحب صفاً أو استخدم الأسهم لتغيير ترتيب الطبقة.",
