@@ -325,6 +325,14 @@ pub fn alternate_name(glyph: &str, n: usize) -> String {
     format!("{glyph}.BRACKET.{}", n + 1)
 }
 
+/// Whether every outline point of the layer is a real place.
+fn has_positions(layer: &Layer) -> bool {
+    layer.shapes.iter().all(|s| match s {
+        Shape::Path(p) => p.nodes.iter().all(|n| n.x.is_finite() && n.y.is_finite()),
+        _ => true,
+    })
+}
+
 /// The font at a design-space location, as one master's worth of data.
 fn instance_source<'a>(
     font: &'a Font,
@@ -1604,6 +1612,10 @@ fn build(
                 src.instance = *inst;
                 split_interpolation(font, &mut src, location, over, &mut filter_warnings)?;
                 let processing = inst.map(|i| &i.processing);
+                // Named here: the compiler and the union would only fail on it.
+                if let Some((glyph, _)) = src.layers.iter().find(|(_, l)| !has_positions(l)) {
+                    return Err(format!("{glyph}: an outline has a point with no position."));
+                }
                 // PreFilter runs before overlaps are removed, Filter after (SMO-28).
                 if let Some(p) = processing {
                     kernest_core::processing::run_filters(
