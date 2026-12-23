@@ -10,6 +10,7 @@
 //! - [`Placement::KeepSizeAtOrigin`] keeps the SVG's size (one SVG unit = one font
 //!   unit) and moves its bottom-left to the origin.
 //! - [`Placement::KeepAsIs`] keeps the SVG's own coordinates, flipped only.
+//! - [`Placement::Pasted`] keeps the size and sits the bottom on the baseline.
 //!
 //! Strokes, text and images can't become outlines here; they are left out and listed
 //! in the returned warnings.
@@ -23,6 +24,10 @@ pub enum Placement {
     FitCapHeight,
     KeepSizeAtOrigin,
     KeepAsIs,
+    /// Plain paste: another app's SVG starts at its top-left corner, which would put
+    /// it below the baseline, so its bottom goes on the baseline. Kernest's own SVG
+    /// goes back where it was.
+    Pasted,
 }
 
 impl Placement {
@@ -113,8 +118,10 @@ pub(crate) fn shapes(
     }
 
     let (s, dx, mut dy) = placement_transform(placement, b, cap_height, &mut warnings);
-    if placement == Placement::KeepAsIs {
-        dy += own_offset(svg);
+    match placement {
+        Placement::KeepAsIs => dy += own_offset(svg),
+        Placement::Pasted if svg.contains(OWN_MARK) => dy = own_offset(svg),
+        _ => {}
     }
     let mut shapes: Vec<Shape> = Vec::new();
     for c in &contours {
@@ -184,6 +191,7 @@ fn placement_transform(
     match placement {
         Placement::KeepAsIs => (1.0, 0.0, 0.0),
         Placement::KeepSizeAtOrigin => (1.0, -l, bo),
+        Placement::Pasted => (1.0, 0.0, bo),
         Placement::FitCapHeight => {
             let h = bo - t;
             let cap = if cap_height > 0.0 { cap_height } else { 700.0 };
@@ -466,9 +474,13 @@ mod tests {
     #[test]
     fn kernests_own_svg_pastes_back_where_it_was() {
         let d = "M 50 -20 L 150 -20 L 150 700 L 50 700 Z";
-        for width in [300.0, 0.0] {
+        for (width, placement) in [
+            (300.0, Placement::KeepAsIs),
+            (0.0, Placement::KeepAsIs),
+            (300.0, Placement::Pasted),
+        ] {
             let text = outline_svg(width, 800.0, -200.0, d);
-            let (shapes, _) = svg_shapes(&text, Placement::KeepAsIs, 700.0).unwrap();
+            let (shapes, _) = svg_shapes(&text, placement, 700.0).unwrap();
             let Shape::Path(p) = &shapes[0] else {
                 panic!("a path");
             };
@@ -509,6 +521,16 @@ mod tests {
         let b = bounds_of(shapes);
         assert!(b.min_x.abs() < 0.01 && b.min_y.abs() < 0.01, "{b:?}");
         assert!((b.max_x - 100.0).abs() < 0.01, "{b:?}");
+        assert!((b.max_y - 200.0).abs() < 0.01, "{b:?}");
+    }
+
+    #[test]
+    fn pasted_svg_sits_on_the_baseline() {
+        let (shapes, _) = svg_shapes(RECT, Placement::Pasted, 700.0).unwrap();
+        let b = bounds_of(shapes);
+        // x and size stay; the bottom edge goes to the baseline.
+        assert!((b.min_x - 10.0).abs() < 0.01, "{b:?}");
+        assert!(b.min_y.abs() < 0.01, "{b:?}");
         assert!((b.max_y - 200.0).abs() < 0.01, "{b:?}");
     }
 
