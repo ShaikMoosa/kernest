@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod anchors;
+mod clipboard;
 mod commands;
 mod docs;
 mod explorer;
@@ -131,7 +132,7 @@ fn main() {
             glyphs::update_glyph_info,
             glyphs::search_glyph_info,
             import::paste_outlines,
-            import::layer_svg,
+            import::copy_outlines,
             import::export_metrics,
             fontinfo::scale_upm,
             fontinfo::set_localized_family_names,

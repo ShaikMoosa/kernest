@@ -1576,8 +1576,10 @@ export interface Backend {
   /** SVG, PDF or EPS files, one per glyph by name; a single unmatched file goes to `target`. */
   importSvgFiles(paths: string[], masterId: string, placement: SvgPlacement, target?: string, addMissing?: boolean): Promise<SvgFilesResult>;
   /** Adds another app's SVG or EPS outlines to a layer; `outside` means nothing was pasted yet. */
-  pasteOutlines(glyph: string, masterId: string, text: string, fit?: boolean): Promise<{ outside: boolean; warnings: string[]; status: DocStatus }>;
-  layerSvg(glyph: string, masterId: string): Promise<string>;
+  /** Without `text`, pastes the PDF on the clipboard; `empty` when there is none. */
+  pasteOutlines(glyph: string, masterId: string, text?: string, fit?: boolean): Promise<{ outside: boolean; empty: boolean; warnings: string[]; status: DocStatus }>;
+  /** Puts the layer on the clipboard as SVG and PDF. */
+  copyOutlines(glyph: string, masterId: string): Promise<void>;
   exportMetrics(masterId: string, path: string): Promise<void>;
   /** Reads a metrics source (AFM or another font) without changing the open font. */
   readMetricsSource(path: string): Promise<MetricsSourceInfo>;
@@ -2249,7 +2251,7 @@ const tauriBackend: Backend = {
   importSvgText: (glyph, masterId, svg, placement) => invoke("import_svg_text", { glyph, masterId, svg, placement }),
   importSvgFiles: (paths, masterId, placement, target, addMissing) => invoke("import_svg_files", { paths, masterId, placement, target: target ?? null, addMissing }),
   pasteOutlines: (glyph, masterId, text, fit) => invoke("paste_outlines", { glyph, masterId, text, fit }),
-  layerSvg: (glyph, masterId) => invoke("layer_svg", { glyph, masterId }),
+  copyOutlines: (glyph, masterId) => invoke("copy_outlines", { glyph, masterId }),
   exportMetrics: (masterId, path) => invoke("export_metrics", { masterId, path }),
   readMetricsSource: (path) => invoke("read_metrics_source", { path }),
   importMetrics: (path, masterId, sourceMasterId, keep, widths, kerning, only, keepAligned) => invoke("import_metrics", { path, masterId, sourceMasterId, keep, widths, kerning, only, keepAligned }),
@@ -3180,7 +3182,7 @@ const mockBackend: Backend = {
     throw "Importing metrics needs the desktop app (npm run tauri dev).";
   },
   async pasteOutlines() { throw new Error("Not available in the browser preview."); },
-  async layerSvg() { throw new Error("Not available in the browser preview."); },
+  async copyOutlines() { throw new Error("Not available in the browser preview."); },
   async exportMetrics() { throw new Error("Not available in the browser preview."); },
   async updateGlyphInfo() { throw new Error("Not available in the browser preview."); },
   async searchGlyphInfo() { return []; },

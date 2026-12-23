@@ -35,7 +35,7 @@ pub use project::{
 };
 pub use svg::{outline_svg, svg_shapes, Placement};
 pub use ufo_inplace::UfoInPlace;
-pub use vector::{eps_to_svg, pdf_to_svg, vector_shapes, VectorKind};
+pub use vector::{eps_to_svg, outline_pdf, pdf_to_svg, vector_shapes, VectorKind};
 pub use woff2::decode as decode_woff2;
 
 /// Checks that `text` is a value Glyphs can read (a number, a string, a list in

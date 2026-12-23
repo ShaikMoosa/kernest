@@ -511,6 +511,59 @@ mod tests {
     }
 
     #[test]
+    fn keep_both_sets_the_width_from_the_source_sidebearings() {
+        let f = one_glyph();
+        let mut src = SourceMetrics::default();
+        src.widths.insert("A".into(), 999.0);
+        src.left.insert("A".into(), 20.0);
+        src.right.insert("A".into(), 30.0);
+        let (next, _, _) = apply_metrics(&f, "m01", &src, KeepSide::Both, true, false).unwrap();
+        let l = next.glyph("A").unwrap().layer("m01").unwrap();
+        assert_eq!(l.width, 150.0); // 20 + 100 + 30
+        assert!((geometry::bounds(&next, l).unwrap().min_x - 20.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn keep_center_centres_the_outline_in_the_source_width() {
+        let f = one_glyph();
+        let mut src = SourceMetrics::default();
+        src.widths.insert("A".into(), 400.0);
+        let (next, _, _) = apply_metrics(&f, "m01", &src, KeepSide::Center, true, false).unwrap();
+        let l = next.glyph("A").unwrap().layer("m01").unwrap();
+        assert_eq!(l.width, 400.0);
+        assert!((geometry::bounds(&next, l).unwrap().min_x - 150.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn keep_aligned_components_leaves_them_alone() {
+        let mut f = one_glyph();
+        let mut composite = kernest_core::Glyph::new("Aacute", Vec::new());
+        let mut layer = Layer::new("m01", 300.0);
+        layer.shapes.push(
+            serde_json::from_value(serde_json::json!({
+                "type": "component", "base": "A", "align": true,
+                "transform": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+            }))
+            .unwrap(),
+        );
+        composite.layers.push(layer);
+        f.glyphs.push(composite);
+        let mut src = SourceMetrics::default();
+        src.widths.insert("Aacute".into(), 400.0);
+        let scope = Scope {
+            only: Vec::new(),
+            keep_aligned: true,
+        };
+        let (next, changed, _) =
+            apply_metrics_to(&f, "m01", &src, KeepSide::Left, true, false, &scope).unwrap();
+        assert!(changed.is_empty());
+        assert_eq!(
+            next.glyph("Aacute").unwrap().layer("m01").unwrap().width,
+            300.0
+        );
+    }
+
+    #[test]
     fn keep_left_without_source_sidebearing_holds_the_glyphs_own() {
         let f = one_glyph();
         let mut src = SourceMetrics::default();

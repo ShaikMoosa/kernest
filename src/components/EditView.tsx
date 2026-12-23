@@ -108,15 +108,15 @@ export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new C
 const CLIP_MARK = "kernest-clipboard/1";
 let clipboard: { paths: EditPath[]; components: ComponentEdit[] } | null = null;
 
-async function readClipboard(): Promise<typeof clipboard> {
+/** Kernest's own copy, when that is what the clipboard text holds. */
+function ownClip(text: string): NonNullable<typeof clipboard> | null {
   try {
-    const text = await navigator.clipboard.readText();
     const data = JSON.parse(text);
     if (data?.format === CLIP_MARK && Array.isArray(data.paths) && Array.isArray(data.components)) return data;
   } catch {
-    // Not our data, or the clipboard is unavailable: fall back to the in-app copy.
+    // Not our data.
   }
-  return clipboard;
+  return null;
 }
 
 function writeClipboard(data: NonNullable<typeof clipboard>) {
@@ -1131,6 +1131,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         onError(e);
       }
     });
+    return chain.current;
   }, [accept, onError]);
 
   // Master Compatibility (SMO-494): edits to any layer of the glyph, then the layer
@@ -1161,8 +1162,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
 
   // SMO-478 · Another app's outlines, added to the layer; ones that would land
   // outside the glyph can be moved to the origin first.
-  const pasteOutlines = useCallback((text: string) => strokeCall(async () => {
+  /** Pastes SVG or EPS `text`, or else the clipboard's PDF; false when there is nothing to paste. */
+  const pasteOutlines = useCallback(async (text?: string) => {
+    let found = true;
+    await strokeCall(async () => {
     let r = await backend.pasteOutlines(glyph, masterId, text);
+    if (r.empty) {
+      found = false;
+      return backend.glyphLayer(glyph, masterId);
+    }
     if (r.outside) {
       const move = await askUser({ title: t("Paste outlines"), message: t("These outlines would land outside the glyph. Move them to the origin?"), okLabel: t("Move") });
       r = await backend.pasteOutlines(glyph, masterId, text, move);
@@ -1170,7 +1178,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     if (r.warnings.length) onWarning?.(r.warnings.map((w) => translateMessage(w)).join(" "));
     onStructureChanged?.(r.status);
     return backend.glyphLayer(glyph, masterId);
-  }), [glyph, masterId, strokeCall, onWarning, onStructureChanged]);
+    });
+    return found;
+  }, [glyph, masterId, strokeCall, onWarning, onStructureChanged]);
 
   // SMO-72: the TrueType Instructor saves the layer's whole hint list.
   const saveTt = useCallback((list: TtHint[]) => strokeCall(() => backend.setTtHints(glyph, masterId, list)), [glyph, masterId, strokeCall]);
@@ -2659,17 +2669,21 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       return;
     }
     if (name === "copy-svg") {
-      await backend.layerSvg(glyph, masterId).then((svg) => navigator.clipboard.writeText(svg)).catch(onError);
+      await backend.copyOutlines(glyph, masterId).then(() => onWarning?.(t("Copied the outlines as SVG and PDF."))).catch(onError);
       return;
     }
     if (name === "paste") {
-      // SMO-478 · Outlines copied in Illustrator, Affinity or Figma arrive as SVG or EPS.
+      // SMO-478 · Outlines copied in Illustrator, Affinity or Figma arrive as SVG, EPS or PDF.
       const text = (await navigator.clipboard.readText().catch(() => "")).trim();
       if (text.startsWith("%!") || (text.startsWith("<") && text.includes("<svg"))) {
         await pasteOutlines(text);
         return;
       }
-      const clip = await readClipboard();
+      const own = ownClip(text);
+      // Illustrator puts PDF on the clipboard, with no SVG text.
+      if (!own && (await pasteOutlines())) return;
+      // Without a readable clipboard, the in-app copy.
+      const clip = own ?? clipboard;
       if (!clip) return;
       const { paths, comps } = latest.current;
       const nextPaths = [...paths, ...clonePaths(clip.paths)];
@@ -2679,7 +2693,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       setCompSel(new Set(clip.components.map((_, i) => comps.length + i)));
       commit(nextPaths, nextComps);
     }
-  }, [commit, selectedContent, accept, glyph, masterId, onError, toggleBackground, currentSelection, runPathEdit, zoomAt, fit, tool, pasteOutlines]);
+  }, [commit, selectedContent, accept, glyph, masterId, onError, onWarning, toggleBackground, currentSelection, runPathEdit, zoomAt, fit, tool, pasteOutlines]);
 
   useEffect(() => {
     if (!active) return;
@@ -2972,7 +2986,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         add(cmd(t("Copy"), "copy", "Ctrl+C"));
       }
       add(cmd(t("Paste"), "paste", "Ctrl+V"));
-      add(cmd(t("Copy as SVG"), "copy-svg"));
+      add(cmd(t("Copy as SVG and PDF"), "copy-svg"));
       if (picked) {
         add(cmd(t("Duplicate"), "duplicate", "Ctrl+D"));
         add({ ...cmd(t("Delete"), "delete", "Del"), danger: true });
