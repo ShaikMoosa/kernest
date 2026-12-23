@@ -581,7 +581,7 @@ function ParamsTable({ params, onSave }: { params: CustomParameter[]; onSave: (l
   // Rows go through the system clipboard, so they can move to another font.
   const paste = async () => {
     try {
-      const data = JSON.parse(await navigator.clipboard.readText());
+      const data = JSON.parse(await backend.clipboardText());
       if (data?.format !== "kernest-parameters/1" || !Array.isArray(data.parameters)) return;
       const added = data.parameters.filter((p: CustomParameter) => typeof p?.name === "string" && typeof p?.value === "string"
         && !params.some((x) => x.name === p.name && x.value === p.value));

@@ -1597,6 +1597,8 @@ export interface Backend {
   /** Adds another app's SVG or EPS outlines to a layer; `outside` means nothing was pasted yet. */
   /** Without `text`, pastes the PDF on the clipboard; `empty` when there is none. */
   pasteOutlines(glyph: string, masterId: string, text?: string, fit?: boolean): Promise<{ outside: boolean; empty: boolean; warnings: string[]; status: DocStatus }>;
+  /** The system clipboard's text, empty when it holds none. */
+  clipboardText(): Promise<string>;
   /** Puts the layer on the clipboard as SVG and PDF. */
   copyOutlines(glyph: string, masterId: string): Promise<void>;
   exportMetrics(masterId: string, path: string): Promise<void>;
@@ -2284,6 +2286,7 @@ const tauriBackend: Backend = {
   importSvgFiles: (paths, masterId, placement, target, addMissing) => invoke("import_svg_files", { paths, masterId, placement, target: target ?? null, addMissing }),
   pasteOutlines: (glyph, masterId, text, fit) => invoke("paste_outlines", { glyph, masterId, text, fit }),
   copyOutlines: (glyph, masterId) => invoke("copy_outlines", { glyph, masterId }),
+  clipboardText: () => invoke("clipboard_text"),
   exportMetrics: (masterId, path) => invoke("export_metrics", { masterId, path }),
   readMetricsSource: (path) => invoke("read_metrics_source", { path }),
   importMetrics: (path, masterId, sourceMasterId, keep, widths, kerning, only, keepAligned) => invoke("import_metrics", { path, masterId, sourceMasterId, keep, widths, kerning, only, keepAligned }),
@@ -3225,6 +3228,7 @@ const mockBackend: Backend = {
   },
   async pasteOutlines() { throw new Error("Not available in the browser preview."); },
   async copyOutlines() { throw new Error("Not available in the browser preview."); },
+  async clipboardText() { return navigator.clipboard.readText(); },
   async exportMetrics() { throw new Error("Not available in the browser preview."); },
   async updateGlyphInfo() { throw new Error("Not available in the browser preview."); },
   async searchGlyphInfo() { return []; },

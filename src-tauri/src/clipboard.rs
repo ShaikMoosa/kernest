@@ -1,5 +1,6 @@
 //! The Windows clipboard formats a web view can't reach: outlines go out as SVG text
-//! and PDF together, and PDF outlines (Illustrator's default) can be pasted.
+//! and PDF together, and PDF outlines (Illustrator's default) can be pasted. Text is
+//! read here too: a web view asks the designer's permission before it reads it.
 
 /// The registered format Illustrator, Affinity and Acrobat use for PDF.
 #[cfg(windows)]
@@ -87,7 +88,23 @@ mod win {
 
     /// The PDF on the clipboard, if there is one.
     pub fn read_pdf(owner: HWND) -> Option<Vec<u8>> {
-        let format = pdf_format();
+        read(owner, pdf_format())
+    }
+
+    /// The text on the clipboard, if there is any.
+    pub fn read_text(owner: HWND) -> Option<String> {
+        let bytes = read(owner, CF_UNICODETEXT)?;
+        let wide: Vec<u16> = bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+            .take_while(|&c| c != 0)
+            .collect();
+        Some(String::from_utf16_lossy(&wide))
+    }
+
+    fn read(owner: HWND, format: u32) -> Option<Vec<u8>> {
         let _open = Open::new(owner).ok()?;
         unsafe {
             let memory = GetClipboardData(format);
@@ -116,6 +133,11 @@ pub fn read_pdf(window: &tauri::Window) -> Option<Vec<u8>> {
     win::read_pdf(window.hwnd().ok()?.0 as _)
 }
 
+#[cfg(windows)]
+pub fn read_text(window: &tauri::Window) -> Option<String> {
+    win::read_text(window.hwnd().ok()?.0 as _)
+}
+
 #[cfg(not(windows))]
 pub fn write(_: &tauri::Window, _: &str, _: &[u8]) -> Result<(), String> {
     Err("copying outlines is only available on Windows.".into())
@@ -123,5 +145,10 @@ pub fn write(_: &tauri::Window, _: &str, _: &[u8]) -> Result<(), String> {
 
 #[cfg(not(windows))]
 pub fn read_pdf(_: &tauri::Window) -> Option<Vec<u8>> {
+    None
+}
+
+#[cfg(not(windows))]
+pub fn read_text(_: &tauri::Window) -> Option<String> {
     None
 }

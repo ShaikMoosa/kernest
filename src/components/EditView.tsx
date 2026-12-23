@@ -2714,7 +2714,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     }
     if (name === "paste") {
       // SMO-478 · Outlines copied in Illustrator, Affinity or Figma arrive as SVG, EPS or PDF.
-      const text = (await navigator.clipboard.readText().catch(() => "")).trim();
+      const text = (await backend.clipboardText().catch(() => "")).trim();
       if (text.startsWith("%!") || (text.startsWith("<") && text.includes("<svg"))) {
         await pasteOutlines(text);
         return;
