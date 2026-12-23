@@ -41,7 +41,17 @@ export function installPointerDrag(): void {
     if (ghost) ghost.style.translate = `${x - startX}px ${y - startY}px`;
   };
 
-  const finish = (drop: boolean, x: number, y: number) => {
+  // The release would otherwise also count as a click on the dragged item. After
+  // Escape the button is still down, so this waits for the release.
+  const swallowClick = (released: boolean) => {
+    const swallow = (e: Event) => { e.stopPropagation(); e.preventDefault(); };
+    const stop = () => setTimeout(() => window.removeEventListener("click", swallow, true), 0);
+    window.addEventListener("click", swallow, true);
+    if (released) stop();
+    else window.addEventListener("pointerup", stop, { capture: true, once: true });
+  };
+
+  const finish = (drop: boolean, x: number, y: number, released = true) => {
     const from = source;
     source = null;
     if (!from || !dragging) return;
@@ -54,10 +64,7 @@ export function installPointerDrag(): void {
     ghost = null;
     dragging = false;
     document.documentElement.classList.remove("is-reordering");
-    // The release would otherwise also count as a click on the dragged item.
-    const swallow = (e: Event) => { e.stopPropagation(); e.preventDefault(); };
-    window.addEventListener("click", swallow, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+    swallowClick(released);
   };
 
   window.addEventListener("pointerdown", (e) => {
@@ -87,7 +94,9 @@ export function installPointerDrag(): void {
       const list = scrollerOf(source.parentElement);
       if (list) timer = window.setInterval(() => {
         const r = list.getBoundingClientRect();
-        const dy = lastY < r.top + EDGE ? -STEP : lastY > r.bottom - EDGE ? STEP : 0;
+        let dy = 0;
+        if (lastY < r.top + EDGE) dy = -STEP;
+        else if (lastY > r.bottom - EDGE) dy = STEP;
         const before = list.scrollTop;
         list.scrollTop += dy;
         if (list.scrollTop !== before) track(lastX, lastY);
@@ -105,7 +114,7 @@ export function installPointerDrag(): void {
     if (e.key !== "Escape" || !dragging) return;
     e.preventDefault();
     e.stopPropagation();
-    finish(false, 0, 0);
+    finish(false, 0, 0, false);
   }, true);
 
   // Stop the webview starting its own drag, which would cancel the pointer events.
