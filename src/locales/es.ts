@@ -1792,7 +1792,7 @@ export const es: Dict = {
   "Custom parameters": "Parámetros personalizados",
   "New parameter": "Nuevo parámetro",
   "Add parameter": "Añadir parámetro",
-  "None. Parameters appear here when you import a Glyphs file that has them.": "Ninguno. Los parámetros aparecen aquí al importar un archivo de Glyphs que los tenga.",
+  "None yet. Add one above, paste copied parameters below, or import a Glyphs file that has them.": "Todavía no hay ninguno. Añade uno arriba, pega abajo los parámetros copiados o importa un archivo de Glyphs que los tenga.",
   "Property": "Propiedad",
   "On": "Activo",
   "Parameter name": "Nombre del parámetro",
