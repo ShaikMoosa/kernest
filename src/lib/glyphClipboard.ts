@@ -34,5 +34,5 @@ export async function readGlyphClipboard(): Promise<GlyphClip | null> {
   // The app's own copy first; the system clipboard only when nothing was copied here.
   const own = parse(await backend.glyphClipboard().catch(() => null)) ?? inApp;
   if (own) return own;
-  return parse(await navigator.clipboard?.readText().catch(() => null) ?? null);
+  return parse(await backend.clipboardText().catch(() => null));
 }

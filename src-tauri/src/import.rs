@@ -535,6 +535,13 @@ fn paste_outlines_in(
     })
 }
 
+/// The system clipboard's text, empty when it holds none. Reading it here keeps the
+/// web view from asking for permission on every first paste.
+#[tauri::command]
+pub fn clipboard_text(window: tauri::Window) -> String {
+    clipboard::read_text(&window).unwrap_or_default()
+}
+
 /// Copy outlines: the layer goes on the clipboard as SVG text and as PDF, for pasting
 /// into a vector app.
 #[tauri::command]

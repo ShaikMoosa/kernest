@@ -133,6 +133,7 @@ fn main() {
             glyphs::search_glyph_info,
             import::paste_outlines,
             import::copy_outlines,
+            import::clipboard_text,
             import::export_metrics,
             fontinfo::scale_upm,
             fontinfo::set_localized_family_names,
