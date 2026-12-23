@@ -408,9 +408,7 @@ pub fn apply(font: &Font, params: &[CustomParameter]) -> (Font, Overrides, Vec<S
             "Disable Subroutines" => over.no_subroutines = Some(on(value)),
             "Optical Size" => match size_feature(value) {
                 Some(feature) => {
-                    if let Some(at) = out.features.find(SIZE_MARK) {
-                        out.features.truncate(at);
-                    }
+                    remove_size_feature(&mut out.features);
                     out.features.push_str(SIZE_MARK);
                     out.features.push_str(&feature);
                 }
@@ -440,6 +438,17 @@ pub fn apply(font: &Font, params: &[CustomParameter]) -> (Font, Overrides, Vec<S
 /// The report line for a parameter nothing here can apply.
 pub fn unsupported(name: &str) -> String {
     format!("{name} isn't applied: Kernest's compiler has no setting for it.")
+}
+
+/// Takes out the block "Optical Size" added, and nothing around it.
+fn remove_size_feature(features: &mut String) {
+    const END: &str = "} size;\n";
+    let Some(at) = features.find(SIZE_MARK) else {
+        return;
+    };
+    if let Some(end) = features[at..].find(END) {
+        features.replace_range(at..at + end + END.len(), "");
+    }
 }
 
 /// `design size; subfamily ID; range start; range end; menu name`, sizes in
@@ -835,5 +844,15 @@ mod tests {
         assert!(unsupported.iter().all(|p| handles(&p.name)));
         let (_, _, warnings) = apply(&sample_font(), &[param("Optical Size", "big")]);
         assert_eq!(warnings.len(), 1);
+        // A style's size replaces the font's and leaves what came after it.
+        let params = [
+            param("Optical Size", "100"),
+            param("Add Feature", "ss01; sub H by I;"),
+        ];
+        let (font, _, _) = apply(&sample_font(), &params);
+        let (style, _, _) = apply(&font, &[param("Optical Size", "240")]);
+        assert_eq!(style.features.matches("feature size").count(), 1);
+        assert!(style.features.contains("parameters 240 0;"));
+        assert!(style.features.contains("feature ss01 {"));
     }
 }
