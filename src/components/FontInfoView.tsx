@@ -558,14 +558,12 @@ function ParamsTable({ params, onSave }: { params: CustomParameter[]; onSave: (l
         <button type="button" className="btn btn-link btn-sm" disabled={!params.length} onClick={() => navigator.clipboard.writeText(JSON.stringify({ format: "kernest-parameters/1", parameters: params }))}>{t("Copy parameters")}</button>
         <button type="button" className="btn btn-link btn-sm" onClick={paste}>{t("Paste parameters")}</button>
       </div>
-      {params.length > 0 && (
-        <div className="fi-params-row fi-params-head" role="row">
-          <span className="k-caption muted" role="columnheader">{t("Property")}</span>
-          <span className="k-caption muted" role="columnheader">{t("Value")}</span>
-          <span className="k-caption muted" role="columnheader">{t("On")}</span>
-          <span />
-        </div>
-      )}
+      <div className="fi-params-row fi-params-head" role="row">
+        <span className="k-caption muted" role="columnheader">{t("Property")}</span>
+        <span className="k-caption muted" role="columnheader">{t("Value")}</span>
+        <span className="k-caption muted" role="columnheader">{t("On")}</span>
+        <span />
+      </div>
       {params.map((p, i) => {
         const save = (patch: Partial<CustomParameter>) => onSave(params.map((x, j) => (j === i ? { ...x, ...patch } : x)));
         return (
