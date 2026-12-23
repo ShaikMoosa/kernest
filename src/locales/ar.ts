@@ -2992,6 +2992,7 @@ export const ar: Dict = {
   "Compiled fonts have no editable components; outlines were imported as paths.": "لا تحتوي الخطوط المبنية على مكونات قابلة للتحرير؛ استُوردت المخططات كمسارات.",
   "1 contextual substitution rule used class 0 (every other glyph) and was left out as a comment.": "قاعدة استبدال سياقية واحدة استخدمت الفئة 0 (كل الحروف الأخرى) فتُركت تعليقًا.",
   "{n} contextual substitution rules used class 0 (every other glyph) and were left out as comments.": "{n} من قواعد الاستبدال السياقية استخدمت الفئة 0 (كل الحروف الأخرى) فتُركت تعليقات.",
+  "Contextual substitution rules that call a lookup feature code can't name were left out as comments: {n}.": "قواعد استبدال سياقية تستدعي lookup لا يمكن لشيفرة الخصائص تسميته فتُركت تعليقات: {n}.",
   "GPOS features {list} weren't decompiled (only kerning and mark attachment are imported).": "لم تُفك خصائص GPOS {list} (يُستورد التقنين وربط العلامات فقط).",
   "PostScript hints were imported for 1 glyph.": "استُوردت تلميحات PostScript لحرف واحد.",
   "PostScript hints were imported for {n} glyphs.": "استُوردت تلميحات PostScript لـ {n} حرف.",
