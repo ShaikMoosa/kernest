@@ -722,7 +722,6 @@ pub fn ttf_to_otf(
         })
         .unwrap_or_else(|| format!("{family} {style}"));
     let (cff, notes) = build_cff_noted(ufo, &order, &widths, &ps, &full, family, true)?;
-    let cid_keyed = ufo.lib.contains_key("com.kernest.cid");
     // maxp version 0.5: just the glyph count.
     let mut maxp = vec![0x00, 0x00, 0x50, 0x00];
     maxp.extend(num_glyphs.to_be_bytes());
@@ -742,15 +741,15 @@ pub fn ttf_to_otf(
     }
     b.add_raw(Tag::new(b"CFF "), cff);
     b.add_raw(Tag::new(b"maxp"), maxp);
-    if cid_keyed {
-        // CID-keyed fonts carry no glyph names: post version 3 (the 32-byte header).
-        if let Some(post) = font.table_data(Tag::new(b"post")) {
-            let mut p = post.as_bytes().get(..32).unwrap_or_default().to_vec();
-            if p.len() == 32 {
-                p[..4].copy_from_slice(&0x0003_0000u32.to_be_bytes());
-                b.add_raw(Tag::new(b"post"), p);
-            }
-        }
+    // CFF fonts need a version 3 `post` table (the 32-byte header): glyph names are
+    // in the CFF charset, and CID-keyed fonts have none.
+    if let Some(header) = font
+        .table_data(Tag::new(b"post"))
+        .and_then(|d| d.as_bytes().get(..32))
+    {
+        let mut p = header.to_vec();
+        p[..4].copy_from_slice(&0x0003_0000u32.to_be_bytes());
+        b.add_raw(Tag::new(b"post"), p);
     }
     Ok((b.build(), notes))
 }
