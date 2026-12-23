@@ -605,6 +605,7 @@ export const ENGINE_MESSAGES = [
   "{name}: \"{value}\" isn't a value it can use.",
   "{name} isn't applied: Kernest's compiler has no setting for it.",
   "{key}: only the default language is exported.",
+  "Vendor ID \"{id}\" was left out: it can be up to four plain characters.",
   "{label}: {e}; exported without the naming and table parameters.",
   "Install stopped unexpectedly: {e}",
   "The web preview stopped unexpectedly: {e}",
