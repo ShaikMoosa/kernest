@@ -59,8 +59,11 @@ export function saveLanguage(lang: Lang) {
   }
 }
 
+/** In right-to-left text, a name such as `_part.stem` or `.notdef` keeps its own order. */
+const isolate = (v: string) => (current === "ar" && /^[._]/.test(v) ? `\u2068${v}\u2069` : v);
+
 const fill = (text: string, vars?: Record<string, string | number>) =>
-  vars ? text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : text;
+  vars ? text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? isolate(String(vars[k])) : m)) : text;
 
 function lookup(en: string): Entry | undefined {
   return current === "en" ? undefined : DICTS[current][en];

@@ -1882,7 +1882,7 @@ export default function App() {
               </button>
               {tabs.map((id) => (
                 <div key={id} role="tab" tabIndex={0} aria-selected={active === id} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setActive(id); }} onContextMenu={(e) => { e.preventDefault(); setTabMenu({ x: e.clientX, y: e.clientY, id }); }} className={`doc-tab${active === id ? " is-selected" : ""}${editingGlyphs[id] ? "" : " is-tool"}`} onClick={() => setActive(id)}>
-                  <span className="k-label">{tabLabel(id)}</span>
+                  <span className="k-label"><bdi>{tabLabel(id)}</bdi></span>
                   <button className="tab-close" aria-label={t("Close {name}", { name: tabLabel(id) })} onClick={(e) => { e.stopPropagation(); closeTabRemembered(id); }}>
                     <CloseIcon size={12} />
                   </button>

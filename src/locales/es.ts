@@ -486,6 +486,7 @@ export const es: Dict = {
   "Properties": "Propiedades",
   "Components of a smart glyph set their own value for each property. The master layer is the shape at every property's minimum; add poles for the other ends. Remove every property to make it an ordinary glyph again.": "Cada componente de un glifo inteligente fija su propio valor para cada propiedad. La capa del máster es la forma en el mínimo de todas las propiedades; añade polos para los otros extremos. Quita todas las propiedades para que vuelva a ser un glifo normal.",
   "Where each layer of this master sits on the properties.": "Dónde está cada capa de este máster en las propiedades.",
+  "Pole {values}": "Polo {values}",
   "Property name": "Nombre de la propiedad",
   "On / off (0–1)": "Sí / no (0–1)",
   "Add property": "Añadir propiedad",
