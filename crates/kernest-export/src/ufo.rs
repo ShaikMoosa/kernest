@@ -495,6 +495,12 @@ fn open_type_category(font: &Font, gname: &str, layer: &Layer) -> Option<&'stati
 /// hinted: measured widths are typical values, not exact ones.
 const MEASURED_TOLERANCE: f64 = 0.1;
 
+/// Whether `id` fits OS/2 `achVendID`: up to four characters of printable ASCII,
+/// not starting with a space.
+pub(crate) fn is_vendor_tag(id: &str) -> bool {
+    id.len() <= 4 && !id.starts_with(' ') && id.bytes().all(|b| (0x20..=0x7e).contains(&b))
+}
+
 pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     let font = src.font;
     let mut ufo = norad::Font::new();
@@ -535,7 +541,8 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     info.open_type_name_description = fill(&font.info.description);
     info.trademark = fill(&font.info.trademark);
     info.open_type_name_sample_text = fill(&font.info.sample_text);
-    info.open_type_os2_vendor_id = font.info.vendor_id.clone();
+    // The compiler stops at an ID that isn't a tag; `export` says it was left out.
+    info.open_type_os2_vendor_id = font.info.vendor_id.clone().filter(|v| is_vendor_tag(v));
     let inst = src.instance;
     info.open_type_os2_weight_class = Some(
         inst.and_then(|i| i.weight_class)
