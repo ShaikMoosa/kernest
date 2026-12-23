@@ -41,6 +41,7 @@ fn two_masters() -> Font {
         }],
     );
     f.instances.push(Instance {
+        name_properties: Vec::new(),
         autohint: true,
         processing: Default::default(),
         feature_parameters: Vec::new(),
@@ -3750,4 +3751,125 @@ fn glyphs_keeps_all_three_kinds_of_kerning_apart() {
         back.glyph("O").unwrap().top_group,
         src.glyph("O").unwrap().top_group
     );
+}
+
+/// Glyphs 3 keeps naming settings as `properties`: they read as the matching
+/// custom parameters and are saved back as properties.
+#[test]
+fn glyphs3_name_properties() {
+    let localized = |key: &str, v: &str| {
+        format!("{{\nkey = {key};\nvalues = (\n{{\nlanguage = dflt;\nvalue = \"{v}\";\n}},\n{{\nlanguage = DEU;\nvalue = \"{v} DE\";\n}}\n);\n}}")
+    };
+    let text = format!(
+        "{{\n.appVersion = \"3300\";\n.formatVersion = 3;\nfamilyName = Fam;\nfontMaster = (\n{{\nid = m01;\nname = Regular;\n}}\n);\nglyphs = (\n{{\nglyphname = A;\nlayers = (\n{{\nlayerId = m01;\nwidth = 500;\n}}\n);\n}}\n);\ninstances = (\n{{\nname = Bold;\nproperties = (\n{},\n{{\nkey = versionString;\nvalue = \"Version 9.000\";\n}}\n);\n}}\n);\nproperties = (\n{},\n{{\nkey = uniqueID;\nvalue = \"FAM-1\";\n}}\n);\nunitsPerEm = 1000;\nversionMajor = 1;\nversionMinor = 0;\n}}\n",
+        localized("styleNames", "Heavy"),
+        localized("preferredFamilyNames", "Fam Pro"),
+    );
+    let file = std::env::temp_dir().join(format!("kernest-props-{}.glyphs", std::process::id()));
+    std::fs::write(&file, &text).unwrap();
+    let imported = kernest_import::import(&file).unwrap();
+    let font = imported.font;
+    let value = |list: &[kernest_core::CustomParameter], name: &str| {
+        list.iter()
+            .find(|p| p.name == name)
+            .map(|p| p.value.clone())
+    };
+    let of_font = &font.info.custom_parameters;
+    let of_style = &font.instances[0].custom_parameters;
+    assert_eq!(value(of_font, "preferredFamilyNames").unwrap(), "Fam Pro");
+    assert_eq!(value(of_font, "uniqueID").unwrap(), "FAM-1");
+    assert_eq!(value(of_style, "styleNames").unwrap(), "Heavy");
+    assert_eq!(value(of_style, "versionString").unwrap(), "Version 9.000");
+    let warned = |key: &str| imported.warnings.iter().any(|w| w.starts_with(key));
+    assert!(warned("preferredFamilyNames:") && warned("styleNames:"));
+
+    // Saving untouched keeps the file; an edit changes only the property.
+    let kept = kernest_import::InPlace::new(text.clone(), &font).unwrap();
+    assert_eq!(kept.save(&font).unwrap().text, text);
+    let mut edited = font.clone();
+    for p in &mut edited.info.custom_parameters {
+        if p.name == "preferredFamilyNames" {
+            p.value = "Fam Text".into();
+        }
+    }
+    let saved = kept.save(&edited).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(saved.text.contains("Fam Text") && saved.text.contains("Fam Pro DE"));
+    assert!(!saved.text.contains("name = preferredFamilyNames"));
+    std::fs::write(&file, &saved.text).unwrap();
+    let back = kernest_import::import(&file).unwrap().font;
+    let _ = std::fs::remove_file(&file);
+    assert_eq!(
+        value(&back.info.custom_parameters, "preferredFamilyNames").unwrap(),
+        "Fam Text"
+    );
+    assert!(kernest_import::losses(Some(&kept), &edited)
+        .unwrap()
+        .is_empty());
+}
+
+/// A naming property with no `dflt` entry is edited in the language it was read
+/// from, English first, so no second entry appears beside it.
+#[test]
+fn glyphs3_name_property_without_a_default_language() {
+    let text = [
+        "{",
+        ".appVersion = \"3300\";",
+        ".formatVersion = 3;",
+        "familyName = Fam;",
+        "fontMaster = (",
+        "{",
+        "id = m01;",
+        "name = Regular;",
+        "}",
+        ");",
+        "glyphs = (",
+        "{",
+        "glyphname = A;",
+        "layers = (",
+        "{",
+        "layerId = m01;",
+        "width = 500;",
+        "}",
+        ");",
+        "}",
+        ");",
+        "instances = (",
+        "{",
+        "name = Bold;",
+        "properties = (",
+        "{",
+        "key = styleNames;",
+        "values = (",
+        "{",
+        "language = ZHS;",
+        "value = Cu;",
+        "},",
+        "{",
+        "language = ENG;",
+        "value = Heavy;",
+        "}",
+        ");",
+        "}",
+        ");",
+        "}",
+        ");",
+        "unitsPerEm = 1000;",
+        "versionMajor = 1;",
+        "versionMinor = 0;",
+        "}",
+        "",
+    ]
+    .join("\n");
+    let file = std::env::temp_dir().join(format!("kernest-eng-{}.glyphs", std::process::id()));
+    std::fs::write(&file, &text).unwrap();
+    let font = kernest_import::import(&file).unwrap().font;
+    let _ = std::fs::remove_file(&file);
+    let kept = kernest_import::InPlace::new(text.clone(), &font).unwrap();
+    assert_eq!(kept.save(&font).unwrap().text, text);
+    let mut edited = font.clone();
+    edited.instances[0].custom_parameters[0].value = "Black".into();
+    let saved = kept.save(&edited).unwrap();
+    assert_eq!(saved.warning, None);
+    assert_eq!(saved.text, text.replace("value = Heavy;", "value = Black;"));
 }

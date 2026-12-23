@@ -38,6 +38,25 @@ const NAMING: &[(&str, NameSlot)] = &[
     ("Variable SubfamilyName", NameSlot::VariableStyle),
 ];
 
+/// The Glyphs 3 `properties` keys that say what a naming parameter says, with that
+/// parameter's name. Keys ending in "Names" hold one value per language.
+pub const NAME_PROPERTIES: &[(&str, &str)] = &[
+    ("uniqueID", "uniqueID"),
+    ("versionString", "versionString"),
+    ("styleNames", "styleNames"),
+    ("styleMapStyleNames", "styleMapStyleNames"),
+    ("preferredFamilyNames", "preferredFamilyNames"),
+    ("preferredSubfamilyNames", "preferredSubfamilyNames"),
+    ("WWSFamilyName", "WWSFamilyName"),
+    ("WWSSubfamilyName", "WWSSubfamilyName"),
+    ("variablePostscriptFontName", "variablePostscriptFontName"),
+    (
+        "variationsPostScriptNamePrefix",
+        "variationsPostScriptNamePrefix",
+    ),
+    ("variableStyleNames", "variableStyleName"),
+];
+
 /// Switches Kernest has nothing for, with the value it already behaves as. The
 /// other value is reported.
 const UNSUPPORTED_SWITCHES: &[(&str, bool)] = &[
@@ -197,7 +216,7 @@ pub fn handles(name: &str) -> bool {
 /// The text of a value. One read from a `.glyphs` file is kept as the property list
 /// wrote it (so saving writes it back unchanged): a quoted string loses its quotes
 /// and escapes here. Lists and values typed in Kernest are used as they are.
-fn plain(value: &str) -> String {
+pub fn plain(value: &str) -> String {
     let value = value.trim();
     let Some(inner) = value
         .strip_prefix('"')

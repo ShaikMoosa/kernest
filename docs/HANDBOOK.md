@@ -932,7 +932,7 @@ Choose the formats:
 - **Tables:** Has WWS Names (OS/2 fsSelection bit 8), Post Table Type (`3` drops glyph names), Export vmtx Table and Export SVG Table (`0` leaves the table out), Disable Subroutines (CFF and CFF2), Optical Size (`design size; subfamily ID; range start; range end; menu name`, sizes in decipoints, as the `size` feature).
 - **Reported as not applied:** meta Table, Variation Font Origin, TTFAutohint binary path, and any setting of Export AAT, Export OpenType, Compatible name Table, Italic Style Linking, Keep Kerning in one Lookup, Use Extension Kerning, MakeOTF Compatibility Mode, Use Arabic Presentation Form Unicodes, Optimize Variable Deltas or Variable Font Optimize Deltas that differs from what Kernest already does.
 
-A Glyphs 3 file can hold some of these names as font or instance *properties* rather than custom parameters; those are not read yet.
+A Glyphs 3 file can hold these names as font or instance *properties* (uniqueID, versionString, styleNames, styleMapStyleNames, preferredFamilyNames, preferredSubfamilyNames, WWSFamilyName, WWSSubfamilyName, variablePostscriptFontName, variationsPostScriptNamePrefix, variableStyleNames). Each shows as the custom parameter of the same meaning, is applied the same way and is saved back as a property. Where the file has both, the custom parameter wins. Only the default language is exported; the import report says so when a property has others. Properties on a variable font setting are not read.
 
 And what happens before building:
 

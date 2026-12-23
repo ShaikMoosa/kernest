@@ -419,6 +419,7 @@ mod tests {
             .first()
             .cloned()
             .unwrap_or_else(|| crate::model::Instance {
+                name_properties: Vec::new(),
                 name: "Heavy".into(),
                 location: BTreeMap::new(),
                 export: true,

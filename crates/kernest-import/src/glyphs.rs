@@ -103,6 +103,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         .collect();
 
     let info = FontInfo {
+        name_properties: Vec::new(),
         localized_family_names: Default::default(),
         export_kern_table: false,
         gasp: Vec::new(),
@@ -415,6 +416,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         .iter()
         .filter(|i| i.type_ == InstanceType::Single)
         .map(|i| Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
@@ -577,6 +579,8 @@ pub fn import(path: &Path) -> Result<Imported, String> {
                 }
             }
             font.info.custom_parameters = custom_parameters(&root);
+            font.info.name_properties =
+                read_name_properties(&root, &mut font.info.custom_parameters, &mut warnings);
             font.info.cid = ros_parameter(&root);
             font.variable_fonts = variable_settings_from(&root, &font, &mut warnings);
             read_virtual_masters(&root, &mut font);
@@ -1295,6 +1299,50 @@ fn property_value(prop: &glyphs_reader::Plist) -> Option<String> {
     split_family_names(localized_names(prop.get("values")?)).0
 }
 
+/// Glyphs 3 keeps naming settings as `properties`; Kernest reads each as the custom
+/// parameter of the same meaning, which wins where the file has both. Returns the
+/// ones added.
+fn read_name_properties(
+    dict: &glyphs_reader::Plist,
+    parameters: &mut Vec<kernest_core::CustomParameter>,
+    warnings: &mut Vec<String>,
+) -> Vec<String> {
+    let mut added = Vec::new();
+    for prop in dict
+        .get("properties")
+        .and_then(|p| p.as_array())
+        .unwrap_or(&[])
+    {
+        let key = prop.get("key").and_then(|k| k.as_str());
+        let Some((key, name)) = kernest_core::exportparams::NAME_PROPERTIES
+            .iter()
+            .find(|(k, _)| Some(*k) == key)
+        else {
+            continue;
+        };
+        let Some(value) = property_value(prop) else {
+            continue;
+        };
+        if parameters.iter().any(|p| p.name == *name) {
+            continue;
+        }
+        let languages = prop.get("values").map(localized_names).unwrap_or_default();
+        if languages.values().any(|v| *v != value) {
+            let warning = format!("{key}: only the default language is exported.");
+            if !warnings.contains(&warning) {
+                warnings.push(warning);
+            }
+        }
+        parameters.push(kernest_core::CustomParameter {
+            name: name.to_string(),
+            value,
+            disabled: false,
+        });
+        added.push(name.to_string());
+    }
+    added
+}
+
 /// A master's own ascender, cap height and so on are the metrics without a filter.
 /// glyphs-reader takes the first of each type, even one limited to some glyphs.
 fn keep_unscoped_metrics(
@@ -1538,6 +1586,8 @@ fn read_instance_swaps(root: &glyphs_reader::Plist, font: &mut Font, warnings: &
                     || kernest_core::exportparams::handles(&p.name)
             })
             .collect();
+        target.name_properties =
+            read_name_properties(inst, &mut target.custom_parameters, warnings);
         for p in inst
             .get("customParameters")
             .and_then(|p| p.as_array())

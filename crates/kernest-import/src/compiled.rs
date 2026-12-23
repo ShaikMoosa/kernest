@@ -708,6 +708,7 @@ fn named_instances(font: &FontRef, kernest_axes: &[Axis]) -> Vec<Instance> {
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| "Instance".into());
             Instance {
+                name_properties: Vec::new(),
                 autohint: true,
                 processing: Default::default(),
                 feature_parameters: Vec::new(),
@@ -812,6 +813,7 @@ fn font_info(font: &FontRef, upem: u16) -> FontInfo {
 /// Font info with a name and size and nothing else set.
 pub(crate) fn font_shell(family_name: String, units_per_em: u16) -> FontInfo {
     FontInfo {
+        name_properties: Vec::new(),
         localized_family_names: Default::default(),
         export_kern_table: false,
         gasp: Vec::new(),

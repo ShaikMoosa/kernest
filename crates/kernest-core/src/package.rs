@@ -845,6 +845,7 @@ mod tests {
         let path = dir.path().join("x.kernest");
         let mut font = sample_font();
         font.instances.push(crate::model::Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
@@ -893,6 +894,7 @@ mod tests {
         font.info.designer_url = Some("https://example.com".into());
         font.info.license = Some("SIL OFL 1.1".into());
         font.instances.push(Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
@@ -1169,6 +1171,7 @@ mod tests {
         let path = dir.path().join("x.kernest");
         let mut font = sample_font();
         font.instances.push(crate::model::Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             name: "Display".into(),

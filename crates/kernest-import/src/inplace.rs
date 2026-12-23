@@ -9,6 +9,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
+use kernest_core::exportparams::NAME_PROPERTIES;
 use kernest_core::Font;
 
 use crate::glyphs_package::{self, Package};
@@ -184,6 +185,10 @@ impl InPlace {
         let mut now = Value::parse(new)?;
         self.file_ids(&mut base);
         self.file_ids(&mut now);
+        for written in [&mut base, &mut now] {
+            use_file_languages(written, &original);
+            keep_in_list(written, &original, "instances", use_file_languages);
+        }
         let mut merged = merge(&original, &base, &now);
         keep_implied_order(&mut merged, &original);
         if self.version == 2 {
@@ -320,6 +325,91 @@ fn master_names(merged: &mut Value, base: &Value, new: &Value) {
     if changed {
         masters.rebuild();
         merged.rebuild();
+    }
+}
+
+/// Kernest writes a naming property as its `dflt` language. Where the file has no
+/// `dflt`, that is the one read from it (English, else the first), so the entry
+/// takes that language and an edit changes it, not a second one beside it.
+fn use_file_languages(into: &mut Value, from: &Value) {
+    fn language(v: &Value) -> Option<&str> {
+        v.get("language").and_then(Value::text)
+    }
+    fn values<'a>(properties: &'a Value, key: &str) -> Option<&'a [Value]> {
+        let Kind::Array(list) = &properties.kind else {
+            return None;
+        };
+        let entry = list
+            .iter()
+            .find(|p| p.get("key").and_then(Value::text) == Some(key))?;
+        match &entry.get("values")?.kind {
+            Kind::Array(values) => Some(values),
+            _ => None,
+        }
+    }
+    let Some(theirs) = from.get("properties") else {
+        return;
+    };
+    let Kind::Dict(entries) = &mut into.kind else {
+        return;
+    };
+    let Some((_, properties)) = entries.iter_mut().find(|(k, _)| k == "properties") else {
+        return;
+    };
+    let Kind::Array(list) = &mut properties.kind else {
+        return;
+    };
+    let mut changed = false;
+    for entry in list {
+        let Some(key) = entry.get("key").and_then(Value::text).map(str::to_string) else {
+            continue;
+        };
+        if !NAME_PROPERTIES.iter().any(|(k, _)| *k == key) {
+            continue;
+        }
+        let Some(old) = values(theirs, &key) else {
+            continue;
+        };
+        let tags: BTreeSet<&str> = old.iter().filter_map(language).collect();
+        let read = if tags.contains("ENG") {
+            Some("ENG")
+        } else {
+            tags.first().copied()
+        };
+        let Some(read) = read.filter(|_| !tags.contains("dflt")) else {
+            continue;
+        };
+        let Kind::Dict(fields) = &mut entry.kind else {
+            continue;
+        };
+        let Some((_, mine)) = fields.iter_mut().find(|(k, _)| k == "values") else {
+            continue;
+        };
+        let Kind::Array(mine_list) = &mut mine.kind else {
+            continue;
+        };
+        for value in mine_list {
+            let Kind::Dict(pair) = &mut value.kind else {
+                continue;
+            };
+            let Some((_, tag)) = pair.iter_mut().find(|(k, _)| k == "language") else {
+                continue;
+            };
+            if let Kind::Atom { text, .. } = &mut tag.kind {
+                if text == "dflt" {
+                    *text = read.to_string();
+                    tag.rebuild();
+                    value.rebuild();
+                    changed = true;
+                }
+            }
+        }
+        mine.rebuild();
+        entry.rebuild();
+    }
+    if changed {
+        properties.rebuild();
+        into.rebuild();
     }
 }
 
@@ -567,6 +657,11 @@ fn differences(font: &Font) -> Result<BTreeSet<String>, String> {
         for m in &mut f.masters {
             m.alignment_zones
                 .sort_by(|a, b| b.position.total_cmp(&a.position));
+        }
+        // Which form a naming parameter takes in the file isn't font data.
+        f.info.name_properties.clear();
+        for i in &mut f.instances {
+            i.name_properties.clear();
         }
         serde_json::to_value(f).map_err(|e| e.to_string())
     };

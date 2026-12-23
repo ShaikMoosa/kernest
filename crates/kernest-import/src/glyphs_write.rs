@@ -135,6 +135,23 @@ fn parameter_value(value: &str) -> String {
     }
 }
 
+/// The `properties` entry for a parameter the file held that way. One switched off
+/// since stays a parameter, which can say so.
+fn name_property(p: &kernest_core::CustomParameter, held: &[String]) -> Option<String> {
+    if p.disabled || !held.contains(&p.name) {
+        return None;
+    }
+    let (key, _) = kernest_core::exportparams::NAME_PROPERTIES
+        .iter()
+        .find(|(_, name)| *name == p.name)?;
+    let value = q(&kernest_core::exportparams::plain(&p.value));
+    Some(if key.ends_with("Names") {
+        format!("{{\nkey = {key};\nvalues = (\n{{\nlanguage = dflt;\nvalue = {value};\n}}\n);\n}}")
+    } else {
+        format!("{{\nkey = {key};\nvalue = {value};\n}}")
+    })
+}
+
 fn node_type(kind: NodeKind, smooth: bool) -> &'static str {
     match (kind, smooth) {
         (NodeKind::Line, false) => "l",
@@ -1386,6 +1403,9 @@ fn glyphs_source_text(font: &Font) -> String {
     prop("trademarks", &info.trademark);
     prop("sampleTexts", &info.sample_text);
     prop("vendorID", &info.vendor_id);
+    for p in &info.custom_parameters {
+        props.extend(name_property(p, &info.name_properties));
+    }
     if !props.is_empty() {
         let _ = writeln!(s, "properties = (\n{}\n);", props.join(",\n"));
     }
@@ -1532,7 +1552,8 @@ fn glyphs_source_text(font: &Font) -> String {
         let ours = params
             .iter()
             .any(|e| e.contains(&format!("name = {};", q(&p.name))));
-        if ours || p.name.trim().is_empty() {
+        let property = name_property(p, &info.name_properties).is_some();
+        if ours || property || p.name.trim().is_empty() {
             continue;
         }
         let value = parameter_value(&p.value);
@@ -1879,6 +1900,7 @@ pub(crate) fn instance_entries(font: &Font) -> Vec<String> {
                 .custom_parameters
                 .iter()
                 .filter(|p| !p.name.trim().is_empty())
+                .filter(|p| name_property(p, &i.name_properties).is_none())
             {
                 let value = parameter_value(&p.value);
                 let off = if p.disabled { "disabled = 1;\n" } else { "" };
@@ -1962,6 +1984,9 @@ value = {};
             }
             if let Some(v) = &i.names.style_map_family_name {
                 props.push(localized("styleMapFamilyNames", v));
+            }
+            for p in &i.custom_parameters {
+                props.extend(name_property(p, &i.name_properties));
             }
             if !props.is_empty() {
                 let _ = writeln!(e, "properties = (\n{}\n);", props.join(",\n"));

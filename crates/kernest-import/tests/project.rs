@@ -33,6 +33,7 @@ fn weight_font() -> Font {
 
 fn instance(name: &str, wght: f64) -> Instance {
     Instance {
+        name_properties: Vec::new(),
         autohint: true,
         processing: Default::default(),
         feature_parameters: Vec::new(),

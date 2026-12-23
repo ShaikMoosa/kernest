@@ -185,6 +185,7 @@ mod tests {
                 master("Bold", &[("wght", 900.0)]),
             ],
             instances: vec![Instance {
+                name_properties: Vec::new(),
                 autohint: true,
                 processing: Default::default(),
                 feature_parameters: Vec::new(),

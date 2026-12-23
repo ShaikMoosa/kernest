@@ -1576,6 +1576,7 @@ mod tests {
     fn instances_and_info() {
         let f = set_axes(&sample_font(), vec![wght()]).unwrap();
         let i = |n: &str, v: f64| Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
