@@ -710,6 +710,7 @@ export const ENGINE_MESSAGES = [
   "Feature code was decompiled from GSUB: {n} features. Check it in Font settings › Features.",
   "1 contextual substitution rule used class 0 (every other glyph) and was left out as a comment.",
   "{n} contextual substitution rules used class 0 (every other glyph) and were left out as comments.",
+  "Contextual substitution rules that call a lookup feature code can't name were left out as comments: {n}.",
   "GPOS features {list} weren't decompiled (only kerning and mark attachment are imported).",
   "PostScript hints were imported for 1 glyph.",
   "PostScript hints were imported for {n} glyphs.",
