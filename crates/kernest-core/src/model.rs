@@ -184,11 +184,18 @@ pub struct FontInfo {
     /// Which glyphs a stem is for, by stem name; see [`crate::scope`].
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stem_filters: BTreeMap<String, String>,
+    /// The Dimensions notepad (SMO-482): notes by master id, then script, then
+    /// field name. Only for the designer; export ignores them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dimensions: Dimensions,
     /// CID-keyed font (SMO-59): the character collection and each glyph's CID.
     /// `None` exports a name-keyed CFF.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cid: Option<CidSettings>,
 }
+
+/// Master id → script → field name → the note.
+pub type Dimensions = BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>;
 
 /// A CID-keyed CFF's Registry-Ordering-Supplement and glyph-to-CID mapping
 /// (Handbook 5.4.6), such as Adobe-Japan1-7.
@@ -1932,6 +1939,7 @@ impl Font {
                 numbers: BTreeMap::new(),
                 named_metrics: Vec::new(),
                 stem_filters: BTreeMap::new(),
+                dimensions: BTreeMap::new(),
                 cid: None,
                 keyboard_increments: None,
                 disables_automatic_alignment: false,

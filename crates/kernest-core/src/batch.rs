@@ -7,7 +7,7 @@
 
 use crate::interpolate::check_glyph;
 use crate::model::Font;
-use crate::{overlap, pathops, smart};
+use crate::{fitcurve, overlap, pathops, smart};
 
 type R<T> = Result<T, String>;
 
@@ -37,8 +37,10 @@ pub fn path_operation_on(
     operation: &str,
     all_masters: bool,
 ) -> R<Font> {
+    let fit = fitcurve::Fit::parse(operation);
     match operation {
         "correct-direction" | "remove-overlap" | "tidy-up" | "round-coordinates" | "decompose" => {}
+        _ if fit.is_some() => {}
         other => return Err(format!("Unknown path operation \"{other}\"")),
     }
     let mut next = font.clone();
@@ -59,7 +61,10 @@ pub fn path_operation_on(
         // Remove-overlap can change topology differently in each master, so it stays on
         // the active layer; the other edits keep compatible masters in step.
         let compatible = font.masters.len() > 1 && check_glyph(font, name).is_empty();
-        let in_step = operation != "remove-overlap" && current.is_master() && compatible;
+        // Fit Curve only moves handles, so it stays on the active layer too: each
+        // master has its own curves.
+        let in_step =
+            operation != "remove-overlap" && fit.is_none() && current.is_master() && compatible;
         let targets: Vec<String> = if in_step || all_masters {
             master_layers(g)
         } else {
@@ -89,7 +94,11 @@ pub fn path_operation_on(
                     "round-coordinates" => {
                         pathops::round_coordinates(l, None);
                     }
-                    _ => unreachable!("validated above"),
+                    _ => {
+                        if let Some(fit) = fit {
+                            fitcurve::apply(l, fit);
+                        }
+                    }
                 }
             }
         }

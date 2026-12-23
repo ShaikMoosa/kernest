@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { t, tn } from "../lib/i18n";
 import { mulAffine, ORIGIN_LABELS } from "../lib/outline";
+import type { FitRange } from "../lib/fitRange";
+import type { FitAction } from "../lib/fitTension";
+import { FitCurveControls } from "./FitCurveControls";
 
 type Metrics = { lsb?: number; rsb?: number; width?: number };
 
@@ -31,12 +34,15 @@ const num = (v: string) => (v.trim() === "" ? undefined : Number(v));
  * each as one undoable step. A transformation turns each glyph around a point of its
  * own box; with several masters, "All masters" reaches every master layer.
  */
-export function FontPalette({ count, masters, onTransform, onSetMetrics }: {
+export function FontPalette({ count, masters, onTransform, onSetMetrics, fit }: {
   count: number;
   masters: number;
   onTransform: (affine: number[], origin: number, allMasters: boolean) => Promise<void>;
   onSetMetrics: (metrics: Metrics, allMasters: boolean) => Promise<void>;
+  /** Fit Curve over every curve of the selected glyphs (SMO-482). */
+  fit?: { range: FitRange; fromFont: boolean; run: (action: FitAction, allMasters: boolean) => void };
 }) {
+  const [fitOpen, setFitOpen] = useState(false);
   const [tfOpen, setTfOpen] = useState(true);
   const [mOpen, setMOpen] = useState(true);
   const [tf, setTf] = useState({ sx: "100", sy: "100", rot: "0", kx: "0", ky: "0", mh: false, mv: false, origin: 4 });
@@ -126,6 +132,16 @@ export function FontPalette({ count, masters, onTransform, onSetMetrics }: {
           </div>
         )}
       </div>
+      {fit && (
+        <div className="transform-panel font-palette-panel fit-curve-panel">
+          {head(fitOpen, () => setFitOpen((o) => !o), t("Fit Curve"))}
+          {fitOpen && (
+            <FitCurveControls range={fit.range} fromFont={fit.fromFont} disabled={count === 0} onApply={(action) => fit.run(action, all)}>
+              <p className="k-caption muted fit-curve-status">{t("Fits every curve of the selected glyphs.")}</p>
+            </FitCurveControls>
+          )}
+        </div>
+      )}
     </section>
   );
 }
