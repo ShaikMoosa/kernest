@@ -196,6 +196,16 @@ fn names(properties: &Value, out: &mut Entries, params: &mut Vec<Value>) {
             put(out, top, value.clone());
             continue;
         }
+        // The default family name is a key of its own; only the others are kept here.
+        if key == "familyNames" {
+            let others: Vec<Value> = list(p.get("values"))
+                .iter()
+                .filter(|v| v.get("language").and_then(Value::text) != Some("dflt"))
+                .cloned()
+                .collect();
+            params.push(parameter("Localized Family Names", array(others)));
+            continue;
+        }
         let name = match key {
             "descriptions" => "description",
             "licenses" => "license",
