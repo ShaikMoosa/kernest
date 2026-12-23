@@ -715,15 +715,6 @@ fn build(
                     g.layers.push(l);
                 }
             }
-            // UFO doesn't say which components align, and aligning a ligature
-            // moves its letters side by side, so theirs stay where they are.
-            if kernest_core::anchors::is_ligature_name(&g.name) {
-                for s in g.layers.iter_mut().flat_map(|l| &mut l.shapes) {
-                    if let Shape::Component { align, .. } = s {
-                        *align = false;
-                    }
-                }
-            }
             g
         })
         .collect();
@@ -868,14 +859,21 @@ fn layer(id: &str, g: &norad::Glyph, skipped: &mut usize) -> Layer {
             nodes,
         }));
     }
+    // UFO doesn't say which components align, and aligning a ligature moves its
+    // letters side by side, so theirs stay where they are.
+    let held = kernest_core::anchors::is_ligature_name(g.name());
     for c in &g.components {
         let t = &c.transform;
-        l.shapes.push(Shape::component(
+        let mut shape = Shape::component(
             c.base.to_string(),
             [
                 t.x_scale, t.xy_scale, t.yx_scale, t.y_scale, t.x_offset, t.y_offset,
             ],
-        ));
+        );
+        if let Shape::Component { align, .. } = &mut shape {
+            *align = !held;
+        }
+        l.shapes.push(shape);
     }
     for a in &g.anchors {
         if let Some(name) = &a.name {
