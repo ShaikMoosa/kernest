@@ -489,6 +489,8 @@ fn paste_outlines_in(
     };
     let placement = if fit == Some(true) {
         Placement::KeepSizeAtOrigin
+    } else if kind == VectorKind::Svg {
+        Placement::Pasted
     } else {
         Placement::KeepAsIs
     };
