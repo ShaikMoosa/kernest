@@ -3366,19 +3366,8 @@ pub(crate) mod tests {
         assert!(ufo.get_glyph("H").is_some());
         assert!(ufo.get_glyph("Hprod").is_none());
 
-        let post_names = |bytes: &[u8]| -> Vec<String> {
-            let font = FontRef::new(bytes).unwrap();
-            let post = font.post().unwrap();
-            (0..font.maxp().unwrap().num_glyphs())
-                .map(|g| {
-                    post.glyph_name(write_fonts::types::GlyphId16::new(g))
-                        .unwrap()
-                        .to_string()
-                })
-                .collect()
-        };
         // Compiled fonts (variable TTF/OTF plus one static TTF/OTF per master):
-        // the option decides which names the post table carries.
+        // the option decides which names they carry.
         let out = tempfile::tempdir().unwrap();
         let mut opts = ExportOptions::ttf(true, true, out.path());
         opts.otf = true;
@@ -3386,7 +3375,7 @@ pub(crate) mod tests {
         assert!(plain.problems.is_empty(), "{:?}", plain.problems);
         assert_eq!(plain.files.len(), 6);
         for file in &plain.files {
-            let names = post_names(&std::fs::read(&file.path).unwrap());
+            let names = glyph_names(&std::fs::read(&file.path).unwrap());
             assert!(names.contains(&"H".to_string()), "{}: {names:?}", file.path);
             assert!(!names.contains(&"Hprod".to_string()), "{}", file.path);
         }
@@ -3395,7 +3384,7 @@ pub(crate) mod tests {
         assert!(prod.problems.is_empty(), "{:?}", prod.problems);
         assert_eq!(prod.files.len(), plain.files.len());
         for file in &prod.files {
-            let names = post_names(&std::fs::read(&file.path).unwrap());
+            let names = glyph_names(&std::fs::read(&file.path).unwrap());
             assert!(
                 names.contains(&"Hprod".to_string()),
                 "{}: {names:?}",
@@ -4778,6 +4767,10 @@ pub(crate) mod tests {
         let otf = FontRef::new(&otf_bytes).unwrap();
         assert_eq!(otf.table_directory().sfnt_version(), 0x4F54_544F, "OTTO");
         assert!(otf.table_data(Tag::new(b"glyf")).is_none());
+        // CFF fonts carry no glyph names in `post`: version 3 (names are in the charset).
+        let post = otf.table_data(Tag::new(b"post")).unwrap();
+        assert_eq!(post.as_bytes()[..4], [0, 3, 0, 0]);
+        assert_eq!(post.len(), 32);
         assert!(otf.gpos().is_ok(), "kerning is kept");
         let n = ttf.maxp().unwrap().num_glyphs();
         assert_eq!(otf.maxp().unwrap().num_glyphs(), n);
@@ -6751,6 +6744,17 @@ pub(crate) mod tests {
         assert_eq!(w, widths.iter().map(|w| f64::from(*w)).collect::<Vec<_>>());
     }
 
+    /// Glyph names by glyph id: from `post`, or the CFF charset in a static OTF.
+    fn glyph_names(bytes: &[u8]) -> Vec<String> {
+        use skrifa::MetadataProvider;
+        skrifa::FontRef::new(bytes)
+            .unwrap()
+            .glyph_names()
+            .iter()
+            .map(|(_, name)| name.to_string())
+            .collect()
+    }
+
     /// Exports `f` as a static OTF; returns the report, the CFF table and the glyph
     /// names in order.
     fn otf_cff(f: &Font) -> (ExportReport, Vec<u8>, Vec<String>) {
@@ -6763,15 +6767,7 @@ pub(crate) mod tests {
         let bytes =
             std::fs::read(&r.files.iter().find(|x| x.format == "otf").unwrap().path).unwrap();
         let font = FontRef::new(&bytes).unwrap();
-        let n = font.maxp().unwrap().num_glyphs();
-        let post = font.post().unwrap();
-        let order: Vec<String> = (0..n)
-            .map(|g| {
-                post.glyph_name(write_fonts::types::GlyphId16::new(g))
-                    .unwrap()
-                    .to_string()
-            })
-            .collect();
+        let order = glyph_names(&bytes);
         let cff = font
             .table_data(write_fonts::types::Tag::new(b"CFF "))
             .unwrap()
