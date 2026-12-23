@@ -3159,6 +3159,7 @@ export const es: Dict = {
   "Type a word, click a letter and change its spacing on the right. In the sample font, try HIT: the I sits too far from the T.": "Escribe una palabra, haz clic en una letra y cambia su espaciado a la derecha. En la fuente de ejemplo, prueba HIT: la I queda demasiado lejos de la T.",
   "{name}: \"{value}\" isn't a value it can use.": "{name}: «{value}» no es un valor que se pueda usar.",
   "{name} isn't applied: Kernest's compiler has no setting for it.": "{name} no se aplica: el compilador de Kernest no tiene esa opción.",
+  "Vendor ID \"{id}\" was left out: it can be up to four plain characters.": "Se omitió el ID de proveedor \"{id}\": admite hasta cuatro caracteres simples.",
   "{label}: {e}; exported without the naming and table parameters.": "{label}: {e}; se exportó sin los parámetros de nombres y tablas.",
   "Shape size": "Tamaño de la forma",
   "Type a width and a height above zero.": "Escribe un ancho y un alto mayores que cero.",

@@ -883,6 +883,13 @@ pub fn export_all(fonts: &[(Font, ExportOptions)]) -> Result<ExportReport, Strin
 pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
     let (whole, over, mut warnings) = exportparams::apply(font, &font.info.custom_parameters);
     let opts = with_overrides(opts, &over);
+    if let Some(id) = whole.info.vendor_id.as_deref() {
+        if !ufo::is_vendor_tag(id) {
+            warnings.push(format!(
+                "Vendor ID \"{id}\" was left out: it can be up to four plain characters."
+            ));
+        }
+    }
     let own = |i: &Instance| {
         i.export
             && i.custom_parameters
@@ -2076,6 +2083,8 @@ pub fn export_ufo(
             src.alternates.push((r.with.clone(), r.glyph.clone()));
         }
         let mut ufo = to_ufo(&src)?;
+        // An editable source keeps the ID as it was typed.
+        ufo.font_info.open_type_os2_vendor_id = work.info.vendor_id.clone();
         if opts.color_layers {
             let colored: Vec<(&kernest_core::Glyph, Vec<&Layer>)> = work
                 .glyphs
@@ -8311,6 +8320,20 @@ pub(crate) mod tests {
         let classes = gdef.glyph_class_def().unwrap().unwrap();
         let cmap = font.cmap().unwrap();
         assert_eq!(classes.get(cmap.map_codepoint(0x301u32).unwrap()), 3);
+    }
+
+    #[test]
+    fn a_vendor_id_longer_than_a_tag_is_left_out() {
+        let mut f = two_masters();
+        f.info.vendor_id = Some("KERNEL".into());
+        let out = tempfile::tempdir().unwrap();
+        let mut opts = ExportOptions::ttf(true, true, out.path());
+        opts.otf = true;
+        let r = export(&f, &opts).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        assert!(!r.files.is_empty());
+        let said = |w: &&String| w.contains("Vendor ID \"KERNEL\"");
+        assert_eq!(r.warnings.iter().filter(said).count(), 1);
     }
 
     #[test]
