@@ -11,6 +11,7 @@ use kernest_import::{
 use serde::Serialize;
 use tauri::State;
 
+use crate::clipboard;
 use crate::commands::{
     doc_mut, ensure_glyph_unlocked, lock, replace, replace_dirty, status, CmdResult, DocStatus,
     Document, FontView,
@@ -421,41 +422,54 @@ fn import_svg_files_in(
 pub struct PastedOutlines {
     /// The outlines would land outside the glyph; nothing was pasted yet.
     outside: bool,
+    /// Nothing was given and the clipboard holds no PDF.
+    empty: bool,
     warnings: Vec<String>,
     status: DocStatus,
 }
 
-/// Plain paste of SVG or EPS from another app: the outlines are added to the layer.
+/// Plain paste from another app: the outlines are added to the layer. `text` is SVG or
+/// EPS; without it they come from the PDF on the clipboard, when there is one.
 /// When they would land outside it and `fit` isn't given, nothing changes and the
 /// answer says so; `fit` then moves them to the origin, or leaves them where they are.
 #[tauri::command]
 pub fn paste_outlines(
+    window: tauri::Window,
     state: Doc,
     glyph: String,
     master_id: String,
-    text: String,
+    text: Option<String>,
     fit: Option<bool>,
 ) -> CmdResult<PastedOutlines> {
+    let source = match text {
+        Some(t) if t.starts_with("%!") => Some((VectorKind::Eps, t.into_bytes())),
+        Some(t) => Some((VectorKind::Svg, t.into_bytes())),
+        None => clipboard::read_pdf(&window).map(|bytes| (VectorKind::Pdf, bytes)),
+    };
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    paste_outlines_in(doc, &glyph, &master_id, &text, fit)
+    let Some((kind, bytes)) = source else {
+        return Ok(PastedOutlines {
+            outside: false,
+            empty: true,
+            warnings: Vec::new(),
+            status: status(doc),
+        });
+    };
+    paste_outlines_in(doc, &glyph, &master_id, kind, &bytes, fit)
 }
 
 fn paste_outlines_in(
     doc: &mut Document,
     glyph: &str,
     key: &str,
-    text: &str,
+    kind: VectorKind,
+    bytes: &[u8],
     fit: Option<bool>,
 ) -> CmdResult<PastedOutlines> {
     ensure_glyph_unlocked(&doc.font, glyph)?;
     let Some(layer) = doc.font.glyph(glyph).and_then(|g| g.layer(key)) else {
         return Err(format!("\"{glyph}\" has no layer \"{key}\""));
-    };
-    let kind = if text.starts_with("%!") {
-        VectorKind::Eps
-    } else {
-        VectorKind::Svg
     };
     let placement = if fit == Some(true) {
         Placement::KeepSizeAtOrigin
@@ -463,7 +477,7 @@ fn paste_outlines_in(
         Placement::KeepAsIs
     };
     let cap = cap_height(&doc.font, glyph, key);
-    let (mut shapes, warnings) = vector_shapes(kind, text.as_bytes(), placement, cap)?;
+    let (mut shapes, warnings) = vector_shapes(kind, bytes, placement, cap)?;
     if fit.is_none() {
         let mut alone = kernest_core::Layer::new("paste", layer.width);
         alone.shapes = shapes.clone();
@@ -480,6 +494,7 @@ fn paste_outlines_in(
         if outside {
             return Ok(PastedOutlines {
                 outside: true,
+                empty: false,
                 warnings,
                 status: status(doc),
             });
@@ -498,20 +513,33 @@ fn paste_outlines_in(
     }
     Ok(PastedOutlines {
         outside: false,
+        empty: false,
         warnings,
         status: status(doc),
     })
 }
 
-/// A layer as an SVG document, for pasting into a vector app. The box runs from the
-/// ascender to the descender over the glyph's width.
+/// Copy outlines: the layer goes on the clipboard as SVG text and as PDF, for pasting
+/// into a vector app.
 #[tauri::command]
-pub fn layer_svg(state: Doc, glyph: String, master_id: String) -> CmdResult<String> {
+pub fn copy_outlines(
+    window: tauri::Window,
+    state: Doc,
+    glyph: String,
+    master_id: String,
+) -> CmdResult<()> {
+    let (svg, pdf) = outline_files(state, &glyph, &master_id)?;
+    clipboard::write(&window, &svg, &pdf)
+}
+
+/// A layer as an SVG document and a PDF. The box runs from the ascender to the
+/// descender over the glyph's width.
+fn outline_files(state: Doc, glyph: &str, master_id: &str) -> CmdResult<(String, Vec<u8>)> {
     let mut guard = lock(&state)?;
     let font = &doc_mut(&mut guard)?.font;
     let layer = font
-        .glyph(&glyph)
-        .and_then(|g| g.layer(&master_id))
+        .glyph(glyph)
+        .and_then(|g| g.layer(master_id))
         .ok_or_else(|| format!("\"{glyph}\" has no layer \"{master_id}\""))?;
     let (top, bottom) = font.master(&layer.master_id).map_or((800.0, -200.0), |m| {
         (m.metrics.ascender, m.metrics.descender)
@@ -519,14 +547,13 @@ pub fn layer_svg(state: Doc, glyph: String, master_id: String) -> CmdResult<Stri
     // Strokes are written as the outlines they draw.
     let drawn = kernest_core::stroke::expand_font(font);
     let layer = drawn
-        .glyph(&glyph)
-        .and_then(|g| g.layer(&master_id))
+        .glyph(glyph)
+        .and_then(|g| g.layer(master_id))
         .unwrap_or(layer);
-    Ok(kernest_import::outline_svg(
-        layer.width,
-        top,
-        bottom,
-        &geometry::svg_path(&drawn, layer),
+    let d = geometry::svg_path(&drawn, layer);
+    Ok((
+        kernest_import::outline_svg(layer.width, top, bottom, &d),
+        kernest_import::outline_pdf(layer.width, top, bottom, &d)?,
     ))
 }
 
