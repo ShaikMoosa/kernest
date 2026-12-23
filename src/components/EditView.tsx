@@ -5082,7 +5082,12 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
  * property, otherwise a number, which may pass the ends, and a slider between them. */
 function SmartProperty({ axis, value, onCommit, onInvalid }: { axis: SmartAxis; value: number; onCommit: (v: number) => void; onInvalid: (message: string) => void }) {
   const [drag, setDrag] = useState<number | null>(null);
-  useEffect(() => setDrag(null), [value]);
+  // A new value from the font ends the drag, during render rather than in an effect.
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    setDrag(null);
+  }
   if (axis.min === 0 && axis.max === 1) {
     return (
       <label className="check-row smart-check">

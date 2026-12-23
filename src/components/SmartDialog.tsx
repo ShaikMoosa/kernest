@@ -116,11 +116,11 @@ export function SmartDialog({ glyph, mode, onCancel, onSave }: Props) {
         </header>
         <div className="dialog-body">
           {axesMode && (
-            <div className="segmented smart-tabs" role="group" aria-label={t("Smart glyph settings")}>
+            <fieldset className="segmented smart-tabs" aria-label={t("Smart glyph settings")}>
               {(["properties", "layers"] as const).map((id) => (
                 <button key={id} type="button" aria-pressed={tab === id} className={`segment${tab === id ? " is-selected" : ""}`} onClick={() => setTab(id)}>{id === "properties" ? t("Properties") : t("Layers")}</button>
               ))}
-            </div>
+            </fieldset>
           )}
           <p className="k-caption muted">
             {!axesMode
