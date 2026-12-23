@@ -1784,6 +1784,7 @@ export default function App() {
         { label: t("Kerning"), shortcut: shortcutText("kerning"), onSelect: font ? openKerning : undefined },
         { label: t("Preview Window"), shortcut: shortcutText("preview-window"), onSelect: isTauri ? openPreviewWindow : undefined },
         { label: t("Text Preview"), onSelect: font && isTauri ? openTextPreview : undefined },
+        { label: t("Glyph Info…"), onSelect: font ? () => setGlyphInfoOpen(true) : undefined },
         { label: t("Macro Panel"), shortcut: shortcutText("macro-panel"), onSelect: openMacro },
         { label: t("Plugin Manager"), onSelect: () => openSettingsAt("plugins"), separatorBefore: true },
         { label: t("Settings…"), shortcut: shortcutText("settings"), onSelect: () => openSettingsAt() },
