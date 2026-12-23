@@ -715,6 +715,15 @@ fn build(
                     g.layers.push(l);
                 }
             }
+            // UFO doesn't say which components align, and aligning a ligature
+            // moves its letters side by side, so theirs stay where they are.
+            if kernest_core::anchors::is_ligature_name(&g.name) {
+                for s in g.layers.iter_mut().flat_map(|l| &mut l.shapes) {
+                    if let Shape::Component { align, .. } = s {
+                        *align = false;
+                    }
+                }
+            }
             g
         })
         .collect();

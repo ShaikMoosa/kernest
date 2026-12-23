@@ -515,6 +515,8 @@ export const ar: Dict = {
   "Glyphs that already have outlines are left alone.": "الحروف التي لها مخططات مسبقًا تُترك كما هي.",
   "Add to all masters": "أضِف إلى كل النسخ الرئيسية",
   "Decompose Component": "فكّك المكوّن",
+  "Enable Automatic Alignment": "فعّل المحاذاة التلقائية",
+  "Disable Automatic Alignment": "عطّل المحاذاة التلقائية",
   "Decompose Selected Components": "فكّك المكوّنات المحددة",
   "Replace existing outlines": "استبدل المحيطات الموجودة",
   "Their outlines are replaced by components.": "تُستبدل محيطاتها بمكوّنات.",

@@ -354,6 +354,41 @@ pub fn auto_metrics_base(layer: &Layer) -> Option<&str> {
     }
 }
 
+/// A ligature by its name (`f_i`, `lam_alef-ar`), not a smart or corner part
+/// (`_part.x_y`). Its automatically aligned letters stand side by side (SMO-496).
+pub fn is_ligature_name(name: &str) -> bool {
+    !name.starts_with('_') && name.split('.').next().unwrap_or(name).contains('_')
+}
+
+/// Whether a ligature's letters run right to left: by its name's script suffix, or
+/// the direction of a component's character.
+fn runs_right_to_left(font: &Font, glyph: &str, layer: &Layer) -> bool {
+    let name = glyph.split('.').next().unwrap_or(glyph);
+    ["-ar", "-fa", "-ur", "-hb", "-syr", "-nko", "-thaana"]
+        .iter()
+        .any(|s| name.ends_with(s))
+        || layer.shapes.iter().any(|s| match s {
+            Shape::Component { base, .. } => font
+                .glyph(base)
+                .and_then(|g| g.unicodes.first())
+                .is_some_and(|u| crate::bidi::strong_codepoint(u.0) == Some(true)),
+            Shape::Path(_) => false,
+        })
+}
+
+/// A mark: it attaches by a `_name` anchor, or is named as a combining mark.
+fn is_mark_component(base: &str, anchors: &[Anchor]) -> bool {
+    anchors.iter().any(|a| a.name.starts_with('_'))
+        || crate::glyphdata::category_for_name(base) == crate::glyphdata::Category::Mark
+}
+
+/// The left and right edges of a component's advance width.
+fn advance_span(transform: &[f64; 6], width: f64) -> (f64, f64) {
+    let from = apply(transform, 0.0, 0.0).0;
+    let to = apply(transform, width, 0.0).0;
+    (from.min(to), from.max(to))
+}
+
 /// Aligns one layer in place: each component after the first that is set to align
 /// attaches its `_name` anchor to the matching anchor of the shapes before it.
 /// A mark's own anchors join the targets, so marks can stack on marks. A layer that
@@ -532,8 +567,13 @@ fn layout(
     let own = l.anchors.clone();
     let mut available: Vec<(String, f64, f64)> = Vec::new();
     let mut own_added = false;
-    // Set when a component joins the one before it by its entry and exit anchors.
+    // Set when the width comes from several components: joined by their entry and
+    // exit anchors, or a ligature's letters side by side.
     let mut joined = false;
+    let ligature = is_ligature_name(glyph);
+    let rtl = ligature && runs_right_to_left(font, glyph, layer);
+    // The advance of the last letter placed, for the next letter of a ligature.
+    let mut last_letter: Option<(f64, f64)> = None;
     for (i, shape) in l.shapes.iter_mut().enumerate() {
         match shape {
             Shape::Path(_) => {
@@ -603,6 +643,7 @@ fn layout(
                         // Base components connect as cursive glyphs do (`#exit`
                         // of the one before to this one's `#entry`).
                         let named = |n: &str, plain: &str| n.trim_start_matches('#') == plain;
+                        let mut cursive = false;
                         if !placed && marks.is_empty() {
                             let entry = inherited
                                 .iter()
@@ -614,9 +655,21 @@ fn layout(
                                 transform[4] += tx - ax;
                                 transform[5] += ty - ay;
                                 joined = true;
+                                cursive = true;
+                            }
+                        }
+                        // A ligature's next letter starts where the last one ends.
+                        if ligature && !placed && !cursive && !is_mark_component(base, &inherited) {
+                            if let Some((min, max)) = last_letter {
+                                let (from, to) = advance_span(transform, bl.width);
+                                transform[4] += if rtl { min - to } else { max - from };
+                                joined = true;
                             }
                         }
                     }
+                }
+                if !is_mark_component(base, &inherited) {
+                    last_letter = Some(advance_span(transform, bl.width));
                 }
                 // `#` anchors aren't inherited, but the next component joins to them.
                 let parts = bl.anchors.iter().filter(|a| a.name.starts_with('#'));
@@ -633,8 +686,9 @@ fn layout(
     }
     if let Some(mut width) = auto_width {
         let (left, right, extra) = offsets;
-        // Joined components make one box, from the leftmost to the rightmost.
-        if joined {
+        // Joined components make one box, from the leftmost to the rightmost. So do
+        // a ligature's letters, also those placed by hand.
+        if joined || ligature {
             let ends = l.shapes.iter().zip(&bases).filter_map(|(s, b)| {
                 let (
                     Shape::Component {
@@ -645,14 +699,8 @@ fn layout(
                 else {
                     return None;
                 };
-                let mark = propagated_anchors(font, base, b)
-                    .iter()
-                    .any(|a| a.name.starts_with('_'));
-                (!mark).then(|| {
-                    let from = apply(transform, 0.0, 0.0).0;
-                    let to = apply(transform, b.width, 0.0).0;
-                    (from.min(to), from.max(to))
-                })
+                (!is_mark_component(base, &propagated_anchors(font, base, b)))
+                    .then(|| advance_span(transform, b.width))
             });
             if let Some((min, max)) = ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))) {
                 crate::edit::translate_x(l, left - min);
@@ -2224,5 +2272,83 @@ mod tests {
         let r = create_composites(&f, &names, true).unwrap();
         assert_eq!(r.built.len(), 1);
         assert_eq!(components(&r.font, "Aacute", &key).len(), 2);
+    }
+
+    /// A glyph's components: where each sits, and the width.
+    fn placed(f: &Font, glyph: &str) -> (Vec<(f64, f64)>, f64) {
+        let l = f.glyph(glyph).unwrap().layer("m01").unwrap();
+        let at = l
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Component { transform, .. } => Some((transform[4], transform[5])),
+                Shape::Path(_) => None,
+            })
+            .collect();
+        (at, l.width)
+    }
+
+    /// `name` built from `parts`, all 500 wide unless a width is given.
+    fn ligature(name: &str, parts: &[(&str, f64)]) -> Font {
+        let mut names = vec![name];
+        names.extend(parts.iter().map(|p| p.0));
+        let mut f = add_glyphs(&sample_font(), &parse_glyph_list(&names.join(" ")).unwrap())
+            .unwrap()
+            .font;
+        for (part, width) in parts {
+            f.glyph_mut(part).unwrap().layer_mut("m01").unwrap().width = *width;
+        }
+        f.glyph_mut(name).unwrap().layer_mut("m01").unwrap().shapes = parts
+            .iter()
+            .map(|p| Shape::component(p.0, IDENTITY))
+            .collect();
+        f
+    }
+
+    #[test]
+    fn a_ligatures_letters_stand_side_by_side() {
+        let f = ligature("f_i", &[("f", 300.0), ("i", 250.0)]);
+        let f = align_glyph(&f, "f_i").unwrap();
+        assert_eq!(placed(&f, "f_i"), (vec![(0.0, 0.0), (300.0, 0.0)], 550.0));
+    }
+
+    #[test]
+    fn a_ligatures_letter_placed_by_hand_stays_and_sets_the_width() {
+        let mut f = ligature("f_i", &[("f", 300.0), ("i", 250.0)]);
+        let l = f.glyph_mut("f_i").unwrap().layer_mut("m01").unwrap();
+        if let Shape::Component {
+            transform, align, ..
+        } = &mut l.shapes[1]
+        {
+            (transform[4], *align) = (280.0, false);
+        }
+        let f = align_glyph(&f, "f_i").unwrap();
+        assert_eq!(placed(&f, "f_i"), (vec![(0.0, 0.0), (280.0, 0.0)], 530.0));
+    }
+
+    #[test]
+    fn a_right_to_left_ligature_runs_leftwards() {
+        let f = ligature("lam_alef-ar", &[("lam-ar", 300.0), ("alef-ar", 200.0)]);
+        let f = align_glyph(&f, "lam_alef-ar").unwrap();
+        // The first letter is on the right.
+        assert_eq!(
+            placed(&f, "lam_alef-ar"),
+            (vec![(200.0, 0.0), (0.0, 0.0)], 500.0)
+        );
+    }
+
+    #[test]
+    fn a_figure_moved_up_or_down_stays_aligned() {
+        let mut f = ligature("onesuperior", &[("one", 320.0)]);
+        let l = f
+            .glyph_mut("onesuperior")
+            .unwrap()
+            .layer_mut("m01")
+            .unwrap();
+        if let Shape::Component { transform, .. } = &mut l.shapes[0] {
+            (transform[4], transform[5]) = (40.0, 250.0);
+        }
+        let f = align_glyph(&f, "onesuperior").unwrap();
+        assert_eq!(placed(&f, "onesuperior"), (vec![(0.0, 250.0)], 320.0));
     }
 }

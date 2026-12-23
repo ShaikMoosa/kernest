@@ -123,6 +123,10 @@ const toEdit = (c: Comp): ComponentEdit => {
   t[5] += c.dy;
   return { base: c.base, transform: t, smart: c.smart, align: c.align, anchor: c.anchor, locked: c.locked };
 };
+// A figure (`one`, `twosuperior`, `zero.numr`) can move up or down and stay aligned:
+// alignment only places it sideways (SMO-496).
+const FIGURE = /^(zero|one|two|three|four|five|six|seven|eight|nine)(superior|inferior)?(\.|$)/;
+const movedByHand = (c: Comp, dx: number, dy: number): Comp => ({ ...c, dx: c.dx + dx, dy: c.dy + dy, align: c.align && dx === 0 && FIGURE.test(c.base) });
 const fromView = (cs: ComponentView[]): Comp[] => cs.map((c) => ({ ...c, dx: 0, dy: 0 }));
 const middle = (b: { minX: number; maxX: number; minY: number; maxY: number } | null) => (b ? { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 } : null);
 
@@ -934,10 +938,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     });
   }, [glyph, masterId, accept, onError]);
 
-  const setComponentAlign = useCallback((index: number, align: boolean) => {
+  const setComponentAlign = useCallback((indices: number[], align: boolean) => {
     chain.current = chain.current.then(async () => {
       try {
-        accept(await backend.setComponentAlign(glyph, masterId, index, align));
+        accept(await backend.setComponentAlign(glyph, masterId, indices, align));
       } catch (e) {
         onError(e);
       }
@@ -2209,7 +2213,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       d.lastPaths = e.altKey && !copies ? movePointsOnly(d.base, selection, dx, dy) : moveSelection(d.base, selection, dx, dy);
       // Moving a component by hand takes it off its anchors.
       // Locked components (SMO-62) stay where they are, and aren't copied.
-      d.lastComps = d.baseComps.map((c, i) => (compSel.has(i) && !c.locked && (dx !== 0 || dy !== 0) ? { ...c, dx: c.dx + dx, dy: c.dy + dy, align: false } : c));
+      d.lastComps = d.baseComps.map((c, i) => (compSel.has(i) && !c.locked && (dx !== 0 || dy !== 0) ? movedByHand(c, dx, dy) : c));
       if (copies) {
         d.lastPaths = withCopies(d.lastPaths, d.base, copies, (p) => ({ ...p, nodes: p.nodes.map((n) => ({ ...n })) }));
         d.lastComps = withCopies(d.lastComps, d.baseComps, [...compSel].filter((i) => !d.baseComps[i]?.locked), (c) => ({ ...c }));
@@ -2869,7 +2873,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       if (step && (selection.size || compSel.size)) {
         const [dx, dy] = step;
         const next = moveSelection(paths, selection, dx, dy);
-        const nextComps = comps.map((c, i) => (compSel.has(i) && !c.locked ? { ...c, dx: c.dx + dx, dy: c.dy + dy, align: false } : c));
+        const nextComps = comps.map((c, i) => (compSel.has(i) && !c.locked ? movedByHand(c, dx, dy) : c));
         setPaths(next);
         setComps(nextComps);
         commit(next, nextComps);
@@ -3086,6 +3090,11 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       const chosen = m.comp !== null && !compSel.has(m.comp) ? [m.comp] : [...compSel];
       if (chosen.length && !editingBackground) {
         rule();
+        const free = chosen.filter((i) => !comps[i]?.locked);
+        if (free.length) {
+          const on = free.some((i) => !comps[i]?.align);
+          add({ label: on ? t("Enable Automatic Alignment") : t("Disable Automatic Alignment"), onSelect: () => setComponentAlign(free, on) });
+        }
         add({ label: chosen.length > 1 ? t("Decompose Selected Components") : t("Decompose Component"), onSelect: () => decomposeSelected(chosen) });
       }
       if (m.comp !== null && comps[m.comp]) {
@@ -3123,7 +3132,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const copyCursor = activeTool === "select" && altDown && wholePaths(paths, selection, compSel.size) !== null;
   const cursorStyle = activeTool === "hand" ? (drag.current?.mode === "pan" ? "grabbing" : "grab") : activeTool === "zoom" ? (altDown ? "zoom-out" : "zoom-in") : copyCursor ? "copy" : activeTool === "select" ? "default" : "crosshair";
   const moveComp = (i: number, dx: number, dy: number) => {
-    const next = comps.map((c, j) => (j === i ? { ...c, dx: c.dx + dx, dy: c.dy + dy, align: false } : c));
+    const next = comps.map((c, j) => (j === i ? movedByHand(c, dx, dy) : c));
     setComps(next);
     commit(paths, next);
   };
@@ -4351,7 +4360,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
               ) : <span className="info-comp k-label" title={t("Selected component")}>◇ {oneComp.base}</span>}
               <button type="button" className={`align-toggle${oneComp.align ? " is-auto" : " is-manual"}`} aria-pressed={oneComp.align} disabled={oneComp.locked}
                 title={oneComp.locked ? t("Locked component: right-click it to unlock") : oneComp.align ? t("Placed by its anchors. Click to place it by hand.") : t("Placed by hand. Click to place it by its anchors.")}
-                onClick={() => setComponentAlign([...compSel][0], !oneComp.align)}>
+                onClick={() => setComponentAlign([...compSel], !oneComp.align)}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                   <rect x="5" y="11" width="14" height="9" rx="2" />
                   {oneComp.align ? <path d="M8 11V7a4 4 0 0 1 8 0v4" /> : <path d="M8 11V7a4 4 0 0 1 7.5-2" />}

@@ -480,6 +480,8 @@ export const es: Dict = {
   "Glyphs that already have outlines are left alone.": "Los glifos que ya tienen contornos no se modifican.",
   "Add to all masters": "Añadir a todos los másteres",
   "Decompose Component": "Descomponer componente",
+  "Enable Automatic Alignment": "Activar la alineación automática",
+  "Disable Automatic Alignment": "Desactivar la alineación automática",
   "Decompose Selected Components": "Descomponer componentes seleccionados",
   "Replace existing outlines": "Reemplazar los contornos existentes",
   "Their outlines are replaced by components.": "Sus contornos se sustituyen por componentes.",

@@ -611,6 +611,9 @@ An anchor is a named point that tells other glyphs where to sit: a mark above a 
   - ligatures get `caret_1`, `caret_2`… between their parts, and cursive letters get `entry` and `exit`.
   - Glyphs that take no anchors are left alone.
 - **Components that align:** select a component and use the lock button beside X and Y. Closed (green) means the component is placed by its anchors and follows them when they move; open (grey) means you placed it by hand and it stays put. A mark placed by anchors offers its own `top` as a target, so a second mark stacks on the first instead of on the letter.
+- **Turning it on and off:** right-click a component (or several selected ones) › **Disable Automatic Alignment** or **Enable Automatic Alignment**.
+- **Ligatures:** in a glyph named like a ligature (`f_i`, `lam_alef-ar`), aligned letters stand side by side, each starting where the one before ends (right to left for Arabic, Hebrew and other right-to-left scripts), and the glyph is as wide as all of them. A UFO doesn't record alignment, so the ligatures of an opened UFO start out placed by hand.
+- **Figures:** an aligned figure component (`one`, `twosuperior`, `zero.numr`) stays aligned when you move it straight up or down, with the arrow keys, Shift-drag or the Y field.
 - **Glyph › Create Composites…** builds glyphs from their parts by name: `Aacute` becomes `A` + `acutecomb`, placed by anchors in every master. Glyphs that already have outlines keep them, unless you tick **Replace existing outlines**. **Add Glyphs** has the same option as "Build composites from their parts", so typing `Aacute acutecomb` draws the composite and its mark in one step.
 - **Add Component** can add to every master at once: tick **Add to all masters** in the picker. Right-click a component and choose **Decompose Component** to turn just that one into outlines in the current master; nothing else moves.
   - **Preferred marks:** when a variant of a mark exists, composites use it:
