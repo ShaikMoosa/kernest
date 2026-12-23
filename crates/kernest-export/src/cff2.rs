@@ -344,6 +344,7 @@ pub fn vf_to_otf(
     font: &Font,
     alternates: &BTreeMap<String, (String, Vec<AxisRange>)>,
     statics: &norad::Font,
+    subroutines: bool,
 ) -> Result<Vec<u8>, String> {
     let ttf = FontRef::new(vf).map_err(|e| format!("could not read the variable font: {e}"))?;
     let num_glyphs = ttf
@@ -383,7 +384,7 @@ pub fn vf_to_otf(
             }
         })
         .collect::<Result<_, String>>()?;
-    let cff2 = build_cff2(font, &order)?;
+    let cff2 = build_cff2_with(font, &order, subroutines)?;
 
     let mut maxp = vec![0x00, 0x00, 0x50, 0x00];
     maxp.extend(num_glyphs.to_be_bytes());
