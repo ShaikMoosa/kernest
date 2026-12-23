@@ -883,6 +883,9 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 }
 [dir="rtl"] .metric-input, [dir="rtl"] .side-input { text-align: end; }
 [dir="rtl"] .text-field { direction: rtl; text-align: start; }
+/* A glyph name reads in its own direction wherever it stands alone. */
+[dir="rtl"] :is(.glyph-name, .text-glyphs-name) { unicode-bidi: plaintext; }
+[dir="rtl"] input.text-input { unicode-bidi: plaintext; text-align: right; }
 /* The info box and context menu are interface, not drawing: they mirror. */
 [dir="rtl"] .info-box, [dir="rtl"] .ctx-menu { direction: rtl; }
 

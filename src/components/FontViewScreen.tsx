@@ -557,7 +557,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
       {one ? (
         <>
           <header className="inspector-head">
-            <h2 className="k-title">{one.name}</h2>
+            <h2 className="k-title"><bdi>{one.name}</bdi></h2>
             <span className="k-caption muted">{[t(one.category), one.subcategory ? t(one.subcategory) : null, t(one.script), one.unicode ? `U+${one.unicode}` : t("unencoded")].filter(Boolean).join(" · ")}</span>
           </header>
           <section className="inspector-section">

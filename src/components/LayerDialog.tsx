@@ -82,7 +82,7 @@ export function LayerDialog({ glyph, axes, mode, onCancel, onSave }: Props) {
     <div className="scrim" role="presentation">
       <form className="dialog layer-dialog" role="dialog" aria-modal="true" aria-labelledby="layer-title" onSubmit={submit}>
         <header className="dialog-header">
-          <h2 id="layer-title" className="k-subtitle">{title} · {glyph}</h2>
+          <h2 id="layer-title" className="k-subtitle">{title} · <bdi>{glyph}</bdi></h2>
           <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onCancel}><CloseIcon /></button>
         </header>
         <div className="dialog-body">

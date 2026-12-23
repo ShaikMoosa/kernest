@@ -17,6 +17,7 @@ import { CloseIcon, SearchIcon } from "./Icons";
 import { pickImage, pickPng, pickSvgDrawing } from "../lib/desktop";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { t, tn, translateMessage } from "../lib/i18n";
+import { poleName } from "../lib/poleName";
 import { magneticSnap } from "../lib/snap";
 import { evalField, handleInfo, referencePoint, scaleSelection, selectedBounds, selectionCounts, setHandleLength, setHandleOffset, stepValue, twoPointDistance } from "../lib/infoMeasure";
 import { classifyHeight, zoneRange, type ZoneMark } from "../lib/zones";
@@ -225,7 +226,7 @@ function ComponentPicker({ names, exclude, onPick, onCancel, title, offerAllMast
           <ul className="picker-list" role="listbox" aria-label={t("Glyphs")}>
             {shown.map((n, i) => (
               <li key={n} role="option" aria-selected={i === index}>
-                <button className={`list-item${i === index ? " is-selected" : ""}`} onClick={() => onPick(n, allMasters)} onMouseEnter={() => setIndex(i)}>{n}</button>
+                <button className={`list-item${i === index ? " is-selected" : ""}`} onClick={() => onPick(n, allMasters)} onMouseEnter={() => setIndex(i)}><bdi>{n}</bdi></button>
               </li>
             ))}
             {shown.length === 0 && <li className="k-caption muted">{t("No glyph matches “{query}”.", { query: q })}</li>}
@@ -3163,7 +3164,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                     const switchable = (l.kind !== "master" || l.key === master) && !elsewhere;
                     return (
                       <li key={l.key} className={`layer-item${markedLayers.has(l.key) ? " is-marked" : ""}`}>
-                        <button type="button" className={`layer-eye${seen.has(l.key) ? " is-on" : ""}`} disabled={current} aria-pressed={seen.has(l.key)} aria-label={t("Show {name} over the canvas", { name: l.label })} title={t("Show {name} over the canvas", { name: l.label })}
+                        <button type="button" className={`layer-eye${seen.has(l.key) ? " is-on" : ""}`} disabled={current} aria-pressed={seen.has(l.key)} aria-label={t("Show {name} over the canvas", { name: l.kind === "smart" ? poleName(l.label) : l.label })} title={t("Show {name} over the canvas", { name: l.kind === "smart" ? poleName(l.label) : l.label })}
                           onClick={() => setSeen((old) => {
                             const next = new Set(old);
                             const keys = markedLayers.has(l.key) ? [...markedLayers] : [l.key];
@@ -3192,7 +3193,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                             onPickLayer?.(l.key);
                           }}>
                           {l.labelColor && <span className="color-swatch" style={{ background: `rgb(${l.labelColor[0]} ${l.labelColor[1]} ${l.labelColor[2]} / ${(l.labelColor[3] / 255).toFixed(3)})` }} title={t("Layer colour")}><span className="sr-only">{t("Layer colour")}</span></span>}
-                          <span className="layer-name">{l.kind === "brace" ? `{${l.label}}` : l.kind === "color" ? t("Colour {n}", { n: l.label }) : l.label}</span>
+                          <span className="layer-name">{l.kind === "brace" ? `{${l.label}}` : l.kind === "color" ? t("Colour {n}", { n: l.label }) : l.kind === "smart" ? poleName(l.label) : l.label}</span>
                           {elsewhere && <span className="k-caption muted">{l.masterName}</span>}
                           <span className="k-caption muted">{l.kind === "master" ? t("master") : l.kind === "brace" ? t("intermediate") : l.kind === "bracket" ? t("alternate") : l.kind === "smart" ? t("smart pole") : l.kind === "color" ? t("colour") : t("backup")}</span>
                         </button>
@@ -4282,7 +4283,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       {showSidebar && (
         <aside className="edit-sidebar" aria-label={t("Sidebar")}>
         {showInfo && <><header className="inspector-head">
-          <h2 className="k-title">{hasSelection ? selectionTitle : layer.glyph}</h2>
+          <h2 className="k-title"><bdi>{hasSelection ? selectionTitle : layer.glyph}</bdi></h2>
           <span className="k-caption muted">{hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
         </header>
         {hasSelection && (
@@ -4293,7 +4294,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             <>
               <div className="info-title">
                 <span className="k-body-strong">{t("Guide")}</span>
-                <span className="k-caption muted">{guideSel.scope === "local" ? t("local · layer {name}", { name: currentLayer?.label ?? master }) : t("global · every glyph")}</span>
+                <span className="k-caption muted">{guideSel.scope === "local" ? t("local · layer {name}", { name: currentLayer?.kind === "smart" ? poleName(currentLayer.label) : currentLayer?.label ?? master }) : t("global · every glyph")}</span>
               </div>
               <MetricField onInvalid={onError} label="X" value={selGuide.x} onCommit={(v) => updateGuide(guideSel, { x: v })} />
               <MetricField onInvalid={onError} label="Y" value={selGuide.y} onCommit={(v) => updateGuide(guideSel, { y: v })} />
@@ -4379,7 +4380,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                 return <>
                   <label className="info-field">
                     <span className="k-caption muted">{t("Base glyph")}</span>
-                    <button type="button" className="btn btn-secondary btn-sm" disabled={oneComp.locked} title={t("Change the base glyph")} onClick={() => setReplacing([...compSel][0])}>{oneComp.base}</button>
+                    <button type="button" className="btn btn-secondary btn-sm" disabled={oneComp.locked} title={t("Change the base glyph")} onClick={() => setReplacing([...compSel][0])}><bdi>{oneComp.base}</bdi></button>
                   </label>
                   <MetricField onInvalid={onError} decimals label={t("Scale X %")} disabled={oneComp.locked} value={parts.sx} onCommit={(v) => set({ sx: v })} />
                   <MetricField onInvalid={onError} decimals label={t("Scale Y %")} disabled={oneComp.locked} value={parts.sy} onCommit={(v) => set({ sy: v })} />
@@ -5003,7 +5004,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           onTextChange={onPreviewText} onOpenGlyph={onOpenGlyph} onOpenWindow={onOpenPreviewWindow} onClose={onTogglePreview} />
       )}
       <footer className="statusbar k-caption edit-status">
-        <span>{t("Layer: {name}", { name: currentLayer ? (currentLayer.kind === "master" ? currentLayer.label : `${currentLayer.masterName} · ${currentLayer.label}`) : master })} · {t("{selected} of {total} nodes selected", { selected: selectionCounts(paths, selection).nodes, total: paths.reduce((n, p) => n + p.nodes.filter(isOn).length, 0) })}</span>
+        <span>{t("Layer: {name}", { name: currentLayer ? (currentLayer.kind === "master" ? currentLayer.label : `${currentLayer.masterName} · ${currentLayer.kind === "smart" ? poleName(currentLayer.label) : currentLayer.label}`) : master })} · {t("{selected} of {total} nodes selected", { selected: selectionCounts(paths, selection).nodes, total: paths.reduce((n, p) => n + p.nodes.filter(isOn).length, 0) })}</span>
         <span className="spacer" />
         <span className="toolbar-hint" title={hint(activeTool, selectShape === "lasso")}>{toolName(activeTool, preset, selectShape === "lasso")}</span>
         {cursor && <span className="k-code">{cursor.x}, {cursor.y}</span>}
@@ -5053,7 +5054,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
               });
             }}>
             <header className="dialog-header">
-              <h2 id="cfs-title" className="k-subtitle">{t("Component from Selection")} · {glyph}</h2>
+              <h2 id="cfs-title" className="k-subtitle">{t("Component from Selection")} · <bdi>{glyph}</bdi></h2>
               <button type="button" className="icon-btn" aria-label={t("Close")} onClick={() => setCompFromSel(null)}><CloseIcon /></button>
             </header>
             <div className="dialog-body">

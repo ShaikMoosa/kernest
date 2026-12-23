@@ -80,7 +80,7 @@ export function ShapeOrderDialog({ glyph, masterId, onReorder, onClose }: {
     <div className="scrim" role="presentation">
       <dialog open className="dialog compare-dialog dialog-native" aria-modal="true" aria-labelledby="shape-order-title">
         <header className="dialog-header">
-          <h2 id="shape-order-title" className="k-subtitle">{t("Shape Order")} · {glyph}</h2>
+          <h2 id="shape-order-title" className="k-subtitle">{t("Shape Order")} · <bdi>{glyph}</bdi></h2>
           <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onClose}><CloseIcon /></button>
         </header>
         <div className="dialog-body">

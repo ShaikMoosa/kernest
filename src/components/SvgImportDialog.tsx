@@ -60,7 +60,7 @@ export function SvgImportDialog({ mode, files = [], glyph, onCancel, onApply }: 
     <div className="scrim" role="presentation">
       <form className="dialog dialog-sm" role="dialog" aria-modal="true" aria-labelledby="svg-title" onSubmit={submit}>
         <header className="dialog-header">
-          <h2 id="svg-title" className="k-subtitle">{mode === "paste" && glyph ? `${title} · ${glyph}` : title}</h2>
+          <h2 id="svg-title" className="k-subtitle">{title}{mode === "paste" && glyph ? <> · <bdi>{glyph}</bdi></> : null}</h2>
           <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onCancel}><CloseIcon /></button>
         </header>
         <div className="dialog-body">

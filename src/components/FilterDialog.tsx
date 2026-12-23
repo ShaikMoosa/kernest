@@ -207,7 +207,7 @@ export function FilterDialog({ name, glyph, masterId, selection, onCancel, onApp
     <div className="scrim" role="presentation">
       <form className="dialog dialog-sm filter-dialog" role="dialog" aria-modal="true" aria-labelledby="filter-title" onSubmit={submit}>
         <header className="dialog-header">
-          <h2 id="filter-title" className="k-subtitle">{title(name)} · {glyph}</h2>
+          <h2 id="filter-title" className="k-subtitle">{title(name)} · <bdi>{glyph}</bdi></h2>
           <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onCancel}><CloseIcon /></button>
         </header>
         <div className="dialog-body">

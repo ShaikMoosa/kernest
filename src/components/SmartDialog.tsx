@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { errorMessage, type SmartAxis } from "../lib/backend";
 import { AddIcon, CloseIcon } from "./Icons";
 import { t } from "../lib/i18n";
+import { poleName } from "../lib/poleName";
 
 /** A pole layer of the shown master: its key, name and position. */
 export interface SmartPole { key: string; label: string; pole: Record<string, number> }
@@ -111,7 +112,7 @@ export function SmartDialog({ glyph, mode, onCancel, onSave }: Props) {
     <div className="scrim" role="presentation">
       <form className="dialog layer-dialog" role="dialog" aria-modal="true" aria-labelledby="smart-title" onSubmit={submit}>
         <header className="dialog-header">
-          <h2 id="smart-title" className="k-subtitle">{axesMode ? t("Smart glyph settings") : t("Add smart pole")} · {glyph}</h2>
+          <h2 id="smart-title" className="k-subtitle">{axesMode ? t("Smart glyph settings") : t("Add smart pole")} · <bdi>{glyph}</bdi></h2>
           <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onCancel}><CloseIcon /></button>
         </header>
         <div className="dialog-body">
@@ -170,12 +171,12 @@ export function SmartDialog({ glyph, mode, onCancel, onSave }: Props) {
                   <tr><th scope="row">{t("Master")}</th>{rows.map((r) => <td key={r.id}>{t("min")}</td>)}</tr>
                   {poles.map((p) => (
                     <tr key={p.key}>
-                      <th scope="row">{p.label}</th>
+                      <th scope="row">{poleName(p.label)}</th>
                       {rows.map((r) => {
                         const end = endOf(p.key, p.pole, r);
                         return (
                           <td key={r.id}>
-                            <select className="text-input" aria-label={t("{layer}: {name}", { layer: p.label, name: r.name })} value={String(end)}
+                            <select className="text-input" aria-label={t("{layer}: {name}", { layer: poleName(p.label), name: r.name })} value={String(end)}
                               onChange={(e) => setMoved({ ...moved, [p.key]: { ...moved[p.key], [r.id]: e.target.value === "min" || e.target.value === "max" ? e.target.value : Number(e.target.value) } })}>
                               <option value="min">{t("min")}</option>
                               <option value="max">{t("max")}</option>

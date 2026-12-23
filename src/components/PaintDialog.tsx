@@ -107,7 +107,7 @@ export function PaintDialog({ glyph, paint, palette, width, height, masters, onL
     <div className="scrim" role="presentation">
       <form className="dialog paint-dialog" role="dialog" aria-modal="true" aria-labelledby="paint-title" onSubmit={submit}>
         <header className="dialog-header">
-          <h2 id="paint-title" className="k-subtitle">{t("Colour layer paint")} · {glyph}</h2>
+          <h2 id="paint-title" className="k-subtitle">{t("Colour layer paint")} · <bdi>{glyph}</bdi></h2>
           <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onCancel}><CloseIcon /></button>
         </header>
         <div className="dialog-body">
