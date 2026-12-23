@@ -7,7 +7,7 @@
 //! a master at the default location plus one at each axis extreme, drawn with skrifa.
 //! What cannot be recovered is listed in [`Imported::warnings`].
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 use kernest_core::{
@@ -17,7 +17,9 @@ use kernest_core::{
 use skrifa::instance::{Location, Size};
 use skrifa::outline::pen::PathElement;
 use skrifa::outline::DrawSettings;
-use skrifa::raw::tables::gpos::{PairPos, PositionSubtables};
+use skrifa::raw::tables::gpos::{AnchorTable, Gpos, MarkArray, PairPos, PositionSubtables};
+use skrifa::raw::tables::layout::CoverageTable;
+use skrifa::raw::types::Tag;
 use skrifa::raw::TableProvider;
 use skrifa::string::StringId;
 use skrifa::{FontRef, GlyphId, MetadataProvider};
@@ -803,9 +805,7 @@ fn collect_kerning(
     let name = |gid: u32| -> Option<String> { names.get(&gid).cloned() };
     let mut class_zero = 0;
     for lookup in list.lookups().iter().flatten() {
-        if lookup.lookup_type() != 2 {
-            continue;
-        }
+        // subtables() looks through extension lookups (type 9).
         let Ok(PositionSubtables::Pair(subs)) = lookup.subtables() else {
             continue;
         };
@@ -890,94 +890,200 @@ fn collect_kerning(
     pairs
 }
 
-/// Recovers mark anchors from GPOS mark-attachment lookups. GPOS anchors are
-/// class-indexed, not named, so names are generated (mark0, mark1, …) and prefixed
-/// with "_" on the mark glyph itself.
+/// One GPOS mark class: the attaching anchor of each mark, and the anchor it attaches
+/// to on each base, mark or ligature component (glyph id, component).
+#[derive(Default)]
+struct MarkClass {
+    marks: BTreeMap<u32, (i16, i16)>,
+    bases: BTreeMap<(u32, Option<usize>), (i16, i16)>,
+}
+
+impl MarkClass {
+    fn mark(&mut self, gid: u32, a: &AnchorTable) {
+        self.marks.insert(gid, (a.x_coordinate(), a.y_coordinate()));
+    }
+
+    fn base(&mut self, gid: u32, component: Option<usize>, a: &AnchorTable) {
+        self.bases
+            .insert((gid, component), (a.x_coordinate(), a.y_coordinate()));
+    }
+
+    /// Both classes position some mark on the same base.
+    fn overlaps(&self, other: &Self) -> bool {
+        self.marks.keys().any(|g| other.marks.contains_key(g))
+            && self.bases.keys().any(|k| other.bases.contains_key(k))
+    }
+}
+
+/// Adds a subtable's class, merging it into an earlier one with the same mark anchors
+/// when that changes neither an anchor nor which class positions a pair last.
+fn add_class(classes: &mut Vec<MarkClass>, new: MarkClass) {
+    if new.marks.is_empty() || new.bases.is_empty() {
+        return;
+    }
+    let target = classes.iter().position(|c| {
+        c.marks == new.marks
+            && new
+                .bases
+                .iter()
+                .all(|(k, a)| c.bases.get(k).is_none_or(|b| a == b))
+    });
+    match target {
+        Some(i) if !classes[i + 1..].iter().any(|c| c.overlaps(&new)) => {
+            classes[i].bases.extend(new.bases);
+        }
+        _ => classes.push(new),
+    }
+}
+
+/// The lookups that the features named `tags` apply directly. A lookup reached only
+/// through a contextual rule must not become an anchor that applies everywhere.
+fn feature_lookups(gpos: &Gpos, tags: &[&[u8; 4]]) -> BTreeSet<u16> {
+    let Ok(list) = gpos.feature_list() else {
+        return BTreeSet::new();
+    };
+    list.feature_records()
+        .iter()
+        .filter(|r| tags.iter().any(|t| r.feature_tag() == Tag::new(t)))
+        .filter_map(|r| r.feature(list.offset_data()).ok())
+        .flat_map(|f| {
+            f.lookup_list_indices()
+                .iter()
+                .map(|i| i.get())
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The classes of one mark-attachment subtable, holding the marks' anchors.
+fn mark_classes(marks: &CoverageTable, array: &MarkArray, count: u16) -> Vec<MarkClass> {
+    let mut classes: Vec<MarkClass> = (0..count).map(|_| MarkClass::default()).collect();
+    for (gid, rec) in marks.iter().zip(array.mark_records()) {
+        if let (Some(class), Ok(a)) = (
+            classes.get_mut(rec.mark_class() as usize),
+            rec.mark_anchor(array.offset_data()),
+        ) {
+            class.mark(gid.to_u32(), &a);
+        }
+    }
+    classes
+}
+
+/// Recovers mark anchors from the GPOS mark-attachment lookups. GPOS anchors are
+/// numbered per subtable, not named, so each class gets its own name (mark0, mark1, …),
+/// prefixed with "_" on the mark glyph. Names are numbered in lookup order, which is
+/// the order export applies them in, so a later lookup still wins.
 fn collect_anchors(font: &FontRef, warnings: &mut Vec<String>) -> HashMap<u32, Vec<Anchor>> {
     let mut out: HashMap<u32, Vec<Anchor>> = HashMap::new();
     let Ok(gpos) = font.gpos() else { return out };
     let Ok(list) = gpos.lookup_list() else {
         return out;
     };
-    let mut found = false;
-    for lookup in list.lookups().iter().flatten() {
-        match lookup.lookup_type() {
-            4 => {
-                let Ok(PositionSubtables::MarkToBase(subs)) = lookup.subtables() else {
-                    continue;
-                };
+    let used = feature_lookups(&gpos, &[b"mark", b"mkmk", b"abvm", b"blwm"]);
+    let mut classes = Vec::new();
+    for (index, lookup) in list.lookups().iter().enumerate() {
+        if !u16::try_from(index).is_ok_and(|i| used.contains(&i)) {
+            continue;
+        }
+        let Ok(lookup) = lookup else { continue };
+        let mut found: Vec<Vec<MarkClass>> = Vec::new();
+        // subtables() looks through extension lookups (type 9).
+        match lookup.subtables() {
+            Ok(PositionSubtables::MarkToBase(subs)) => {
                 for t in subs.iter().flatten() {
-                    let (Ok(marks), Ok(bases)) = (t.mark_coverage(), t.base_coverage()) else {
+                    let (Ok(marks), Ok(bases), Ok(ma), Ok(ba)) = (
+                        t.mark_coverage(),
+                        t.base_coverage(),
+                        t.mark_array(),
+                        t.base_array(),
+                    ) else {
                         continue;
                     };
-                    let marks: Vec<u32> = marks.iter().map(|g| g.to_u32()).collect();
-                    let bases: Vec<u32> = bases.iter().map(|g| g.to_u32()).collect();
-                    let (Ok(ma), Ok(ba)) = (t.mark_array(), t.base_array()) else {
-                        continue;
-                    };
-                    found = true;
-                    add_mark_anchors(&ma, &marks, &mut out);
-                    for (i, rec) in ba.base_records().iter().enumerate() {
-                        let Some(&gid) = bases.get(i) else { continue };
+                    let mut sub = mark_classes(&marks, &ma, t.mark_class_count());
+                    for (gid, rec) in bases.iter().zip(ba.base_records().iter()) {
                         let Ok(rec) = rec else { continue };
-                        for (class, anchor) in rec.base_anchors(ba.offset_data()).iter().enumerate()
-                        {
-                            if let Some(Ok(a)) = anchor {
-                                add_anchor(
-                                    &mut out,
-                                    gid,
-                                    format!("mark{class}"),
-                                    a.x_coordinate(),
-                                    a.y_coordinate(),
-                                );
+                        let anchors = rec.base_anchors(ba.offset_data());
+                        for (class, a) in sub.iter_mut().zip(anchors.iter()) {
+                            if let Some(Ok(a)) = a {
+                                class.base(gid.to_u32(), None, &a);
                             }
                         }
                     }
+                    found.push(sub);
                 }
             }
-            5 => {
-                let Ok(PositionSubtables::MarkToLig(subs)) = lookup.subtables() else {
-                    continue;
-                };
+            Ok(PositionSubtables::MarkToLig(subs)) => {
                 for t in subs.iter().flatten() {
-                    let (Ok(marks), Ok(ligs)) = (t.mark_coverage(), t.ligature_coverage()) else {
+                    let (Ok(marks), Ok(ligs), Ok(ma), Ok(la)) = (
+                        t.mark_coverage(),
+                        t.ligature_coverage(),
+                        t.mark_array(),
+                        t.ligature_array(),
+                    ) else {
                         continue;
                     };
-                    let marks: Vec<u32> = marks.iter().map(|g| g.to_u32()).collect();
-                    let ligs: Vec<u32> = ligs.iter().map(|g| g.to_u32()).collect();
-                    let (Ok(ma), Ok(la)) = (t.mark_array(), t.ligature_array()) else {
-                        continue;
-                    };
-                    found = true;
-                    add_mark_anchors(&ma, &marks, &mut out);
-                    for (i, attach) in la.ligature_attaches().iter().enumerate() {
-                        let Some(&gid) = ligs.get(i) else { continue };
+                    let mut sub = mark_classes(&marks, &ma, t.mark_class_count());
+                    for (gid, attach) in ligs.iter().zip(la.ligature_attaches().iter()) {
                         let Ok(attach) = attach else { continue };
                         for (comp, rec) in attach.component_records().iter().enumerate() {
                             let Ok(rec) = rec else { continue };
-                            for (class, anchor) in rec
-                                .ligature_anchors(attach.offset_data())
-                                .iter()
-                                .enumerate()
-                            {
-                                if let Some(Ok(a)) = anchor {
-                                    add_anchor(
-                                        &mut out,
-                                        gid,
-                                        format!("mark{class}_{}", comp + 1),
-                                        a.x_coordinate(),
-                                        a.y_coordinate(),
-                                    );
+                            let anchors = rec.ligature_anchors(attach.offset_data());
+                            for (class, a) in sub.iter_mut().zip(anchors.iter()) {
+                                if let Some(Ok(a)) = a {
+                                    class.base(gid.to_u32(), Some(comp), &a);
                                 }
                             }
                         }
                     }
+                    found.push(sub);
+                }
+            }
+            Ok(PositionSubtables::MarkToMark(subs)) => {
+                for t in subs.iter().flatten() {
+                    let (Ok(marks), Ok(bases), Ok(ma), Ok(ba)) = (
+                        t.mark1_coverage(),
+                        t.mark2_coverage(),
+                        t.mark1_array(),
+                        t.mark2_array(),
+                    ) else {
+                        continue;
+                    };
+                    let mut sub = mark_classes(&marks, &ma, t.mark_class_count());
+                    for (gid, rec) in bases.iter().zip(ba.mark2_records().iter()) {
+                        let Ok(rec) = rec else { continue };
+                        let anchors = rec.mark2_anchors(ba.offset_data());
+                        for (class, a) in sub.iter_mut().zip(anchors.iter()) {
+                            if let Some(Ok(a)) = a {
+                                class.base(gid.to_u32(), None, &a);
+                            }
+                        }
+                    }
+                    found.push(sub);
                 }
             }
             _ => {}
         }
+        // Within a lookup the first subtable wins; across lookups the last one does.
+        for class in found.into_iter().rev().flatten() {
+            add_class(&mut classes, class);
+        }
     }
-    if found {
+    // Zero-padded, so the names sort in lookup order.
+    let width = classes.len().saturating_sub(1).to_string().len();
+    for (i, class) in classes.iter().enumerate() {
+        let name = format!("mark{i:0width$}");
+        for (&gid, &(x, y)) in &class.marks {
+            add_anchor(&mut out, gid, format!("_{name}"), x, y);
+        }
+        for (&(gid, component), &(x, y)) in &class.bases {
+            let name = match component {
+                Some(c) => format!("{name}_{}", c + 1),
+                None => name.clone(),
+            };
+            add_anchor(&mut out, gid, name, x, y);
+        }
+    }
+    if !classes.is_empty() {
         warnings.push(
             "Mark anchors were imported from GPOS with generated names (mark0, mark1, …); rename them to match your anchor scheme."
                 .into(),
@@ -987,33 +1093,9 @@ fn collect_anchors(font: &FontRef, warnings: &mut Vec<String>) -> HashMap<u32, V
 }
 
 fn add_anchor(out: &mut HashMap<u32, Vec<Anchor>>, gid: u32, name: String, x: i16, y: i16) {
-    let entry = out.entry(gid).or_default();
-    if entry.iter().any(|a| a.name == name) {
-        return;
-    }
-    entry.push(Anchor {
+    out.entry(gid).or_default().push(Anchor {
         name,
         x: x as f64,
         y: y as f64,
     });
-}
-
-/// Mark glyphs carry their own attaching anchor, one per mark record.
-fn add_mark_anchors(
-    ma: &skrifa::raw::tables::gpos::MarkArray,
-    marks: &[u32],
-    out: &mut HashMap<u32, Vec<Anchor>>,
-) {
-    for (i, rec) in ma.mark_records().iter().enumerate() {
-        let Some(&gid) = marks.get(i) else { continue };
-        if let Ok(a) = rec.mark_anchor(ma.offset_data()) {
-            add_anchor(
-                out,
-                gid,
-                format!("_mark{}", rec.mark_class()),
-                a.x_coordinate(),
-                a.y_coordinate(),
-            );
-        }
-    }
 }
