@@ -76,7 +76,8 @@ const KERNING_FILES: [(KernDirection, &str); 3] = [
 /// with a locked angle, a side they follow or the glyphs they show in; version 39 adds
 /// an instance's style name as a STAT entry; version 40 adds a variable font's own
 /// axis mappings; version 41 adds right-to-left and vertical kerning and top and
-/// bottom kerning groups.
+/// bottom kerning groups; version 42 adds saving as Glyphs 2; version 43 adds the family
+/// name in other languages.
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.

@@ -279,3 +279,23 @@ fn a_metric_for_one_script_leaves_the_masters_own_value() {
         assert_eq!(named[0].values.values().next().unwrap().position, 999.0);
     }
 }
+
+#[test]
+fn a_glyphs_2_save_keeps_the_family_name_in_other_languages() {
+    let mut font = sample_font();
+    font.info.glyphs_version = Some(2);
+    font.info
+        .localized_family_names
+        .insert("DEU".into(), "Zehn".into());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Two.glyphs");
+    kernest_import::write_glyphs(&font, &path).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(!text.contains(".formatVersion"), "{text}");
+    let back = import(&path).unwrap().font;
+    assert_eq!(back.info.family_name, font.info.family_name);
+    assert_eq!(
+        back.info.localized_family_names,
+        font.info.localized_family_names
+    );
+}
