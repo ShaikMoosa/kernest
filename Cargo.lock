@@ -2872,6 +2872,7 @@ dependencies = [
  "ordered-float",
  "plist",
  "read-fonts 0.44.0",
+ "rustybuzz",
  "serde",
  "serde_json",
  "skrifa 0.47.0",
