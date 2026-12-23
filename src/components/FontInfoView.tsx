@@ -112,6 +112,42 @@ function Localized({ id, label, params, onSave }: {
   );
 }
 
+/** Glyphs' language tags for the same languages; the family name is kept by tag. */
+const LANGUAGE_TAGS: [string, number][] = [
+  ["ARA", 0x0401], ["CSY", 0x0405], ["DAN", 0x0406], ["DEU", 0x0407], ["ELL", 0x0408],
+  ["ESP", 0x0c0a], ["FRA", 0x040c], ["IWR", 0x040d], ["HIN", 0x0439], ["ITA", 0x0410],
+  ["JAN", 0x0411], ["KOR", 0x0412], ["NLD", 0x0413], ["PLK", 0x0415], ["PTB", 0x0416],
+  ["RUS", 0x0419], ["SVE", 0x041d], ["TRK", 0x041f], ["ZHS", 0x0804], ["ZHT", 0x0404],
+];
+const languageName = (tag: string) => {
+  const code = LANGUAGE_TAGS.find(([x]) => x === tag)?.[1];
+  return LANGUAGES.find(([x]) => x === code)?.[1] ?? tag;
+};
+
+/** The globe beside the family name: it has its own field, not a Name Table Entry. */
+function LocalizedFamily({ names, onSave }: { names: Record<string, string>; onSave: (names: Record<string, string>) => Promise<boolean> }) {
+  const label = t("Family name");
+  const rows = Object.entries(names);
+  return (
+    <details className="fi-localized">
+      <summary className="k-caption" title={t("{name} in other languages", { name: label })}>🌐 {rows.length || ""}</summary>
+      {rows.map(([tag, value]) => (
+        <div key={tag} className="row">
+          <span className="k-caption muted">{languageName(tag)}</span>
+          <Field label={`${label} ${tag}`} value={value} width={200} mono={false} numeric={false}
+            onCommit={(v) => onSave({ ...names, [tag]: v })} />
+          <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: label })} onClick={() => onSave(Object.fromEntries(rows.filter(([x]) => x !== tag)))}><CloseIcon size={14} /></button>
+        </div>
+      ))}
+      <select className="select" value="" aria-label={t("Add a language for {name}", { name: label })}
+        onChange={(e) => { if (e.target.value) onSave({ ...names, [e.target.value]: "" }); }}>
+        <option value="">{t("Add language…")}</option>
+        {LANGUAGE_TAGS.filter(([tag]) => !(tag in names)).map(([tag]) => <option key={tag} value={tag}>{languageName(tag)}</option>)}
+      </select>
+    </details>
+  );
+}
+
 const num = (s: string) => Number(s.trim().replace("−", "-"));
 
 /** Design/user readouts round to 2 decimals so interpolated values stay readable. */
@@ -547,7 +583,9 @@ function ParamsTable({ params, onSave }: { params: CustomParameter[]; onSave: (l
     try {
       const data = JSON.parse(await navigator.clipboard.readText());
       if (data?.format !== "kernest-parameters/1" || !Array.isArray(data.parameters)) return;
-      await onSave([...params, ...data.parameters.filter((p: CustomParameter) => typeof p?.name === "string" && typeof p?.value === "string")]);
+      const added = data.parameters.filter((p: CustomParameter) => typeof p?.name === "string" && typeof p?.value === "string"
+        && !params.some((x) => x.name === p.name && x.value === p.value));
+      if (added.length) await onSave([...params, ...added]);
     } catch {
       // Nothing to paste.
     }
@@ -756,10 +794,11 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
         <section className="fi-section" data-group="general" aria-labelledby="fi-general">
           <h2 id="fi-general" className="k-subtitle">{t("General")}</h2>
           <p className="k-caption muted">{t("Names and numbers that go into the exported font.")}</p>
-          <div className="fi-row">
+          <div className="fi-row fi-row-top">
             <label className="info-field"><span className="k-caption muted">{t("Family name")}</span>
               <Field label={t("Family name")} value={info.familyName} width={260} mono={false} numeric={false}
                 onCommit={(v) => apply(() => backend.setFontInfo(v, info.unitsPerEm, info.versionMajor, info.versionMinor))} />
+              <LocalizedFamily names={info.localizedFamilyNames ?? {}} onSave={(names) => apply(() => backend.setLocalizedFamilyNames(names))} />
             </label>
             <label className="info-field"><span className="k-caption muted">{t("Units per em")}</span>
               <Field label={t("Units per em")} value={info.unitsPerEm} onCommit={(v) => {

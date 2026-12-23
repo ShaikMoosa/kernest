@@ -93,6 +93,7 @@ pub struct FontInfoView {
     named_metrics: Vec<kernest_core::NamedMetric>,
     stem_filters: BTreeMap<String, String>,
     family_name: String,
+    localized_family_names: BTreeMap<String, String>,
     units_per_em: u16,
     version_major: u16,
     version_minor: u16,
@@ -155,6 +156,7 @@ fn info_view(doc: &Document) -> FontInfoView {
         named_metrics: f.info.named_metrics.clone(),
         stem_filters: f.info.stem_filters.clone(),
         family_name: f.info.family_name.clone(),
+        localized_family_names: f.info.localized_family_names.clone(),
         units_per_em: f.info.units_per_em,
         version_major: f.info.version_major,
         version_minor: f.info.version_minor,
@@ -580,6 +582,25 @@ pub fn set_named_metrics(
     edit(&state, |f| {
         let mut next = f.clone();
         next.info.named_metrics = metrics;
+        Ok(next)
+    })
+}
+
+/// The family name in other languages, by Glyphs language tag; an empty name keeps
+/// the row while it is typed and is dropped at export.
+#[tauri::command]
+pub fn set_localized_family_names(
+    state: Doc,
+    names: BTreeMap<String, String>,
+) -> CmdResult<FontInfoView> {
+    if let Some(n) = names.values().find(|n| n.chars().count() > 63) {
+        return Err(format!(
+            "Family name \"{n}\" is too long; use at most 63 characters."
+        ));
+    }
+    edit(&state, |f| {
+        let mut next = f.clone();
+        next.info.localized_family_names = names;
         Ok(next)
     })
 }

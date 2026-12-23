@@ -629,6 +629,32 @@ fn variable_subset(
     Ok((reduced, warnings))
 }
 
+/// Writes family names in other languages into a font's name table.
+fn localized_families(
+    report: &mut ExportReport,
+    label: &str,
+    names_by_language: &BTreeMap<String, String>,
+    bytes: Vec<u8>,
+) -> Vec<u8> {
+    match names::add_localized_families(&bytes, names_by_language) {
+        Ok((b, skipped)) => {
+            if !skipped.is_empty() {
+                report.warnings.push(format!(
+                    "{label}: no Windows language for {}; those family names were left out.",
+                    skipped.join(", ")
+                ));
+            }
+            b
+        }
+        Err(e) => {
+            report.problems.push(format!(
+                "{label}: {e}; exported without localized family names."
+            ));
+            bytes
+        }
+    }
+}
+
 /// The file stem of a static font: "<Family>-<Style>", using the instance's own family.
 fn static_stem(font: &Font, style: &str, inst: Option<&Instance>) -> String {
     if let Some(f) = inst
@@ -1276,6 +1302,8 @@ fn build(
                     bytes
                 }
             };
+            let bytes =
+                localized_families(report, label, &stat_font.info.localized_family_names, bytes);
             let tt = truetype(
                 report, label, file_base, &bytes, None, true, None, stat_font,
             );
@@ -1372,6 +1400,8 @@ fn build(
                             .filter(|f| !f.is_empty())
                         {
                             r.info.family_name = f.to_string();
+                            // The font's other languages name another family.
+                            r.info.localized_family_names.clear();
                         }
                         r.info
                             .custom_parameters
@@ -1552,29 +1582,17 @@ fn build(
                     let inst_family = inst.map_or(font.info.family_name.as_str(), |i| {
                         i.family(&font.info.family_name)
                     });
-                    // Family names in other languages.
-                    let bytes = match inst.filter(|i| !i.localized_family_names.is_empty()) {
-                        Some(i) => {
-                            match names::add_localized_families(&bytes, &i.localized_family_names) {
-                                Ok((b, skipped)) => {
-                                    if !skipped.is_empty() {
-                                        report.warnings.push(format!(
-                                        "{style}: no Windows language for {}; those family names were left out.",
-                                        skipped.join(", ")
-                                    ));
-                                    }
-                                    b
-                                }
-                                Err(e) => {
-                                    report.problems.push(format!(
-                                        "{style}: {e}; exported without localized family names."
-                                    ));
-                                    bytes
-                                }
-                            }
+                    // Family names in other languages: the instance's own, else the
+                    // font's unless the instance is another family.
+                    let none = BTreeMap::new();
+                    let local = match inst {
+                        Some(i) if !i.localized_family_names.is_empty() => {
+                            &i.localized_family_names
                         }
-                        None => bytes,
+                        Some(i) if i.has_own_family(&font.info.family_name) => &none,
+                        _ => &font.info.localized_family_names,
                     };
+                    let bytes = localized_families(&mut report, style, local, bytes);
                     // "Export kern Table": a legacy kern table next to GPOS.
                     let bytes = if font.info.export_kern_table {
                         match kern::kern_table(&bytes, &ufo, &production_to_name) {
@@ -5023,6 +5041,40 @@ pub(crate) mod tests {
             localized_family_names: Default::default(),
             custom_parameters: Vec::new(),
         }
+    }
+
+    #[test]
+    fn the_family_name_in_other_languages_reaches_static_and_variable_fonts() {
+        // SMO-492: the font's own translations, except where an instance is
+        // another family.
+        let mut f = two_masters();
+        let family = f.info.family_name.clone();
+        let other = format!("{family} Deca");
+        f.instances = vec![
+            instance("Regular", 400.0, None),
+            instance("Regular", 400.0, Some(&other)),
+        ];
+        f.info
+            .localized_family_names
+            .insert("DEU".into(), "Zehn".into());
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(true, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let mut german = 0;
+        for file in r.files.iter() {
+            let bytes = std::fs::read(&file.path).unwrap();
+            let font = FontRef::new(&bytes).unwrap();
+            let name = font.name().unwrap();
+            let found = name.name_record().iter().any(|r| {
+                r.language_id() == 0x0407
+                    && r.string(name.string_data())
+                        .is_ok_and(|s| s.to_string().starts_with("Zehn"))
+            });
+            let deca = name_at(&bytes, 1, 3).is_some_and(|n| n.starts_with(&other));
+            assert_eq!(found, !deca, "{}", file.path);
+            german += usize::from(found);
+        }
+        assert!(german >= 2, "the static and the variable font");
     }
 
     #[test]
