@@ -1085,21 +1085,107 @@ fn feature_block(code: &str, i: usize) -> Option<(String, String, usize)> {
     Some((tag, body, end))
 }
 
-fn features(code: &str) -> String {
-    let (prefix, blocks) = split_features(code);
-    // Reading puts a comment naming each prefix above its code; writing that comment
-    // back would add one more on every save.
-    let mut prefix = prefix.trim();
-    while let Some(rest) = prefix.strip_prefix("# Prefix: Prefix") {
-        prefix = rest.trim_start();
+/// A class or prefix: its name, code and whether Glyphs generates it.
+struct Snippet {
+    name: String,
+    code: String,
+    automatic: bool,
+}
+
+/// Takes the `# automatic` line reading puts above generated code.
+fn automatic(text: &str) -> (bool, &str) {
+    match text.strip_prefix("# automatic\n") {
+        Some(rest) => (true, rest),
+        None => (false, text),
     }
+}
+
+/// The `@Name = [ … ];` definition at the start of `text`, and what follows it.
+fn class_definition(text: &str) -> Option<(Snippet, &str)> {
+    let (automatic, text) = automatic(text.trim_start());
+    let rest = text.strip_prefix('@')?;
+    let len = rest.find(|c: char| c.is_whitespace() || c == '=')?;
+    let name = rest[..len].to_string();
+    let body = rest[len..].trim_start().strip_prefix('=')?;
+    let body = body.trim_start().strip_prefix('[')?;
+    let mut comment = false;
+    let (close, _) = body.char_indices().find(|&(_, c)| {
+        comment = c == '#' || (comment && c != '\n');
+        !comment && c == ']'
+    })?;
+    let after = body[close + 1..].trim_start().strip_prefix(';')?;
+    let code = &body[..close];
+    let code = code.strip_prefix(' ').unwrap_or(code);
+    let code = code.strip_suffix('\n').unwrap_or(code).to_string();
+    Some((
+        Snippet {
+            name,
+            code,
+            automatic,
+        },
+        after,
+    ))
+}
+
+/// Splits what isn't a feature back into the classes and prefixes reading joined:
+/// classes come first, then each prefix under a comment with its name.
+fn split_prefix(text: &str) -> (Vec<Snippet>, Vec<Snippet>) {
+    const HEADER: &str = "# Prefix: ";
+    let mut sections = Vec::new();
+    let mut head = String::new();
+    for line in text.split_inclusive('\n') {
+        if let Some(name) = line.strip_prefix(HEADER) {
+            sections.push((name.trim().to_string(), String::new()));
+        } else if let Some((_, code)) = sections.last_mut() {
+            code.push_str(line);
+        } else {
+            head.push_str(line);
+        }
+    }
+    let mut classes = Vec::new();
+    let mut rest = head.as_str();
+    while let Some((class, after)) = class_definition(rest) {
+        classes.push(class);
+        rest = after;
+    }
+    // Code that no prefix comment names.
+    if !rest.trim().is_empty() {
+        sections.insert(0, ("Prefix".to_string(), rest.trim_start().to_string()));
+    }
+    let prefixes = sections
+        .into_iter()
+        .map(|(name, code)| {
+            let (automatic, code) = automatic(&code);
+            Snippet {
+                name,
+                code: code.trim_end().to_string(),
+                automatic,
+            }
+        })
+        .collect();
+    (classes, prefixes)
+}
+
+fn features(code: &str) -> String {
+    let (rest, blocks) = split_features(code);
+    let (classes, prefixes) = split_prefix(&rest);
     let mut s = String::new();
-    if !prefix.is_empty() {
-        let _ = writeln!(
-            s,
-            "featurePrefixes = (\n{{\ncode = {};\nname = Prefix;\n}}\n);",
-            q(prefix)
-        );
+    for (key, list) in [("classes", classes), ("featurePrefixes", prefixes)] {
+        if list.is_empty() {
+            continue;
+        }
+        let items: Vec<String> = list
+            .iter()
+            .map(|x| {
+                let automatic = if x.automatic { "automatic = 1;\n" } else { "" };
+                format!(
+                    "{{\n{automatic}code = {};\nname = {};\n}}",
+                    q(&x.code),
+                    q(&x.name)
+                )
+            })
+            .collect();
+        let _ = writeln!(s, "{key} = (\n{}\n);", items.join(",\n"));
     }
     if !blocks.is_empty() {
         let feats: Vec<String> = blocks
@@ -1562,7 +1648,9 @@ fn glyphs_source_text(font: &Font) -> String {
             }
             mvals.push(format!("{{pos = {};}}", num(mv.italic_angle)));
             for p in &custom {
+                // Not twice, when this master's zone there already sits on a metric.
                 let over_part = zone_at(m, *p)
+                    .filter(|_| !std_pos(m).contains(p))
                     .map(|o| format!(" over = {};", num(o)))
                     .unwrap_or_default();
                 mvals.push(format!("{{pos = {};{over_part}}}", num(*p)));
@@ -1863,11 +1951,25 @@ value = {};
             e
         })
         .collect();
-    for vf in &font.variable_fonts {
-        let mut vp = vec![format!(
-            "{{\nname = fileName;\nvalue = {};\n}}",
-            q(&vf.file_name)
-        )];
+    for (n, vf) in font.variable_fonts.iter().enumerate() {
+        // Glyphs derives the file name from the family name when none is given, so
+        // writing that default would pin it through a family rename.
+        let family: String = font.info.family_name.split_whitespace().collect();
+        let default = if n == 0 {
+            format!("{family}-VF")
+        } else {
+            format!(
+                "{family}-{}-VF",
+                vf.name.split_whitespace().collect::<String>()
+            )
+        };
+        let mut vp = Vec::new();
+        if vf.file_name != default {
+            vp.push(format!(
+                "{{\nname = fileName;\nvalue = {};\n}}",
+                q(&vf.file_name)
+            ));
+        }
         if !vf.axis_mappings.is_empty() {
             let entries: Vec<String> = vf
                 .axis_mappings
