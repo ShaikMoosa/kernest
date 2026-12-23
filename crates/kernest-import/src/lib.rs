@@ -17,11 +17,14 @@ mod metrics;
 mod plist;
 mod project;
 mod svg;
+mod truetype;
+mod type1;
 mod ufo;
 mod ufo_inplace;
 mod vector;
 mod woff2;
 
+pub use compiled::collection_faces;
 pub use glyphs::ttfautohint_options;
 pub use glyphs_write::{glyphs_source, glyphs_source_as, write_glyphs};
 pub use inplace::{losses, InPlace, Saved};
@@ -61,7 +64,7 @@ pub struct Imported {
 }
 
 /// File types that can be imported, for file dialogs.
-pub const EXTENSIONS: [&str; 8] = [
+pub const EXTENSIONS: [&str; 10] = [
     "glyphs",
     "glyphspackage",
     "glyphsproject",
@@ -69,12 +72,20 @@ pub const EXTENSIONS: [&str; 8] = [
     "designspace",
     "otf",
     "ttf",
+    "ttc",
+    "pfb",
     "woff2",
 ];
 
 /// Imports a font source (`.glyphs`, `.glyphspackage`, `.ufo`, `.designspace`) or a
-/// compiled font (`.otf`, `.ttf`, `.woff2`).
+/// compiled font (`.otf`, `.ttf`, `.ttc`, `.pfb`, `.woff2`). A collection opens its
+/// first font.
 pub fn import(path: &Path) -> Result<Imported, String> {
+    import_face(path, 0)
+}
+
+/// [`import`], opening font number `face` of a collection (see [`collection_faces`]).
+pub fn import_face(path: &Path, face: u32) -> Result<Imported, String> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -87,12 +98,12 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         "glyphs" | "glyphspackage" => glyphs::import(path)?,
         "ufo" => ufo::import_ufo(path)?,
         "designspace" => ufo::import_designspace(path)?,
-        "otf" | "ttf" | "woff2" => compiled::import_compiled(path)?,
+        "otf" | "ttf" | "ttc" | "pfb" | "woff2" => compiled::import_compiled_face(path, face)?,
         // SMO-67: a project opens its font with the project's instances.
         // (its font was checked when it was imported).
         "glyphsproject" => return project::open_project(path).map(|p| p.imported),
         _ => {
-            let kinds = ".glyphs, .glyphspackage, .glyphsproject, .ufo, .designspace, .otf, .ttf and .woff2";
+            let kinds = ".glyphs, .glyphspackage, .glyphsproject, .ufo, .designspace, .otf, .ttf, .ttc, .pfb and .woff2";
             return Err(format!(
                 "Kernest can import {kinds} files, not \"{}\".",
                 path.display()

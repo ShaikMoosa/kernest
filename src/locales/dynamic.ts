@@ -378,6 +378,8 @@ export const DYNAMIC_KEYS = [
   "Remove Overlap",
   "Tidy up Paths",
   "Round Coordinates",
+  "Convert to Cubic",
+  "Convert to Quadratic",
   "Decompose Components",
   "Update Metrics",
   "Set Anchors",

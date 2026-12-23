@@ -8,6 +8,8 @@ const OPERATIONS: { id: string; label: string; perMaster?: boolean }[] = [
   { id: "remove-overlap", label: "Remove Overlap", perMaster: true },
   { id: "tidy-up", label: "Tidy up Paths", perMaster: true },
   { id: "round-coordinates", label: "Round Coordinates", perMaster: true },
+  { id: "to-cubic", label: "Convert to Cubic" },
+  { id: "to-quadratic", label: "Convert to Quadratic" },
   { id: "decompose", label: "Decompose Components" },
   { id: "update-metrics", label: "Update Metrics" },
   { id: "set-anchors", label: "Set Anchors" },

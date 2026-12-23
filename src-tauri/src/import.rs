@@ -1,12 +1,12 @@
 //! The Import command: reads a Glyphs, UFO or designspace source, or a compiled
-//! .otf/.ttf/.woff2 font, on a background thread and opens it as a new, unsaved Kernest font.
+//! .otf/.ttf/.ttc/.pfb/.woff2 font, on a background thread and opens it as a new, unsaved Kernest font.
 
 use std::path::{Path, PathBuf};
 
 use kernest_core::{geometry, Font, Shape};
 use kernest_import::{
-    apply_metrics_to, from_font, import, parse_afm, parse_metrics, vector_shapes, write_glyphs,
-    write_metrics, KeepSide, MetricsScope, Placement, VectorKind, EXTENSIONS,
+    apply_metrics_to, from_font, import, import_face, parse_afm, parse_metrics, vector_shapes,
+    write_glyphs, write_metrics, KeepSide, MetricsScope, Placement, VectorKind, EXTENSIONS,
 };
 use serde::Serialize;
 use tauri::State;
@@ -28,6 +28,16 @@ pub struct ImportView {
     source: String,
     /// Save writes back to `source`.
     in_place: bool,
+}
+
+/// The fonts in a `.ttc` collection, to ask which one to open (SMO-477).
+#[tauri::command]
+pub async fn collection_faces(path: String) -> CmdResult<Vec<String>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        kernest_import::collection_faces(Path::new(path.trim()))
+    })
+    .await
+    .map_err(|e| format!("Import stopped unexpectedly: {e}"))?
 }
 
 /// `.ufo` and `.glyphspackage` sources are folders; accept the folder itself or any file
@@ -53,6 +63,7 @@ pub async fn import_font(
     state: Doc,
     settings: State<'_, crate::settings::SettingsState>,
     path: String,
+    face: Option<u32>,
 ) -> CmdResult<ImportView> {
     let keep_names = settings
         .0
@@ -62,10 +73,11 @@ pub async fn import_font(
         .keep_imported_names;
     let source = resolve(Path::new(path.trim()));
     let src = source.clone();
-    let imported =
-        tauri::async_runtime::spawn_blocking(move || import_with_names(&src, keep_names))
-            .await
-            .map_err(|e| format!("Import stopped unexpectedly: {e}"))??;
+    let imported = tauri::async_runtime::spawn_blocking(move || {
+        import_with_names(&src, face.unwrap_or(0), keep_names)
+    })
+    .await
+    .map_err(|e| format!("Import stopped unexpectedly: {e}"))??;
     // Custom glyph data next to the source file applies, as in Glyphs (SMO-57).
     crate::commands::load_custom_glyph_data(source.parent());
     let view = replace_dirty(&state, imported.font)?;
@@ -139,8 +151,12 @@ pub async fn open_glyphs(
 
 /// Imports a font; unless `keep_names` (Settings › User, SMO-69), glyphs named by
 /// their code point (`uni0041`) get standard names, with a note.
-fn import_with_names(path: &Path, keep_names: bool) -> CmdResult<kernest_import::Imported> {
-    let mut imported = import(path)?;
+fn import_with_names(
+    path: &Path,
+    face: u32,
+    keep_names: bool,
+) -> CmdResult<kernest_import::Imported> {
+    let mut imported = import_face(path, face)?;
     name_glyphs(&mut imported, keep_names)?;
     Ok(imported)
 }
@@ -776,9 +792,9 @@ mod tests {
         let mut f = kernest_core::sample::sample_font();
         f.glyph_mut("A").unwrap().name = "uni0041".into();
         kernest_import::write_glyphs(&f, &path).unwrap();
-        let kept = import_with_names(&path, true).unwrap();
+        let kept = import_with_names(&path, 0, true).unwrap();
         assert!(kept.font.glyph("uni0041").is_some());
-        let renamed = import_with_names(&path, false).unwrap();
+        let renamed = import_with_names(&path, 0, false).unwrap();
         assert!(renamed.font.glyph("A").is_some());
         assert!(renamed.font.glyph("uni0041").is_none());
         assert!(

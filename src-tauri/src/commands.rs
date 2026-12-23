@@ -1486,11 +1486,12 @@ pub fn set_glyph_hints(
     layer_view_of(doc, &glyph, &master_id)
 }
 
-/// Path › Correct Path Direction ("correct-direction"), Add Extremes ("add-extremes")
-/// or Add Nodes at Inflections ("add-inflections"),
+/// Path › Correct Path Direction ("correct-direction"), Add Extremes ("add-extremes"),
+/// Add Nodes at Inflections ("add-inflections") or Convert to Cubic / Quadratic
+/// ("to-cubic", "to-quadratic"),
 /// as one undoable step. The change is worked out on `master_id`'s layer and, when the
 /// glyph's masters are compatible, applied to every master the same way so they stay
-/// compatible. `paths` limits Add Extremes to those paths.
+/// compatible. `paths` limits Add Extremes and the conversions to those paths.
 #[tauri::command]
 pub fn path_operation(
     state: Doc,
@@ -1525,9 +1526,27 @@ pub fn path_operation(
     } else {
         vec![master_id.clone()]
     };
+    let tolerance = kernest_core::curves::tolerance(doc.font.info.units_per_em);
     let mut next = doc.font.clone();
     let ng = next.glyph_mut(&glyph).expect("glyph exists");
     match operation.as_str() {
+        // SMO-477: Path > Other > Convert to Cubic / Quadratic, the targets together.
+        "to-cubic" | "to-quadratic" => {
+            let to = kernest_core::batch::curve_kind(&operation).expect("checked above");
+            let mut layers: Vec<&mut kernest_core::Layer> = ng
+                .layers
+                .iter_mut()
+                .filter(|l| targets.iter().any(|t| t == l.key()))
+                .collect();
+            // The edited layer first: its segments decide what "selected" means.
+            layers.sort_by_key(|l| l.key() != master_id);
+            kernest_core::curves::convert(
+                &mut layers,
+                to,
+                paths.as_deref().filter(|p| !p.is_empty()),
+                tolerance,
+            );
+        }
         "correct-direction" => {
             let plan = pathops::direction_plan(current);
             for id in &targets {

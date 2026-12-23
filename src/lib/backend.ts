@@ -1576,7 +1576,9 @@ export interface Backend {
   updateGlyphInfo(names: string[]): Promise<DocStatus>;
   searchGlyphInfo(query: string): Promise<GlyphInfoRow[]>;
   /** Opens a .glyphs, .glyphspackage, .ufo or .designspace source as a new, unsaved font. */
-  importFont(path: string): Promise<ImportResult>;
+  importFont(path: string, face?: number): Promise<ImportResult>;
+  /** The names of the fonts in a .ttc collection; empty for a single font. */
+  collectionFaces(path: string): Promise<string[]>;
   /** Opens a .glyphs file that Save writes back. */
   openGlyphs(path: string): Promise<ImportResult>;
   /** What saving a .glyphs file would lose or overwrite; empty otherwise. */
@@ -1768,13 +1770,15 @@ export interface Backend {
   pythonInfo(): Promise<PythonInfo>;
 }
 
-export type PathOperation = "correct-direction" | "add-extremes" | "add-inflections" | "remove-overlap";
+export type PathOperation = "correct-direction" | "add-extremes" | "add-inflections" | "remove-overlap" | "to-cubic" | "to-quadratic";
 export type BatchOperation =
   | "correct-direction"
   | "remove-overlap"
   | "tidy-up"
   | "round-coordinates"
   | "decompose"
+  | "to-cubic"
+  | "to-quadratic"
   | `fit-curve:${string}`;
 export type PasteMode = "add" | "same-name" | "selection" | "components" | "parts";
 
@@ -2261,7 +2265,8 @@ const tauriBackend: Backend = {
   pasteSpecial: (mode, targets, glyphs, bases, parts) => invoke("paste_special", { mode, targets, glyphs, bases, parts }),
   updateGlyphInfo: (names) => invoke("update_glyph_info", { names }),
   searchGlyphInfo: (query) => invoke("search_glyph_info", { query }),
-  importFont: (path) => invoke("import_font", { path }),
+  importFont: (path, face) => invoke("import_font", { path, face }),
+  collectionFaces: (path) => invoke("collection_faces", { path }),
   openGlyphs: (path) => invoke("open_glyphs", { path }),
   glyphsSaveCheck: () => invoke("glyphs_save_check"),
   glyphsCopyCheck: () => invoke("glyphs_copy_check"),
@@ -3179,6 +3184,9 @@ const mockBackend: Backend = {
   },
   async importFont() {
     throw "Importing fonts needs the desktop app (npm run tauri dev).";
+  },
+  async collectionFaces() {
+    return [];
   },
   async openGlyphs() {
     throw "Opening .glyphs needs the desktop app (npm run tauri dev).";
