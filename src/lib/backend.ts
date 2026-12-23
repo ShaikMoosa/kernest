@@ -1718,7 +1718,8 @@ export interface Backend {
   resetAnchors(glyph: string, masterId: string, allMasters: boolean): Promise<LayerView>;
   /** The marks that attach to an anchor, drawn on it (Appearance › Mark Cloud). */
   markCloud(glyph: string, masterId: string, anchor: string): Promise<CloudMark[]>;
-  setComponentAlign(glyph: string, masterId: string, index: number, align: boolean): Promise<LayerView>;
+  /** `indices` count the layer's components only. */
+  setComponentAlign(glyph: string, masterId: string, indices: number[], align: boolean): Promise<LayerView>;
   /** Which anchor a component attaches to, such as "top_viet" (null: its plain one), in every master. */
   setComponentAnchor(glyph: string, masterId: string, index: number, anchor: string | null): Promise<LayerView>;
   /** `replace` also rebuilds glyphs that already have outlines. */
@@ -2359,7 +2360,7 @@ const tauriBackend: Backend = {
   setDefaultAnchors: (glyphs) => invoke("set_default_anchors", { glyphs }),
   resetAnchors: (glyph, masterId, allMasters) => invoke("reset_anchors", { glyph, masterId, allMasters }),
   markCloud: (glyph, masterId, anchor) => invoke("mark_cloud", { glyph, masterId, anchor }),
-  setComponentAlign: (glyph, masterId, index, align) => invoke("set_component_align", { glyph, masterId, index, align }),
+  setComponentAlign: (glyph, masterId, indices, align) => invoke("set_component_align", { glyph, masterId, indices, align }),
   setComponentAnchor: (glyph, masterId, index, anchor) => invoke("set_component_anchor", { glyph, masterId, index, anchor }),
   createComposites: (names, replace) => invoke("create_composites", { names, replace: replace ?? null }),
   addComponentToAll: (glyph, masterId, base) => invoke("add_component_to_all", { glyph, masterId, base }),

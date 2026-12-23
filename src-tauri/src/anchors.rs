@@ -306,40 +306,55 @@ pub fn set_default_anchors(state: Doc, glyphs: Vec<String>) -> CmdResult<Default
     set_default_anchors_in(doc, &glyphs)
 }
 
+/// The place in the layer's shapes of its `index`th component, which is how the
+/// editor counts them: outlines can come before.
+fn shape_index(font: &Font, glyph: &str, key: &str, index: usize) -> CmdResult<usize> {
+    font.glyph(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?
+        .layer(key)
+        .ok_or_else(|| format!("\"{glyph}\" has no layer \"{key}\"."))?
+        .shapes
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| matches!(s, Shape::Component { .. }))
+        .nth(index)
+        .map(|(i, _)| i)
+        .ok_or_else(|| "There is no such component.".into())
+}
+
 fn set_component_align_in(
     doc: &mut Document,
     glyph: &str,
     key: &str,
-    index: usize,
+    indices: &[usize],
     align: bool,
 ) -> CmdResult<LayerView> {
     ensure_glyph_unlocked(&doc.font, glyph)?;
     let mut next = doc.font.clone();
-    let layer = next
-        .glyph_mut(glyph)
-        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?
-        .layer_mut(key)
-        .ok_or_else(|| format!("\"{glyph}\" has no layer \"{key}\"."))?;
-    match layer.shapes.get_mut(index) {
-        Some(Shape::Component { align: a, .. }) => *a = align,
-        _ => return Err("There is no such component.".into()),
+    for &index in indices {
+        let at = shape_index(&next, glyph, key, index)?;
+        let layer = next.glyph_mut(glyph).and_then(|g| g.layer_mut(key));
+        if let Some(Shape::Component { align: a, .. }) = layer.and_then(|l| l.shapes.get_mut(at)) {
+            *a = align;
+        }
     }
     let next = anchors::align_glyph(&next, glyph)?;
     let next = anchors::align_dependents(&next, glyph)?;
     apply_edit(doc, next, glyph, key)
 }
 
+/// Turns automatic alignment on or off for the chosen components, as one step.
 #[tauri::command]
 pub fn set_component_align(
     state: Doc,
     glyph: String,
     master_id: String,
-    index: usize,
+    indices: Vec<usize>,
     align: bool,
 ) -> CmdResult<LayerView> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    set_component_align_in(doc, &glyph, &master_id, index, align)
+    set_component_align_in(doc, &glyph, &master_id, &indices, align)
 }
 
 fn set_component_anchor_in(
@@ -350,7 +365,8 @@ fn set_component_anchor_in(
     anchor: Option<&str>,
 ) -> CmdResult<LayerView> {
     ensure_glyph_unlocked(&doc.font, glyph)?;
-    let next = anchors::set_component_anchor(&doc.font, glyph, key, index, anchor)?;
+    let at = shape_index(&doc.font, glyph, key, index)?;
+    let next = anchors::set_component_anchor(&doc.font, glyph, key, at, anchor)?;
     apply_edit(doc, next, glyph, key)
 }
 
@@ -608,7 +624,7 @@ mod tests {
             .layer("m01")
             .unwrap()
             .clone();
-        let v = set_component_align_in(&mut doc, "Aacute", "m01", 1, false).unwrap();
+        let v = set_component_align_in(&mut doc, "Aacute", "m01", &[1], false).unwrap();
         assert!(!v.components[1].align);
         // Manual placement keeps the position; only the flag changes.
         let transform = |l: &Layer| match &l.shapes[1] {
@@ -617,9 +633,9 @@ mod tests {
         };
         let manual = doc.font.glyph("Aacute").unwrap().layer("m01").unwrap();
         assert_eq!(transform(manual), transform(&aligned));
-        let v = set_component_align_in(&mut doc, "Aacute", "m01", 1, true).unwrap();
+        let v = set_component_align_in(&mut doc, "Aacute", "m01", &[1], true).unwrap();
         assert!(v.components[1].align);
-        assert!(set_component_align_in(&mut doc, "Aacute", "m01", 9, true).is_err());
+        assert!(set_component_align_in(&mut doc, "Aacute", "m01", &[9], true).is_err());
     }
 
     #[test]
