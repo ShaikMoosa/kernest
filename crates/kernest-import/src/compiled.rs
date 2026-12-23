@@ -11,8 +11,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use kernest_core::{
-    Anchor, Axis, AxisValue, Codepoint, Font, FontInfo, Glyph, Instance, KernPair, Layer, Master,
-    Metrics, Node, NodeKind, Path as KPath, Shape,
+    glyphdata::Category, Anchor, Axis, AxisValue, Codepoint, Font, FontInfo, Glyph, Instance,
+    KernPair, Layer, Master, Metrics, Node, NodeKind, Path as KPath, Shape,
 };
 use skrifa::instance::{Location, Size};
 use skrifa::outline::pen::PathElement;
@@ -36,6 +36,33 @@ pub fn import_compiled(path: &Path) -> Result<Imported, String> {
     let font = FontRef::new(&data)
         .map_err(|e| format!("\"{}\" isn't a font Kernest can read: {e}", path.display()))?;
     build(&font)
+}
+
+/// Keeps the font's GDEF classes as glyph property overrides, only where glyph data
+/// would say otherwise, so that export classes the glyphs alike and lookup flags such
+/// as IgnoreMarks still skip the same ones. False when the font has no classes.
+fn keep_gdef_classes(font: &FontRef, index: &HashMap<u32, usize>, glyphs: &mut [Glyph]) -> bool {
+    let Some(Ok(classes)) = font.gdef().ok().and_then(|g| g.glyph_class_def()) else {
+        return false;
+    };
+    for (&gid, &i) in index {
+        let Ok(gid) = u16::try_from(gid) else {
+            continue;
+        };
+        let g = &mut glyphs[i];
+        // 1 base, 2 ligature, 3 mark; 0 (unclassed) and 4 (component) say nothing.
+        let class = classes.get(skrifa::raw::types::GlyphId16::new(gid));
+        let mark = g.category() == Category::Mark;
+        if class == 3 && !mark {
+            g.category_override = Some("Mark".into());
+        } else if matches!(class, 1 | 2) && mark {
+            g.category_override = Some("Letter".into());
+        }
+        if class == 2 && g.subcategory() != "Ligature" {
+            g.subcategory_override = Some("Ligature".into());
+        }
+    }
+    true
 }
 
 /// One master to draw: a name, its user-space location and the normalized location
@@ -200,10 +227,12 @@ fn build(font: &FontRef) -> Result<Imported, String> {
             masters.len()
         ));
     }
-    warnings.push(
-        "Glyph categories (GDEF classes) are re-derived by Kernest from names and unicodes, not imported."
-            .into(),
-    );
+    if !keep_gdef_classes(font, &index, &mut glyphs) {
+        warnings.push(
+            "Glyph categories (GDEF classes) are re-derived by Kernest from names and unicodes, not imported."
+                .into(),
+        );
+    }
 
     // SMO-66: GSUB as feature code (GPOS kerning and anchors are imported above).
     let decompiled = crate::feadecompile::decompile(font);
