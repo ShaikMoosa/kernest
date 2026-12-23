@@ -183,8 +183,9 @@ function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInv
 }
 
 /** Picker for Glyph › Add Component, also used to list the glyphs that use this one. */
-function ComponentPicker({ names, exclude, onPick, onCancel, title }: { names: string[]; exclude: string; onPick: (name: string) => void; onCancel: () => void; title?: string }) {
+function ComponentPicker({ names, exclude, onPick, onCancel, title, offerAllMasters }: { names: string[]; exclude: string; onPick: (name: string, allMasters: boolean) => void; onCancel: () => void; title?: string; offerAllMasters?: boolean }) {
   const [q, setQ] = useState("");
+  const [allMasters, setAllMasters] = useState(false);
   const [index, setIndex] = useState(0);
   const shown = useMemo(() => {
     const raw = q.trim();
@@ -213,18 +214,24 @@ function ComponentPicker({ names, exclude, onPick, onCancel, title }: { names: s
               onKeyDown={(e) => {
                 if (e.key === "ArrowDown") { setIndex((i) => Math.min(i + 1, shown.length - 1)); e.preventDefault(); }
                 else if (e.key === "ArrowUp") { setIndex((i) => Math.max(i - 1, 0)); e.preventDefault(); }
-                else if (e.key === "Enter" && shown[index]) onPick(shown[index]);
+                else if (e.key === "Enter" && shown[index]) onPick(shown[index], allMasters);
                 else if (e.key === "Escape") onCancel();
               }} />
           </label>
           <ul className="picker-list" role="listbox" aria-label={t("Glyphs")}>
             {shown.map((n, i) => (
               <li key={n} role="option" aria-selected={i === index}>
-                <button className={`list-item${i === index ? " is-selected" : ""}`} onClick={() => onPick(n)} onMouseEnter={() => setIndex(i)}>{n}</button>
+                <button className={`list-item${i === index ? " is-selected" : ""}`} onClick={() => onPick(n, allMasters)} onMouseEnter={() => setIndex(i)}>{n}</button>
               </li>
             ))}
             {shown.length === 0 && <li className="k-caption muted">{t("No glyph matches “{query}”.", { query: q })}</li>}
           </ul>
+          {offerAllMasters && (
+            <label className="check-row">
+              <input type="checkbox" checked={allMasters} onChange={(e) => setAllMasters(e.target.checked)} />
+              <span className="k-caption">{t("Add to all masters")}</span>
+            </label>
+          )}
         </div>
       </div>
     </div>
@@ -236,6 +243,8 @@ interface Props {
   masterId: string;
   /** Bumped by the app when the layer changed elsewhere (undo/redo). */
   version: number;
+  /** How many masters the font has, for "Add to all masters". */
+  masterCount: number;
   active: boolean;
   /** All glyph names and widths in the font, for Add Component. */
   glyphs: { name: string; width: number; script?: string }[];
@@ -359,7 +368,7 @@ function AnchorMark({ at, shape, className }: { at: { x: number; y: number }; sh
   return <circle cx={at.x} cy={at.y} r={5} className={className} />;
 }
 
-export function EditView({ glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, onView }: Props) {
+export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, onView }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -2468,8 +2477,19 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
 
   // ---------- Components & clipboard ----------
 
-  const addComponent = useCallback((base: string) => {
+  const addComponent = useCallback((base: string, allMasters = false) => {
     setPicking(false);
+    if (allMasters) {
+      chain.current = chain.current.then(async () => {
+        try {
+          accept(await backend.addComponentToAll(glyph, masterId, base));
+          setSelection(new Set());
+        } catch (e) {
+          onError(e);
+        }
+      });
+      return;
+    }
     const { paths, comps, layer } = latest.current;
     if (!layer) return;
     // Disable Automatic Alignment (SMO-68): new components are placed by hand.
@@ -2480,7 +2500,19 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     commit(paths, next, empty && baseWidth !== undefined ? baseWidth : undefined);
     setSelection(new Set());
     setCompSel(new Set([next.length - 1]));
-  }, [commit, glyphs]);
+  }, [commit, glyphs, glyph, masterId, accept, onError]);
+
+  const decomposeSelected = useCallback((indices: number[]) => {
+    chain.current = chain.current.then(async () => {
+      try {
+        accept(await backend.decomposeComponents(glyph, masterId, indices));
+        setCompSel(new Set());
+        setSelection(new Set());
+      } catch (e) {
+        onError(e);
+      }
+    });
+  }, [glyph, masterId, accept, onError]);
 
   /** Whole paths that contain a selected point, plus selected components. */
   const selectedContent = useCallback(() => {
@@ -3049,6 +3081,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             else onWarning?.(t("There are no {prefix} glyphs yet. Add one (for example {prefix}.serif) and draw its open path.", { prefix: "_corner" }));
           },
         });
+      }
+      // The selected components, or the one under the pointer when it isn't selected.
+      const chosen = m.comp !== null && !compSel.has(m.comp) ? [m.comp] : [...compSel];
+      if (chosen.length && !editingBackground) {
+        rule();
+        add({ label: chosen.length > 1 ? t("Decompose Selected Components") : t("Decompose Component"), onSelect: () => decomposeSelected(chosen) });
       }
       if (m.comp !== null && comps[m.comp]) {
         const comp = m.comp;
@@ -4961,7 +4999,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         <span className="toolbar-hint" title={hint(activeTool, selectShape === "lasso")}>{toolName(activeTool, preset, selectShape === "lasso")}</span>
         {cursor && <span className="k-code">{cursor.x}, {cursor.y}</span>}
       </footer>
-      {picking && <ComponentPicker names={glyphs.map((g) => g.name)} exclude={glyph} onPick={addComponent} onCancel={() => setPicking(false)} />}
+      {picking && <ComponentPicker names={glyphs.map((g) => g.name)} exclude={glyph} offerAllMasters={masterCount > 1 && !editingBackground} onPick={addComponent} onCancel={() => setPicking(false)} />}
       {replacing !== null && <ComponentPicker names={glyphs.map((g) => g.name)} exclude={glyph} onCancel={() => setReplacing(null)} onPick={(base) => {
         const next = comps.map((c, j) => (j === replacing ? { ...c, base, svg: "" } : c));
         setReplacing(null);

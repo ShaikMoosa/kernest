@@ -291,6 +291,8 @@ fn main() {
             anchors::set_component_align,
             anchors::set_component_anchor,
             anchors::create_composites,
+            anchors::add_component_to_all,
+            anchors::decompose_components,
             tools::set_guides,
             tools::set_guide_scope,
             tools::transform,

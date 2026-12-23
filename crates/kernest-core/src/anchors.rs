@@ -1068,6 +1068,17 @@ fn fill_composite(out: &mut Font, name: &str, parts: &[String]) -> R<()> {
             l.anchors = anchors;
         }
     }
+    // Intermediate and alternate layers hold the same components as the masters.
+    if let Some(g) = out.glyph_mut(name) {
+        for l in &mut g.layers {
+            if !l.is_master() && draws_the_glyph(l) {
+                l.shapes = parts
+                    .iter()
+                    .map(|p| Shape::component(p.clone(), IDENTITY))
+                    .collect();
+            }
+        }
+    }
     align_glyph_in_place(out, name)
 }
 
@@ -1112,10 +1123,98 @@ pub fn build_recipes(
     Ok((out, built, kept))
 }
 
+/// Adds `base` as a component to every master of `glyph`, and to its intermediate
+/// and alternate layers so they stay compatible (SMO-496). A layer with nothing in
+/// it takes the base's width.
+pub fn add_component_to_all(font: &Font, glyph: &str, base: &str) -> R<Font> {
+    let target = font.glyph(glyph).ok_or_else(|| no_glyph(glyph))?;
+    let source = font.glyph(base).ok_or_else(|| no_glyph(base))?;
+    if crate::edit::component_creates_cycle(font, glyph, base) {
+        return Err(format!(
+            "\"{base}\" can't be a component of \"{glyph}\": it would contain itself."
+        ));
+    }
+    let widths: Vec<Option<f64>> = target
+        .layers
+        .iter()
+        .map(|l| source.layer(&l.master_id).map(|s| s.width))
+        .collect();
+    let mut out = font.clone();
+    let target = out.glyph_mut(glyph).ok_or_else(|| no_glyph(glyph))?;
+    for (l, width) in target.layers.iter_mut().zip(widths) {
+        if !draws_the_glyph(l) {
+            continue;
+        }
+        if l.shapes.is_empty() {
+            l.width = width.unwrap_or(l.width);
+        }
+        let mut shape = Shape::component(base, IDENTITY);
+        if let Shape::Component { align, .. } = &mut shape {
+            *align = !font.info.disables_automatic_alignment;
+        }
+        l.shapes.push(shape);
+    }
+    align_glyph_in_place(&mut out, glyph)?;
+    align_dependents(&out, glyph)
+}
+
+/// A master, intermediate or alternate layer: not a colour, smart or backup layer.
+fn draws_the_glyph(l: &Layer) -> bool {
+    l.color.is_none()
+        && l.smart.is_none()
+        && (l.is_master() || l.location.is_some() || !l.bracket.is_empty())
+}
+
+/// Turns one component of one layer into outlines: `index` counts the layer's
+/// components only. Nothing else moves: a component that automatic alignment would
+/// now place elsewhere is left where it was, with alignment off (SMO-496).
+pub fn decompose_component(font: &Font, glyph: &str, key: &str, index: usize) -> R<Font> {
+    let shown = aligned_layer(font, glyph, key)?;
+    let (at, shape) = shown
+        .shapes
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| matches!(s, Shape::Component { .. }))
+        .nth(index)
+        .ok_or("There is no such component.")?;
+    if let Shape::Component { base, locked, .. } = shape {
+        if *locked {
+            return Err("Unlock the component first.".into());
+        }
+        if font.glyph(base).is_none() {
+            return Err(no_glyph(base));
+        }
+    }
+    let mut alone = shown.clone();
+    alone.shapes = vec![shape.clone()];
+    let outlines = crate::smart::decompose_layer(font, &alone).shapes;
+    let mut next = shown.clone();
+    next.shapes.splice(at..=at, outlines);
+
+    let mut out = font.clone();
+    let put = |out: &mut Font, layer: Layer| {
+        if let Some(l) = out.glyph_mut(glyph).and_then(|g| g.layer_mut(key)) {
+            *l = layer;
+        }
+    };
+    put(&mut out, next.clone());
+    let laid = aligned_layer(&out, glyph, key)?;
+    let moved = laid.width != next.width || laid.shapes != next.shapes;
+    if moved {
+        for s in &mut next.shapes {
+            if let Shape::Component { align, .. } = s {
+                *align = false;
+            }
+        }
+        put(&mut out, next);
+    }
+    align_dependents(&out, glyph)
+}
+
 /// Builds glyphs from their recipes: one component per part, the base's width and
 /// anchors, aligned in every master. Missing glyphs are added; glyphs that already
-/// have outlines are left alone.
-pub fn create_composites(font: &Font, names: &[String]) -> R<Composites> {
+/// have outlines are left alone, unless `replace` (SMO-496).
+pub fn create_composites(font: &Font, names: &[String], replace: bool) -> R<Composites> {
     let mut out = font.clone();
     let (mut built, mut skipped) = (Vec::new(), Vec::new());
     for name in names {
@@ -1123,12 +1222,16 @@ pub fn create_composites(font: &Font, names: &[String]) -> R<Composites> {
             skipped.push(name.clone());
             continue;
         };
-        if parts.iter().any(|p| out.glyph(p).is_none()) {
+        // A part that is made of this glyph would make it contain itself.
+        if parts
+            .iter()
+            .any(|p| out.glyph(p).is_none() || crate::edit::component_creates_cycle(&out, name, p))
+        {
             skipped.push(name.clone());
             continue;
         }
         match out.glyph(name) {
-            Some(g) if g.locked || g.layers.iter().any(|l| !l.shapes.is_empty()) => {
+            Some(g) if g.locked || (!replace && g.layers.iter().any(|l| !l.shapes.is_empty())) => {
                 skipped.push(name.clone());
                 continue;
             }
@@ -1147,6 +1250,7 @@ pub fn create_composites(font: &Font, names: &[String]) -> R<Composites> {
             }
         }
         fill_composite(&mut out, name, &parts)?;
+        out = align_dependents(&out, name)?;
         built.push(name.clone());
     }
     Ok(Composites {
@@ -1465,7 +1569,7 @@ mod tests {
     #[test]
     fn composites_align_in_every_master() {
         let f = with_a_and_acute();
-        let r = create_composites(&f, &["Aacute".into()]).unwrap();
+        let r = create_composites(&f, &["Aacute".into()], false).unwrap();
         assert_eq!(r.built, ["Aacute"]);
         let f = r.font;
         assert_eq!(f.glyph("Aacute").unwrap().unicodes[0].0, 0xC1);
@@ -1488,7 +1592,7 @@ mod tests {
 
     /// Aacute built from A and acutecomb, in both masters.
     fn aacute() -> Font {
-        create_composites(&with_a_and_acute(), &["Aacute".into()])
+        create_composites(&with_a_and_acute(), &["Aacute".into()], false)
             .unwrap()
             .font
     }
@@ -1751,7 +1855,7 @@ mod tests {
             x: 0.0,
             y: 700.0,
         }];
-        let r = create_composites(&f, &["acircumflexacute".into()]).unwrap();
+        let r = create_composites(&f, &["acircumflexacute".into()], false).unwrap();
         assert_eq!(r.built, ["acircumflexacute"]);
         let l = r
             .font
@@ -1816,7 +1920,7 @@ mod tests {
         l.width = 0.0;
         l.shapes = vec![rect(-80.0, 700.0, 80.0, 780.0)];
         l.anchors = vec![anchor("_top", 0.0, 700.0)];
-        let f = create_composites(&f, &["acircumflexacute".into()])
+        let f = create_composites(&f, &["acircumflexacute".into()], false)
             .unwrap()
             .font;
         let acute = |f: &Font| match &f
@@ -1856,7 +1960,9 @@ mod tests {
     #[test]
     fn hand_placed_components_stay_put() {
         let f = with_a_and_acute();
-        let mut f = create_composites(&f, &["Aacute".into()]).unwrap().font;
+        let mut f = create_composites(&f, &["Aacute".into()], false)
+            .unwrap()
+            .font;
         let l = f.glyph_mut("Aacute").unwrap().layer_mut("m01").unwrap();
         let Shape::Component {
             transform, align, ..
@@ -1926,7 +2032,7 @@ mod tests {
     #[test]
     fn composites_need_their_parts_and_keep_existing_work() {
         let f = sample_font();
-        let r = create_composites(&f, &["Aacute".into(), "A".into()]).unwrap();
+        let r = create_composites(&f, &["Aacute".into(), "A".into()], false).unwrap();
         assert!(r.built.is_empty());
         assert_eq!(r.skipped, ["Aacute", "A"]);
         // A glyph that already has outlines is never rebuilt.
@@ -1939,14 +2045,16 @@ mod tests {
             .layer_mut("m01")
             .unwrap()
             .shapes = vec![rect(0.0, 0.0, 10.0, 10.0)];
-        let r = create_composites(&f, &["Aacute".into()]).unwrap();
+        let r = create_composites(&f, &["Aacute".into()], false).unwrap();
         assert_eq!(r.skipped, ["Aacute"]);
     }
 
     #[test]
     fn moving_a_base_anchor_realigns_composites() {
         let f = with_a_and_acute();
-        let f = create_composites(&f, &["Aacute".into()]).unwrap().font;
+        let f = create_composites(&f, &["Aacute".into()], false)
+            .unwrap()
+            .font;
         let f = move_anchors(&f, "A", "m01", &[("top".into(), 50.0, 10.0)], true).unwrap();
         let f = align_dependents(&f, "A").unwrap();
         for (m, expect) in [("m01", (350.0, -10.0)), ("m02", (400.0, 40.0))] {
@@ -1988,7 +2096,7 @@ mod tests {
         let f = add_glyphs(&f, &parse_glyph_list("A").unwrap())
             .unwrap()
             .font;
-        let r = create_composites(&f, &["Aacute".into(), "aacute.sc".into()]).unwrap();
+        let r = create_composites(&f, &["Aacute".into(), "aacute.sc".into()], false).unwrap();
         assert_eq!(r.built, ["Aacute", "aacute.sc"]);
         let bases = |n: &str| -> Vec<String> {
             r.font.glyph(n).unwrap().layers[0]
@@ -2038,5 +2146,83 @@ mod tests {
         assert!(mark_cloud(&f, "acutecomb", "m01", "_top", 10).is_empty());
         assert!(mark_cloud(&f, "A", "m01", "bottom", 10).is_empty());
         assert!(mark_cloud(&f, "A", "m01", "top", 0).is_empty());
+    }
+
+    fn components(font: &Font, glyph: &str, key: &str) -> Vec<(String, bool)> {
+        font.glyph(glyph)
+            .unwrap()
+            .layer(key)
+            .unwrap()
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Component { base, align, .. } => Some((base.clone(), *align)),
+                Shape::Path(_) => None,
+            })
+            .collect()
+    }
+
+    /// SMO-496: every master gets the component, and an empty one the base's width.
+    #[test]
+    fn a_component_is_added_to_every_master() {
+        let mut f = sample_font();
+        let keys: Vec<String> = f.masters.iter().map(|m| m.id.clone()).collect();
+        for l in &mut f.glyph_mut("O").unwrap().layers {
+            l.shapes.clear();
+        }
+        let out = add_component_to_all(&f, "O", "H").unwrap();
+        for key in &keys {
+            assert_eq!(components(&out, "O", key), [("H".to_string(), true)]);
+            let width = |n: &str| out.glyph(n).unwrap().layer(key).unwrap().width;
+            assert_eq!(width("O"), width("H"));
+        }
+        assert!(add_component_to_all(&out, "H", "O").is_err());
+    }
+
+    /// SMO-496: only the chosen component becomes outlines, and the other stays put.
+    #[test]
+    fn one_component_is_decomposed_without_moving_the_rest() {
+        let mut f = sample_font();
+        let key = f.masters[0].id.clone();
+        let l = f.glyph_mut("O").unwrap().layer_mut(&key).unwrap();
+        l.anchors.clear();
+        l.shapes = vec![
+            Shape::component("H", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]),
+            Shape::component("A", [1.0, 0.0, 0.0, 1.0, 40.0, 0.0]),
+        ];
+        let before = aligned_layer(&f, "O", &key).unwrap();
+        let out = decompose_component(&f, "O", &key, 0).unwrap();
+        let after = aligned_layer(&out, "O", &key).unwrap();
+        assert_eq!(components(&out, "O", &key).len(), 1);
+        assert_eq!(after.width, before.width);
+        let h = f.glyph("H").unwrap().layer(&key).unwrap().shapes.len();
+        assert_eq!(after.shapes.len(), h + 1);
+        let last = |l: &Layer| match l.shapes.last() {
+            Some(Shape::Component { transform, .. }) => *transform,
+            _ => panic!("expected a component"),
+        };
+        assert_eq!(last(&after), last(&before));
+        assert!(decompose_component(&f, "O", &key, 2).is_err());
+    }
+
+    /// SMO-496: replacing builds over outlines; without it they are kept.
+    #[test]
+    fn a_composite_can_replace_outlines() {
+        let mut f = with_a_and_acute();
+        let key = f.masters[0].id.clone();
+        f = create_composites(&f, &["Aacute".into()], false)
+            .unwrap()
+            .font;
+        let square = rect(0.0, 0.0, 10.0, 10.0);
+        f.glyph_mut("Aacute")
+            .unwrap()
+            .layer_mut(&key)
+            .unwrap()
+            .shapes = vec![square];
+        let names = ["Aacute".to_string()];
+        assert_eq!(create_composites(&f, &names, false).unwrap().built.len(), 0);
+        let r = create_composites(&f, &names, true).unwrap();
+        assert_eq!(r.built.len(), 1);
+        assert_eq!(components(&r.font, "Aacute", &key).len(), 2);
     }
 }
