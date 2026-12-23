@@ -157,7 +157,7 @@ export default function App() {
   const [fillPreview, toggleFillPreview] = useViewToggle("kernest.fillPreview", true);
   const [showBackgroundNodes, toggleBackgroundNodes] = useViewToggle("kernest.showBackgroundNodes", false);
   const [showPreview, togglePreview] = useViewToggle("kernest.showPreview", false);
-  const [importNotes, setImportNotes] = useState<{ source: string; familyName: string; warnings: string[] } | null>(null);
+  const [importNotes, setImportNotes] = useState<{ source: string; familyName: string; warnings: string[]; inPlace?: boolean } | null>(null);
   const [toast, setToast] = useState<{ kind: "info" | "danger"; text: string; action?: { label: string; run: () => void } } | null>(null);
   // ---------- Scripts, plug-ins and settings (phase 6) ----------
   const [scripts, setScripts] = useState<ScriptEntry[]>([]);
@@ -333,7 +333,7 @@ export default function App() {
         const r = await backend.openGlyphs(path);
         loadDocument(r.view);
         if (r.inPlace) setRecents(rememberRecent(r.source, r.view.familyName));
-        if (r.warnings.length > 0) setImportNotes({ source: r.source, familyName: r.view.familyName, warnings: r.warnings });
+        if (r.warnings.length > 0) setImportNotes({ source: r.source, familyName: r.view.familyName, warnings: r.warnings, inPlace: r.inPlace });
         return r.view;
       }
       const view = await backend.openFont(path);
@@ -1822,7 +1822,7 @@ export default function App() {
     },
   ];
 
-  const title = font ? `${font.familyName}${font.path ? (/\.(glyphs|glyphspackage|ufo)$/i.exec(font.path)?.[0].toLowerCase() ?? ".kernest") : ""}${status.dirty ? ` • ${t("Edited")}` : ""} — Kernest` : "Kernest";
+  const title = font ? `${font.path ? fileName(font.path.replace(/[\\/]+$/, "")) : font.familyName}${status.dirty ? ` • ${t("Edited")}` : ""} — Kernest` : "Kernest";
 
   const viewClasses = [
     settings.appearance.cellUnicode === false ? " hide-cell-unicode" : "",

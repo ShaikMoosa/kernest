@@ -13,8 +13,9 @@ const isBroughtOver = (note: string) => BROUGHT_OVER.some((p) => note.startsWith
   // Glyphs given standard names on import (SMO-69).
   || / got standard names? \(/.test(note);
 
-/** Shown after an import that left something out, so nothing disappears silently. */
-export function ImportNotesDialog({ source, familyName, warnings, onClose }: { source: string; familyName: string; warnings: string[]; onClose: () => void }) {
+/** Shown after an import or open that left something out, so nothing disappears silently.
+ * `inPlace`: the file itself is the document, so Save writes to it. */
+export function ImportNotesDialog({ source, familyName, warnings, inPlace, onClose }: { source: string; familyName: string; warnings: string[]; inPlace?: boolean; onClose: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => (e.key === "Escape" || e.key === "Enter") && onClose();
     window.addEventListener("keydown", onKey);
@@ -27,18 +28,24 @@ export function ImportNotesDialog({ source, familyName, warnings, onClose }: { s
     <div className="scrim" role="presentation">
       <div className="dialog import-dialog" role="dialog" aria-modal="true" aria-labelledby="import-title">
         <header className="dialog-header">
-          <h2 id="import-title" className="k-subtitle">{t("Imported {name}", { name: familyName })}</h2>
+          <h2 id="import-title" className="k-subtitle">{inPlace ? t("Opened {name}", { name: familyName }) : t("Imported {name}", { name: familyName })}</h2>
           <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onClose}><CloseIcon /></button>
         </header>
         <div className="dialog-body">
           <p className="k-body">
-            {kept.length > 0
-              ? t("{file} was converted to a Kernest font. Here’s what was brought over and what wasn’t:", { file })
-              : t("{file} was converted to a Kernest font. A few things couldn’t be brought over:", { file })}
+            {inPlace
+              ? t("{file} opened, but not everything in it could be brought over:", { file })
+              : kept.length > 0
+                ? t("{file} was converted to a Kernest font. Here’s what was brought over and what wasn’t:", { file })
+                : t("{file} was converted to a Kernest font. A few things couldn’t be brought over:", { file })}
           </p>
           {kept.map((w) => <p key={w} className="notice notice-success k-label">✓ {translateMessage(w)}</p>)}
           {lost.map((w) => <p key={w} className="notice notice-warning k-label">⚠ {translateMessage(w)}</p>)}
-          <p className="k-caption muted">{t("The original file is unchanged. Use Save As to keep this font as a .kernest font.")}</p>
+          <p className="k-caption muted">
+            {inPlace
+              ? t("Save writes your changes back to {file}. To leave it untouched, use Save As to keep this font as a .kernest font.", { file })
+              : t("The original file is unchanged. Use Save As to keep this font as a .kernest font.")}
+          </p>
         </div>
         <footer className="dialog-footer">
           <span className="spacer" />
