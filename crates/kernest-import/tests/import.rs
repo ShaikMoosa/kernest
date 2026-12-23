@@ -3807,3 +3807,69 @@ fn glyphs3_name_properties() {
         .unwrap()
         .is_empty());
 }
+
+/// A naming property with no `dflt` entry is edited in the language it was read
+/// from, English first, so no second entry appears beside it.
+#[test]
+fn glyphs3_name_property_without_a_default_language() {
+    let text = [
+        "{",
+        ".appVersion = \"3300\";",
+        ".formatVersion = 3;",
+        "familyName = Fam;",
+        "fontMaster = (",
+        "{",
+        "id = m01;",
+        "name = Regular;",
+        "}",
+        ");",
+        "glyphs = (",
+        "{",
+        "glyphname = A;",
+        "layers = (",
+        "{",
+        "layerId = m01;",
+        "width = 500;",
+        "}",
+        ");",
+        "}",
+        ");",
+        "instances = (",
+        "{",
+        "name = Bold;",
+        "properties = (",
+        "{",
+        "key = styleNames;",
+        "values = (",
+        "{",
+        "language = ZHS;",
+        "value = Cu;",
+        "},",
+        "{",
+        "language = ENG;",
+        "value = Heavy;",
+        "}",
+        ");",
+        "}",
+        ");",
+        "}",
+        ");",
+        "unitsPerEm = 1000;",
+        "versionMajor = 1;",
+        "versionMinor = 0;",
+        "}",
+        "",
+    ]
+    .join("\n");
+    let file = std::env::temp_dir().join(format!("kernest-eng-{}.glyphs", std::process::id()));
+    std::fs::write(&file, &text).unwrap();
+    let font = kernest_import::import(&file).unwrap().font;
+    let _ = std::fs::remove_file(&file);
+    let kept = kernest_import::InPlace::new(text.clone(), &font).unwrap();
+    assert_eq!(kept.save(&font).unwrap().text, text);
+    let mut edited = font.clone();
+    edited.instances[0].custom_parameters[0].value = "Black".into();
+    let saved = kept.save(&edited).unwrap();
+    assert_eq!(saved.warning, None);
+    assert_eq!(saved.text, text.replace("value = Heavy;", "value = Black;"));
+}
