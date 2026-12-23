@@ -1,7 +1,7 @@
 //! A compiled font's kerning and mark attachment survive import and export.
 
 use kernest_core::sample::sample_font;
-use kernest_core::{Codepoint, Glyph};
+use kernest_core::{Codepoint, Font, Glyph};
 use read_fonts::{FontRef, TableProvider};
 use rustybuzz::{Face, UnicodeBuffer};
 
@@ -33,6 +33,23 @@ fn shape(font: &[u8], text: &str) -> Vec<(i32, i32, i32)> {
         .collect()
 }
 
+/// The font's export, and the export of that file opened again.
+fn round_trip(src: &Font) -> (Vec<u8>, Vec<u8>) {
+    let dir = tempfile::tempdir().unwrap();
+    let export = |font: &Font, name: &str| {
+        let out = dir.path().join(name);
+        let mut opts = kernest_export::ExportOptions::ttf(false, true, &out);
+        opts.production_names = false;
+        let report = kernest_export::export(font, &opts).unwrap();
+        assert!(report.problems.is_empty(), "{:?}", report.problems);
+        std::path::PathBuf::from(&report.files[0].path)
+    };
+    let first = export(src, "first");
+    let imported = kernest_import::import(&first).unwrap().font;
+    let again = export(&imported, "again");
+    (std::fs::read(first).unwrap(), std::fs::read(again).unwrap())
+}
+
 #[test]
 fn extension_kerning_and_marks_survive_import() {
     let mut src = sample_font();
@@ -58,17 +75,7 @@ fn extension_kerning_and_marks_survive_import() {
     src.feature_settings.automatic.clear();
     src.feature_settings.off = kernest_core::features::available(&src);
 
-    let dir = tempfile::tempdir().unwrap();
-    let export = |font: &kernest_core::Font, name: &str| {
-        let out = dir.path().join(name);
-        let mut opts = kernest_export::ExportOptions::ttf(false, true, &out);
-        opts.production_names = false;
-        let report = kernest_export::export(font, &opts).unwrap();
-        assert!(report.problems.is_empty(), "{:?}", report.problems);
-        std::path::PathBuf::from(&report.files[0].path)
-    };
-    let first = export(&src, "first");
-    let original = std::fs::read(&first).unwrap();
+    let (original, again) = round_trip(&src);
     let gpos = FontRef::new(&original).unwrap().gpos().unwrap();
     let lookups = gpos.lookup_list().unwrap();
     assert!(
@@ -79,9 +86,43 @@ fn extension_kerning_and_marks_survive_import() {
         "the source font should use extension lookups"
     );
 
-    let imported = kernest_import::import(&first).unwrap().font;
-    let again = std::fs::read(export(&imported, "again")).unwrap();
     for text in ["ao", "a\u{301}", "a\u{323}", "a\u{301}\u{301}"] {
+        assert_eq!(shape(&again, text), shape(&original, text), "{text:?}");
+    }
+}
+
+/// Two class subtables, which number their classes alike, and a pair lookup only a
+/// contextual rule calls.
+const KERN_FEATURES: &str = "
+lookup CONTEXT { pos a H -99; } CONTEXT;
+lookup KERN useExtension {
+    pos [a] [o] -40;
+    subtable;
+    pos [o] [H] -30;
+} KERN;
+feature kern {
+    lookup KERN;
+    pos a' lookup CONTEXT H' o;
+} kern;
+";
+
+#[test]
+fn class_subtables_and_contextual_kerning_import_as_they_apply() {
+    let mut src = sample_font();
+    let layers = src.glyph("H").unwrap().layers.clone();
+    for (name, code) in [("a", 0x61), ("o", 0x6F)] {
+        src.glyphs.retain(|g| g.name != name);
+        let mut g = Glyph::new(name.to_string(), vec![Codepoint(code)]);
+        g.layers = layers.clone();
+        src.glyphs.push(g);
+    }
+    src.kerning.clear();
+    src.features = KERN_FEATURES.to_string();
+    src.feature_settings.automatic.clear();
+    src.feature_settings.off = kernest_core::features::available(&src);
+
+    let (original, again) = round_trip(&src);
+    for text in ["ao", "oH", "aH"] {
         assert_eq!(shape(&again, text), shape(&original, text), "{text:?}");
     }
 }

@@ -787,9 +787,68 @@ fn shapes_from(elems: &[PathElement]) -> Vec<Shape> {
     shapes
 }
 
-/// Recovers kerning from GPOS PairPos: format 1 gives glyph pairs, format 2 gives
-/// class kerning, which becomes kerning groups. Only the first glyph's x-advance is
-/// used (horizontal kerning).
+/// One GPOS pair subtable's x advances, by glyph pair or by class pair.
+enum KernSubtable {
+    Pairs(BTreeMap<(u32, u32), i16>),
+    Classes {
+        coverage: BTreeSet<u32>,
+        first: HashMap<u32, u16>,
+        second: HashMap<u32, u16>,
+        values: HashMap<(u16, u16), i16>,
+    },
+}
+
+/// What a lookup adds between two glyphs: its first subtable that matches them.
+fn pair_advance(lookup: &[KernSubtable], left: u32, right: u32) -> i32 {
+    for sub in lookup {
+        match sub {
+            KernSubtable::Pairs(pairs) => {
+                if let Some(&v) = pairs.get(&(left, right)) {
+                    return v.into();
+                }
+            }
+            KernSubtable::Classes {
+                coverage,
+                first,
+                second,
+                values,
+            } => {
+                if coverage.contains(&left) {
+                    let class = |map: &HashMap<u32, u16>, g| map.get(&g).copied().unwrap_or(0);
+                    let key = (class(first, left), class(second, right));
+                    return values.get(&key).copied().unwrap_or(0).into();
+                }
+            }
+        }
+    }
+    0
+}
+
+/// Glyphs the class subtables all treat alike, as (their classes, the glyphs). A glyph
+/// none of whose classes `kerns` (given the subtable's number) is in no group.
+fn kern_groups(
+    glyphs: impl Iterator<Item = u32>,
+    classes: impl Fn(u32) -> Vec<Option<u16>>,
+    kerns: impl Fn(usize, u16) -> bool,
+) -> Vec<(Vec<Option<u16>>, Vec<u32>)> {
+    let mut groups: BTreeMap<Vec<Option<u16>>, Vec<u32>> = BTreeMap::new();
+    for g in glyphs {
+        let key = classes(g);
+        if key
+            .iter()
+            .enumerate()
+            .any(|(t, c)| c.is_some_and(|c| kerns(t, c)))
+        {
+            groups.entry(key).or_default().push(g);
+        }
+    }
+    groups.into_iter().collect()
+}
+
+/// Recovers kerning from the pair lookups the kern and dist features apply; one that
+/// only a contextual rule calls would otherwise apply everywhere. A glyph has one
+/// kerning group per side, so groups are made of the glyphs every subtable classes
+/// alike, and each pair of groups gets what the lookups add up to.
 fn collect_kerning(
     font: &FontRef,
     index: &HashMap<u32, usize>,
@@ -802,82 +861,188 @@ fn collect_kerning(
     let Ok(list) = gpos.lookup_list() else {
         return pairs;
     };
-    let name = |gid: u32| -> Option<String> { names.get(&gid).cloned() };
+    let used = feature_lookups(&gpos, &[b"kern", b"dist"]);
+    let mut lookups: Vec<Vec<KernSubtable>> = Vec::new();
     let mut class_zero = 0;
-    for lookup in list.lookups().iter().flatten() {
+    for (i, lookup) in list.lookups().iter().enumerate() {
+        if !u16::try_from(i).is_ok_and(|i| used.contains(&i)) {
+            continue;
+        }
         // subtables() looks through extension lookups (type 9).
-        let Ok(PositionSubtables::Pair(subs)) = lookup.subtables() else {
+        let Ok(Ok(PositionSubtables::Pair(subs))) = lookup.map(|l| l.subtables()) else {
             continue;
         };
+        let mut found = Vec::new();
         for sub in subs.iter().flatten() {
             match sub {
                 PairPos::Format1(t) => {
                     let Ok(cov) = t.coverage() else { continue };
-                    let cov: Vec<u32> = cov.iter().map(|g| g.to_u32()).collect();
-                    for (i, set) in t.pair_sets().iter().enumerate() {
-                        let Some(&first) = cov.get(i) else { continue };
+                    let mut listed = BTreeMap::new();
+                    for (first, set) in cov.iter().zip(t.pair_sets().iter()) {
                         let Ok(set) = set else { continue };
-                        let Some(left) = name(first) else { continue };
                         for rec in set.pair_value_records().iter().flatten() {
-                            let Some(dx) = rec.value_record1().x_advance() else {
-                                continue;
-                            };
-                            if dx == 0 {
-                                continue;
-                            }
-                            if let Some(right) = name(rec.second_glyph().to_u32()) {
-                                pairs.push(KernPair {
-                                    left: left.clone(),
-                                    right,
-                                    value: dx as f64,
-                                });
-                            }
+                            let dx = rec.value_record1().x_advance().unwrap_or(0);
+                            listed
+                                .entry((first.to_u32(), rec.second_glyph().to_u32()))
+                                .or_insert(dx);
                         }
                     }
+                    found.push(KernSubtable::Pairs(listed));
                 }
                 PairPos::Format2(t) => {
-                    let (Ok(cd1), Ok(cd2)) = (t.class_def1(), t.class_def2()) else {
+                    let (Ok(cov), Ok(cd1), Ok(cd2)) =
+                        (t.coverage(), t.class_def1(), t.class_def2())
+                    else {
                         continue;
                     };
-                    let values = t.class_value_records();
+                    let records = t.class_value_records();
+                    let mut values = HashMap::new();
                     for c1 in 0..t.class1_count() {
                         for c2 in 0..t.class2_count() {
-                            let Some([v1, _]) = values.get(c1, c2) else {
+                            let Some([v1, _]) = records.get(c1, c2) else {
                                 continue;
                             };
                             let Some(dx) = v1.x_advance() else { continue };
                             if dx == 0 {
                                 continue;
                             }
-                            if c1 == 0 || c2 == 0 {
+                            // Second class 0 is every other glyph, which no group can list.
+                            if c2 == 0 {
                                 class_zero += 1;
                                 continue;
                             }
-                            pairs.push(KernPair {
-                                left: format!("@kern1_{c1}"),
-                                right: format!("@kern2_{c2}"),
-                                value: dx as f64,
-                            });
+                            values.insert((c1, c2), dx);
                         }
                     }
-                    for (gid, class) in cd1.iter() {
-                        if class == 0 {
-                            continue;
-                        }
-                        if let Some(&i) = index.get(&gid.to_u32()) {
-                            set_group(&mut glyphs[i], true, &format!("kern1_{class}"), warnings);
-                        }
-                    }
-                    for (gid, class) in cd2.iter() {
-                        if class == 0 {
-                            continue;
-                        }
-                        if let Some(&i) = index.get(&gid.to_u32()) {
-                            set_group(&mut glyphs[i], false, &format!("kern2_{class}"), warnings);
-                        }
-                    }
+                    found.push(KernSubtable::Classes {
+                        coverage: cov.iter().map(|g| g.to_u32()).collect(),
+                        first: cd1.iter().map(|(g, c)| (g.to_u32(), c)).collect(),
+                        second: cd2.iter().map(|(g, c)| (g.to_u32(), c)).collect(),
+                        values,
+                    });
                 }
             }
+        }
+        lookups.push(found);
+    }
+
+    let mut ids: Vec<u32> = index.keys().copied().collect();
+    ids.sort_unstable();
+    // Each class subtable's (lookup, position in it).
+    let tables: Vec<(usize, &KernSubtable)> = lookups
+        .iter()
+        .enumerate()
+        .flat_map(|(k, subs)| subs.iter().map(move |s| (k, s)))
+        .filter(|(_, s)| matches!(s, KernSubtable::Classes { .. }))
+        .collect();
+    let kerns = |t: usize, class: u16, side: fn(&(u16, u16)) -> u16| match tables[t].1 {
+        KernSubtable::Classes { values, .. } => values.keys().any(|k| side(k) == class),
+        KernSubtable::Pairs(_) => false,
+    };
+    let classes_left = |g: u32| -> Vec<Option<u16>> {
+        tables
+            .iter()
+            .map(|(_, s)| match s {
+                KernSubtable::Classes {
+                    coverage, first, ..
+                } => coverage
+                    .contains(&g)
+                    .then(|| first.get(&g).copied().unwrap_or(0)),
+                KernSubtable::Pairs(_) => None,
+            })
+            .collect()
+    };
+    let classes_right = |g: u32| -> Vec<Option<u16>> {
+        tables
+            .iter()
+            .map(|(_, s)| match s {
+                KernSubtable::Classes { second, .. } => second.get(&g).copied(),
+                KernSubtable::Pairs(_) => None,
+            })
+            .collect()
+    };
+    let lefts = kern_groups(ids.iter().copied(), classes_left, |t, c| {
+        kerns(t, c, |k| k.0)
+    });
+    let rights = kern_groups(ids.iter().copied(), classes_right, |t, c| {
+        kerns(t, c, |k| k.1)
+    });
+    let mut group_values: HashMap<(usize, usize), i32> = HashMap::new();
+    for (l, (left, _)) in lefts.iter().enumerate() {
+        // The first class subtable of each lookup that covers these glyphs.
+        let mut matching: Vec<usize> = (0..tables.len()).filter(|&t| left[t].is_some()).collect();
+        matching.dedup_by_key(|t| tables[*t].0);
+        for (r, (right, _)) in rights.iter().enumerate() {
+            let value: i32 = matching
+                .iter()
+                .map(|&t| match tables[t].1 {
+                    KernSubtable::Classes { values, .. } => {
+                        let key = (left[t].unwrap_or(0), right[t].unwrap_or(0));
+                        i32::from(values.get(&key).copied().unwrap_or(0))
+                    }
+                    KernSubtable::Pairs(_) => 0,
+                })
+                .sum();
+            if value != 0 {
+                group_values.insert((l, r), value);
+                pairs.push(KernPair {
+                    left: format!("@kern1_{}", l + 1),
+                    right: format!("@kern2_{}", r + 1),
+                    value: value.into(),
+                });
+            }
+        }
+    }
+    let group_of = |groups: &[(Vec<Option<u16>>, Vec<u32>)]| -> HashMap<u32, usize> {
+        groups
+            .iter()
+            .enumerate()
+            .flat_map(|(i, (_, members))| members.iter().map(move |&g| (g, i)))
+            .collect()
+    };
+    let (left_of, right_of) = (group_of(&lefts), group_of(&rights));
+    for (groups, is_left, prefix) in [(&lefts, true, "kern1"), (&rights, false, "kern2")] {
+        for (n, (_, members)) in groups.iter().enumerate() {
+            for gid in members {
+                if let Some(&i) = index.get(gid) {
+                    set_group(
+                        &mut glyphs[i],
+                        is_left,
+                        &format!("{prefix}_{}", n + 1),
+                        warnings,
+                    );
+                }
+            }
+        }
+    }
+
+    // Glyph pairs, where they differ from what their groups already give.
+    let listed: BTreeSet<(u32, u32)> = lookups
+        .iter()
+        .flatten()
+        .filter_map(|s| match s {
+            KernSubtable::Pairs(p) => Some(p.keys().copied()),
+            KernSubtable::Classes { .. } => None,
+        })
+        .flatten()
+        .collect();
+    for (first, second) in listed {
+        let value: i32 = lookups.iter().map(|l| pair_advance(l, first, second)).sum();
+        let grouped = left_of
+            .get(&first)
+            .zip(right_of.get(&second))
+            .and_then(|(&l, &r)| group_values.get(&(l, r)))
+            .copied()
+            .unwrap_or(0);
+        if value == grouped {
+            continue;
+        }
+        if let (Some(left), Some(right)) = (names.get(&first), names.get(&second)) {
+            pairs.push(KernPair {
+                left: left.clone(),
+                right: right.clone(),
+                value: value.into(),
+            });
         }
     }
     if class_zero > 0 {
