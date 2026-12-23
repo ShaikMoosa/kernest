@@ -98,7 +98,7 @@ export function StartWindow({ recents, onNew, onOpen, onOpenRecent, onForgetRece
           <div className="empty">
             <div className="empty-art">Aa</div>
             <p className="k-subtitle">{t("No recent fonts")}</p>
-            <p className="k-body muted">{t("Create your first font or open an existing .kernest, Glyphs or UFO font.")}</p>
+            <p className="k-body muted">{t("Create your first font or open an existing .kernest font.")}</p>
             <div className="row">
               <button className="btn btn-primary" onClick={onNew}>{t("New Font")}</button>
               <button className="btn btn-secondary" onClick={onOpen}>{t("Open…")}</button>
