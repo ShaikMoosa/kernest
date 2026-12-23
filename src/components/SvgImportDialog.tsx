@@ -84,12 +84,14 @@ export function SvgImportDialog({ mode, files = [], glyph, onCancel, onApply }: 
                 <input type="radio" name="svg-placement" checked={placement === p.id} onChange={() => setPlacement(p.id)} />
                 <span className="k-label">
                   {t(p.label)}
-                  <span className="muted k-caption"> — {t(p.hint)}</span>
+                  <span className="muted k-caption">{t(p.hint)}</span>
                 </span>
               </label>
             ))}
           </div>
-          <p className="k-caption muted">{t("Strokes, text and images are left out; convert them to filled outlines in your vector editor first.")}</p>
+          <p className="k-caption muted">{mode === "paste"
+              ? t("Strokes, text and images are left out; convert them to filled outlines in your vector editor first.")
+              : t("PDF strokes are kept as strokes. Other strokes, text and images are left out; convert them to filled outlines in your vector editor first.")}</p>
           {error && <p className="notice notice-danger k-label">{error}</p>}
         </div>
         <footer className="dialog-footer">

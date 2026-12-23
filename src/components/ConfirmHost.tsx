@@ -20,7 +20,7 @@ export function ConfirmHost() {
   }, [asked]);
   if (!asked) return null;
   const done = (ok: boolean) => { asked.answer(ok, chosen); setAsked(null); };
-  const { title, message, okLabel, danger, choices } = asked.question;
+  const { title, message, okLabel, cancelLabel, danger, choices } = asked.question;
   return (
     <dialog ref={dialog} className="dialog confirm-dialog" aria-labelledby="confirm-title"
       onCancel={(e) => { e.preventDefault(); done(false); }} onKeyDown={(e) => e.stopPropagation()}>
@@ -33,7 +33,7 @@ export function ConfirmHost() {
         </label>
       ))}
       <div className="confirm-actions">
-        <button type="button" className="btn btn-secondary" onClick={() => done(false)}>{t("Cancel")}</button>
+        <button type="button" className="btn btn-secondary" onClick={() => done(false)}>{cancelLabel ?? t("Cancel")}</button>
         <button type="button" className={`btn ${danger ? "btn-danger" : "btn-primary"}`} onClick={() => done(true)}>{okLabel}</button>
       </div>
     </dialog>

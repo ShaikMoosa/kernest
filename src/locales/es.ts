@@ -326,6 +326,7 @@ export const es: Dict = {
   "Ensure font has overlaps bit set correctly.": "El bit de solapamientos debe estar configurado correctamente",
   // ---------- App: prompts, notices, menus ----------
   "Discard": "Descartar",
+  "Keep Existing": "Conservar los existentes",
   "Cancel": "Cancelar",
   "Opening files needs the desktop app (npm run tauri dev).": "Para abrir archivos hace falta la aplicación de escritorio (npm run tauri dev).",
   "Importing…": "Importando…",
@@ -1477,6 +1478,7 @@ export const es: Dict = {
   "Keep as is": "Mantener tal cual",
   "Only flips the vertical axis; the coordinates stay as they are.": "Solo invierte el eje vertical; las coordenadas quedan como están.",
   "Strokes, text and images are left out; convert them to filled outlines in your vector editor first.": "Los trazos, el texto y las imágenes se omiten; conviértelos antes en contornos rellenos en tu editor vectorial.",
+  "PDF strokes are kept as strokes. Other strokes, text and images are left out; convert them to filled outlines in your vector editor first.": "Los trazos de PDF se conservan como trazos. Los demás trazos, el texto y las imágenes se omiten; conviértelos antes en contornos rellenos en tu editor vectorial.",
   "Export UFO sources to": "Exportar fuentes UFO a",
   "Export UFO · {name}": "Exportar UFO · {name}",
   "Each chosen master is written as a UFO source.": "Cada máster elegido se escribe como una fuente UFO.",

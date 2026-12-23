@@ -2042,7 +2042,7 @@ export default function App() {
           onCancel={() => setAddGlyphSets(null)}
           onAdd={async (text, sets, recipes) => {
             let r = await backend.addGlyphs(text, sets);
-            if (r.kept?.length && (await askUser({ title: t("Replace glyphs"), message: t("These glyphs already have something in them: {names}. Replace them with the recipe?", { names: r.kept.join(", ") }), okLabel: t("Replace"), danger: true }))) {
+            if (r.kept?.length && (await askUser({ title: t("Replace glyphs"), message: t("These glyphs already have something in them: {names}. Replace them with the recipe?", { names: r.kept.join(", ") }), okLabel: t("Replace"), cancelLabel: t("Keep Existing"), danger: true }))) {
               const again = await backend.addGlyphs(text, sets, true);
               r = { ...again, added: [...r.added, ...again.added] };
             }
