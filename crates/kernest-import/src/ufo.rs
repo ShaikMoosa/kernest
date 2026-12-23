@@ -139,6 +139,7 @@ pub fn import_designspace(path: &Path) -> Result<Imported, String> {
         .iter()
         .enumerate()
         .map(|(i, inst)| Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
@@ -539,6 +540,7 @@ fn build(
     let def = sources[default_idx].2;
     let fi = &def.font_info;
     let info = FontInfo {
+        name_properties: Vec::new(),
         localized_family_names: Default::default(),
         export_kern_table: false,
         gasp: Vec::new(),

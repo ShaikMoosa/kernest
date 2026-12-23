@@ -568,6 +568,11 @@ fn differences(font: &Font) -> Result<BTreeSet<String>, String> {
             m.alignment_zones
                 .sort_by(|a, b| b.position.total_cmp(&a.position));
         }
+        // Which form a naming parameter takes in the file isn't font data.
+        f.info.name_properties.clear();
+        for i in &mut f.instances {
+            i.name_properties.clear();
+        }
         serde_json::to_value(f).map_err(|e| e.to_string())
     };
     let mut out = BTreeSet::new();

@@ -2160,6 +2160,7 @@ pub(crate) mod tests {
         };
         font.info.custom_parameters = vec![param("Keep Overlapping Components", "0")];
         let instance = |name: &str, params| Instance {
+            name_properties: Vec::new(),
             name: name.into(),
             location: Default::default(),
             export: true,
@@ -3058,6 +3059,7 @@ pub(crate) mod tests {
 
     fn weight_instance(name: &str, weight: f64, export: bool) -> Instance {
         Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
@@ -3200,6 +3202,7 @@ pub(crate) mod tests {
         f.instances = [400.0, 700.0]
             .into_iter()
             .map(|weight| Instance {
+                name_properties: Vec::new(),
                 autohint: true,
                 processing: Default::default(),
                 feature_parameters: Vec::new(),
@@ -3567,6 +3570,7 @@ pub(crate) mod tests {
     fn variable_and_interpolated_instance() {
         let mut f = two_masters();
         f.instances.push(Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
@@ -3808,6 +3812,7 @@ pub(crate) mod tests {
         // An instance at the brace location picks up the brace layer's extra width.
         let mut f2 = f.clone();
         f2.instances.push(Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
@@ -5016,6 +5021,7 @@ pub(crate) mod tests {
         // With a weight axis: the location.
         let mut f = two_masters();
         f.instances.push(Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
@@ -5034,6 +5040,7 @@ pub(crate) mod tests {
             custom_parameters: Vec::new(),
         });
         f.instances.push(Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
@@ -5097,6 +5104,7 @@ pub(crate) mod tests {
 
     fn instance(name: &str, wght: f64, family: Option<&str>) -> Instance {
         Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
@@ -5275,6 +5283,7 @@ pub(crate) mod tests {
     fn instance_naming_parameters_reach_names_and_file_names() {
         let mut f = two_masters();
         let inst = |name: &str, wght: f64| Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
@@ -5498,6 +5507,7 @@ pub(crate) mod tests {
     fn instance_class_overrides_and_style_map() {
         let mut f = two_masters();
         f.instances.push(Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
@@ -5516,6 +5526,7 @@ pub(crate) mod tests {
             custom_parameters: Vec::new(),
         });
         f.instances.push(Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             feature_parameters: Vec::new(),
@@ -5845,6 +5856,7 @@ pub(crate) mod tests {
         f.features = "feature ss01 {\n  sub H by H.ss01;\n} ss01;\n".into();
         let inst =
             |name: &str, rename: Vec<[String; 2]>, remove: Vec<String>, processing| Instance {
+                name_properties: Vec::new(),
                 autohint: true,
                 name: name.into(),
                 location: Default::default(),
@@ -6018,6 +6030,7 @@ pub(crate) mod tests {
             disabled: false,
         };
         let inst = |name: &str, feature_parameters| Instance {
+            name_properties: Vec::new(),
             autohint: true,
             processing: Default::default(),
             name: name.into(),

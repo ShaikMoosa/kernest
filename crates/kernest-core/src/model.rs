@@ -169,6 +169,10 @@ pub struct FontInfo {
     /// they survive a trip back to `.glyphs`. Not applied on export.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_parameters: Vec<CustomParameter>,
+    /// The naming parameters among them that a `.glyphs` file holds as `properties`,
+    /// and gets back that way.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub name_properties: Vec<String>,
     /// Virtual masters (S39): named design-space locations that only glyphs with
     /// intermediate layers there use; every other glyph stays as it is along them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1916,6 +1920,7 @@ impl Font {
             .collect();
         Font {
             info: FontInfo {
+                name_properties: Vec::new(),
                 export_kern_table: false,
                 gasp: Vec::new(),
                 family_name: family_name.into(),
@@ -2156,6 +2161,10 @@ pub struct Instance {
     /// this instance's static fonts (SMO-169).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_parameters: Vec<CustomParameter>,
+    /// The naming parameters among them that a `.glyphs` file holds as `properties`,
+    /// and gets back that way.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub name_properties: Vec<String>,
 }
 
 /// An instance's naming overrides. Empty fields use the names export derives.

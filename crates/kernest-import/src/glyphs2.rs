@@ -211,6 +211,7 @@ fn names(properties: &Value, out: &mut Entries, params: &mut Vec<Value>) {
             "licenses" => "license",
             "trademarks" => "trademark",
             "sampleTexts" => "sampleText",
+            "variableStyleNames" => "variableStyleName",
             other => other,
         };
         if !params
@@ -346,6 +347,7 @@ fn instance(i: &Value) -> Value {
                         "postscriptFullNames" => "postscriptFullName",
                         "styleMapFamilyNames" => "styleMapFamilyName",
                         "compatibleFullNames" => "compatibleFullName",
+                        "variableStyleNames" => "variableStyleName",
                         other => other,
                     };
                     params.push(parameter(name, value.clone()));
