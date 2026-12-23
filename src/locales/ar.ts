@@ -1989,7 +1989,7 @@ export const ar: Dict = {
   "Custom parameters": "المعاملات المخصصة",
   "New parameter": "معامل جديد",
   "Add parameter": "إضافة معامل",
-  "None. Parameters appear here when you import a Glyphs file that has them.": "لا يوجد. تظهر المعاملات هنا عند استيراد ملف Glyphs يحتوي عليها.",
+  "None yet. Add one above, paste copied parameters below, or import a Glyphs file that has them.": "لا يوجد بعد. أضف معاملًا في الأعلى، أو الصق المعاملات المنسوخة في الأسفل، أو استورد ملف Glyphs يحتوي عليها.",
   "Property": "الخاصية",
   "On": "مفعّل",
   "Parameter name": "اسم المعامل",

@@ -1646,7 +1646,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
             </button>
           </div>
           {info.customParameters.length === 0 && (
-            <p className="k-caption muted">{t("None. Parameters appear here when you import a Glyphs file that has them.")}</p>
+            <p className="k-caption muted">{t("None yet. Add one above, paste copied parameters below, or import a Glyphs file that has them.")}</p>
           )}
           <ParamsTable params={info.customParameters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />
           {(info.os2Warnings ?? []).length > 0 && (
