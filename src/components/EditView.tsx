@@ -4496,8 +4496,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
             // Where Add pen point puts one: the selected node, else along a segment.
             const spot = (penNode !== null ? [penNode, penNode + 0.5, penNode - 0.5] : []).concat(Array.from({ length: nodes }, (_, i) => i + 0.5)).find(free);
             const setPoint = (from: number | null, point: PenPoint | null) => {
-              setPenSel(point?.at ?? null);
-              strokeCall(() => backend.setPenPoint(glyph, masterId, strokePath, from, point));
+              // Picked only once it's there: a refused place keeps the point's fields up.
+              strokeCall(async () => {
+                const layer = await backend.setPenPoint(glyph, masterId, strokePath, from, point);
+                setPenSel(point?.at ?? null);
+                return layer;
+              });
             };
             return (
               <div className="transform-body stroke-body">
