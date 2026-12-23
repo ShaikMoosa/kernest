@@ -2794,7 +2794,7 @@ export const es: Dict = {
   "Compiled fonts have no editable components; outlines were imported as paths.": "Las fuentes compiladas no tienen componentes editables; los contornos se importaron como trazados.",
   "1 contextual substitution rule used class 0 (every other glyph) and was left out as a comment.": "1 regla de sustitución contextual usaba la clase 0 (todos los demás glifos) y se dejó como comentario.",
   "{n} contextual substitution rules used class 0 (every other glyph) and were left out as comments.": "{n} reglas de sustitución contextual usaban la clase 0 (todos los demás glifos) y se dejaron como comentarios.",
-  "Contextual substitution rules that call a lookup feature code can't name were left out as comments: {n}.": "Reglas de sustitución contextual que llaman a un lookup que el código de funciones no puede nombrar y que se dejaron como comentarios: {n}.",
+  "Contextual substitution rules that call a lookup feature code can't name were left out as comments: {n}.": "Reglas de sustitución contextual que se dejaron como comentarios porque llaman a un lookup que el código de funciones no puede nombrar: {n}.",
   "GPOS features {list} weren't decompiled (only kerning and mark attachment are imported).": "Las funciones GPOS {list} no se descompilaron (solo se importan el kerning y el anclaje de marcas).",
   "PostScript hints were imported for 1 glyph.": "Se importaron hints PostScript para 1 glifo.",
   "PostScript hints were imported for {n} glyphs.": "Se importaron hints PostScript para {n} glifos.",
