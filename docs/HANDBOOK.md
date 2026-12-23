@@ -324,9 +324,13 @@ Use the **Layers** panel at the top of the editor sidebar to switch between the 
 
 A smart glyph is a component that stretches: each glyph that uses it sets its own values on the smart glyph's axes. For example, one `_stem` can be the stems of H, I and L at different heights.
 
-1. Open the part glyph (for example `_stem`), click **Smart…** and add axes such as Height from 0 to 100. The master layer is the shape at every axis' minimum.
+1. Open the part glyph (for example `_stem`), click **Smart…** and add properties (axes) such as Height from 0 to 100. The master layer is the shape at every property's minimum. Glyphs named `_smart.…` or `_part.…` show this button in simple mode too.
 2. Click **+ Pole** to add the shape at another position, for example Height 100. It appears in the **Layer** menu as "Smart Pole Height 100"; edit it point for point to the other extreme.
 3. Use the glyph as a component (**Add Component**). With the component selected, its axis values appear next to X and Y; type a value to reshape it.
+
+**Smart glyph settings** (the **Smart…** button) has two tabs. **Properties** names each property and its range; tick **On / off (0–1)** for a switch such as Rounded. Renaming a property keeps its poles, the values set on components and the handle anchors, and changing a range keeps a pole at its end. **Layers** says whether each pole of the shown master sits at a property's minimum or maximum. With two or more properties you don't need every corner: with a Wide pole and a Tall pole, wide and tall together is worked out for you.
+
+Select a component of a smart glyph to set its values in the bar at the bottom: a checkbox for an on/off property, otherwise a number and a slider. A number past the minimum or maximum, typed in the field, carries the change further (extrapolation); the slider and the canvas handles stay inside the range.
 
 Poles must match the master layer point for point. On export, smart components become ordinary outlines. Smart components in Glyphs files import as smart components.
 

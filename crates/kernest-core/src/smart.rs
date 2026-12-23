@@ -25,11 +25,7 @@ fn normalise(axes: &[SmartAxis], values: &BTreeMap<String, f64>) -> Location {
             if span <= 0.0 {
                 return None;
             }
-            let v = values
-                .get(&a.name)
-                .copied()
-                .unwrap_or(a.min)
-                .clamp(a.min, a.max);
+            let v = values.get(&a.name).copied().unwrap_or(a.min);
             let n = (v - a.min) / span;
             (n != 0.0).then(|| (a.name.clone(), n))
         })
@@ -79,7 +75,13 @@ pub fn instance(
     let order: Vec<String> = g.smart_axes.iter().map(|a| a.name.clone()).collect();
     let model = VariationModel::new(&locs, &order).ok()?;
     let vals: Vec<Vec<f64>> = poles.iter().map(|l| values(l)).collect();
-    let at = model.interpolate(&vals, &normalise(&g.smart_axes, smart));
+    // A value past an end of its property carries the change on (extrapolation).
+    let here = normalise(&g.smart_axes, smart);
+    let at = if here.values().all(|v| (0.0..=1.0).contains(v)) {
+        model.interpolate(&vals, &here)
+    } else {
+        model.extrapolate(&vals, &here)
+    };
     Some(plain(&rebuild(master, &at), master_id))
 }
 
@@ -337,6 +339,104 @@ pub fn set_smart_axes(font: &Font, glyph: &str, axes: Vec<SmartAxis>) -> R<Font>
     Ok(f)
 }
 
+/// Saves a smart glyph's settings in one step: its properties (axes), where
+/// `renames` maps an old name to the new one, and the positions of its pole layers
+/// by layer key. Poles at an end of a property follow that end when the range
+/// changes, and renamed properties keep their poles, values and handle anchors.
+pub fn set_smart_settings(
+    font: &Font,
+    glyph: &str,
+    axes: Vec<SmartAxis>,
+    renames: &BTreeMap<String, String>,
+    poles: &BTreeMap<String, BTreeMap<String, f64>>,
+) -> R<Font> {
+    let before = font
+        .glyph(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?
+        .smart_axes
+        .clone();
+    let mut f = font.clone();
+    let new_name = |old: &str| renames.get(old).cloned().unwrap_or_else(|| old.into());
+    let renamed = |map: &BTreeMap<String, f64>| -> BTreeMap<String, f64> {
+        map.iter().map(|(k, v)| (new_name(k), *v)).collect()
+    };
+    let g = f.glyph_mut(glyph).expect("checked");
+    for a in &mut g.smart_axes {
+        a.name = new_name(&a.name);
+    }
+    for l in &mut g.layers {
+        if let Some(pole) = &mut l.smart {
+            *pole = renamed(pole);
+            // A pole at an end stays at that end.
+            for old in &before {
+                let name = new_name(&old.name);
+                let Some(new) = axes.iter().find(|a| a.name == name) else {
+                    continue;
+                };
+                if let Some(v) = pole.get_mut(&name) {
+                    if *v == old.max {
+                        *v = new.max;
+                    } else if *v == old.min {
+                        *v = new.min;
+                    }
+                }
+            }
+        }
+        for a in &mut l.anchors {
+            if before.iter().any(|old| old.name == a.name) {
+                a.name = new_name(&a.name);
+            }
+        }
+    }
+    for other in &mut f.glyphs {
+        for l in &mut other.layers {
+            for s in &mut l.shapes {
+                if let Shape::Component { base, smart, .. } = s {
+                    if base == glyph {
+                        *smart = renamed(smart);
+                    }
+                }
+            }
+        }
+    }
+    let mut f = set_smart_axes(&f, glyph, axes)?;
+    let g = f.glyph_mut(glyph).expect("checked");
+    let axes = g.smart_axes.clone();
+    for (key, pole) in poles {
+        // A pole that lost its last property above is gone already.
+        if let Some(p) = g.layer_mut(key).and_then(|l| l.smart.as_mut()) {
+            *p = axes
+                .iter()
+                .map(|a| (a.name.clone(), pole.get(&a.name).copied().unwrap_or(a.min)))
+                .collect();
+        }
+    }
+    let mut taken: Vec<(String, Vec<f64>)> = Vec::new();
+    for l in g.smart_layers() {
+        let pole = l.smart.as_ref().expect("a smart layer");
+        let mut at = Vec::with_capacity(axes.len());
+        for a in &axes {
+            let v = pole.get(&a.name).copied().unwrap_or(a.min);
+            if !(a.min..=a.max).contains(&v) {
+                return Err(format!(
+                    "{} must be between {} and {}.",
+                    a.name, a.min, a.max
+                ));
+            }
+            at.push(v);
+        }
+        if axes.iter().zip(&at).all(|(a, v)| *v == a.min) {
+            return Err("The master layer is already the pole at every axis' minimum.".into());
+        }
+        let here = (l.master_id.clone(), at);
+        if taken.contains(&here) {
+            return Err("This glyph already has a pole there.".into());
+        }
+        taken.push(here);
+    }
+    Ok(f)
+}
+
 /// Adds a pole layer to a smart glyph for `master_id` at `pole` (axis name → value),
 /// starting as a copy of the master layer. Returns the font and the layer's key.
 pub fn add_pole(
@@ -420,7 +520,7 @@ pub fn set_component_values(
             if !v.is_finite() {
                 return Err(format!("{}: enter a number.", a.name));
             }
-            clean.insert(a.name.clone(), v.clamp(a.min, a.max));
+            clean.insert(a.name.clone(), *v);
         }
     }
     *values = clean;
@@ -749,7 +849,7 @@ mod tests {
         .unwrap();
         f.glyph_mut("I").unwrap().layers[0] = l;
         let b = bounds(&f, f.glyph("I").unwrap().layer("m01").unwrap()).unwrap();
-        assert_eq!(b.max_y, 700.0, "values are clamped to the axis");
+        assert_eq!(b.max_y, 1100.0, "a value past the end extrapolates");
         // Flattening for export gives the same outline as a plain path.
         let flat = flatten_font(&f);
         let l = flat.glyph("I").unwrap().layer("m01").unwrap();
@@ -757,7 +857,7 @@ mod tests {
             panic!("expected an outline")
         };
         let top = p.nodes.iter().map(|n| n.y).fold(f64::MIN, f64::max);
-        assert_eq!(top, 700.0);
+        assert_eq!(top, 1100.0);
         assert!(flat.glyph("_stem").unwrap().smart_layers().next().is_none());
         flat.validate().unwrap();
     }
@@ -900,5 +1000,80 @@ mod tests {
             }
         }
         assert!(handles(&other, "_stem", &owner, &BTreeMap::new(), &t).is_empty());
+    }
+
+    fn height_of(f: &Font, values: &[(&str, f64)]) -> (f64, f64) {
+        let smart = values.iter().map(|(n, v)| (n.to_string(), *v)).collect();
+        let l = instance(f, "_stem", "m01", &smart).unwrap();
+        let b = bounds(f, &l).unwrap();
+        (b.max_x, b.max_y)
+    }
+
+    #[test]
+    fn the_missing_corner_is_worked_out() {
+        let mut axes = with_stem().glyph("_stem").unwrap().smart_axes.clone();
+        axes.push(SmartAxis {
+            name: "Width".into(),
+            min: 0.0,
+            max: 1.0,
+        });
+        let f = set_smart_axes(&with_stem(), "_stem", axes).unwrap();
+        let pole = BTreeMap::from([("Width".into(), 1.0)]);
+        let (mut f, key) = add_pole(&f, "_stem", "m01", &pole).unwrap();
+        f.glyph_mut("_stem")
+            .unwrap()
+            .layer_mut(&key)
+            .unwrap()
+            .shapes = vec![rect(0.0, 0.0, 200.0, 300.0)];
+        assert_eq!(
+            height_of(&f, &[("Height", 100.0), ("Width", 1.0)]),
+            (200.0, 700.0)
+        );
+    }
+
+    #[test]
+    fn settings_keep_poles_values_and_handles_through_changes() {
+        let mut f = with_stem();
+        // The handle anchor, in the master and the pole.
+        for l in &mut f.glyph_mut("_stem").unwrap().layers {
+            l.anchors = vec![crate::model::Anchor {
+                name: "Height".into(),
+                x: 0.0,
+                y: 300.0,
+            }];
+        }
+        let key = f
+            .glyph("_stem")
+            .unwrap()
+            .smart_layers()
+            .next()
+            .unwrap()
+            .key()
+            .to_string();
+        let tall = vec![SmartAxis {
+            name: "Tall".into(),
+            min: 0.0,
+            max: 200.0,
+        }];
+        let renames = BTreeMap::from([("Height".into(), "Tall".into())]);
+        let out = set_smart_settings(&f, "_stem", tall, &renames, &BTreeMap::new()).unwrap();
+        out.validate().unwrap();
+        // The pole at the old maximum is at the new one.
+        assert_eq!(height_of(&out, &[("Tall", 200.0)]).1, 700.0);
+        let g = out.glyph("_stem").unwrap();
+        assert_eq!(g.layer("m01").unwrap().anchors[0].name, "Tall");
+
+        // Moving the pole: positions must be inside the range and not the master's.
+        let axes = g.smart_axes.clone();
+        let move_to = |v: f64| {
+            let poles = BTreeMap::from([(key.clone(), BTreeMap::from([("Tall".into(), v)]))]);
+            set_smart_settings(&out, "_stem", axes.clone(), &BTreeMap::new(), &poles)
+        };
+        assert_eq!(
+            height_of(&move_to(100.0).unwrap(), &[("Tall", 100.0)]).1,
+            700.0
+        );
+        assert!(move_to(0.0).is_err());
+        assert!(move_to(300.0).is_err());
     }
 }

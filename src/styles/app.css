@@ -837,6 +837,13 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .layer-dialog .dialog-body { display: flex; flex-direction: column; gap: var(--k-space-12); }
 .layer-axis .row { display: flex; gap: var(--k-space-8); align-items: center; }
 .layer-axis .row .text-input { flex: 1; min-width: 0; }
+.smart-tabs { align-self: flex-start; }
+.smart-layers { width: 100%; border-collapse: collapse; text-align: start; }
+.smart-layers th, .smart-layers td { padding: var(--k-space-4) var(--k-space-6); border-bottom: 1px solid var(--k-border-default); text-align: start; font-weight: 400; }
+.smart-layers thead th { color: var(--k-text-secondary); background: var(--k-bg-subtle); }
+.smart-layers select { width: 100%; }
+.smart-property { display: flex; align-items: flex-end; gap: var(--k-space-6); }
+.smart-property input[type="range"] { width: 90px; }
 .layer-picker { display: inline-flex; align-items: center; gap: var(--k-space-6); }
 .layer-select { height: var(--k-control-md); padding: 0 var(--k-space-6); max-width: 220px; }
 .add-glyphs-text { height: auto; min-height: 88px; padding: var(--k-space-8); resize: vertical; font-family: var(--k-font-code); }

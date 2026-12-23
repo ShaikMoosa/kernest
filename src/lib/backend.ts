@@ -468,6 +468,8 @@ export interface LayerInfo {
   masterId: string;
   masterName: string;
   location?: Location;
+  /** A smart pole's position on the glyph's properties. */
+  pole?: Record<string, number>;
   bracket?: AxisRange[];
 }
 
@@ -1701,7 +1703,8 @@ export interface Backend {
   reorderLayer(glyph: string, key: string, before: string): Promise<DocStatus>;
   renameBackupLayer(glyph: string, key: string, name: string): Promise<DocStatus>;
   /** Gives a glyph smart axes (an empty list makes it ordinary again). */
-  setSmartAxes(glyph: string, axes: SmartAxis[]): Promise<DocStatus>;
+  /** `renames` maps old property names to new ones; `poles` moves pole layers, by key. */
+  setSmartAxes(glyph: string, axes: SmartAxis[], renames?: Record<string, string>, poles?: Record<string, Record<string, number>>): Promise<DocStatus>;
   /** Adds a smart pole layer at a position on the glyph's smart axes. */
   addSmartPole(glyph: string, masterId: string, pole: Record<string, number>): Promise<{ key: string; status: DocStatus }>;
   /** Sets a component's smart values (component `index` among the layer's components). */
@@ -2349,7 +2352,7 @@ const tauriBackend: Backend = {
   renameBackupLayer: (glyph, key, name) => invoke("rename_backup_layer", { glyph, key, name }),
   takeLaunchPaths: () => invoke("take_launch_paths"),
   takeLaunchLinks: () => invoke("take_launch_links"),
-  setSmartAxes: (glyph, axes) => invoke("set_smart_axes", { glyph, axes }),
+  setSmartAxes: (glyph, axes, renames, poles) => invoke("set_smart_axes", { glyph, axes, renames: renames ?? null, poles: poles ?? null }),
   addSmartPole: (glyph, masterId, pole) => invoke("add_smart_pole", { glyph, masterId, pole }),
   setComponentSmart: (glyph, masterId, index, values) => invoke("set_component_smart", { glyph, masterId, index, values }),
   addAnchor: (glyph, masterId, name, x, y, allMasters) => invoke("add_anchor", { glyph, masterId, name, x, y, allMasters }),

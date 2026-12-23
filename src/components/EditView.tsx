@@ -5,10 +5,10 @@ import { TextGlyphList } from "./TextGlyphList";
 import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
 import { timing } from "../lib/hoiTiming";
-import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection } from "../lib/backend";
+import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type SmartAxis } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
-import { SmartDialog, type SmartDialogMode } from "./SmartDialog";
+import { SmartDialog, type SmartDialogMode, type SmartSettings } from "./SmartDialog";
 import {
   clonePaths, deleteSelection, ellipsePath, handleOwner, isOn, moveSelection, mulAffine, nodeKey, ORIGIN_LABELS, originPoint, parseKey, pathsToSvg, rectPath, svgBounds,
   type Bounds, type EditNode, type EditPath, penPoints, pointAt, type PenPoint, type StrokeCap,
@@ -442,10 +442,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const [onlyMaster, setOnlyMaster] = useState(false);
   const [replacing, setReplacing] = useState<number | null>(null);
   const [compFromSel, setCompFromSel] = useState<{ name: string; error: string | null; busy: boolean } | null>(null);
-  const saveSmartDialog = useCallback(async (v: { axes?: { name: string; min: number; max: number }[]; pole?: Record<string, number> }) => {
+  const saveSmartDialog = useCallback(async (v: SmartSettings) => {
     if (!smartDialog) return;
     if (smartDialog.kind === "axes") {
-      const s = await backend.setSmartAxes(glyph, v.axes ?? []);
+      const s = await backend.setSmartAxes(glyph, v.axes ?? [], v.renames, v.poles);
       setSmartDialog(null);
       onCommitted(s);
       setLayersVersion((n) => n + 1);
@@ -3237,7 +3237,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                 {(!simple || layerList.some((l) => l.kind === "bracket")) && <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("bracket", false)} title={t("Add an alternate design (bracket layers)")}>{t("+ Alternate")}</button>}
                 {(!simple || layerList.some((l) => l.kind === "color")) && <button className="btn btn-secondary btn-sm" onClick={addColorLayer} title={t("Add a colour layer (colour fonts): a drawing filled with a palette colour or gradient")}>{t("+ Colour")}</button>}
                 {(!simple || layerList.some((l) => l.kind === "backup")) && <button className="btn btn-secondary btn-sm" onClick={addBackup} title={t("Save a copy of this master's drawing as a backup layer. Backups aren't exported.")}>{t("+ Backup")}</button>}
-                {(!simple || layerList.some((l) => l.kind === "smart")) && <button className="btn btn-secondary btn-sm" onClick={() => setSmartDialog({ kind: "axes", axes: layer?.smartAxes ?? [] })} title={t("Make this a smart glyph: components of it get their own axes")}>{t("Smart…")}</button>}
+                {(!simple || /^_(smart|part)\./.test(glyph) || layerList.some((l) => l.kind === "smart")) && <button className="btn btn-secondary btn-sm" onClick={() => setSmartDialog({ kind: "axes", axes: layer?.smartAxes ?? [], poles: layerList.filter((l) => l.kind === "smart" && l.masterId === master).map((l) => ({ key: l.key, label: l.label, pole: l.pole ?? {} })) })} title={t("Make this a smart glyph: components of it get their own axes")}>{t("Smart…")}</button>}
                 {(layer?.smartAxes?.length ?? 0) > 0 && (
                   <button className="btn btn-secondary btn-sm" onClick={() => setSmartDialog({ kind: "pole", axes: layer?.smartAxes ?? [] })} title={t("Add the shape at another position on the smart axes")}>{t("+ Pole")}</button>
                 )}
@@ -4398,7 +4398,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                 </label>
               )}
               {(oneComp.smartAxes ?? []).map((a) => (
-                <MetricField key={a.name} onInvalid={onError} label={a.name} value={oneComp.smart?.[a.name] ?? a.min}
+                <SmartProperty key={a.name} axis={a} value={oneComp.smart?.[a.name] ?? a.min} onInvalid={onError}
                   onCommit={(v) => setComponentSmart([...compSel][0], { ...(oneComp.smart ?? {}), [a.name]: v })} />
               ))}
             </>
@@ -5074,6 +5074,36 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       )}
       {smartDialog && <SmartDialog glyph={glyph} mode={smartDialog} onCancel={() => setSmartDialog(null)} onSave={saveSmartDialog} />}
       {layerDialog && <LayerDialog glyph={glyph} axes={layerDialog.axes} mode={layerDialog.mode} onCancel={() => setLayerDialog(null)} onSave={saveLayerDialog} />}
+    </div>
+  );
+}
+
+/** A smart component's value for one property: a checkbox for an on/off (0–1)
+ * property, otherwise a number, which may pass the ends, and a slider between them. */
+function SmartProperty({ axis, value, onCommit, onInvalid }: { axis: SmartAxis; value: number; onCommit: (v: number) => void; onInvalid: (message: string) => void }) {
+  const [drag, setDrag] = useState<number | null>(null);
+  // A new value from the font ends the drag, during render rather than in an effect.
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    setDrag(null);
+  }
+  if (axis.min === 0 && axis.max === 1) {
+    return (
+      <label className="check-row smart-check">
+        <input type="checkbox" checked={value >= 0.5} onChange={(e) => onCommit(e.target.checked ? 1 : 0)} />
+        <span className="k-caption">{axis.name}</span>
+      </label>
+    );
+  }
+  const release = () => {
+    if (drag !== null && drag !== value) onCommit(drag);
+  };
+  return (
+    <div className="smart-property">
+      <MetricField decimals onInvalid={onInvalid} label={axis.name} value={drag ?? value} onCommit={onCommit} />
+      <input type="range" aria-label={axis.name} min={axis.min} max={axis.max} step={(axis.max - axis.min) / 100} value={drag ?? value}
+        onChange={(e) => setDrag(Number(e.target.value))} onPointerUp={release} onKeyUp={release} onBlur={release} />
     </div>
   );
 }

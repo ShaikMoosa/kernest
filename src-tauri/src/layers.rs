@@ -25,6 +25,9 @@ pub struct LayerInfo {
     master_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     location: Option<BTreeMap<String, f64>>,
+    /// A smart pole's position on the glyph's properties.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pole: Option<BTreeMap<String, f64>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     bracket: Vec<AxisRange>,
     /// A colour layer's paint.
@@ -55,6 +58,7 @@ pub fn glyph_layers(state: Doc, glyph: String) -> CmdResult<Vec<LayerInfo>> {
             master_id: l.master_id.clone(),
             master_name: master_name(&l.master_id),
             location: None,
+            pole: None,
             bracket: Vec::new(),
             paint: None,
             label_color: l.color_label.map(|c| c.rgba()),
@@ -86,6 +90,7 @@ pub fn glyph_layers(state: Doc, glyph: String) -> CmdResult<Vec<LayerInfo>> {
             master_id: l.master_id.clone(),
             master_name: master_name(&l.master_id),
             location: l.location.clone(),
+            pole: l.smart.clone(),
             bracket: l.bracket.clone(),
             paint: l.color.as_ref().map(|c| c.paint.clone()),
             label_color: l.color_label.map(|c| c.rgba()),
@@ -165,11 +170,25 @@ pub fn update_layer_position(
     })
 }
 
-/// Gives a glyph smart axes (an empty list makes it an ordinary glyph again).
+/// Gives a glyph smart axes (an empty list makes it an ordinary glyph again),
+/// renames them and moves its poles, as one step.
 #[tauri::command]
-pub fn set_smart_axes(state: Doc, glyph: String, axes: Vec<SmartAxis>) -> CmdResult<DocStatus> {
+pub fn set_smart_axes(
+    state: Doc,
+    glyph: String,
+    axes: Vec<SmartAxis>,
+    renames: Option<BTreeMap<String, String>>,
+    poles: Option<BTreeMap<String, BTreeMap<String, f64>>>,
+) -> CmdResult<DocStatus> {
     let r = apply(&state, &glyph, |f| {
-        Ok((smart::set_smart_axes(f, &glyph, axes)?, String::new()))
+        let next = smart::set_smart_settings(
+            f,
+            &glyph,
+            axes,
+            &renames.unwrap_or_default(),
+            &poles.unwrap_or_default(),
+        )?;
+        Ok((next, String::new()))
     })?;
     Ok(r.status)
 }
