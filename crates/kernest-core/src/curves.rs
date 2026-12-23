@@ -136,6 +136,18 @@ fn rebuild(
         .filter(|s| replaced.contains_key(&s.end) && s.offs.iter().any(|&o| o > s.end))
         .map(|s| s.end)
         .collect();
+    // The on-curve nodes as they were, and how many pieces leave each one.
+    let ons: Vec<usize> = (0..path.nodes.len())
+        .filter(|&i| path.nodes[i].on_curve())
+        .collect();
+    let pieces: Vec<usize> = ons
+        .iter()
+        .map(|&i| {
+            segs.iter()
+                .find(|s| s.start == i && to == CurveKind::Cubic && replaced.contains_key(&s.end))
+                .map_or(1, |s| s.offs.len())
+        })
+        .collect();
     let mut nodes = Vec::new();
     let mut tail = Vec::new();
     let mut moved = HashMap::new();
@@ -162,7 +174,34 @@ fn rebuild(
     }
     nodes.extend(tail);
     path.nodes = nodes;
+    renumber_pen(path, &ons, &pieces, &moved);
     moved
+}
+
+/// Stroke widths and pen points are counted in on-curve nodes, and a quadratic segment
+/// of several handles becomes several segments, so they are counted again.
+fn renumber_pen(path: &mut Path, ons: &[usize], pieces: &[usize], moved: &HashMap<usize, usize>) {
+    let nodes = &path.nodes;
+    let Some(stroke) = path.stroke.as_mut() else {
+        return;
+    };
+    let ordinal = |old: usize| {
+        let new = *moved.get(ons.get(old)?)?;
+        Some(nodes[..new].iter().filter(|n| n.on_curve()).count())
+    };
+    stroke.widths = std::mem::take(&mut stroke.widths)
+        .into_iter()
+        .filter_map(|(at, w)| Some((ordinal(at)?, w)))
+        .collect();
+    stroke.points.retain_mut(|q| {
+        let old = q.at.floor() as usize;
+        let Some(new) = ordinal(old) else {
+            return false;
+        };
+        let along = q.at.fract() * pieces[old] as f64;
+        q.at = new as f64 + along;
+        true
+    });
 }
 
 /// Converts `layers` together, only the paths numbered in `paths` (counting paths, not
@@ -382,5 +421,33 @@ mod tests {
         let mut l = layer(&[(0.0, 0.0, Q), (10.0, 0.0, L), (5.0, 9.0, O)]);
         assert_eq!(convert(&mut [&mut l], CurveKind::Cubic, Some(&[1]), 1.0), 0);
         assert_eq!(kinds(&l), [Q, L, O]);
+    }
+
+    #[test]
+    fn pen_points_stay_put_when_a_segment_becomes_two() {
+        use NodeKind::{Line, OffCurve, QCurve};
+        let mut l = layer(&[
+            (0.0, 0.0, Line),
+            (0.0, 100.0, OffCurve),
+            (100.0, 100.0, OffCurve),
+            (100.0, 0.0, QCurve),
+        ]);
+        let point = |at| crate::stroke::PenPoint {
+            at,
+            ..Default::default()
+        };
+        if let Some(Shape::Path(p)) = l.shapes.first_mut() {
+            let mut s: crate::stroke::PathStroke =
+                serde_json::from_value(serde_json::json!({ "width": 20.0 })).unwrap();
+            // On the first piece, at the new node, on the second piece, and the end node.
+            s.points = vec![point(0.25), point(0.5), point(0.75), point(1.0)];
+            p.stroke = Some(s);
+        }
+        convert(&mut [&mut l], CurveKind::Cubic, None, 1.0);
+        let at: Vec<f64> = nth_path(&l, 0)
+            .and_then(|p| p.stroke.as_ref())
+            .map(|s| s.points.iter().map(|q| q.at).collect())
+            .unwrap();
+        assert_eq!(at, [0.5, 1.0, 1.5, 2.0]);
     }
 }

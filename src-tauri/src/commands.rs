@@ -2302,20 +2302,20 @@ pub fn set_path_stroke(
     })
 }
 
-/// Sets or clears the pen width at an on-curve node of a stroked path.
+/// Adds, changes, moves or removes a pen point of a stroked path.
 #[tauri::command]
-pub fn set_pen_width(
+pub fn set_pen_point(
     state: Doc,
     glyph: String,
     master_id: String,
     path: usize,
-    node: usize,
-    width: Option<f64>,
+    from: Option<f64>,
+    point: Option<kernest_core::stroke::PenPoint>,
 ) -> CmdResult<LayerView> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     stroke_edit(doc, &glyph, &master_id, |f| {
-        kernest_core::stroke::set_pen_width(f, &glyph, &master_id, path, node, width)
+        kernest_core::stroke::set_pen_point(f, &glyph, &master_id, path, from, point)
     })
 }
 

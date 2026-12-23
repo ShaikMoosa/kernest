@@ -246,7 +246,7 @@ fn main() {
             commands::set_path_part,
             commands::decompose_parts,
             commands::set_path_stroke,
-            commands::set_pen_width,
+            commands::set_pen_point,
             commands::expand_strokes,
             commands::set_path_locked,
             commands::set_component_locked,

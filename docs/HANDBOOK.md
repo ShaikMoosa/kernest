@@ -387,17 +387,16 @@ The **Filter** menu opens a dialog with a live preview drawn over the glyph befo
 A path can be drawn with a pen instead of being filled: an open stroke for a monoline design, or a closed path drawn as a ring. Select a path (any of its nodes) and use **Stroke** in the editor sidebar.
 
 - **Stroke this path** gives it a 40-unit stroke. The editor then draws the stroke's outline, with the path itself as a thin line through it that you edit as usual.
-- **Width:** the pen width in font units.
+- **Width** is how thick upright strokes are and **Height** how thick level ones are; **Height same as width** gives a round pen again.
 - **Position:** where the path sits in the stroke: **Left** (the path is the stroke's left edge, as the path runs), **Centre**, **Right**, or any value from −100 to 100.
-- **Join:** how corners are drawn: **Miter**, **Round** or **Bevel**.
-- **Start cap / End cap** (open paths): **Flat**, **Round**, or **Square** (extends half the width past the end).
+- **Join** and **caps:** joins are miter, round or bevel. Caps (open paths, one for each end) are flat, round, square, round inset (the round tip stops at the end point), or cut along an axis through the end point: **Aligned to axis** picks level or upright, whichever is nearer a square cut.
 - **Fill** (closed paths): fills the inside too, so only the outer edge of the stroke shows.
-- **Pen points:** select one node of a stroked path to give it its own **Pen width**; the width changes evenly towards the next node. **Reset** goes back to the stroke's width.
+- **Pen points** change the pen along the path. **Add pen point** puts one on the selected node, or partway along a segment; **Place on path** moves it anywhere (2 is the second node, 2.5 halfway to the third). Each has a **Pen width**, **Pen height**, **Angle** (turns the pen, which shows when width and height differ), **Position**, and **Progression in** / **out** (0 changes evenly; towards -1 the change stays close to the point, towards 2 the point's pen is held far along the segment). The pen changes from one point to the next, through any nodes between them. An open path's ends keep the stroke's settings unless they have a point of their own; on a closed path, a single point sets the pen for the whole path. The diamonds on the canvas are the pen points; click one to edit it.
 - **Expand Outline** turns every stroked path of the glyph into ordinary outlines, in all masters at once. **Remove stroke** fills the path again.
 
-The stroke settings apply to the same path in every master and intermediate layer, so the masters stay compatible; each master keeps its own width (and pen-point widths), which interpolate. A stroke's outline always has the same structure for the same path, whatever the width, so a thin and a heavy master interpolate in a variable font. Masters whose strokes differ in join, caps, fill, pen points or smooth nodes are reported as incompatible.
+The stroke settings apply to the same path in every master and intermediate layer, so the masters stay compatible; each master keeps its own width (and pen-point widths), which interpolate. A stroke's outline always has the same structure for the same path, whatever the width, so a thin and a heavy master interpolate in a variable font. Masters whose strokes differ in join, caps, fill, where pen points sit (which segment, or on a node) or smooth nodes are reported as incompatible.
 
-Strokes are expanded to outlines when you export (TTF, OTF, WOFF2, variable fonts) and when you export UFO sources. Inner corners can leave small overlaps; static exports remove overlaps, and variable fonts allow them. Save As .glyphs keeps strokes: Glyphs shows the pen width, and Kernest reads all its settings back.
+Strokes are expanded to outlines when you export (TTF, OTF, WOFF2, variable fonts) and when you export UFO sources. Inner corners can leave small overlaps; static exports remove overlaps, and variable fonts allow them. Strokes are read from and written to .glyphs files (versions 2 and 3) as Glyphs' own stroke attributes and pen points; brushes are kept in the layer's user data.
 
 ### Brushes
 

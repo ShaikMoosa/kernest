@@ -77,8 +77,9 @@ const KERNING_FILES: [(KernDirection, &str); 3] = [
 /// an instance's style name as a STAT entry; version 40 adds a variable font's own
 /// axis mappings; version 41 adds right-to-left and vertical kerning and top and
 /// bottom kerning groups; version 42 adds saving as Glyphs 2; version 43 adds the family
-/// name in other languages; version 45 adds the Dimensions notepad; version 46 adds the
-/// TrueType instructions kept on glyphs from a compiled font.
+/// name in other languages; version 44 adds stroke heights, pen points between nodes and
+/// the inset and axis-aligned stroke caps; version 45 adds the Dimensions notepad; version 46
+/// adds the TrueType instructions kept on glyphs from a compiled font.
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
@@ -389,6 +390,18 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
                 || l.parts.iter().any(|p| p.crossing.is_some())
         })
     });
+    let has_v44 = font.glyphs.iter().flat_map(|g| &g.layers).any(|l| {
+        l.shapes.iter().any(|s| {
+            let crate::model::Shape::Path(p) = s else {
+                return false;
+            };
+            p.stroke.as_ref().is_some_and(|s| {
+                use crate::stroke::StrokeCap as Cap;
+                let new = |c: Cap| !matches!(c, Cap::Butt | Cap::Round | Cap::Square);
+                s.height.is_some() || !s.points.is_empty() || new(s.start_cap) || new(s.end_cap)
+            })
+        })
+    });
     let has_v46 = font.glyphs.iter().any(|g| g.tt_code.is_some());
     let has_v45 = !font.info.dimensions.is_empty();
     let has_v43 = !font.info.localized_family_names.is_empty();
@@ -462,6 +475,8 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
             46
         } else if has_v45 {
             45
+        } else if has_v44 {
+            44
         } else if has_v43 {
             43
         } else if has_v42 {

@@ -37,6 +37,11 @@ fn same_stroke_shape(a: &crate::model::Path, b: &crate::model::Path) -> bool {
                 && x.end_cap == y.end_cap
                 && x.fill == y.fill
                 && x.widths.keys().eq(y.widths.keys())
+                && x.points
+                    .iter()
+                    .map(|q| q.place())
+                    .eq(y.points.iter().map(|q| q.place()))
+                && x.shaped() == y.shaped()
                 && a.nodes
                     .iter()
                     .zip(&b.nodes)
@@ -214,8 +219,21 @@ pub(crate) fn values(layer: &Layer) -> Vec<f64> {
             Shape::Path(p) => {
                 p.nodes.iter().for_each(|n| v.extend([n.x, n.y]));
                 if let Some(s) = &p.stroke {
-                    v.extend([s.width, s.position]);
+                    // What a layer leaves to the stroke interpolates as the stroke's.
+                    v.extend([s.width, s.position, s.height.unwrap_or(s.width)]);
                     v.extend(s.widths.values());
+                    for q in &s.points {
+                        let width = q.width.unwrap_or(s.width);
+                        v.extend([
+                            q.at,
+                            width,
+                            q.height.or(s.height).unwrap_or(width),
+                            q.angle.unwrap_or(0.0),
+                            q.position.unwrap_or(s.position),
+                            q.progression_in.unwrap_or(0.0),
+                            q.progression_out.unwrap_or(0.0),
+                        ]);
+                    }
                 }
             }
             Shape::Component {
@@ -248,7 +266,27 @@ pub(crate) fn rebuild(template: &Layer, vals: &[f64]) -> Layer {
                 if let Some(s) = &mut p.stroke {
                     s.width = next();
                     s.position = next();
+                    // A setting the template leaves out stays out while it still
+                    // matches what it falls back on.
+                    let set = |own: &mut Option<f64>, value: f64, fallback: f64| {
+                        if own.is_some() || (value - fallback).abs() > 1e-9 {
+                            *own = Some(value);
+                        }
+                    };
+                    let height = next();
+                    set(&mut s.height, height, s.width);
                     s.widths.values_mut().for_each(|w| *w = next());
+                    let (width, tall, position) = (s.width, s.height, s.position);
+                    for q in &mut s.points {
+                        q.at = next();
+                        set(&mut q.width, next(), width);
+                        let w = q.width.unwrap_or(width);
+                        set(&mut q.height, next(), tall.unwrap_or(w));
+                        set(&mut q.angle, next(), 0.0);
+                        set(&mut q.position, next(), position);
+                        set(&mut q.progression_in, next(), 0.0);
+                        set(&mut q.progression_out, next(), 0.0);
+                    }
                 }
             }
             Shape::Component {

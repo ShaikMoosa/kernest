@@ -2903,34 +2903,117 @@ fn ufo_round_trip_keeps_guides_and_backgrounds() {
 
 #[test]
 fn glyphs_round_trip_keeps_strokes() {
-    use kernest_core::stroke::{PathStroke, StrokeCap};
+    use kernest_core::stroke::{PathStroke, PenPoint, StrokeCap, StrokeJoin};
     let mut src = two_masters();
-    for m in ["m01", "m02"] {
+    for (m, width) in [("m01", 30.0), ("m02", 70.0)] {
         if let Shape::Path(p) = &mut src.glyph_mut("H").unwrap().layer_mut(m).unwrap().shapes[0] {
-            let mut s = PathStroke {
-                width: if m == "m01" { 30.0 } else { 70.0 },
-                end_cap: StrokeCap::Round,
+            p.stroke = Some(PathStroke {
+                width,
+                height: Some(width / 2.0),
+                position: 50.0,
+                join: StrokeJoin::Bevel,
+                start_cap: StrokeCap::RoundInset,
+                end_cap: StrokeCap::AlignY,
+                fill: true,
+                points: vec![
+                    PenPoint {
+                        at: 1.0,
+                        width: Some(50.0),
+                        ..Default::default()
+                    },
+                    PenPoint {
+                        at: 1.5,
+                        width: Some(width),
+                        height: Some(12.0),
+                        angle: Some(30.0),
+                        position: Some(-25.0),
+                        progression_in: Some(-0.5),
+                        progression_out: Some(1.5),
+                    },
+                    // On the segment that closes the path.
+                    PenPoint {
+                        at: 3.25,
+                        angle: Some(10.0),
+                        ..Default::default()
+                    },
+                ],
                 ..Default::default()
-            };
-            s.widths.insert(1, 50.0);
-            p.stroke = Some(s);
+            });
         }
     }
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("Strokes.glyphs");
+    for version in [3, 2] {
+        let mut src = src.clone();
+        src.info.glyphs_version = (version == 2).then_some(2);
+        let path = dir.path().join(format!("Strokes{version}.glyphs"));
+        kernest_import::write_glyphs(&src, &path).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        for part in [
+            "strokeWidth = 30;",
+            "strokeHeight = 15;",
+            "lineCapStart = 3;",
+            "penPoints",
+        ] {
+            assert!(text.contains(part), "{version}: {part}");
+        }
+        // Glyphs' own attributes hold it all: nothing of Kernest's is needed.
+        assert!(!text.contains("com.kernest.strokes"), "{version}");
+        let imp = import(&path).unwrap();
+        assert!(imp.warnings.is_empty(), "{version}: {:?}", imp.warnings);
+        for m in imp.font.masters.iter().zip(["m01", "m02"]) {
+            let stroke =
+                |f: &Font, id: &str| match &f.glyph("H").unwrap().layer(id).unwrap().shapes[0] {
+                    Shape::Path(p) => p.stroke.clone(),
+                    _ => None,
+                };
+            assert_eq!(
+                stroke(&imp.font, &m.0.id),
+                stroke(&src, m.1),
+                "{version} {}",
+                m.1
+            );
+        }
+    }
+}
+
+#[test]
+fn glyphs_stroke_attributes_are_read_and_brushes_kept() {
+    use kernest_core::stroke::{PathStroke, StrokeCap, StrokeJoin};
+    let mut src = two_masters();
+    let stroke = PathStroke {
+        width: 30.0,
+        brush: Some("_brush.a".into()),
+        join: StrokeJoin::Miter,
+        start_cap: StrokeCap::Align,
+        ..Default::default()
+    };
+    if let Shape::Path(p) = &mut src.glyph_mut("H").unwrap().layer_mut("m01").unwrap().shapes[0] {
+        p.stroke = Some(stroke.clone());
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Brush.glyphs");
     kernest_import::write_glyphs(&src, &path).unwrap();
-    assert!(fs::read_to_string(&path)
-        .unwrap()
-        .contains("strokeWidth = 30;"));
-    let imp = import(&path).unwrap();
-    assert!(imp.warnings.is_empty(), "{:?}", imp.warnings);
-    for m in ["m01", "m02"] {
-        let stroke = |f: &Font| match &f.glyph("H").unwrap().layer(m).unwrap().shapes[0] {
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("lineCapStart = 4;"));
+    let read = |path: &std::path::Path| {
+        let f = import(path).unwrap().font;
+        let id = f.masters[0].id.clone();
+        match &f.glyph("H").unwrap().layer(&id).unwrap().shapes[0] {
             Shape::Path(p) => p.stroke.clone(),
             _ => None,
-        };
-        assert_eq!(stroke(&imp.font), stroke(&src), "{m}");
-    }
+        }
+    };
+    assert_eq!(read(&path), Some(stroke.clone()));
+    // As Glyphs would leave it: no userData of Kernest's, only the attributes.
+    let plain = text.replace("com.kernest.strokes", "com.example.none");
+    fs::write(&path, plain).unwrap();
+    assert_eq!(
+        read(&path),
+        Some(PathStroke {
+            brush: None,
+            ..stroke
+        })
+    );
 }
 
 #[test]

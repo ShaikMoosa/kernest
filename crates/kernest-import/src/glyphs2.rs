@@ -517,6 +517,12 @@ fn path(p: &Value) -> Value {
         let nodes = list(Some(value))
             .iter()
             .map(|n| {
+                // A node's userData (pen points) goes inside its string.
+                let mut data = String::new();
+                if let Some(d) = list(Some(n)).get(3) {
+                    data.push(' ');
+                    d.write(&mut data);
+                }
                 let n = texts(n);
                 let [x, y, kind] = [0, 1, 2].map(|i| n.get(i).map_or("", String::as_str));
                 let smooth = if kind.ends_with('s') { " SMOOTH" } else { "" };
@@ -526,7 +532,7 @@ fn path(p: &Value) -> Value {
                     "q" => "QCURVE",
                     _ => "OFFCURVE",
                 };
-                quoted(&format!("{x} {y} {kind}{smooth}"))
+                quoted(&format!("{x} {y} {kind}{smooth}{data}"))
             })
             .collect();
         put(&mut out, key, array(nodes));
