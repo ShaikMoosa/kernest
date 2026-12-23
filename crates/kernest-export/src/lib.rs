@@ -13,6 +13,7 @@ mod cffhint;
 mod charstring;
 mod colr;
 pub mod cvar;
+mod finish;
 mod hint;
 mod keep;
 mod kern;
@@ -1012,7 +1013,7 @@ fn build(
     }
     // Webfonts without glyph names get a version 3 post table.
     let web = |tt: &[u8]| -> Result<Vec<u8>, String> {
-        if over.no_web_glyph_names == Some(true) {
+        if over.no_web_glyph_names == Some(true) && over.post_type != Some(3) {
             hint::without_glyph_names(tt)
         } else {
             Ok(tt.to_vec())
@@ -1039,7 +1040,11 @@ fn build(
     // Table switches kept as custom parameters that Kernest can't act on.
     for p in &font.info.custom_parameters {
         let on = !p.disabled && !matches!(p.value.trim(), "0" | "false" | "NO");
-        if on && p.name.starts_with("Export ") && p.name.ends_with(" Table") {
+        if on
+            && p.name.starts_with("Export ")
+            && p.name.ends_with(" Table")
+            && !exportparams::is_compiler_parameter(&p.name)
+        {
             report.warnings.push(format!(
                 "{} isn't supported; that table wasn't written.",
                 p.name
@@ -1048,6 +1053,17 @@ fn build(
     }
     if opts.otf {
         report.warnings.extend(measured_stems_notes(font));
+    }
+    // CFF has no glyph name table other than version 3.
+    if opts.otf && over.post_type == Some(2) {
+        report
+            .warnings
+            .push(exportparams::unsupported("Post Table Type"));
+    }
+    if over.vmtx == Some(true) && !font.uses_vertical_metrics() {
+        report
+            .warnings
+            .push(exportparams::unsupported("Export vmtx Table"));
     }
     // Components on missing glyphs or in a cycle are left out (SMO-88).
     report.warnings.extend(
@@ -1273,6 +1289,23 @@ fn build(
             None => tt,
         }
     };
+    // The naming and table parameters go in last (SMO-501).
+    let finished =
+        |report: &mut ExportReport, label: &str, bytes: Vec<u8>, variable: bool| -> Vec<u8> {
+            let done = finish::apply(bytes.clone(), over, variable).and_then(|b| {
+                if over.post_type == Some(3) {
+                    hint::without_glyph_names(&b)
+                } else {
+                    Ok(b)
+                }
+            });
+            done.unwrap_or_else(|e| {
+                report.problems.push(format!(
+                    "{label}: {e}; exported without the naming and table parameters."
+                ));
+                bytes
+            })
+        };
     let emit = |report: &mut ExportReport,
                 kind: &'static str,
                 format: &'static str,
@@ -1340,6 +1373,7 @@ fn build(
                 report, label, file_base, &bytes, None, true, None, stat_font,
             );
             let tt = colorize(report, label, &bytes, tt, true, None);
+            let tt = finished(report, label, tt, true);
             if opts.ttf {
                 emit(
                     report,
@@ -1377,7 +1411,8 @@ fn build(
                 }
             }
             if opts.otf {
-                match variable_otf(stat_font, &bytes)
+                let subroutines = over.no_subroutines != Some(true);
+                match variable_otf(stat_font, &bytes, subroutines)
                     .and_then(|o| vorg::add(&o, &bytes))
                     .map(|o| {
                         let o = colorize(report, &format!("{label} (OTF)"), &bytes, o, true, None);
@@ -1388,7 +1423,9 @@ fn build(
                                 o
                             }
                         }
-                    }) {
+                    })
+                    .map(|o| finished(report, &format!("{label} (OTF)"), o, true))
+                {
                     Ok(o) => emit(
                         report,
                         "variable",
@@ -1662,6 +1699,7 @@ fn build(
                         font,
                     );
                     let tt = colorize(&mut report, style, &bytes, tt, false, Some(location));
+                    let tt = finished(&mut report, style, tt, false);
                     if opts.ttf {
                         emit(
                             &mut report,
@@ -1673,7 +1711,8 @@ fn build(
                         )?;
                     }
                     if opts.otf {
-                        match cff::ttf_to_otf(&bytes, &ufo, inst_family, style)
+                        let subroutines = over.no_subroutines != Some(true);
+                        match cff::ttf_to_otf(&bytes, &ufo, inst_family, style, subroutines)
                             .map(|(o, notes)| {
                                 for n in notes {
                                     report.warnings.push(format!("{style} (OTF): {n}"));
@@ -1690,7 +1729,9 @@ fn build(
                                     false,
                                     Some(location),
                                 )
-                            }) {
+                            })
+                            .map(|o| finished(&mut report, &format!("{style} (OTF)"), o, false))
+                        {
                             Ok(otf) => emit(
                                 &mut report,
                                 "static",
@@ -1772,7 +1813,7 @@ fn build(
 }
 
 /// The variable font with CFF2 outlines, made from the variable TrueType font.
-fn variable_otf(font: &Font, vf_ttf: &[u8]) -> Result<Vec<u8>, String> {
+fn variable_otf(font: &Font, vf_ttf: &[u8], subroutines: bool) -> Result<Vec<u8>, String> {
     let alternates: BTreeMap<String, (String, Vec<kernest_core::AxisRange>)> = font
         .glyphs
         .iter()
@@ -1788,7 +1829,7 @@ fn variable_otf(font: &Font, vf_ttf: &[u8]) -> Result<Vec<u8>, String> {
     statics
         .default_layer_mut()
         .insert_glyph(ufo::notdef(&def.metrics));
-    cff2::vf_to_otf(vf_ttf, font, &alternates, &statics)
+    cff2::vf_to_otf(vf_ttf, font, &alternates, &statics, subroutines)
 }
 
 fn variable(font: &Font, tmp: &Path) -> Result<Vec<u8>, String> {
@@ -6343,7 +6384,7 @@ pub(crate) mod tests {
         let vf = std::fs::read(&r.files[0].path).unwrap();
         let vfont = FontRef::new(&vf).unwrap();
         let n = vfont.maxp().unwrap().num_glyphs();
-        let small = FontRef::new(&variable_otf(&f, &vf).unwrap())
+        let small = FontRef::new(&variable_otf(&f, &vf, true).unwrap())
             .unwrap()
             .table_data(Tag::new(b"CFF2"))
             .unwrap()
@@ -7028,7 +7069,7 @@ pub(crate) mod tests {
         let out = tempfile::tempdir().unwrap();
         let r = export(&f, &ExportOptions::ttf(true, false, out.path())).unwrap();
         let vf = std::fs::read(&r.files[0].path).unwrap();
-        let otf = variable_otf(&f, &vf).unwrap();
+        let otf = variable_otf(&f, &vf, true).unwrap();
         let font = FontRef::new(&otf).unwrap();
         let n = font.maxp().unwrap().num_glyphs();
         let table = font
@@ -8270,5 +8311,75 @@ pub(crate) mod tests {
         let classes = gdef.glyph_class_def().unwrap().unwrap();
         let cmap = font.cmap().unwrap();
         assert_eq!(classes.get(cmap.map_codepoint(0x301u32).unwrap()), 3);
+    }
+
+    #[test]
+    fn naming_and_table_parameters_reach_the_files() {
+        let param = |name: &str, value: &str| kernest_core::CustomParameter {
+            name: name.into(),
+            value: value.into(),
+            disabled: false,
+        };
+        let mut f = two_masters();
+        f.info.custom_parameters = vec![
+            param("uniqueID", "KERN;1"),
+            param("versionString", "Version 9.250"),
+            param("preferredFamilyNames", "Preferred"),
+            param("WWSFamilyName", "Wws Family"),
+            param("styleNames", "Styled"),
+            param("variationsPostScriptNamePrefix", "VarPrefix"),
+            param("Export Mac Name Table Entries", "1"),
+            param("Prevent Name ID", "21"),
+            param("Has WWS Names", "1"),
+            param("Post Table Type", "3"),
+            param("Disable Subroutines", "1"),
+            param("Optical Size", "100; 1; 80; 139; Text"),
+        ];
+        let out = tempfile::tempdir().unwrap();
+        let mut opts = ExportOptions::ttf(true, true, out.path());
+        opts.otf = true;
+        let r = export(&f, &opts).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        assert!(!r.files.is_empty());
+        for file in &r.files {
+            let bytes = std::fs::read(&file.path).unwrap();
+            let is_variable = file.kind == "variable";
+            let at = &file.path;
+            assert_eq!(name_at(&bytes, 3, 3).as_deref(), Some("KERN;1"), "{at}");
+            assert_eq!(
+                name_at(&bytes, 5, 3).as_deref(),
+                Some("Version 9.250"),
+                "{at}"
+            );
+            assert_eq!(name_at(&bytes, 16, 3).as_deref(), Some("Preferred"), "{at}");
+            assert_eq!(name_at(&bytes, 3, 1).as_deref(), Some("KERN;1"), "{at}");
+            assert_eq!(name_at(&bytes, 21, 3), None, "{at}");
+            assert_eq!(
+                name_at(&bytes, 25, 3).as_deref() == Some("VarPrefix"),
+                is_variable,
+                "{at}"
+            );
+            let font = FontRef::new(&bytes).unwrap();
+            let os2 = font.os2().unwrap();
+            assert_ne!(os2.fs_selection().bits() & 0x100, 0, "{at}");
+            assert_eq!(
+                font.post().unwrap().version(),
+                write_fonts::types::Version16Dot16::VERSION_3_0,
+                "{at}"
+            );
+            assert!(
+                font.table_data(write_fonts::types::Tag::new(b"GPOS"))
+                    .is_some(),
+                "{at}"
+            );
+        }
+        // Switched off, none of it happens.
+        for p in &mut f.info.custom_parameters {
+            p.disabled = true;
+        }
+        let r = export(&f, &opts).unwrap();
+        let bytes = std::fs::read(&r.files[0].path).unwrap();
+        assert_ne!(name_at(&bytes, 3, 3).as_deref(), Some("KERN;1"));
+        assert_eq!(name_at(&bytes, 3, 1), None);
     }
 }

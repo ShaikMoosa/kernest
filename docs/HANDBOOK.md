@@ -925,6 +925,15 @@ Choose the formats:
 
 **Custom parameters at export.** These parameters, on the font or on one instance, change what's built: Add Class, Add Prefix, Add Feature, Export Glyphs, Reencode Glyphs, Scale to UPM, Export Folder, Don't use Production Names, Save as TrueType, Webfont Formats, Webfont Only, Ignore out of bounds instances and DisableAllAutomaticBehaviour. A value Kernest can't use, or a parameter its compiler has no setting for, is listed in the export results.
 
+**Naming and table parameters.** These are applied to every file written:
+
+- **Names:** uniqueID (name ID 3), versionString (5), styleMapStyleNames (2), styleNames (17 where the font has one, else 2), preferredFamilyNames (16), preferredSubfamilyNames (17), WWSFamilyName (21), WWSSubfamilyName (22). Variable fonts only: variablePostscriptFontName (6), variationsPostScriptNamePrefix (25), Variable Font Style Name, variableStyleName and Variable SubfamilyName (the style name).
+- **Name table:** Prevent Name ID leaves one ID out (add one parameter per ID). Export Mac Name Table Entries adds Mac copies of the ASCII English names when `1`, and removes Mac records when `0`; Kernest writes none unless asked.
+- **Tables:** Has WWS Names (OS/2 fsSelection bit 8), Post Table Type (`3` drops glyph names), Export vmtx Table and Export SVG Table (`0` leaves the table out), Disable Subroutines (CFF and CFF2), Optical Size (`design size; subfamily ID; range start; range end; menu name`, sizes in decipoints, as the `size` feature).
+- **Reported as not applied:** meta Table, Variation Font Origin, TTFAutohint binary path, and any setting of Export AAT, Export OpenType, Compatible name Table, Italic Style Linking, Keep Kerning in one Lookup, Use Extension Kerning, MakeOTF Compatibility Mode, Use Arabic Presentation Form Unicodes, Optimize Variable Deltas or Variable Font Optimize Deltas that differs from what Kernest already does.
+
+A Glyphs 3 file can hold some of these names as font or instance *properties* rather than custom parameters; those are not read yet.
+
 And what happens before building:
 
 - **Remove overlaps** merges overlapping contours in static fonts. Variable fonts keep them, because their masters must stay compatible.

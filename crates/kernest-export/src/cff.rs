@@ -680,6 +680,7 @@ pub fn ttf_to_otf(
     ufo: &norad::Font,
     family: &str,
     style: &str,
+    subroutines: bool,
 ) -> Result<(Vec<u8>, Vec<String>), String> {
     let font = FontRef::new(ttf).map_err(|e| format!("could not read the compiled font: {e}"))?;
     let num_glyphs = font
@@ -721,7 +722,7 @@ pub fn ttf_to_otf(
                 .map(|r| r.string.clone())
         })
         .unwrap_or_else(|| format!("{family} {style}"));
-    let (cff, notes) = build_cff_noted(ufo, &order, &widths, &ps, &full, family, true)?;
+    let (cff, notes) = build_cff_noted(ufo, &order, &widths, &ps, &full, family, subroutines)?;
     // maxp version 0.5: just the glyph count.
     let mut maxp = vec![0x00, 0x00, 0x50, 0x00];
     maxp.extend(num_glyphs.to_be_bytes());

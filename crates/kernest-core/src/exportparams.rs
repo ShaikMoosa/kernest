@@ -4,6 +4,85 @@
 //! the export report rather than passed over in silence.
 
 use crate::model::{Codepoint, CustomParameter, Font, Layer, Node, NodeKind, Shape};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A name table record a naming parameter sets (SMO-501).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum NameSlot {
+    /// A name ID as it is.
+    Id(u16),
+    /// The style's name: ID 17 where the font has one, else ID 2.
+    Style,
+    /// The same, in variable fonts only.
+    VariableStyle,
+    /// ID 6, in variable fonts only.
+    VariablePostScript,
+    /// ID 25, in variable fonts only.
+    VariationsPrefix,
+}
+
+/// Parameters that set one name record.
+const NAMING: &[(&str, NameSlot)] = &[
+    ("uniqueID", NameSlot::Id(3)),
+    ("versionString", NameSlot::Id(5)),
+    ("styleMapStyleNames", NameSlot::Id(2)),
+    ("styleNames", NameSlot::Style),
+    ("preferredFamilyNames", NameSlot::Id(16)),
+    ("preferredSubfamilyNames", NameSlot::Id(17)),
+    ("WWSFamilyName", NameSlot::Id(21)),
+    ("WWSSubfamilyName", NameSlot::Id(22)),
+    ("variablePostscriptFontName", NameSlot::VariablePostScript),
+    ("variationsPostScriptNamePrefix", NameSlot::VariationsPrefix),
+    ("Variable Font Style Name", NameSlot::VariableStyle),
+    ("variableStyleName", NameSlot::VariableStyle),
+    ("Variable SubfamilyName", NameSlot::VariableStyle),
+];
+
+/// Switches Kernest has nothing for, with the value it already behaves as. The
+/// other value is reported.
+const UNSUPPORTED_SWITCHES: &[(&str, bool)] = &[
+    ("Export AAT", false),
+    ("Export OpenType", true),
+    ("Compatible name Table", false),
+    ("Italic Style Linking", false),
+    ("Keep Kerning in one Lookup", false),
+    ("Use Extension Kerning", false),
+    ("MakeOTF Compatibility Mode", false),
+    ("Use Arabic Presentation Form Unicodes", false),
+    ("Optimize Variable Deltas", true),
+    ("Variable Font Optimize Deltas", true),
+];
+
+/// Settings Kernest has nothing for, reported whenever they have a value.
+const UNSUPPORTED_VALUES: &[&str] = &[
+    "meta Table",
+    "Variation Font Origin",
+    "TTFAutohint binary path",
+];
+
+/// The comment that marks the feature "Optical Size" adds, so a style's replaces
+/// the font's.
+const SIZE_MARK: &str = "\n# Optical Size\n";
+
+/// Every parameter SMO-501 reads.
+pub const COMPILER_NAMES: &[&str] = &[
+    "Has WWS Names",
+    "Prevent Name ID",
+    "Export Mac Name Table Entries",
+    "Post Table Type",
+    "Export vmtx Table",
+    "Export SVG Table",
+    "Disable Subroutines",
+    "Optical Size",
+];
+
+/// Whether `name` is one of SMO-501's parameters.
+pub fn is_compiler_parameter(name: &str) -> bool {
+    COMPILER_NAMES.contains(&name)
+        || UNSUPPORTED_VALUES.contains(&name)
+        || NAMING.iter().any(|(n, _)| *n == name)
+        || UNSUPPORTED_SWITCHES.iter().any(|(n, _)| *n == name)
+}
 
 /// What the parameters ask of the files, beyond changes to the font itself.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -33,6 +112,22 @@ pub struct Overrides {
     pub local: Vec<(Vec<f64>, Vec<String>)>,
     /// "Keep Transformed Components" switched off. `None` where it isn't set.
     pub decompose_transformed: Option<bool>,
+    /// The naming parameters' records.
+    pub names: BTreeMap<NameSlot, String>,
+    /// "Prevent Name ID": records to leave out.
+    pub prevent_names: BTreeSet<u16>,
+    /// "Export Mac Name Table Entries".
+    pub mac_names: Option<bool>,
+    /// "Has WWS Names".
+    pub wws: Option<bool>,
+    /// "Post Table Type": 2 or 3.
+    pub post_type: Option<u8>,
+    /// "Export vmtx Table".
+    pub vmtx: Option<bool>,
+    /// "Export SVG Table".
+    pub svg_table: Option<bool>,
+    /// "Disable Subroutines".
+    pub no_subroutines: Option<bool>,
 }
 
 impl Overrides {
@@ -46,6 +141,16 @@ impl Overrides {
             self.local = font.local.clone();
         }
         self.decompose_transformed = self.decompose_transformed.or(font.decompose_transformed);
+        for (slot, value) in &font.names {
+            self.names.entry(*slot).or_insert_with(|| value.clone());
+        }
+        self.prevent_names.extend(&font.prevent_names);
+        self.mac_names = self.mac_names.or(font.mac_names);
+        self.wws = self.wws.or(font.wws);
+        self.post_type = self.post_type.or(font.post_type);
+        self.vmtx = self.vmtx.or(font.vmtx);
+        self.svg_table = self.svg_table.or(font.svg_table);
+        self.no_subroutines = self.no_subroutines.or(font.no_subroutines);
         self
     }
 }
@@ -86,7 +191,7 @@ pub fn handles(name: &str) -> bool {
         "TrueType Curve Error",
         "Remove post names for webfonts",
     ];
-    APPLIED.contains(&name)
+    APPLIED.contains(&name) || is_compiler_parameter(name)
 }
 
 /// The text of a value. One read from a `.glyphs` file is kept as the property list
@@ -285,11 +390,91 @@ pub fn apply(font: &Font, params: &[CustomParameter]) -> (Font, Overrides, Vec<S
                     ));
                 }
             }
+            "Has WWS Names" => over.wws = Some(on(value)),
+            "Prevent Name ID" => match value.parse::<u16>() {
+                Ok(id) => {
+                    over.prevent_names.insert(id);
+                }
+                Err(_) => warnings.push(bad(p)),
+            },
+            "Export Mac Name Table Entries" => over.mac_names = Some(on(value)),
+            "Post Table Type" => match value {
+                "2" => over.post_type = Some(2),
+                "3" => over.post_type = Some(3),
+                _ => warnings.push(bad(p)),
+            },
+            "Export vmtx Table" => over.vmtx = Some(on(value)),
+            "Export SVG Table" => over.svg_table = Some(on(value)),
+            "Disable Subroutines" => over.no_subroutines = Some(on(value)),
+            "Optical Size" => match size_feature(value) {
+                Some(feature) => {
+                    remove_size_feature(&mut out.features);
+                    out.features.push_str(SIZE_MARK);
+                    out.features.push_str(&feature);
+                }
+                None => warnings.push(bad(p)),
+            },
             name if ALWAYS.contains(&name) => {}
-            _ => {}
+            name => {
+                if let Some((_, slot)) = NAMING.iter().find(|(n, _)| *n == name) {
+                    if value.is_empty() {
+                        warnings.push(bad(p));
+                    } else {
+                        over.names.insert(*slot, value.to_string());
+                    }
+                } else if UNSUPPORTED_VALUES.contains(&name)
+                    || UNSUPPORTED_SWITCHES
+                        .iter()
+                        .any(|(n, kept)| *n == name && on(value) != *kept)
+                {
+                    warnings.push(unsupported(name));
+                }
+            }
         }
     }
     (out, over, warnings)
+}
+
+/// The report line for a parameter nothing here can apply.
+pub fn unsupported(name: &str) -> String {
+    format!("{name} isn't applied: Kernest's compiler has no setting for it.")
+}
+
+/// Takes out the block "Optical Size" added, and nothing around it.
+fn remove_size_feature(features: &mut String) {
+    const END: &str = "} size;\n";
+    let Some(at) = features.find(SIZE_MARK) else {
+        return;
+    };
+    if let Some(end) = features[at..].find(END) {
+        features.replace_range(at..at + end + END.len(), "");
+    }
+}
+
+/// `design size; subfamily ID; range start; range end; menu name`, sizes in
+/// decipoints, as the OpenType `size` feature. A lone design size is allowed.
+fn size_feature(value: &str) -> Option<String> {
+    let mut parts = value.split(';').map(str::trim);
+    let size: u16 = parts.next()?.parse().ok().filter(|s| *s > 0)?;
+    let mut number = || match parts.next() {
+        Some("") | None => Some(0),
+        Some(v) => v.parse::<u16>().ok(),
+    };
+    let (family, start, end) = (number()?, number()?, number()?);
+    let name = parts.next().unwrap_or_default();
+    if name.contains(['"', '\\', '\n']) || start > end {
+        return None;
+    }
+    let mut out = if family == 0 {
+        format!("feature size {{\n  parameters {size} 0;\n")
+    } else {
+        format!("feature size {{\n  parameters {size} {family} {start} {end};\n")
+    };
+    if family != 0 && !name.is_empty() {
+        out.push_str(&format!("  sizemenuname \"{name}\";\n"));
+    }
+    out.push_str("} size;\n");
+    Some(out)
 }
 
 /// `120; include: a, g, s`: one value per axis, then the glyphs.
@@ -621,5 +806,53 @@ mod tests {
         assert_eq!(warnings.len(), 2, "{warnings:?}");
         let (_, over, warnings) = apply(&sample_font(), &[param("Export Folder", "..\\up")]);
         assert!(over.folder.is_none() && warnings.len() == 1);
+    }
+
+    #[test]
+    fn naming_and_table_parameters_are_read_or_reported() {
+        let (out, over, warnings) = apply(
+            &sample_font(),
+            &[
+                param("preferredFamilyNames", "Kern Pro"),
+                param("Prevent Name ID", "16"),
+                param("Prevent Name ID", "17"),
+                param("Post Table Type", "3"),
+                param("Optical Size", "100; 1; 80; 139; Text"),
+                // What Kernest already does says nothing.
+                param("Export AAT", "0"),
+                param("Optimize Variable Deltas", "1"),
+            ],
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(over.names[&NameSlot::Id(16)], "Kern Pro");
+        assert_eq!(over.prevent_names, BTreeSet::from([16, 17]));
+        assert_eq!(over.post_type, Some(3));
+        assert!(out.features.contains(
+            "feature size {\n  parameters 100 1 80 139;\n  sizemenuname \"Text\";\n} size;"
+        ));
+        let unsupported = [
+            param("Export AAT", "1"),
+            param("Export OpenType", "0"),
+            param("Optimize Variable Deltas", "0"),
+            param("meta Table", "x"),
+            param("Variation Font Origin", "Bold"),
+            param("TTFAutohint binary path", "C:/x.exe"),
+            param("Use Extension Kerning", "1"),
+        ];
+        let (_, _, warnings) = apply(&sample_font(), &unsupported);
+        assert_eq!(warnings.len(), unsupported.len(), "{warnings:?}");
+        assert!(unsupported.iter().all(|p| handles(&p.name)));
+        let (_, _, warnings) = apply(&sample_font(), &[param("Optical Size", "big")]);
+        assert_eq!(warnings.len(), 1);
+        // A style's size replaces the font's and leaves what came after it.
+        let params = [
+            param("Optical Size", "100"),
+            param("Add Feature", "ss01; sub H by I;"),
+        ];
+        let (font, _, _) = apply(&sample_font(), &params);
+        let (style, _, _) = apply(&font, &[param("Optical Size", "240")]);
+        assert_eq!(style.features.matches("feature size").count(), 1);
+        assert!(style.features.contains("parameters 240 0;"));
+        assert!(style.features.contains("feature ss01 {"));
     }
 }

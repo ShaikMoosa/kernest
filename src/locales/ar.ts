@@ -3358,6 +3358,7 @@ export const ar: Dict = {
   "Type a word, click a letter and change its spacing on the right. In the sample font, try HIT: the I sits too far from the T.": "اكتب كلمة وانقر حرفًا وغيّر تباعده من اليمين. في الخط التجريبي جرّب HIT: الحرف I بعيد جدًا عن T.",
   "{name}: \"{value}\" isn't a value it can use.": "{name}: «{value}» ليست قيمة يمكن استخدامها.",
   "{name} isn't applied: Kernest's compiler has no setting for it.": "لم يُطبَّق {name}: لا يملك مُصرّف Kernest إعدادًا له.",
+  "{label}: {e}; exported without the naming and table parameters.": "{label}: {e}؛ صُدِّر بدون معاملات الأسماء والجداول.",
   "Shape size": "حجم الشكل",
   "Type a width and a height above zero.": "اكتب عرضًا وارتفاعًا أكبر من صفر.",
   "Click to set the centre · drag to rotate the selection · Shift turns in 15° steps": "انقر لتعيين المركز · اسحب لتدوير المحدد · ‏Shift للدوران بخطوات 15°",
