@@ -96,6 +96,13 @@ fn components_order_and_hinting_survive_opening_and_exporting() {
     let imported = import(&path).unwrap();
     let f = imported.font;
 
+    // The font's GPOS already places every mark: nothing is added at export.
+    assert!(f
+        .info
+        .custom_parameters
+        .iter()
+        .any(|p| p.name == "Propagate Anchors" && p.value == "0"));
+
     // Glyph order is the font's glyph-id order.
     let glyphs = FontRef::new(&first).unwrap();
     let ids: Vec<String> = (0..u32::from(glyphs.maxp().unwrap().num_glyphs()))

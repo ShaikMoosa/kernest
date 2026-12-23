@@ -1476,6 +1476,7 @@ export const ar: Dict = {
   "This file holds several fonts. Which one do you want to open?": "يحتوي هذا الملف على عدة خطوط. أيها تريد أن تفتح؟",
   "This collection holds {n} fonts; \"{name}\" was opened.": "تضم هذه المجموعة {n} خطوط؛ فُتح «{name}».",
   "Composite glyphs kept as components: {n}.": "الحروف المركّبة التي حُفظت كمكونات: {n}.",
+  "Propagate Anchors was turned off, so composite glyphs keep only the font's own mark positions. Font Info lists it under Custom parameters.": "أُوقف Propagate Anchors كي تحتفظ الحروف المركّبة بمواضع العلامات الموجودة في الخط فقط. تجده في معلومات الخط ضمن المعاملات المخصصة.",
   "Composite glyphs placed by matching points were imported as paths: {n}.": "الحروف المركّبة الموضوعة بمطابقة النقاط التي استُوردت كمسارات: {n}.",
   "The font's TrueType hinting (cvt, fpgm and prep) was kept and is written back on export; Font Info lists it under Custom parameters.": "حُفظ تلميح TrueType الخاص بالخط (cvt وfpgm وprep) ويُكتب من جديد عند التصدير؛ تجده في معلومات الخط ضمن المعاملات المخصصة.",
   "Glyphs that couldn't be drawn and are empty: {n}.": "الحروف التي تعذّر رسمها وبقيت فارغة: {n}.",

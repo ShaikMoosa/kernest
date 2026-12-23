@@ -1327,6 +1327,7 @@ export const es: Dict = {
   "This file holds several fonts. Which one do you want to open?": "Este archivo contiene varias fuentes. ¿Cuál quiere abrir?",
   "This collection holds {n} fonts; \"{name}\" was opened.": "Esta colección contiene {n} fuentes; se abrió «{name}».",
   "Composite glyphs kept as components: {n}.": "Glifos compuestos conservados como componentes: {n}.",
+  "Propagate Anchors was turned off, so composite glyphs keep only the font's own mark positions. Font Info lists it under Custom parameters.": "Se desactivó Propagate Anchors para que los glifos compuestos conserven solo las posiciones de marca de la fuente. Aparece en Información de la fuente, en Parámetros personalizados.",
   "Composite glyphs placed by matching points were imported as paths: {n}.": "Glifos compuestos colocados por coincidencia de puntos que se importaron como trazados: {n}.",
   "The font's TrueType hinting (cvt, fpgm and prep) was kept and is written back on export; Font Info lists it under Custom parameters.": "Se conservó el hinting TrueType de la fuente (cvt, fpgm y prep) y se vuelve a escribir al exportar; aparece en Información de la fuente, en Parámetros personalizados.",
   "Glyphs that couldn't be drawn and are empty: {n}.": "Glifos que no se pudieron dibujar y están vacíos: {n}.",

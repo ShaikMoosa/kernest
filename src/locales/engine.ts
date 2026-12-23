@@ -12,6 +12,7 @@ export const ENGINE_MESSAGES = [
   // SMO-477 · Compiled fonts: collections, Type 1, components and kept hinting.
   "This collection holds {n} fonts; \"{name}\" was opened.",
   "Composite glyphs kept as components: {n}.",
+  "Propagate Anchors was turned off, so composite glyphs keep only the font's own mark positions. Font Info lists it under Custom parameters.",
   "Composite glyphs placed by matching points were imported as paths: {n}.",
   "The font's TrueType hinting (cvt, fpgm and prep) was kept and is written back on export; Font Info lists it under Custom parameters.",
   "Glyphs that couldn't be drawn and are empty: {n}.",
