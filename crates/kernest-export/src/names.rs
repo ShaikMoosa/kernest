@@ -101,6 +101,10 @@ pub fn add_localized_families(
     };
     let mut skipped = Vec::new();
     for (lang, local) in names {
+        // A language added but not yet named.
+        if local.trim().is_empty() {
+            continue;
+        }
         let Some(lcid) = windows_language(lang) else {
             skipped.push(lang.clone());
             continue;

@@ -5057,6 +5057,10 @@ pub(crate) mod tests {
         f.info
             .localized_family_names
             .insert("DEU".into(), "Zehn".into());
+        // A language with no name yet writes nothing.
+        f.info
+            .localized_family_names
+            .insert("FRA".into(), "".into());
         let out = tempfile::tempdir().unwrap();
         let r = export(&f, &ExportOptions::ttf(true, true, out.path())).unwrap();
         assert!(r.problems.is_empty(), "{:?}", r.problems);
@@ -5073,6 +5077,7 @@ pub(crate) mod tests {
             let deca = name_at(&bytes, 1, 3).is_some_and(|n| n.starts_with(&other));
             assert_eq!(found, !deca, "{}", file.path);
             german += usize::from(found);
+            assert!(name.name_record().iter().all(|r| r.language_id() != 0x040C));
         }
         assert!(german >= 2, "the static and the variable font");
     }
