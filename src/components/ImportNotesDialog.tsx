@@ -11,6 +11,7 @@ const BROUGHT_OVER = [
   "This collection holds",
   "Composite glyphs kept as components",
   "The font's TrueType hinting",
+  "Propagate Anchors was turned off",
 ];
 const isBroughtOver = (note: string) => BROUGHT_OVER.some((p) => note.startsWith(p))
   // Glyphs given standard names on import (SMO-69).

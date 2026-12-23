@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 use kernest_core::{
-    glyphdata::Category, Anchor, Axis, AxisValue, Codepoint, Font, FontInfo, Glyph, Instance,
-    KernPair, Layer, Master, Metrics, Node, NodeKind, Path as KPath, Shape,
+    glyphdata::Category, Anchor, Axis, AxisValue, Codepoint, CustomParameter, Font, FontInfo,
+    Glyph, Instance, KernPair, Layer, Master, Metrics, Node, NodeKind, Path as KPath, Shape,
 };
 use skrifa::instance::{Location, Size};
 use skrifa::outline::pen::PathElement;
@@ -354,6 +354,19 @@ fn build(font: &FontRef) -> Result<Imported, String> {
 
     let mut info = font_info(font, upem);
     info.custom_parameters = parameters;
+    // A composite's mark positions are already what the font's GPOS says. Bringing
+    // its components' anchors along at export would add ones the font never had.
+    if composites > 0 {
+        info.custom_parameters.push(CustomParameter {
+            name: "Propagate Anchors".into(),
+            value: "0".into(),
+            disabled: false,
+        });
+        warnings.push(
+            "Propagate Anchors was turned off, so composite glyphs keep only the font's own mark positions. Font Info lists it under Custom parameters."
+                .into(),
+        );
+    }
     info.gasp = crate::truetype::gasp(font);
     let mut out = Font {
         info,
