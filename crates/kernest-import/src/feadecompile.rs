@@ -16,7 +16,7 @@ use skrifa::raw::tables::layout::{
     SequenceLookupRecord,
 };
 use skrifa::raw::TableProvider;
-use skrifa::{FontRef, GlyphId, MetadataProvider};
+use skrifa::{FontRef, MetadataProvider};
 
 /// Words feature code reserves: a glyph with such a name is escaped with `\`.
 const KEYWORDS: &[&str] = &[
@@ -66,10 +66,7 @@ impl Names {
         Names(
             (0..count)
                 .map(|gid| {
-                    let name = names
-                        .get(GlyphId::new(gid))
-                        .map(|n| n.as_str().to_string())
-                        .unwrap_or_else(|| format!("gid{gid}"));
+                    let name = crate::compiled::glyph_name(&names, gid);
                     let esc = if KEYWORDS.contains(&name.as_str()) {
                         format!("\\{name}")
                     } else {

@@ -398,3 +398,29 @@ fn type1_fonts_open() {
     fs::write(&path, b"\x80\x01garbage").unwrap();
     assert!(import(&path).is_err());
 }
+
+/// Drops the glyph names, as in Arial: a version 3.0 `post` table has none.
+fn without_names(font: &mut [u8]) {
+    let count = usize::from(u16::from_be_bytes([font[4], font[5]]));
+    let record = (0..count)
+        .map(|i| 12 + 16 * i)
+        .find(|&r| &font[r..r + 4] == b"post")
+        .expect("a post table");
+    let at = u32::from_be_bytes(font[record + 8..record + 12].try_into().unwrap()) as usize;
+    font[at..at + 4].copy_from_slice(&0x0003_0000u32.to_be_bytes());
+}
+
+#[test]
+fn a_font_without_glyph_names_keeps_its_glyph_ids_and_hinting() {
+    let (font, _) = with_composite();
+    let dir = tempfile::tempdir().unwrap();
+    let mut first = fs::read(&build(&font, &dir.path().join("a"), true)[0]).unwrap();
+    without_names(&mut first);
+    let path = dir.path().join("Unnamed.ttf");
+    fs::write(&path, &first).unwrap();
+
+    let f = import(&path).unwrap().font;
+    assert_eq!(f.glyphs[0].name, ".notdef");
+    let again = fs::read(&build(&f, &dir.path().join("b"), false)[0]).unwrap();
+    assert_eq!(instructions(&again), instructions(&first));
+}

@@ -23,7 +23,7 @@ use skrifa::raw::tables::layout::CoverageTable;
 use skrifa::raw::types::Tag;
 use skrifa::raw::TableProvider;
 use skrifa::string::StringId;
-use skrifa::{FontRef, GlyphId, MetadataProvider};
+use skrifa::{FontRef, GlyphId, GlyphNames, MetadataProvider};
 
 use crate::truetype::{Composite, TrueType};
 use crate::{master_id, set_group, sorted_pairs, Imported};
@@ -118,6 +118,16 @@ fn keep_gdef_classes(font: &FontRef, index: &HashMap<u32, usize>, glyphs: &mut [
     true
 }
 
+/// A glyph's name. A font without names still has `.notdef` first: keeping that name
+/// stops export from adding a second one, which would move every glyph id.
+pub(crate) fn glyph_name(names: &GlyphNames, gid: u32) -> String {
+    match names.get(GlyphId::new(gid)) {
+        Some(n) if gid != 0 || !n.is_synthesized() => n.as_str().to_string(),
+        _ if gid == 0 => ".notdef".into(),
+        _ => format!("gid{gid}"),
+    }
+}
+
 /// One master to draw: a name, its user-space location and the normalized location
 /// skrifa draws at.
 struct MasterPlan {
@@ -207,12 +217,7 @@ fn build(font: &FontRef) -> Result<Imported, String> {
     let parameters = truetype.as_ref().map(TrueType::hinting).unwrap_or_default();
     let hinted = !parameters.is_empty();
     let (mut composites, mut point_matched) = (0usize, 0usize);
-    let glyph_name = |gid: u32| -> String {
-        names
-            .get(GlyphId::new(gid))
-            .map(|n| n.as_str().to_string())
-            .unwrap_or_else(|| format!("gid{gid}"))
-    };
+    let glyph_name = |gid: u32| glyph_name(&names, gid);
     for gid in 0..count {
         let id = GlyphId::new(gid);
         let name = glyph_name(gid);
