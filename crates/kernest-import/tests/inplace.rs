@@ -170,3 +170,51 @@ fn a_name_that_looks_like_a_number_stays_text() {
     assert_eq!(saved.warning, None);
     assert!(saved.text.contains("myKey = 7"));
 }
+
+#[test]
+fn renaming_the_family_keeps_the_files_data() {
+    // A variable font setting with no file name of its own, as Glyphs writes it.
+    let text = file().replace(
+        "instances = (\n",
+        "instances = (\n{\nname = Regular;\ntype = variable;\n},\n",
+    );
+    let (_dir, _path, kept, mut font) = open(&text);
+    font.info.family_name.push_str(" Two");
+
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(saved.text.contains("keep me"));
+}
+
+#[test]
+fn editing_feature_code_keeps_classes_and_prefixes_apart() {
+    let mut font = sample_font();
+    font.features = "# automatic\n@Caps = [ H O\n];\n\n@Mine = [ n o\n];\n\n# Prefix: Languagesystems\nlanguagesystem DFLT dflt;\n\nfeature liga {\n sub n o by H;\n} liga;\n".into();
+    let text = glyphs_source(&font);
+    assert!(text.contains("classes = ("));
+    assert!(text.contains("name = Languagesystems;"));
+    let (_dir, _path, kept, mut font) = open(&text);
+    font.features = font.features.replace("@Mine = [ n o", "@Mine = [ o n");
+
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert_eq!(
+        saved.text,
+        text.replace("code = \"n o\";", "code = \"o n\";")
+    );
+}
+
+#[test]
+fn removing_a_glyph_adds_no_glyph_order() {
+    let font = sample_font();
+    let mut text = glyphs_source(&font);
+    let start = text.find("{\nname = glyphOrder;").unwrap();
+    let end = start + text[start..].find(");\n},\n").unwrap() + 6;
+    text.replace_range(start..end, "");
+    let (_dir, _path, kept, mut font) = open(&text);
+    font.glyphs.retain(|g| g.name != "O");
+
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(!saved.text.contains("glyphOrder"));
+}

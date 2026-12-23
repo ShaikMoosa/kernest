@@ -185,7 +185,7 @@ impl InPlace {
         self.file_ids(&mut base);
         self.file_ids(&mut now);
         let mut merged = merge(&original, &base, &now);
-        feature_code(&mut merged, &base, &now);
+        keep_implied_order(&mut merged, &original);
         if self.version == 2 {
             master_names(&mut merged, &base, &now);
         }
@@ -195,7 +195,7 @@ impl InPlace {
             text.push('\n');
         }
         // The merged file must mean what Kernest would have written on its own.
-        if text != self.original && reread(&text)? != reread(new)? {
+        if text != self.original && manual(&reread(&text)?) != manual(&reread(new)?) {
             return Err("the merged file didn't read back the same".into());
         }
         Ok(text)
@@ -248,6 +248,39 @@ impl InPlace {
         }
         walk(v, "", &ids);
     }
+}
+
+/// A file without a `glyphOrder` parameter is in the order of its glyphs, which
+/// the merge keeps, so none is added when glyphs are renamed or removed.
+fn keep_implied_order(merged: &mut Value, original: &Value) {
+    fn is_order(p: &Value) -> bool {
+        p.get("name").and_then(Value::text) == Some("glyphOrder")
+    }
+    if let Some(Kind::Array(list)) = original.get("customParameters").map(|v| &v.kind) {
+        if list.iter().any(is_order) {
+            return;
+        }
+    }
+    let Kind::Dict(entries) = &mut merged.kind else {
+        return;
+    };
+    let Some((_, params)) = entries.iter_mut().find(|(k, _)| k == "customParameters") else {
+        return;
+    };
+    let Kind::Array(list) = &mut params.kind else {
+        return;
+    };
+    let before = list.len();
+    list.retain(|p| !is_order(p));
+    if list.len() == before {
+        return;
+    }
+    if list.is_empty() {
+        entries.retain(|(k, _)| k != "customParameters");
+    } else {
+        params.rebuild();
+    }
+    merged.rebuild();
 }
 
 /// A Glyphs 2 master is named by `weight`, `width` and `custom` together, so a
@@ -354,6 +387,12 @@ fn keep(into: &mut Value, from: &Value, keys: &[&str]) {
     into.rebuild();
 }
 
+/// `text` without the marks of generated code: an edited class or prefix loses its
+/// mark in the file, though the comment saying so is still in Kernest's code.
+fn manual(text: &str) -> String {
+    text.replace("automatic = 1;\n", "")
+}
+
 /// `text` as Kernest reads and writes it again.
 fn reread(text: &str) -> Result<String, String> {
     let file = std::env::temp_dir().join(format!(
@@ -365,33 +404,6 @@ fn reread(text: &str) -> Result<String, String> {
     let read = crate::import(&file).map(|i| glyphs_source(&i.font));
     let _ = std::fs::remove_file(&file);
     read
-}
-
-/// Kernest keeps classes and prefixes as one piece of feature code, so once that
-/// code is edited the file's classes and prefixes are replaced, not merged.
-fn feature_code(merged: &mut Value, base: &Value, new: &Value) {
-    let changed = |key: &str| match (base.get(key), new.get(key)) {
-        (Some(b), Some(n)) => !b.same(n),
-        (None, None) => false,
-        _ => true,
-    };
-    if !changed("featurePrefixes") && !changed("classes") {
-        return;
-    }
-    let Kind::Dict(entries) = &mut merged.kind else {
-        return;
-    };
-    entries.retain(|(k, _)| k != "featurePrefixes" && k != "classes");
-    for key in ["classes", "featurePrefixes"] {
-        if let Some(v) = new.get(key) {
-            let at = entries
-                .iter()
-                .position(|(other, _)| other.as_str() > key)
-                .unwrap_or(entries.len());
-            entries.insert(at, (key.to_string(), v.clone()));
-        }
-    }
-    merged.rebuild();
 }
 
 /// The file's value after Kernest's view of it went from `base` to `new`.
@@ -549,7 +561,15 @@ fn differences(font: &Font) -> Result<BTreeSet<String>, String> {
     crate::write_glyphs(font, &file)?;
     let back = crate::import(&file).map(|i| i.font);
     let _ = std::fs::remove_file(&file);
-    let json = |f: &Font| serde_json::to_value(f).map_err(|e| e.to_string());
+    let json = |f: &Font| {
+        // Alignment zones are a set; the file lists them metric by metric.
+        let mut f = f.clone();
+        for m in &mut f.masters {
+            m.alignment_zones
+                .sort_by(|a, b| b.position.total_cmp(&a.position));
+        }
+        serde_json::to_value(f).map_err(|e| e.to_string())
+    };
     let mut out = BTreeSet::new();
     compare(&json(font)?, &json(&back?)?, &mut Vec::new(), &mut out);
     Ok(out)
