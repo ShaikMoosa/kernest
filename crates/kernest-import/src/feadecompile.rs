@@ -227,11 +227,13 @@ pub fn decompile(font: &FontRef) -> Decompiled {
     let mut flag_classes: BTreeMap<String, Vec<u32>> = BTreeMap::new();
 
     // Lookups, as named blocks.
-    let mut lookups_code = String::new();
+    let mut bodies: Vec<Option<String>> = Vec::new();
     if let Ok(list) = gsub.lookup_list() {
-        for (i, lookup) in list.lookups().iter().enumerate() {
-            let i = i as u16;
-            let Ok(lookup) = lookup else { continue };
+        for lookup in list.lookups().iter() {
+            let Ok(lookup) = lookup else {
+                bodies.push(None);
+                continue;
+            };
             let mut body = String::new();
             let flag = lookup.lookup_flag();
             let flag_line = flag_text(
@@ -385,15 +387,23 @@ pub fn decompile(font: &FontRef) -> Decompiled {
                 }
                 Ok(SubstitutionSubtables::EmptyExtension) | Err(_) => {}
             }
+            drop_repeats(&mut body);
             if body
                 .lines()
                 .all(|l| l.trim_start().starts_with("lookupflag"))
             {
                 body.push_str("    # (empty)\n");
             }
-            let n = lookup_name(i);
-            lookups_code.push_str(&format!("lookup {n} {{\n{body}}} {n};\n\n"));
+            bodies.push(Some(body));
         }
+    }
+    let used: BTreeSet<u16> = features
+        .values()
+        .flat_map(|per| per.values().flatten().copied())
+        .collect();
+    let mut blocks = Blocks::new(&bodies, &used);
+    for i in 0..bodies.len() {
+        blocks.define(i as u16, lookup_name(i as u16));
     }
     for (name, gids) in &flag_classes {
         let members: Vec<String> = gids.iter().map(|g| names.of(*g)).collect();
@@ -402,7 +412,7 @@ pub fn decompile(font: &FontRef) -> Decompiled {
     if !flag_classes.is_empty() {
         out.push('\n');
     }
-    out.push_str(&lookups_code);
+    out.push_str(&blocks.code);
 
     // Features: the lookups each uses; per script and language only where they differ.
     for (tag, per) in &features {
@@ -442,6 +452,12 @@ pub fn decompile(font: &FontRef) -> Decompiled {
         out.push_str(&format!("}} {tag};\n\n"));
     }
     out.push_str(&gpos_comments(font, &mut notes));
+    if blocks.left_out > 0 {
+        notes.push(format!(
+            "Contextual substitution rules that call a lookup feature code can't name were left out as comments: {}.",
+            blocks.left_out
+        ));
+    }
     if skipped_rules == 1 {
         notes.push("1 contextual substitution rule used class 0 (every other glyph) and was left out as a comment.".into());
     } else if skipped_rules > 1 {
@@ -461,6 +477,106 @@ pub fn decompile(font: &FontRef) -> Decompiled {
         ));
     }
     Decompiled { code: out, notes }
+}
+
+/// Removes a substitution for glyphs an earlier rule of the lookup already takes.
+/// The font never applies it (the first match wins), and the compiler rejects it.
+fn drop_repeats(body: &mut String) {
+    let mut taken = BTreeSet::new();
+    *body = body
+        .lines()
+        .filter(|line| {
+            let rule = line.strip_prefix("    sub ");
+            let input = rule.and_then(|r| r.split_once(" by ").or_else(|| r.split_once(" from ")));
+            input.is_none_or(|(input, _)| taken.insert(input.to_string()))
+        })
+        .flat_map(|line| [line, "\n"])
+        .collect();
+}
+
+/// How deep contextual lookups may call one another before a rule is left out.
+const MAX_NESTING: usize = 64;
+
+/// The named lookup blocks, written so that each lookup a rule calls is defined
+/// above it, as feature code requires. Lookups apply in the order they're defined,
+/// so the ones features use keep the font's order: a lookup that only rules call
+/// moves up, and one a feature also uses is repeated as `…_inner` for the rules.
+struct Blocks<'a> {
+    bodies: &'a [Option<String>],
+    used: &'a BTreeSet<u16>,
+    defined: BTreeSet<String>,
+    open: BTreeSet<u16>,
+    code: String,
+    left_out: usize,
+}
+
+impl<'a> Blocks<'a> {
+    fn new(bodies: &'a [Option<String>], used: &'a BTreeSet<u16>) -> Self {
+        Blocks {
+            bodies,
+            used,
+            defined: BTreeSet::new(),
+            open: BTreeSet::new(),
+            code: String::new(),
+            left_out: 0,
+        }
+    }
+
+    /// Writes lookup `index` as `name`, after whatever it calls.
+    fn define(&mut self, index: u16, name: String) {
+        if self.defined.contains(&name) {
+            return;
+        }
+        let bodies = self.bodies;
+        let Some(Some(body)) = bodies.get(usize::from(index)) else {
+            return;
+        };
+        self.open.insert(index);
+        let mut out = String::new();
+        for line in body.lines() {
+            match self.resolve(line) {
+                Some(line) => out.push_str(&line),
+                None => {
+                    self.left_out += 1;
+                    out.push_str("    # (a rule calling an unavailable lookup was left out)");
+                }
+            }
+            out.push('\n');
+        }
+        self.open.remove(&index);
+        self.code
+            .push_str(&format!("lookup {name} {{\n{out}}} {name};\n\n"));
+        self.defined.insert(name);
+    }
+
+    /// A rule with the lookups it calls defined and named; `None` if one can't be
+    /// (it's missing, or the lookups call each other in a circle).
+    fn resolve(&mut self, line: &str) -> Option<String> {
+        let mut parts = line.split("lookup GSUB_");
+        let mut out = parts.next().unwrap_or_default().to_string();
+        for part in parts {
+            let digits = part.find(|c: char| !c.is_ascii_digit());
+            let (number, rest) = part.split_at(digits.unwrap_or(part.len()));
+            let index: u16 = number.parse().ok()?;
+            let mut name = lookup_name(index);
+            if !self.defined.contains(&name) {
+                if self.open.contains(&index) || self.open.len() >= MAX_NESTING {
+                    return None;
+                }
+                if self.used.contains(&index) {
+                    name.push_str("_inner");
+                }
+                self.define(index, name.clone());
+                if !self.defined.contains(&name) {
+                    return None;
+                }
+            }
+            out.push_str("lookup ");
+            out.push_str(&name);
+            out.push_str(rest);
+        }
+        Some(out)
+    }
 }
 
 /// The `lookupflag` words for a lookup, defining any GDEF classes it needs.
@@ -741,4 +857,62 @@ fn gpos_comments(font: &FontRef, notes: &mut Vec<String>) -> String {
         left.keys().cloned().collect::<Vec<_>>().join(", ")
     ));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn written(bodies: &[&str], used: &[u16]) -> (String, usize) {
+        let bodies: Vec<Option<String>> = bodies.iter().map(|b| Some(format!("{b}\n"))).collect();
+        let used: BTreeSet<u16> = used.iter().copied().collect();
+        let mut blocks = Blocks::new(&bodies, &used);
+        for i in 0..bodies.len() {
+            blocks.define(i as u16, lookup_name(i as u16));
+        }
+        (blocks.code, blocks.left_out)
+    }
+
+    #[test]
+    fn a_called_lookup_is_defined_before_the_rule() {
+        let (code, left_out) = written(
+            &[
+                "    sub a' lookup GSUB_1 b' lookup GSUB_2;",
+                "    sub a by c;",
+                "    sub b by d;",
+            ],
+            &[0, 2],
+        );
+        let at = |s: &str| code.find(s).unwrap_or_else(|| panic!("no {s} in {code}"));
+        // Only the rule calls 1, so it moves up.
+        assert!(at("lookup GSUB_1 {") < at("lookup GSUB_0 {"));
+        // A feature uses 2: it stays after 0, and the rule calls a copy.
+        assert!(at("lookup GSUB_2_inner {") < at("lookup GSUB_0 {"));
+        assert!(at("lookup GSUB_2 {") > at("lookup GSUB_0 {"));
+        at("sub a' lookup GSUB_1 b' lookup GSUB_2_inner;");
+        assert_eq!(code.matches("lookup GSUB_1 {").count(), 1);
+        assert_eq!(left_out, 0);
+    }
+
+    #[test]
+    fn a_repeated_substitution_keeps_the_first() {
+        let mut body =
+            String::from("    sub f i by fi;\n    sub f l by fl;\n    sub f i by other;\n");
+        drop_repeats(&mut body);
+        assert_eq!(body, "    sub f i by fi;\n    sub f l by fl;\n");
+    }
+
+    #[test]
+    fn lookups_calling_each_other_are_left_out() {
+        let (code, left_out) = written(
+            &[
+                "    sub a' lookup GSUB_1;",
+                "    sub b' lookup GSUB_0;",
+                "    sub c' lookup GSUB_9;",
+            ],
+            &[0],
+        );
+        assert_eq!(left_out, 2, "{code}");
+        assert!(!code.contains("GSUB_9;"));
+    }
 }
