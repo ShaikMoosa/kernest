@@ -917,7 +917,7 @@ export default function App() {
     if (activeGlyph) setSvgDialog({ mode: "paste", glyph: activeGlyph });
   };
 
-  const applySvg = useCallback(async (placement: SvgPlacement, svgText: string | null) => {
+  const applySvg = async (placement: SvgPlacement, svgText: string | null) => {
     if (!font || !svgDialog) return;
     if (svgDialog.mode === "files") {
       const target = svgDialog.glyph;
@@ -941,7 +941,7 @@ export default function App() {
       const notes = r.warnings.map((w) => translateMessage(w));
       if (notes.length) setToast({ kind: "info", text: notes.join(" ") });
     }
-  }, [font, svgDialog, layerOf, onStructureChanged, refreshAll]);
+  };
 
   // ---------- Import metrics (S24) ----------
   const [metricsDialog, setMetricsDialog] = useState<{ path: string; info: MetricsSourceInfo } | null>(null);
