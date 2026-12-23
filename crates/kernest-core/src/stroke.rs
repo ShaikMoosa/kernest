@@ -728,8 +728,12 @@ fn side(segs: &[Seg], which: f64, join: StrokeJoin, closed: bool) -> Vec<Piece> 
                     .filter(|tip| (*tip - centre).hypot() <= MITER_LIMIT * half.max(1e-9) * 2.0)
                     .unwrap_or_else(|| {
                         // Too sharp: cut the miter at the limit, keeping two lines.
-                        let mid = (t_in - t_out).normalize();
-                        centre + mid * (MITER_LIMIT * half)
+                        let mid = t_in - t_out;
+                        // No turn at all: there is no miter to point anywhere.
+                        if mid.hypot() < 1e-9 {
+                            return a;
+                        }
+                        centre + mid.normalize() * (MITER_LIMIT * half)
                     });
                 out.push(Piece::Line(a, tip));
                 out.push(Piece::Line(tip, b));
@@ -1388,6 +1392,27 @@ mod tests {
             }
         }
         b
+    }
+
+    #[test]
+    fn a_miter_join_where_the_path_does_not_turn_stays_finite() {
+        // A point in the middle of an edge, not marked smooth.
+        let mut p = line(0.0, 0.0, 50.0, 0.0);
+        for (x, y) in [(100.0, 0.0), (100.0, 100.0), (0.0, 100.0)] {
+            p.nodes.push(Node::new(x, y, NodeKind::Line));
+        }
+        p.closed = true;
+        p.stroke = Some(PathStroke {
+            width: 20.0,
+            join: StrokeJoin::Miter,
+            ..Default::default()
+        });
+        let out = expand(&p).unwrap();
+        assert!(out
+            .iter()
+            .flat_map(|p| &p.nodes)
+            .all(|n| n.x.is_finite() && n.y.is_finite()));
+        assert_eq!(bbox(&out), (-10.0, -10.0, 110.0, 110.0));
     }
 
     #[test]

@@ -3161,6 +3161,7 @@ export const es: Dict = {
   "{name} isn't applied: Kernest's compiler has no setting for it.": "{name} no se aplica: el compilador de Kernest no tiene esa opción.",
   "{key}: only the default language is exported.": "{key}: solo se exporta el idioma predeterminado.",
   "Vendor ID \"{id}\" was left out: it can be up to four plain characters.": "Se omitió el ID de proveedor \"{id}\": admite hasta cuatro caracteres simples.",
+  "{glyph}: an outline has a point with no position.": "{glyph}: un contorno tiene un punto sin posición.",
   "{label}: {e}; exported without the naming and table parameters.": "{label}: {e}; se exportó sin los parámetros de nombres y tablas.",
   "Shape size": "Tamaño de la forma",
   "Type a width and a height above zero.": "Escribe un ancho y un alto mayores que cero.",

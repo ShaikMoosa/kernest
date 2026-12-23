@@ -174,7 +174,10 @@ pub fn remove_overlaps(layer: &mut Layer) -> bool {
         .iter()
         .enumerate()
         .filter_map(|(i, s)| match s {
-            Shape::Path(p) if p.closed && p.nodes.len() >= 2 => to_bez(p).map(|b| (i, b)),
+            // A point with no position would stop the union; such a contour is left.
+            Shape::Path(p) if p.closed && p.nodes.len() >= 2 => {
+                to_bez(p).filter(|b| b.is_finite()).map(|b| (i, b))
+            }
             _ => None,
         })
         .collect();
