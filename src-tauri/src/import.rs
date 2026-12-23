@@ -1,16 +1,17 @@
 //! The Import command: reads a Glyphs, UFO or designspace source, or a compiled
-//! .otf/.ttf/.woff2 font, on a background thread and opens it as a new, unsaved Kernest font.
+//! .otf/.ttf/.ttc/.pfb/.woff2 font, on a background thread and opens it as a new, unsaved Kernest font.
 
 use std::path::{Path, PathBuf};
 
 use kernest_core::{geometry, Font, Shape};
 use kernest_import::{
-    apply_metrics_to, from_font, import, parse_afm, parse_metrics, vector_shapes, write_glyphs,
-    write_metrics, KeepSide, MetricsScope, Placement, VectorKind, EXTENSIONS,
+    apply_metrics_to, from_font, import, import_face, parse_afm, parse_metrics, vector_shapes,
+    write_glyphs, write_metrics, KeepSide, MetricsScope, Placement, VectorKind, EXTENSIONS,
 };
 use serde::Serialize;
 use tauri::State;
 
+use crate::clipboard;
 use crate::commands::{
     doc_mut, ensure_glyph_unlocked, lock, replace, replace_dirty, status, CmdResult, DocStatus,
     Document, FontView,
@@ -27,6 +28,16 @@ pub struct ImportView {
     source: String,
     /// Save writes back to `source`.
     in_place: bool,
+}
+
+/// The fonts in a `.ttc` collection, to ask which one to open (SMO-477).
+#[tauri::command]
+pub async fn collection_faces(path: String) -> CmdResult<Vec<String>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        kernest_import::collection_faces(Path::new(path.trim()))
+    })
+    .await
+    .map_err(|e| format!("Import stopped unexpectedly: {e}"))?
 }
 
 /// `.ufo` and `.glyphspackage` sources are folders; accept the folder itself or any file
@@ -52,6 +63,7 @@ pub async fn import_font(
     state: Doc,
     settings: State<'_, crate::settings::SettingsState>,
     path: String,
+    face: Option<u32>,
 ) -> CmdResult<ImportView> {
     let keep_names = settings
         .0
@@ -61,10 +73,11 @@ pub async fn import_font(
         .keep_imported_names;
     let source = resolve(Path::new(path.trim()));
     let src = source.clone();
-    let imported =
-        tauri::async_runtime::spawn_blocking(move || import_with_names(&src, keep_names))
-            .await
-            .map_err(|e| format!("Import stopped unexpectedly: {e}"))??;
+    let imported = tauri::async_runtime::spawn_blocking(move || {
+        import_with_names(&src, face.unwrap_or(0), keep_names)
+    })
+    .await
+    .map_err(|e| format!("Import stopped unexpectedly: {e}"))??;
     // Custom glyph data next to the source file applies, as in Glyphs (SMO-57).
     crate::commands::load_custom_glyph_data(source.parent());
     let view = replace_dirty(&state, imported.font)?;
@@ -138,8 +151,12 @@ pub async fn open_glyphs(
 
 /// Imports a font; unless `keep_names` (Settings › User, SMO-69), glyphs named by
 /// their code point (`uni0041`) get standard names, with a note.
-fn import_with_names(path: &Path, keep_names: bool) -> CmdResult<kernest_import::Imported> {
-    let mut imported = import(path)?;
+fn import_with_names(
+    path: &Path,
+    face: u32,
+    keep_names: bool,
+) -> CmdResult<kernest_import::Imported> {
+    let mut imported = import_face(path, face)?;
     name_glyphs(&mut imported, keep_names)?;
     Ok(imported)
 }
@@ -421,41 +438,54 @@ fn import_svg_files_in(
 pub struct PastedOutlines {
     /// The outlines would land outside the glyph; nothing was pasted yet.
     outside: bool,
+    /// Nothing was given and the clipboard holds no PDF.
+    empty: bool,
     warnings: Vec<String>,
     status: DocStatus,
 }
 
-/// Plain paste of SVG or EPS from another app: the outlines are added to the layer.
+/// Plain paste from another app: the outlines are added to the layer. `text` is SVG or
+/// EPS; without it they come from the PDF on the clipboard, when there is one.
 /// When they would land outside it and `fit` isn't given, nothing changes and the
 /// answer says so; `fit` then moves them to the origin, or leaves them where they are.
 #[tauri::command]
 pub fn paste_outlines(
+    window: tauri::Window,
     state: Doc,
     glyph: String,
     master_id: String,
-    text: String,
+    text: Option<String>,
     fit: Option<bool>,
 ) -> CmdResult<PastedOutlines> {
+    let source = match text {
+        Some(t) if t.starts_with("%!") => Some((VectorKind::Eps, t.into_bytes())),
+        Some(t) => Some((VectorKind::Svg, t.into_bytes())),
+        None => clipboard::read_pdf(&window).map(|bytes| (VectorKind::Pdf, bytes)),
+    };
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    paste_outlines_in(doc, &glyph, &master_id, &text, fit)
+    let Some((kind, bytes)) = source else {
+        return Ok(PastedOutlines {
+            outside: false,
+            empty: true,
+            warnings: Vec::new(),
+            status: status(doc),
+        });
+    };
+    paste_outlines_in(doc, &glyph, &master_id, kind, &bytes, fit)
 }
 
 fn paste_outlines_in(
     doc: &mut Document,
     glyph: &str,
     key: &str,
-    text: &str,
+    kind: VectorKind,
+    bytes: &[u8],
     fit: Option<bool>,
 ) -> CmdResult<PastedOutlines> {
     ensure_glyph_unlocked(&doc.font, glyph)?;
     let Some(layer) = doc.font.glyph(glyph).and_then(|g| g.layer(key)) else {
         return Err(format!("\"{glyph}\" has no layer \"{key}\""));
-    };
-    let kind = if text.starts_with("%!") {
-        VectorKind::Eps
-    } else {
-        VectorKind::Svg
     };
     let placement = if fit == Some(true) {
         Placement::KeepSizeAtOrigin
@@ -463,7 +493,7 @@ fn paste_outlines_in(
         Placement::KeepAsIs
     };
     let cap = cap_height(&doc.font, glyph, key);
-    let (mut shapes, warnings) = vector_shapes(kind, text.as_bytes(), placement, cap)?;
+    let (mut shapes, warnings) = vector_shapes(kind, bytes, placement, cap)?;
     if fit.is_none() {
         let mut alone = kernest_core::Layer::new("paste", layer.width);
         alone.shapes = shapes.clone();
@@ -480,6 +510,7 @@ fn paste_outlines_in(
         if outside {
             return Ok(PastedOutlines {
                 outside: true,
+                empty: false,
                 warnings,
                 status: status(doc),
             });
@@ -498,20 +529,33 @@ fn paste_outlines_in(
     }
     Ok(PastedOutlines {
         outside: false,
+        empty: false,
         warnings,
         status: status(doc),
     })
 }
 
-/// A layer as an SVG document, for pasting into a vector app. The box runs from the
-/// ascender to the descender over the glyph's width.
+/// Copy outlines: the layer goes on the clipboard as SVG text and as PDF, for pasting
+/// into a vector app.
 #[tauri::command]
-pub fn layer_svg(state: Doc, glyph: String, master_id: String) -> CmdResult<String> {
+pub fn copy_outlines(
+    window: tauri::Window,
+    state: Doc,
+    glyph: String,
+    master_id: String,
+) -> CmdResult<()> {
+    let (svg, pdf) = outline_files(state, &glyph, &master_id)?;
+    clipboard::write(&window, &svg, &pdf)
+}
+
+/// A layer as an SVG document and a PDF. The box runs from the ascender to the
+/// descender over the glyph's width.
+fn outline_files(state: Doc, glyph: &str, master_id: &str) -> CmdResult<(String, Vec<u8>)> {
     let mut guard = lock(&state)?;
     let font = &doc_mut(&mut guard)?.font;
     let layer = font
-        .glyph(&glyph)
-        .and_then(|g| g.layer(&master_id))
+        .glyph(glyph)
+        .and_then(|g| g.layer(master_id))
         .ok_or_else(|| format!("\"{glyph}\" has no layer \"{master_id}\""))?;
     let (top, bottom) = font.master(&layer.master_id).map_or((800.0, -200.0), |m| {
         (m.metrics.ascender, m.metrics.descender)
@@ -519,14 +563,13 @@ pub fn layer_svg(state: Doc, glyph: String, master_id: String) -> CmdResult<Stri
     // Strokes are written as the outlines they draw.
     let drawn = kernest_core::stroke::expand_font(font);
     let layer = drawn
-        .glyph(&glyph)
-        .and_then(|g| g.layer(&master_id))
+        .glyph(glyph)
+        .and_then(|g| g.layer(master_id))
         .unwrap_or(layer);
-    Ok(kernest_import::outline_svg(
-        layer.width,
-        top,
-        bottom,
-        &geometry::svg_path(&drawn, layer),
+    let d = geometry::svg_path(&drawn, layer);
+    Ok((
+        kernest_import::outline_svg(layer.width, top, bottom, &d),
+        kernest_import::outline_pdf(layer.width, top, bottom, &d)?,
     ))
 }
 
@@ -749,9 +792,9 @@ mod tests {
         let mut f = kernest_core::sample::sample_font();
         f.glyph_mut("A").unwrap().name = "uni0041".into();
         kernest_import::write_glyphs(&f, &path).unwrap();
-        let kept = import_with_names(&path, true).unwrap();
+        let kept = import_with_names(&path, 0, true).unwrap();
         assert!(kept.font.glyph("uni0041").is_some());
-        let renamed = import_with_names(&path, false).unwrap();
+        let renamed = import_with_names(&path, 0, false).unwrap();
         assert!(renamed.font.glyph("A").is_some());
         assert!(renamed.font.glyph("uni0041").is_none());
         assert!(

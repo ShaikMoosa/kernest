@@ -5,9 +5,10 @@
 //! glyph. On a compatible master layer the change reaches every master and brace layer
 //! together, exactly as the single-glyph command does, so the masters stay compatible.
 
+use crate::curves::{self, CurveKind};
 use crate::interpolate::check_glyph;
-use crate::model::Font;
-use crate::{overlap, pathops, smart};
+use crate::model::{Font, Layer};
+use crate::{fitcurve, overlap, pathops, smart};
 
 type R<T> = Result<T, String>;
 
@@ -15,6 +16,30 @@ type R<T> = Result<T, String>;
 /// it decides which layer seeds a direction plan and which layer remove-overlap edits.
 pub fn path_operation(font: &Font, glyphs: &[String], master_id: &str, operation: &str) -> R<Font> {
     path_operation_on(font, glyphs, master_id, operation, false)
+}
+
+/// The curve kind "to-cubic" and "to-quadratic" convert to.
+pub fn curve_kind(operation: &str) -> Option<CurveKind> {
+    match operation {
+        "to-cubic" => Some(CurveKind::Cubic),
+        "to-quadratic" => Some(CurveKind::Quadratic),
+        _ => None,
+    }
+}
+
+/// Converts every layer of a glyph (SMO-477). The master and brace layers of a
+/// compatible glyph are converted together so they stay compatible.
+fn convert_glyph(g: &mut crate::model::Glyph, to: CurveKind, upm: u16, compatible: bool) {
+    let tolerance = curves::tolerance(upm);
+    let (together, alone): (Vec<&mut Layer>, Vec<&mut Layer>) = g
+        .layers
+        .iter_mut()
+        .partition(|l| compatible && (l.is_master() || l.location.is_some()));
+    let mut together = together;
+    curves::convert(&mut together, to, None, tolerance);
+    for layer in alone {
+        curves::convert(&mut [layer], to, None, tolerance);
+    }
 }
 
 /// The master and brace layers of a glyph: the layers "All masters" reaches.
@@ -37,8 +62,11 @@ pub fn path_operation_on(
     operation: &str,
     all_masters: bool,
 ) -> R<Font> {
+    let fit = fitcurve::Fit::parse(operation);
     match operation {
         "correct-direction" | "remove-overlap" | "tidy-up" | "round-coordinates" | "decompose" => {}
+        "to-cubic" | "to-quadratic" => {}
+        _ if fit.is_some() => {}
         other => return Err(format!("Unknown path operation \"{other}\"")),
     }
     let mut next = font.clone();
@@ -53,13 +81,25 @@ pub fn path_operation_on(
             }
             continue;
         }
+        if let Some(to) = curve_kind(operation) {
+            convert_glyph(
+                ng,
+                to,
+                font.info.units_per_em,
+                check_glyph(font, name).is_empty(),
+            );
+            continue;
+        }
         let current = g
             .layer(master_id)
             .ok_or_else(|| format!("\"{name}\" has no layer for that master."))?;
         // Remove-overlap can change topology differently in each master, so it stays on
         // the active layer; the other edits keep compatible masters in step.
         let compatible = font.masters.len() > 1 && check_glyph(font, name).is_empty();
-        let in_step = operation != "remove-overlap" && current.is_master() && compatible;
+        // Fit Curve only moves handles, so it stays on the active layer too: each
+        // master has its own curves.
+        let in_step =
+            operation != "remove-overlap" && fit.is_none() && current.is_master() && compatible;
         let targets: Vec<String> = if in_step || all_masters {
             master_layers(g)
         } else {
@@ -89,7 +129,11 @@ pub fn path_operation_on(
                     "round-coordinates" => {
                         pathops::round_coordinates(l, None);
                     }
-                    _ => unreachable!("validated above"),
+                    _ => {
+                        if let Some(fit) = fit {
+                            fitcurve::apply(l, fit);
+                        }
+                    }
                 }
             }
         }

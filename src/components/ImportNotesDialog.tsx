@@ -8,6 +8,9 @@ const BROUGHT_OVER = [
   "Feature code was decompiled from GSUB",
   "PostScript hints were imported",
   "The font's blue zones became",
+  "This collection holds",
+  "Composite glyphs kept as components",
+  "The font's TrueType hinting",
 ];
 const isBroughtOver = (note: string) => BROUGHT_OVER.some((p) => note.startsWith(p))
   // Glyphs given standard names on import (SMO-69).

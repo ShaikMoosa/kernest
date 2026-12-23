@@ -14,6 +14,7 @@ mod charstring;
 mod colr;
 pub mod cvar;
 mod hint;
+mod keep;
 mod kern;
 pub mod names;
 mod stat;
@@ -257,14 +258,18 @@ pub fn hint_preview(
 ) -> Result<Vec<u8>, String> {
     let tmp =
         tempfile::tempdir().map_err(|e| format!("could not create a temporary folder: {e}"))?;
-    let auto = hint::autohint(
-        ttf,
-        &font.info.hinting.clone().unwrap_or_default(),
-        font,
-        location,
-        tmp.path(),
-        "preview",
-    )?;
+    // The font's own programs take the autohinter's place (SMO-477).
+    let auto = match keep::restore(ttf, font, false)? {
+        Some(own) => own.bytes,
+        None => hint::autohint(
+            ttf,
+            &font.info.hinting.clone().unwrap_or_default(),
+            font,
+            location,
+            tmp.path(),
+            "preview",
+        )?,
+    };
     let at = location
         .cloned()
         .or_else(|| font.master(master_id).map(|m| m.location.clone()));
@@ -1159,8 +1164,15 @@ fn build(
     let hinting = font.info.hinting.clone().unwrap_or_default();
     // The TrueType bytes for TTF and WOFF2: hinted if asked (a failure is reported and
     // the unhinted font is used).
-    if opts.autohint && (opts.ttf || opts.woff2 || opts.woff) {
+    let own_hinting = kernest_core::truetype::is_kept(&font.info);
+    if opts.autohint && !own_hinting && (opts.ttf || opts.woff2 || opts.woff) {
         report.warnings.extend(hint::option_warnings(&hinting));
+    }
+    if own_hinting && (opts.ttf || opts.woff2 || opts.woff) {
+        report.warnings.push(
+            "The font keeps its own TrueType hinting, so it wasn't autohinted. Switch off the fpgm Table and prep Table parameters to autohint it."
+                .into(),
+        );
     }
     let hinted = |report: &mut ExportReport,
                   label: &str,
@@ -1169,7 +1181,7 @@ fn build(
                   location: Option<&Location>,
                   autohint: bool|
      -> Vec<u8> {
-        if !opts.autohint || !autohint || !(opts.ttf || opts.woff2 || opts.woff) {
+        if own_hinting || !opts.autohint || !autohint || !(opts.ttf || opts.woff2 || opts.woff) {
             return bytes.to_vec();
         }
         match hint::autohint(bytes, &hinting, font, location, tmp.path(), name) {
@@ -1210,6 +1222,26 @@ fn build(
                     source: &Font|
      -> Vec<u8> {
         let tt = hinted(report, label, name, bytes, location, autohint);
+        // The hinting the font was opened with goes back in (SMO-477).
+        let tt = if opts.ttf || opts.woff2 || opts.woff {
+            match keep::restore(&tt, source, layers.is_none()) {
+                Ok(Some(h)) => {
+                    report
+                        .warnings
+                        .extend(h.warnings.into_iter().map(|w| format!("{label}: {w}")));
+                    h.bytes
+                }
+                Ok(None) => tt,
+                Err(e) => {
+                    report.problems.push(format!(
+                        "{label}: {e}; exported without the font's own hinting."
+                    ));
+                    tt
+                }
+            }
+        } else {
+            tt
+        };
         // Manual TrueType hints replace the autohinter's for their glyphs (SMO-72).
         let tt = if opts.ttf || opts.woff2 || opts.woff {
             match tt::add_manual_hints(&tt, source, location, layers, layers.is_none()) {

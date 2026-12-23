@@ -1048,6 +1048,18 @@ export interface NamedMetric {
   values: Record<string, Zone>;
 }
 
+/** The Dimensions notepad (SMO-482): master id → script → field name → note. */
+export type Dimensions = Record<string, Record<string, Record<string, string>>>;
+
+/** What the Dimensions and Fit Curve palettes show. */
+export interface PaletteInfo {
+  masters: { id: string; name: string; stems: Stem[] }[];
+  dimensions: Dimensions;
+  /** From the font's `Fit Curve Panel Settings` parameter, if it has one. */
+  fitRange: [number, number] | null;
+  status: DocStatus;
+}
+
 export interface FontInfo {
   /** Missing in the browser preview. */
   namedMetrics?: NamedMetric[];
@@ -1506,6 +1518,9 @@ export interface Backend {
   setNamedMetrics(metrics: NamedMetric[]): Promise<FontInfo>;
   setLocalizedFamilyNames(names: Record<string, string>): Promise<FontInfo>;
   setStemFilter(name: string, filter: string): Promise<FontInfo>;
+  paletteInfo(): Promise<PaletteInfo>;
+  /** `value` null removes the field; a null master removes it from every master. */
+  setDimension(masterId: string | null, script: string, name: string, value: string | null): Promise<PaletteInfo>;
   glyphMetricLines(glyph: string, masterId: string): Promise<[string, number, number][]>;
   moveMaster(id: string, to: number): Promise<FontInfo>;
   setMetricEverywhere(field: keyof Metrics, value: number): Promise<FontInfo>;
@@ -1561,7 +1576,9 @@ export interface Backend {
   updateGlyphInfo(names: string[]): Promise<DocStatus>;
   searchGlyphInfo(query: string): Promise<GlyphInfoRow[]>;
   /** Opens a .glyphs, .glyphspackage, .ufo or .designspace source as a new, unsaved font. */
-  importFont(path: string): Promise<ImportResult>;
+  importFont(path: string, face?: number): Promise<ImportResult>;
+  /** The names of the fonts in a .ttc collection; empty for a single font. */
+  collectionFaces(path: string): Promise<string[]>;
   /** Opens a .glyphs file that Save writes back. */
   openGlyphs(path: string): Promise<ImportResult>;
   /** What saving a .glyphs file would lose or overwrite; empty otherwise. */
@@ -1576,8 +1593,10 @@ export interface Backend {
   /** SVG, PDF or EPS files, one per glyph by name; a single unmatched file goes to `target`. */
   importSvgFiles(paths: string[], masterId: string, placement: SvgPlacement, target?: string, addMissing?: boolean): Promise<SvgFilesResult>;
   /** Adds another app's SVG or EPS outlines to a layer; `outside` means nothing was pasted yet. */
-  pasteOutlines(glyph: string, masterId: string, text: string, fit?: boolean): Promise<{ outside: boolean; warnings: string[]; status: DocStatus }>;
-  layerSvg(glyph: string, masterId: string): Promise<string>;
+  /** Without `text`, pastes the PDF on the clipboard; `empty` when there is none. */
+  pasteOutlines(glyph: string, masterId: string, text?: string, fit?: boolean): Promise<{ outside: boolean; empty: boolean; warnings: string[]; status: DocStatus }>;
+  /** Puts the layer on the clipboard as SVG and PDF. */
+  copyOutlines(glyph: string, masterId: string): Promise<void>;
   exportMetrics(masterId: string, path: string): Promise<void>;
   /** Reads a metrics source (AFM or another font) without changing the open font. */
   readMetricsSource(path: string): Promise<MetricsSourceInfo>;
@@ -1751,13 +1770,16 @@ export interface Backend {
   pythonInfo(): Promise<PythonInfo>;
 }
 
-export type PathOperation = "correct-direction" | "add-extremes" | "add-inflections" | "remove-overlap";
+export type PathOperation = "correct-direction" | "add-extremes" | "add-inflections" | "remove-overlap" | "to-cubic" | "to-quadratic";
 export type BatchOperation =
   | "correct-direction"
   | "remove-overlap"
   | "tidy-up"
   | "round-coordinates"
-  | "decompose";
+  | "decompose"
+  | "to-cubic"
+  | "to-quadratic"
+  | `fit-curve:${string}`;
 export type PasteMode = "add" | "same-name" | "selection" | "components" | "parts";
 
 /** What Paste Special › Parts takes from the copied glyphs. */
@@ -2198,6 +2220,8 @@ const tauriBackend: Backend = {
   setNamedMetrics: (metrics) => invoke("set_named_metrics", { metrics }),
   setLocalizedFamilyNames: (names) => invoke("set_localized_family_names", { names }),
   setStemFilter: (name, filter) => invoke("set_stem_filter", { name, filter }),
+  paletteInfo: () => invoke("palette_info"),
+  setDimension: (masterId, script, name, value) => invoke("set_dimension", { masterId, script, name, value }),
   glyphMetricLines: (glyph, masterId) => invoke("glyph_metric_lines", { glyph, masterId }),
   moveMaster: (id, to) => invoke("move_master", { id, to }),
   setMetricEverywhere: (field, value) => invoke("set_metric_everywhere", { field, value }),
@@ -2241,7 +2265,8 @@ const tauriBackend: Backend = {
   pasteSpecial: (mode, targets, glyphs, bases, parts) => invoke("paste_special", { mode, targets, glyphs, bases, parts }),
   updateGlyphInfo: (names) => invoke("update_glyph_info", { names }),
   searchGlyphInfo: (query) => invoke("search_glyph_info", { query }),
-  importFont: (path) => invoke("import_font", { path }),
+  importFont: (path, face) => invoke("import_font", { path, face }),
+  collectionFaces: (path) => invoke("collection_faces", { path }),
   openGlyphs: (path) => invoke("open_glyphs", { path }),
   glyphsSaveCheck: () => invoke("glyphs_save_check"),
   glyphsCopyCheck: () => invoke("glyphs_copy_check"),
@@ -2249,7 +2274,7 @@ const tauriBackend: Backend = {
   importSvgText: (glyph, masterId, svg, placement) => invoke("import_svg_text", { glyph, masterId, svg, placement }),
   importSvgFiles: (paths, masterId, placement, target, addMissing) => invoke("import_svg_files", { paths, masterId, placement, target: target ?? null, addMissing }),
   pasteOutlines: (glyph, masterId, text, fit) => invoke("paste_outlines", { glyph, masterId, text, fit }),
-  layerSvg: (glyph, masterId) => invoke("layer_svg", { glyph, masterId }),
+  copyOutlines: (glyph, masterId) => invoke("copy_outlines", { glyph, masterId }),
   exportMetrics: (masterId, path) => invoke("export_metrics", { masterId, path }),
   readMetricsSource: (path) => invoke("read_metrics_source", { path }),
   importMetrics: (path, masterId, sourceMasterId, keep, widths, kerning, only, keepAligned) => invoke("import_metrics", { path, masterId, sourceMasterId, keep, widths, kerning, only, keepAligned }),
@@ -2783,6 +2808,11 @@ const mockBackend: Backend = {
   async setNamedMetrics() { throw new Error("Not available in the browser preview."); },
   async setLocalizedFamilyNames() { throw new Error("Not available in the browser preview."); },
   async setStemFilter() { throw new Error("Not available in the browser preview."); },
+  async paletteInfo() {
+    const info = mockInfo(need());
+    return { masters: info.masters, dimensions: {}, fitRange: null, status: info.status };
+  },
+  async setDimension() { throw new Error("Not available in the browser preview."); },
   async glyphMetricLines() { return []; },
   async moveMaster() { throw new Error("Not available in the browser preview."); },
   async setMetricEverywhere() { throw new Error("Not available in the browser preview."); },
@@ -3155,6 +3185,9 @@ const mockBackend: Backend = {
   async importFont() {
     throw "Importing fonts needs the desktop app (npm run tauri dev).";
   },
+  async collectionFaces() {
+    return [];
+  },
   async openGlyphs() {
     throw "Opening .glyphs needs the desktop app (npm run tauri dev).";
   },
@@ -3180,7 +3213,7 @@ const mockBackend: Backend = {
     throw "Importing metrics needs the desktop app (npm run tauri dev).";
   },
   async pasteOutlines() { throw new Error("Not available in the browser preview."); },
-  async layerSvg() { throw new Error("Not available in the browser preview."); },
+  async copyOutlines() { throw new Error("Not available in the browser preview."); },
   async exportMetrics() { throw new Error("Not available in the browser preview."); },
   async updateGlyphInfo() { throw new Error("Not available in the browser preview."); },
   async searchGlyphInfo() { return []; },

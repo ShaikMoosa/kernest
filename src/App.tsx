@@ -371,9 +371,20 @@ export default function App() {
 
   const importPath = useCallback(async (path: string, confirmed = false) => {
     if (!confirmed && !(await confirmDiscard())) return;
-    setToast({ kind: "info", text: t("Importing…") });
     try {
-      const r = await backend.importFont(path);
+      // SMO-477: a .ttc holds several fonts; one of them opens.
+      let face: number | undefined;
+      if (path.toLowerCase().endsWith(".ttc")) {
+        const faces = await backend.collectionFaces(path);
+        if (faces.length > 1) {
+          const picked = await askChoices({ title: t("Font collection"), message: t("This file holds several fonts. Which one do you want to open?"), okLabel: t("Open"), single: true,
+            choices: faces.map((label, i) => ({ id: String(i), label, checked: i === 0 })) });
+          if (!picked) return;
+          face = Number(Object.keys(picked).find((id) => picked[id]) ?? 0);
+        }
+      }
+      setToast({ kind: "info", text: t("Importing…") });
+      const r = await backend.importFont(path, face);
       loadDocument(r.view);
       if (r.warnings.length > 0) {
         setToast(null);
@@ -439,7 +450,7 @@ export default function App() {
       if (await elsewhere(file)) return;
       return kind === "kernest" || isNativeSource(file) ? openPath(file) : importPath(file);
     }
-    fail(t("Kernest opens .kernest fonts, .glyphs files, .glyphspackage and .ufo folders and .glyphsproject projects, and imports .designspace, .otf, .ttf and .woff2 fonts."));
+    fail(t("Kernest opens .kernest fonts, .glyphs files, .glyphspackage and .ufo folders and .glyphsproject projects, and imports .designspace, .otf, .ttf, .ttc, .pfb and .woff2 fonts."));
   };
 
   const openSample = async () => {
@@ -1513,7 +1524,7 @@ export default function App() {
   const masterIcon = font?.masters.find((m) => m.id === font.masterId)?.icon;
   const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
-  const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width })) : []), [font]);
+  const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
   /** The shortcut shown in a menu, honouring any rebinding stored in settings. */
   const shortcutText = (id: string) => {
@@ -1714,6 +1725,9 @@ export default function App() {
         { label: t("Harmonize"), shortcut: shortcutText("harmonize"), onSelect: inGlyph ? () => sendEditCommand("harmonize") : undefined },
         { label: t("Super-smooth Nodes"), shortcut: "Alt+Shift+Enter", onSelect: inGlyph ? () => sendEditCommand("super-smooth") : undefined },
         { label: t("Round Coordinates"), onSelect: inGlyph ? () => sendEditCommand("round-coordinates") : undefined },
+        // SMO-477: the selected paths in a glyph, or the glyphs selected in Font View.
+        { label: t("Other"), submenu: ([["to-cubic", t("Convert to Cubic")], ["to-quadratic", t("Convert to Quadratic")]] as const).map(([id, label]) => (
+          { label, onSelect: inGlyph ? () => sendEditCommand(id) : font && active === null && fontSelection.length ? () => { runBatch(id); } : undefined })) },
         { label: t("Transformations…"), onSelect: font && filterGlyph ? () => setFilterDialog("transformations") : undefined, separatorBefore: true },
         { label: t("Focus on Selected Path"), onSelect: inGlyph ? () => sendEditCommand("focus-path") : undefined, separatorBefore: true },
         { label: t("Clear Focus"), onSelect: inGlyph ? () => sendEditCommand("clear-focus") : undefined },
@@ -1784,6 +1798,7 @@ export default function App() {
         { label: t("Kerning"), shortcut: shortcutText("kerning"), onSelect: font ? openKerning : undefined },
         { label: t("Preview Window"), shortcut: shortcutText("preview-window"), onSelect: isTauri ? openPreviewWindow : undefined },
         { label: t("Text Preview"), onSelect: font && isTauri ? openTextPreview : undefined },
+        { label: t("Glyph Info…"), onSelect: font ? () => setGlyphInfoOpen(true) : undefined },
         { label: t("Macro Panel"), shortcut: shortcutText("macro-panel"), onSelect: openMacro },
         { label: t("Plugin Manager"), onSelect: () => openSettingsAt("plugins"), separatorBefore: true },
         { label: t("Settings…"), shortcut: shortcutText("settings"), onSelect: () => openSettingsAt() },

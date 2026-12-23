@@ -184,11 +184,18 @@ pub struct FontInfo {
     /// Which glyphs a stem is for, by stem name; see [`crate::scope`].
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stem_filters: BTreeMap<String, String>,
+    /// The Dimensions notepad (SMO-482): notes by master id, then script, then
+    /// field name. Only for the designer; export ignores them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dimensions: Dimensions,
     /// CID-keyed font (SMO-59): the character collection and each glyph's CID.
     /// `None` exports a name-keyed CFF.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cid: Option<CidSettings>,
 }
+
+/// Master id → script → field name → the note.
+pub type Dimensions = BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>;
 
 /// A CID-keyed CFF's Registry-Ordering-Supplement and glyph-to-CID mapping
 /// (Handbook 5.4.6), such as Adobe-Japan1-7.
@@ -991,6 +998,11 @@ pub struct Glyph {
     /// A drawing for the SVG table (S63).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub svg: Option<GlyphSvg>,
+    /// The TrueType outline data (`glyf` entry, as [`crate::truetype::encode`] writes
+    /// it) of a hinted glyph from a compiled font (SMO-477). Its instructions go back
+    /// into an export whose outline for this glyph is still the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tt_code: Option<String>,
 }
 
 /// A PNG picture of a glyph at one pixel size (an sbix strike). Like a layer image,
@@ -1087,6 +1099,7 @@ impl Glyph {
             layers: Vec::new(),
             bitmaps: Vec::new(),
             svg: None,
+            tt_code: None,
         }
     }
 
@@ -1932,6 +1945,7 @@ impl Font {
                 numbers: BTreeMap::new(),
                 named_metrics: Vec::new(),
                 stem_filters: BTreeMap::new(),
+                dimensions: BTreeMap::new(),
                 cid: None,
                 keyboard_increments: None,
                 disables_automatic_alignment: false,

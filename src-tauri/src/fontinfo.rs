@@ -621,6 +621,77 @@ pub fn set_stem_filter(state: Doc, name: String, filter: String) -> CmdResult<Fo
     })
 }
 
+/// What the Dimensions and Fit Curve palettes show (SMO-482), without the cost of
+/// the whole Font Info view.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaletteInfo {
+    masters: Vec<PaletteMaster>,
+    dimensions: kernest_core::model::Dimensions,
+    /// From the `Fit Curve Panel Settings` parameter, if the font has it.
+    fit_range: Option<(u32, u32)>,
+    status: DocStatus,
+}
+
+#[derive(serde::Serialize)]
+pub struct PaletteMaster {
+    id: String,
+    name: String,
+    stems: Vec<kernest_core::Stem>,
+}
+
+fn palette_view(doc: &Document) -> PaletteInfo {
+    let f = &doc.font;
+    PaletteInfo {
+        masters: f
+            .masters
+            .iter()
+            .map(|m| PaletteMaster {
+                id: m.id.clone(),
+                name: m.name.clone(),
+                stems: m.stems.clone(),
+            })
+            .collect(),
+        dimensions: f.info.dimensions.clone(),
+        fit_range: kernest_core::fitcurve::panel_range(&f.info.custom_parameters),
+        status: status(doc),
+    }
+}
+
+#[tauri::command]
+pub fn palette_info(state: Doc) -> CmdResult<PaletteInfo> {
+    let mut guard = lock(&state)?;
+    Ok(palette_view(doc_mut(&mut guard)?))
+}
+
+/// One Dimensions note; see [`structure::set_dimension`].
+#[tauri::command]
+pub fn set_dimension(
+    state: Doc,
+    master_id: Option<String>,
+    script: String,
+    name: String,
+    value: Option<String>,
+) -> CmdResult<PaletteInfo> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let next = structure::set_dimension(
+        &doc.font,
+        master_id.as_deref(),
+        &script,
+        &name,
+        value.as_deref(),
+    )?;
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(palette_view(doc))
+}
+
 /// The named metrics that apply to a glyph in a master.
 #[tauri::command]
 pub fn glyph_metric_lines(

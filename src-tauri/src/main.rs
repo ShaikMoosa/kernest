@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod anchors;
+mod clipboard;
 mod commands;
 mod docs;
 mod explorer;
@@ -131,12 +132,14 @@ fn main() {
             glyphs::update_glyph_info,
             glyphs::search_glyph_info,
             import::paste_outlines,
-            import::layer_svg,
+            import::copy_outlines,
             import::export_metrics,
             fontinfo::scale_upm,
             fontinfo::set_localized_family_names,
             fontinfo::set_named_metrics,
             fontinfo::set_stem_filter,
+            fontinfo::palette_info,
+            fontinfo::set_dimension,
             fontinfo::glyph_metric_lines,
             fontinfo::move_master,
             fontinfo::set_metric_everywhere,
@@ -186,6 +189,7 @@ fn main() {
             quality::save_quality_report,
             export::export_ufo,
             import::import_font,
+            import::collection_faces,
             import::save_glyphs,
             import::import_svg_text,
             import::import_svg_files,

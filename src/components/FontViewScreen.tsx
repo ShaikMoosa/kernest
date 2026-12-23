@@ -10,6 +10,8 @@ import { GlyphListView, type DragHandlers, type ListEdit } from "./GlyphListView
 import { SmartFilterDialog } from "./SmartFilterDialog";
 import { BatchMenu } from "./BatchMenu";
 import { FontPalette } from "./FontPalette";
+import { useFitRange } from "../lib/fitRange";
+import { fitOperation, presetKey, tensionPresets } from "../lib/fitTension";
 import { clickSelection, commandSelection } from "../lib/glyphSelection";
 import { compileSearch, matchesSearch } from "../lib/fontSearch";
 import { categoryTree, groupFilters } from "../lib/fontSidebar";
@@ -158,7 +160,7 @@ function GlyphCell({ glyph, font, selected, onSelect, onOpen, drag, dragging, dr
 }
 
 /** S03 · Font View — grid of glyphs with category sidebar and glyph info. */
-export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyphs, onSetExport, onSetFilters, onSetTags, onSetProductionName, onSetUnicodes, onSetGroups, onRenameGlyphs, onBatch, onReorder, onSetMetric, onRenameGlyph, onAddMissing, onAddNamed, onSetDirection, onSetVertical, onSetGlyphProperty, onSetColorLabel, onSetNote, onSetMetricsKey, onBatchTransform, onBatchMetrics, imageDropTarget, glyphActions }: { font: FontView; onOpenGlyph: (name: string) => void; onSelectionChange?: (names: string[]) => void; onAddGlyphs?: () => void; onSetExport?: (names: string[], exportGlyph: boolean) => void; onSetFilters?: (filters: GlyphFilter[]) => Promise<void>; onSetTags?: (glyph: string, tags: string[]) => Promise<void>; onSetProductionName?: (glyph: string, name: string) => Promise<void>; onSetUnicodes?: (glyph: string, text: string) => Promise<void>; onSetGroups?: (glyph: string, left: string | null, right: string | null) => Promise<void>; onRenameGlyphs?: () => void; onBatch?: (operation: string) => void; onReorder?: (order: string[]) => void; onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>; onRenameGlyph?: (glyph: string, name: string) => void; onAddMissing?: (language: string) => Promise<void>; onAddNamed?: (name: string) => void; onSetDirection?: (glyph: string, direction: string) => Promise<void>; onSetVertical?: (glyph: string, which: "advance" | "tsb" | "bsb" | "reset", value: number | null) => Promise<void>; onSetGlyphProperty?: (names: string[], property: GlyphProperty, value: string) => Promise<void>; onSetColorLabel?: (names: string[], layer: string | null, label: ColorLabel | null) => Promise<void>; onSetNote?: (glyph: string, note: string) => Promise<void>; onSetMetricsKey?: (glyph: string, metric: "lsb" | "rsb" | "width", key: string | null) => Promise<void>; onBatchTransform?: (names: string[], affine: number[], origin: number, allMasters: boolean) => Promise<void>; onBatchMetrics?: (names: string[], metrics: { lsb?: number; rsb?: number; width?: number }, allMasters: boolean) => Promise<void>; imageDropTarget?: string | null; glyphActions?: GlyphActions }) {
+export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyphs, onSetExport, onSetFilters, onSetTags, onSetProductionName, onSetUnicodes, onSetGroups, onRenameGlyphs, onBatch, onReorder, onSetMetric, onRenameGlyph, onAddMissing, onAddNamed, onSetDirection, onSetVertical, onSetGlyphProperty, onSetColorLabel, onSetNote, onSetMetricsKey, onBatchTransform, onBatchMetrics, imageDropTarget, glyphActions }: { font: FontView; onOpenGlyph: (name: string) => void; onSelectionChange?: (names: string[]) => void; onAddGlyphs?: () => void; onSetExport?: (names: string[], exportGlyph: boolean) => void; onSetFilters?: (filters: GlyphFilter[]) => Promise<void>; onSetTags?: (glyph: string, tags: string[]) => Promise<void>; onSetProductionName?: (glyph: string, name: string) => Promise<void>; onSetUnicodes?: (glyph: string, text: string) => Promise<void>; onSetGroups?: (glyph: string, left: string | null, right: string | null) => Promise<void>; onRenameGlyphs?: () => void; onBatch?: (operation: string, allMasters?: boolean) => void; onReorder?: (order: string[]) => void; onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>; onRenameGlyph?: (glyph: string, name: string) => void; onAddMissing?: (language: string) => Promise<void>; onAddNamed?: (name: string) => void; onSetDirection?: (glyph: string, direction: string) => Promise<void>; onSetVertical?: (glyph: string, which: "advance" | "tsb" | "bsb" | "reset", value: number | null) => Promise<void>; onSetGlyphProperty?: (names: string[], property: GlyphProperty, value: string) => Promise<void>; onSetColorLabel?: (names: string[], layer: string | null, label: ColorLabel | null) => Promise<void>; onSetNote?: (glyph: string, note: string) => Promise<void>; onSetMetricsKey?: (glyph: string, metric: "lsb" | "rsb" | "width", key: string | null) => Promise<void>; onBatchTransform?: (names: string[], affine: number[], origin: number, allMasters: boolean) => Promise<void>; onBatchMetrics?: (names: string[], metrics: { lsb?: number; rsb?: number; width?: number }, allMasters: boolean) => Promise<void>; imageDropTarget?: string | null; glyphActions?: GlyphActions }) {
   const [pickedCategory, setCategory] = useState<string>("All");
   // A subcategory narrows the chosen category (SMO-56, Handbook 5.6.2).
   const [pickedSubcategory, setSubcategory] = useState<string | null>(null);
@@ -411,7 +413,16 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
   }
 
   function glyphKeys(e: KeyboardEvent) {
-    if ((e.target as HTMLElement).closest("input, textarea, select") || !glyphActions) return;
+    if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+    // Ctrl+Alt+1-8: Fit Curve on every selected glyph (SMO-482).
+    const preset = presetKey(e);
+    if (preset !== null && selection.size && onBatch) {
+      onBatch(fitOperation({ kind: "tension", percent: tensionPresets(fitRange.min, fitRange.max)[preset] }));
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (!glyphActions) return;
     const key = e.key.toLowerCase();
     const paste = e.ctrlKey && !e.altKey && !e.shiftKey && key === "v";
     if (!selection.size && !paste) return;
@@ -501,11 +512,21 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
     </li>
   );
 
+  // The font's own Fit Curve range, if it has the parameter (SMO-482).
+  const [fontRange, setFontRange] = useState<[number, number] | null>(null);
+  useEffect(() => {
+    let live = true;
+    backend.paletteInfo().then((info) => { if (live) setFontRange(info.fitRange); }, () => {});
+    return () => { live = false; };
+  }, [font]);
+  const fitRange = useFitRange(fontRange);
+
   // SMO-58: the palette works on the whole Font View selection.
   const selectedNames = font.glyphs.filter((g) => selection.has(g.name)).map((g) => g.name);
   const palette = selection.size > 0 && onBatchTransform && onBatchMetrics ? (
     <FontPalette count={selection.size} masters={font.masters.length}
       onTransform={(affine, origin, all) => onBatchTransform(selectedNames, affine, origin, all)}
+      fit={onBatch && { range: fitRange, fromFont: !!fontRange, run: (action, all) => onBatch(fitOperation(action), all) }}
       onSetMetrics={(m, all) => onBatchMetrics(selectedNames, m, all)} />
   ) : null;
 

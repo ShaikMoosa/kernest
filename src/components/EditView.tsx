@@ -5,7 +5,7 @@ import { TextGlyphList } from "./TextGlyphList";
 import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
 import { timing } from "../lib/hoiTiming";
-import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
+import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
 import { SmartDialog, type SmartDialogMode } from "./SmartDialog";
@@ -41,7 +41,10 @@ import { ARROW_LENGTH, annotationExtent, annotationHandle, dragHandle, moveAnnot
 import { inflectionPoints, zoomToRect, zoomView } from "../lib/editTools";
 import { deleteKeepingShape, deleteSegments, wholePaths, withCopies } from "../lib/eraseNodes";
 import { fitStroke } from "../lib/pencil";
-import { currentTension, selectionSpan, setTension, stemMatches, tensionPresets, type StemLike } from "../lib/fitTension";
+import { currentTension, fitCurves, presetKey, selectionSpan, stemMatches, tensionPresets, type FitAction } from "../lib/fitTension";
+import { useFitRange } from "../lib/fitRange";
+import { FitCurveControls } from "./FitCurveControls";
+import { DimensionsNotepad } from "./DimensionsNotepad";
 import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionOnSwitch, lineToCurve, movePointsOnly, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, penInHandle, segmentKeys, stepPoint, toggleSmooth, wheelPan, type Segment } from "../lib/editTools";
 import { MasterOverlay } from "./MasterOverlay";
 import { ShapeOrderDialog } from "./ShapeOrderDialog";
@@ -58,18 +61,8 @@ type GuideScope = "local" | "global";
 interface GuideRef { scope: GuideScope; index: number }
 
 const SELECT_SHAPE_KEY = "kernest.selectShape";
-/** Fit Curve's preset range (SMO-48), kept between sessions. */
-const FIT_CURVE_KEY = "kernest.fitCurve";
 /** Height the floating tool bar takes at the bottom of the canvas, with its margin (px). */
 const TOOLBAR_SPACE = 88;
-function storedFitRange(): { min: number; max: number } {
-  try {
-    const v = JSON.parse(localStorage.getItem(FIT_CURVE_KEY) ?? "null") as { min?: unknown; max?: unknown } | null;
-    if (v && typeof v.min === "number" && typeof v.max === "number") return { min: v.min, max: v.max };
-  } catch { /* defaults */ }
-  return { min: 55, max: 85 };
-}
-const clampPercent = (v: number) => Math.max(1, Math.min(150, Math.round(v) || 1));
 function storedSelectShape(): "rect" | "lasso" {
   try { return localStorage.getItem(SELECT_SHAPE_KEY) === "lasso" ? "lasso" : "rect"; } catch { return "rect"; }
 }
@@ -97,7 +90,7 @@ const HIT = 7; // px
 const EDGE = 10; // px strip at the canvas border: dragging from it pulls out a new guide
 
 /** Commands sent from the app menus to the active Edit View. */
-export type EditCommand = "add-component" | "cut" | "copy" | "paste" | "correct-direction" | "add-extremes" | "add-inflections" | "remove-overlap"
+export type EditCommand = "add-component" | "cut" | "copy" | "paste" | "correct-direction" | "add-extremes" | "add-inflections" | "remove-overlap" | "to-cubic" | "to-quadratic"
   | "edit-background" | "to-background" | "add-to-background" | "swap-background" | "clear-background"
   | "open-corner" | "reconnect-nodes" | "connect-nodes" | "close-open-paths" | "make-node-first" | "reverse-contours" | "tidy-up" | "round-coordinates"
   | "harmonize" | "super-smooth" | "align-selection" | "component-from-selection" | "union" | "subtract" | "intersect" | "focus-path" | "clear-focus"
@@ -108,15 +101,15 @@ export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new C
 const CLIP_MARK = "kernest-clipboard/1";
 let clipboard: { paths: EditPath[]; components: ComponentEdit[] } | null = null;
 
-async function readClipboard(): Promise<typeof clipboard> {
+/** Kernest's own copy, when that is what the clipboard text holds. */
+function ownClip(text: string): NonNullable<typeof clipboard> | null {
   try {
-    const text = await navigator.clipboard.readText();
     const data = JSON.parse(text);
     if (data?.format === CLIP_MARK && Array.isArray(data.paths) && Array.isArray(data.components)) return data;
   } catch {
-    // Not our data, or the clipboard is unavailable: fall back to the in-app copy.
+    // Not our data.
   }
-  return clipboard;
+  return null;
 }
 
 function writeClipboard(data: NonNullable<typeof clipboard>) {
@@ -245,7 +238,7 @@ interface Props {
   version: number;
   active: boolean;
   /** All glyph names and widths in the font, for Add Component. */
-  glyphs: { name: string; width: number }[];
+  glyphs: { name: string; width: number; script?: string }[];
   onCommitted: (status: DocStatus) => void; /** A change that adds glyphs (the pixel glyph): the app reloads the font. */ onStructureChanged?: (s: DocStatus) => unknown;
   onDrawn?: () => void;
   handleSize?: "small" | "medium" | "large";
@@ -665,23 +658,20 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const ghostSeq = useRef(0);
   // Fit Curve and Dimensions palette sections (SMO-48).
   const [fitOpen, setFitOpen] = useState(false);
-  const [fitRange, setFitRangeState] = useState(storedFitRange);
-  const setFitRange = (r: { min: number; max: number }) => {
-    setFitRangeState(r);
-    try { localStorage.setItem(FIT_CURVE_KEY, JSON.stringify(r)); } catch { /* not kept */ }
-  };
   const [dimensionsOpen, setDimensionsOpen] = useState(false);
-  const [masterStems, setMasterStems] = useState<{ id: string; name: string; stems: StemLike[] }[] | null>(null);
-  // Dimensions: every master's stems, read again whenever the font changes.
+  // Dimensions notes, master stems and the font's Fit Curve range, read again
+  // whenever the font changes (Ctrl+Alt+1-8 needs the range with the panels shut).
+  const [paletteInfo, setPaletteInfo] = useState<PaletteInfo | null>(null);
   useEffect(() => {
-    if (!dimensionsOpen) return;
+    if (!active) return;
     let live = true;
-    backend.fontInfo().then(
-      (info) => { if (live) setMasterStems(info.masters.map((m) => ({ id: m.id, name: m.name, stems: m.stems }))); },
-      () => { if (live) setMasterStems([]); },
+    backend.paletteInfo().then(
+      (info) => { if (live) setPaletteInfo(info); },
+      () => { if (live) setPaletteInfo(null); },
     );
     return () => { live = false; };
-  }, [dimensionsOpen, version]);
+  }, [active, version, dimensionsOpen, fitOpen]);
+  const fitRange = useFitRange(paletteInfo?.fitRange);
   const [layersOpen, setLayersOpen] = useState(true);
   const [hintsOpen, setHintsOpen] = useState(false);
   const [strokeOpen, setStrokeOpen] = useState(true);
@@ -986,6 +976,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     });
   }, [glyph, masterId, accept, onError, onDrawn]);
 
+  /** Fit Curve on the selected segments (SMO-482). False when there is no curve to fit. */
+  const applyFit = useCallback((action: FitAction) => {
+    const { paths, selection, layer } = latest.current;
+    if (!layer || layer.glyphLocked || !currentTension(paths, selection)) return false;
+    const next = fitCurves(paths, selection, action);
+    if (next) { setPaths(next); commit(next); }
+    return true;
+  }, [commit]);
+
   /** Path operations (knife, corners, connecting, tidy…) as one undoable step. */
   const runPathEdit = useCallback((operation: PathEditOperation, opts?: { paths?: number[]; nodes?: [number, number][]; points?: [number, number][] }) => {
     chain.current = chain.current.then(async () => {
@@ -1135,6 +1134,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         onError(e);
       }
     });
+    return chain.current;
   }, [accept, onError]);
 
   // Master Compatibility (SMO-494): edits to any layer of the glyph, then the layer
@@ -1165,8 +1165,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
 
   // SMO-478 · Another app's outlines, added to the layer; ones that would land
   // outside the glyph can be moved to the origin first.
-  const pasteOutlines = useCallback((text: string) => strokeCall(async () => {
+  /** Pastes SVG or EPS `text`, or else the clipboard's PDF; false when there is nothing to paste. */
+  const pasteOutlines = useCallback(async (text?: string) => {
+    let found = true;
+    await strokeCall(async () => {
     let r = await backend.pasteOutlines(glyph, masterId, text);
+    if (r.empty) {
+      found = false;
+      return backend.glyphLayer(glyph, masterId);
+    }
     if (r.outside) {
       const move = await askUser({ title: t("Paste outlines"), message: t("These outlines would land outside the glyph. Move them to the origin?"), okLabel: t("Move") });
       r = await backend.pasteOutlines(glyph, masterId, text, move);
@@ -1174,7 +1181,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
     if (r.warnings.length) onWarning?.(r.warnings.map((w) => translateMessage(w)).join(" "));
     onStructureChanged?.(r.status);
     return backend.glyphLayer(glyph, masterId);
-  }), [glyph, masterId, strokeCall, onWarning, onStructureChanged]);
+    });
+    return found;
+  }, [glyph, masterId, strokeCall, onWarning, onStructureChanged]);
 
   // SMO-72: the TrueType Instructor saves the layer's whole hint list.
   const saveTt = useCallback((list: TtHint[]) => strokeCall(() => backend.setTtHints(glyph, masterId, list)), [glyph, masterId, strokeCall]);
@@ -2547,9 +2556,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       return;
     }
     if (name === "clear-focus") return setFocusPath(null);
-    if (name === "correct-direction" || name === "add-extremes" || name === "add-inflections" || name === "remove-overlap") {
-      // Add Extremes works on the selected paths, or on every path when none is selected.
-      const only = name === "add-extremes" || name === "add-inflections" ? [...new Set([...latest.current.selection].map((k) => parseKey(k)[0]))] : undefined;
+    if (name === "correct-direction" || name === "add-extremes" || name === "add-inflections" || name === "remove-overlap" || name === "to-cubic" || name === "to-quadratic") {
+      // Add Extremes and the conversions work on the selected paths, or on every path when none is selected.
+      const only = name !== "correct-direction" && name !== "remove-overlap" ? [...new Set([...latest.current.selection].map((k) => parseKey(k)[0]))] : undefined;
       chain.current = chain.current.then(async () => {
         try {
           accept(await backend.pathOperation(glyph, masterId, name, only));
@@ -2663,17 +2672,21 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       return;
     }
     if (name === "copy-svg") {
-      await backend.layerSvg(glyph, masterId).then((svg) => navigator.clipboard.writeText(svg)).catch(onError);
+      await backend.copyOutlines(glyph, masterId).then(() => onWarning?.(t("Copied the outlines as SVG and PDF."))).catch(onError);
       return;
     }
     if (name === "paste") {
-      // SMO-478 · Outlines copied in Illustrator, Affinity or Figma arrive as SVG or EPS.
+      // SMO-478 · Outlines copied in Illustrator, Affinity or Figma arrive as SVG, EPS or PDF.
       const text = (await navigator.clipboard.readText().catch(() => "")).trim();
       if (text.startsWith("%!") || (text.startsWith("<") && text.includes("<svg"))) {
         await pasteOutlines(text);
         return;
       }
-      const clip = await readClipboard();
+      const own = ownClip(text);
+      // Illustrator puts PDF on the clipboard, with no SVG text.
+      if (!own && (await pasteOutlines())) return;
+      // Without a readable clipboard, the in-app copy.
+      const clip = own ?? clipboard;
       if (!clip) return;
       const { paths, comps } = latest.current;
       const nextPaths = [...paths, ...clonePaths(clip.paths)];
@@ -2683,7 +2696,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       setCompSel(new Set(clip.components.map((_, i) => comps.length + i)));
       commit(nextPaths, nextComps);
     }
-  }, [commit, selectedContent, accept, glyph, masterId, onError, toggleBackground, currentSelection, runPathEdit, zoomAt, fit, tool, pasteOutlines]);
+  }, [commit, selectedContent, accept, glyph, masterId, onError, onWarning, toggleBackground, currentSelection, runPathEdit, zoomAt, fit, tool, pasteOutlines]);
 
   useEffect(() => {
     if (!active) return;
@@ -2725,6 +2738,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       if (e.ctrlKey && e.altKey && e.code === "Digit0") {
         e.preventDefault();
         runCommand("zoom-actual");
+        return;
+      }
+      // Ctrl+Alt+1-8: the Fit Curve buttons (SMO-482).
+      const fitPreset = presetKey(e);
+      if (fitPreset !== null && applyFit({ kind: "tension", percent: tensionPresets(fitRange.min, fitRange.max)[fitPreset] })) {
+        e.preventDefault();
         return;
       }
       if (e.ctrlKey && !e.altKey && !e.key.startsWith("Arrow")) {
@@ -2911,7 +2930,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool, onTextMode]);
+  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool, onTextMode, applyFit, fitRange.min, fitRange.max]);
 
   const glyphNames = useMemo(() => new Set(glyphs.map((g) => g.name)), [glyphs]);
 
@@ -2980,7 +2999,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         add(cmd(t("Copy"), "copy", "Ctrl+C"));
       }
       add(cmd(t("Paste"), "paste", "Ctrl+V"));
-      add(cmd(t("Copy as SVG"), "copy-svg"));
+      add(cmd(t("Copy as SVG and PDF"), "copy-svg"));
       if (picked) {
         add(cmd(t("Duplicate"), "duplicate", "Ctrl+D"));
         add({ ...cmd(t("Delete"), "delete", "Del"), danger: true });
@@ -4698,34 +4717,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           </button>
           {fitOpen && (() => {
             const now = currentTension(paths, selection);
-            const disabled = layer.glyphLocked || !now;
-            const presets = tensionPresets(fitRange.min, fitRange.max);
-            const apply = (percent: number) => {
-              const next = setTension(paths, selection, percent);
-              if (next) { setPaths(next); commit(next); }
-            };
             let status = t("Select curve segments to set how full they are.");
             if (now) status = now.mixed ? t("Selection: mixed, about {n}%", { n: now.percent }) : t("Selection: {n}%", { n: now.percent });
             return (
-              <div className="transform-body fit-curve-body">
-                <label className="metric-field">
-                  <span className="k-caption muted">{t("From")}</span>
-                  <input className="metric-input" type="number" min={1} max={150} value={fitRange.min} aria-label={t("Lowest tension (%)")}
-                    onChange={(e) => setFitRange({ ...fitRange, min: clampPercent(Number(e.target.value)) })} />
-                </label>
-                <label className="metric-field">
-                  <span className="k-caption muted">{t("To")}</span>
-                  <input className="metric-input" type="number" min={1} max={150} value={fitRange.max} aria-label={t("Highest tension (%)")}
-                    onChange={(e) => setFitRange({ ...fitRange, max: clampPercent(Number(e.target.value)) })} />
-                </label>
-                <fieldset className="fit-curve-grid" aria-label={t("Curve tension presets")}>
-                  {presets.map((n, i) => (
-                    <button key={i} type="button" className={`btn btn-secondary btn-sm${now && !now.mixed && now.percent === n ? " is-selected" : ""}`} disabled={disabled}
-                      title={t("Set the handles to {n}% of the way to where they would meet", { n })} onClick={() => apply(n)}>{n}%</button>
-                  ))}
-                </fieldset>
+              <FitCurveControls range={fitRange} fromFont={!!paletteInfo?.fitRange} disabled={layer.glyphLocked || !now}
+                selected={now && !now.mixed ? now.percent : null} onApply={applyFit}>
                 <output className="k-caption muted fit-curve-status">{status}</output>
-              </div>
+              </FitCurveControls>
             );
           })()}
         </div>
@@ -4736,31 +4734,43 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           </button>
           {dimensionsOpen && (() => {
             const span = selectionSpan(paths, selection);
-            if (!masterStems) return <p className="k-caption muted stroke-note">{t("Loading…")}</p>;
-            const anyStems = masterStems.some((m) => m.stems.length > 0);
-            if (!anyStems) return <p className="k-caption muted stroke-note">{t("No stems yet. Add them in Font settings › Masters.")}</p>;
+            if (!paletteInfo) return <p className="k-caption muted stroke-note">{t("Loading…")}</p>;
+            const script = glyphs.find((g) => g.name === glyph)?.script?.toLowerCase() || "latin";
+            const notesMaster = paletteInfo.masters.find((m) => m.id === master);
+            const anyStems = paletteInfo.masters.some((m) => m.stems.length > 0);
             return (
               <div className="dimensions-body">
-                <table className="dimensions-table">
-                  <tbody>
-                    {masterStems.map((m) => (
-                      <tr key={m.id} className={m.id === master ? "is-current" : undefined}>
-                        <th scope="row" className="k-caption">{m.name}</th>
-                        <td>
-                          {m.stems.map((st, i) => {
-                            const match = m.id === master && stemMatches(st, span);
-                            return (
-                              <span key={i} className={`pill stem-pill${match ? " is-match" : ""}`}
-                                title={`${st.name} · ${st.horizontal ? t("horizontal") : t("vertical")}${match ? ` · ${t("matches the selection")}` : ""}`}>
-                                {st.horizontal ? "H" : "V"} {st.value}{match ? " ✓" : ""}
-                              </span>
-                            );
-                          })}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                {notesMaster && (
+                  <DimensionsNotepad dimensions={paletteInfo.dimensions} masterId={notesMaster.id} masterName={notesMaster.name} script={script}
+                    onSet={(masterId, name, value) => {
+                      backend.setDimension(masterId, script, name, value).then((info) => { setPaletteInfo(info); onCommitted(info.status); }, onError);
+                    }} />
+                )}
+                {anyStems && (
+                  <>
+                    <p className="k-caption">{t("Master stems")}</p>
+                    <table className="dimensions-table">
+                      <tbody>
+                        {paletteInfo.masters.map((m) => (
+                          <tr key={m.id} className={m.id === master ? "is-current" : undefined}>
+                            <th scope="row" className="k-caption">{m.name}</th>
+                            <td>
+                              {m.stems.map((st, i) => {
+                                const match = m.id === master && stemMatches(st, span);
+                                return (
+                                  <span key={i} className={`pill stem-pill${match ? " is-match" : ""}`}
+                                    title={`${st.name} · ${st.horizontal ? t("horizontal") : t("vertical")}${match ? ` · ${t("matches the selection")}` : ""}`}>
+                                    {st.horizontal ? "H" : "V"} {st.value}{match ? " ✓" : ""}
+                                  </span>
+                                );
+                              })}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </>
+                )}
                 <output className="k-caption muted">
                   {span ? t("Selection: ↔ {dx} · ↕ {dy}", { dx: Math.round(span.dx * 10) / 10, dy: Math.round(span.dy * 10) / 10 }) : t("Select two nodes to compare their distance with the stems.")}
                 </output>

@@ -420,6 +420,96 @@ pub fn pdf_to_svg(bytes: &[u8]) -> Result<(String, Vec<String>), String> {
     Ok((svg, warnings))
 }
 
+/// One layer's outline as a one-page PDF (Copy), for apps that paste PDF rather than
+/// SVG. `d` is the path data of `geometry::svg_path`, in font units; a unit is a point,
+/// and the page runs from the descender to the ascender over the glyph's width.
+pub fn outline_pdf(width: f64, top: f64, bottom: f64, d: &str) -> Result<Vec<u8>, String> {
+    use lopdf::{dictionary, Document, Object, Stream};
+    let mut doc = Document::with_version("1.5");
+    let pages_id = doc.new_object_id();
+    let content_id = doc.add_object(Stream::new(dictionary! {}, pdf_path(d).into_bytes()));
+    let edge = |v: f64| Object::Real(v);
+    let page_id = doc.add_object(dictionary! {
+        "Type" => "Page",
+        "Parent" => pages_id,
+        "Contents" => content_id,
+        "MediaBox" => vec![edge(0.0), edge(bottom), edge(width.max(1.0)), edge(top)],
+    });
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => vec![page_id.into()],
+            "Count" => 1,
+        }),
+    );
+    let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    doc.trailer.set("Root", catalog_id);
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes)
+        .map_err(|e| format!("the PDF couldn't be written: {e}"))?;
+    Ok(bytes)
+}
+
+/// SVG path data (absolute M, L, Q, C and Z only) as filled PDF path operators.
+fn pdf_path(d: &str) -> String {
+    let mut out = String::new();
+    let mut at = (0.0, 0.0);
+    let mut rest = d;
+    while let Some(op) = rest.chars().next() {
+        rest = &rest[op.len_utf8()..];
+        let end = rest
+            .find(|c: char| c.is_ascii_alphabetic())
+            .unwrap_or(rest.len());
+        let n: Vec<f64> = rest[..end]
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        rest = &rest[end..];
+        match (op, n.as_slice()) {
+            ('M', &[x, y]) | ('L', &[x, y]) => {
+                let code = if op == 'M' { 'm' } else { 'l' };
+                out.push_str(&format!("{} {} {code}\n", num(x), num(y)));
+                at = (x, y);
+            }
+            // PDF has no quadratic curve: the cubic with the same shape.
+            ('Q', &[cx, cy, x, y]) => {
+                let a = (
+                    at.0 + (cx - at.0) * 2.0 / 3.0,
+                    at.1 + (cy - at.1) * 2.0 / 3.0,
+                );
+                let b = (x + (cx - x) * 2.0 / 3.0, y + (cy - y) * 2.0 / 3.0);
+                out.push_str(&format!(
+                    "{} {} {} {} {} {} c\n",
+                    num(a.0),
+                    num(a.1),
+                    num(b.0),
+                    num(b.1),
+                    num(x),
+                    num(y)
+                ));
+                at = (x, y);
+            }
+            ('C', &[ax, ay, bx, by, x, y]) => {
+                out.push_str(&format!(
+                    "{} {} {} {} {} {} c\n",
+                    num(ax),
+                    num(ay),
+                    num(bx),
+                    num(by),
+                    num(x),
+                    num(y)
+                ));
+                at = (x, y);
+            }
+            ('Z', _) => out.push_str("h\n"),
+            _ => {}
+        }
+    }
+    out.push_str("f\n");
+    out
+}
+
 /// The PostScript part of an EPS file (a DOS EPS keeps it after a binary header).
 fn eps_program(bytes: &[u8]) -> Result<String, String> {
     if bytes.len() >= 12 && bytes[..4] == [0xC5, 0xD0, 0xD3, 0xC6] {
@@ -542,6 +632,22 @@ mod tests {
         let mut v: Vec<(f64, f64)> = p.nodes.iter().map(|n| (n.x, n.y)).collect();
         v.sort_by(|a, b| a.partial_cmp(b).unwrap());
         v
+    }
+
+    #[test]
+    fn copied_pdf_pastes_back_where_it_was() {
+        let d = "M100 0L400 0Q500 0 500 100C500 600 400 700 100 700Z";
+        let bytes = outline_pdf(600.0, 800.0, -200.0, d).unwrap();
+        let (shapes, warnings) =
+            vector_shapes(VectorKind::Pdf, &bytes, Placement::KeepAsIs, 700.0).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let p = paths(&shapes);
+        assert_eq!(p.len(), 1);
+        let on: Vec<(f64, f64)> = corners(p[0])
+            .into_iter()
+            .filter(|&(x, y)| [(100.0, 0.0), (100.0, 700.0), (500.0, 100.0)].contains(&(x, y)))
+            .collect();
+        assert_eq!(on.len(), 3, "{:?}", corners(p[0]));
     }
 
     /// A one-page PDF whose content stream is `content` (uncompressed).

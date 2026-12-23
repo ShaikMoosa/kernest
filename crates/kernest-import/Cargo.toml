@@ -23,3 +23,4 @@ lopdf = { version = "0.48", default-features = false }
 
 [dev-dependencies]
 kernest-export = { path = "../kernest-export" }
+rustybuzz = "0.20"

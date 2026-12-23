@@ -9,6 +9,20 @@
  * the dictionaries (npm run check:i18n lists what's missing).
  */
 export const ENGINE_MESSAGES = [
+  // SMO-477 · Compiled fonts: collections, Type 1, components and kept hinting.
+  "This collection holds {n} fonts; \"{name}\" was opened.",
+  "Composite glyphs kept as components: {n}.",
+  "Composite glyphs placed by matching points were imported as paths: {n}.",
+  "The font's TrueType hinting (cvt, fpgm and prep) was kept and is written back on export; Font Info lists it under Custom parameters.",
+  "Glyphs that couldn't be drawn and are empty: {n}.",
+  "A Type 1 font states no vertical metrics; they were measured from its letters.",
+  "A Type 1 font keeps its kerning in an AFM file; bring it in with File > Import Metrics.",
+  "The font keeps its own TrueType hinting, so it wasn't autohinted. Switch off the fpgm Table and prep Table parameters to autohint it.",
+  "The font's own TrueType hinting was left out: the units per em changed.",
+  "Glyphs changed since the font was opened, so their TrueType instructions were left out: {n}.",
+  "this Type 1 font couldn't be read.",
+  "{label}: {e}; exported without the font's own hinting.",
+  "Kernest can import {kinds} files, not \"{path}\".",
   // SMO-464 · The .glyphs format version.
   "Kernest writes Glyphs format 2 or 3.",
   "Kernest can't write Glyphs format {other}.",
@@ -299,7 +313,6 @@ export const ENGINE_MESSAGES = [
   "Smart components couldn't be read: {e}",
   "{n} metrics key{s} couldn't be read and {was} left out: {list}",
   "\"{path}\" doesn't exist.",
-  "Kernest can import .glyphs, .glyphspackage, .ufo and .designspace files, not \"{path}\".",
   "the imported font is not valid: {e}",
   "{n} glyph{s} had no outline for some masters and got empty layers there: {list}",
   "Components refer to missing glyphs and show as placeholders until those glyphs are added: {list}",
@@ -699,6 +712,7 @@ export const ENGINE_MESSAGES = [
   "Feature code was decompiled from GSUB: {n} features. Check it in Font settings › Features.",
   "1 contextual substitution rule used class 0 (every other glyph) and was left out as a comment.",
   "{n} contextual substitution rules used class 0 (every other glyph) and were left out as comments.",
+  "Contextual substitution rules that call a lookup feature code can't name were left out as comments: {n}.",
   "GPOS features {list} weren't decompiled (only kerning and mark attachment are imported).",
   "PostScript hints were imported for 1 glyph.",
   "PostScript hints were imported for {n} glyphs.",

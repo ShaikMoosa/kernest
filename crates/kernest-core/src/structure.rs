@@ -306,6 +306,54 @@ pub fn set_custom_parameters(font: &Font, list: Vec<crate::CustomParameter>) -> 
     Ok(f)
 }
 
+/// Writes one Dimensions note (SMO-482). `value` `None` removes the field; with no
+/// `master_id` that is in every master.
+pub fn set_dimension(
+    font: &Font,
+    master_id: Option<&str>,
+    script: &str,
+    name: &str,
+    value: Option<&str>,
+) -> R<Font> {
+    let (script, name) = (script.trim(), name.trim());
+    if script.is_empty() || name.is_empty() {
+        return Err("Enter a field name.".into());
+    }
+    if name.chars().count() > 63 || value.is_some_and(|v| v.chars().count() > 255) {
+        return Err("Field names take up to 63 characters and values up to 255.".into());
+    }
+    if let Some(id) = master_id {
+        if font.master(id).is_none() {
+            return Err(format!("No master with id \"{id}\"."));
+        }
+    }
+    let mut f = font.clone();
+    match (master_id, value) {
+        (Some(id), Some(v)) => {
+            f.info
+                .dimensions
+                .entry(id.to_string())
+                .or_default()
+                .entry(script.to_string())
+                .or_default()
+                .insert(name.to_string(), v.to_string());
+        }
+        (None, Some(_)) => return Err("A note belongs to one master.".into()),
+        (_, None) => {
+            for (id, scripts) in &mut f.info.dimensions {
+                if master_id.is_none_or(|m| m == id) {
+                    if let Some(fields) = scripts.get_mut(script) {
+                        fields.remove(name);
+                    }
+                    scripts.retain(|_, fields| !fields.is_empty());
+                }
+            }
+            f.info.dimensions.retain(|_, scripts| !scripts.is_empty());
+        }
+    }
+    Ok(f)
+}
+
 /// Replaces the virtual masters. Each needs a name (unique) and a location on the
 /// font's axes, inside each axis' range (extend the axis first if needed).
 /// Replaces the number values for feature tokens (S64): by name, then by master id.
@@ -622,6 +670,9 @@ pub fn add_master(
             metric.values.insert(id.clone(), zone);
         }
     }
+    if let Some(notes) = f.info.dimensions.get(copy_from).cloned() {
+        f.info.dimensions.insert(id.clone(), notes);
+    }
     f.masters.push(crate::model::Master {
         id: id.clone(),
         name: name.into(),
@@ -842,6 +893,9 @@ pub fn add_master_from(
             metric.values.insert(id.clone(), *zone);
         }
     }
+    if let Some(notes) = source.info.dimensions.get(master_id) {
+        f.info.dimensions.insert(id.clone(), notes.clone());
+    }
     f.masters.push(Master {
         id,
         name: name.into(),
@@ -907,6 +961,7 @@ pub fn remove_master(font: &Font, id: &str) -> R<Font> {
     for table in f.kerning_tables_mut() {
         table.remove(id);
     }
+    f.info.dimensions.remove(id);
     Ok(f)
 }
 
@@ -1663,5 +1718,24 @@ mod master_tests {
         let f = set_metric_everywhere(&f, "xHeight", 512.0).unwrap();
         assert!(f.masters.iter().all(|m| m.metrics.x_height == 512.0));
         assert!(set_metric_everywhere(&f, "nope", 1.0).is_err());
+    }
+
+    #[test]
+    fn dimension_notes_follow_their_master() {
+        let f = crate::sample::sample_font();
+        let m = f.masters[0].id.clone();
+        let f = set_dimension(&f, Some(&m), "latin", "H stem", Some("90")).unwrap();
+        let (f, copy) = add_master(&f, &m, "Copy", &BTreeMap::new()).unwrap();
+        assert_eq!(f.info.dimensions[&copy]["latin"]["H stem"], "90");
+        let f = set_dimension(&f, Some(&copy), "latin", "H stem", Some("120")).unwrap();
+        assert_eq!(f.info.dimensions[&m]["latin"]["H stem"], "90");
+
+        let gone = remove_master(&f, &copy).unwrap();
+        assert!(!gone.info.dimensions.contains_key(&copy));
+        let cleared = set_dimension(&f, None, "latin", "H stem", None).unwrap();
+        assert!(cleared.info.dimensions.is_empty());
+
+        assert!(set_dimension(&f, Some("nope"), "latin", "H stem", Some("1")).is_err());
+        assert!(set_dimension(&f, Some(&m), "latin", " ", Some("1")).is_err());
     }
 }

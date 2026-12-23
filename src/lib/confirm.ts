@@ -12,6 +12,8 @@ export interface Question {
   danger?: boolean;
   /** Choices shown as tick boxes; `askChoices` returns what was ticked. */
   choices?: { id: string; label: string; checked: boolean }[];
+  /** Only one choice can be ticked: the choices are radio buttons. */
+  single?: boolean;
 }
 
 type Ask = (question: Question, answer: (ok: boolean, chosen: Record<string, boolean>) => void) => void;

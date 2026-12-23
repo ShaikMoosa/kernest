@@ -216,8 +216,10 @@ impl Parser {
             b'"' => {
                 self.at += 1;
                 let mut text = String::new();
-                let rest = self.source[self.at..].to_string();
-                let mut chars = rest.char_indices();
+                // Borrowed: a copy of the rest of the file for every string took
+                // seconds on a large Glyphs 2 file, which quotes every node.
+                let source = self.source.clone();
+                let mut chars = source[self.at..].char_indices();
                 loop {
                     let (i, c) = chars.next().ok_or("a quoted string isn't closed")?;
                     match c {
