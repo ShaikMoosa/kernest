@@ -1721,7 +1721,12 @@ export interface Backend {
   setComponentAlign(glyph: string, masterId: string, index: number, align: boolean): Promise<LayerView>;
   /** Which anchor a component attaches to, such as "top_viet" (null: its plain one), in every master. */
   setComponentAnchor(glyph: string, masterId: string, index: number, anchor: string | null): Promise<LayerView>;
-  createComposites(names: string[]): Promise<CompositesResult>;
+  /** `replace` also rebuilds glyphs that already have outlines. */
+  createComposites(names: string[], replace?: boolean): Promise<CompositesResult>;
+  /** Adds `base` as a component to every master of `glyph` (SMO-496). */
+  addComponentToAll(glyph: string, masterId: string, base: string): Promise<LayerView>;
+  /** Turns the components at `indices` of one layer into outlines. */
+  decomposeComponents(glyph: string, masterId: string, indices: number[]): Promise<LayerView>;
   /** Paths Kernest was started with (Explorer's "Open in Kernest", "Open with"); once. */
   takeLaunchPaths(): Promise<string[]>;
   /** kernest:// links Kernest was started with (SMO-75), once. */
@@ -2356,7 +2361,9 @@ const tauriBackend: Backend = {
   markCloud: (glyph, masterId, anchor) => invoke("mark_cloud", { glyph, masterId, anchor }),
   setComponentAlign: (glyph, masterId, index, align) => invoke("set_component_align", { glyph, masterId, index, align }),
   setComponentAnchor: (glyph, masterId, index, anchor) => invoke("set_component_anchor", { glyph, masterId, index, anchor }),
-  createComposites: (names) => invoke("create_composites", { names }),
+  createComposites: (names, replace) => invoke("create_composites", { names, replace: replace ?? null }),
+  addComponentToAll: (glyph, masterId, base) => invoke("add_component_to_all", { glyph, masterId, base }),
+  decomposeComponents: (glyph, masterId, indices) => invoke("decompose_components", { glyph, masterId, indices }),
   getSettings: () => invoke("get_settings"),
   setAppearance: (appearance) => invoke("set_appearance", { appearance }),
   setUserSettings: (user) => invoke("set_user_settings", { user }),
@@ -3561,6 +3568,12 @@ const mockBackend: Backend = {
     throw "Anchors need the desktop app (npm run tauri dev).";
   },
   async createComposites() {
+    throw "Building composites needs the desktop app (npm run tauri dev).";
+  },
+  async addComponentToAll() {
+    throw "Building composites needs the desktop app (npm run tauri dev).";
+  },
+  async decomposeComponents() {
     throw "Building composites needs the desktop app (npm run tauri dev).";
   },
   async compatibility() {

@@ -7,7 +7,7 @@ interface Props {
   /** Names to start with (the current selection, if any). */
   initial: string;
   onCancel: () => void;
-  onCreate: (names: string[]) => Promise<void>;
+  onCreate: (names: string[], replace: boolean) => Promise<void>;
 }
 
 /** Glyph › Create Composites… — build glyphs from their parts, e.g. Aacute = A + acutecomb. */
@@ -15,6 +15,7 @@ export function CompositesDialog({ initial, onCancel, onCreate }: Props) {
   const [text, setText] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [replace, setReplace] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -30,7 +31,7 @@ export function CompositesDialog({ initial, onCancel, onCreate }: Props) {
     if (names.length === 0) return setError(t("Type the glyph names to build."));
     setBusy(true);
     try {
-      await onCreate(names);
+      await onCreate(names, replace);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -59,10 +60,14 @@ export function CompositesDialog({ initial, onCancel, onCreate }: Props) {
             />
             <span className="k-caption muted">{t("Each glyph is built from its parts: Aacute from A and acutecomb. The parts must already be in the font.")}</span>
           </label>
+          <label className="check-row">
+            <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+            <span className="k-caption">{t("Replace existing outlines")}</span>
+          </label>
           {error && <p className="notice notice-danger k-label">{error}</p>}
         </div>
         <footer className="dialog-footer">
-          <span className="k-caption muted">{t("Glyphs that already have outlines are left alone.")}</span>
+          <span className="k-caption muted">{replace ? t("Their outlines are replaced by components.") : t("Glyphs that already have outlines are left alone.")}</span>
           <span className="spacer" />
           <button type="button" className="btn btn-secondary" onClick={onCancel}>{t("Cancel")}</button>
           <button type="submit" className="btn btn-primary" disabled={busy}>{t("Create Composites")}</button>

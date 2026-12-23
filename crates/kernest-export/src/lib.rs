@@ -8133,7 +8133,7 @@ pub(crate) mod tests {
             &["a".into(), "circumflexcomb".into(), "acutecomb".into()],
         )
         .unwrap();
-        create_composites(&f, &["aacute".into(), "acircumflexacute".into()])
+        create_composites(&f, &["aacute".into(), "acircumflexacute".into()], false)
             .unwrap()
             .font
     }

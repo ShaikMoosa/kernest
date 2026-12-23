@@ -240,6 +240,7 @@ export const ENGINE_MESSAGES = [
   "This glyph already has a pole there.",
   "\"{glyph}\" has no layer \"{key}\".",
   "There is no such component.",
+  "Unlock the component first.",
   "{name}: enter a number.",
   // kernest-core: anchors
   "An anchor name can't be empty.",

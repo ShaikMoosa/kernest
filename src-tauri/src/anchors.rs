@@ -369,8 +369,12 @@ pub fn set_component_anchor(
     set_component_anchor_in(doc, &glyph, &master_id, index, anchor.as_deref())
 }
 
-fn create_composites_in(doc: &mut Document, names: &[String]) -> CmdResult<CompositesResult> {
-    let r = anchors::create_composites(&doc.font, names)?;
+fn create_composites_in(
+    doc: &mut Document,
+    names: &[String],
+    replace: bool,
+) -> CmdResult<CompositesResult> {
+    let r = anchors::create_composites(&doc.font, names, replace)?;
     if doc
         .history
         .apply_font(&mut doc.font, r.font)
@@ -386,10 +390,51 @@ fn create_composites_in(doc: &mut Document, names: &[String]) -> CmdResult<Compo
 }
 
 #[tauri::command]
-pub fn create_composites(state: Doc, names: Vec<String>) -> CmdResult<CompositesResult> {
+pub fn create_composites(
+    state: Doc,
+    names: Vec<String>,
+    replace: Option<bool>,
+) -> CmdResult<CompositesResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    create_composites_in(doc, &names)
+    create_composites_in(doc, &names, replace.unwrap_or(false))
+}
+
+/// Adds a component to every master of the glyph (SMO-496).
+#[tauri::command]
+pub fn add_component_to_all(
+    state: Doc,
+    glyph: String,
+    master_id: String,
+    base: String,
+) -> CmdResult<LayerView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    ensure_glyph_unlocked(&doc.font, &glyph)?;
+    let next = anchors::add_component_to_all(&doc.font, &glyph, &base)?;
+    apply_edit(doc, next, &glyph, &master_id)
+}
+
+/// Turns the chosen components of the shown layer into outlines, as one step
+/// (SMO-496).
+#[tauri::command]
+pub fn decompose_components(
+    state: Doc,
+    glyph: String,
+    master_id: String,
+    mut indices: Vec<usize>,
+) -> CmdResult<LayerView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    ensure_glyph_unlocked(&doc.font, &glyph)?;
+    // Last first: taking one out doesn't renumber those before it.
+    indices.sort_unstable_by(|a, b| b.cmp(a));
+    indices.dedup();
+    let mut next = doc.font.clone();
+    for index in indices {
+        next = anchors::decompose_component(&next, &glyph, &master_id, index)?;
+    }
+    apply_edit(doc, next, &glyph, &master_id)
 }
 
 /// Appearance › Mark Cloud: the marks that attach to `anchor`, drawn on it.
@@ -430,7 +475,7 @@ mod tests {
         let next =
             anchors::set_default_anchors(&doc.font, &["A".into(), "acutecomb".into()]).unwrap();
         doc.font = next;
-        let r = anchors::create_composites(&doc.font, &["Aacute".into()]).unwrap();
+        let r = anchors::create_composites(&doc.font, &["Aacute".into()], false).unwrap();
         doc.font = r.font;
         doc
     }
@@ -588,7 +633,7 @@ mod tests {
         let r = set_default_anchors_in(&mut doc, &["A".into()]).unwrap();
         assert_eq!(r.updated, 0);
 
-        let r = create_composites_in(&mut doc, &["Aacute".into(), "H".into()]).unwrap();
+        let r = create_composites_in(&mut doc, &["Aacute".into(), "H".into()], false).unwrap();
         assert_eq!(r.built, vec!["Aacute"]);
         assert_eq!(r.skipped, vec!["H"]);
         let g = doc.font.glyph("Aacute").unwrap();
