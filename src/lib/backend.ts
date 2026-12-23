@@ -4,7 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { type PathStroke, clonePaths, pathsToSvg, pointBounds, rectPath, transformPaths, type EditPath } from "./outline";
+import { type PathStroke, type PenPoint, clonePaths, pathsToSvg, pointBounds, rectPath, transformPaths, type EditPath } from "./outline";
 import { translateMessage } from "./i18n";
 import type { ColorLabel } from "./colorLabels";
 export type { ColorLabel } from "./colorLabels";
@@ -1634,7 +1634,7 @@ export interface Backend {
   /** Locks or unlocks one component (index among components); locking places it by hand. */
   setComponentLocked(glyph: string, masterId: string, component: number, locked: boolean): Promise<LayerView>;
   setPathStroke(glyph: string, masterId: string, path: number, stroke: PathStroke | null): Promise<LayerView>;
-  setPenWidth(glyph: string, masterId: string, path: number, node: number, width: number | null): Promise<LayerView>;
+  setPenPoint(glyph: string, masterId: string, path: number, from: number | null, point: PenPoint | null): Promise<LayerView>;
   expandStrokes(glyph: string, masterId: string): Promise<LayerView>;
   addPixelGlyph(size: number): Promise<DocStatus>;
   addPathPart(glyph: string, masterId: string, part: PathPart): Promise<LayerView>;
@@ -2280,7 +2280,7 @@ const tauriBackend: Backend = {
   setPathLocked: (glyph, masterId, path, locked) => invoke("set_path_locked", { glyph, masterId, path, locked }),
   setComponentLocked: (glyph, masterId, component, locked) => invoke("set_component_locked", { glyph, masterId, component, locked }),
   setPathStroke: (glyph, masterId, path, stroke) => invoke("set_path_stroke", { glyph, masterId, path, stroke }),
-  setPenWidth: (glyph, masterId, path, node, width) => invoke("set_pen_width", { glyph, masterId, path, node, width }),
+  setPenPoint: (glyph, masterId, path, from, point) => invoke("set_pen_point", { glyph, masterId, path, from, point }),
   expandStrokes: (glyph, masterId) => invoke("expand_strokes", { glyph, masterId }),
   addPixelGlyph: (size) => invoke("add_pixel_glyph", { size }),
   addPathPart: (glyph, masterId, part) => invoke("add_path_part", { glyph, masterId, part }),
@@ -3276,7 +3276,7 @@ const mockBackend: Backend = {
   async setPathStroke() {
     throw "Strokes need the desktop app (npm run tauri dev).";
   },
-  async setPenWidth() {
+  async setPenPoint() {
     throw "Strokes need the desktop app (npm run tauri dev).";
   },
   async expandStrokes() {

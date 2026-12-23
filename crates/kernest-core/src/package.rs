@@ -77,11 +77,12 @@ const KERNING_FILES: [(KernDirection, &str); 3] = [
 /// an instance's style name as a STAT entry; version 40 adds a variable font's own
 /// axis mappings; version 41 adds right-to-left and vertical kerning and top and
 /// bottom kerning groups; version 42 adds saving as Glyphs 2; version 43 adds the family
-/// name in other languages.
+/// name in other languages; version 44 adds stroke heights, pen points between nodes and
+/// the inset and axis-aligned stroke caps.
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 43;
+pub const FORMAT_VERSION: u32 = 44;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -388,6 +389,18 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
                 || l.parts.iter().any(|p| p.crossing.is_some())
         })
     });
+    let has_v44 = font.glyphs.iter().flat_map(|g| &g.layers).any(|l| {
+        l.shapes.iter().any(|s| {
+            let crate::model::Shape::Path(p) = s else {
+                return false;
+            };
+            p.stroke.as_ref().is_some_and(|s| {
+                use crate::stroke::StrokeCap as Cap;
+                let new = |c: Cap| !matches!(c, Cap::Butt | Cap::Round | Cap::Square);
+                s.height.is_some() || !s.points.is_empty() || new(s.start_cap) || new(s.end_cap)
+            })
+        })
+    });
     let has_v43 = !font.info.localized_family_names.is_empty();
     let has_v42 = font.info.glyphs_version.is_some();
     let has_v41 = !font.kerning_rtl.is_empty()
@@ -455,7 +468,9 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v43 {
+        format_version: if has_v44 {
+            44
+        } else if has_v43 {
             43
         } else if has_v42 {
             42

@@ -1158,7 +1158,12 @@ hr.menu-separator { border: 0; }
 .stroke-seg { display: flex; }
 .stroke-seg .segment { flex: 1; }
 .stroke-note { padding: 0 var(--k-space-12) var(--k-space-8); }
-.pen-point { display: flex; align-items: end; gap: var(--k-space-6); flex-wrap: wrap; border-top: 1px solid var(--k-border-default); padding-top: var(--k-space-6); }
+.pen-points { display: flex; flex-direction: column; gap: var(--k-space-6); border-top: 1px solid var(--k-border-default); padding-top: var(--k-space-6); }
+.pen-list { display: flex; flex-wrap: wrap; gap: var(--k-space-4); }
+.pen-list .is-selected { border-color: var(--k-accent-default); color: var(--k-accent-default); }
+.pen-point { display: flex; align-items: end; gap: var(--k-space-6); flex-wrap: wrap; }
+.pen-marker { fill: var(--k-bg-surface); stroke: var(--k-accent-default); cursor: pointer; }
+.pen-marker.is-selected { fill: var(--k-accent-default); }
 .pixel-draft { fill: var(--k-accent-default); opacity: 0.45; }
 .pixel-draft.is-erase { fill: var(--k-status-danger); opacity: 0.3; }
 .part-marker { fill: none; stroke: var(--k-status-warning); }

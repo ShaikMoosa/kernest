@@ -140,7 +140,7 @@ pub fn reverse(p: &Path) -> Path {
         }
         nodes.reverse();
     }
-    // Pen-point widths follow their nodes to the new on-curve numbering.
+    // Pen points follow their nodes to the new on-curve numbering.
     let stroke = p.stroke.clone().map(|mut s| {
         let new_index = |i: usize| {
             if p.closed && p.nodes[0].on_curve() {
@@ -149,14 +149,36 @@ pub fn reverse(p: &Path) -> Path {
                 n - 1 - i
             }
         };
+        let renumbered = |k: usize| {
+            let ni = new_index(*ons.get(k)?);
+            Some(nodes[..ni].iter().filter(|x| x.on_curve()).count())
+        };
         s.widths = s
             .widths
             .iter()
-            .filter_map(|(&k, &w)| {
-                let ni = new_index(*ons.get(k)?);
-                Some((nodes[..ni].iter().filter(|x| x.on_curve()).count(), w))
+            .filter_map(|(&k, &w)| Some((renumbered(k)?, w)))
+            .collect();
+        s.points = s
+            .points
+            .iter()
+            .filter_map(|q| {
+                let (i, f) = (q.at.floor(), q.at.fract());
+                // Between two nodes, the segment now runs from the later one.
+                let at = if f == 0.0 {
+                    renumbered(i as usize)? as f64
+                } else {
+                    let next = (i as usize + 1) % ons.len();
+                    renumbered(next)? as f64 + (1.0 - f)
+                };
+                Some(crate::stroke::PenPoint {
+                    at,
+                    progression_in: q.progression_out,
+                    progression_out: q.progression_in,
+                    ..*q
+                })
             })
             .collect();
+        s.points.sort_by(|a, b| a.at.total_cmp(&b.at));
         s
     });
     Path {

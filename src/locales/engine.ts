@@ -499,6 +499,8 @@ export const ENGINE_MESSAGES = [
   "A stroke width must be a number above 0.",
   "The stroke position must be between -100 and 100.",
   "Choose a brush glyph.",
+  "A pen point must be on the path.",
+  "The progression must be between -1 and 2.",
   "That layer doesn't exist.",
   "That path isn't stroked.",
   "This glyph has no stroked paths.",

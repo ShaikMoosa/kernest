@@ -14,15 +14,32 @@ export interface EditNode {
 }
 
 /** A path drawn with a pen (see Rust `stroke::PathStroke`). */
+export type StrokeCap = "butt" | "round" | "square" | "roundInset" | "align" | "alignX" | "alignY";
+
+/** The pen at one place on a stroked path (see Rust `stroke::PenPoint`). */
+export interface PenPoint {
+  /** Counted in on-curve nodes: 2.5 is halfway along the segment leaving node 2. */
+  at: number;
+  width?: number;
+  height?: number;
+  angle?: number;
+  position?: number;
+  progressionIn?: number;
+  progressionOut?: number;
+}
+
 export interface PathStroke {
   width: number;
+  /** Missing: the same as the width. */
+  height?: number;
   position?: number;
   join?: "miter" | "round" | "bevel";
-  startCap?: "butt" | "round" | "square";
-  endCap?: "butt" | "round" | "square";
+  startCap?: StrokeCap;
+  endCap?: StrokeCap;
   fill?: boolean;
-  /** Pen points: width by on-curve node number. */
+  /** Pen points of older files: width by on-curve node number. */
   widths?: Record<string, number>;
+  points?: PenPoint[];
   /** A brush glyph drawn along the path instead of a pen. */
   brush?: string;
 }
@@ -103,6 +120,39 @@ export function attachedHandles(p: EditPath, i: number): number[] {
     if (j >= 0 && !isOn(p.nodes[j])) out.push(j);
   }
   return out;
+}
+
+/** The pen points of a stroked path, older node widths as a point on every node. */
+export function penPoints(p: EditPath): PenPoint[] {
+  const s = p.stroke;
+  if (!s) return [];
+  const widths = s.widths ?? {};
+  if (s.points?.length || !Object.keys(widths).length) return s.points ?? [];
+  return p.nodes.filter(isOn).map((_, i) => ({ at: i, width: widths[i] ?? s.width }));
+}
+
+/** Where a place counted in on-curve nodes lies on a path. */
+export function pointAt(p: EditPath, at: number): { x: number; y: number } | null {
+  const first = p.nodes.findIndex(isOn);
+  if (first < 0) return null;
+  const nodes = p.closed ? [...p.nodes.slice(first), ...p.nodes.slice(0, first), p.nodes[first]] : p.nodes.slice(first);
+  const ons = nodes.flatMap((n, i) => (isOn(n) ? [i] : []));
+  const span = Math.min(Math.floor(at), ons.length - 2);
+  if (span < 0) return nodes[ons[0]];
+  const run = nodes.slice(ons[span], ons[span + 1] + 1);
+  const t = Math.min(Math.max(at - span, 0), 1);
+  const mix = (a: { x: number; y: number }, b: { x: number; y: number }, u: number) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
+  // De Casteljau over the control points of one curve.
+  const curve = (pts: { x: number; y: number }[], u: number): { x: number; y: number } =>
+    pts.length === 1 ? pts[0] : curve(pts.slice(1).map((q, i) => mix(pts[i], q, u)), u);
+  const offs = run.slice(1, -1);
+  if (!offs.length || (offs.length === 2 && run[run.length - 1].kind === "curve")) return curve(run, t);
+  // A quadratic chain: an implied node halfway between each pair of handles.
+  const x = t * offs.length;
+  const i = Math.min(Math.floor(x), offs.length - 1);
+  const start = i === 0 ? run[0] : mix(offs[i - 1], offs[i], 0.5);
+  const end = i === offs.length - 1 ? run[run.length - 1] : mix(offs[i], offs[i + 1], 0.5);
+  return curve([start, offs[i], end], x - i);
 }
 
 export const nodeKey = (pi: number, ni: number) => `${pi}:${ni}`;

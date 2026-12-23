@@ -157,15 +157,22 @@ thread_local! {
 fn shape(s: &Shape) -> String {
     match s {
         Shape::Path(p) => {
+            let on = p.nodes.iter().filter(|n| n.on_curve()).count();
+            let mut pen = p.stroke.as_ref().map_or_else(Vec::new, |s| {
+                crate::glyphs_stroke::node_data(s, on, p.closed)
+            });
+            let mut pen = pen.drain(..);
             let nodes: Vec<String> = p
                 .nodes
                 .iter()
                 .map(|n| {
+                    let data = n.on_curve().then(|| pen.next().flatten()).flatten();
                     format!(
-                        "({},{},{})",
+                        "({},{},{}{})",
                         num(n.x),
                         num(n.y),
-                        node_type(n.kind, n.smooth)
+                        node_type(n.kind, n.smooth),
+                        data.map_or_else(String::new, |d| format!(",{d}"))
                     )
                 })
                 .collect();
@@ -286,18 +293,15 @@ fn shapes_list(list: &[Shape], attr: Option<&str>) -> String {
         .iter()
         .map(|sh| {
             let mut text = shape(sh);
-            // A stroked path shows its pen width in Glyphs too.
             let stroke = match sh {
-                Shape::Path(p) => p
-                    .stroke
-                    .as_ref()
-                    .map(|s| format!("strokeWidth = {};", num(s.width))),
+                Shape::Path(p) => p.stroke.as_ref(),
                 _ => None,
             };
+            let stroke = stroke.map_or_else(Vec::new, crate::glyphs_stroke::attributes);
             let mask = matches!(sh, Shape::Path(p) if p.mask).then_some("mask = 1;");
             let all: Vec<&str> = attr
                 .into_iter()
-                .chain(stroke.as_deref())
+                .chain(stroke.iter().map(String::as_str))
                 .chain(mask)
                 .collect();
             if !all.is_empty() {
@@ -638,8 +642,8 @@ fn background_image(l: &Layer) -> String {
     e
 }
 
-/// Kernest's full stroke settings (caps, joins, pen points, brush) by path number,
-/// kept in the layer's userData so they come back exactly.
+/// The stroke settings Glyphs has no attribute for (brushes), by path number,
+/// kept in the layer's userData with the rest of that stroke so they come back.
 fn stroke_data(l: &Layer) -> String {
     let strokes: Vec<(usize, &kernest_core::stroke::PathStroke)> = l
         .shapes
@@ -650,6 +654,7 @@ fn stroke_data(l: &Layer) -> String {
         })
         .enumerate()
         .filter_map(|(i, p)| p.stroke.as_ref().map(|s| (i, s)))
+        .filter(|(_, s)| s.brush.is_some())
         .collect();
     let mut body = String::new();
     if !strokes.is_empty() {

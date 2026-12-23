@@ -530,6 +530,9 @@ pub fn import(path: &Path) -> Result<Imported, String> {
                 restore_smart_components(&mut font, &dicts, &master_ids);
             }
             let skipped = read_extras(&mut font, &dicts, &layer_keys, &master_ids);
+            for g in &mut font.glyphs {
+                kernest_core::stroke::harmonize_pen_points(g);
+            }
             if skipped > 0 {
                 warnings.push(format!(
                     "{skipped} cap or segment component{} from Glyphs {} left out (Kernest places corner components only from Glyphs files).",
@@ -1200,8 +1203,9 @@ fn restore_corners(l: &mut Layer, ld: &glyphs_reader::Plist) -> usize {
     others
 }
 
-/// Puts back the stroke settings Kernest keeps in a layer's userData (see
-/// `glyphs_write::stroke_data`), by path number.
+/// Puts back a layer's strokes: from its paths' Glyphs attributes, then whatever
+/// settings Kernest keeps in the layer's userData (see `glyphs_write::stroke_data`),
+/// by path number.
 fn restore_strokes(l: &mut Layer, ld: &glyphs_reader::Plist) {
     if let Some(curves) = ld
         .get("userData")
@@ -1210,6 +1214,23 @@ fn restore_strokes(l: &mut Layer, ld: &glyphs_reader::Plist) {
         .and_then(|t| serde_json::from_str::<Vec<kernest_core::hoi::HoiCurve>>(t).ok())
     {
         l.hoi = curves;
+    }
+    // Glyphs 2 lists paths apart from components.
+    let raw = ld
+        .get("shapes")
+        .or_else(|| ld.get("paths"))
+        .and_then(|s| s.as_array())
+        .unwrap_or(&[]);
+    for (p, d) in l
+        .shapes
+        .iter_mut()
+        .filter_map(|s| match s {
+            Shape::Path(p) => Some(p),
+            _ => None,
+        })
+        .zip(raw.iter().filter(|s| s.get("ref").is_none()))
+    {
+        p.stroke = crate::glyphs_stroke::read(d);
     }
     let Some(text) = ld
         .get("userData")
@@ -2575,7 +2596,7 @@ fn shape_v3(d: &glyphs_reader::Plist) -> Option<Shape> {
         .collect();
     Some(Shape::Path(KPath {
         locked: false,
-        stroke: None,
+        stroke: crate::glyphs_stroke::read(d),
         mask: false,
         closed: d.get("closed").and_then(|c| c.as_i64()).unwrap_or(1) != 0,
         nodes,
@@ -2611,7 +2632,7 @@ fn shapes_v2(d: &glyphs_reader::Plist) -> Vec<Shape> {
             .collect();
         out.push(Shape::Path(KPath {
             locked: false,
-            stroke: None,
+            stroke: crate::glyphs_stroke::read(p),
             mask: false,
             closed: p.get("closed").and_then(|c| c.as_i64()).unwrap_or(1) != 0,
             nodes,
