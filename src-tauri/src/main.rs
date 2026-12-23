@@ -134,6 +134,7 @@ fn main() {
             import::layer_svg,
             import::export_metrics,
             fontinfo::scale_upm,
+            fontinfo::set_localized_family_names,
             fontinfo::set_named_metrics,
             fontinfo::set_stem_filter,
             fontinfo::glyph_metric_lines,

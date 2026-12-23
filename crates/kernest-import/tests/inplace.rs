@@ -218,3 +218,64 @@ fn removing_a_glyph_adds_no_glyph_order() {
     assert_eq!(saved.warning, None);
     assert!(!saved.text.contains("glyphOrder"));
 }
+
+#[test]
+fn the_family_name_in_other_languages_is_saved_and_read_back() {
+    let text = file();
+    let (_dir, path, mut kept, mut font) = open(&text);
+    font.info
+        .localized_family_names
+        .insert("DEU".into(), "Zehn".into());
+
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(saved.text.contains("keep me"), "{}", saved.text);
+    std::fs::write(&path, &saved.text).unwrap();
+    let back = import(&path).unwrap().font;
+    assert_eq!(back.info.family_name, font.info.family_name);
+    assert_eq!(
+        back.info.localized_family_names,
+        font.info.localized_family_names
+    );
+    assert_eq!(back.info.custom_parameters, font.info.custom_parameters);
+
+    // And removed again.
+    kept.saved(saved.text, &font);
+    font.info.localized_family_names.clear();
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(!saved.text.contains("Zehn"), "{}", saved.text);
+}
+
+#[test]
+fn a_metric_for_one_script_leaves_the_masters_own_value() {
+    // Whichever is listed first: the plain ascender or the Arabic one.
+    let plain = "{type = ascender;},";
+    let arabic = "{filter = \"script == \\\"arabic\\\"\"; type = ascender;},";
+    let own = sample_font().masters[0].metrics.ascender;
+    for scoped_first in [true, false] {
+        let both = if scoped_first {
+            format!("{arabic}\n{plain}")
+        } else {
+            format!("{plain}\n{arabic}")
+        };
+        let mut text = glyphs_source(&sample_font()).replacen(plain, &both, 1);
+        // The scoped metric's value, at the same place in every master's list.
+        let mut from = 0;
+        while let Some(i) = text[from..].find("metricValues = (\n") {
+            let mut at = from + i + "metricValues = (\n".len();
+            if !scoped_first {
+                at += text[at..].find("},\n").unwrap() + 3;
+            }
+            text.insert_str(at, "{pos = 999;},\n");
+            from = at + 1;
+        }
+        let (_dir, path, _, _) = open(&text);
+        let font = import(&path).unwrap().font;
+        assert_eq!(font.masters[0].metrics.ascender, own, "{scoped_first}");
+        let named = &font.info.named_metrics;
+        assert_eq!(named.len(), 1);
+        assert_eq!(named[0].filter, "script == \"arabic\"");
+        assert_eq!(named[0].values.values().next().unwrap().position, 999.0);
+    }
+}

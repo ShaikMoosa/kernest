@@ -91,6 +91,9 @@ impl FeatureSettings {
 #[serde(rename_all = "camelCase")]
 pub struct FontInfo {
     pub family_name: String,
+    /// The family name in other languages, keyed by Glyphs language tag ("DEU", "JAN"…).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub localized_family_names: BTreeMap<String, String>,
     pub units_per_em: u16,
     pub version_major: u16,
     pub version_minor: u16,
@@ -1903,6 +1906,7 @@ impl Font {
                 export_kern_table: false,
                 gasp: Vec::new(),
                 family_name: family_name.into(),
+                localized_family_names: BTreeMap::new(),
                 units_per_em: 1000,
                 version_major: 1,
                 version_minor: 0,

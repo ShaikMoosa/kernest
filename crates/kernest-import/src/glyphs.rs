@@ -103,6 +103,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         .collect();
 
     let info = FontInfo {
+        localized_family_names: Default::default(),
         export_kern_table: false,
         gasp: Vec::new(),
         family_name: g
@@ -544,6 +545,8 @@ pub fn import(path: &Path) -> Result<Imported, String> {
     match root {
         Ok(root) => {
             drop_unused_axes(&root, &mut font);
+            read_localized_families(&root, &mut font);
+            keep_unscoped_metrics(&root, &mut font, &master_ids);
             // Glyphs 2 files don't say their version; saving keeps it.
             font.info.glyphs_version = root.get(".formatVersion").is_none().then_some(2);
             for m in root
@@ -1268,6 +1271,84 @@ fn property_value(prop: &glyphs_reader::Plist) -> Option<String> {
         return Some(v.trim().to_string()).filter(|v| !v.is_empty());
     }
     split_family_names(localized_names(prop.get("values")?)).0
+}
+
+/// A master's own ascender, cap height and so on are the metrics without a filter.
+/// glyphs-reader takes the first of each type, even one limited to some glyphs.
+fn keep_unscoped_metrics(
+    root: &glyphs_reader::Plist,
+    font: &mut Font,
+    master_ids: &HashMap<String, String>,
+) {
+    let list = |p: &'_ glyphs_reader::Plist, key: &str| {
+        p.get(key)
+            .and_then(|v| v.as_array())
+            .map(<[_]>::to_vec)
+            .unwrap_or_default()
+    };
+    let metrics = list(root, "metrics");
+    let kind = |m: &glyphs_reader::Plist| m.get("type").and_then(|t| t.as_str()).map(String::from);
+    let scoped = |m: &glyphs_reader::Plist| m.get("filter").is_some();
+    for m in list(root, "fontMaster") {
+        let Some(id) = m
+            .get("id")
+            .and_then(|i| i.as_str())
+            .and_then(|g| master_ids.get(g))
+        else {
+            continue;
+        };
+        let Some(master) = font.masters.iter_mut().find(|k| &k.id == id) else {
+            continue;
+        };
+        let values = list(&m, "metricValues");
+        for (i, def) in metrics.iter().enumerate() {
+            let own = kind(def);
+            // Only where a filtered metric of the same type comes first.
+            if scoped(def) || !metrics[..i].iter().any(|d| scoped(d) && kind(d) == own) {
+                continue;
+            }
+            let slot = match own.as_deref() {
+                Some("ascender") => &mut master.metrics.ascender,
+                Some("cap height") => &mut master.metrics.cap_height,
+                Some("x-height") => &mut master.metrics.x_height,
+                Some("descender") => &mut master.metrics.descender,
+                _ => continue,
+            };
+            *slot = values
+                .get(i)
+                .and_then(|v| v.get("pos"))
+                .and_then(|p| p.as_f64())
+                .unwrap_or(0.0);
+        }
+    }
+}
+
+/// The family name in other languages: the `familyNames` property in Glyphs 3, the
+/// `Localized Family Names` parameter in Glyphs 2.
+fn read_localized_families(root: &glyphs_reader::Plist, font: &mut Font) {
+    let list = |key: &str| {
+        root.get(key)
+            .and_then(|p| p.as_array())
+            .unwrap_or(&[])
+            .iter()
+    };
+    let mut names: BTreeMap<String, String> = list("properties")
+        .filter(|p| p.get("key").and_then(|k| k.as_str()) == Some("familyNames"))
+        .filter_map(|p| p.get("values"))
+        .flat_map(localized_names)
+        .collect();
+    let from_parameter = list("customParameters")
+        .filter(|p| p.get("name").and_then(|n| n.as_str()) == Some("Localized Family Names"))
+        .filter_map(|p| p.get("value"))
+        .flat_map(localized_names);
+    for (lang, name) in from_parameter {
+        names.entry(lang).or_insert(name);
+    }
+    names.remove("dflt");
+    font.info.localized_family_names = names;
+    font.info
+        .custom_parameters
+        .retain(|p| p.name != "Localized Family Names");
 }
 
 /// Splits localized family names into the default name ("dflt", else English) and

@@ -1053,6 +1053,8 @@ export interface FontInfo {
   namedMetrics?: NamedMetric[];
   stemFilters?: Record<string, string>;
   familyName: string;
+  /** By Glyphs language tag; missing in the browser preview. */
+  localizedFamilyNames?: Record<string, string>;
   unitsPerEm: number;
   versionMajor: number;
   versionMinor: number;
@@ -1502,6 +1504,7 @@ export interface Backend {
   generateInstances(): Promise<FontView>;
   scaleUpm(upm: number): Promise<FontInfo>;
   setNamedMetrics(metrics: NamedMetric[]): Promise<FontInfo>;
+  setLocalizedFamilyNames(names: Record<string, string>): Promise<FontInfo>;
   setStemFilter(name: string, filter: string): Promise<FontInfo>;
   glyphMetricLines(glyph: string, masterId: string): Promise<[string, number, number][]>;
   moveMaster(id: string, to: number): Promise<FontInfo>;
@@ -2193,6 +2196,7 @@ const tauriBackend: Backend = {
   addMaster: (copyFrom, name, location) => invoke("add_master", { copyFrom, name, location }),
   scaleUpm: (upm) => invoke("scale_upm", { upm }),
   setNamedMetrics: (metrics) => invoke("set_named_metrics", { metrics }),
+  setLocalizedFamilyNames: (names) => invoke("set_localized_family_names", { names }),
   setStemFilter: (name, filter) => invoke("set_stem_filter", { name, filter }),
   glyphMetricLines: (glyph, masterId) => invoke("glyph_metric_lines", { glyph, masterId }),
   moveMaster: (id, to) => invoke("move_master", { id, to }),
@@ -2777,6 +2781,7 @@ const mockBackend: Backend = {
   },
   async scaleUpm() { throw new Error("Not available in the browser preview."); },
   async setNamedMetrics() { throw new Error("Not available in the browser preview."); },
+  async setLocalizedFamilyNames() { throw new Error("Not available in the browser preview."); },
   async setStemFilter() { throw new Error("Not available in the browser preview."); },
   async glyphMetricLines() { return []; },
   async moveMaster() { throw new Error("Not available in the browser preview."); },

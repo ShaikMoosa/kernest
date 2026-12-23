@@ -1347,6 +1347,20 @@ fn glyphs_source_text(font: &Font) -> String {
     // Names: familyName is always top-level; the rest live in properties.
     let _ = writeln!(s, "familyName = {};", q(&info.family_name));
     let mut props: Vec<String> = Vec::new();
+    if !info.localized_family_names.is_empty() {
+        let values: Vec<String> = std::iter::once(("dflt", info.family_name.as_str()))
+            .chain(
+                info.localized_family_names
+                    .iter()
+                    .map(|(lang, name)| (lang.as_str(), name.as_str())),
+            )
+            .map(|(lang, name)| format!("{{\nlanguage = {};\nvalue = {};\n}}", q(lang), q(name)))
+            .collect();
+        props.push(format!(
+            "{{\nkey = familyNames;\nvalues = (\n{}\n);\n}}",
+            values.join(",\n")
+        ));
+    }
     let mut prop = |key: &str, val: &Option<String>| {
         if let Some(v) = val {
             props.push(format!(
