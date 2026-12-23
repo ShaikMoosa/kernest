@@ -96,7 +96,9 @@ fn extension_kerning_and_marks_survive_import() {
 const KERN_FEATURES: &str = "
 lookup CONTEXT { pos a H -99; } CONTEXT;
 lookup KERN useExtension {
-    pos [a] [o] -40;
+    pos o o 0;
+    pos a a -15;
+    pos [a o] [a o] -40;
     subtable;
     pos [o] [H] -30;
 } KERN;
@@ -122,7 +124,7 @@ fn class_subtables_and_contextual_kerning_import_as_they_apply() {
     src.feature_settings.off = kernest_core::features::available(&src);
 
     let (original, again) = round_trip(&src);
-    for text in ["ao", "oH", "aH"] {
+    for text in ["ao", "oa", "oo", "aa", "oH", "aH"] {
         assert_eq!(shape(&again, text), shape(&original, text), "{text:?}");
     }
 }
