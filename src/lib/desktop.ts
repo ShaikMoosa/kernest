@@ -19,7 +19,7 @@ export function classifyPath(path: string): "kernest" | "source" | "compiled" | 
   const last = parts[parts.length - 1] ?? "";
   if (last.endsWith(".glyphs") || last.endsWith(".designspace")) return "source";
   if (parts.some((p) => p.endsWith(".ufo") || p.endsWith(".glyphspackage"))) return "source";
-  if (last.endsWith(".otf") || last.endsWith(".ttf") || last.endsWith(".woff2")) return "compiled";
+  if (last.endsWith(".otf") || last.endsWith(".ttf") || last.endsWith(".ttc") || last.endsWith(".pfb") || last.endsWith(".woff2")) return "compiled";
   return null;
 }
 
@@ -84,7 +84,7 @@ export async function pickUfoToOpen(): Promise<string | null> {
 }
 
 /**
- * Import picks a file: a .glyphs or .designspace file, a compiled .otf/.ttf/.woff2
+ * Import picks a file: a .glyphs or .designspace file, a compiled .otf/.ttf/.ttc/.pfb/.woff2
  * font, or any file inside a .glyphspackage or .ufo folder (such as fontinfo.plist).
  * With `folder`, it picks the .glyphspackage or .ufo folder itself.
  */
@@ -97,7 +97,7 @@ export async function pickSourceToImport(folder = false): Promise<string | null>
         title: t("Import a font"),
         filters: [
           { name: t("Font sources"), extensions: ["glyphs", "designspace", "plist"] },
-          { name: t("Compiled fonts"), extensions: ["otf", "ttf", "woff2"] },
+          { name: t("Compiled fonts"), extensions: ["otf", "ttf", "ttc", "pfb", "woff2"] },
           { name: t("All files"), extensions: ["*"] },
         ],
       });
@@ -129,7 +129,7 @@ export async function pickMetricsSource(): Promise<string | null> {
       { name: t("AFM metrics"), extensions: ["afm"] },
       { name: t("Kernest font"), extensions: ["kernest"] },
       { name: t("Font sources"), extensions: ["glyphs", "designspace", "plist"] },
-      { name: t("Compiled fonts"), extensions: ["otf", "ttf", "woff2"] },
+      { name: t("Compiled fonts"), extensions: ["otf", "ttf", "ttc", "pfb", "woff2"] },
       { name: t("All files"), extensions: ["*"] },
     ],
   });
@@ -188,7 +188,7 @@ export async function pickMasterSource(): Promise<string | null> {
     filters: [
       { name: t("Kernest font"), extensions: ["kernest"] },
       { name: t("Font sources"), extensions: ["glyphs", "designspace", "plist"] },
-      { name: t("Compiled fonts"), extensions: ["otf", "ttf", "woff2"] },
+      { name: t("Compiled fonts"), extensions: ["otf", "ttf", "ttc", "pfb", "woff2"] },
       { name: t("All files"), extensions: ["*"] },
     ],
   });
@@ -204,7 +204,7 @@ export async function pickCompareSource(): Promise<string | null> {
     filters: [
       { name: t("Kernest font"), extensions: ["kernest"] },
       { name: t("Font sources"), extensions: ["glyphs", "designspace", "plist"] },
-      { name: t("Compiled fonts"), extensions: ["otf", "ttf", "woff2"] },
+      { name: t("Compiled fonts"), extensions: ["otf", "ttf", "ttc", "pfb", "woff2"] },
       { name: t("All files"), extensions: ["*"] },
     ],
   });

@@ -991,6 +991,11 @@ pub struct Glyph {
     /// A drawing for the SVG table (S63).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub svg: Option<GlyphSvg>,
+    /// The TrueType outline data (`glyf` entry, as [`crate::truetype::encode`] writes
+    /// it) of a hinted glyph from a compiled font (SMO-477). Its instructions go back
+    /// into an export whose outline for this glyph is still the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tt_code: Option<String>,
 }
 
 /// A PNG picture of a glyph at one pixel size (an sbix strike). Like a layer image,
@@ -1087,6 +1092,7 @@ impl Glyph {
             layers: Vec::new(),
             bitmaps: Vec::new(),
             svg: None,
+            tt_code: None,
         }
     }
 

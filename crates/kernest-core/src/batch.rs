@@ -5,8 +5,9 @@
 //! glyph. On a compatible master layer the change reaches every master and brace layer
 //! together, exactly as the single-glyph command does, so the masters stay compatible.
 
+use crate::curves::{self, CurveKind};
 use crate::interpolate::check_glyph;
-use crate::model::Font;
+use crate::model::{Font, Layer};
 use crate::{overlap, pathops, smart};
 
 type R<T> = Result<T, String>;
@@ -15,6 +16,30 @@ type R<T> = Result<T, String>;
 /// it decides which layer seeds a direction plan and which layer remove-overlap edits.
 pub fn path_operation(font: &Font, glyphs: &[String], master_id: &str, operation: &str) -> R<Font> {
     path_operation_on(font, glyphs, master_id, operation, false)
+}
+
+/// The curve kind "to-cubic" and "to-quadratic" convert to.
+pub fn curve_kind(operation: &str) -> Option<CurveKind> {
+    match operation {
+        "to-cubic" => Some(CurveKind::Cubic),
+        "to-quadratic" => Some(CurveKind::Quadratic),
+        _ => None,
+    }
+}
+
+/// Converts every layer of a glyph (SMO-477). The master and brace layers of a
+/// compatible glyph are converted together so they stay compatible.
+fn convert_glyph(g: &mut crate::model::Glyph, to: CurveKind, upm: u16, compatible: bool) {
+    let tolerance = curves::tolerance(upm);
+    let (together, alone): (Vec<&mut Layer>, Vec<&mut Layer>) = g
+        .layers
+        .iter_mut()
+        .partition(|l| compatible && (l.is_master() || l.location.is_some()));
+    let mut together = together;
+    curves::convert(&mut together, to, None, tolerance);
+    for layer in alone {
+        curves::convert(&mut [layer], to, None, tolerance);
+    }
 }
 
 /// The master and brace layers of a glyph: the layers "All masters" reaches.
@@ -39,6 +64,7 @@ pub fn path_operation_on(
 ) -> R<Font> {
     match operation {
         "correct-direction" | "remove-overlap" | "tidy-up" | "round-coordinates" | "decompose" => {}
+        "to-cubic" | "to-quadratic" => {}
         other => return Err(format!("Unknown path operation \"{other}\"")),
     }
     let mut next = font.clone();
@@ -51,6 +77,15 @@ pub fn path_operation_on(
             for layer in &mut ng.layers {
                 *layer = smart::decompose_layer(font, layer);
             }
+            continue;
+        }
+        if let Some(to) = curve_kind(operation) {
+            convert_glyph(
+                ng,
+                to,
+                font.info.units_per_em,
+                check_glyph(font, name).is_empty(),
+            );
             continue;
         }
         let current = g

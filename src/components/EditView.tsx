@@ -97,7 +97,7 @@ const HIT = 7; // px
 const EDGE = 10; // px strip at the canvas border: dragging from it pulls out a new guide
 
 /** Commands sent from the app menus to the active Edit View. */
-export type EditCommand = "add-component" | "cut" | "copy" | "paste" | "correct-direction" | "add-extremes" | "add-inflections" | "remove-overlap"
+export type EditCommand = "add-component" | "cut" | "copy" | "paste" | "correct-direction" | "add-extremes" | "add-inflections" | "remove-overlap" | "to-cubic" | "to-quadratic"
   | "edit-background" | "to-background" | "add-to-background" | "swap-background" | "clear-background"
   | "open-corner" | "reconnect-nodes" | "connect-nodes" | "close-open-paths" | "make-node-first" | "reverse-contours" | "tidy-up" | "round-coordinates"
   | "harmonize" | "super-smooth" | "align-selection" | "component-from-selection" | "union" | "subtract" | "intersect" | "focus-path" | "clear-focus"
@@ -2553,9 +2553,9 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       return;
     }
     if (name === "clear-focus") return setFocusPath(null);
-    if (name === "correct-direction" || name === "add-extremes" || name === "add-inflections" || name === "remove-overlap") {
-      // Add Extremes works on the selected paths, or on every path when none is selected.
-      const only = name === "add-extremes" || name === "add-inflections" ? [...new Set([...latest.current.selection].map((k) => parseKey(k)[0]))] : undefined;
+    if (name === "correct-direction" || name === "add-extremes" || name === "add-inflections" || name === "remove-overlap" || name === "to-cubic" || name === "to-quadratic") {
+      // Add Extremes and the conversions work on the selected paths, or on every path when none is selected.
+      const only = name !== "correct-direction" && name !== "remove-overlap" ? [...new Set([...latest.current.selection].map((k) => parseKey(k)[0]))] : undefined;
       chain.current = chain.current.then(async () => {
         try {
           accept(await backend.pathOperation(glyph, masterId, name, only));

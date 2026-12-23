@@ -187,6 +187,7 @@ fn main() {
             quality::save_quality_report,
             export::export_ufo,
             import::import_font,
+            import::collection_faces,
             import::save_glyphs,
             import::import_svg_text,
             import::import_svg_files,

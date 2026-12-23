@@ -20,7 +20,7 @@ export function ConfirmHost() {
   }, [asked]);
   if (!asked) return null;
   const done = (ok: boolean) => { asked.answer(ok, chosen); setAsked(null); };
-  const { title, message, okLabel, cancelLabel, danger, choices } = asked.question;
+  const { title, message, okLabel, cancelLabel, danger, choices, single } = asked.question;
   return (
     <dialog ref={dialog} className="dialog confirm-dialog" aria-labelledby="confirm-title"
       onCancel={(e) => { e.preventDefault(); done(false); }} onKeyDown={(e) => e.stopPropagation()}>
@@ -28,7 +28,7 @@ export function ConfirmHost() {
       <p className="k-body">{message}</p>
       {choices?.map((c) => (
         <label key={c.id} className="check-row">
-          <input type="checkbox" checked={!!chosen[c.id]} onChange={(e) => setChosen({ ...chosen, [c.id]: e.target.checked })} />
+          <input type={single ? "radio" : "checkbox"} name="confirm-choice" checked={!!chosen[c.id]} onChange={(e) => setChosen(single ? { [c.id]: true } : { ...chosen, [c.id]: e.target.checked })} />
           <span className="k-body">{c.label}</span>
         </label>
       ))}
