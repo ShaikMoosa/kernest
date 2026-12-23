@@ -77,8 +77,8 @@ const KERNING_FILES: [(KernDirection, &str); 3] = [
 /// an instance's style name as a STAT entry; version 40 adds a variable font's own
 /// axis mappings; version 41 adds right-to-left and vertical kerning and top and
 /// bottom kerning groups; version 42 adds saving as Glyphs 2; version 43 adds the family
-/// name in other languages; version 46 adds the TrueType instructions kept on glyphs
-/// from a compiled font.
+/// name in other languages; version 45 adds the Dimensions notepad; version 46 adds the
+/// TrueType instructions kept on glyphs from a compiled font.
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
@@ -390,6 +390,7 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
         })
     });
     let has_v46 = font.glyphs.iter().any(|g| g.tt_code.is_some());
+    let has_v45 = !font.info.dimensions.is_empty();
     let has_v43 = !font.info.localized_family_names.is_empty();
     let has_v42 = font.info.glyphs_version.is_some();
     let has_v41 = !font.kerning_rtl.is_empty()
@@ -459,6 +460,8 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let file = FontFile {
         format_version: if has_v46 {
             46
+        } else if has_v45 {
+            45
         } else if has_v43 {
             43
         } else if has_v42 {
@@ -1378,6 +1381,19 @@ mod tests {
         let fj = fs::read_to_string(path.join("font.json")).unwrap();
         assert!(fj.contains("\"formatVersion\": 1"), "{fj}");
         assert!(!fj.contains("\"map\""), "{fj}");
+    }
+
+    #[test]
+    fn dimension_notes_round_trip_at_version_45() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut font = sample_font();
+        let master = font.masters[0].id.clone();
+        font = crate::structure::set_dimension(&font, Some(&master), "latin", "H stem", Some("90"))
+            .unwrap();
+        save(&font, dir.path()).unwrap();
+        let saved: serde_json::Value = read_json(&dir.path().join("font.json")).unwrap();
+        assert_eq!(saved["formatVersion"], 45);
+        assert_eq!(open(dir.path()).unwrap(), font);
     }
 
     #[test]

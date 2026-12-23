@@ -2,7 +2,8 @@
  * SMO-48 (Handbook 4.1, 4.2): the palette's Fit Curve and Dimensions panels.
  * Fit Curve sets a cubic segment's handles to a percentage of the way from each
  * end point to where the two handle lines cross; Dimensions compares the distance
- * between two selected nodes with the masters' stems. Type-only imports, so the
+ * between two selected nodes with the masters' stems, and holds the designer's own
+ * notes per master and script. Type-only imports, so the
  * Node test runner can load it.
  */
 import type { EditNode, EditPath } from "./outline";
@@ -66,14 +67,37 @@ function picked(sel: ReadonlySet<string>, c: CubicRef): boolean {
   return (k(c.a) && k(c.b)) || k(c.h1) || k(c.h2);
 }
 
+/** What Fit Curve does to a segment's handles (SMO-482). */
+export type FitAction =
+  /** Both handles to this percentage. */
+  | { kind: "tension"; percent: number }
+  /** Both handles longer (or, below 0, shorter) by this many percent. */
+  | { kind: "step"; delta: number }
+  /** Both handles to their mean. */
+  | { kind: "balance" };
+
+/** The batch operation name the desktop app takes for a Font View selection. */
+export function fitOperation(a: FitAction): string {
+  if (a.kind === "balance") return "fit-curve:balance";
+  return `fit-curve:${a.kind}:${a.kind === "tension" ? a.percent : a.delta}`;
+}
+
+/** The new percentages for handles now at `a` and `b` percent (as in `fitcurve.rs`). */
+function percents(action: FitAction, a: number, b: number): [number, number] {
+  if (action.kind === "tension") return [action.percent, action.percent];
+  if (action.kind === "balance") return [(a + b) / 2, (a + b) / 2];
+  const step = (p: number) => Math.max(1, Math.min(Math.max(150, p), p + action.delta));
+  return [step(a), step(b)];
+}
+
 /**
- * Fit Curve: the selected cubic segments with each handle set to `percent` of the
- * way from its end point to the corner where the handle lines cross. Segments with
- * parallel or diverging handles, or handles that would meet far beyond the segment,
- * are left as they are. Null when nothing changes.
+ * Fit Curve on the selected cubic segments: each handle is measured as a percentage
+ * of the way from its end point to the corner where the handle lines cross, and
+ * both handles of a segment change together. Segments with parallel or diverging
+ * handles, or handles that would meet far beyond the segment, are left as they are.
+ * Null when nothing changes.
  */
-export function setTension(paths: EditPath[], selection: ReadonlySet<string>, percent: number): EditPath[] | null {
-  const f = percent / 100;
+export function fitCurves(paths: EditPath[], selection: ReadonlySet<string>, action: FitAction): EditPath[] | null {
   let changed = false;
   const out = paths.map((p) => ({ ...p, nodes: p.nodes.map((n) => ({ ...n })) }));
   for (const c of cubics(paths)) {
@@ -83,8 +107,10 @@ export function setTension(paths: EditPath[], selection: ReadonlySet<string>, pe
     const x = crossing(a, h1, h2, b);
     if (!x) continue;
     const corner = { x: a.x + (h1.x - a.x) * x.s, y: a.y + (h1.y - a.y) * x.s };
-    const n1 = { x: Math.round(a.x + (corner.x - a.x) * f), y: Math.round(a.y + (corner.y - a.y) * f) };
-    const n2 = { x: Math.round(b.x + (corner.x - b.x) * f), y: Math.round(b.y + (corner.y - b.y) * f) };
+    const [p1, p2] = percents(action, 100 / x.s, 100 / x.t);
+    const f1 = p1 / 100, f2 = p2 / 100;
+    const n1 = { x: Math.round(a.x + (corner.x - a.x) * f1), y: Math.round(a.y + (corner.y - a.y) * f1) };
+    const n2 = { x: Math.round(b.x + (corner.x - b.x) * f2), y: Math.round(b.y + (corner.y - b.y) * f2) };
     if (n1.x !== h1.x || n1.y !== h1.y || n2.x !== h2.x || n2.y !== h2.y) changed = true;
     ns[c.h1] = { ...h1, ...n1 };
     ns[c.h2] = { ...h2, ...n2 };
@@ -121,7 +147,33 @@ export function tensionPresets(min: number, max: number, count = 8): number[] {
   return Array.from({ length: count }, (_, i) => Math.round(lo + ((hi - lo) * i) / (count - 1)));
 }
 
+/** How far + and − move the handles: the distance between two preset buttons. */
+export function tensionStep(min: number, max: number): number {
+  return Math.max(1, Math.round(Math.abs(max - min) / 7));
+}
+
+/** The preset a Ctrl+Alt+1…8 key stands for, or null for any other key. */
+export function presetKey(e: { ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean; code: string }): number | null {
+  if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey) return null;
+  const m = /^(?:Digit|Numpad)([1-8])$/.exec(e.code);
+  return m ? Number(m[1]) - 1 : null;
+}
+
 // ---------- Dimensions ----------
+
+/** The notepad's own fields for a script; names are stored, and translated when shown. */
+export function dimensionFields(script: string): string[] {
+  return ["latin", "greek", "cyrillic"].includes(script)
+    ? ["H stem", "O stem", "n stem", "Bar", "Serif", "Overshoot"]
+    : ["Vertical stem", "Horizontal stem", "Round stem", "Serif", "Overshoot"];
+}
+
+/** The names the designer added for a script, in any master, sorted. */
+export function ownFields(dimensions: Record<string, Record<string, Record<string, string>>>, script: string): string[] {
+  const builtIn = new Set(dimensionFields(script));
+  const names = Object.values(dimensions).flatMap((scripts) => Object.keys(scripts[script] ?? {}));
+  return [...new Set(names)].filter((n) => !builtIn.has(n)).sort((a, b) => a.localeCompare(b));
+}
 
 export interface StemLike { name: string; horizontal: boolean; value: number }
 

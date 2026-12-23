@@ -138,6 +138,8 @@ fn main() {
             fontinfo::set_localized_family_names,
             fontinfo::set_named_metrics,
             fontinfo::set_stem_filter,
+            fontinfo::palette_info,
+            fontinfo::set_dimension,
             fontinfo::glyph_metric_lines,
             fontinfo::move_master,
             fontinfo::set_metric_everywhere,

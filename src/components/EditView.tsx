@@ -5,7 +5,7 @@ import { TextGlyphList } from "./TextGlyphList";
 import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
 import { timing } from "../lib/hoiTiming";
-import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PathEditOperation, type Selection } from "../lib/backend";
+import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
 import { SmartDialog, type SmartDialogMode } from "./SmartDialog";
@@ -41,7 +41,10 @@ import { ARROW_LENGTH, annotationExtent, annotationHandle, dragHandle, moveAnnot
 import { inflectionPoints, zoomToRect, zoomView } from "../lib/editTools";
 import { deleteKeepingShape, deleteSegments, wholePaths, withCopies } from "../lib/eraseNodes";
 import { fitStroke } from "../lib/pencil";
-import { currentTension, selectionSpan, setTension, stemMatches, tensionPresets, type StemLike } from "../lib/fitTension";
+import { currentTension, fitCurves, presetKey, selectionSpan, stemMatches, tensionPresets, type FitAction } from "../lib/fitTension";
+import { useFitRange } from "../lib/fitRange";
+import { FitCurveControls } from "./FitCurveControls";
+import { DimensionsNotepad } from "./DimensionsNotepad";
 import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionOnSwitch, lineToCurve, movePointsOnly, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, penInHandle, segmentKeys, stepPoint, toggleSmooth, wheelPan, type Segment } from "../lib/editTools";
 import { MasterOverlay } from "./MasterOverlay";
 import { ShapeOrderDialog } from "./ShapeOrderDialog";
@@ -58,18 +61,8 @@ type GuideScope = "local" | "global";
 interface GuideRef { scope: GuideScope; index: number }
 
 const SELECT_SHAPE_KEY = "kernest.selectShape";
-/** Fit Curve's preset range (SMO-48), kept between sessions. */
-const FIT_CURVE_KEY = "kernest.fitCurve";
 /** Height the floating tool bar takes at the bottom of the canvas, with its margin (px). */
 const TOOLBAR_SPACE = 88;
-function storedFitRange(): { min: number; max: number } {
-  try {
-    const v = JSON.parse(localStorage.getItem(FIT_CURVE_KEY) ?? "null") as { min?: unknown; max?: unknown } | null;
-    if (v && typeof v.min === "number" && typeof v.max === "number") return { min: v.min, max: v.max };
-  } catch { /* defaults */ }
-  return { min: 55, max: 85 };
-}
-const clampPercent = (v: number) => Math.max(1, Math.min(150, Math.round(v) || 1));
 function storedSelectShape(): "rect" | "lasso" {
   try { return localStorage.getItem(SELECT_SHAPE_KEY) === "lasso" ? "lasso" : "rect"; } catch { return "rect"; }
 }
@@ -245,7 +238,7 @@ interface Props {
   version: number;
   active: boolean;
   /** All glyph names and widths in the font, for Add Component. */
-  glyphs: { name: string; width: number }[];
+  glyphs: { name: string; width: number; script?: string }[];
   onCommitted: (status: DocStatus) => void; /** A change that adds glyphs (the pixel glyph): the app reloads the font. */ onStructureChanged?: (s: DocStatus) => unknown;
   onDrawn?: () => void;
   handleSize?: "small" | "medium" | "large";
@@ -665,23 +658,20 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
   const ghostSeq = useRef(0);
   // Fit Curve and Dimensions palette sections (SMO-48).
   const [fitOpen, setFitOpen] = useState(false);
-  const [fitRange, setFitRangeState] = useState(storedFitRange);
-  const setFitRange = (r: { min: number; max: number }) => {
-    setFitRangeState(r);
-    try { localStorage.setItem(FIT_CURVE_KEY, JSON.stringify(r)); } catch { /* not kept */ }
-  };
   const [dimensionsOpen, setDimensionsOpen] = useState(false);
-  const [masterStems, setMasterStems] = useState<{ id: string; name: string; stems: StemLike[] }[] | null>(null);
-  // Dimensions: every master's stems, read again whenever the font changes.
+  // Dimensions notes, master stems and the font's Fit Curve range, read again
+  // whenever the font changes (Ctrl+Alt+1-8 needs the range with the panels shut).
+  const [paletteInfo, setPaletteInfo] = useState<PaletteInfo | null>(null);
   useEffect(() => {
-    if (!dimensionsOpen) return;
+    if (!active) return;
     let live = true;
-    backend.fontInfo().then(
-      (info) => { if (live) setMasterStems(info.masters.map((m) => ({ id: m.id, name: m.name, stems: m.stems }))); },
-      () => { if (live) setMasterStems([]); },
+    backend.paletteInfo().then(
+      (info) => { if (live) setPaletteInfo(info); },
+      () => { if (live) setPaletteInfo(null); },
     );
     return () => { live = false; };
-  }, [dimensionsOpen, version]);
+  }, [active, version, dimensionsOpen, fitOpen]);
+  const fitRange = useFitRange(paletteInfo?.fitRange);
   const [layersOpen, setLayersOpen] = useState(true);
   const [hintsOpen, setHintsOpen] = useState(false);
   const [strokeOpen, setStrokeOpen] = useState(true);
@@ -981,6 +971,15 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       }
     });
   }, [glyph, masterId, accept, onError, onDrawn]);
+
+  /** Fit Curve on the selected segments (SMO-482). False when there is no curve to fit. */
+  const applyFit = useCallback((action: FitAction) => {
+    const { paths, selection, layer } = latest.current;
+    if (!layer || layer.glyphLocked || !currentTension(paths, selection)) return false;
+    const next = fitCurves(paths, selection, action);
+    if (next) { setPaths(next); commit(next); }
+    return true;
+  }, [commit]);
 
   /** Path operations (knife, corners, connecting, tidy…) as one undoable step. */
   const runPathEdit = useCallback((operation: PathEditOperation, opts?: { paths?: number[]; nodes?: [number, number][]; points?: [number, number][] }) => {
@@ -2737,6 +2736,12 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
         runCommand("zoom-actual");
         return;
       }
+      // Ctrl+Alt+1-8: the Fit Curve buttons (SMO-482).
+      const fitPreset = presetKey(e);
+      if (fitPreset !== null && applyFit({ kind: "tension", percent: tensionPresets(fitRange.min, fitRange.max)[fitPreset] })) {
+        e.preventDefault();
+        return;
+      }
       if (e.ctrlKey && !e.altKey && !e.key.startsWith("Arrow")) {
         const k = e.key.toLowerCase();
         if (k === "a") {
@@ -2921,7 +2926,7 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool, onTextMode]);
+  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool, onTextMode, applyFit, fitRange.min, fitRange.max]);
 
   const glyphNames = useMemo(() => new Set(glyphs.map((g) => g.name)), [glyphs]);
 
@@ -4648,34 +4653,13 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           </button>
           {fitOpen && (() => {
             const now = currentTension(paths, selection);
-            const disabled = layer.glyphLocked || !now;
-            const presets = tensionPresets(fitRange.min, fitRange.max);
-            const apply = (percent: number) => {
-              const next = setTension(paths, selection, percent);
-              if (next) { setPaths(next); commit(next); }
-            };
             let status = t("Select curve segments to set how full they are.");
             if (now) status = now.mixed ? t("Selection: mixed, about {n}%", { n: now.percent }) : t("Selection: {n}%", { n: now.percent });
             return (
-              <div className="transform-body fit-curve-body">
-                <label className="metric-field">
-                  <span className="k-caption muted">{t("From")}</span>
-                  <input className="metric-input" type="number" min={1} max={150} value={fitRange.min} aria-label={t("Lowest tension (%)")}
-                    onChange={(e) => setFitRange({ ...fitRange, min: clampPercent(Number(e.target.value)) })} />
-                </label>
-                <label className="metric-field">
-                  <span className="k-caption muted">{t("To")}</span>
-                  <input className="metric-input" type="number" min={1} max={150} value={fitRange.max} aria-label={t("Highest tension (%)")}
-                    onChange={(e) => setFitRange({ ...fitRange, max: clampPercent(Number(e.target.value)) })} />
-                </label>
-                <fieldset className="fit-curve-grid" aria-label={t("Curve tension presets")}>
-                  {presets.map((n, i) => (
-                    <button key={i} type="button" className={`btn btn-secondary btn-sm${now && !now.mixed && now.percent === n ? " is-selected" : ""}`} disabled={disabled}
-                      title={t("Set the handles to {n}% of the way to where they would meet", { n })} onClick={() => apply(n)}>{n}%</button>
-                  ))}
-                </fieldset>
+              <FitCurveControls range={fitRange} fromFont={!!paletteInfo?.fitRange} disabled={layer.glyphLocked || !now}
+                selected={now && !now.mixed ? now.percent : null} onApply={applyFit}>
                 <output className="k-caption muted fit-curve-status">{status}</output>
-              </div>
+              </FitCurveControls>
             );
           })()}
         </div>
@@ -4686,31 +4670,43 @@ export function EditView({ glyph, masterId, version, active, glyphs, onCommitted
           </button>
           {dimensionsOpen && (() => {
             const span = selectionSpan(paths, selection);
-            if (!masterStems) return <p className="k-caption muted stroke-note">{t("Loading…")}</p>;
-            const anyStems = masterStems.some((m) => m.stems.length > 0);
-            if (!anyStems) return <p className="k-caption muted stroke-note">{t("No stems yet. Add them in Font settings › Masters.")}</p>;
+            if (!paletteInfo) return <p className="k-caption muted stroke-note">{t("Loading…")}</p>;
+            const script = glyphs.find((g) => g.name === glyph)?.script?.toLowerCase() || "latin";
+            const notesMaster = paletteInfo.masters.find((m) => m.id === master);
+            const anyStems = paletteInfo.masters.some((m) => m.stems.length > 0);
             return (
               <div className="dimensions-body">
-                <table className="dimensions-table">
-                  <tbody>
-                    {masterStems.map((m) => (
-                      <tr key={m.id} className={m.id === master ? "is-current" : undefined}>
-                        <th scope="row" className="k-caption">{m.name}</th>
-                        <td>
-                          {m.stems.map((st, i) => {
-                            const match = m.id === master && stemMatches(st, span);
-                            return (
-                              <span key={i} className={`pill stem-pill${match ? " is-match" : ""}`}
-                                title={`${st.name} · ${st.horizontal ? t("horizontal") : t("vertical")}${match ? ` · ${t("matches the selection")}` : ""}`}>
-                                {st.horizontal ? "H" : "V"} {st.value}{match ? " ✓" : ""}
-                              </span>
-                            );
-                          })}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                {notesMaster && (
+                  <DimensionsNotepad dimensions={paletteInfo.dimensions} masterId={notesMaster.id} masterName={notesMaster.name} script={script}
+                    onSet={(masterId, name, value) => {
+                      backend.setDimension(masterId, script, name, value).then((info) => { setPaletteInfo(info); onCommitted(info.status); }, onError);
+                    }} />
+                )}
+                {anyStems && (
+                  <>
+                    <p className="k-caption">{t("Master stems")}</p>
+                    <table className="dimensions-table">
+                      <tbody>
+                        {paletteInfo.masters.map((m) => (
+                          <tr key={m.id} className={m.id === master ? "is-current" : undefined}>
+                            <th scope="row" className="k-caption">{m.name}</th>
+                            <td>
+                              {m.stems.map((st, i) => {
+                                const match = m.id === master && stemMatches(st, span);
+                                return (
+                                  <span key={i} className={`pill stem-pill${match ? " is-match" : ""}`}
+                                    title={`${st.name} · ${st.horizontal ? t("horizontal") : t("vertical")}${match ? ` · ${t("matches the selection")}` : ""}`}>
+                                    {st.horizontal ? "H" : "V"} {st.value}{match ? " ✓" : ""}
+                                  </span>
+                                );
+                              })}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </>
+                )}
                 <output className="k-caption muted">
                   {span ? t("Selection: ↔ {dx} · ↕ {dy}", { dx: Math.round(span.dx * 10) / 10, dy: Math.round(span.dy * 10) / 10 }) : t("Select two nodes to compare their distance with the stems.")}
                 </output>

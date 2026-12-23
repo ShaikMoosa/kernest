@@ -828,6 +828,7 @@ pub(crate) fn font_shell(family_name: String, units_per_em: u16) -> FontInfo {
         numbers: BTreeMap::new(),
         named_metrics: Vec::new(),
         stem_filters: BTreeMap::new(),
+        dimensions: BTreeMap::new(),
         cid: None,
         keyboard_increments: None,
         disables_automatic_alignment: false,

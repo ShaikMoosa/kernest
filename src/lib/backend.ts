@@ -1048,6 +1048,18 @@ export interface NamedMetric {
   values: Record<string, Zone>;
 }
 
+/** The Dimensions notepad (SMO-482): master id → script → field name → note. */
+export type Dimensions = Record<string, Record<string, Record<string, string>>>;
+
+/** What the Dimensions and Fit Curve palettes show. */
+export interface PaletteInfo {
+  masters: { id: string; name: string; stems: Stem[] }[];
+  dimensions: Dimensions;
+  /** From the font's `Fit Curve Panel Settings` parameter, if it has one. */
+  fitRange: [number, number] | null;
+  status: DocStatus;
+}
+
 export interface FontInfo {
   /** Missing in the browser preview. */
   namedMetrics?: NamedMetric[];
@@ -1506,6 +1518,9 @@ export interface Backend {
   setNamedMetrics(metrics: NamedMetric[]): Promise<FontInfo>;
   setLocalizedFamilyNames(names: Record<string, string>): Promise<FontInfo>;
   setStemFilter(name: string, filter: string): Promise<FontInfo>;
+  paletteInfo(): Promise<PaletteInfo>;
+  /** `value` null removes the field; a null master removes it from every master. */
+  setDimension(masterId: string | null, script: string, name: string, value: string | null): Promise<PaletteInfo>;
   glyphMetricLines(glyph: string, masterId: string): Promise<[string, number, number][]>;
   moveMaster(id: string, to: number): Promise<FontInfo>;
   setMetricEverywhere(field: keyof Metrics, value: number): Promise<FontInfo>;
@@ -1763,7 +1778,8 @@ export type BatchOperation =
   | "round-coordinates"
   | "decompose"
   | "to-cubic"
-  | "to-quadratic";
+  | "to-quadratic"
+  | `fit-curve:${string}`;
 export type PasteMode = "add" | "same-name" | "selection" | "components" | "parts";
 
 /** What Paste Special › Parts takes from the copied glyphs. */
@@ -2204,6 +2220,8 @@ const tauriBackend: Backend = {
   setNamedMetrics: (metrics) => invoke("set_named_metrics", { metrics }),
   setLocalizedFamilyNames: (names) => invoke("set_localized_family_names", { names }),
   setStemFilter: (name, filter) => invoke("set_stem_filter", { name, filter }),
+  paletteInfo: () => invoke("palette_info"),
+  setDimension: (masterId, script, name, value) => invoke("set_dimension", { masterId, script, name, value }),
   glyphMetricLines: (glyph, masterId) => invoke("glyph_metric_lines", { glyph, masterId }),
   moveMaster: (id, to) => invoke("move_master", { id, to }),
   setMetricEverywhere: (field, value) => invoke("set_metric_everywhere", { field, value }),
@@ -2790,6 +2808,11 @@ const mockBackend: Backend = {
   async setNamedMetrics() { throw new Error("Not available in the browser preview."); },
   async setLocalizedFamilyNames() { throw new Error("Not available in the browser preview."); },
   async setStemFilter() { throw new Error("Not available in the browser preview."); },
+  async paletteInfo() {
+    const info = mockInfo(need());
+    return { masters: info.masters, dimensions: {}, fitRange: null, status: info.status };
+  },
+  async setDimension() { throw new Error("Not available in the browser preview."); },
   async glyphMetricLines() { return []; },
   async moveMaster() { throw new Error("Not available in the browser preview."); },
   async setMetricEverywhere() { throw new Error("Not available in the browser preview."); },
