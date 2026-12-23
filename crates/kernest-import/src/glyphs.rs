@@ -142,6 +142,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         numbers: BTreeMap::new(),
         named_metrics: Vec::new(),
         stem_filters: BTreeMap::new(),
+        dimensions: BTreeMap::new(),
         cid: None,
         keyboard_increments: None,
         disables_automatic_alignment: false,

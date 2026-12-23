@@ -1291,7 +1291,16 @@ hr.menu-separator { border: 0; }
 .fit-curve-body .metric-input { width: 64px; }
 .fit-curve-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--k-space-4); width: 100%; border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .fit-curve-grid .btn.is-selected { border-color: var(--k-editor-selection); color: var(--k-text-primary); }
-.fit-curve-status { width: 100%; }
+.fit-curve-status { width: 100%; margin: 0; }
+.fit-curve-adjust { display: flex; gap: var(--k-space-4); width: 100%; }
+.fit-curve-body .metric-input:disabled { opacity: 0.6; }
+.dimension-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--k-space-6); }
+.dimension-field { display: flex; flex-direction: column; gap: var(--k-space-4); position: relative; min-width: 0; }
+.dimension-field > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-inline-end: var(--k-space-12); }
+.dimension-field .metric-input, .dimension-add .metric-input { width: 100%; min-width: 0; }
+.dimension-field .icon-btn { position: absolute; inset-block-start: -4px; inset-inline-end: -4px; width: 18px; height: 18px; }
+.dimension-add { display: flex; gap: var(--k-space-4); }
+.dimensions-body p { margin: 0; }
 .dimensions-body { display: flex; flex-direction: column; gap: var(--k-space-8); padding: 0 var(--k-space-12) var(--k-space-8); }
 .dimensions-table { border-collapse: collapse; width: 100%; }
 .dimensions-table th { text-align: start; font-weight: normal; padding: var(--k-space-4) var(--k-space-8) var(--k-space-4) 0; white-space: nowrap; vertical-align: top; }

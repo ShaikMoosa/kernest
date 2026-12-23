@@ -35,6 +35,7 @@ pub mod features;
 pub mod featuresnippets;
 pub mod featuretokens;
 pub mod filters;
+pub mod fitcurve;
 pub mod fontdate;
 pub mod geometry;
 pub mod glyphdata;
