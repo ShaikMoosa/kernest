@@ -627,12 +627,13 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   useEffect(() => {
     if (!controlText || !active) return;
     let alive = true;
-    backend.textLayout(controlText, masterId).then((r) => {
+    // The master's letters: a backup or other layer has no drawing of its own for them.
+    backend.textLayout(controlText, master).then((r) => {
       const [left, right] = r.lines[0] ?? [];
       if (alive) setNeighbours(left && right ? { left, right } : null);
     }, onError);
     return () => { alive = false; };
-  }, [controlText, masterId, version, active, onError]);
+  }, [controlText, master, version, active, onError]);
   // sbix bitmaps and the SVG drawing (S63): which one is shown on the canvas.
   const [pictures, setPictures] = useState<GlyphPicture[]>([]);
   const [picturesOpen, setPicturesOpen] = useState(false);

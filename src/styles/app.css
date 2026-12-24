@@ -1753,6 +1753,8 @@ input[type="checkbox"]:not(.switch):not(:disabled):hover { filter: brightness(0.
 .settings-tabs .list-item { width: 100%; text-align: start; }
 .settings-title { margin: 0 0 var(--k-space-8); font-size: 18px; }
 .master-picker { display: inline-flex; align-items: center; gap: var(--k-space-6); }
+.master-picker .segmented { margin: 0; }
+.commandbar .btn[aria-pressed="true"] { background: var(--k-bg-selected); color: var(--k-text-accent); }
 .fi-title { margin: 0 var(--k-space-4) var(--k-space-8); font-size: 18px; }
 .fi-section > h2 + p { margin: 0; }
 
