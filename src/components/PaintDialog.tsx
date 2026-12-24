@@ -213,7 +213,9 @@ export function PaintDialog({ glyph, paint, stroke, palette, width, height, mast
                 </fieldset>
               </>
             ) : (
-              <span className="k-caption muted">{t("Type a width to draw a line along the paths. For a line only, set the fill's opacity to 0.")}</span>
+              <span className="k-caption muted">{scope !== "all" && stroke
+                ? t("A width of 0 removes the stroke from every master, not only this one.")
+                : t("Type a width to draw a line along the paths. For a line only, set the fill's opacity to 0.")}</span>
             )}
           </div>
           <p className="k-caption muted">{scope === "all"

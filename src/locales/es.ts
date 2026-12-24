@@ -1173,6 +1173,7 @@ export const es: Dict = {
   "Centred": "Centrado",
   "Right (outside)": "Derecha (fuera)",
   "Type a width to draw a line along the paths. For a line only, set the fill's opacity to 0.": "Escribe un ancho para dibujar una línea a lo largo de los trazados. Para dejar solo la línea, pon en 0 la opacidad del relleno.",
+  "A width of 0 removes the stroke from every master, not only this one.": "Un ancho de 0 quita el trazo en todos los másteres, no solo en este.",
   "A stroke width must be between 0 and 10000.": "El ancho de un trazo debe estar entre 0 y 10000.",
   "Opacity (%)": "Opacidad (%)",
   "Points (font units)": "Puntos (unidades de la fuente)",

@@ -2621,6 +2621,29 @@ fn glyphs_round_trip_keeps_guides_backgrounds_metrics_and_colour() {
         text.contains("lastChange = \"2026-12-08 09:30:15 +0000\";"),
         "lastChange missing"
     );
+    // A shape with a stroke and no fill stays unfilled.
+    let mut unfilled = text.clone();
+    while let Some(at) = unfilled.find("fillColor = (") {
+        let end = at + unfilled[at..].find(");").unwrap() + 2;
+        unfilled.replace_range(at..end, "");
+    }
+    let bare = dir.path().join("Unfilled.glyphs");
+    std::fs::write(&bare, unfilled).unwrap();
+    let bare = import(&bare).unwrap().font;
+    let stroked: Vec<_> = bare
+        .glyph("H")
+        .unwrap()
+        .layers
+        .iter()
+        .filter_map(|l| l.color.as_ref())
+        .filter(|c| c.stroke.is_some())
+        .collect();
+    assert!(!stroked.is_empty());
+    assert!(stroked.iter().all(
+        |c| matches!(c.paint, Paint::Solid { alpha, .. } if alpha == 0.0)
+            || !matches!(c.paint, Paint::Solid { .. })
+    ));
+
     let (la, lb) = (a.layer("m01").unwrap(), b.layer("m01").unwrap());
     assert_eq!(la.guides, lb.guides);
     assert_eq!(la.background, lb.background);

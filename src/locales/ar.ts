@@ -1322,6 +1322,7 @@ export const ar: Dict = {
   "Centred": "في الوسط",
   "Right (outside)": "اليمين (خارجًا)",
   "Type a width to draw a line along the paths. For a line only, set the fill's opacity to 0.": "اكتب عرضًا لرسم خط على امتداد المسارات. ولإبقاء الخط وحده، اجعل عتامة التعبئة 0.",
+  "A width of 0 removes the stroke from every master, not only this one.": "العرض 0 يزيل خط القلم من جميع الأصول، لا من هذا الأصل فقط.",
   "A stroke width must be between 0 and 10000.": "يجب أن يكون عرض الخط بين 0 و10000.",
   "Opacity (%)": "العتامة (%)",
   "Points (font units)": "النقاط (بوحدات الخط)",

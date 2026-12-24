@@ -2050,6 +2050,14 @@ impl Font {
                             ));
                         }
                     }
+                    if let Some(s) = l.color.as_ref().and_then(|c| c.stroke) {
+                        if let Err(e) = s.check(self.palette_size()) {
+                            return bad(format!(
+                                "colour layer \"{id}\" of \"{}\" has a bad stroke: {e}",
+                                g.name
+                            ));
+                        }
+                    }
                     if let Some(pole) = &l.smart {
                         if let Some(a) = pole
                             .keys()

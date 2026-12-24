@@ -257,7 +257,7 @@ pub struct ColorStroke {
 }
 
 impl ColorStroke {
-    fn check(&self, palette_size: usize) -> R<()> {
+    pub(crate) fn check(&self, palette_size: usize) -> R<()> {
         if !(self.width > 0.0 && self.width <= 10_000.0) {
             return Err("A stroke width must be between 0 and 10000.".into());
         }
@@ -1191,6 +1191,20 @@ mod more_tests {
         let path = dir.path().join("s.kernest");
         crate::package::save(&f, &path).unwrap();
         assert_eq!(crate::package::open(&path).unwrap(), f);
+        // A damaged file's stroke is caught when the font is checked.
+        for bad in [
+            ColorStroke { color: 9, ..wide },
+            ColorStroke {
+                width: -1.0,
+                ..wide
+            },
+        ] {
+            let mut broken = f.clone();
+            let l = broken.glyph_mut("O").unwrap().layer_mut(&key).unwrap();
+            l.color.as_mut().unwrap().stroke = Some(bad);
+            assert!(broken.validate().is_err(), "{bad:?}");
+        }
+
         let gone = set_stroke(&f, "O", &key, Some("m01"), None).unwrap();
         assert!(gone
             .glyph("O")

@@ -278,8 +278,21 @@ pub fn import(path: &Path) -> Result<Imported, String> {
                                 let raw = raw_shapes(dicts.as_ref().ok(), name, &l.layer_id);
                                 let mut runs: Vec<Run> = Vec::new();
                                 for (i, (gs, ks)) in l.shapes.iter().zip(&base.shapes).enumerate() {
-                                    let p = shape_paint(gs.attributes(), bbox, &mut palettes);
                                     let s = raw.get(i).and_then(|d| color_stroke(d, &mut palettes));
+                                    let attr = gs.attributes();
+                                    let p = match s {
+                                        // Only a stroke: no fill, not the default black.
+                                        Some(s)
+                                            if attr.fill_color.is_none()
+                                                && attr.gradient.is_none() =>
+                                        {
+                                            Paint::Solid {
+                                                color: s.color,
+                                                alpha: 0.0,
+                                            }
+                                        }
+                                        _ => shape_paint(attr, bbox, &mut palettes),
+                                    };
                                     match runs.last_mut() {
                                         Some((lp, ls, list)) if *lp == p && *ls == s => {
                                             list.push(ks.clone())
