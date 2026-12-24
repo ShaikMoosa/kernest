@@ -83,6 +83,9 @@ const LAST_SCRIPT_KEY = "kernest.lastScript";
 const loadLastScript = (): string | null => { try { return localStorage.getItem(LAST_SCRIPT_KEY); } catch { return null; } };
 const saveLastScript = (p: string) => { try { localStorage.setItem(LAST_SCRIPT_KEY, p); } catch { /* not persisted */ } };
 
+/** Asks the app to run a script; the menu is built while rendering, so it can't run one itself. */
+const requestScript = (e: ScriptEntry) => window.dispatchEvent(new CustomEvent("kernest:script", { detail: e }));
+
 /** Builds the Script menu's folder submenus from the discovered scripts. */
 function buildScriptMenu(scripts: ScriptEntry[], shortcuts: Record<string, string>, run: (e: ScriptEntry) => void): MenuItem[] {
   const root: MenuItem[] = [];
@@ -185,6 +188,8 @@ export default function App() {
   const [pluginFilter, setPluginFilter] = useState<PluginInfo | null>(null);
   const [enabledReporters, setEnabledReporters] = useState<string[]>(loadReporters);
   const lastScript = useRef<string | null>(loadLastScript());
+  /** Whether the script now running has printed anything. */
+  const scriptPrinted = useRef(false);
   const dirtyRef = useRef(false);
   dirtyRef.current = status.dirty;
   // SMO-72: an edit that renumbered nodes removed their TrueType hints; said once.
@@ -1168,13 +1173,10 @@ export default function App() {
 
   /** A script running with its console still closed; it opens on output or an error. */
   const unseenScript = useRef<{ name?: string } | null>(null);
-  const scriptBusy = useRef(false);
-  const scriptPrinted = useRef(false);
 
   const runScriptPath = useCallback((path: string, name?: string) => {
     // With the console closed nothing else stops a second run over the first.
-    if (scriptBusy.current) return;
-    scriptBusy.current = true;
+    if (scriptRunning) return;
     setScriptOutput([]);
     setScriptError(null);
     scriptPrinted.current = false;
@@ -1184,16 +1186,24 @@ export default function App() {
     lastScript.current = path;
     saveLastScript(path);
     doRun({ path }).then((ok) => {
-      scriptBusy.current = false;
       if (quiet && ok && !scriptPrinted.current) setToast({ kind: "info", text: t("Ran {name}.", { name: name ?? path.split(/[\\/]/).pop() ?? path }) });
     });
-  }, [doRun]);
+  }, [doRun, scriptRunning]);
 
   useEffect(() => {
     if (!unseenScript.current || (scriptOutput.length === 0 && !scriptError)) return;
     setScriptDialog({ mode: "script", name: unseenScript.current.name });
     unseenScript.current = null;
   }, [scriptOutput, scriptError]);
+
+  useEffect(() => {
+    const onRun = (e: Event) => {
+      const script = (e as CustomEvent<ScriptEntry>).detail;
+      runScriptPath(script.path, script.name);
+    };
+    window.addEventListener("kernest:script", onRun);
+    return () => window.removeEventListener("kernest:script", onRun);
+  }, [runScriptPath]);
 
   const openMacro = useCallback(() => {
     setScriptOutput([]);
@@ -1989,7 +1999,7 @@ export default function App() {
         { label: t("Run Script File…"), onSelect: runScriptFile },
         { label: t("Reload Scripts"), onSelect: reloadScripts, separatorBefore: true },
         { label: t("Open Scripts Folder"), onSelect: openScriptsFolder },
-        ...buildScriptMenu(scripts, settings.shortcuts, (e) => runScriptPath(e.path, e.name)),
+        ...buildScriptMenu(scripts, settings.shortcuts, requestScript),
         ...(reporterPlugins.length ? [{
           label: t("Reporters"),
           separatorBefore: true,
