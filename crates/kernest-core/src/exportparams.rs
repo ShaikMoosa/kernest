@@ -189,6 +189,9 @@ const ALWAYS: &[&str] = &[
     "Enforce Compatibility Check",
     "TrueType Keep GlyphOrder",
     "Decompose Brace Layers",
+    // Read by the bitmap and layered colour font exports.
+    "Color Layers to SVG",
+    "Color Layers to COLR",
 ];
 
 /// The features a variable font can put its glyph swaps in.

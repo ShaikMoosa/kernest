@@ -1,0 +1,139 @@
+//! "Link Metrics With First Master" and "Link Metrics With Master": a master's glyph
+//! widths and kerning follow another's, so the layers of a colour font stay stacked
+//! (Glyphs Handbook 15.1.1). Outlines are never moved.
+
+use std::collections::BTreeMap;
+
+use crate::model::{Font, Master};
+
+fn parameter<'a>(master: &'a Master, name: &str) -> Option<&'a str> {
+    master
+        .custom_parameters
+        .iter()
+        .find(|p| !p.disabled && p.name == name)
+        .map(|p| p.value.trim().trim_matches('"'))
+}
+
+/// The master `master` is linked to directly.
+fn target<'a>(font: &'a Font, master: &Master) -> Option<&'a Master> {
+    let found = match parameter(master, "Link Metrics With Master") {
+        Some(name) => font.masters.iter().find(|m| m.name == name || m.id == name),
+        None => {
+            let on = parameter(master, "Link Metrics With First Master")
+                .is_some_and(|v| !matches!(v, "" | "0" | "false" | "NO"));
+            on.then(|| font.masters.first()).flatten()
+        }
+    };
+    found.filter(|m| m.id != master.id)
+}
+
+/// Each linked master's id with the id of the master it follows, chains resolved.
+/// Masters linked in a circle are left alone.
+pub fn links(font: &Font) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for master in &font.masters {
+        let Some(mut source) = target(font, master) else {
+            continue;
+        };
+        let mut seen = vec![&master.id];
+        let circle = loop {
+            if seen.contains(&&source.id) {
+                break true;
+            }
+            seen.push(&source.id);
+            match target(font, source) {
+                Some(next) => source = next,
+                None => break false,
+            }
+        };
+        if !circle {
+            out.push((master.id.clone(), source.id.clone()));
+        }
+    }
+    out
+}
+
+/// Copies widths and kerning from each source master to the masters linked to it.
+pub fn sync(font: &mut Font) {
+    let links = links(font);
+    if links.is_empty() {
+        return;
+    }
+    for g in &mut font.glyphs {
+        let widths: BTreeMap<String, f64> = g
+            .layers
+            .iter()
+            .filter(|l| l.key() == l.master_id)
+            .map(|l| (l.master_id.clone(), l.width))
+            .collect();
+        for (linked, source) in &links {
+            let Some(&width) = widths.get(source) else {
+                continue;
+            };
+            for l in &mut g.layers {
+                // The master layer and its colour layers.
+                if &l.master_id == linked && (l.color.is_some() || l.key() == l.master_id) {
+                    l.width = width;
+                }
+            }
+        }
+    }
+    for table in font.kerning_tables_mut() {
+        for (linked, source) in &links {
+            match table.get(source).cloned() {
+                Some(pairs) => {
+                    table.insert(linked.clone(), pairs);
+                }
+                None => {
+                    table.remove(linked);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::model::{CustomParameter, KernPair};
+
+    #[test]
+    fn a_linked_master_follows_widths_and_kerning_in_one_undo_step() {
+        let sample = crate::sample::sample_font();
+        let first = sample.masters[0].id.clone();
+        let mut f = sample.clone();
+        let mut second = f.masters[0].clone();
+        second.id = "m02".into();
+        second.name = "Shadow".into();
+        second.custom_parameters = vec![CustomParameter {
+            name: "Link Metrics With First Master".into(),
+            value: "1".into(),
+            disabled: false,
+        }];
+        f.masters.push(second);
+        for g in &mut f.glyphs {
+            let mut l = g.layers[0].clone();
+            l.master_id = "m02".into();
+            l.id = None;
+            g.layers.push(l);
+        }
+        let mut history = crate::edit::History::default();
+        let was = f.glyph("H").unwrap().layer(&first).unwrap().width;
+        let mut wider = f.glyph("H").unwrap().layer(&first).unwrap().clone();
+        wider.width += 50.0;
+        assert!(history.apply(&mut f, "H", &first, wider).unwrap());
+        let width = |f: &crate::model::Font| f.glyph("H").unwrap().layer("m02").unwrap().width;
+        assert_eq!(width(&f), was + 50.0);
+        let pair = KernPair {
+            left: "H".into(),
+            right: "O".into(),
+            value: -30.0,
+        };
+        history
+            .apply_kerning(&mut f, crate::model::KernDirection::Ltr, &first, vec![pair])
+            .unwrap();
+        assert_eq!(f.kerning.get("m02"), f.kerning.get(&first));
+        history.undo(&mut f);
+        history.undo(&mut f);
+        assert_eq!(width(&f), was);
+    }
+}

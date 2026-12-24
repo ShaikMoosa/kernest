@@ -373,6 +373,9 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .advance-box { fill: none; stroke: var(--k-border-strong); stroke-width: 1; shape-rendering: crispEdges; }
 .glyph-fill { fill: var(--k-editor-glyph-fill); stroke: var(--k-editor-outline); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 .glyph-fill.is-dimmed { opacity: 0.25; }
+/* Other masters filled in their "Master Color"; those above let the drawing show. */
+.master-fill { pointer-events: none; }
+.master-fill.is-above { opacity: 0.6; }
 .path-hit { stroke: transparent; }
 .path-hit:hover { stroke: var(--k-editor-selection); stroke-opacity: 0.25; }
 .path-hit.is-locked:hover { stroke: var(--k-status-danger); stroke-opacity: 0.4; }

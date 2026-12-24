@@ -624,6 +624,7 @@ impl History {
             return Err(Error::Invalid("layer master does not match".into()));
         }
         let mut after = after;
+        let linked = !crate::linkmetrics::links(font).is_empty();
         let slot = font
             .glyph_mut(glyph)
             .ok_or_else(|| Error::Invalid(format!("no glyph named \"{glyph}\"")))?
@@ -637,6 +638,15 @@ impl History {
         let removed = crate::tthints::reconcile(slot, &mut after);
         if *slot == after {
             return Ok(false);
+        }
+        // With linked masters, a new width also reaches them (SMO-500).
+        if slot.width != after.width && linked {
+            let mut next = font.clone();
+            if let Some(l) = next.glyph_mut(glyph).and_then(|g| g.layer_mut(master_id)) {
+                *l = after;
+            }
+            self.note_removed(removed);
+            return self.apply_font(font, next);
         }
         // A new width on a master layer or a colour layer reaches the rest of that
         // master's colour stack (SMO-73): one step over the glyph's layers.
@@ -712,6 +722,11 @@ impl History {
     ) -> Result<bool> {
         if font.master(master_id).is_none() {
             return Err(Error::Invalid(format!("no master with id \"{master_id}\"")));
+        }
+        if !crate::linkmetrics::links(font).is_empty() {
+            let mut next = font.clone();
+            put_pairs(next.kerning_in_mut(direction), master_id, &after);
+            return self.apply_font(font, next);
         }
         let table = font.kerning_in_mut(direction);
         let before = table.get(master_id).cloned().unwrap_or_default();
@@ -808,6 +823,8 @@ impl History {
         let removed = crate::tthints::reconcile_font(font, &mut after);
         // Colour layers keep their master's width (SMO-73).
         crate::color::sync_widths(font, &mut after);
+        // Linked masters follow their source master (SMO-500).
+        crate::linkmetrics::sync(&mut after);
         if *font == after {
             return Ok(false);
         }

@@ -2984,6 +2984,23 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const enginePaths = new Set(layer.enginePaths ?? []);
   const outline = pathsToSvg(paths.filter((p, i) => !p.stroke && !enginePaths.has(i)));
   const strokedCentres = pathsToSvg(paths.filter((p) => p.stroke));
+  // "Master Color": the master is drawn filled in it, earlier masters on top (15.2).
+  const dark = (document.documentElement.dataset.theme ?? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
+  const masterFill = (key: string) => {
+    const m = paletteInfo?.masters.find((x) => x.id === key);
+    return (dark ? m?.colorDark : undefined) ?? m?.color;
+  };
+  const masterOverlays = (() => {
+    const order = (key: string) => paletteInfo?.masters.findIndex((x) => x.id === key) ?? -1;
+    const here = order(master);
+    const filled = overlays.map((o) => ({ ...o, fill: masterFill(o.key) })).filter((o) => o.fill)
+      .sort((a, b) => order(b.key) - order(a.key));
+    return {
+      below: filled.filter((o) => order(o.key) > here),
+      above: filled.filter((o) => order(o.key) <= here),
+      rest: overlays.filter((o) => !masterFill(o.key)),
+    };
+  })();
   // The one path the selection touches, for the Stroke panel.
   const selectedPathSet = new Set([...selection].map((k) => parseKey(k)[0]));
   const strokePath = selectedPathSet.size === 1 ? [...selectedPathSet][0] : null;
@@ -3591,10 +3608,12 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                 </rect>
               );
             })}
+            {/* Colour masters below this one (layered colour fonts, "Master Color"). */}
+            {masterOverlays.below.map((o) => <path key={o.key} className="master-fill" d={o.d} style={{ fill: o.fill }} />)}
             {focusPath !== null && paths[focusPath] ? <>
               <path d={pathsToSvg(paths.filter((p, i) => i !== focusPath && !p.stroke && !enginePaths.has(i)))} className="glyph-fill is-dimmed" fillRule="nonzero" pointerEvents="none" />
               {!paths[focusPath].stroke && !enginePaths.has(focusPath) && <path d={pathsToSvg([paths[focusPath]])} className="glyph-fill" fillRule="nonzero" />}
-            </> : <path d={outline} className="glyph-fill" fillRule="nonzero" />}
+            </> : <path d={outline} className="glyph-fill" fillRule="nonzero" style={{ fill: masterFill(masterId) }} />}
             {layer.engineAll && <path d={pathsToSvg(paths.filter((p) => !p.mask && !p.stroke))} className="glyph-fill is-masked-away" fillRule="nonzero" pointerEvents="none" />}
             {layer.strokeSvg && <path d={layer.strokeSvg} className="glyph-fill" fillRule="nonzero" pointerEvents="none" />}
             {/* Fill Preview: the glyph in the text colour while the Hand or Zoom tool is out. */}
@@ -3798,9 +3817,11 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             );
           })}
           {/* Bounding box of the drawing (control points included). */}
-          {overlays.map((o) => {
+          {[...masterOverlays.above, ...masterOverlays.rest].map((o) => {
             const at = toScreen(0, 0);
-            return <path key={o.key} className="layer-overlay" d={o.d} transform={`translate(${at.x} ${at.y}) scale(${view.s} ${-view.s})`} />;
+            const fill = (o as { fill?: string }).fill;
+            return <path key={`${fill ? "c" : "o"}-${o.key}`} className={fill ? "master-fill is-above" : "layer-overlay"} d={o.d} style={{ fill }}
+              transform={`translate(${at.x} ${at.y}) scale(${view.s} ${-view.s})`} />;
           })}
           {compat && (showCompatibility || showAllMasters) && !editingBackground && (
             <MasterOverlay data={compat} mode={showCompatibility ? "compat" : "all"} current={masterId} toScreen={toScreen} onPickLayer={onPickLayer}

@@ -638,6 +638,11 @@ pub struct PaletteMaster {
     id: String,
     name: String,
     stems: Vec<kernest_core::Stem>,
+    /// "Master Color" and "Master Color Dark", for drawing the master filled.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    color: Option<kernest_core::color::Color>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    color_dark: Option<kernest_core::color::Color>,
 }
 
 fn palette_view(doc: &Document) -> PaletteInfo {
@@ -650,6 +655,8 @@ fn palette_view(doc: &Document) -> PaletteInfo {
                 id: m.id.clone(),
                 name: m.name.clone(),
                 stems: m.stems.clone(),
+                color: kernest_core::layered::master_color(m),
+                color_dark: kernest_core::layered::master_color_dark(m),
             })
             .collect(),
         dimensions: f.info.dimensions.clone(),
