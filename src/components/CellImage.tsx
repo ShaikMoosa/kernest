@@ -28,12 +28,13 @@ async function shrink(glyph: string, masterId: string): Promise<Picture | null> 
 /** A glyph's placed image inside a Font View cell's drawing, read once the cell is near. */
 export function CellImage({ glyph, masterId, fontPath, image, faint }: { glyph: string; masterId: string; fontPath: string; image: LayerImage; faint: boolean }) {
   const ref = useRef<SVGGElement>(null);
-  const [picture, setPicture] = useState<Picture | null>(null);
   const key = [fontPath, masterId, glyph, image.path].join("\n");
+  // Kept with the key it was read for, so another image never shows the last one.
+  const [read, setRead] = useState<{ key: string; picture: Picture | null } | null>(null);
+  const picture = read?.key === key ? read.picture : null;
 
   useEffect(() => {
     let live = true;
-    setPicture(null);
     const load = () => {
       let found = cache.get(key);
       if (!found) {
@@ -42,7 +43,7 @@ export function CellImage({ glyph, masterId, fontPath, image, faint }: { glyph: 
         // A picture that couldn't be read is tried again next time.
         void found.then((p) => { if (!p) cache.delete(key); });
       }
-      void found.then((p) => { if (live) setPicture(p); });
+      void found.then((picture) => { if (live) setRead({ key, picture }); });
     };
     const cell = ref.current?.ownerSVGElement;
     if (!cell || typeof IntersectionObserver === "undefined") {
