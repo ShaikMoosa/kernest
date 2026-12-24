@@ -17,6 +17,7 @@ fn hint(kind: TtHintKind, origin: [usize; 2]) -> TtHint {
         other2: None,
         rounding: TtRounding::Round,
         stem: None,
+        triple: false,
         extra: String::new(),
     }
 }

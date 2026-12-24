@@ -963,7 +963,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .align-btn { width: 32px; height: 32px; }
 .align-to { display: inline-flex; align-items: center; gap: var(--k-space-4); margin-inline-start: var(--k-space-8); }
 .align-to .select { width: auto; }
-[dir="rtl"] .transform-panel { direction: rtl; }
+[dir="rtl"] .transform-panel, [dir="rtl"] .tt-card, [dir="rtl"] .tt-panel { direction: rtl; }
 .hints-panel { max-width: min(480px, calc(100vw - 32px)); }
 .hints-body { flex-direction: column; align-items: stretch; max-height: 240px; overflow: auto; }
 .hint-row { display: flex; align-items: flex-end; gap: var(--k-space-8); }
@@ -1925,3 +1925,19 @@ input[type="range"] { min-height: 32px; }
 html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 .swatch-text { display: inline-grid; place-items: center; background: var(--k-text-primary); color: var(--k-bg-surface); font: 700 16px/1 var(--k-font-ui); }
 .swatch-text::after { content: "*"; }
+
+/* ---------- TrueType Instructor card (SMO-499) ---------- */
+.tt-card { position: absolute; top: var(--k-space-12); inset-inline-end: var(--k-space-12); bottom: 64px; width: 290px; max-width: calc(100% - 24px); overflow: auto; display: flex; flex-direction: column; gap: var(--k-space-12); padding: var(--k-space-12); background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); box-shadow: var(--k-shadow-s); z-index: 6; }
+.tt-card-section { display: flex; flex-direction: column; gap: var(--k-space-8); }
+.tt-card-head, .tt-card-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-6); }
+.tt-card-field { display: flex; flex-direction: column; gap: var(--k-space-4); }
+.tt-card .segmented { border: 0; margin: 0; min-width: 0; flex-wrap: wrap; align-self: flex-start; }
+.tt-card .segment { padding: 0 var(--k-space-8); }
+.tt-waterfall { list-style: none; margin: 0; padding: 0; max-height: 320px; min-height: 160px; overflow: auto; flex-shrink: 0; }
+.tt-fall-row { display: flex; align-items: center; gap: var(--k-space-10); width: max-content; min-width: 100%; padding: var(--k-space-4) var(--k-space-6); border: 0; border-radius: var(--k-radius-md); background: none; color: var(--k-text-primary); text-align: start; }
+.tt-fall-row > .k-caption { min-width: 52px; }
+.tt-fall-row.is-selected { background: var(--k-bg-subtle); }
+.tt-sample { image-rendering: pixelated; flex-shrink: 0; background: #fff; }
+.tt-point-no { font: 500 11px var(--k-font-ui); fill: var(--k-text-secondary); }
+.tt-hints .tt-triple .tt-mark { stroke-dasharray: 3 2; }
+.annot-palette.tt-panel { left: auto; inset-inline-start: var(--k-space-12); inset-inline-end: 314px; transform: none; margin-inline: auto; width: fit-content; max-width: calc(100% - 326px); justify-content: center; }

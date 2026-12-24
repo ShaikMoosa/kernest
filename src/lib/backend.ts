@@ -447,7 +447,9 @@ export type Location = Record<string, number>;
 export type NodeRef = [number, number];
 
 export type TtHintKind = "anchor" | "stem" | "align" | "interpolate" | "diagonal" | "delta";
-export type TtRounding = "round" | "roundUp" | "roundDown" | "dontRound";
+export type TtRounding = "round" | "roundUp" | "roundDown" | "dontRound" | "gdiOnly";
+/** How the hinted preview is meant to be drawn. */
+export type TtIntent = "grayscale" | "clearType" | "directWrite";
 
 /** A manual TrueType hint (SMO-72). `horizontal` hints move nodes up and down (y). */
 export interface TtHint {
@@ -461,6 +463,8 @@ export interface TtHint {
   other2?: NodeRef | null;
   rounding?: TtRounding;
   stem?: number | null;
+  /** One of the three stems of a triple hint. */
+  triple?: boolean;
   /** Glyphs keys Kernest keeps but doesn't read yet. */
   extra?: string;
 }
@@ -1059,6 +1063,15 @@ export interface TtPreview {
   /** SVG path data in pixels, y down, baseline at 0. */
   hinted: string;
   /** Why hinting could not be applied (the outline is then unhinted). */
+  problem: string;
+}
+
+/** The Instructor's waterfall: the glyph hinted at each size. */
+export interface TtWaterfall {
+  unitsPerEm: number;
+  /** The unhinted outline in font units, y down. */
+  unhinted: string;
+  sizes: { ppem: number; advance: number; hinted: string }[];
   problem: string;
 }
 
@@ -1720,7 +1733,12 @@ export interface Backend {
   /** Replaces a layer's manual TrueType hints (the TrueType Instructor, SMO-72). */
   setTtHints(glyph: string, masterId: string, hints: TtHint[]): Promise<LayerView>;
   /** The glyph hinted at `ppem` as a TTF export hints it. */
-  ttPreview(glyph: string, masterId: string, ppem: number): Promise<TtPreview>;
+  ttPreview(glyph: string, masterId: string, ppem: number, intent: TtIntent): Promise<TtPreview>;
+  ttWaterfall(glyph: string, masterId: string, sizes: number[], intent: TtIntent): Promise<TtWaterfall>;
+  /** Each node's point number in the exported TrueType outline: [path, node, point]. */
+  ttPoints(glyph: string, masterId: string): Promise<[number, number, number][]>;
+  /** Snap and Stem hints for these glyphs, replacing their hints in this master. */
+  autohintTt(glyphs: string[], masterId: string): Promise<DocStatus>;
   setAnnotations(glyph: string, masterId: string, annotations: Annotation[]): Promise<LayerView>;
   setLayerImage(glyph: string, masterId: string, image: LayerImage | null): Promise<LayerView>;
   addLayerImage(glyph: string, masterId: string, file: string): Promise<LayerView>;
@@ -2382,7 +2400,10 @@ const tauriBackend: Backend = {
   masterCompatibility: (glyph, masterId) => invoke("master_compatibility", { glyph, masterId }),
   setHoi: (glyph, masterId, axis, path, node, kind) => invoke("set_hoi", { glyph, masterId, axis, path, node, kind }),
   setTtHints: (glyph, masterId, hints) => invoke("set_tt_hints", { glyph, masterId, hints }),
-  ttPreview: (glyph, masterId, ppem) => invoke("tt_preview", { glyph, masterId, ppem }),
+  ttPreview: (glyph, masterId, ppem, intent) => invoke("tt_preview", { glyph, masterId, ppem, intent }),
+  ttWaterfall: (glyph, masterId, sizes, intent) => invoke("tt_waterfall", { glyph, masterId, sizes, intent }),
+  ttPoints: (glyph, masterId) => invoke("tt_points", { glyph, masterId }),
+  autohintTt: (glyphs, masterId) => invoke("autohint_tt", { glyphs, masterId }),
   setAnnotations: (glyph, masterId, annotations) => invoke("set_annotations", { glyph, masterId, annotations }),
   setLayerImage: (glyph, masterId, image) => invoke("set_layer_image", { glyph, masterId, image }),
   addLayerImage: (glyph, masterId, file) => invoke("add_layer_image", { glyph, masterId, file }),
@@ -3473,6 +3494,15 @@ const mockBackend: Backend = {
     throw "TrueType hints need the desktop app (npm run tauri dev).";
   },
   async ttPreview() {
+    throw "TrueType hints need the desktop app (npm run tauri dev).";
+  },
+  async ttWaterfall() {
+    throw "TrueType hints need the desktop app (npm run tauri dev).";
+  },
+  async ttPoints() {
+    return [];
+  },
+  async autohintTt() {
     throw "TrueType hints need the desktop app (npm run tauri dev).";
   },
   async setPathMask() {

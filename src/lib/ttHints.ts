@@ -33,13 +33,81 @@ export function makeHint(kind: Exclude<TtHintKind, "delta">, picked: NodeRef[], 
   }
 }
 
+/** How many nodes can be picked at once (eight stems' worth). */
+export const MAX_PICKED = 16;
+
+type MadeKind = Exclude<TtHintKind, "delta">;
+
+/** Whether this many picked nodes make hints of the kind, as in Glyphs: a snap per
+ * node; a stem per pair; a shift from the first node to each of the others. */
+export function canMake(kind: MadeKind, count: number): boolean {
+  if (kind === "anchor") return count >= 1;
+  if (kind === "stem") return count >= 2 && count % 2 === 0;
+  if (kind === "align") return count >= 2;
+  return count === NODES_NEEDED[kind];
+}
+
+/** The hints of one kind that the picked nodes make. `hints` tells which nodes are
+ * already held: of an interpolate's three, a single free one is the one that moves.
+ * Shifts and interpolations don't round (Glyphs' defaults). */
+export function makeHints(kind: MadeKind, picked: NodeRef[], horizontal: boolean, hints: TtHint[] = []): TtHint[] {
+  if (!canMake(kind, picked.length)) return [];
+  const one = (nodes: NodeRef[]) => makeHint(kind, nodes, horizontal)!;
+  switch (kind) {
+    case "anchor": return picked.map((p) => one([p]));
+    case "stem": return picked.filter((_, i) => i % 2 === 0).map((p, i) => one([p, picked[i * 2 + 1]]));
+    case "align": return picked.slice(1).map((p) => ({ ...one([picked[0], p]), rounding: "dontRound" as const }));
+    case "interpolate": {
+      const held = (n: NodeRef) => hintsFor(hints, horizontal).some(({ hint }) => sameNode(hint.origin, n) || (!!hint.target && sameNode(hint.target, n)));
+      const free = picked.filter((n) => !held(n));
+      const order = free.length === 1 ? [free[0], ...picked.filter((n) => n !== free[0])] : picked;
+      return [{ ...one(order), rounding: "dontRound" as const }];
+    }
+    case "diagonal": return [one(picked)];
+  }
+}
+
+/** A stem or shift the other way round ("Reverse"). */
+export function reverseHint(h: TtHint): TtHint {
+  return h.target ? { ...h, origin: h.target, target: h.origin } : h;
+}
+
+const isStem = (h: TtHint) => h.kind === "stem" && !!h.target;
+
+/** Whether these list places are three stems of one direction. */
+export function canTriple(hints: TtHint[], places: number[]): boolean {
+  const three = [...new Set(places)].map((i) => hints[i]);
+  return three.length === 3 && three.every((h) => h && isStem(h) && !h.triple && !!h.horizontal === !!three[0].horizontal);
+}
+
+/** The list with these three stems as a triple hint, listed together at the end. */
+export function makeTriple(hints: TtHint[], places: number[]): TtHint[] {
+  if (!canTriple(hints, places)) return hints;
+  return [...hints.filter((_, i) => !places.includes(i)), ...places.map((i) => ({ ...hints[i], triple: true }))];
+}
+
+/** The list with the triple that the stem at `place` belongs to taken apart. */
+export function clearTriple(hints: TtHint[], place: number): TtHint[] {
+  const h = hints[place];
+  if (!h?.triple) return hints;
+  // Triples are the direction's triple stems, three at a time in list order.
+  const all = hints.map((x, i) => ({ x, i })).filter(({ x }) => x.triple && isStem(x) && !!x.horizontal === !!h.horizontal);
+  const at = all.findIndex(({ i }) => i === place);
+  const group = new Set(all.slice(at - (at % 3), at - (at % 3) + 3).map(({ i }) => i));
+  return hints.map((x, i) => {
+    if (!group.has(i)) return x;
+    const { triple: _, ...rest } = x;
+    return rest;
+  });
+}
+
 /** Whether two node refs are the same node. */
 export const sameNode = (a: NodeRef, b: NodeRef) => a[0] === b[0] && a[1] === b[1];
 
 /** The picked list after a click: Shift adds or removes the node; a plain click picks only it. */
 export function pickNode(picked: NodeRef[], node: NodeRef, add: boolean): NodeRef[] {
   if (!add) return [node];
-  return picked.some((p) => sameNode(p, node)) ? picked.filter((p) => !sameNode(p, node)) : [...picked, node].slice(-4);
+  return picked.some((p) => sameNode(p, node)) ? picked.filter((p) => !sameNode(p, node)) : [...picked, node].slice(-MAX_PICKED);
 }
 
 /** The hints shown for one direction: horizontal (y) or vertical (x). */

@@ -18,10 +18,10 @@ test("Shift adds and removes nodes; a plain click starts over", () => {
   assert.deepEqual(p, [[0, 1], [0, 2]]);
   assert.deepEqual(pickNode(p, [0, 1], true), [[0, 2]]);
   assert.deepEqual(pickNode(p, [3, 3], false), [[3, 3]]);
-  // At most four are kept, the newest last.
+  // At most sixteen are kept, the newest last.
   let many = [];
-  for (let i = 0; i < 6; i++) many = pickNode(many, [0, i], true);
-  assert.deepEqual(many, [[0, 2], [0, 3], [0, 4], [0, 5]]);
+  for (let i = 0; i < 18; i++) many = pickNode(many, [0, i], true);
+  assert.deepEqual([many.length, many[0], many[15]], [16, [0, 2], [0, 17]]);
 });
 
 test("hints are shown per direction, and duplicates are found", () => {
@@ -58,4 +58,29 @@ test("delta sizes are read in both forms and written back", async () => {
   const d = makeDelta([1, 3], false, 12, -0.5);
   assert.deepEqual(d, { kind: "delta", horizontal: false, origin: [1, 3], extra: "settings = { ppm = { 12 = { x = -0.5; }; }; };\n" });
   assert.deepEqual(withDeltaShifts(d, []), { kind: "delta", horizontal: false, origin: [1, 3] });
+});
+
+test("picked nodes make several hints at once, as in Glyphs", async () => {
+  const { makeHints } = await import("../src/lib/ttHints.ts");
+  const n = [[0, 0], [0, 1], [0, 2], [0, 3]];
+  assert.equal(makeHints("anchor", n, true).length, 4);
+  assert.deepEqual(makeHints("stem", n, true).map((h) => [h.origin, h.target]), [[n[0], n[1]], [n[2], n[3]]]);
+  assert.equal(makeHints("stem", n.slice(0, 3), true).length, 0);
+  assert.deepEqual(makeHints("align", n.slice(0, 3), true).map((h) => [h.origin, h.target, h.rounding]), [[n[0], n[1], "dontRound"], [n[0], n[2], "dontRound"]]);
+  // The one node nothing holds yet is the one that moves.
+  const held = makeHints("anchor", [n[0], n[2]], true);
+  const [i] = makeHints("interpolate", [n[0], n[1], n[2]], true, held);
+  assert.deepEqual([i.origin, i.other1, i.other2], [n[1], n[0], n[2]]);
+});
+
+test("three stems make a triple, and come apart together", async () => {
+  const { canTriple, clearTriple, makeHints, makeTriple, reverseHint } = await import("../src/lib/ttHints.ts");
+  const stems = makeHints("stem", [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]], true);
+  const list = [stems[0], makeHints("anchor", [[3, 0]], true)[0], stems[1], stems[2]];
+  assert.equal(canTriple(list, [0, 2]), false);
+  assert.equal(canTriple(list, [0, 1, 2]), false);
+  const tripled = makeTriple(list, [0, 2, 3]);
+  assert.deepEqual(tripled.map((h) => !!h.triple), [false, true, true, true]);
+  assert.deepEqual(clearTriple(tripled, 2), [list[1], stems[0], stems[1], stems[2]]);
+  assert.deepEqual(reverseHint(stems[0]), { ...stems[0], origin: [0, 1], target: [0, 0] });
 });

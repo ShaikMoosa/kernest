@@ -456,9 +456,9 @@ impl TtHintKind {
     /// The name Glyphs writes as the hint's `type`.
     pub fn glyphs_name(self) -> &'static str {
         match self {
-            TtHintKind::Anchor => "TTAnchor",
+            TtHintKind::Anchor => "TTSnap",
             TtHintKind::Stem => "TTStem",
-            TtHintKind::Align => "TTAlign",
+            TtHintKind::Align => "TTShift",
             TtHintKind::Interpolate => "TTInterpolate",
             TtHintKind::Diagonal => "TTDiagonal",
             TtHintKind::Delta => "TTDelta",
@@ -467,12 +467,14 @@ impl TtHintKind {
 
     pub fn from_glyphs(name: &str) -> Option<Self> {
         Some(match name {
-            "TTAnchor" => TtHintKind::Anchor,
+            // Glyphs 3 writes "TTSnap" and "TTShift"; older files (and earlier
+            // versions of Kernest) have the other spellings.
+            "TTSnap" | "TTAnchor" | "Anchor" => TtHintKind::Anchor,
             "TTStem" => TtHintKind::Stem,
-            "TTAlign" => TtHintKind::Align,
-            "TTInterpolate" => TtHintKind::Interpolate,
-            "TTDiagonal" => TtHintKind::Diagonal,
-            "TTDelta" => TtHintKind::Delta,
+            "TTShift" | "TTAlign" | "Align" => TtHintKind::Align,
+            "TTInterpolate" | "Interpolate" => TtHintKind::Interpolate,
+            "TTDiagonal" | "Diagonal" => TtHintKind::Diagonal,
+            "TTDelta" | "Delta" => TtHintKind::Delta,
             _ => return None,
         })
     }
@@ -487,6 +489,8 @@ pub enum TtRounding {
     RoundUp,
     RoundDown,
     DontRound,
+    /// Rounds under GDI ClearType only ("Round only in GDI ClearType").
+    GdiOnly,
 }
 
 impl TtRounding {
@@ -496,7 +500,8 @@ impl TtRounding {
             TtRounding::Round => 0,
             TtRounding::RoundUp => 1,
             TtRounding::RoundDown => 2,
-            TtRounding::DontRound => 4,
+            // Elsewhere it doesn't round; a Kernest key marks the rest.
+            TtRounding::DontRound | TtRounding::GdiOnly => 4,
         }
     }
 
@@ -537,6 +542,9 @@ pub struct TtHint {
     /// the hint measure its own (Glyphs' `stem = -2`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stem: Option<i64>,
+    /// One of the three stems of a triple hint, which keep a pixel between them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub triple: bool,
     /// Glyphs keys Kernest doesn't read yet (such as a delta's `settings`, `place`
     /// and `scale`), as plist text, so they survive a trip through Kernest.
     #[serde(default, skip_serializing_if = "String::is_empty")]

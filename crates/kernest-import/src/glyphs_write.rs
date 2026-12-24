@@ -480,7 +480,10 @@ fn tt_hint_entries(l: &Layer, shapes: &[Shape], skip_paths: &[usize]) -> Vec<Str
             if h.horizontal {
                 keys.insert("horizontal", "1".into());
             }
-            let rounding = h.rounding.glyphs_value();
+            if h.rounding == kernest_core::TtRounding::GdiOnly {
+                keys.insert(crate::glyphs::GDI_ROUND, "1".into());
+            }
+            let rounding = h.rounding.glyphs_value() + if h.triple { 128 } else { 0 };
             if rounding != 0 {
                 keys.insert("options", rounding.to_string());
             }

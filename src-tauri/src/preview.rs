@@ -8,7 +8,10 @@ use std::collections::HashMap;
 use kernest_core::designspace::Location;
 use serde::Serialize;
 use skrifa::instance::{LocationRef, Size};
-use skrifa::outline::{pen::PathElement, DrawSettings, HintingInstance, HintingMode};
+use skrifa::outline::{
+    pen::PathElement, DrawSettings, Engine, HintingInstance, HintingMode, HintingOptions,
+    SmoothMode, Target,
+};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 
 use crate::commands::{doc_mut, lock, status, CmdResult, DocStatus, Document};
@@ -182,17 +185,65 @@ pub struct TtPreviewView {
     problem: String,
 }
 
-/// SMO-72 part 4 · `glyph` in `master_id`, hinted at `ppem` exactly as a TTF export
-/// would hint it (the autohinter, then its manual hints).
+/// How the hinted outline is meant to be drawn: what the TrueType program is told.
+#[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TtIntent {
+    Grayscale,
+    /// GDI ClearType: subpixels across, no smoothing down.
+    ClearType,
+    #[default]
+    DirectWrite,
+}
+
+impl TtIntent {
+    fn options(self) -> HintingOptions {
+        HintingOptions {
+            engine: Engine::Interpreter,
+            target: Target::Smooth {
+                mode: match self {
+                    TtIntent::Grayscale => SmoothMode::Normal,
+                    _ => SmoothMode::Lcd,
+                },
+                symmetric_rendering: matches!(self, TtIntent::DirectWrite),
+                preserve_linear_metrics: true,
+            },
+        }
+    }
+}
+
+/// One size of the waterfall: the hinted outline in pixels.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TtSize {
+    ppem: u16,
+    advance: f64,
+    hinted: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TtWaterfall {
+    units_per_em: u16,
+    /// The unhinted outline in font units, y down.
+    unhinted: String,
+    sizes: Vec<TtSize>,
+    problem: String,
+}
+
+/// SMO-72 part 4 · `glyph` in `master_id`, hinted at `ppem` as a TTF export hints
+/// it: with its manual hints, or else by the autohinter.
 #[tauri::command]
 pub fn tt_preview(
     state: Doc,
     glyph: String,
     master_id: String,
     ppem: u16,
+    intent: Option<TtIntent>,
 ) -> CmdResult<TtPreviewView> {
     let mut guard = lock(&state)?;
-    tt_preview_in(doc_mut(&mut guard)?, &glyph, &master_id, ppem)
+    let intent = intent.unwrap_or_default();
+    tt_preview_in(doc_mut(&mut guard)?, &glyph, &master_id, ppem, intent)
 }
 
 fn tt_preview_in(
@@ -200,8 +251,40 @@ fn tt_preview_in(
     glyph: &str,
     master_id: &str,
     ppem: u16,
+    intent: TtIntent,
 ) -> CmdResult<TtPreviewView> {
-    if ppem == 0 || ppem > 512 {
+    let mut all = waterfall(doc, glyph, master_id, &[ppem], intent)?;
+    let size = all.sizes.pop().ok_or("Choose at least one pixel size.")?;
+    Ok(TtPreviewView {
+        ppem,
+        units_per_em: all.units_per_em,
+        advance: size.advance,
+        hinted: size.hinted,
+        problem: all.problem,
+    })
+}
+
+/// The glyph at each size of the Instructor's waterfall.
+#[tauri::command]
+pub fn tt_waterfall(
+    state: Doc,
+    glyph: String,
+    master_id: String,
+    sizes: Vec<u16>,
+    intent: TtIntent,
+) -> CmdResult<TtWaterfall> {
+    let mut guard = lock(&state)?;
+    waterfall(doc_mut(&mut guard)?, &glyph, &master_id, &sizes, intent)
+}
+
+fn waterfall(
+    doc: &mut Document,
+    glyph: &str,
+    master_id: &str,
+    sizes: &[u16],
+    intent: TtIntent,
+) -> CmdResult<TtWaterfall> {
+    if sizes.len() > 100 || sizes.iter().any(|&s| s == 0 || s > 512) {
         return Err("Pixel sizes must be between 1 and 512.".into());
     }
     let (bytes, order) = crate::features::preview_font(doc, master_id, None)?;
@@ -218,33 +301,62 @@ fn tt_preview_in(
     let font = FontRef::new(&hinted_bytes)
         .map_err(|e| format!("could not read the hinted preview font: {e}"))?;
     let outlines = font.outline_glyphs();
-    let size = Size::new(f32::from(ppem));
-    let instance = problem
-        .is_empty()
-        .then(|| {
-            HintingInstance::new(&outlines, size, LocationRef::default(), HintingMode::Strong).ok()
-        })
-        .flatten();
-    let hinted = match &instance {
-        Some(inst) => draw_svg(&outlines, gid, DrawSettings::hinted(inst, false)),
-        None => draw_svg(
-            &outlines,
-            gid,
-            DrawSettings::unhinted(size, LocationRef::default()),
-        ),
-    };
-    let advance = f64::from(
-        font.glyph_metrics(size, LocationRef::default())
-            .advance_width(gid)
-            .unwrap_or(0.0),
+    let units_per_em = doc.font.info.units_per_em;
+    let unhinted = draw_svg(
+        &outlines,
+        gid,
+        DrawSettings::unhinted(Size::unscaled(), LocationRef::default()),
     );
-    Ok(TtPreviewView {
-        ppem,
-        units_per_em: doc.font.info.units_per_em,
-        advance,
-        hinted,
+    let sizes = sizes
+        .iter()
+        .map(|&ppem| {
+            let size = Size::new(f32::from(ppem));
+            let instance = problem
+                .is_empty()
+                .then(|| {
+                    HintingInstance::new(&outlines, size, LocationRef::default(), intent.options())
+                        .ok()
+                })
+                .flatten();
+            let hinted = match &instance {
+                Some(inst) => draw_svg(&outlines, gid, DrawSettings::hinted(inst, false)),
+                None => draw_svg(
+                    &outlines,
+                    gid,
+                    DrawSettings::unhinted(size, LocationRef::default()),
+                ),
+            };
+            let advance = f64::from(
+                font.glyph_metrics(size, LocationRef::default())
+                    .advance_width(gid)
+                    .unwrap_or(0.0),
+            );
+            TtSize {
+                ppem,
+                advance,
+                hinted,
+            }
+        })
+        .collect();
+    Ok(TtWaterfall {
+        units_per_em,
+        unhinted,
+        sizes,
         problem,
     })
+}
+
+/// "Show Point Indexes": each node's number in the exported TrueType outline.
+#[tauri::command]
+pub fn tt_points(
+    state: Doc,
+    glyph: String,
+    master_id: String,
+) -> CmdResult<Vec<(usize, usize, usize)>> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let (bytes, _) = crate::features::preview_font(doc, &master_id, None)?;
+    kernest_export::point_indexes(&bytes, &doc.font, &glyph, &master_id)
 }
 
 /// One glyph's outline as SVG path data in pixels, y down (screen space).
@@ -367,7 +479,7 @@ mod tests {
     #[test]
     fn tt_preview_hints_the_glyph_at_its_pixel_size() {
         let mut doc = hinted_doc();
-        let v = tt_preview_in(&mut doc, "H", "m01", 12).unwrap();
+        let v = tt_preview_in(&mut doc, "H", "m01", 12, TtIntent::Grayscale).unwrap();
         assert_eq!((v.ppem, v.units_per_em), (12, 1000));
         assert!(v.problem.is_empty(), "{}", v.problem);
         assert!(v.hinted.starts_with('M') && v.hinted.ends_with('Z'));
@@ -384,13 +496,13 @@ mod tests {
         );
         assert_eq!((top, bottom), (-8.0, 0.0), "{}", v.hinted);
         // Twice the size, twice the advance.
-        let big = tt_preview_in(&mut doc, "H", "m01", 24).unwrap();
+        let big = tt_preview_in(&mut doc, "H", "m01", 24, TtIntent::Grayscale).unwrap();
         assert!((big.advance - 2.0 * v.advance).abs() <= 1.0);
-        assert!(tt_preview_in(&mut doc, "H", "m01", 0).is_err());
-        assert!(tt_preview_in(&mut doc, "H", "m01", 513).is_err());
+        assert!(tt_preview_in(&mut doc, "H", "m01", 0, TtIntent::Grayscale).is_err());
+        assert!(tt_preview_in(&mut doc, "H", "m01", 513, TtIntent::Grayscale).is_err());
         doc.font.glyph_mut("H").unwrap().export = false;
         doc.preview = None;
-        let Err(e) = tt_preview_in(&mut doc, "H", "m01", 12) else {
+        let Err(e) = tt_preview_in(&mut doc, "H", "m01", 12, TtIntent::Grayscale) else {
             panic!("a glyph that doesn't export has no preview")
         };
         assert!(e.contains("doesn't export"), "{e}");
@@ -402,7 +514,7 @@ mod tests {
     #[test]
     fn tt_preview_shows_manual_hints() {
         let mut doc = hinted_doc();
-        let plain = tt_preview_in(&mut doc, "H", "m01", 11).unwrap();
+        let plain = tt_preview_in(&mut doc, "H", "m01", 11, TtIntent::Grayscale).unwrap();
         let h = doc.font.glyph("H").unwrap().layer("m01").unwrap().clone();
         let kernest_core::Shape::Path(p) = &h.shapes[0] else {
             panic!("H starts with a path")
@@ -422,10 +534,11 @@ mod tests {
             other2: None,
             rounding: kernest_core::TtRounding::Round,
             stem: None,
+            triple: false,
             extra: String::new(),
         };
         doc.font = kernest_core::tthints::set_hints(&doc.font, "H", "m01", vec![hint]).unwrap();
-        let hinted = tt_preview_in(&mut doc, "H", "m01", 11).unwrap();
+        let hinted = tt_preview_in(&mut doc, "H", "m01", 11, TtIntent::Grayscale).unwrap();
         assert!(hinted.problem.is_empty(), "{}", hinted.problem);
         assert_ne!(
             hinted.hinted, plain.hinted,
@@ -434,7 +547,57 @@ mod tests {
         // The left stem is the first contour.
         let edges = xs(hinted.hinted.split('Z').next().unwrap());
         let stem = (p.nodes[bottom[1]].x - p.nodes[bottom[0]].x) * 11.0 / 1000.0;
-        assert_eq!(edges[1] - edges[0], stem.round().max(1.0), "{edges:?}");
+        assert!(
+            (edges[1] - edges[0] - stem.round().max(1.0)).abs() < 1e-9,
+            "{edges:?}"
+        );
+    }
+
+    /// SMO-499: the waterfall, point numbers, and a hint that rounds under GDI
+    /// ClearType only.
+    #[test]
+    fn the_instructor_gets_sizes_points_and_gdi_rounding() {
+        let mut doc = hinted_doc();
+        let w = waterfall(&mut doc, "H", "m01", &[8, 80], TtIntent::Grayscale).unwrap();
+        assert_eq!(w.sizes.len(), 2);
+        assert!(w.unhinted.starts_with('M') && w.sizes[1].advance > w.sizes[0].advance);
+        let (bytes, _) = crate::features::preview_font(&mut doc, "m01", None).unwrap();
+        let points = kernest_export::point_indexes(&bytes, &doc.font, "H", "m01").unwrap();
+        let mut numbers: Vec<usize> = points.iter().map(|p| p.2).collect();
+        numbers.sort_unstable();
+        numbers.dedup();
+        assert!(
+            numbers.len() == points.len() && !points.is_empty(),
+            "{points:?}"
+        );
+
+        // Snap the top of the left stem (700 units is 7.7 px at 11 ppem).
+        let layer = doc.font.glyph("H").unwrap().layer("m01").unwrap().clone();
+        let kernest_core::Shape::Path(p) = &layer.shapes[0] else {
+            panic!("H starts with a path")
+        };
+        let top = (0..p.nodes.len())
+            .max_by(|&a, &b| p.nodes[a].y.total_cmp(&p.nodes[b].y))
+            .unwrap();
+        doc.font.masters[0].alignment_zones.clear();
+        let hint = kernest_core::TtHint {
+            kind: kernest_core::TtHintKind::Anchor,
+            horizontal: true,
+            origin: [0, top],
+            target: None,
+            direction: None,
+            other1: None,
+            other2: None,
+            rounding: kernest_core::TtRounding::GdiOnly,
+            stem: None,
+            triple: false,
+            extra: String::new(),
+        };
+        doc.font = kernest_core::tthints::set_hints(&doc.font, "H", "m01", vec![hint]).unwrap();
+        doc.revision += 1;
+        let gdi = tt_preview_in(&mut doc, "H", "m01", 11, TtIntent::ClearType).unwrap();
+        let dw = tt_preview_in(&mut doc, "H", "m01", 11, TtIntent::DirectWrite).unwrap();
+        assert_ne!(gdi.hinted, dw.hinted, "only GDI ClearType rounds");
     }
 
     #[test]
