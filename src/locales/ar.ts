@@ -3775,4 +3775,8 @@ export const ar: Dict = {
   "This PSD file is cut short.": "ملف PSD هذا مقطوع.",
   "PDF images can only be shown on Windows.": "لا يمكن عرض صور PDF إلا على Windows.",
   "Couldn't read the PDF.": "تعذّرت قراءة PDF.",
+  "Dropped PDF": "ملف PDF مُفلت",
+  "What should {file} be in {glyph}?": "بأي صورة تريد {file} في {glyph}؟",
+  "Outlines, imported from its shapes": "محيطات مستوردة من أشكاله",
+  "A picture behind the outline, to trace": "صورة خلف المحيط للتتبع",
 };
