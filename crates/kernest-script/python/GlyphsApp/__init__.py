@@ -15,7 +15,7 @@ import math
 
 __all__ = [
     "Glyphs", "GSFont", "GSGlyph", "GSLayer", "GSPath", "GSNode", "GSComponent",
-    "GSAnchor", "GSCustomParameter", "GSControlLayer", "Message", "NSPoint",
+    "GSAnchor", "GSCustomParameter", "GSInstance", "GSControlLayer", "Message", "NSPoint",
     "distance", "addPoints", "subtractPoints",
     "GSLINE", "GSCURVE", "GSQCURVE", "GSOFFCURVE", "GSSMOOTH", "LINE", "CURVE",
     "QCURVE", "OFFCURVE", "GSLTR", "GSRTL", "GSVertical",
@@ -31,6 +31,11 @@ GSLTR, GSRTL, GSVertical = 0, 2, 4
 _KERNING = {GSLTR: "kerning", GSRTL: "kerningRtl", GSVertical: "kerningVertical"}
 
 _IDENTITY = [1, 0, 0, 1, 0, 0]
+
+
+def _param(v):
+    """A custom parameter's text. Kernest reads true and false as 1 and 0."""
+    return str(int(v)) if isinstance(v, bool) else str(v)
 
 
 def _clean(v):
@@ -216,6 +221,15 @@ class _Proxy:
     def insert(self, i, value):
         at = self._indices()
         self._raw.insert(at[i] if i < len(at) else len(self._raw), self._unwrap(value))
+
+    def pop(self, i=-1):
+        item = self[i]
+        del self[i]
+        return item
+
+    def clear(self):
+        for i in reversed(self._indices()):
+            del self._raw[i]
 
     def remove(self, value):
         data = value._d
@@ -514,7 +528,7 @@ class _Anchors(_Proxy):
 
 class GSCustomParameter(_Strict):
     def __init__(self, name="", value="", _data=None):
-        self._d = _data if _data is not None else {"name": name, "value": str(value)}
+        self._d = _data if _data is not None else {"name": name, "value": _param(value)}
 
     @property
     def name(self):
@@ -526,7 +540,7 @@ class GSCustomParameter(_Strict):
 
     @value.setter
     def value(self, v):
-        self._d["value"] = str(v)
+        self._d["value"] = _param(v)
 
     @property
     def active(self):
@@ -550,9 +564,9 @@ class _Parameters:
     def __setitem__(self, name, value):
         for p in self._raw():
             if p["name"] == name:
-                p["value"] = str(value)
+                p["value"] = _param(value)
                 return
-        self._raw().append({"name": name, "value": str(value)})
+        self._raw().append({"name": name, "value": _param(value)})
 
     def __delitem__(self, name):
         self._o["customParameters"] = [p for p in self._raw() if p["name"] != name]
@@ -903,6 +917,8 @@ class _FontGlyphs:
         if isinstance(key, slice):
             return [GSGlyph(_data=g, _font=self._f) for g in glyphs[key]]
         data = self._f._by_name(key)
+        if not data and len(key) == 1:
+            return self._f.glyphForUnicode_(f"{ord(key):04X}")
         return GSGlyph(_data=data, _font=self._f) if data else None
 
     def __iter__(self):
@@ -979,8 +995,9 @@ class GSFontMaster(_Strict):
 
 
 class GSInstance(_Strict):
-    def __init__(self, data, font):
-        self._d, self._font = data, font
+    def __init__(self, data=None, font=None):
+        self._d = data if data is not None else {"name": "Regular", "location": {}}
+        self._font = font
 
     @property
     def name(self):
@@ -1154,7 +1171,11 @@ class GSFont(_Strict):
 
     @property
     def instances(self):
-        return [GSInstance(i, self) for i in self._d.get("instances", [])]
+        return _Proxy(self._d.setdefault("instances", []), lambda i: GSInstance(i, self), lambda v: v._d)
+
+    @instances.setter
+    def instances(self, values):
+        self._d["instances"] = [v._d for v in list(values)]
 
     @property
     def axes(self):
@@ -1279,12 +1300,19 @@ class _GlyphInfo:
         self.script = info.get("script")
 
 
+class _Defaults(dict):
+    """``Glyphs.defaults``: a setting that was never set reads as ``None``."""
+
+    def __missing__(self, key):
+        return None
+
+
 class _Application(_Strict):
     """``Glyphs``. Its ``font`` is set for each run."""
 
     def __init__(self):
         self._font = None
-        self._defaults = {}
+        self._defaults = _Defaults()
 
     @property
     def font(self):
@@ -1350,6 +1378,6 @@ def Message(message="", title="", OKButton=None):
 def _open(data, selection, info):
     """Points ``Glyphs.font`` at this run's font (called by the runner)."""
     Glyphs._font = GSFont(data, selection, info)
-    Glyphs._defaults = {}
+    Glyphs._defaults = _Defaults()
     builtins.Glyphs = Glyphs
     return Glyphs

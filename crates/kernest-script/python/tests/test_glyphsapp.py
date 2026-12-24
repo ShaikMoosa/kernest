@@ -111,6 +111,30 @@ class GlyphsAppTests(unittest.TestCase):
         self.assertEqual(self.font.customParameters["useTypoMetrics"], "1")
         self.assertEqual(self.font.masters[0].xHeight, 500)
 
+    def test_true_and_false_parameters_are_1_and_0(self):
+        self.font.customParameters["isFixedPitch"] = False
+        self.assertEqual(self.data["info"]["customParameters"], [{"name": "isFixedPitch", "value": "0"}])
+        self.font.customParameters["isFixedPitch"] = True
+        self.assertEqual(self.font.customParameters["isFixedPitch"], "1")
+
+    def test_instances_can_be_added_and_removed(self):
+        bold = GlyphsApp.GSInstance()
+        bold.name = "Bold"
+        self.font.instances.append(bold)
+        self.font.instances.append(GlyphsApp.GSInstance())
+        self.assertEqual([i["name"] for i in self.data["instances"]], ["Bold", "Regular"])
+        self.font.instances.remove(self.font.instances[0])
+        self.assertEqual(self.font.instances.pop().name, "Regular")
+        self.assertEqual(self.data["instances"], [])
+
+    def test_an_unset_default_is_none(self):
+        self.assertIsNone(GlyphsApp.Glyphs.defaults["com.example.unset"])
+
+    def test_a_character_finds_its_glyph(self):
+        self.assertEqual(self.font.glyphs["A"].name, "A")
+        self.data["glyphs"].append({"name": "Adieresis", "unicodes": ["00C4"], "layers": []})
+        self.assertEqual(self.font.glyphs["\u00c4"].name, "Adieresis")
+
     def test_tabs_are_reported(self):
         self.assertEqual(self.font._opened(), [])
         tab = self.font.newTab()
