@@ -127,6 +127,11 @@ fn jpeg_size(b: &[u8]) -> Option<(u32, u32)> {
             continue;
         }
         let marker = b[i + 1];
+        // Extra 0xFF bytes may pad the space before a marker.
+        if marker == 0xFF {
+            i += 1;
+            continue;
+        }
         // Start-of-frame markers (not DHT, JPG or DAC).
         if (0xC0..=0xCF).contains(&marker) && ![0xC4, 0xC8, 0xCC].contains(&marker) {
             let h = u16::from_be_bytes([b[i + 5], b[i + 6]]) as u32;
@@ -136,6 +141,13 @@ fn jpeg_size(b: &[u8]) -> Option<(u32, u32)> {
         i += 2 + u16::from_be_bytes([b[i + 2], b[i + 3]]) as usize;
     }
     None
+}
+
+/// A colour value that was multiplied by its alpha, divided back.
+fn straight(color: u32, alpha: u32, max: u32) -> u32 {
+    (color * max + alpha / 2)
+        .checked_div(alpha)
+        .map_or(0, |c| c.min(max))
 }
 
 /// A TIFF picture as PNG, for where TIFF can't be shown (the canvas and SVG glyphs).
@@ -154,12 +166,38 @@ pub fn tiff_to_png(data: &[u8]) -> Result<Vec<u8>, String> {
         ColorType::RGBA(d) => (png::ColorType::Rgba, d, 4),
         _ => return Err(UNSUPPORTED.into()),
     };
+    // "Associated" alpha has the colours already multiplied by it; PNG's are not.
+    let premultiplied = matches!(channels, 2 | 4)
+        && t.find_tag(tiff::tags::Tag::ExtraSamples)
+            .map_err(fail)?
+            .and_then(|v| v.into_u16_vec().ok())
+            .is_some_and(|v| v.first() == Some(&1));
     let (depth, pixels) = match (depth, t.read_image().map_err(fail)?) {
-        (8, DecodingResult::U8(v)) => (png::BitDepth::Eight, v),
-        (16, DecodingResult::U16(v)) => (
-            png::BitDepth::Sixteen,
-            v.into_iter().flat_map(u16::to_be_bytes).collect(),
-        ),
+        (8, DecodingResult::U8(mut v)) => {
+            if premultiplied {
+                for px in v.chunks_exact_mut(channels) {
+                    let (alpha, colors) = px.split_last_mut().expect("has alpha");
+                    for c in colors {
+                        *c = straight(*c as u32, *alpha as u32, u8::MAX as u32) as u8;
+                    }
+                }
+            }
+            (png::BitDepth::Eight, v)
+        }
+        (16, DecodingResult::U16(mut v)) => {
+            if premultiplied {
+                for px in v.chunks_exact_mut(channels) {
+                    let (alpha, colors) = px.split_last_mut().expect("has alpha");
+                    for c in colors {
+                        *c = straight(*c as u32, *alpha as u32, u16::MAX as u32) as u16;
+                    }
+                }
+            }
+            (
+                png::BitDepth::Sixteen,
+                v.into_iter().flat_map(u16::to_be_bytes).collect(),
+            )
+        }
         _ => return Err(UNSUPPORTED.into()),
     };
     let bytes = if depth == png::BitDepth::Sixteen {
@@ -630,6 +668,29 @@ mod tests {
         assert_eq!(picture_info(&tiff), Some((PictureKind::Tiff, 2, 1)));
         assert_eq!(png_size(&tiff_to_png(&tiff).unwrap()), Some((2, 1)));
         assert_eq!(picture_info(b"GIF89a"), None);
+        // Fill bytes before a marker.
+        let mut padded = jpeg.to_vec();
+        padded.splice(2..2, [0xFF, 0xFF]);
+        assert_eq!(picture_info(&padded), Some((PictureKind::Jpeg, 64, 32)));
+        // Premultiplied red at half alpha comes out as full red at half alpha.
+        let mut file = std::io::Cursor::new(Vec::new());
+        {
+            use tiff::encoder::{colortype::RGBA8, TiffEncoder};
+            let mut enc = TiffEncoder::new(&mut file).unwrap();
+            let mut image = enc.new_image::<RGBA8>(1, 1).unwrap();
+            image
+                .encoder()
+                .write_tag(tiff::tags::Tag::ExtraSamples, &[1u16][..])
+                .unwrap();
+            image.write_data(&[128, 0, 0, 128]).unwrap();
+        }
+        let out = tiff_to_png(&file.into_inner()).unwrap();
+        let mut reader = png::Decoder::new(std::io::Cursor::new(out))
+            .read_info()
+            .unwrap();
+        let mut pixel = [0; 4];
+        reader.next_frame(&mut pixel).unwrap();
+        assert_eq!(pixel, [255, 0, 0, 128]);
 
         let mut f = kernest_core::sample::sample_font();
         let dir = tempfile::tempdir().unwrap();

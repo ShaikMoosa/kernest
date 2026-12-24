@@ -4936,8 +4936,12 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                         <MetricField onInvalid={onError} label={t("Pixel size")} title={t("The bitmap's iColor size: a smaller size shows the picture larger.")} value={sel.ppem} disabled={disabled}
                           onCommit={(v) => {
                             const to = Math.max(1, Math.min(2048, Math.round(v)));
-                            pictureCall(() => backend.resizeGlyphBitmap(glyph, sel.ppem, to));
-                            setShownPicture(to);
+                            // A refused size leaves the selection where it was.
+                            pictureCall(async () => {
+                              const next = await backend.resizeGlyphBitmap(glyph, sel.ppem, to);
+                              setShownPicture(to);
+                              return next;
+                            });
                           }} />
                       )}
                       <MetricField onInvalid={onError} label="X" value={sel.x} disabled={disabled} onCommit={(v) => pictureCall(() => backend.placeGlyphPicture(glyph, key(sel), v, sel.y))} />
