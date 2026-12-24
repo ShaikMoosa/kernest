@@ -248,6 +248,12 @@ fn compiled_order(bytes: &[u8], font: &Font) -> Option<Vec<String>> {
         .collect()
 }
 
+/// Whether TrueType exports are to be hinted at all ("Export TrueType Hints").
+fn hints_wanted(font: &Font) -> bool {
+    use kernest_core::ttparams;
+    ttparams::flag(&font.info.custom_parameters, ttparams::EXPORT_HINTS) != Some(false)
+}
+
 /// The preview compile with the font's TrueType hinting applied, for the edit
 /// view's pixel preview. Uses the same settings and mappings as a TTF export, and
 /// the glyphs' manual TrueType hints (`master_id`'s, or at `location`).
@@ -259,6 +265,10 @@ pub fn hint_preview(
 ) -> Result<Vec<u8>, String> {
     let tmp =
         tempfile::tempdir().map_err(|e| format!("could not create a temporary folder: {e}"))?;
+    // "Export TrueType Hints" off: shown as it will export, unhinted.
+    if !hints_wanted(font) {
+        return Ok(ttf.to_vec());
+    }
     // The font's own programs take the autohinter's place (SMO-477).
     let auto = match keep::restore(ttf, font, false)? {
         Some(own) => own.bytes,
@@ -1328,8 +1338,9 @@ fn build(
     let hinting = font.info.hinting.clone().unwrap_or_default();
     // The TrueType bytes for TTF and WOFF2: hinted if asked (a failure is reported and
     // the unhinted font is used).
-    let own_hinting = kernest_core::truetype::is_kept(&font.info);
-    if opts.autohint && !own_hinting && (opts.ttf || opts.woff2 || opts.woff) {
+    let wanted = hints_wanted(font);
+    let own_hinting = wanted && kernest_core::truetype::is_kept(&font.info);
+    if wanted && opts.autohint && !own_hinting && (opts.ttf || opts.woff2 || opts.woff) {
         report.warnings.extend(hint::option_warnings(&hinting));
     }
     if own_hinting && (opts.ttf || opts.woff2 || opts.woff) {
@@ -1345,7 +1356,12 @@ fn build(
                   location: Option<&Location>,
                   autohint: bool|
      -> Vec<u8> {
-        if own_hinting || !opts.autohint || !autohint || !(opts.ttf || opts.woff2 || opts.woff) {
+        if !wanted
+            || own_hinting
+            || !opts.autohint
+            || !autohint
+            || !(opts.ttf || opts.woff2 || opts.woff)
+        {
             return bytes.to_vec();
         }
         match hint::autohint(bytes, &hinting, font, location, tmp.path(), name) {
@@ -1387,7 +1403,7 @@ fn build(
      -> Vec<u8> {
         let tt = hinted(report, label, name, bytes, location, autohint);
         // The hinting the font was opened with goes back in (SMO-477).
-        let tt = if opts.ttf || opts.woff2 || opts.woff {
+        let tt = if wanted && (opts.ttf || opts.woff2 || opts.woff) {
             match keep::restore(&tt, source, layers.is_none()) {
                 Ok(Some(h)) => {
                     report

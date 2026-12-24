@@ -781,6 +781,14 @@ export const ENGINE_MESSAGES = [
   // SMO-72 part 3: manual TrueType hints in exports
   "{label}: manual TrueType hints left out of {n} glyph{s} ({list}): {reason}.",
   "{label}: manual TrueType hints were left out: the font has no glyph names to find the glyphs by.",
+  // SMO-498: TrueType zones and stems
+  "This master has no PostScript stems to copy.",
+  "This master has no PostScript zones to copy.",
+  "Every TrueType zone needs a name.",
+  "Two TrueType zones have the same name.",
+  "Zone positions and sizes must be numbers.",
+  "Two TrueType stems have the same name.",
+  "{label}: TrueType hinting: the filter of \"{name}\" couldn't be read, so it applies to every glyph.",
   "{label}: {e}; exported without the manual TrueType hints.",
   "the glyph is exported as components",
   "the glyph has no outline in the font",

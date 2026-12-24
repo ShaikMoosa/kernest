@@ -654,6 +654,13 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .fi-hint-rows { display: flex; flex-direction: column; gap: var(--k-space-4); }
 .fi-hint-row { display: flex; align-items: flex-end; gap: var(--k-space-8); }
 .fi-hint-editor > .btn { align-self: flex-start; }
+.tt-row, .tt-settings { flex-wrap: wrap; }
+.tt-delta-dialog.dialog { width: min(560px, calc(100vw - 48px)); }
+.tt-delta-body { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: var(--k-space-12); }
+.tt-delta-table { border-collapse: collapse; }
+.tt-delta-table th, .tt-delta-table td { padding: var(--k-space-4) var(--k-space-8); text-align: center; font-variant-numeric: tabular-nums; }
+.tt-delta-cell { min-width: 40px; min-height: 32px; justify-content: center; }
+.tt-delta-cell.set, .tt-has-delta { border-color: var(--k-accent-default); font-weight: 600; }
 .fi-sub { margin: 0; }
 .fi-vf { display: flex; flex-direction: column; gap: var(--k-space-8); }
 .fi-vf-axis { gap: var(--k-space-4); }

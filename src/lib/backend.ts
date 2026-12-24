@@ -654,7 +654,30 @@ export interface VerticalMetrics {
   underlinePosition?: number | null;
 }
 
+/** Delta steps (eighths of a pixel) by design location, then by ppem. */
+export type TtDeltas = Record<string, Record<string, number>>;
+
+export interface TtZone {
+  name: string;
+  position: number;
+  size: number;
+  align?: string | null;
+  filter?: string | null;
+  deltas?: TtDeltas;
+}
+
+export interface TtStem {
+  name: string;
+  horizontal: boolean;
+  width: number;
+  filter?: string | null;
+  deltas?: TtDeltas;
+}
+
 export interface MasterView {
+  ttZones?: TtZone[] | null;
+  ttStems?: TtStem[] | null;
+  deltaKey?: string;
   id: string;
   name: string;
   location: Location;
@@ -1083,6 +1106,9 @@ export interface FontInfo {
   /** Missing in the browser preview. */
   namedMetrics?: NamedMetric[];
   stemFilters?: Record<string, string>;
+  deltaMasterId?: string | null;
+  /** The font's own TTFZones: its family zones. */
+  ttFamilyZones?: TtZone[] | null;
   familyName: string;
   /** By Glyphs language tag; missing in the browser preview. */
   localizedFamilyNames?: Record<string, string>;
@@ -1457,6 +1483,10 @@ export interface Backend {
   setCustomParameters(parameters: CustomParameter[]): Promise<FontInfo>;
   /** One master's custom parameters (OS/2 values per master, SMO-27). */
   setMasterCustomParameters(masterId: string, parameters: CustomParameter[]): Promise<FontInfo>;
+  /** A master's TrueType zones and stems (SMO-498); null uses the PostScript ones again. */
+  setTtZones(masterId: string, zones: TtZone[] | null): Promise<FontInfo>;
+  setTtStems(masterId: string, stems: TtStem[] | null): Promise<FontInfo>;
+  ttFromPostscript(masterId: string, stems: boolean): Promise<FontInfo>;
   setVirtualMasters(virtualMasters: VirtualMaster[]): Promise<FontInfo>;
   /** Replaces the number values for feature tokens. */
   setNumbers(numbers: Record<string, Record<string, number>>): Promise<FontInfo>;
@@ -2212,6 +2242,9 @@ const tauriBackend: Backend = {
   clearCidMapping: () => invoke("clear_cid_mapping"),
   setCustomParameters: (parameters) => invoke("set_custom_parameters", { parameters }),
   setMasterCustomParameters: (masterId, parameters) => invoke("set_master_custom_parameters", { masterId, parameters }),
+  setTtZones: (masterId, zones) => invoke("set_tt_zones", { masterId, zones }),
+  setTtStems: (masterId, stems) => invoke("set_tt_stems", { masterId, stems }),
+  ttFromPostscript: (masterId, stems) => invoke("tt_from_postscript", { masterId, stems }),
   setVirtualMasters: (virtualMasters) => invoke("set_virtual_masters", { virtualMasters }),
   setNumbers: (numbers) => invoke("set_numbers", { numbers }),
   describeFeatureToken: (token) => invoke("describe_feature_token", { token }),
@@ -2998,6 +3031,15 @@ const mockBackend: Backend = {
   },
   async describeFeatureToken() {
     throw "Token previews need the desktop app (npm run tauri dev).";
+  },
+  async setTtZones() {
+    throw "Custom parameters need the desktop app (npm run tauri dev).";
+  },
+  async setTtStems() {
+    throw "Custom parameters need the desktop app (npm run tauri dev).";
+  },
+  async ttFromPostscript() {
+    throw "Custom parameters need the desktop app (npm run tauri dev).";
   },
   async setMasterCustomParameters() {
     throw "Custom parameters need the desktop app (npm run tauri dev).";

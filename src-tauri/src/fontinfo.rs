@@ -1,5 +1,6 @@
 //! Commands for Font Info (family, axes, masters, instances) and compatibility.
 
+use kernest_core::ttparams::{TtStem, TtZone};
 use std::collections::BTreeMap;
 
 use kernest_core::interpolate::{check_glyph, default_master};
@@ -83,6 +84,11 @@ pub struct MasterView {
     custom_parameters: Vec<kernest_core::CustomParameter>,
     /// Glyphs' stock icon name, kept for Save As .glyphs (SMO-68).
     icon_name: Option<String>,
+    /// The `TTFZones` and `TTFStems` parameters, read (SMO-498).
+    tt_zones: Option<Vec<TtZone>>,
+    tt_stems: Option<Vec<TtStem>>,
+    /// The name TrueType deltas file this master's column under.
+    delta_key: String,
     /// The glyph the master's icon is drawn from, if it is in the font.
     icon_glyph: Option<String>,
 }
@@ -92,6 +98,10 @@ pub struct MasterView {
 pub struct FontInfoView {
     named_metrics: Vec<kernest_core::NamedMetric>,
     stem_filters: BTreeMap<String, String>,
+    /// The master whose TrueType zones and stems carry the deltas and filters.
+    delta_master_id: Option<String>,
+    /// The font's own `TTFZones`: its family zones.
+    tt_family_zones: Option<Vec<TtZone>>,
     family_name: String,
     localized_family_names: BTreeMap<String, String>,
     units_per_em: u16,
@@ -155,6 +165,8 @@ fn info_view(doc: &Document) -> FontInfoView {
     FontInfoView {
         named_metrics: f.info.named_metrics.clone(),
         stem_filters: f.info.stem_filters.clone(),
+        tt_family_zones: kernest_core::ttparams::zones(&f.info.custom_parameters),
+        delta_master_id: kernest_core::ttparams::delta_master(f).map(|m| m.id.clone()),
         family_name: f.info.family_name.clone(),
         localized_family_names: f.info.localized_family_names.clone(),
         units_per_em: f.info.units_per_em,
@@ -177,6 +189,9 @@ fn info_view(doc: &Document) -> FontInfoView {
                 vertical: m.vertical,
                 custom_parameters: m.custom_parameters.clone(),
                 icon_name: m.icon_name.clone(),
+                tt_zones: kernest_core::ttparams::zones(&m.custom_parameters),
+                tt_stems: kernest_core::ttparams::stems(&m.custom_parameters),
+                delta_key: kernest_core::ttparams::location_key(f, &m.location),
                 icon_glyph: structure::master_icon_glyph(f, m).map(str::to_string),
             })
             .collect(),
@@ -409,6 +424,49 @@ pub fn set_custom_parameters(
         kernest_import::check_parameter_value(p.name.trim(), &p.value)?;
     }
     edit(&state, |f| structure::set_custom_parameters(f, parameters))
+}
+
+/// Replaces a master's TrueType zones (`None`: use its PostScript zones again).
+#[tauri::command]
+pub fn set_tt_zones(
+    state: Doc,
+    master_id: String,
+    zones: Option<Vec<TtZone>>,
+) -> CmdResult<FontInfoView> {
+    edit(&state, |f| {
+        kernest_core::ttparams::set_zones(f, &master_id, zones.as_deref())
+    })
+}
+
+#[tauri::command]
+pub fn set_tt_stems(
+    state: Doc,
+    master_id: String,
+    stems: Option<Vec<TtStem>>,
+) -> CmdResult<FontInfoView> {
+    edit(&state, |f| {
+        kernest_core::ttparams::set_stems(f, &master_id, stems.as_deref())
+    })
+}
+
+/// "Get PostScript values": the master's zones or stems as TrueType ones.
+#[tauri::command]
+pub fn tt_from_postscript(state: Doc, master_id: String, stems: bool) -> CmdResult<FontInfoView> {
+    edit(&state, |f| {
+        let m = f
+            .master(&master_id)
+            .ok_or_else(|| format!("No master with id \"{master_id}\""))?;
+        let (zones, list) = kernest_core::ttparams::from_postscript(m);
+        if stems && list.is_empty() {
+            Err("This master has no PostScript stems to copy.".into())
+        } else if !stems && zones.is_empty() {
+            Err("This master has no PostScript zones to copy.".into())
+        } else if stems {
+            kernest_core::ttparams::set_stems(f, &master_id, Some(&list))
+        } else {
+            kernest_core::ttparams::set_zones(f, &master_id, Some(&zones))
+        }
+    })
 }
 
 /// Replaces one master's custom parameters; each value must be valid Glyphs syntax.

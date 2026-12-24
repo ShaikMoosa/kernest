@@ -199,6 +199,9 @@ const VARIATION_FEATURES: &[&str] = &["rvrn", "rclt"];
 
 /// Whether a parameter of this name changes what an export builds (or is reported).
 pub fn handles(name: &str) -> bool {
+    if crate::ttparams::SETTINGS.contains(&name) {
+        return true;
+    }
     const APPLIED: &[&str] = &[
         "Add Class",
         "Add Prefix",
@@ -296,6 +299,15 @@ pub fn apply(font: &Font, params: &[CustomParameter]) -> (Font, Overrides, Vec<S
         let text = plain(&p.value);
         let value = text.as_str();
         match p.name.as_str() {
+            // TrueType hinting settings (SMO-498): the export reads them from the
+            // font, so a style's takes the place of the font's and the masters'.
+            name if crate::ttparams::SETTINGS.contains(&name) => {
+                out.info.custom_parameters.retain(|q| q.name != name);
+                out.info.custom_parameters.push(p.clone());
+                for m in &mut out.masters {
+                    m.custom_parameters.retain(|q| q.name != name);
+                }
+            }
             "Add Class" => match name_and_code(value) {
                 Some((name, code)) => {
                     let code = code.trim_start_matches('[').trim_end_matches([']', ';']);
