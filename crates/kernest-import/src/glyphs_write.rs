@@ -16,6 +16,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use kernest_core::color::Paint;
+use kernest_core::color::StrokeAlign;
 use kernest_core::{Font, Glyph, Guide, KernPair, Layer, NodeKind, Shape};
 
 /// Writes `font` as a Glyphs 3 `.glyphs` file at `path`.
@@ -762,10 +763,11 @@ fn paint_attr(font: &Font, l: &Layer, paint: &Paint) -> String {
 /// A colour layer: a palette layer (`colorPalette`) for an opaque solid colour,
 /// otherwise a full-colour layer whose shapes carry the fill or gradient.
 fn color_layer(font: &Font, l: &Layer) -> Option<String> {
-    let paint = &l.color.as_ref()?.paint;
+    let info = l.color.as_ref()?;
+    let paint = &info.paint;
     let gid = q(&l.master_id);
     let lid = q(l.id.as_deref().unwrap_or(&l.master_id));
-    if let Paint::Solid { color, alpha } = paint {
+    if let (Paint::Solid { color, alpha }, None) = (paint, &info.stroke) {
         // The text colour only exists as a palette layer.
         if *alpha >= 1.0 || *color == kernest_core::color::TEXT_COLOR {
             return Some(format!(
@@ -775,7 +777,20 @@ fn color_layer(font: &Font, l: &Layer) -> Option<String> {
             ));
         }
     }
-    let attr = paint_attr(font, l, paint);
+    let mut attr = paint_attr(font, l, paint);
+    if let Some(s) = &info.stroke {
+        let position = match s.align {
+            StrokeAlign::Left => "\nstrokePos = 1;",
+            StrokeAlign::Center => "",
+            StrokeAlign::Right => "\nstrokePos = 0;",
+        };
+        let _ = write!(
+            attr,
+            "\nstrokeColor = {};{position}\nstrokeWidth = {};",
+            rgba(font, s.color, s.alpha),
+            num(s.width)
+        );
+    }
     Some(format!(
         "{{\nassociatedMasterId = {gid};\nattr = {{\ncolor = 1;\n}};\nlayerId = {lid};\nname = Color;\n{}\n}}",
         layer_body_with(l, Some(&attr))

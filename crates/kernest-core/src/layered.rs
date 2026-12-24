@@ -137,12 +137,10 @@ pub fn color_font(font: &Font) -> Result<Font, String> {
             let mut layer = Layer::new(&base, width);
             layer.shapes = drawn.shapes;
             layer.id = Some(g.new_layer_id(&base));
-            layer.color = Some(ColorInfo {
-                paint: Paint::Solid {
-                    color: i as u16,
-                    alpha: 1.0,
-                },
-            });
+            layer.color = Some(ColorInfo::new(Paint::Solid {
+                color: i as u16,
+                alpha: 1.0,
+            }));
             g.layers.push(layer);
         }
     }

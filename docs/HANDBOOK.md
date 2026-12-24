@@ -1013,12 +1013,14 @@ Kernest makes colour fonts in the **COLRv1** format: glyphs built from coloured 
    - **Linear gradient:** from a start point to an end point, in font units.
    - **Radial gradient:** outwards from a centre, up to a radius.
    - Gradients go through two or more colour stops, each with a palette colour, a position and an opacity.
+   - **Stroke:** type a width to draw a line along the layer's paths, over the fill, in its own palette colour and opacity. **Left (inside)**, **Centred** and **Right (outside)** say which side of the path the line lies on; left and right follow the path's direction, so on an outline drawn the PostScript way left is inside. For a line only, set the fill's opacity to 0. Open paths can be stroked too.
+4. **On the canvas:** with the select tool, the colour layer you're editing shows knobs for its gradient. Drag the two ends of a linear gradient, or a radial gradient's centre and radius. A layer that looks the same in every master changes in all of them; one whose masters already differ changes in the current master only.
 
 By default a colour layer's paint is the same in every master. In the **Paint…** dialog the **Master** list lets you give one master its own paint — gradient points, stops and opacities — while the others keep theirs; **All masters** sets every master at once. Colour layers must match point for point across masters, like the outlines, and they interpolate in variable fonts.
 
 For colour that changes between masters, Font settings › **Per-master colours** gives a master its own palette: tick the master, then edit its colours. On export Kernest stacks the masters' colours as cross-fading layers, so a variable font shows each master's palette exactly at its location and blends between them.
 
-On export, every colour layer becomes a glyph of its own (`O.color0`, `O.color1`, …), and Kernest writes the `COLR` and `CPAL` tables into TTF, OTF, WOFF2 and WOFF files, static and variable. Every palette goes into `CPAL` in order; apps show the first one unless you pick another. Glyphs whose layers are all solid, opaque colours also get a COLRv0 record, so Windows 10 and older apps can show them in colour too. In variable fonts, gradient points, stop positions and opacities that differ between masters are written as COLRv1 variation deltas, so they interpolate along with the outlines.
+On export, every colour layer becomes a glyph of its own, and a stroke becomes another over it (`O.color0`, `O.color1`, …), and Kernest writes the `COLR` and `CPAL` tables into TTF, OTF, WOFF2 and WOFF files, static and variable. Every palette goes into `CPAL` in order; apps show the first one unless you pick another. Glyphs whose layers are all solid, opaque colours also get a COLRv0 record, so Windows 10 and older apps can show them in colour too. In variable fonts, gradient points, stop positions and opacities that differ between masters are written as COLRv1 variation deltas, so they interpolate along with the outlines.
 
 ### Layered colour fonts
 

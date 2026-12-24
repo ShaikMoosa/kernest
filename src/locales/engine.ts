@@ -365,6 +365,7 @@ export const ENGINE_MESSAGES = [
   "A radial gradient needs a radius above 0.",
   "The palette has no colour {n}.",
   "A gradient needs at least two colour stops.",
+  "A stroke width must be between 0 and 10000.",
   "Stop positions and opacities must be between 0 and 1.",
   "{who}: {a} colour layers, {ref} has {b}",
   "{who} · colour layer {n}",

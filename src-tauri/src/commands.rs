@@ -253,6 +253,9 @@ pub struct ColorLayerView {
     /// Outline as SVG path data in font units (y up).
     svg: String,
     paint: kernest_core::color::Paint,
+    stroke: Option<kernest_core::color::ColorStroke>,
+    /// The stroke's outline as SVG path data; empty without a stroke.
+    stroke_svg: String,
 }
 
 /// `glyph`'s colour layers in master `master_id`, bottom to top.
@@ -263,10 +266,16 @@ pub(crate) fn color_views(
 ) -> Vec<ColorLayerView> {
     g.color_layers(master_id)
         .filter_map(|l| {
+            let color = l.color.as_ref()?;
+            let stroke_svg = color.stroke.map_or_else(String::new, |s| {
+                svg_path(font, &kernest_core::color::stroke_outline(font, l, &s))
+            });
             Some(ColorLayerView {
                 key: l.key().to_string(),
                 svg: svg_path(font, l),
-                paint: l.color.as_ref()?.paint.clone(),
+                paint: color.paint.clone(),
+                stroke: color.stroke,
+                stroke_svg,
             })
         })
         .collect()
@@ -543,6 +552,9 @@ pub struct LayerView {
     /// The paint of this layer, when it is a colour layer.
     #[serde(skip_serializing_if = "Option::is_none")]
     paint: Option<kernest_core::color::Paint>,
+    stroke: Option<kernest_core::color::ColorStroke>,
+    /// Whether this colour layer looks different in another master.
+    paint_varies: bool,
     /// Local guides of this layer.
     pub(crate) guides: Vec<Guide>,
     /// Global guides of this layer's master, drawn in every glyph.
@@ -859,6 +871,8 @@ pub(crate) fn layer_view_font(
         color_layers: color_views(font, g, &layer.master_id),
         palette: css_palette_at(font, &layer.master_id),
         paint: layer.color.as_ref().map(|c| c.paint.clone()),
+        stroke: layer.color.as_ref().and_then(|c| c.stroke),
+        paint_varies: kernest_core::color::varies(font, g, layer.key()),
         guides: layer.guides.clone(),
         master_guides: master.guides.clone(),
         background,

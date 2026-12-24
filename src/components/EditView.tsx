@@ -5,7 +5,7 @@ import { TextGlyphList } from "./TextGlyphList";
 import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
 import { timing } from "../lib/hoiTiming";
-import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type SmartAxis } from "../lib/backend";
+import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type SmartAxis } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
 import { SmartDialog, type SmartDialogMode, type SmartSettings } from "./SmartDialog";
@@ -23,6 +23,7 @@ import { evalField, handleInfo, referencePoint, scaleSelection, selectedBounds, 
 import { classifyHeight, zoneRange, type ZoneMark } from "../lib/zones";
 import { combineSelection, extendLasso, insidePolygon, isLassoClick, selectModeFor, type LassoPt, type SelectMode } from "../lib/lasso";
 import { ColorGlyph } from "./ColorGlyph";
+import { GradientKnobs } from "./GradientKnobs";
 import { DELTA_SHIFTS, deltaShifts, hasHint, hintsFor, indexOfHint, makeDelta, makeHint, MARKER_ON_NODE, NODES_NEEDED, pickNode, withDeltaShifts } from "../lib/ttHints";
 import { PaintDialog } from "./PaintDialog";
 import { PixelPreviewPanel } from "./PixelPreviewPanel";
@@ -483,10 +484,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       onError(e);
     }
   }, [glyph, masterId, onCommitted, onError]);
-  const savePaint = useCallback(async (paint: Paint, scope: string) => {
-    const r = scope === "all"
-      ? await backend.setColorPaint(glyph, masterId, paint)
-      : await backend.setMasterPaint(glyph, masterId, scope, paint);
+  const savePaint = useCallback(async (paint: Paint, stroke: ColorStroke | null, scope: string) => {
+    const r = await backend.setColorStyle(glyph, masterId, scope === "all" ? null : scope, paint, stroke);
     setPainting(false);
     onCommitted(r.status);
     setLayersVersion((n) => n + 1);
@@ -539,6 +538,21 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   }, [glyph, masterId, master, onCommitted, onPickLayer, onError]);
 
   const [layer, setLayer] = useState<LayerView | null>(null);
+  // The paint while a gradient knob is being dragged.
+  const [knobPaint, setKnobPaint] = useState<Paint | null>(null);
+  const dragPaint = useCallback(async (paint: Paint) => {
+    try {
+      // Masters that already differ keep their own colour.
+      const r = layer?.paintVaries
+        ? await backend.setMasterPaint(glyph, masterId, layer.masterId, paint)
+        : await backend.setColorPaint(glyph, masterId, paint);
+      onCommitted(r.status);
+      setLayersVersion((n) => n + 1);
+      backend.glyphLayer(glyph, masterId).then(setLayer, onError);
+    } catch (e) {
+      onError(e);
+    }
+  }, [glyph, masterId, layer, onCommitted, onError]);
   // Counts this tab's own edits, so the preview pane redraws after each one.
   const [layerRev, setLayerRev] = useState(0);
   useEffect(() => setLayerRev((r) => r + 1), [layer]);
@@ -3668,7 +3682,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           {/* Colour layers, over the glyph's fill, under its points */}
           {(layer?.colorLayers?.length ?? 0) > 0 && (
             <g transform={`translate(${view.ox} ${view.oy}) scale(${view.s} ${view.s})`} pointerEvents="none">
-              <ColorGlyph layers={layer?.colorLayers ?? []} palette={layer?.palette ?? []}
+              <ColorGlyph layers={(layer?.colorLayers ?? []).map((l) => (knobPaint && l.key === masterId ? { ...l, paint: knobPaint } : l))} palette={layer?.palette ?? []}
                 opacity={currentLayer?.kind === "color" ? 0.55 : 0.35} highlight={currentLayer?.kind === "color" ? masterId : undefined} />
             </g>
           )}
@@ -4040,6 +4054,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           {pencilPts && pencilPts.length > 1 && <polyline className="pencil-stroke" points={pencilPts.map((p) => `${p.x},${p.y}`).join(" ")} pointerEvents="none" />}
           {lassoPts && lassoPts.length > 1 && <polygon className="marquee" points={lassoPts.map((p) => `${p.x},${p.y}`).join(" ")} pointerEvents="none" />}
           {marquee && <rect className="marquee" x={Math.min(marquee.x0, marquee.x1)} y={Math.min(marquee.y0, marquee.y1)} width={Math.abs(marquee.x1 - marquee.x0)} height={Math.abs(marquee.y1 - marquee.y0)} />}
+          {activeTool === "select" && currentLayer?.kind === "color" && layer?.paint && !layer.glyphLocked && (
+            <GradientKnobs key={masterId} paint={layer.paint} toScreen={toScreen} toWorld={toWorld} onPreview={setKnobPaint} onCommit={dragPaint} />
+          )}
         </svg>
         <CanvasScrollBars width={size.w} height={size.h}
           box={boundsOf([
@@ -5060,7 +5077,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         }} />;
       })()}
       {painting && layer?.paint && (
-        <PaintDialog glyph={glyph} paint={layer.paint} palette={layer.palette ?? []} width={layer.width}
+        <PaintDialog glyph={glyph} paint={layer.paint} stroke={layer.stroke ?? null} palette={layer.palette ?? []} width={layer.width}
           height={layer.metrics.capHeight}
           masters={layerList.filter((l) => l.kind === "master").map((l) => ({ id: l.masterId, name: l.masterName }))}
           onLoadMaster={(mid) => backend.masterColorPaint(glyph, masterId, mid)}

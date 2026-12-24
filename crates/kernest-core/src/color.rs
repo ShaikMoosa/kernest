@@ -9,7 +9,7 @@ use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::model::{Font, Glyph, Layer};
+use crate::model::{Font, Glyph, Layer, Shape};
 
 type R<T> = Result<T, String>;
 
@@ -199,6 +199,96 @@ fn check_stops(stops: &[ColorStop]) -> R<()> {
 #[serde(rename_all = "camelCase")]
 pub struct ColorInfo {
     pub paint: Paint,
+    /// A line drawn along the layer's paths, over the fill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke: Option<ColorStroke>,
+}
+
+impl ColorInfo {
+    pub fn new(paint: Paint) -> Self {
+        Self {
+            paint,
+            stroke: None,
+        }
+    }
+
+    /// The palette indices the fill and the stroke use.
+    pub fn colors(&self) -> impl Iterator<Item = u16> + '_ {
+        self.paint
+            .colors()
+            .chain(self.stroke.iter().map(|s| s.color))
+    }
+}
+
+/// Which side of its path a colour stroke lies on, as the path runs. On an outline
+/// drawn the PostScript way, left is inside and right is outside.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StrokeAlign {
+    #[default]
+    Center,
+    Left,
+    Right,
+}
+
+impl StrokeAlign {
+    /// The pen's position: where the path sits in its stroke.
+    fn position(self) -> f64 {
+        match self {
+            Self::Center => 0.0,
+            Self::Left => 100.0,
+            Self::Right => -100.0,
+        }
+    }
+}
+
+/// The stroke of a colour layer (SVG's and Glyphs' colour stroke).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColorStroke {
+    /// Palette index.
+    pub color: u16,
+    #[serde(default = "one")]
+    pub alpha: f64,
+    /// Width in font units.
+    pub width: f64,
+    #[serde(default)]
+    pub align: StrokeAlign,
+}
+
+impl ColorStroke {
+    fn check(&self, palette_size: usize) -> R<()> {
+        if !(self.width > 0.0 && self.width <= 10_000.0) {
+            return Err("A stroke width must be between 0 and 10000.".into());
+        }
+        Paint::Solid {
+            color: self.color,
+            alpha: self.alpha,
+        }
+        .check(palette_size)
+    }
+}
+
+/// The outlines a colour stroke draws: every path of `layer`, components included,
+/// drawn with a pen of the stroke's width.
+pub fn stroke_outline(font: &Font, layer: &Layer, stroke: &ColorStroke) -> Layer {
+    let pen = crate::stroke::PathStroke {
+        width: stroke.width,
+        position: stroke.align.position(),
+        ..Default::default()
+    };
+    let mut paths = Vec::new();
+    crate::geometry::for_each_path(font, layer, &crate::model::IDENTITY, 0, &mut |p, t| {
+        let mut p = p.clone();
+        for n in &mut p.nodes {
+            (n.x, n.y) = crate::geometry::apply(t, n.x, n.y);
+        }
+        p.stroke = Some(pen.clone());
+        paths.push(Shape::Path(p));
+    });
+    let mut pens = Layer::new(&layer.master_id, layer.width);
+    pens.shapes = paths;
+    crate::stroke::expand_layer(font, &pens)
 }
 
 impl Glyph {
@@ -251,7 +341,7 @@ pub fn set_palettes(font: &Font, palettes: Vec<Vec<Color>>) -> R<Font> {
         .iter()
         .flat_map(|g| g.layers.iter())
         .filter_map(|l| l.color.as_ref())
-        .flat_map(|c| c.paint.colors())
+        .flat_map(|c| c.colors())
         .filter(|&c| c != TEXT_COLOR)
         .max();
     if let Some(i) = used.filter(|i| *i as usize >= size) {
@@ -290,9 +380,7 @@ pub fn add_color_layer(font: &Font, glyph: &str, master_id: &str) -> R<(Font, St
             l.shapes = master.shapes.clone();
         }
         l.id = Some(g.new_layer_id(m));
-        l.color = Some(ColorInfo {
-            paint: paint.clone(),
-        });
+        l.color = Some(ColorInfo::new(paint.clone()));
         if m == master_id {
             key = l.id.clone();
         }
@@ -313,9 +401,8 @@ pub fn set_paint(font: &Font, glyph: &str, key: &str, paint: Paint) -> R<Font> {
     let keys = same_position(font, g, i);
     let g = f.glyph_mut(glyph).expect("glyph exists");
     for k in keys {
-        g.layer_mut(&k).expect("layer exists").color = Some(ColorInfo {
-            paint: paint.clone(),
-        });
+        let color = &mut g.layer_mut(&k).expect("layer exists").color;
+        color.as_mut().expect("a colour layer").paint = paint.clone();
     }
     Ok(f)
 }
@@ -353,7 +440,7 @@ pub fn set_master_palettes(
         .iter()
         .flat_map(|g| g.color_layers(master_id))
         .filter_map(|l| l.color.as_ref())
-        .flat_map(|c| c.paint.colors())
+        .flat_map(|c| c.colors())
         .filter(|&c| c != TEXT_COLOR)
         .max();
     if let Some(i) = used.filter(|i| *i as usize >= size) {
@@ -390,21 +477,76 @@ pub fn set_master_paint(
         .map(|l| l.key().to_string())
         .ok_or_else(|| format!("\"{glyph}\" has no colour layer {} in that master.", i + 1))?;
     let g = f.glyph_mut(glyph).expect("glyph exists");
-    g.layer_mut(&target).expect("layer exists").color = Some(ColorInfo { paint });
+    let color = &mut g.layer_mut(&target).expect("layer exists").color;
+    color.as_mut().expect("a colour layer").paint = paint;
+    Ok(f)
+}
+
+/// Sets or removes a colour layer's stroke. With `master_id`, only that master's
+/// values change; a layer is stroked in every master or in none, so masters without
+/// a stroke yet take this one.
+pub fn set_stroke(
+    font: &Font,
+    glyph: &str,
+    key: &str,
+    master_id: Option<&str>,
+    stroke: Option<ColorStroke>,
+) -> R<Font> {
+    if let Some(s) = &stroke {
+        let size = match master_id {
+            Some(m) => effective_palettes(font, m).first().map_or(0, Vec::len),
+            None => font.palette_size(),
+        };
+        s.check(size)?;
+    }
+    let mut f = font.clone();
+    let g = f
+        .glyph(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
+    let (_, i) = position(g, key)?;
+    let keys = same_position(font, g, i);
+    let g = f.glyph_mut(glyph).expect("glyph exists");
+    for k in keys {
+        let l = g.layer_mut(&k).expect("layer exists");
+        let here = master_id.is_none_or(|m| l.master_id == m);
+        let color = l.color.as_mut().expect("a colour layer");
+        if here || stroke.is_none() || color.stroke.is_none() {
+            color.stroke = stroke;
+        }
+    }
     Ok(f)
 }
 
 /// The paint of the colour layer at `key`'s stack position in `master_id`, so the UI can
 /// edit one master's colour without disturbing the others.
 pub fn master_paint(font: &Font, glyph: &str, key: &str, master_id: &str) -> R<Paint> {
+    master_info(font, glyph, key, master_id).map(|c| c.paint)
+}
+
+/// The paint and stroke of the colour layer at `key`'s stack position in `master_id`.
+pub fn master_info(font: &Font, glyph: &str, key: &str, master_id: &str) -> R<ColorInfo> {
     let g = font
         .glyph(glyph)
         .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
     let (_, i) = position(g, key)?;
     g.color_layers(master_id)
         .nth(i)
-        .and_then(|l| l.color.as_ref().map(|c| c.paint.clone()))
+        .and_then(|l| l.color.clone())
         .ok_or_else(|| format!("\"{glyph}\" has no colour layer {} in that master.", i + 1))
+}
+
+/// Whether the paint of the colour layer at `key` differs between masters.
+pub fn varies(font: &Font, g: &Glyph, key: &str) -> bool {
+    let Ok((_, i)) = position(g, key) else {
+        return false;
+    };
+    let paints: Vec<&Paint> = font
+        .masters
+        .iter()
+        .filter_map(|m| g.color_layers(&m.id).nth(i))
+        .filter_map(|l| l.color.as_ref().map(|c| &c.paint))
+        .collect();
+    paints.windows(2).any(|w| w[0] != w[1])
 }
 
 /// Whether colour differs between masters: a palette override, or a colour layer whose
@@ -424,11 +566,11 @@ pub fn varies_between_masters(font: &Font) -> bool {
             return false;
         }
         (0..g.color_layers(&default).count()).any(|i| {
-            let paints: Vec<&Paint> = font
+            let paints: Vec<&ColorInfo> = font
                 .masters
                 .iter()
                 .filter_map(|m| g.color_layers(&m.id).nth(i))
-                .filter_map(|l| l.color.as_ref().map(|c| &c.paint))
+                .filter_map(|l| l.color.as_ref())
                 .collect();
             paints.windows(2).any(|w| w[0] != w[1])
         })
@@ -531,27 +673,60 @@ pub fn split_color_layers(font: &Font) -> (Font, Vec<ColorGlyph>) {
         }
         let count = g.color_layers(&default).count();
         let mut layers = Vec::new();
-        for i in 0..count {
-            let name = layer_glyph_name(&g.name, i);
+        let mut add = |parts: Vec<(&str, Layer, Paint)>| {
+            let name = layer_glyph_name(&g.name, layers.len());
             let mut lg = Glyph::new(&name, Vec::new());
             lg.export = g.export;
             let mut paints = Vec::new();
-            for m in &font.masters {
-                if let Some(cl) = g.color_layers(&m.id).nth(i) {
-                    if let Some(c) = &cl.color {
-                        paints.push((m.id.clone(), c.paint.clone()));
-                    }
-                    let mut l = cl.clone();
-                    l.id = None;
-                    l.color = None;
-                    lg.layers.push(l);
-                }
+            for (master, mut l, paint) in parts {
+                l.id = None;
+                l.color = None;
+                lg.layers.push(l);
+                paints.push((master.to_string(), paint));
             }
             extra.push(lg);
             layers.push(ColorLayer {
                 glyph: name,
                 paints,
             });
+        };
+        for i in 0..count {
+            let drawn: Vec<(&str, &Layer, &ColorInfo)> = font
+                .masters
+                .iter()
+                .filter_map(|m| {
+                    let l = g.color_layers(&m.id).nth(i)?;
+                    Some((m.id.as_str(), l, l.color.as_ref()?))
+                })
+                .collect();
+            let base = drawn
+                .iter()
+                .find(|(m, ..)| *m == default)
+                .and_then(|(.., c)| c.stroke);
+            // A layer that is only a stroke has no fill to draw.
+            let unfilled = base.is_some()
+                && drawn
+                    .iter()
+                    .all(|(.., c)| matches!(c.paint, Paint::Solid { alpha, .. } if alpha <= 0.0));
+            if !unfilled {
+                add(drawn
+                    .iter()
+                    .map(|&(m, l, c)| (m, l.clone(), c.paint.clone()))
+                    .collect());
+            }
+            if let Some(base) = base {
+                add(drawn
+                    .iter()
+                    .map(|&(m, l, c)| {
+                        let s = c.stroke.unwrap_or(base);
+                        let paint = Paint::Solid {
+                            color: s.color,
+                            alpha: s.alpha,
+                        };
+                        (m, stroke_outline(font, l, &s), paint)
+                    })
+                    .collect());
+            }
         }
         g.layers.retain(|l| l.color.is_none());
         if g.export {
@@ -928,6 +1103,101 @@ mod more_tests {
             .unwrap()
             .key()
             .to_string()
+    }
+
+    /// SMO-500: a colour stroke is drawn over the fill as its own layer glyph, on the
+    /// side it is aligned to.
+    #[test]
+    fn colour_strokes() {
+        let (f, _) = two_master_color();
+        let key = first_color_key(&f, "m01");
+        let stroke = ColorStroke {
+            color: 1,
+            alpha: 1.0,
+            width: 20.0,
+            align: StrokeAlign::Center,
+        };
+        let wide = ColorStroke {
+            width: 40.0,
+            ..stroke
+        };
+        let f = set_stroke(&f, "O", &key, None, Some(stroke)).unwrap();
+        // One master's width changes on its own; the fill keeps the stroke.
+        let f = set_stroke(&f, "O", &key, Some("m01"), Some(wide)).unwrap();
+        let f = set_paint(
+            &f,
+            "O",
+            &key,
+            Paint::Solid {
+                color: 0,
+                alpha: 1.0,
+            },
+        )
+        .unwrap();
+        assert!(varies_between_masters(&f));
+        assert_eq!(
+            f.glyph("O")
+                .unwrap()
+                .layer(&key)
+                .unwrap()
+                .color
+                .as_ref()
+                .unwrap()
+                .stroke,
+            Some(wide)
+        );
+        assert!(set_palettes(&f, vec![vec![Color::BLACK]]).is_err());
+
+        let (out, colored) = split_color_layers(&f);
+        assert_eq!(colored[0].layers.len(), 2);
+        assert_eq!(
+            colored[0].layers[1].default_paint(),
+            Some(&Paint::Solid {
+                color: 1,
+                alpha: 1.0
+            })
+        );
+        assert!(!out
+            .glyph("O.color1")
+            .unwrap()
+            .layer("m01")
+            .unwrap()
+            .shapes
+            .is_empty());
+
+        // Where the outline reaches, for each alignment.
+        let layer = f.glyph("O").unwrap().layer(&key).unwrap();
+        let span = |align| {
+            let o = stroke_outline(&f, layer, &ColorStroke { align, ..wide });
+            let b = crate::geometry::bounds(&f, &o).unwrap();
+            b.max_x - b.min_x
+        };
+        let widths = [
+            span(StrokeAlign::Center),
+            span(StrokeAlign::Left),
+            span(StrokeAlign::Right),
+        ];
+        assert!(widths[1] < widths[0] && widths[0] < widths[2], "{widths:?}");
+
+        // Only a stroke: no fill layer.
+        let clear = Paint::Solid {
+            color: 0,
+            alpha: 0.0,
+        };
+        let only = set_paint(&f, "O", &key, clear).unwrap();
+        assert_eq!(split_color_layers(&only).1[0].layers.len(), 1);
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.kernest");
+        crate::package::save(&f, &path).unwrap();
+        assert_eq!(crate::package::open(&path).unwrap(), f);
+        let gone = set_stroke(&f, "O", &key, Some("m01"), None).unwrap();
+        assert!(gone
+            .glyph("O")
+            .unwrap()
+            .layers
+            .iter()
+            .all(|l| l.color.as_ref().is_none_or(|c| c.stroke.is_none())));
     }
 
     #[test]

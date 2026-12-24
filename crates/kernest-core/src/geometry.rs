@@ -43,7 +43,7 @@ impl Rect {
     }
 }
 
-fn apply(t: &[f64; 6], x: f64, y: f64) -> (f64, f64) {
+pub(crate) fn apply(t: &[f64; 6], x: f64, y: f64) -> (f64, f64) {
     (t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5])
 }
 

@@ -3446,12 +3446,10 @@ pub(crate) mod tests {
         let h = f.glyph_mut("H").unwrap();
         let mut cl = Layer::new("m01", 600.0);
         cl.id = Some("m01~1".into());
-        cl.color = Some(ColorInfo {
-            paint: Paint::Solid {
-                color: 0,
-                alpha: 1.0,
-            },
-        });
+        cl.color = Some(ColorInfo::new(Paint::Solid {
+            color: 0,
+            alpha: 1.0,
+        }));
         h.layers.push(cl);
         let dir = tempfile::tempdir().unwrap();
         let with = export_ufo(
@@ -7979,6 +7977,66 @@ pub(crate) mod tests {
             .unwrap();
         let bytes = std::fs::read(&vf.path).unwrap();
         assert!(FontRef::new(&bytes).unwrap().gvar().is_ok());
+    }
+
+    /// SMO-500: a colour stroke exports as its own layer, also when its width differs
+    /// between masters.
+    #[test]
+    fn colour_strokes_export() {
+        use kernest_core::color::{self, Color, ColorStroke, StrokeAlign};
+        use write_fonts::read::tables::colr::Paint as RPaint;
+
+        let f = color::set_palettes(
+            &two_masters(),
+            vec![vec![
+                Color::parse("#e63946").unwrap(),
+                Color::parse("#1d3557").unwrap(),
+            ]],
+        )
+        .unwrap();
+        let bold = f.masters[1].id.clone();
+        let (f, key) = color::add_color_layer(&f, "H", "m01").unwrap();
+        let stroke = |width| ColorStroke {
+            color: 1,
+            alpha: 1.0,
+            width,
+            align: StrokeAlign::Right,
+        };
+        let f = color::set_stroke(&f, "H", &key, None, Some(stroke(20.0))).unwrap();
+        let f = color::set_stroke(&f, "H", &key, Some(&bold), Some(stroke(40.0))).unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(true, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        for file in &r.files {
+            let bytes = std::fs::read(&file.path).unwrap();
+            let font = FontRef::new(&bytes).unwrap();
+            let colr = font.colr().unwrap();
+            let gid = font.cmap().unwrap().map_codepoint('H').unwrap();
+            let list = colr.base_glyph_list();
+            let layers = match list {
+                Some(list) => {
+                    let list = list.unwrap();
+                    let rec = list
+                        .base_glyph_paint_records()
+                        .iter()
+                        .find(|r| r.glyph_id().to_u32() == gid.to_u32())
+                        .unwrap();
+                    let RPaint::ColrLayers(l) = rec.paint(list.offset_data()).unwrap() else {
+                        panic!("expected layers");
+                    };
+                    l.num_layers() as usize
+                }
+                None => colr
+                    .base_glyph_records()
+                    .unwrap()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r.glyph_id().to_u32() == gid.to_u32())
+                    .unwrap()
+                    .num_layers() as usize,
+            };
+            assert_eq!(layers, 2, "{}", file.path);
+        }
     }
 
     #[test]

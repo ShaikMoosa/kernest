@@ -5,6 +5,7 @@ use std::path::Path;
 
 use glyphs_reader::{Font as GFont, InstanceType, NodeType, Shape as GShape};
 use kernest_core::color::{Color as KColor, Paint, TEXT_COLOR};
+use kernest_core::color::{ColorStroke, StrokeAlign};
 use kernest_core::designspace::design_to_user;
 use kernest_core::{
     Anchor, Axis, AxisRange, Codepoint, Font, FontInfo, Glyph, Instance, KernPair, Layer, Master,
@@ -180,6 +181,8 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         })
         .unwrap_or_default();
     let mut uses_text_colour = false;
+    // Each glyph's own dictionary, for what glyphs-reader leaves out.
+    let dicts = read_glyph_dicts(path);
     let glyphs: Vec<Glyph> = order
         .iter()
         .map(|name| {
@@ -259,33 +262,41 @@ pub fn import(path: &Path) -> Result<Imported, String> {
                     None if l.is_color() => {
                         let m = owner(l);
                         let base = layer(&m, l);
-                        let paints: Vec<(Paint, Vec<Shape>)> = match l.attributes.color_palette {
+                        type Run = (Paint, Option<ColorStroke>, Vec<Shape>);
+                        let paints: Vec<Run> = match l.attributes.color_palette {
                             Some(i) => {
                                 // 65535 is the text colour (`*`).
                                 let color = i.clamp(0, TEXT_COLOR.into()) as u16;
                                 uses_text_colour |= color == TEXT_COLOR;
-                                vec![(Paint::Solid { color, alpha: 1.0 }, base.shapes.clone())]
+                                let paint = Paint::Solid { color, alpha: 1.0 };
+                                vec![(paint, None, base.shapes.clone())]
                             }
                             None => {
                                 // A full-colour layer: each shape has its own fill;
-                                // neighbouring shapes with the same fill share a layer.
+                                // neighbouring shapes with the same style share a layer.
                                 let bbox = crate::glyphs_write::point_box(&base.shapes);
-                                let mut runs: Vec<(Paint, Vec<Shape>)> = Vec::new();
-                                for (gs, ks) in l.shapes.iter().zip(&base.shapes) {
+                                let raw = raw_shapes(dicts.as_ref().ok(), name, &l.layer_id);
+                                let mut runs: Vec<Run> = Vec::new();
+                                for (i, (gs, ks)) in l.shapes.iter().zip(&base.shapes).enumerate() {
                                     let p = shape_paint(gs.attributes(), bbox, &mut palettes);
+                                    let s = raw.get(i).and_then(|d| color_stroke(d, &mut palettes));
                                     match runs.last_mut() {
-                                        Some((last, list)) if *last == p => list.push(ks.clone()),
-                                        _ => runs.push((p, vec![ks.clone()])),
+                                        Some((lp, ls, list)) if *lp == p && *ls == s => {
+                                            list.push(ks.clone())
+                                        }
+                                        _ => runs.push((p, s, vec![ks.clone()])),
                                     }
                                 }
                                 runs
                             }
                         };
-                        for (paint, shapes) in paints {
+                        for (paint, stroke, shapes) in paints {
                             let mut k = Layer::new(m.clone(), base.width);
                             k.id = Some(out.new_layer_id(&m));
                             k.shapes = shapes;
-                            k.color = Some(kernest_core::color::ColorInfo { paint });
+                            let mut color = kernest_core::color::ColorInfo::new(paint);
+                            color.stroke = stroke;
+                            k.color = Some(color);
                             out.layers.push(k);
                         }
                     }
@@ -515,7 +526,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
     if let Ok(r) = &root {
         read_other_settings(r, &mut font);
     }
-    match read_glyph_dicts(path) {
+    match dicts {
         Ok(dicts) => {
             if font.glyphs.iter().any(|g| g.is_smart()) {
                 restore_smart_components(&mut font, &dicts, &master_ids);
@@ -666,6 +677,59 @@ fn palette_color(palettes: &mut Vec<Vec<KColor>>, c: &glyphs_reader::Color) -> (
         p.push(opaque);
     }
     ((palettes[0].len() - 1) as u16, f64::from(c.a) / 255.0)
+}
+
+/// The raw shapes of a glyph's layer, in the file's order.
+fn raw_shapes<'a>(
+    dicts: Option<&'a HashMap<String, glyphs_reader::Plist>>,
+    glyph: &str,
+    layer_id: &str,
+) -> &'a [glyphs_reader::Plist] {
+    dicts
+        .and_then(|d| d.get(glyph))
+        .and_then(|d| d.get("layers")?.as_array())
+        .and_then(|list| {
+            list.iter()
+                .find(|l| l.get("layerId").and_then(|i| i.as_str()) == Some(layer_id))
+        })
+        .and_then(|l| l.get("shapes")?.as_array())
+        .unwrap_or(&[])
+}
+
+/// A full-colour shape's stroke (`strokeColor`, `strokeWidth`, `strokePos`), which
+/// glyphs-reader drops.
+fn color_stroke(
+    shape: &glyphs_reader::Plist,
+    palettes: &mut Vec<Vec<KColor>>,
+) -> Option<ColorStroke> {
+    let attr = shape.get("attr")?;
+    let width = attr
+        .get("strokeWidth")
+        .and_then(num)
+        .filter(|w| *w > 0.0 && *w <= 10_000.0)?;
+    let rgba: Vec<i64> = attr
+        .get("strokeColor")
+        .and_then(|c| c.as_array())
+        .map(|c| c.iter().filter_map(num).map(|v| v as i64).collect())
+        .unwrap_or_default();
+    let color = match rgba[..] {
+        [r, g, b, a] => glyphs_reader::Color::rgba(r, g, b, a),
+        [gray, a] => glyphs_reader::Color::rgba(gray, gray, gray, a),
+        _ => glyphs_reader::Color::rgba(0, 0, 0, 255),
+    };
+    let (color, alpha) = palette_color(palettes, &color);
+    // 0 outside (right of the path), 0.5 centred, 1 inside (left).
+    let align = match attr.get("strokePos").and_then(num) {
+        Some(p) if p > 0.75 => StrokeAlign::Left,
+        Some(p) if p < 0.25 => StrokeAlign::Right,
+        _ => StrokeAlign::Center,
+    };
+    Some(ColorStroke {
+        color,
+        alpha,
+        width,
+        align,
+    })
 }
 
 /// A Glyphs full-colour shape's fill as a Kernest paint. Gradient positions are

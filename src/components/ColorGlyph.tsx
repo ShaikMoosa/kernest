@@ -29,13 +29,14 @@ export function ColorGlyph({ layers, palette, opacity = 1, highlight }: {
         {layers.map((l, i) => <PaintDef key={i} id={`${uid}-${i}`} paint={l.paint} palette={palette} />)}
       </defs>
       {layers.map((l, i) => (
-        <path
-          key={l.key}
-          d={l.svg}
-          fill={l.paint.type === "solid" ? css(palette, l.paint.color).color : `url(#${uid}-${i})`}
-          fillOpacity={l.paint.type === "solid" ? l.paint.alpha : 1}
-          opacity={highlight && l.key !== highlight ? 0.3 : 1}
-        />
+        <g key={l.key} opacity={highlight && l.key !== highlight ? 0.3 : 1}>
+          <path
+            d={l.svg}
+            fill={l.paint.type === "solid" ? css(palette, l.paint.color).color : `url(#${uid}-${i})`}
+            fillOpacity={l.paint.type === "solid" ? l.paint.alpha : 1}
+          />
+          {l.stroke && l.strokeSvg && <path d={l.strokeSvg} fill={css(palette, l.stroke.color).color} fillOpacity={l.stroke.alpha} />}
+        </g>
       ))}
     </g>
   );
@@ -47,17 +48,17 @@ function PaintDef({ id, paint, palette }: { id: string; paint: Paint; palette: s
     const c = css(palette, s.color, s.alpha);
     return <stop key={i} offset={s.offset} stopColor={c.color} stopOpacity={c.opacity} />;
   });
-  // The drawing is flipped (scale(1,-1)), so y coordinates are negated here.
+  // userSpaceOnUse follows the flipped group the paths are in, so y stays y-up.
   if (paint.type === "linear") {
     return (
-      <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={paint.start[0]} y1={-paint.start[1]} x2={paint.end[0]} y2={-paint.end[1]}>
+      <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={paint.start[0]} y1={paint.start[1]} x2={paint.end[0]} y2={paint.end[1]}>
         {stops}
       </linearGradient>
     );
   }
   const f = paint.focus ?? paint.center;
   return (
-    <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={paint.center[0]} cy={-paint.center[1]} r={paint.radius} fx={f[0]} fy={-f[1]}>
+    <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={paint.center[0]} cy={paint.center[1]} r={paint.radius} fx={f[0]} fy={f[1]}>
       {stops}
     </radialGradient>
   );

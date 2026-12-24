@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use kernest_core::color::ColorStroke;
 use kernest_core::color::{self, Paint};
 use kernest_core::{layers, smart, AxisRange, Font, SmartAxis};
 use serde::Serialize;
@@ -309,11 +310,34 @@ pub fn set_master_paint(
     })
 }
 
+/// Sets a colour layer's paint and stroke at once, in every master or (with
+/// `master_id`) in one.
+#[tauri::command]
+pub fn set_color_style(
+    state: Doc,
+    glyph: String,
+    key: String,
+    master_id: Option<String>,
+    paint: Paint,
+    stroke: Option<ColorStroke>,
+) -> CmdResult<LayerAdded> {
+    apply(&state, &glyph, |f| {
+        let master = master_id.as_deref();
+        let painted = match master {
+            Some(m) => color::set_master_paint(f, &glyph, &key, m, paint)?,
+            None => color::set_paint(f, &glyph, &key, paint)?,
+        };
+        let styled = color::set_stroke(&painted, &glyph, &key, master, stroke)?;
+        Ok((styled, key.clone()))
+    })
+}
+
 /// A colour layer's paint in one master, with that master's effective palette.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MasterPaint {
     paint: Paint,
+    stroke: Option<ColorStroke>,
     palette: Vec<String>,
 }
 
@@ -327,9 +351,10 @@ pub fn master_color_paint(
 ) -> CmdResult<MasterPaint> {
     let mut guard = lock(&state)?;
     let font = &doc_mut(&mut guard)?.font;
-    let paint = color::master_paint(font, &glyph, &key, &master_id)?;
+    let info = color::master_info(font, &glyph, &key, &master_id)?;
     Ok(MasterPaint {
-        paint,
+        paint: info.paint,
+        stroke: info.stroke,
         palette: css_palette_at(font, &master_id),
     })
 }

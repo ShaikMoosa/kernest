@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { errorMessage, type ColorStop, type Paint } from "../lib/backend";
+import { errorMessage, type ColorStop, type ColorStroke, type Paint } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { TEXT_COLOR } from "./ColorGlyph";
 import { AddIcon, CloseIcon } from "./Icons";
@@ -7,6 +7,7 @@ import { AddIcon, CloseIcon } from "./Icons";
 interface Props {
   glyph: string;
   paint: Paint;
+  stroke: ColorStroke | null;
   palette: string[];
   /** For sensible default gradient points: the glyph's width and height. */
   width: number;
@@ -14,10 +15,10 @@ interface Props {
   /** The masters that can each hold their own colour for this layer. */
   masters: { id: string; name: string }[];
   /** Loads one master's paint and effective palette for this layer. */
-  onLoadMaster: (masterId: string) => Promise<{ paint: Paint; palette: string[] }>;
+  onLoadMaster: (masterId: string) => Promise<{ paint: Paint; stroke: ColorStroke | null; palette: string[] }>;
   onCancel: () => void;
   /** `scope` is "all" or a master id. */
-  onSave: (paint: Paint, scope: string) => Promise<void>;
+  onSave: (paint: Paint, stroke: ColorStroke | null, scope: string) => Promise<void>;
 }
 
 const num = (s: string) => Number(s.trim().replace("−", "-"));
@@ -38,8 +39,11 @@ function Swatches({ palette, value, onPick, label }: { palette: string[]; value:
 }
 
 /** Edit View › Paint…: how a colour layer is filled, in every master or just one. */
-export function PaintDialog({ glyph, paint, palette, width, height, masters, onLoadMaster, onCancel, onSave }: Props) {
+export function PaintDialog({ glyph, paint, stroke, palette, width, height, masters, onLoadMaster, onCancel, onSave }: Props) {
   const [draft, setDraft] = useState<Paint>(paint);
+  // A width of 0 means no stroke; the other settings wait for a width.
+  const noStroke: ColorStroke = { color: 0, alpha: 1, width: 0, align: "center" };
+  const [line, setLine] = useState<ColorStroke>(stroke ?? noStroke);
   const [pal, setPal] = useState<string[]>(palette);
   const [scope, setScope] = useState<string>("all");
   const [error, setError] = useState<string | null>(null);
@@ -56,12 +60,14 @@ export function PaintDialog({ glyph, paint, palette, width, height, masters, onL
     setError(null);
     if (next === "all") {
       setDraft(paint);
+      setLine(stroke ?? noStroke);
       setPal(palette);
       return;
     }
     try {
       const r = await onLoadMaster(next);
       setDraft(r.paint);
+      setLine(r.stroke ?? noStroke);
       setPal(r.palette);
     } catch (err) {
       setError(errorMessage(err));
@@ -98,9 +104,10 @@ export function PaintDialog({ glyph, paint, palette, width, height, masters, onL
     const coords = draft.type === "linear" ? [...draft.start, ...draft.end]
       : draft.type === "radial" ? [...draft.center, draft.radius] : [];
     if (coords.some((v) => !Number.isFinite(v))) return setError(t("Points must be numbers."));
+    if (!Number.isFinite(line.width) || line.width < 0) return setError(t("The stroke width must be a number of 0 or more."));
     setBusy(true);
     try {
-      await onSave(draft, scope);
+      await onSave(draft, line.width > 0 ? line : null, scope);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -181,6 +188,33 @@ export function PaintDialog({ glyph, paint, palette, width, height, masters, onL
               </div>
             </>
           )}
+          <div className="field">
+            <span className="k-label">{t("Stroke")}</span>
+            <span className="row paint-stop">
+              <label><span className="k-caption muted">{t("Width")}</span>
+                <input className="metric-input" inputMode="decimal" value={line.width} onChange={(e) => setLine({ ...line, width: num(e.target.value) })} />
+              </label>
+              {line.width > 0 && (
+                <label className="paint-alpha"><span className="k-caption muted">{t("Opacity (%)")}</span>
+                  <input className="metric-input" inputMode="decimal" value={Math.round(line.alpha * 100)} onChange={(e) => setLine({ ...line, alpha: Math.min(1, Math.max(0, num(e.target.value) / 100 || 0)) })} />
+                </label>
+              )}
+            </span>
+            {line.width > 0 ? (
+              <>
+                <Swatches palette={pal} value={line.color} label={t("Stroke colour")} onPick={(color) => setLine({ ...line, color })} />
+                <div className="segmented" role="radiogroup" aria-label={t("Stroke position")}>
+                  {(["left", "center", "right"] as const).map((k) => (
+                    <button key={k} type="button" role="radio" aria-checked={line.align === k} className={`segment${line.align === k ? " is-selected" : ""}`} onClick={() => setLine({ ...line, align: k })}>
+                      {{ left: t("Left (inside)"), center: t("Centred"), right: t("Right (outside)") }[k]}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <span className="k-caption muted">{t("Type a width to draw a line along the paths. For a line only, set the fill's opacity to 0.")}</span>
+            )}
+          </div>
           <p className="k-caption muted">{scope === "all"
             ? t("The paint applies to this colour layer in every master. Colours come from the palette in Font settings.")
             : t("The paint applies to this colour layer in {master} only. The other masters keep their own colour.", { master: masters.find((m) => m.id === scope)?.name ?? "" })}</p>

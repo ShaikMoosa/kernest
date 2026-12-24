@@ -1595,6 +1595,9 @@ fieldset.segmented { margin-block: 0; }
 .menu-item.is-danger:not(:disabled):hover { background: var(--k-status-danger-subtle); color: var(--k-text-danger); }
 
 /* ---------- Direct manipulation (SMO-510) ---------- */
+.gradient-line { stroke: var(--k-editor-selection); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
+.gradient-knob { fill: var(--k-bg-surface); stroke: var(--k-editor-selection); stroke-width: 2; cursor: grab; }
+.gradient-knob.is-end, .gradient-knob.is-radius { fill: var(--k-editor-selection); }
 .hover-outline { fill: none; stroke: var(--k-editor-selection); stroke-width: 2; opacity: 0.6; vector-effect: non-scaling-stroke; }
 .shape-box > rect { fill: none; stroke: var(--k-editor-selection); stroke-width: 1; }
 .shape-box .shape-handle { fill: var(--k-bg-surface); }
