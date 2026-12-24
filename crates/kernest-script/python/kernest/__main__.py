@@ -12,6 +12,8 @@ import json
 import sys
 import traceback
 
+import GlyphsApp
+
 from . import Font, _take_draw, report, line, path, text
 
 _proto = sys.stdout
@@ -60,6 +62,8 @@ def _run(request):
         "path": path,
         "text": text,
     }
+    glyphs_app = GlyphsApp._open(font.data, request.get("selection", {}), request.get("glyphInfo") or {})
+    ns["Glyphs"] = glyphs_app
     code = request.get("code")
     src_path = request.get("path")
     if code is None and src_path:
@@ -70,6 +74,15 @@ def _run(request):
         raise RuntimeError("No script code or path was given.")
     exec(compile(code, src_path or "<macro>", "exec"), ns)
     return font, kind
+
+
+# Modules Glyphs scripts import that Kernest doesn't have.
+_MISSING = {
+    "vanilla": "This script opens a window with vanilla, which only works on macOS.",
+    "mekkablue": "This script needs the mekkablue module, which is not installed.",
+}
+for _name in ("AppKit", "Foundation", "Cocoa", "objc", "Quartz", "CoreText"):
+    _MISSING[_name] = f"This script uses macOS calls ({_name}), which Kernest does not have."
 
 
 def main():
@@ -88,6 +101,9 @@ def main():
         sys.stdout.flush()
         sys.stderr.flush()
         result = {"type": "result", "ok": True, "font": font.data}
+        tabs = GlyphsApp.Glyphs.font._opened()
+        if tabs:
+            result["tabs"] = tabs
         if kind == "reporter":
             result["draw"] = _take_draw()
         _emit(result)
@@ -98,11 +114,13 @@ def main():
             _emit({"type": "result", "ok": True, "font": request.get("font", {})})
         else:
             _emit({"type": "result", "ok": False, "error": f"Script exited with code {e.code}."})
-    except BaseException:
+    except BaseException as e:
         sys.stdout.flush()
         sys.stderr.flush()
         tb = traceback.format_exc()
         last = tb.strip().splitlines()[-1] if tb.strip() else "The script failed."
+        if isinstance(e, ModuleNotFoundError):
+            last = _MISSING.get((e.name or "").split(".")[0], last)
         _emit({"type": "result", "ok": False, "error": last, "traceback": tb})
 
 

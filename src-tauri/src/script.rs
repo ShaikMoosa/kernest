@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use kernest_script::{DrawItem, Kind, OutputLine, Request, RunnerConfig, Selection};
+use kernest_script::{DrawItem, GlyphInfo, Kind, OutputLine, Request, RunnerConfig, Selection};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State, Webview};
 use tauri_plugin_opener::OpenerExt;
@@ -283,6 +283,35 @@ pub struct ScriptResult {
     pub applied: bool,
     pub revision: u64,
     pub draw: Vec<DrawItem>,
+    /// Lines of text the script asked to open in new tabs.
+    pub tabs: Vec<String>,
+}
+
+/// What Glyphs scripts read off a glyph that the saved font doesn't hold.
+fn glyph_info(font: &kernest_core::Font) -> std::collections::BTreeMap<String, GlyphInfo> {
+    use kernest_core::glyphdata::Category as C;
+    font.glyphs
+        .iter()
+        .map(|g| {
+            // Glyphs calls every letter "Letter", whatever its case.
+            let category = match g.category() {
+                C::Uppercase | C::Lowercase | C::Letter => "Letter",
+                C::Number => "Number",
+                C::Punctuation => "Punctuation",
+                C::Symbol => "Symbol",
+                C::Separator => "Separator",
+                C::Mark => "Mark",
+                C::Other => "Other",
+                C::Custom(name) => name,
+            };
+            let info = GlyphInfo {
+                category: category.into(),
+                sub_category: g.subcategory(),
+                script: g.script().to_lowercase(),
+            };
+            (g.name.clone(), info)
+        })
+        .collect()
 }
 
 fn selection(
@@ -347,6 +376,7 @@ fn execute(
         applied: false,
         revision: 0,
         draw: outcome.draw,
+        tabs: if apply { outcome.tabs } else { Vec::new() },
     };
 
     if ok && apply {
@@ -450,7 +480,9 @@ pub async fn run_script(
         } else {
             Kind::Script
         };
+        let info = glyph_info(&font);
         let mut request = Request::new(kind, font, sel);
+        request.glyph_info = info;
         request.code = code;
         request.path = path;
         execute(
@@ -538,7 +570,9 @@ pub async fn run_filter_plugin(
                 selection(&doc.font, current, master_id, glyphs),
             )
         };
+        let info = glyph_info(&font);
         let mut request = Request::new(Kind::Filter, font, sel);
+        request.glyph_info = info;
         request.path = Some(entry.to_string_lossy().to_string());
         request.params = params;
         execute(

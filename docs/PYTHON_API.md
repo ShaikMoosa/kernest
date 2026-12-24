@@ -202,6 +202,32 @@ A script changes the font simply by writing to `font`:
 font.glyphs["A"].layers[font.master_id].width = 600
 ```
 
+## Glyphs scripts
+
+Scripts written for Glyphs can use part of its `GlyphsApp` module. `Glyphs` is also
+there without an import.
+
+```python
+from GlyphsApp import *
+
+for layer in Glyphs.font.selectedLayers:
+    layer.LSB += 10
+```
+
+| Object | What works |
+|---|---|
+| `Glyphs` | `font`, `fonts`, `defaults` (for one run), `glyphInfoForName`, `localize`, `showNotification` |
+| `GSFont` | names and versions, `upm`, `glyphs`, `masters`, `selectedFontMaster`, `selectedLayers`, `instances`, `axes`, `customParameters`, `grid`, kerning, `newTab`, `currentTab`, `tabs` |
+| `GSGlyph` | `name`, `unicode`, `export`, kerning groups, `category`, `subCategory`, `script`, `note`, `tags`, `layers` |
+| `GSLayer` | `width`, `LSB`, `RSB`, `bounds`, metrics keys, `shapes`, `paths`, `components`, `anchors`, `background`, `applyTransform`, `copy`, `clear` |
+| `GSPath`, `GSNode` | `nodes`, `closed`, `bounds`, `area`, `direction`, `reverse`; `position`, `type`, `smooth` |
+| `GSComponent`, `GSAnchor` | name, `position`, `transform`, `automaticAlignment` |
+
+A name that isn't here raises `Kernest does not support … yet`, so a script doesn't
+half-work without saying so. A tab the script creates or changes opens when it
+finishes. Settings windows (`vanilla`) and macOS calls (`AppKit`, `Foundation`) are
+not available.
+
 ## Plug-ins
 
 A plug-in is a folder in `%APPDATA%\Kernest\Plugins\<name>` with a `plugin.json` and an
