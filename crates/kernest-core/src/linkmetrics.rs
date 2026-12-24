@@ -201,5 +201,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(x(&batched, "m02"), was_second);
+
+        // So do metrics keys, and a linked master's own keys are ignored.
+        let mut keyed = f.clone();
+        let target = x(&keyed, &first) + 20.0;
+        for m in [first.as_str(), "m02"] {
+            let l = keyed.glyph_mut("H").unwrap().layer_mut(m).unwrap();
+            l.metrics_keys.left = Some(format!("={target}"));
+        }
+        let (applied, problems) = crate::metricskeys::apply_all(&keyed);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(x(&applied, "m02"), x(&keyed, "m02") + 20.0);
     }
 }

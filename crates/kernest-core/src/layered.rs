@@ -33,6 +33,14 @@ pub fn master_at<'a>(
 /// Instances are dropped; the caller adds the one it is exporting.
 pub fn only_master(font: &Font, id: &str) -> Font {
     let mut f = font.clone();
+    // Alone, a linked master would look unlinked and apply its own metrics keys.
+    if crate::linkmetrics::is_linked(font, id) {
+        for g in &mut f.glyphs {
+            for l in g.layers.iter_mut().filter(|l| l.master_id == id) {
+                l.metrics_keys = Default::default();
+            }
+        }
+    }
     f.masters.retain(|m| m.id == id);
     for m in &mut f.masters {
         m.location.clear();

@@ -892,6 +892,11 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
     let (mut whole, over, mut warnings) = exportparams::apply(font, &font.info.custom_parameters);
     // Linked masters export with their source's widths and kerning, edited or not.
     kernest_core::linkmetrics::sync(&mut whole);
+    // Metrics keys move linked outlines, so apply them while every master is there.
+    if !kernest_core::linkmetrics::links(&whole).is_empty() {
+        whole = kernest_core::metricskeys::apply_all(&whole).0;
+        kernest_core::linkmetrics::sync(&mut whole);
+    }
     let opts = with_overrides(opts, &over);
     if let Some(id) = whole.info.vendor_id.as_deref() {
         if !ufo::is_vendor_tag(id) {

@@ -329,13 +329,9 @@ fn apply_layer_sides(
             Side::Width => MetricEdit::Width(v),
         };
         let next = with_metric(&f, glyph, key, edit).map_err(|e| format!("{glyph}: {e}"))?;
-        let before = std::mem::replace(
-            f.glyph_mut(glyph)
-                .and_then(|g| g.layer_mut(key))
-                .expect("layer exists"),
-            next,
-        );
-        crate::linkmetrics::follow_shift(&mut f, glyph, key, &before);
+        *f.glyph_mut(glyph)
+            .and_then(|g| g.layer_mut(key))
+            .expect("layer exists") = next;
     }
     let out = f
         .glyph(glyph)
@@ -482,9 +478,13 @@ pub fn apply_some(font: &Font, only: Option<&[String]>) -> (Font, Vec<String>) {
         for key in keys {
             match apply_layer_sides(&f, name, &key, &[*side]) {
                 Ok(Some(l)) => {
-                    *f.glyph_mut(name)
-                        .and_then(|g| g.layer_mut(&key))
-                        .expect("layer") = l
+                    let before = std::mem::replace(
+                        f.glyph_mut(name)
+                            .and_then(|g| g.layer_mut(&key))
+                            .expect("layer"),
+                        l,
+                    );
+                    crate::linkmetrics::follow_shift(&mut f, name, &key, &before);
                 }
                 Ok(None) => {}
                 Err(e) => problems.push(e),
