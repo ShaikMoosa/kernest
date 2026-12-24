@@ -44,6 +44,7 @@
     ],
     "resources": {
       "../crates/kernest-script/python/kernest": "python/kernest",
+      "../crates/kernest-script/python/GlyphsApp": "python/GlyphsApp",
       "../crates/kernest-script/samples/scripts": "samples/scripts",
       "../crates/kernest-script/samples/plugins": "samples/plugins"
     },
