@@ -2006,9 +2006,9 @@ export default function App() {
                 )}
                 {/* A few masters are one click each; more stay in a list. */}
                 {font.masters.length <= 3 ? (
-                  <span className="segmented" role="group" aria-label={t("Master")}>
+                  <fieldset className="segmented" aria-label={t("Master")}>
                     {font.masters.map((m) => <button key={m.id} type="button" aria-pressed={m.id === font.masterId} className={`segment${m.id === font.masterId ? " is-selected" : ""}`} onClick={() => { backend.fontView(m.id).then(show, fail); }}>{m.name}</button>)}
-                  </span>
+                  </fieldset>
                 ) : (
                   <select className="select" value={font.masterId} onChange={(e) => { backend.fontView(e.target.value).then(show, fail); }}>
                   {font.masters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
