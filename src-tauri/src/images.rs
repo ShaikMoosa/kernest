@@ -69,7 +69,8 @@ pub fn add_layer_image(
     file: String,
 ) -> CmdResult<LayerView> {
     let bytes = std::fs::read(&file).map_err(|e| format!("Couldn't read the image: {e}"))?;
-    picture::size(&bytes).ok_or(picture::UNSUPPORTED)?;
+    // Decoded once here, so a kind that can't be drawn is refused with the reason.
+    picture::viewable(bytes)?;
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     ensure_glyph_unlocked(&doc.font, &glyph)?;
@@ -163,7 +164,16 @@ fn probe_image(file: &Path) -> Result<(u32, u32), String> {
             .map(|b| picture::size(&b))?,
         None => None,
     };
-    size.ok_or_else(|| picture::UNSUPPORTED.into())
+    let size = size.ok_or(picture::UNSUPPORTED)?;
+    // PSD and TIFF come in kinds that have a size but can't be drawn.
+    if [&b"8BPS"[..], b"II", b"MM"]
+        .iter()
+        .any(|m| head.starts_with(m))
+    {
+        let bytes = std::fs::read(file).map_err(|e| format!("couldn't read it ({e})."))?;
+        picture::viewable(bytes)?;
+    }
+    Ok(size)
 }
 
 /// Font View: image files dropped on the grid become the layer images of the glyphs
@@ -697,6 +707,13 @@ mod tests {
             probe_image(&dir.join("b.bmp")).unwrap_err(),
             "Kernest can show PNG, JPEG, GIF, TIFF, PSD and PDF images."
         );
+        // A 32-bit PSD has a size, but can't be drawn.
+        let mut psd = b"8BPS\x00\x01\0\0\0\0\0\0\x00\x03".to_vec();
+        psd.extend([0, 0, 0, 1, 0, 0, 0, 1, 0, 32, 0, 3]);
+        std::fs::write(dir.join("c.psd"), psd).unwrap();
+        assert!(probe_image(&dir.join("c.psd"))
+            .unwrap_err()
+            .starts_with("This PSD isn't supported."));
         assert!(probe_image(&dir.join("missing.png"))
             .unwrap_err()
             .starts_with("couldn't read it"));

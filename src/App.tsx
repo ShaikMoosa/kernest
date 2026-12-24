@@ -1375,7 +1375,8 @@ export default function App() {
     // are matched to glyphs by file name.
     if (activeGlyph && paths.length === 1) {
       try {
-        await backend.addLayerImage(activeGlyph, layerOf[activeGlyph] ?? font.masterId, paths[0]);
+        const layer = await backend.addLayerImage(activeGlyph, layerOf[activeGlyph] ?? font.masterId, paths[0]);
+        onCommitted(layer.status);
         setVersions((v) => ({ ...v, [activeGlyph]: (v[activeGlyph] ?? 0) + 1 }));
         setToast({ kind: "info", text: t("Placed the image in {glyph}", { glyph: activeGlyph }) });
       } catch (e) {

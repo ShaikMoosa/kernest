@@ -1874,7 +1874,11 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       drag.current = { mode: "image-handle", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
       return;
     }
-    if (activeTool === "select") setImgSel(false);
+    // Clicking away from the image also ends cropping it.
+    if (activeTool === "select") {
+      setImgSel(false);
+      if (!hitImage(wp)) setImgCropping(false);
+    }
 
     if (activeTool === "measure") {
       const p = { x: Math.round(wp.x * 10) / 10, y: Math.round(wp.y * 10) / 10 };
