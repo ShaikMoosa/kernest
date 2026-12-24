@@ -638,11 +638,18 @@ function InstanceParamsFields({ params, onChange }: { params: CustomParameter[] 
   const save = async (next: CustomParameter[]) => { onChange(next); return true; };
   return (
     <details className="fi-names fi-instance-params" open={list.length > 0 ? true : undefined}>
-      <summary className="k-caption">{list.length > 0 ? tn(on, "OS/2 parameters ({n} parameter)", "OS/2 parameters ({n} parameters)") : t("OS/2 parameters")}</summary>
+      <summary className="k-caption">{list.length > 0 ? tn(on, "Instance parameters ({n} parameter)", "Instance parameters ({n} parameters)") : t("Instance parameters")}</summary>
       <p className="k-caption muted">{t("Parameters for this instance's static fonts only. Its OS/2 values win over the master's and the font's; variable fonts don't use them.")}</p>
       <ParamsTable params={list} onSave={save} />
       <div className="fi-row">
         <AddOs2Param onAdd={(p) => onChange([...list, p])} />
+        {/* Layered colour fonts: this instance gets all the layers in one font. */}
+        <select className="metric-input fi-param-add" aria-label={t("Add an export switch")} value=""
+          onChange={(e) => { if (e.target.value) onChange([...list, { name: e.target.value, value: "1" }]); }}>
+          <option value="">{t("Add export switch…")}</option>
+          <option value="Color Layers to SVG">{t("Color Layers to SVG")}</option>
+          <option value="Color Layers to COLR">{t("Color Layers to COLR")}</option>
+        </select>
       </div>
     </details>
   );

@@ -229,12 +229,21 @@ pub fn set_metrics(
             .glyph(name)
             .ok_or_else(|| format!("There is no glyph named \"{name}\"."))?;
         let mut missed = false;
-        for key in palette_targets(g, master_id, all_masters) {
+        let targets = palette_targets(g, master_id, all_masters);
+        let links = crate::linkmetrics::links(font);
+        for key in &targets {
+            // A linked master follows its source when both are edited (SMO-500).
+            if links
+                .iter()
+                .any(|(linked, source)| linked == key && targets.contains(source))
+            {
+                continue;
+            }
             for edit in &edits {
                 let sidebearing = !matches!(edit, MetricEdit::Width(_));
                 let empty = next
                     .glyph(name)
-                    .and_then(|g| g.layer(&key))
+                    .and_then(|g| g.layer(key))
                     .is_none_or(|l| crate::geometry::bounds(&next, l).is_none());
                 if sidebearing && empty {
                     missed = true;
@@ -242,15 +251,22 @@ pub fn set_metrics(
                 }
                 // A composite spaced by its first component keeps following it: the
                 // value becomes an =+n offset, as when it's typed in one glyph.
-                if let Some(f) = crate::anchors::auto_metric_edit(&next, name, &key, *edit)? {
+                let before = next
+                    .glyph(name)
+                    .and_then(|g| g.layer(key))
+                    .cloned()
+                    .ok_or_else(|| format!("{name}: that layer doesn't exist."))?;
+                if let Some(f) = crate::anchors::auto_metric_edit(&next, name, key, *edit)? {
                     next = f;
+                    crate::linkmetrics::follow_shift(&mut next, name, key, &before);
                     continue;
                 }
-                let layer = with_metric(&next, name, &key, *edit).map_err(|e| e.to_string())?;
+                let layer = with_metric(&next, name, key, *edit).map_err(|e| e.to_string())?;
                 *next
                     .glyph_mut(name)
-                    .and_then(|g| g.layer_mut(&key))
+                    .and_then(|g| g.layer_mut(key))
                     .expect("layer exists") = layer;
+                crate::linkmetrics::follow_shift(&mut next, name, key, &before);
             }
         }
         if missed {

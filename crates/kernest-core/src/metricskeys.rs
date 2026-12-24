@@ -288,7 +288,8 @@ fn apply_layer_sides(
         .and_then(|g| g.layer(key))
         .ok_or_else(|| format!("\"{glyph}\" has no layer \"{key}\""))?;
     let keys = layer.metrics_keys.clone();
-    if keys.is_empty() {
+    // A linked master takes its spacing from its source, not from keys (SMO-500).
+    if keys.is_empty() || crate::linkmetrics::is_linked(font, &layer.master_id) {
         return Ok(None);
     }
     let mut f = font.clone();
@@ -477,9 +478,13 @@ pub fn apply_some(font: &Font, only: Option<&[String]>) -> (Font, Vec<String>) {
         for key in keys {
             match apply_layer_sides(&f, name, &key, &[*side]) {
                 Ok(Some(l)) => {
-                    *f.glyph_mut(name)
-                        .and_then(|g| g.layer_mut(&key))
-                        .expect("layer") = l
+                    let before = std::mem::replace(
+                        f.glyph_mut(name)
+                            .and_then(|g| g.layer_mut(&key))
+                            .expect("layer"),
+                        l,
+                    );
+                    crate::linkmetrics::follow_shift(&mut f, name, &key, &before);
                 }
                 Ok(None) => {}
                 Err(e) => problems.push(e),

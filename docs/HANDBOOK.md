@@ -834,7 +834,7 @@ Switch the master you're editing with the buttons at the top right. Previews int
 - **View › Show All Masters** draws the outline of every other master and intermediate layer in its own colour behind the one you're editing, with the same legend.
 - **Edit › Keep Layer Selection in Sync** (on by default) keeps the selected points when you switch to another master or layer of the glyph, as long as its paths have the same points; turn it off to start with nothing selected. Kernest checks that every glyph can be interpolated, meaning the same number of paths, nodes and components in each master, and lists the glyphs that can't be in the **Incompatible** category of the Glyphs tab.
 
-**Custom parameters** (Font settings) lists the settings from a Glyphs source that Kernest doesn't use itself, with their values exactly as Glyphs writes them (`1`, `"text"`, `(a, b)`, `{key = value;}`). They're kept with the font and written back by Save As .glyphs. Kernest applies some of them when it exports (Export sbix Table, SBIX to SVG and Color Layers to SVG; see [Bitmaps and SVG](#bitmaps-and-svg), and the OS/2 and post ones below) and keeps the others without using them. Edit a value, switch one off with **On**, add one with **Add parameter**, or remove it; a value Glyphs couldn't read is refused.
+**Custom parameters** (Font settings) lists the settings from a Glyphs source that Kernest doesn't use itself, with their values exactly as Glyphs writes them (`1`, `"text"`, `(a, b)`, `{key = value;}`). They're kept with the font and written back by Save As .glyphs. Kernest applies some of them when it exports (Export sbix Table, SBIX to SVG and Color Layers to SVG; see [Bitmaps and SVG](#bitmaps-and-svg), Color Layers to COLR; see [Layered colour fonts](#layered-colour-fonts), and the OS/2 and post ones below) and keeps the others without using them. Edit a value, switch one off with **On**, add one with **Add parameter**, or remove it; a value Glyphs couldn't read is refused.
 
 - **OS/2 and post parameters:** **Add OS/2 parameter…** adds one with a starting value. Kernest writes them into the exported fonts:
   - `fsType`: embedding permissions, shown as checkboxes (Restricted license, Preview & print and Editable exclude each other; No subsetting and Bitmap embedding only add to them). Empty means installable.
@@ -1019,6 +1019,20 @@ By default a colour layer's paint is the same in every master. In the **Paint…
 For colour that changes between masters, Font settings › **Per-master colours** gives a master its own palette: tick the master, then edit its colours. On export Kernest stacks the masters' colours as cross-fading layers, so a variable font shows each master's palette exactly at its location and blends between them.
 
 On export, every colour layer becomes a glyph of its own (`O.color0`, `O.color1`, …), and Kernest writes the `COLR` and `CPAL` tables into TTF, OTF, WOFF2 and WOFF files, static and variable. Every palette goes into `CPAL` in order; apps show the first one unless you pick another. Glyphs whose layers are all solid, opaque colours also get a COLRv0 record, so Windows 10 and older apps can show them in colour too. In variable fonts, gradient points, stop positions and opacities that differ between masters are written as COLRv1 variation deltas, so they interpolate along with the outlines.
+
+### Layered colour fonts
+
+A layered colour font is several fonts typed on top of each other, one per colour. Set it up as Glyphs does:
+
+1. In **Font settings**, add an axis named `Color` with the tag `COLR`, and give every colour its own master with its own value on that axis (1, 2, 3…). The first master is the top layer.
+2. Add the parameter `Enforce Compatibility Check` with the value `0` to the font: the layers don't have to match point for point, because they aren't interpolated.
+3. On each master, add `Master Color` (such as `(230,57,70,255)`, or `"#e63946"` with the quotes). Kernest draws that master filled in this colour, also when you show it behind another layer with the eye; `Master Color Dark` is used in dark mode. The colour isn't written into the separate fonts.
+4. On every master but the first, add `Link Metrics With First Master` (or `Link Metrics With Master` with a master's name, in quotes if it has spaces). Its glyph widths and kerning then follow that master's, after every edit and in exports, and its metrics keys are ignored. Changing the left sidebearing on the source (by typing, the batch spacing fields or metrics keys) moves the linked outlines by the same amount; drawing doesn't move them. A width typed on a linked master goes back to its source's.
+5. Add one instance per master.
+
+Export writes one static font per instance. An instance has to sit on a master's `Color` value; others are reported and left out, and no variable font is written.
+
+To get the whole stack as one colour font, add another instance with `Color Layers to SVG` (`1`) or `Color Layers to COLR` (`1`). Every master with a `Master Color` becomes a colour layer in that colour, and the first master supplies the metrics, kerning and fallback outlines.
 
 ### Bitmaps and SVG
 

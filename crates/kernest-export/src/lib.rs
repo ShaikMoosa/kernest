@@ -889,7 +889,14 @@ pub fn export_all(fonts: &[(Font, ExportOptions)]) -> Result<ExportReport, Strin
 /// (SMO-474). An instance with its own such parameters is built on its own, so they
 /// reach no other file.
 pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
-    let (whole, over, mut warnings) = exportparams::apply(font, &font.info.custom_parameters);
+    let (mut whole, over, mut warnings) = exportparams::apply(font, &font.info.custom_parameters);
+    // Linked masters export with their source's widths and kerning, edited or not.
+    kernest_core::linkmetrics::sync(&mut whole);
+    // Metrics keys move linked outlines, so apply them while every master is there.
+    if !kernest_core::linkmetrics::links(&whole).is_empty() {
+        whole = kernest_core::metricskeys::apply_all(&whole).0;
+        kernest_core::linkmetrics::sync(&mut whole);
+    }
     let opts = with_overrides(opts, &over);
     if let Some(id) = whole.info.vendor_id.as_deref() {
         if !ufo::is_vendor_tag(id) {
@@ -897,6 +904,9 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
                 "Vendor ID \"{id}\" was left out: it can be up to four plain characters."
             ));
         }
+    }
+    if kernest_core::layered::is_layered(&whole) {
+        return export_layered(&whole, &opts, &over, warnings);
     }
     let own = |i: &Instance| {
         i.export
@@ -939,6 +949,116 @@ pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String>
         alone.variable = false;
         one.instances = vec![instance];
         let built = build(&one, &alone, &own.over(&over))?;
+        report.files.extend(built.files);
+        report.problems.extend(built.problems);
+        warnings.extend(built.warnings);
+    }
+    warnings.dedup();
+    report.warnings = warnings;
+    Ok(report)
+}
+
+/// A layered colour font (Glyphs Handbook 15.2): every instance is one colour's
+/// master as a font of its own, or all the layers in one SVG or COLR colour font.
+fn export_layered(
+    whole: &Font,
+    opts: &ExportOptions,
+    over: &exportparams::Overrides,
+    mut warnings: Vec<String>,
+) -> Result<ExportReport, String> {
+    use kernest_core::layered;
+    if opts.variable {
+        warnings.push(
+            "A layered colour font isn't interpolated, so no variable font was written.".into(),
+        );
+    }
+    // Without instances, each master is exported under its own name.
+    let jobs: Vec<Option<&Instance>> = if whole.instances.iter().any(|i| i.export) {
+        whole
+            .instances
+            .iter()
+            .filter(|i| i.export)
+            .map(Some)
+            .collect()
+    } else {
+        whole.masters.iter().map(|_| None).collect()
+    };
+    let mut report = ExportReport::default();
+    let mut used = std::collections::HashSet::new();
+    for (n, instance) in jobs.into_iter().enumerate() {
+        let params = instance.map_or(&[][..], |i| &i.custom_parameters[..]);
+        let label = instance.map_or_else(|| whole.masters[n].name.clone(), |i| i.name.clone());
+        let family = instance
+            .and_then(|i| i.family_name.clone())
+            .unwrap_or_else(|| whole.info.family_name.clone());
+        if !used.insert((family, label.clone())) {
+            report.problems.push(format!(
+                "{label}: another instance has this name, so only one of them was written."
+            ));
+            continue;
+        }
+        let (one, own, notes) = exportparams::apply(whole, params);
+        warnings.extend(notes.into_iter().map(|w| format!("{label}: {w}")));
+        let switch = |name: &str| {
+            instance.is_some()
+                && params.iter().any(|p| {
+                    !p.disabled && p.name == name && !matches!(p.value.trim(), "0" | "false" | "NO")
+                })
+        };
+        let (svg, colr) = (
+            switch("Color Layers to SVG"),
+            switch("Color Layers to COLR"),
+        );
+        let mut both = own.clone().over(over);
+        let mut font = if svg || colr {
+            match layered::color_font(&one) {
+                Ok(font) => {
+                    both.colr_table = Some(colr && both.colr_table != Some(false));
+                    font
+                }
+                Err(e) => {
+                    report.problems.push(format!("{label}: {e}"));
+                    continue;
+                }
+            }
+        } else {
+            let master = match instance {
+                Some(i) => layered::master_at(&one, &i.location).map(|m| m.id.clone()),
+                None => Some(one.masters[n].id.clone()),
+            };
+            let Some(master) = master else {
+                report.problems.push(format!(
+                    "{label}: no master is at this place on the Color axis, so it was left out."
+                ));
+                continue;
+            };
+            layered::only_master(&one, &master)
+        };
+        font.info
+            .custom_parameters
+            .retain(|p| p.name != "Color Layers to SVG");
+        if svg {
+            font.info
+                .custom_parameters
+                .push(kernest_core::CustomParameter {
+                    name: "Color Layers to SVG".into(),
+                    value: "1".into(),
+                    disabled: false,
+                });
+        }
+        font.instances = instance
+            .map(|i| {
+                let mut i = i.clone();
+                i.location.clear();
+                i.disabled_masters.clear();
+                i
+            })
+            .into_iter()
+            .collect();
+        let mut alone = with_overrides(opts, &own);
+        alone.variable = false;
+        alone.statics = true;
+        let built = build(&font, &alone, &both)?;
         report.files.extend(built.files);
         report.problems.extend(built.problems);
         warnings.extend(built.warnings);
@@ -7658,6 +7778,93 @@ pub(crate) mod tests {
         let svg = String::from_utf8_lossy(svg.as_bytes());
         assert!(svg.contains("fill=\"currentColor\""), "{svg}");
         assert!(svg.contains("#2a9d8f") && !svg.contains("#e63946"), "{svg}");
+    }
+
+    #[test]
+    fn layered_colour_fonts_export_separately_and_as_one_colour_font() {
+        // SMO-500: a Color axis, incompatible masters, one colour each.
+        use write_fonts::types::Tag;
+        let mut f = two_masters();
+        f.axes[0].tag = "COLR".into();
+        f.axes[0].name = "Color".into();
+        let param = |name: &str, value: &str| kernest_core::CustomParameter {
+            name: name.into(),
+            value: value.into(),
+            disabled: false,
+        };
+        f.info.custom_parameters = vec![param("Enforce Compatibility Check", "0")];
+        let bold = f.masters[1].id.clone();
+        f.masters[0].custom_parameters = vec![param("Master Color", "(230,57,70,255)")];
+        f.masters[1].custom_parameters = vec![
+            param("Master Color", "#2a9d8f"),
+            param("Link Metrics With First Master", "1"),
+        ];
+        // A width that was never synced by an edit: export links it.
+        f.glyph_mut("H").unwrap().layer_mut(&bold).unwrap().width += 40.0;
+        // The second colour has one shape fewer, so nothing could interpolate.
+        f.glyph_mut("H")
+            .unwrap()
+            .layer_mut(&bold)
+            .unwrap()
+            .shapes
+            .pop();
+        f.instances = vec![
+            instance("Front", 400.0, None),
+            instance("Shadow", 700.0, None),
+            instance("SVG", 400.0, None),
+            instance("COLR", 400.0, None),
+        ];
+        f.instances[2].custom_parameters = vec![param("Color Layers to SVG", "1")];
+        f.instances[3].custom_parameters = vec![param("Color Layers to COLR", "1")];
+        let out = tempfile::tempdir().unwrap();
+        let r = export(&f, &ExportOptions::ttf(true, true, out.path())).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        assert_eq!(r.files.len(), 4, "one font per instance, no variable font");
+        assert!(r.warnings.iter().any(|w| w.contains("no variable font")));
+        let read = |name: &str| {
+            let file = r
+                .files
+                .iter()
+                .find(|x| x.path.ends_with(name))
+                .unwrap_or_else(|| panic!("no {name}"));
+            std::fs::read(&file.path).unwrap()
+        };
+        let tag = |b: &[u8], t: &[u8; 4]| {
+            FontRef::new(b)
+                .unwrap()
+                .table_data(Tag::new(t))
+                .map(|d| d.as_bytes().to_vec())
+        };
+        let advances = |name: &str| tag(&read(name), b"hmtx").unwrap();
+        let widest = |t: &[u8]| {
+            t.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                .max()
+        };
+        assert_eq!(
+            widest(&advances("-Front.ttf")),
+            widest(&advances("-Shadow.ttf"))
+        );
+        for plain in ["-Front.ttf", "-Shadow.ttf"] {
+            let b = read(plain);
+            assert!(tag(&b, b"fvar").is_none() && tag(&b, b"COLR").is_none());
+            assert!(tag(&b, b"SVG ").is_none());
+        }
+        let svg = read("-SVG.ttf");
+        assert!(tag(&svg, b"COLR").is_none());
+        let doc = String::from_utf8_lossy(&tag(&svg, b"SVG ").unwrap()).into_owned();
+        // The first master is drawn last, so it is on top.
+        let at = |c: &str| {
+            doc.find(c)
+                .unwrap_or_else(|| panic!("{c} missing in {doc}"))
+        };
+        assert!(at("#2a9d8f") < at("#e63946"));
+        let colr = read("-COLR.ttf");
+        let font = FontRef::new(&colr).unwrap();
+        assert_eq!(font.cpal().unwrap().num_palette_entries(), 2);
+        assert!(font.colr().is_ok());
     }
 
     #[test]

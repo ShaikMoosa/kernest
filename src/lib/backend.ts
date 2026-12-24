@@ -1055,7 +1055,8 @@ export type Dimensions = Record<string, Record<string, Record<string, string>>>;
 
 /** What the Dimensions and Fit Curve palettes show. */
 export interface PaletteInfo {
-  masters: { id: string; name: string; stems: Stem[] }[];
+  /** `color` and `colorDark` are the master's "Master Color" (#rrggbbaa). */
+  masters: { id: string; name: string; stems: Stem[]; color?: string; colorDark?: string }[];
   dimensions: Dimensions;
   /** From the font's `Fit Curve Panel Settings` parameter, if it has one. */
   fitRange: [number, number] | null;
