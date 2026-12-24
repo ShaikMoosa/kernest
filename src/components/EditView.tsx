@@ -6,7 +6,7 @@ import { TextGlyphList } from "./TextGlyphList";
 import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
 import { timing } from "../lib/hoiTiming";
-import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type SmartAxis } from "../lib/backend";
+import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type SmartAxis, type TextItem } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
 import { SmartDialog, type SmartDialogMode, type SmartSettings } from "./SmartDialog";
@@ -15,6 +15,7 @@ import {
   type Bounds, type EditNode, type EditPath, penPoints, pointAt, type PenPoint, type StrokeCap,
 } from "../lib/outline";
 import { AddIcon, CloseIcon, SearchIcon } from "./Icons";
+import { LeftRail } from "./LeftRail";
 import { pickImage, pickPng, pickSvgDrawing } from "../lib/desktop";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { t, tn, translateMessage } from "../lib/i18n";
@@ -54,7 +55,7 @@ import { MasterOverlay } from "./MasterOverlay";
 import { ShapeOrderDialog } from "./ShapeOrderDialog";
 import { labelName } from "../lib/colorLabels";
 import { getVisibleOrder, neighbourGlyph } from "../lib/visibleOrder";
-import { glyphUnder, type LineGlyph } from "../lib/lineEdit";
+import { glyphText, glyphUnder, spacingControls, type LineGlyph } from "../lib/lineEdit";
 
 type AnnotSub = "select" | Annotation["kind"];
 interface Pt { x: number; y: number }
@@ -617,6 +618,22 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const [backgroundOpen, setBackgroundOpen] = useState(true);
   const imgHandle = useRef<{ kind: "scale" | "rotate" | "crop"; corner: number } | null>(null);
   useEffect(() => { setImgSel(false); setImgEdit(null); setImgCropping(false); }, [glyph, masterId]);
+  // Faint control letters beside a glyph that is alone in its line, to judge spacing.
+  const [neighboursOn, setNeighboursOn] = useState(() => { try { return localStorage.getItem("kernest.neighbours") !== "0"; } catch { return true; } });
+  const toggleNeighbours = () => setNeighboursOn((on) => { try { localStorage.setItem("kernest.neighbours", on ? "0" : "1"); } catch { /* not kept */ } return !on; });
+  const [neighbours, setNeighbours] = useState<{ left: TextItem; right: TextItem } | null>(null);
+  const controls = neighboursOn && around.length === 0 ? spacingControls(layer?.unicode ?? null) : null;
+  const controlText = controls ? controls.map(glyphText).join("") : "";
+  useEffect(() => {
+    if (!controlText || !active) return;
+    let alive = true;
+    // The master's letters: a backup or other layer has no drawing of its own for them.
+    backend.textLayout(controlText, master).then((r) => {
+      const [left, right] = r.lines[0] ?? [];
+      if (alive) setNeighbours(left && right ? { left, right } : null);
+    }, onError);
+    return () => { alive = false; };
+  }, [controlText, master, version, active, onError]);
   // sbix bitmaps and the SVG drawing (S63): which one is shown on the canvas.
   const [pictures, setPictures] = useState<GlyphPicture[]>([]);
   const [picturesOpen, setPicturesOpen] = useState(false);
@@ -3422,6 +3439,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     <div className="editor">
       <div className="editor-columns">
       {showSidebar && (
+        <><LeftRail parts={["glyphs", "layers", "shapes"]} onHelp={onHelp} />
         <aside className="edit-left" aria-label={t("Layers and shapes")}>
         {onOpenGlyph && active && (
           <TextGlyphList heading={t("Glyphs")} masterId={master} version={version} current={glyph} title={(name) => t("Open {glyph}", { glyph: name })} onPick={(g) => onOpenGlyph(g.name)} />
@@ -3622,7 +3640,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         </section>
         {shapeWindow && <ShapeOrderDialog glyph={glyph} masterId={masterId} onReorder={reorderLayer} onClose={() => setShapeWindow(false)} />}
         {onHelp && <button type="button" className="btn btn-link edit-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>}
-        </aside>
+        </aside></>
       )}
       <div className="canvas-wrap" ref={wrapRef}>
         {sizing && (
@@ -3849,6 +3867,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           {/* The rest of the line of text */}
           <g transform={world} pointerEvents="none">
             {around.map((g) => <path key={`${g.line}:${g.index}`} d={g.svg} transform={`translate(${g.x} ${g.y})`} className="context-glyph" />)}
+            {controls && neighbours && [neighbours.left, neighbours.right].map((g, i) => (
+              g.type === "glyph" && <path key={i} d={g.svg} transform={`translate(${i === 0 ? -g.width : layer.width} 0)`} className="context-glyph" />
+            ))}
           </g>
           {showMetrics && around.map((g) => {
             const at = toScreen(g.x + g.width / 2, g.y + layer.metrics.descender);
@@ -4556,8 +4577,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           {cursor && <>{" · "}<bdi dir="ltr">x {cursor.x}  y {cursor.y}</bdi></>}</span>
         </p>
         <ViewControls
-          toggles={([["nodes", "Nodes", showNodes], ["metrics", "Metrics", showMetrics], ["metricNames", "Metric names", metricNames], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
-          onToggle={(id) => (id === "metricNames" ? toggleMetricNames() : onToggleView?.(id))} showSidebar={showSidebar} onToggleSidebar={onToggleSidebar} showPreview={showPreview} onTogglePreview={onTogglePreview}
+          toggles={([["nodes", "Nodes", showNodes], ["metrics", "Metrics", showMetrics], ["metricNames", "Metric names", metricNames], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground], ["neighbours", "Neighbouring letters", neighboursOn]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
+          onToggle={(id) => (id === "metricNames" ? toggleMetricNames() : id === "neighbours" ? toggleNeighbours() : onToggleView?.(id))} showSidebar={showSidebar} onToggleSidebar={onToggleSidebar} showPreview={showPreview} onTogglePreview={onTogglePreview}
           zoom={view.s} onZoom={(f) => { const m = measured.current; if (m) zoomAt(f, m.w / 2, m.h / 2); }} onFit={fit} onActualSize={() => runCommand("zoom-actual")} />
       </div>
       {showSidebar && (

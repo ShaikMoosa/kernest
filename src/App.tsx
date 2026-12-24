@@ -1610,6 +1610,9 @@ export default function App() {
   };
 
   const masterIcon = font?.masters.find((m) => m.id === font.masterId)?.icon;
+  // Long names would crowd the tabs off the bar.
+  const masterNames = font?.masters.map((m) => m.name) ?? [];
+  const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
   const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
@@ -1983,7 +1986,7 @@ export default function App() {
               </button>
               {tabs.map((id) => (
                 <div key={id} role="tab" tabIndex={0} aria-selected={active === id} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setActive(id); }} onContextMenu={(e) => { e.preventDefault(); setTabMenu({ x: e.clientX, y: e.clientY, id }); }} className={`doc-tab${active === id ? " is-selected" : ""}${editingGlyphs[id] ? "" : " is-tool"}`} onClick={() => setActive(id)}>
-                  <span className="k-label"><bdi>{tabLabel(id)}</bdi></span>
+                  <span className="k-label"><bdi>{active === id && editingGlyphs[id] ? t("{name} — editing", { name: editingGlyphs[id]! }) : tabLabel(id)}</bdi></span>
                   <button className="tab-close" aria-label={t("Close {name}", { name: tabLabel(id) })} onClick={(e) => { e.stopPropagation(); closeTabRemembered(id); }}>
                     <CloseIcon size={12} />
                   </button>
@@ -1997,18 +2000,26 @@ export default function App() {
               <GuidedTour onboarding={settings.onboarding} onChange={changeOnboarding} onNavigate={navigateTour} editing={!!activeGlyph} />
             )}
             {font.masters.length > 1 && (
-              <label className="master-picker">
-                <span className="k-caption muted">{t("Master")}</span>
+              <div className="master-picker">
+                {!masterButtons && <span className="k-caption muted">{t("Master")}</span>}
                 {masterIcon && (
                   <svg className="master-icon" aria-hidden="true" viewBox={`0 ${-masterIcon.ascender} ${Math.max(masterIcon.width, 1)} ${Math.max(masterIcon.ascender - masterIcon.descender, 1)}`}>
                     <path d={masterIcon.svg} transform="scale(1,-1)" />
                   </svg>
                 )}
-                <select className="select" value={font.masterId} onChange={(e) => { backend.fontView(e.target.value).then(show, fail); }}>
+                {/* A few short names are one click each; more, or long ones, stay in a list. */}
+                {masterButtons ? (
+                  <fieldset className="segmented" aria-label={t("Master")}>
+                    {font.masters.map((m) => <button key={m.id} type="button" aria-pressed={m.id === font.masterId} className={`segment${m.id === font.masterId ? " is-selected" : ""}`} onClick={() => { backend.fontView(m.id).then(show, fail); }}>{m.name}</button>)}
+                  </fieldset>
+                ) : (
+                  <select className="select" value={font.masterId} onChange={(e) => { backend.fontView(e.target.value).then(show, fail); }}>
                   {font.masters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>
-              </label>
+                )}
+              </div>
             )}
+            {activeGlyph && <button className="btn btn-secondary" aria-pressed={showPreview} onClick={togglePreview}>{t("Preview")}</button>}
             <button className="btn btn-secondary" title={t("Text (Ctrl+T)")}
               onClick={() => { const text = tabs.find((id) => id.startsWith("text:") && !editingRef.current[id]); if (text) setActive(text); else newTextTab(); }}>{t("Text")}</button>
             <button className="btn btn-secondary" onClick={openInfo} title={t("Font settings (Ctrl+I)")}>{t("Font settings")}</button>
