@@ -3367,7 +3367,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
               <summary className="k-caption muted">{t("More image options")}</summary>
               <label className="switch-row" title={t("A locked image can't be moved or changed")}>
                 <span className="k-body">{t("Lock image")}</span>
-                <input type="checkbox" role="switch" className="switch" checked={!!im.locked} disabled={disabled} onChange={(e) => put({ locked: e.target.checked })} />
+                <input type="checkbox" role="switch" className="switch" checked={!!im.locked} aria-checked={!!im.locked} disabled={disabled} onChange={(e) => put({ locked: e.target.checked })} />
               </label>
               <div className="image-actions">
                 <button type="button" className="btn btn-secondary btn-sm" disabled={fixed || !im.crop} onClick={() => put({ crop: null })}>{t("Reset Crop")}</button>
@@ -3387,11 +3387,11 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       </div>
       <label className="switch-row">
         <span className="k-body">{t("Show background nodes")}</span>
-        <input type="checkbox" role="switch" className="switch" checked={showBackgroundNodes} onChange={() => onToggleView?.("backgroundNodes")} />
+        <input type="checkbox" role="switch" className="switch" checked={showBackgroundNodes} aria-checked={showBackgroundNodes} onChange={() => onToggleView?.("backgroundNodes")} />
       </label>
       <label className="switch-row">
         <span className="k-body">{t("Snap to background")}</span>
-        <input type="checkbox" role="switch" className="switch" checked={snapToBackground} onChange={() => onToggleView?.("snapBackground")} />
+        <input type="checkbox" role="switch" className="switch" checked={snapToBackground} aria-checked={snapToBackground} onChange={() => onToggleView?.("snapBackground")} />
       </label>
     </section>
   </>);
