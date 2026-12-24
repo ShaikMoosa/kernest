@@ -14,7 +14,7 @@ import {
   clonePaths, deleteSelection, ellipsePath, handleOwner, isOn, moveSelection, mulAffine, nodeKey, ORIGIN_LABELS, originPoint, parseKey, pathsToSvg, rectPath, svgBounds,
   type Bounds, type EditNode, type EditPath, penPoints, pointAt, type PenPoint, type StrokeCap,
 } from "../lib/outline";
-import { CloseIcon, SearchIcon } from "./Icons";
+import { AddIcon, CloseIcon, SearchIcon } from "./Icons";
 import { pickImage, pickPng, pickSvgDrawing } from "../lib/desktop";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { t, tn, translateMessage } from "../lib/i18n";
@@ -380,6 +380,9 @@ function AnchorMark({ at, shape, className }: { at: { x: number; y: number }; sh
   return <circle cx={at.x} cy={at.y} r={5} className={className} />;
 }
 
+/** Puts the keyboard on a menu's first entry as it opens (a stable ref, so only then). */
+const focusFirstItem = (menu: HTMLDivElement | null) => menu?.querySelector("button")?.focus();
+
 export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, onView }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
@@ -610,6 +613,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const [imgSel, setImgSel] = useState(false);
   const [imgEdit, setImgEdit] = useState<LayerImage | null>(null);
   const [imgCropping, setImgCropping] = useState(false);
+  const [imageOpen, setImageOpen] = useState(true);
+  const [backgroundOpen, setBackgroundOpen] = useState(true);
   const imgHandle = useRef<{ kind: "scale" | "rotate" | "crop"; corner: number } | null>(null);
   useEffect(() => { setImgSel(false); setImgEdit(null); setImgCropping(false); }, [glyph, masterId]);
   // sbix bitmaps and the SVG drawing (S63): which one is shown on the canvas.
@@ -653,7 +658,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const ttPpem = /^\d{1,3}$/.test(ttPpemText.trim()) && Number(ttPpemText) >= 1 && Number(ttPpemText) <= 255 ? Number(ttPpemText) : 0;
   const [ttPreview, setTtPreview] = useState<TtPreview | null>(null);
   const [ttPreviewError, setTtPreviewError] = useState<string | null>(null);
-  const [shapesOpen, setShapesOpen] = useState(false);
+  const [shapesOpen, setShapesOpen] = useState(true);
   const [shapeWindow, setShapeWindow] = useState(false);
   const [orderAll, setOrderAll] = useState(true);
   // A smart handle being dragged: which component, which handle, the value so far.
@@ -719,6 +724,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   }, [active, version, dimensionsOpen, fitOpen]);
   const fitRange = useFitRange(paletteInfo?.fitRange);
   const [layersOpen, setLayersOpen] = useState(true);
+  const [addingLayer, setAddingLayer] = useState(false);
+  const addLayerButton = useRef<HTMLButtonElement>(null);
   const [hintsOpen, setHintsOpen] = useState(false);
   const [strokeOpen, setStrokeOpen] = useState(true);
   // The pen point picked in the Stroke panel or on the canvas, by its place.
@@ -1087,6 +1094,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       const file = await pickImage();
       if (!file) return;
       accept(await backend.addLayerImage(glyph, masterId, file));
+      setImageOpen(true);
     } catch (e) {
       onError(e);
     }
@@ -2112,6 +2120,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           if (selMode === "replace") { setSelection(new Set()); setCompSel(new Set()); setAnchorSel(new Set()); }
           if (selMode === "replace" && hitImage(wp)) {
             setImgSel(true);
+            setImageOpen(true);
+            setBackgroundOpen(true);
             drag.current = { mode: "image", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
             return;
           }
@@ -3319,14 +3329,19 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   // The Image and Background panels, as on the SMO-488 screen.
   const imagePanels = (<>
     <section className="inspector-section image-section" aria-label={t("Image")}>
-      <h3 className="inspector-title">{t("Image")}</h3>
-      {(() => {
+      <button type="button" className="transform-head left-toggle" aria-expanded={imageOpen} onClick={() => setImageOpen((o) => !o)}>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+        {t("Image")}
+        {layer.image && <span className="k-caption muted">{layer.image.path.split(/[\\/]/).pop()}</span>}
+      </button>
+      {imageOpen && (() => {
         const disabled = editingBackground || layer.glyphLocked;
         const im = layer.image;
         if (!im) {
           return (
             <>
               <p className="k-body section-note">{t("PNG, JPEG, GIF, TIFF, PSD, PDF. Drop onto the glyph.")}</p>
+              <p className="k-caption muted section-note">{t("Place a scan or sketch behind the outline to trace it. Images never export.")}</p>
               <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={addImage}>{t("Add Image…")}</button>
             </>
           );
@@ -3348,6 +3363,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             </div>
             <div className="image-actions">
               <button type="button" className="btn btn-secondary btn-sm" disabled={fixed || !w} aria-pressed={imgCropping}
+                title={t("Drag the image's corners to crop it; Alt+Ctrl-drag does the same")}
                 onClick={() => { setImgCropping((c) => !c); setImgSel(true); }}>{t("Crop (Alt+Ctrl-drag)")}</button>
             </div>
             <div className="image-actions">
@@ -3362,6 +3378,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
               <button type="button" className="btn btn-secondary btn-sm" disabled={!imageData?.dataUrl} onClick={() => imageData && revealItemInDir(imageData.file).catch(onError)}>{t("Reveal")}</button>
             </div>
             <p className="k-body section-note">{t("PNG, JPEG, GIF, TIFF, PSD, PDF. Drop onto the glyph.")}</p>
+            <p className="k-caption muted section-note">{t("Click the image to drag its corners; drag just outside a corner to turn it. Shift stretches freely or turns in 15° steps. Transform works on a picked image, without slant.")}</p>
             {/* Not on the screen, so tucked away. */}
             <details className="image-more">
               <summary className="k-caption muted">{t("More image options")}</summary>
@@ -3380,7 +3397,11 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       })()}
     </section>
     <section className="inspector-section background-section" aria-label={t("Background")}>
-      <h3 className="inspector-title">{t("Background")}</h3>
+      <button type="button" className="transform-head left-toggle" aria-expanded={backgroundOpen} onClick={() => setBackgroundOpen((o) => !o)}>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+        {t("Background")}
+      </button>
+      {backgroundOpen && <>
       <div className="image-actions is-stack">
         <button type="button" className="btn btn-secondary btn-sm" onClick={onAssignBackground}>{t("Assign from another font…")}</button>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onClearBackgrounds}>{t("Clear in selected glyphs")}</button>
@@ -3393,6 +3414,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         <span className="k-body">{t("Snap to background")}</span>
         <input type="checkbox" role="switch" className="switch" checked={snapToBackground} aria-checked={snapToBackground} onChange={() => onToggleView?.("snapBackground")} />
       </label>
+      </>}
     </section>
   </>);
 
@@ -3402,13 +3424,31 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       {showSidebar && (
         <aside className="edit-left" aria-label={t("Layers and shapes")}>
         {onOpenGlyph && active && (
-          <TextGlyphList masterId={master} version={version} current={glyph} title={(name) => t("Open {glyph}", { glyph: name })} onPick={(g) => onOpenGlyph(g.name)} />
+          <TextGlyphList heading={t("Glyphs")} masterId={master} version={version} current={glyph} title={(name) => t("Open {glyph}", { glyph: name })} onPick={(g) => onOpenGlyph(g.name)} />
         )}
-        <div className="transform-panel layers-panel">
-          <button type="button" className="transform-head" aria-expanded={layersOpen} onClick={() => setLayersOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Layers")}
-          </button>
+        <section className="left-section layers-panel" aria-label={t("Layers")}>
+          <div className="left-head">
+            <button type="button" className="transform-head left-toggle" aria-expanded={layersOpen} onClick={() => setLayersOpen((o) => !o)}>
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+              {t("Layers")}
+            </button>
+            <button type="button" ref={addLayerButton} className="icon-btn" aria-haspopup="menu" aria-expanded={addingLayer} aria-label={t("New layer")} title={t("New layer")} onClick={() => setAddingLayer((o) => !o)}><AddIcon size={14} /></button>
+            {addingLayer && <>
+              <span className="tool-menu-scrim" onPointerDown={() => setAddingLayer(false)} />
+              <div className="ctx-menu layer-menu" role="menu" tabIndex={-1} ref={focusFirstItem} aria-label={t("New layer")}
+                onClick={() => { setAddingLayer(false); setLayersOpen(true); }}
+                onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAddingLayer(false); addLayerButton.current?.focus(); } }}>
+                <button type="button" role="menuitem" onClick={addBackup} title={t("Save a copy of this master's drawing as a backup layer. Backups aren't exported.")}>{t("+ Backup")}</button>
+                {(!simple || layerList.some((l) => l.kind === "brace")) && <button type="button" role="menuitem" onClick={() => openLayerDialog("brace", false)} title={t("Add an intermediate (brace) layer")}>{t("+ Intermediate")}</button>}
+                {(!simple || layerList.some((l) => l.kind === "bracket")) && <button type="button" role="menuitem" onClick={() => openLayerDialog("bracket", false)} title={t("Add an alternate design (bracket layers)")}>{t("+ Alternate")}</button>}
+                {(!simple || layerList.some((l) => l.kind === "color")) && <button type="button" role="menuitem" onClick={addColorLayer} title={t("Add a colour layer (colour fonts): a drawing filled with a palette colour or gradient")}>{t("+ Colour")}</button>}
+                {(!simple || /^_(smart|part)\./.test(glyph) || layerList.some((l) => l.kind === "smart")) && <button type="button" role="menuitem" onClick={() => setSmartDialog({ kind: "axes", axes: layer?.smartAxes ?? [], poles: layerList.filter((l) => l.kind === "smart" && l.masterId === master).map((l) => ({ key: l.key, label: l.label, pole: l.pole ?? {} })) })} title={t("Make this a smart glyph: components of it get their own axes")}>{t("Smart…")}</button>}
+                {(layer?.smartAxes?.length ?? 0) > 0 && (
+                  <button type="button" role="menuitem" onClick={() => setSmartDialog({ kind: "pole", axes: layer?.smartAxes ?? [] })} title={t("Add the shape at another position on the smart axes")}>{t("+ Pole")}</button>
+                )}
+              </div>
+            </>}
+          </div>
           {layersOpen && (
             <div className="layers-body">
               <ul className="layer-list" aria-label={t("Layer")}>
@@ -3422,14 +3462,14 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                     const switchable = (l.kind !== "master" || l.key === master) && !elsewhere;
                     return (
                       <li key={l.key} className={`layer-item${markedLayers.has(l.key) ? " is-marked" : ""}`}>
-                        <button type="button" className={`layer-eye${seen.has(l.key) ? " is-on" : ""}`} disabled={current} aria-pressed={seen.has(l.key)} aria-label={t("Show {name} over the canvas", { name: l.kind === "smart" ? poleName(l.label) : l.label })} title={t("Show {name} over the canvas", { name: l.kind === "smart" ? poleName(l.label) : l.label })}
+                        <button type="button" className={`layer-eye${seen.has(l.key) ? " is-on" : ""}`} disabled={current} data-current={current || undefined} aria-pressed={seen.has(l.key)} aria-label={t("Show {name} over the canvas", { name: l.kind === "smart" ? poleName(l.label) : l.label })} title={t("Show {name} over the canvas", { name: l.kind === "smart" ? poleName(l.label) : l.label })}
                           onClick={() => setSeen((old) => {
                             const next = new Set(old);
                             const keys = markedLayers.has(l.key) ? [...markedLayers] : [l.key];
                             const on = !old.has(l.key);
                             for (const k of keys) if (on) next.add(k); else next.delete(k);
                             return next;
-                          })}>👁</button>
+                          })}>{current ? "●" : seen.has(l.key) ? "◉" : "○"}</button>
                         <button type="button" draggable={l.kind !== "master"}
                         onDragStart={(e) => { draggedLayer.current = l.key; e.dataTransfer.setData("text/plain", l.key); }}
                         onDragOver={(e) => { if (draggedLayer.current) e.preventDefault(); }}
@@ -3492,16 +3532,6 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                 </label>
               )}
               <div className="layer-actions">
-                {(!simple || layerList.some((l) => l.kind === "brace")) && <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("brace", false)} title={t("Add an intermediate (brace) layer")}>{t("+ Intermediate")}</button>}
-                {(!simple || layerList.some((l) => l.kind === "bracket")) && <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("bracket", false)} title={t("Add an alternate design (bracket layers)")}>{t("+ Alternate")}</button>}
-                {(!simple || layerList.some((l) => l.kind === "color")) && <button className="btn btn-secondary btn-sm" onClick={addColorLayer} title={t("Add a colour layer (colour fonts): a drawing filled with a palette colour or gradient")}>{t("+ Colour")}</button>}
-                {(!simple || layerList.some((l) => l.kind === "backup")) && <button className="btn btn-secondary btn-sm" onClick={addBackup} title={t("Save a copy of this master's drawing as a backup layer. Backups aren't exported.")}>{t("+ Backup")}</button>}
-                {(!simple || /^_(smart|part)\./.test(glyph) || layerList.some((l) => l.kind === "smart")) && <button className="btn btn-secondary btn-sm" onClick={() => setSmartDialog({ kind: "axes", axes: layer?.smartAxes ?? [], poles: layerList.filter((l) => l.kind === "smart" && l.masterId === master).map((l) => ({ key: l.key, label: l.label, pole: l.pole ?? {} })) })} title={t("Make this a smart glyph: components of it get their own axes")}>{t("Smart…")}</button>}
-                {(layer?.smartAxes?.length ?? 0) > 0 && (
-                  <button className="btn btn-secondary btn-sm" onClick={() => setSmartDialog({ kind: "pole", axes: layer?.smartAxes ?? [] })} title={t("Add the shape at another position on the smart axes")}>{t("+ Pole")}</button>
-                )}
-              </div>
-              <div className="layer-actions">
                 {currentLayer && currentLayer.kind !== "master" && (
                   <>
                     {(currentLayer.kind === "brace" || currentLayer.kind === "bracket") && (
@@ -3523,9 +3553,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
               </div>
             </div>
           )}
-        </div>
-        <div className="transform-panel shapes-panel">
-          <button type="button" className="transform-head" aria-expanded={shapesOpen} onClick={() => setShapesOpen((o) => !o)}>
+        </section>
+        <section className="left-section shapes-panel" aria-label={t("Shapes")}>
+          <button type="button" className="transform-head left-toggle" aria-expanded={shapesOpen} onClick={() => setShapesOpen((o) => !o)}>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
             {t("Shapes")}
             <span className="k-caption muted">{paths.length + comps.length}</span>
@@ -3542,7 +3572,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
               strokeCall(() => backend.reorderShapes(glyph, masterId, ids, orderAll));
             };
             return (
-              <div className="transform-body stroke-body">
+              <div className="shapes-body">
                 <p className="k-caption muted stroke-note">{t("Top draws first. A mask cuts every shape above it in this list.")}</p>
                 <ol className="shape-list">
                   {order.map((s, i) => {
@@ -3589,7 +3619,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
               </div>
             );
           })()}
-        </div>
+        </section>
         {shapeWindow && <ShapeOrderDialog glyph={glyph} masterId={masterId} onReorder={reorderLayer} onClose={() => setShapeWindow(false)} />}
         {onHelp && <button type="button" className="btn btn-link edit-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>}
         </aside>
@@ -4517,14 +4547,22 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           onText={onTextMode}
           onTool={(id) => { setTool(id); pen.current = { path: null, pendingOut: null }; }}
           onSelectShape={setSelectShape} onAddComponent={() => setPicking(true)} />
+        <p className="k-caption canvas-status">
+          <span className="status-first">
+            <bdi className="status-layer" title={currentLayer?.label}>{currentLayer ? (currentLayer.kind === "master" ? currentLayer.label : `${currentLayer.masterName} · ${currentLayer.kind === "smart" ? poleName(currentLayer.label) : currentLayer.label}`) : master}</bdi>
+            <span>{" · "}{t("{selected} of {total} nodes selected", { selected: selectionCounts(paths, selection).nodes, total: paths.reduce((n, p) => n + p.nodes.filter(isOn).length, 0) })}</span>
+          </span>
+          <span><span className="toolbar-hint" title={hint(activeTool, selectShape === "lasso")}>{toolName(activeTool, preset, selectShape === "lasso")}</span>
+          {cursor && <>{" · "}<bdi dir="ltr">x {cursor.x}  y {cursor.y}</bdi></>}</span>
+        </p>
         <ViewControls
           toggles={([["nodes", "Nodes", showNodes], ["metrics", "Metrics", showMetrics], ["metricNames", "Metric names", metricNames], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
           onToggle={(id) => (id === "metricNames" ? toggleMetricNames() : onToggleView?.(id))} showSidebar={showSidebar} onToggleSidebar={onToggleSidebar} showPreview={showPreview} onTogglePreview={onTogglePreview}
           zoom={view.s} onZoom={(f) => { const m = measured.current; if (m) zoomAt(f, m.w / 2, m.h / 2); }} onFit={fit} onActualSize={() => runCommand("zoom-actual")} />
       </div>
       {showSidebar && (
-        <aside className={`edit-sidebar${imgSel && layer.image ? " is-image" : ""}`} aria-label={t("Sidebar")}>
-        {/* A picked image shows its own panels in place of the glyph's. */}
+        <aside className="edit-sidebar" aria-label={t("Sidebar")}>
+        {/* A picked image brings its panels to the top of the sidebar. */}
         {imgSel && layer.image && imagePanels}
         {showInfo && <><header className="inspector-head">
           <h2 className="k-title"><bdi>{hasSelection ? selectionTitle : layer.glyph}</bdi></h2>
@@ -5205,12 +5243,6 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         <PreviewDock current={glyph} text={previewText ?? defaultPreviewText(glyph)} masterId={master} version={version * 100000 + layerRev}
           onTextChange={onPreviewText} onOpenGlyph={onOpenGlyph} onOpenWindow={onOpenPreviewWindow} onClose={onTogglePreview} />
       )}
-      <footer className="statusbar k-caption edit-status">
-        <span>{t("Layer: {name}", { name: currentLayer ? (currentLayer.kind === "master" ? currentLayer.label : `${currentLayer.masterName} · ${currentLayer.kind === "smart" ? poleName(currentLayer.label) : currentLayer.label}`) : master })} · {t("{selected} of {total} nodes selected", { selected: selectionCounts(paths, selection).nodes, total: paths.reduce((n, p) => n + p.nodes.filter(isOn).length, 0) })}</span>
-        <span className="spacer" />
-        <span className="toolbar-hint" title={hint(activeTool, selectShape === "lasso")}>{toolName(activeTool, preset, selectShape === "lasso")}</span>
-        {cursor && <span className="k-code">{cursor.x}, {cursor.y}</span>}
-      </footer>
       {picking && <ComponentPicker names={glyphs.map((g) => g.name)} exclude={glyph} offerAllMasters={masterCount > 1 && !editingBackground} onPick={addComponent} onCancel={() => setPicking(false)} />}
       {replacing !== null && <ComponentPicker names={glyphs.map((g) => g.name)} exclude={glyph} onCancel={() => setReplacing(null)} onPick={(base) => {
         const next = comps.map((c, j) => (j === replacing ? { ...c, base, svg: "" } : c));

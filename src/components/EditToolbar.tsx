@@ -1,7 +1,7 @@
 // The editor's floating controls (SMO-508): the tool bar at the bottom centre, with
 // related tools in a flyout, and one View popover with the zoom beside it.
 import { useSimpleMode } from "../lib/mode";
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { keyText, presetToolKey, type Preset } from "../lib/preset";
 import { t } from "../lib/i18n";
 
@@ -88,14 +88,6 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
   return (
     <div className="edit-toolbar" role="toolbar" aria-label={t("Tools")}>
       {open && <span className="tool-menu-scrim" onPointerDown={() => setOpen(null)} />}
-      {onText && (
-        <span className="tool-group">
-          <button type="button" className="tool tool-main" title={`${t("Text")} · T`} aria-label={t("Text")} onClick={onText}>
-            {svg(<path d="M5 6V4h14v2M12 4v16M9 20h6" />)}
-            <span className="tool-label">{t("Text")}</span>
-          </button>
-        </span>
-      )}
       {groups.map((g) => {
         const active = g.entries.find((e) => e.checked);
         const shown = active ?? g.entries.find((e) => e.key === last[g.id]) ?? g.entries[0];
@@ -103,7 +95,8 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
         const single = g.entries.length === 1;
         const pick = (e: Entry) => { setOpen(null); setLast((m) => ({ ...m, [g.id]: e.key })); e.pick(); };
         return (
-          <span key={g.id} className="tool-group">
+          <Fragment key={g.id}>
+          <span className="tool-group">
             <button type="button" className={`tool tool-main${active ? " is-selected" : ""}`} aria-pressed={!!active}
               title={more && !active ? g.label : `${shown.label} · ${shown.shortcut}`} aria-label={more && !active ? g.label : shown.label}
               aria-haspopup={more && !active ? "menu" : undefined}
@@ -128,6 +121,15 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
               </div>
             )}
           </span>
+          {g.id === "shape" && onText && (
+            <span className="tool-group">
+              <button type="button" className="tool tool-main" title={`${t("Text")} · T`} aria-label={t("Text")} onClick={onText}>
+                {svg(<path d="M5 6V4h14v2M12 4v16M9 20h6" />)}
+                <span className="tool-label">{t("Text")}</span>
+              </button>
+            </span>
+          )}
+          </Fragment>
         );
       })}
     </div>

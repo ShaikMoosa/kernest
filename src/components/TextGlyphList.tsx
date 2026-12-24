@@ -12,10 +12,12 @@ interface Props {
   onPick: (glyph: GlyphSummary) => void;
   /** The row's tooltip; the Text tab adds the glyph, the editor opens it. */
   title?: (name: string) => string;
+  /** Shown between the search field and the list. */
+  heading?: string;
 }
 
 /** The Text tab's left panel: every glyph, whether it is drawn, and a way to put it in the text. */
-export function TextGlyphList({ masterId, version, current, onPick, title }: Props) {
+export function TextGlyphList({ masterId, version, current, onPick, title, heading }: Props) {
   const [glyphs, setGlyphs] = useState<GlyphSummary[]>([]);
   const [query, setQuery] = useState("");
   const field = useRef<HTMLInputElement>(null);
@@ -50,6 +52,7 @@ export function TextGlyphList({ masterId, version, current, onPick, title }: Pro
         <input ref={field} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Find a glyph")} aria-label={t("Find a glyph")} title={t("Ctrl+F · Enter takes the first match")}
           onKeyDown={(e) => { if (e.key === "Enter" && shown.length) onPick(shown[0]); }} />
       </label>
+      {heading && <h3 className="inspector-title">{heading}</h3>}
       {shown.length === 0 && glyphs.length > 0 && <div className="empty"><p className="k-caption muted">{t("No glyph is called that.")}</p><button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuery("")}>{t("Clear search")}</button></div>}
       <ul>
         {shown.map((g) => (
