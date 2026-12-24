@@ -2188,6 +2188,8 @@ export interface ScriptResult {
   applied: boolean;
   revision: number;
   draw: DrawItem[];
+  /** Lines of text a script asked to open in new tabs. */
+  tabs?: string[];
 }
 
 export interface RunScriptOptions {

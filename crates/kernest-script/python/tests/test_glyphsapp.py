@@ -1,0 +1,144 @@
+"""Tests for the GlyphsApp module (SMO-475): the common idioms of Glyphs scripts."""
+
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+PKG_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PKG_DIR)
+
+import GlyphsApp  # noqa: E402
+from GlyphsApp import GSAnchor, GSComponent, GSControlLayer, GSGlyph, GSNode, GSPath, NSPoint  # noqa: E402
+
+
+def fixture():
+    square = ["100 0 line", "500 0 line", "500 700 line", "100 700 line"]
+    return {
+        "info": {"familyName": "Test", "unitsPerEm": 1000},
+        "masters": [{"id": "m01", "name": "Regular", "metrics": {"xHeight": 500, "capHeight": 700}}],
+        "glyphs": [
+            {"name": "A", "unicodes": ["0041"], "layers": [{"masterId": "m01", "width": 600, "shapes": [
+                {"type": "path", "closed": True, "nodes": list(square)}], "anchors": [{"name": "top", "x": 300, "y": 700}]}]},
+            {"name": "B", "unicodes": ["0042"], "layers": [{"masterId": "m01", "width": 700, "shapes": [
+                {"type": "component", "base": "A", "transform": [1, 0, 0, 1, 50, 0]}]}]},
+        ],
+    }
+
+
+class GlyphsAppTests(unittest.TestCase):
+    def setUp(self):
+        self.data = fixture()
+        app = GlyphsApp._open(self.data, {"glyphs": ["A"], "masterId": "m01", "currentGlyph": "A"},
+                              {"A": {"category": "Letter", "subCategory": "", "script": "latin"}})
+        self.font = app.font
+
+    def layer(self, name="A"):
+        return self.font.glyphs[name].layers[self.font.selectedFontMaster.id]
+
+    def raw(self, i=0):
+        return self.data["glyphs"][i]["layers"][0]
+
+    def test_sidebearings_move_the_outline_and_width(self):
+        layer = self.layer()
+        self.assertEqual((layer.LSB, layer.RSB, layer.width), (100, 100, 600))
+        for selected in self.font.selectedLayers:
+            selected.LSB += 10
+        self.assertEqual((layer.LSB, layer.RSB, layer.width), (110, 100, 610))
+        self.assertEqual(self.raw()["anchors"][0]["x"], 310)
+        layer.RSB = 20
+        self.assertEqual(layer.width, 530)
+
+    def test_bounds_follow_components_and_curves(self):
+        self.assertEqual(self.layer("B").LSB, 150)
+        path = GSPath({"type": "path", "closed": True, "nodes": ["0 0 line", "0 100 offcurve", "100 100 offcurve", "100 0 curve"]})
+        self.assertEqual(path.bounds.size.height, 75)
+
+    def test_nodes_paths_and_new_shapes(self):
+        path = self.layer().paths[0]
+        path.nodes[0].position = NSPoint(90, 0)
+        path.nodes[1].x += 5
+        self.assertEqual(self.raw()["shapes"][0]["nodes"][:2], ["90 0 line", "505 0 line"])
+        new = GSPath()
+        for point in ((0, 0), (10, 0), (10, 10)):
+            new.nodes.append(GSNode(point))
+        new.closed = True
+        self.layer().shapes.append(new)
+        self.layer().components.append(GSComponent("B", (5, 0)))
+        self.assertEqual(len(self.layer().paths), 2)
+        self.assertEqual(self.layer().components[0].componentName, "B")
+        self.assertEqual(path.direction, -1)
+        path.reverse()
+        self.assertEqual(path.direction, 1)
+
+    def test_anchors_by_name(self):
+        layer = self.layer()
+        self.assertIsNone(layer.anchors["bottom"])
+        layer.anchors["bottom"] = GSAnchor(position=(300, 0))
+        layer.anchors.append(GSAnchor("ogonek", (500, 0)))
+        del layer.anchors["top"]
+        self.assertEqual([a.name for a in layer.anchors], ["bottom", "ogonek"])
+
+    def test_glyphs_new_glyphs_and_info(self):
+        self.assertEqual(self.font.glyphs["A"].category, "Letter")
+        self.assertIsNone(self.font.glyphs["missing"])
+        glyph = GSGlyph("C")
+        self.font.glyphs.append(glyph)
+        self.font.glyphs["C"].export = False
+        self.font.glyphs["C"].leftKerningGroup = "O"
+        self.assertEqual(self.data["glyphs"][2]["leftGroup"], "O")
+        self.assertEqual(self.data["glyphs"][2]["layers"][0]["masterId"], "m01")
+
+    def test_kerning_uses_groups(self):
+        self.font.setKerningForPair("m01", "@MMK_L_A", "B", -40)
+        self.assertEqual(self.data["kerning"]["m01"], [{"left": "@A", "right": "B", "value": -40}])
+        self.assertEqual(self.font.kerningForPair("m01", "@MMK_L_A", "B"), -40)
+        self.assertEqual(self.font.kerning["m01"]["@MMK_L_A"]["B"], -40)
+        self.font.removeKerningForPair("m01", "@MMK_L_A", "B")
+        self.assertIsNone(self.font.kerningForPair("m01", "@MMK_L_A", "B"))
+
+    def test_right_to_left_kerning_has_its_own_table(self):
+        self.font.setKerningForPair("m01", "A", "B", -10, GlyphsApp.GSRTL)
+        self.assertEqual(self.data["kerningRtl"]["m01"][0]["value"], -10)
+        self.assertNotIn("kerning", self.data)
+
+    def test_parameters_and_master(self):
+        self.font.customParameters["useTypoMetrics"] = 1
+        self.assertEqual(self.font.customParameters["useTypoMetrics"], "1")
+        self.assertEqual(self.font.masters[0].xHeight, 500)
+
+    def test_tabs_are_reported(self):
+        self.assertEqual(self.font._opened(), [])
+        tab = self.font.newTab()
+        tab.layers.append(self.layer())
+        tab.layers.append(GSControlLayer.newline())
+        self.font.newTab("/B ")
+        self.assertEqual(self.font._opened(), ["/A \n", "/B "])
+
+    def test_unsupported_names_say_so(self):
+        for action in (lambda: self.layer().removeOverlap(), lambda: setattr(self.layer(), "vertWidth", 5)):
+            with self.assertRaisesRegex(AttributeError, "Kernest does not support"):
+                action()
+
+
+class RunnerTests(unittest.TestCase):
+    def run_code(self, code):
+        request = {"kind": "macro", "font": fixture(), "selection": {"masterId": "m01", "glyphs": ["A"]}, "code": code}
+        out = subprocess.run([sys.executable, "-u", "-m", "kernest"], input=json.dumps(request), capture_output=True,
+                             text=True, cwd=PKG_DIR, env={**os.environ, "PYTHONPATH": PKG_DIR})
+        return json.loads(out.stdout.strip().splitlines()[-1])
+
+    def test_a_glyphs_script_runs(self):
+        result = self.run_code("from GlyphsApp import *\nfor layer in Glyphs.font.selectedLayers:\n    layer.LSB += 10\nGlyphs.font.newTab('/A ')\n")
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["font"]["glyphs"][0]["layers"][0]["width"], 610)
+        self.assertEqual(result["tabs"], ["/A "])
+
+    def test_windows_and_macos_calls_are_explained(self):
+        self.assertIn("vanilla, which only works on macOS", self.run_code("import vanilla\n")["error"])
+        self.assertIn("macOS calls (AppKit)", self.run_code("from AppKit import NSPoint\n")["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()

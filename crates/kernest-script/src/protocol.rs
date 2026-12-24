@@ -7,6 +7,7 @@
 
 use kernest_core::Font;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
@@ -33,6 +34,14 @@ pub struct Selection {
     pub layers: Vec<String>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlyphInfo {
+    pub category: String,
+    pub sub_category: String,
+    pub script: String,
+}
+
 /// One request to the Python process. `code` carries an inline macro; `path`
 /// carries a script or plug-in entry file. Exactly one of them is set.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -42,6 +51,10 @@ pub struct Request {
     pub kind: Kind,
     pub font: Font,
     pub selection: Selection,
+    /// What Kernest works out about each glyph (category, sub-category, script),
+    /// for the `GlyphsApp` module; the saved font only holds overrides.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub glyph_info: BTreeMap<String, GlyphInfo>,
     #[serde(default)]
     pub params: serde_json::Value,
     pub code: Option<String>,
@@ -55,6 +68,7 @@ impl Request {
             kind,
             font,
             selection,
+            glyph_info: BTreeMap::new(),
             params: serde_json::Value::Null,
             code: None,
             path: None,
@@ -116,6 +130,9 @@ pub enum Message {
         font: Option<Box<Font>>,
         #[serde(default)]
         draw: Vec<DrawItem>,
+        /// Lines of text the script asked to open in new tabs.
+        #[serde(default)]
+        tabs: Vec<String>,
         #[serde(default)]
         error: Option<String>,
     },
@@ -128,6 +145,7 @@ pub struct RunOutcome {
     pub output: Vec<OutputLine>,
     pub font: Option<Font>,
     pub draw: Vec<DrawItem>,
+    pub tabs: Vec<String>,
     pub error: Option<String>,
 }
 
@@ -186,6 +204,7 @@ mod tests {
                 color: None,
                 width: None,
             }],
+            tabs: vec!["/H ".into()],
             error: None,
         };
         let line = serde_json::to_string(&msg).unwrap();

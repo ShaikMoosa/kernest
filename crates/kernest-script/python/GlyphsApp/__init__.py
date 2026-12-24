@@ -1,0 +1,1355 @@
+"""The part of Glyphs' ``GlyphsApp`` module that Kernest supports (SMO-475).
+
+These classes are views over the same JSON model the ``kernest`` package edits, so
+a run is still one undo step and nothing Kernest saves is lost. Anything Glyphs has
+that is not here raises an error naming it, rather than doing nothing.
+
+Settings windows (``vanilla``) and macOS calls (``AppKit``) are not available.
+"""
+
+from __future__ import annotations
+
+import builtins
+import copy as _copy
+import math
+
+__all__ = [
+    "Glyphs", "GSFont", "GSGlyph", "GSLayer", "GSPath", "GSNode", "GSComponent",
+    "GSAnchor", "GSCustomParameter", "GSControlLayer", "Message", "NSPoint",
+    "distance", "addPoints", "subtractPoints",
+    "GSLINE", "GSCURVE", "GSQCURVE", "GSOFFCURVE", "GSSMOOTH", "LINE", "CURVE",
+    "QCURVE", "OFFCURVE", "GSLTR", "GSRTL", "GSVertical",
+]
+
+GSLINE = LINE = "line"
+GSCURVE = CURVE = "curve"
+GSQCURVE = QCURVE = "qcurve"
+GSOFFCURVE = OFFCURVE = "offcurve"
+GSSMOOTH = 100
+# Kerning directions, and where Kernest keeps each one.
+GSLTR, GSRTL, GSVertical = 0, 2, 4
+_KERNING = {GSLTR: "kerning", GSRTL: "kerningRtl", GSVertical: "kerningVertical"}
+
+_IDENTITY = [1, 0, 0, 1, 0, 0]
+
+
+def _clean(v):
+    """Whole numbers stay integers, so the saved file reads as before."""
+    f = float(v)
+    return int(f) if f.is_integer() else f
+
+
+class _Strict:
+    """Refuses names Kernest doesn't have, so a script never half-works silently."""
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        raise AttributeError(f"Kernest does not support {type(self).__name__}.{name} yet.")
+
+    def __setattr__(self, name, value):
+        if not name.startswith("_") and not isinstance(getattr(type(self), name, None), property):
+            raise AttributeError(f"Kernest does not support setting {type(self).__name__}.{name} yet.")
+        object.__setattr__(self, name, value)
+
+
+# ---- Geometry ----
+
+class NSPoint:
+    """A point with ``x`` and ``y``, standing in for macOS' NSPoint."""
+
+    __slots__ = ("x", "y")
+
+    def __init__(self, x=0, y=0):
+        self.x, self.y = x, y
+
+    def __iter__(self):
+        return iter((self.x, self.y))
+
+    def __eq__(self, other):
+        return tuple(self) == tuple(other)
+
+    def __repr__(self):
+        return f"<NSPoint x={self.x} y={self.y}>"
+
+
+class NSSize:
+    __slots__ = ("width", "height")
+
+    def __init__(self, width=0, height=0):
+        self.width, self.height = width, height
+
+
+class NSRect:
+    __slots__ = ("origin", "size")
+
+    def __init__(self, x=0, y=0, width=0, height=0):
+        self.origin, self.size = NSPoint(x, y), NSSize(width, height)
+
+
+def distance(a, b):
+    (ax, ay), (bx, by) = a, b
+    return math.hypot(bx - ax, by - ay)
+
+
+def addPoints(a, b):
+    (ax, ay), (bx, by) = a, b
+    return NSPoint(ax + bx, ay + by)
+
+
+def subtractPoints(a, b):
+    (ax, ay), (bx, by) = a, b
+    return NSPoint(ax - bx, ay - by)
+
+
+def _apply(m, x, y):
+    return m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]
+
+
+def _cubic(p0, p1, p2, p3):
+    """The extreme values of one coordinate of a cubic segment."""
+    out = [p0, p3]
+    a = -p0 + 3 * p1 - 3 * p2 + p3
+    b = 2 * (p0 - 2 * p1 + p2)
+    c = p1 - p0
+    if abs(a) < 1e-9:
+        roots = [-c / b] if abs(b) > 1e-9 else []
+    else:
+        d = b * b - 4 * a * c
+        roots = [(-b + s * math.sqrt(d)) / (2 * a) for s in (1, -1)] if d >= 0 else []
+    for t in roots:
+        if 0 < t < 1:
+            u = 1 - t
+            out.append(u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3)
+    return out
+
+
+def _outline_points(nodes, closed, matrix):
+    """Points whose bounding box is the outline's: on-curve points and curve extremes."""
+    pts = []
+    for raw in nodes:
+        parts = raw.split()
+        x, y = _apply(matrix, float(parts[0]), float(parts[1]))
+        pts.append((x, y, parts[2] if len(parts) > 2 else "line"))
+    on = [i for i, p in enumerate(pts) if p[2] != "offcurve"]
+    if not on:
+        return [(p[0], p[1]) for p in pts]
+    n = len(pts)
+    start = on[0]
+    order = [pts[(start + i) % n] for i in range(n)] + [pts[start]] if closed else pts[start:]
+    out, prev, off = [(order[0][0], order[0][1])], order[0], []
+    for p in order[1:]:
+        if p[2] == "offcurve":
+            off.append(p)
+            continue
+        if p[2] == "curve" and len(off) == 2:
+            xs = _cubic(prev[0], off[0][0], off[1][0], p[0])
+            ys = _cubic(prev[1], off[0][1], off[1][1], p[1])
+            out += [(x, prev[1]) for x in xs] + [(prev[0], y) for y in ys]
+        else:
+            # Quadratic runs: each off-curve becomes the matching cubic.
+            a = prev
+            for i, q in enumerate(off):
+                b = p if i == len(off) - 1 else ((q[0] + off[i + 1][0]) / 2, (q[1] + off[i + 1][1]) / 2)
+                xs = _cubic(a[0], a[0] + 2 / 3 * (q[0] - a[0]), b[0] + 2 / 3 * (q[0] - b[0]), b[0])
+                ys = _cubic(a[1], a[1] + 2 / 3 * (q[1] - a[1]), b[1] + 2 / 3 * (q[1] - b[1]), b[1])
+                out += [(x, a[1]) for x in xs] + [(a[0], y) for y in ys]
+                a = b
+        out.append((p[0], p[1]))
+        prev, off = p, []
+    return out
+
+
+def _rect(points):
+    if not points:
+        return NSRect()
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return NSRect(_clean(min(xs)), _clean(min(ys)), _clean(max(xs) - min(xs)), _clean(max(ys) - min(ys)))
+
+
+# ---- Lists ----
+
+class _Proxy:
+    """A live list over a list of raw dicts (or strings) in the model."""
+
+    def __init__(self, raw, wrap, unwrap, keep=lambda item: True, name_of=None):
+        self._raw, self._wrap, self._unwrap, self._keep, self._name_of = raw, wrap, unwrap, keep, name_of
+
+    def _indices(self):
+        return [i for i, item in enumerate(self._raw) if self._keep(item)]
+
+    def __len__(self):
+        return len(self._indices())
+
+    def __iter__(self):
+        for i in self._indices():
+            yield self._wrap(self._raw[i])
+
+    def __bool__(self):
+        return len(self) > 0
+
+    def __getitem__(self, key):
+        if isinstance(key, str) and self._name_of:
+            for item in self:
+                if self._name_of(item) == key:
+                    return item
+            return None
+        if isinstance(key, slice):
+            return [self._wrap(self._raw[i]) for i in self._indices()[key]]
+        return self._wrap(self._raw[self._indices()[key]])
+
+    def __setitem__(self, i, value):
+        self._raw[self._indices()[i]] = self._unwrap(value)
+
+    def __delitem__(self, key):
+        if isinstance(key, str):
+            key = [self._name_of(x) for x in self].index(key)
+        del self._raw[self._indices()[key]]
+
+    def append(self, value):
+        self._raw.append(self._unwrap(value))
+
+    def extend(self, values):
+        for v in values:
+            self.append(v)
+
+    def insert(self, i, value):
+        at = self._indices()
+        self._raw.insert(at[i] if i < len(at) else len(self._raw), self._unwrap(value))
+
+    def remove(self, value):
+        data = value._d
+        for i, item in enumerate(self._raw):
+            if item is data:
+                del self._raw[i]
+                return
+        raise ValueError("That item is not in the list.")
+
+    def index(self, value):
+        for n, i in enumerate(self._indices()):
+            if self._raw[i] is value._d:
+                return n
+        raise ValueError("That item is not in the list.")
+
+
+# ---- Outlines ----
+
+class GSNode(_Strict):
+    def __init__(self, position=(0, 0), type=LINE, smooth=False, _home=None):
+        x, y = position
+        # A node in a path is a string in the path's list; a new one holds its own.
+        self._home = _home or ([f"{_clean(x)} {_clean(y)} {type}" + (" smooth" if smooth else "")], 0)
+
+    def _read(self):
+        raw, i = self._home
+        p = raw[i].split()
+        return float(p[0]), float(p[1]), p[2] if len(p) > 2 else "line", p[3:]
+
+    def _write(self, x, y, kind, flags):
+        raw, i = self._home
+        raw[i] = " ".join([str(_clean(x)), str(_clean(y)), kind, *flags])
+
+    @property
+    def position(self):
+        x, y, _, _ = self._read()
+        return NSPoint(_clean(x), _clean(y))
+
+    @position.setter
+    def position(self, v):
+        _, _, k, f = self._read()
+        x, y = v
+        self._write(x, y, k, f)
+
+    @property
+    def x(self):
+        return self.position.x
+
+    @x.setter
+    def x(self, v):
+        self.position = (v, self.y)
+
+    @property
+    def y(self):
+        return self.position.y
+
+    @y.setter
+    def y(self, v):
+        self.position = (self.x, v)
+
+    @property
+    def type(self):
+        return self._read()[2]
+
+    @type.setter
+    def type(self, v):
+        x, y, _, f = self._read()
+        self._write(x, y, v, f)
+
+    @property
+    def smooth(self):
+        return "smooth" in self._read()[3]
+
+    @smooth.setter
+    def smooth(self, v):
+        x, y, k, f = self._read()
+        self._write(x, y, k, (["smooth"] + (["g2"] if "g2" in f else [])) if v else [])
+
+    @property
+    def connection(self):
+        return GSSMOOTH if self.smooth else 0
+
+    @connection.setter
+    def connection(self, v):
+        self.smooth = v == GSSMOOTH
+
+    def __repr__(self):
+        x, y, k, _ = self._read()
+        return f"<GSNode {_clean(x)} {_clean(y)} {k}>"
+
+
+class _Nodes:
+    def __init__(self, raw):
+        self._raw = raw
+
+    def __len__(self):
+        return len(self._raw)
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return [self[j] for j in range(*i.indices(len(self._raw)))]
+        if not -len(self._raw) <= i < len(self._raw):
+            raise IndexError(i)
+        return GSNode(_home=(self._raw, i % len(self._raw)))
+
+    def __iter__(self):
+        for i in range(len(self._raw)):
+            yield GSNode(_home=(self._raw, i))
+
+    def _string(self, node):
+        raw, i = node._home
+        return raw[i]
+
+    def append(self, node):
+        self._raw.append(self._string(node))
+
+    def insert(self, i, node):
+        self._raw.insert(i, self._string(node))
+
+    def __setitem__(self, i, node):
+        self._raw[i] = self._string(node)
+
+    def __delitem__(self, i):
+        del self._raw[i]
+
+
+class GSPath(_Strict):
+    def __init__(self, _data=None):
+        self._d = _data if _data is not None else {"type": "path", "closed": False, "nodes": []}
+
+    @property
+    def nodes(self):
+        return _Nodes(self._d.setdefault("nodes", []))
+
+    @nodes.setter
+    def nodes(self, values):
+        self._d["nodes"] = [n._home[0][n._home[1]] for n in list(values)]
+
+    @property
+    def closed(self):
+        return self._d.get("closed", True)
+
+    @closed.setter
+    def closed(self, v):
+        self._d["closed"] = bool(v)
+
+    @property
+    def bounds(self):
+        return _rect(_outline_points(self._d.get("nodes", []), self.closed, _IDENTITY))
+
+    @property
+    def area(self):
+        pts = [tuple(n.position) for n in self.nodes]
+        return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1])) / 2
+
+    @property
+    def direction(self):
+        """-1 counter-clockwise, 1 clockwise, as Glyphs has it."""
+        return -1 if self.area > 0 else 1
+
+    def reverse(self):
+        # Each segment keeps its kind, which belongs to the node it ends on.
+        nodes = [n.split() for n in self._d.get("nodes", [])]
+        kinds = [p[2] if len(p) > 2 else "line" for p in nodes]
+        on = [i for i, k in enumerate(kinds) if k != "offcurve"]
+        new_kind = {node: kinds[on[(n + 1) % len(on)]] for n, node in enumerate(on)}
+        for i, k in new_kind.items():
+            nodes[i] = nodes[i][:2] + [k] + nodes[i][3:]
+        self._d["nodes"] = [" ".join(p) for p in reversed(nodes)]
+
+    def applyTransform(self, matrix):
+        for n in self.nodes:
+            n.position = _apply(matrix, n.x, n.y)
+
+    def copy(self):
+        return GSPath(_copy.deepcopy(self._d))
+
+
+class GSComponent(_Strict):
+    def __init__(self, base="", offset=(0, 0), _data=None, _font=None):
+        if _data is None:
+            name = base.name if isinstance(base, GSGlyph) else base
+            _data = {"type": "component", "base": name, "transform": [1, 0, 0, 1, offset[0], offset[1]]}
+        self._d, self._font = _data, _font
+
+    def _matrix(self):
+        return list(self._d.get("transform", _IDENTITY))
+
+    @property
+    def componentName(self):
+        return self._d["base"]
+
+    @componentName.setter
+    def componentName(self, v):
+        self._d["base"] = v
+
+    name = componentName
+
+    @property
+    def component(self):
+        return self._font.glyphs[self._d["base"]] if self._font else None
+
+    @property
+    def transform(self):
+        return tuple(self._matrix())
+
+    @transform.setter
+    def transform(self, v):
+        self._d["transform"] = [_clean(n) for n in v]
+
+    @property
+    def position(self):
+        m = self._matrix()
+        return NSPoint(_clean(m[4]), _clean(m[5]))
+
+    @position.setter
+    def position(self, v):
+        x, y = v
+        self.transform = self._matrix()[:4] + [x, y]
+
+    @property
+    def automaticAlignment(self):
+        return self._d.get("align", True)
+
+    @automaticAlignment.setter
+    def automaticAlignment(self, v):
+        if v:
+            self._d.pop("align", None)
+        else:
+            self._d["align"] = False
+
+    def applyTransform(self, m):
+        a = self._matrix()
+        x, y = _apply(m, a[4], a[5])
+        self.transform = [
+            m[0] * a[0] + m[2] * a[1], m[1] * a[0] + m[3] * a[1],
+            m[0] * a[2] + m[2] * a[3], m[1] * a[2] + m[3] * a[3], x, y,
+        ]
+
+    def copy(self):
+        return GSComponent(_data=_copy.deepcopy(self._d), _font=self._font)
+
+
+class GSAnchor(_Strict):
+    def __init__(self, name="", position=(0, 0), _data=None):
+        self._d = _data if _data is not None else {"name": name, "x": position[0], "y": position[1]}
+
+    @property
+    def name(self):
+        return self._d["name"]
+
+    @name.setter
+    def name(self, v):
+        self._d["name"] = v
+
+    @property
+    def position(self):
+        return NSPoint(self._d["x"], self._d["y"])
+
+    @position.setter
+    def position(self, v):
+        x, y = v
+        self._d["x"], self._d["y"] = _clean(x), _clean(y)
+
+    @property
+    def x(self):
+        return self._d["x"]
+
+    @x.setter
+    def x(self, v):
+        self._d["x"] = _clean(v)
+
+    @property
+    def y(self):
+        return self._d["y"]
+
+    @y.setter
+    def y(self, v):
+        self._d["y"] = _clean(v)
+
+
+class _Anchors(_Proxy):
+    """Anchors are looked up by name, and can be set by name."""
+
+    def __setitem__(self, key, anchor):
+        if isinstance(key, str):
+            anchor.name = key
+            for i, a in enumerate(self._raw):
+                if a["name"] == key:
+                    self._raw[i] = anchor._d
+                    return
+            self._raw.append(anchor._d)
+        else:
+            super().__setitem__(key, anchor)
+
+
+class GSCustomParameter(_Strict):
+    def __init__(self, name="", value="", _data=None):
+        self._d = _data if _data is not None else {"name": name, "value": str(value)}
+
+    @property
+    def name(self):
+        return self._d["name"]
+
+    @property
+    def value(self):
+        return self._d.get("value", "")
+
+    @value.setter
+    def value(self, v):
+        self._d["value"] = str(v)
+
+    @property
+    def active(self):
+        return not self._d.get("disabled", False)
+
+
+class _Parameters:
+    """``customParameters``: by name gives the value, iterating gives the entries."""
+
+    def __init__(self, owner):
+        self._o = owner
+
+    def _raw(self):
+        return self._o.setdefault("customParameters", [])
+
+    def __getitem__(self, key):
+        if isinstance(key, str):
+            return next((p.get("value") for p in self._o.get("customParameters", []) if p["name"] == key), None)
+        return GSCustomParameter(_data=self._o.get("customParameters", [])[key])
+
+    def __setitem__(self, name, value):
+        for p in self._raw():
+            if p["name"] == name:
+                p["value"] = str(value)
+                return
+        self._raw().append({"name": name, "value": str(value)})
+
+    def __delitem__(self, name):
+        self._o["customParameters"] = [p for p in self._raw() if p["name"] != name]
+
+    def __contains__(self, name):
+        return any(p["name"] == name for p in self._o.get("customParameters", []))
+
+    def __iter__(self):
+        for p in self._o.get("customParameters", []):
+            yield GSCustomParameter(_data=p)
+
+    def __len__(self):
+        return len(self._o.get("customParameters", []))
+
+    def append(self, parameter):
+        self._raw().append(parameter._d)
+
+
+# ---- Layers and glyphs ----
+
+class GSLayer(_Strict):
+    def __init__(self, _data=None, _glyph=None):
+        self._d = _data if _data is not None else {"masterId": "", "width": 600, "shapes": []}
+        self._glyph = _glyph
+
+    def _font(self):
+        return self._glyph._font if self._glyph else None
+
+    # Identity
+    @property
+    def parent(self):
+        return self._glyph
+
+    @property
+    def layerId(self):
+        return self._d.get("id") or self._d.get("masterId")
+
+    @property
+    def associatedMasterId(self):
+        return self._d.get("masterId")
+
+    @property
+    def master(self):
+        return self._font().masters[self.associatedMasterId]
+
+    associatedFontMaster = master
+
+    @property
+    def isMasterLayer(self):
+        return not self._d.get("id")
+
+    @property
+    def isSpecialLayer(self):
+        return any(self._d.get(k) for k in ("location", "bracket", "color", "smart"))
+
+    @property
+    def name(self):
+        if self.isMasterLayer:
+            return self.master.name if self._font() else ""
+        return self._d.get("backup") or self.layerId
+
+    # Metrics
+    @property
+    def width(self):
+        return self._d.get("width", 0)
+
+    @width.setter
+    def width(self, v):
+        self._d["width"] = _clean(v)
+
+    def _points(self, seen=()):
+        pts = []
+        font = self._font()
+        for s in self._d.get("shapes", []):
+            if s.get("type") == "path":
+                pts += _outline_points(s.get("nodes", []), s.get("closed", True), _IDENTITY)
+                continue
+            base = s.get("base")
+            glyph = font.glyphs[base] if font and base not in seen else None
+            if glyph:
+                m = s.get("transform", _IDENTITY)
+                layer = glyph.layers[self.associatedMasterId]
+                if layer:
+                    pts += [_apply(m, x, y) for x, y in layer._points((*seen, base))]
+        return pts
+
+    @property
+    def bounds(self):
+        return _rect(self._points())
+
+    def _move(self, dx):
+        for s in self._d.get("shapes", []):
+            if s.get("type") == "path":
+                GSPath(s).applyTransform([1, 0, 0, 1, dx, 0])
+            else:
+                c = GSComponent(_data=s)
+                c.position = (c.position.x + dx, c.position.y)
+        for a in self._d.get("anchors", []):
+            a["x"] = _clean(a["x"] + dx)
+
+    @property
+    def LSB(self):
+        return self.bounds.origin.x
+
+    @LSB.setter
+    def LSB(self, v):
+        if not self._d.get("shapes"):
+            return
+        delta = v - self.LSB
+        self._move(delta)
+        self.width = self.width + delta
+
+    @property
+    def RSB(self):
+        b = self.bounds
+        return _clean(self.width - b.origin.x - b.size.width) if self._d.get("shapes") else self.width
+
+    @RSB.setter
+    def RSB(self, v):
+        if self._d.get("shapes"):
+            b = self.bounds
+            self.width = b.origin.x + b.size.width + v
+
+    def _key(self, side):
+        return (self._d.get("metricsKeys") or {}).get(side)
+
+    def _set_key(self, side, v):
+        keys = self._d.setdefault("metricsKeys", {})
+        if v:
+            keys[side] = v
+        else:
+            keys.pop(side, None)
+
+    leftMetricsKey = property(lambda s: s._key("left"), lambda s, v: s._set_key("left", v))
+    rightMetricsKey = property(lambda s: s._key("right"), lambda s, v: s._set_key("right", v))
+    widthMetricsKey = property(lambda s: s._key("width"), lambda s, v: s._set_key("width", v))
+
+    # Contents
+    @property
+    def shapes(self):
+        font = self._font()
+        return _Proxy(
+            self._d.setdefault("shapes", []),
+            lambda s: GSPath(s) if s.get("type") == "path" else GSComponent(_data=s, _font=font),
+            lambda v: v._d,
+        )
+
+    @shapes.setter
+    def shapes(self, values):
+        self._d["shapes"] = [v._d for v in list(values)]
+
+    def _only(self, kind):
+        font = self._font()
+        wrap = GSPath if kind == "path" else (lambda s: GSComponent(_data=s, _font=font))
+        return _Proxy(self._d.setdefault("shapes", []), wrap, lambda v: v._d, lambda s: s.get("type") == kind)
+
+    def _replace(self, kind, values):
+        values = [v._d for v in list(values)]
+        self._d["shapes"] = [s for s in self._d.get("shapes", []) if s.get("type") != kind] + values
+
+    paths = property(lambda s: s._only("path"), lambda s, v: s._replace("path", v))
+    components = property(lambda s: s._only("component"), lambda s, v: s._replace("component", v))
+
+    @property
+    def anchors(self):
+        return _Anchors(self._d.setdefault("anchors", []), lambda a: GSAnchor(_data=a), lambda v: v._d, name_of=lambda a: a.name)
+
+    @anchors.setter
+    def anchors(self, values):
+        self._d["anchors"] = [v._d for v in list(values)]
+
+    @property
+    def background(self):
+        return GSLayer(_data=self._d.setdefault("background", {}), _glyph=self._glyph)
+
+    @property
+    def selection(self):
+        """Kernest doesn't hand scripts the selected points."""
+        return []
+
+    def clear(self):
+        self._d["shapes"] = []
+        self._d["anchors"] = []
+
+    def applyTransform(self, matrix):
+        for s in self.shapes:
+            s.applyTransform(matrix)
+        for a in self.anchors:
+            a.position = _apply(matrix, a.x, a.y)
+
+    def copy(self):
+        return GSLayer(_copy.deepcopy(self._d), self._glyph)
+
+    def beginChanges(self):
+        pass
+
+    def endChanges(self):
+        pass
+
+    def __repr__(self):
+        return f"<GSLayer {self.name!r} of {self._glyph.name if self._glyph else '?'}>"
+
+
+class GSControlLayer:
+    """A line break in a tab."""
+
+    def __init__(self, text):
+        self._text = text
+
+    @classmethod
+    def newline(cls):
+        return cls("\n")
+
+
+class _GlyphLayers:
+    def __init__(self, glyph):
+        self._g = glyph
+
+    def _all(self):
+        order = {m["id"]: i for i, m in enumerate(self._g._font._d.get("masters", []))}
+        layers = self._g._d.get("layers", [])
+        # Master layers first, in master order, as Glyphs lists them.
+        return sorted(layers, key=lambda l: (bool(l.get("id")), order.get(l.get("masterId"), 0)))
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return GSLayer(self._all()[key], self._g)
+        for l in self._g._d.get("layers", []):
+            if (l.get("id") or l.get("masterId")) == key:
+                return GSLayer(l, self._g)
+        return None
+
+    def __iter__(self):
+        for l in self._all():
+            yield GSLayer(l, self._g)
+
+    def __len__(self):
+        return len(self._g._d.get("layers", []))
+
+
+def _text(key):
+    def get(self):
+        return self._d.get(key)
+
+    def set_(self, v):
+        if v:
+            self._d[key] = v
+        else:
+            self._d.pop(key, None)
+
+    return property(get, set_)
+
+
+class GSGlyph(_Strict):
+    def __init__(self, name="", _data=None, _font=None):
+        self._d = _data if _data is not None else {"name": name, "layers": []}
+        self._font = _font
+
+    @property
+    def parent(self):
+        return self._font
+
+    @property
+    def name(self):
+        return self._d["name"]
+
+    @property
+    def layers(self):
+        return _GlyphLayers(self)
+
+    @property
+    def unicodes(self):
+        return list(self._d.get("unicodes", []))
+
+    @property
+    def unicode(self):
+        return next(iter(self._d.get("unicodes", [])), None)
+
+    @unicode.setter
+    def unicode(self, v):
+        self._d["unicodes"] = [v.upper()] if v else []
+
+    @property
+    def export(self):
+        return self._d.get("export", True)
+
+    @export.setter
+    def export(self, v):
+        if v:
+            self._d.pop("export", None)
+        else:
+            self._d["export"] = False
+
+    leftKerningGroup = _text("leftGroup")
+    rightKerningGroup = _text("rightGroup")
+    note = _text("note")
+    productionName = _text("productionName")
+
+    def _info(self, key):
+        return self._d.get(key) or (self._font._info.get(self.name) or {}).get(key)
+
+    @property
+    def category(self):
+        return self._info("category")
+
+    @category.setter
+    def category(self, v):
+        self._d["category"] = v
+
+    @property
+    def subCategory(self):
+        return self._info("subCategory")
+
+    @subCategory.setter
+    def subCategory(self, v):
+        self._d["subCategory"] = v
+
+    @property
+    def script(self):
+        return self._info("script")
+
+    @property
+    def tags(self):
+        return self._d.setdefault("tags", [])
+
+    @property
+    def selected(self):
+        return self.name in self._font._selection.get("glyphs", [])
+
+    def beginUndo(self):
+        pass
+
+    def endUndo(self):
+        pass
+
+    def __repr__(self):
+        return f"<GSGlyph {self.name!r}>"
+
+
+class _FontGlyphs:
+    def __init__(self, font):
+        self._f = font
+
+    def __getitem__(self, key):
+        glyphs = self._f._d.get("glyphs", [])
+        if isinstance(key, int):
+            return GSGlyph(_data=glyphs[key], _font=self._f)
+        if isinstance(key, slice):
+            return [GSGlyph(_data=g, _font=self._f) for g in glyphs[key]]
+        data = self._f._by_name(key)
+        return GSGlyph(_data=data, _font=self._f) if data else None
+
+    def __iter__(self):
+        for g in self._f._d.get("glyphs", []):
+            yield GSGlyph(_data=g, _font=self._f)
+
+    def __len__(self):
+        return len(self._f._d.get("glyphs", []))
+
+    def __contains__(self, key):
+        return self._f._by_name(getattr(key, "name", key)) is not None
+
+    def keys(self):
+        return [g["name"] for g in self._f._d.get("glyphs", [])]
+
+    def append(self, glyph):
+        if self._f._by_name(glyph.name):
+            raise ValueError(f'The font already has a glyph called "{glyph.name}".')
+        glyph._font = self._f
+        layers = glyph._d.setdefault("layers", [])
+        have = {l.get("masterId") for l in layers if not l.get("id")}
+        for m in self._f._d.get("masters", []):
+            if m["id"] not in have:
+                layers.append({"masterId": m["id"], "width": 600, "shapes": []})
+        self._f._d.setdefault("glyphs", []).append(glyph._d)
+
+    def __delitem__(self, key):
+        name = getattr(key, "name", key)
+        self._f._d["glyphs"] = [g for g in self._f._d["glyphs"] if g["name"] != name]
+        self._f._names = None
+
+
+# ---- Masters, instances and the font ----
+
+class GSFontMaster(_Strict):
+    def __init__(self, data, font):
+        self._d, self._font = data, font
+
+    @property
+    def id(self):
+        return self._d["id"]
+
+    @property
+    def name(self):
+        return self._d.get("name", "")
+
+    @name.setter
+    def name(self, v):
+        self._d["name"] = v
+
+    def _metric(key):
+        def get(self):
+            return self._d.get("metrics", {}).get(key, 0)
+
+        def set_(self, v):
+            self._d.setdefault("metrics", {})[key] = _clean(v)
+
+        return property(get, set_)
+
+    ascender = _metric("ascender")
+    capHeight = _metric("capHeight")
+    xHeight = _metric("xHeight")
+    descender = _metric("descender")
+    italicAngle = _metric("italicAngle")
+
+    @property
+    def axes(self):
+        location = self._d.get("location", {})
+        return [location.get(a["tag"], a.get("default", 0)) for a in self._font._d.get("axes", [])]
+
+    @property
+    def customParameters(self):
+        return _Parameters(self._d)
+
+
+class GSInstance(_Strict):
+    def __init__(self, data, font):
+        self._d, self._font = data, font
+
+    @property
+    def name(self):
+        return self._d.get("name", "")
+
+    @name.setter
+    def name(self, v):
+        self._d["name"] = v
+
+    @property
+    def active(self):
+        return self._d.get("export", True)
+
+    @active.setter
+    def active(self, v):
+        self._d["export"] = bool(v)
+
+    exports = active
+
+    @property
+    def axes(self):
+        location = self._d.get("location", {})
+        return [location.get(a["tag"], a.get("default", 0)) for a in self._font._d.get("axes", [])]
+
+    @property
+    def customParameters(self):
+        return _Parameters(self._d)
+
+
+class GSAxis(_Strict):
+    def __init__(self, data):
+        self._d = data
+
+    @property
+    def name(self):
+        return self._d.get("name", "")
+
+    @property
+    def axisTag(self):
+        return self._d.get("tag", "")
+
+
+class _Masters:
+    def __init__(self, font):
+        self._f = font
+
+    def _all(self):
+        return [GSFontMaster(m, self._f) for m in self._f._d.get("masters", [])]
+
+    def __getitem__(self, key):
+        if isinstance(key, str):
+            return next((m for m in self._all() if m.id == key), None)
+        return self._all()[key]
+
+    def __iter__(self):
+        return iter(self._all())
+
+    def __len__(self):
+        return len(self._f._d.get("masters", []))
+
+
+class _Tab(_Strict):
+    """A line of text to open in Kernest when the script finishes."""
+
+    def __init__(self, font, text):
+        self._font, self._items, self._changed = font, [text] if text else [], False
+
+    @property
+    def text(self):
+        return "".join(self._items)
+
+    @text.setter
+    def text(self, v):
+        self._items = [v]
+        self._changed = True
+
+    @property
+    def layers(self):
+        return _TabLayers(self)
+
+    @layers.setter
+    def layers(self, values):
+        self._items, self._changed = [], True
+        for v in values:
+            _TabLayers(self).append(v)
+
+    def redraw(self):
+        pass
+
+    forceRedraw = redraw
+
+    @property
+    def textCursor(self):
+        return 0
+
+
+class _TabLayers:
+    def __init__(self, tab):
+        self._t = tab
+
+    def append(self, layer):
+        text = layer._text if isinstance(layer, GSControlLayer) else f"/{layer.parent.name} "
+        self._t._items.append(text)
+        self._t._changed = True
+
+    def extend(self, layers):
+        for layer in layers:
+            self.append(layer)
+
+
+class GSFont(_Strict):
+    def __init__(self, data, selection=None, info=None):
+        self._d, self._selection, self._info = data, selection or {}, info or {}
+        self._names = None
+        self._tabs = []
+        current = self._selection.get("currentGlyph")
+        self._current = _Tab(self, f"/{current} ") if current else None
+
+    def _by_name(self, name):
+        if self._names is None or name not in self._names:
+            self._names = {g["name"]: g for g in self._d.get("glyphs", [])}
+        return self._names.get(name)
+
+    def _meta(self):
+        return self._d.setdefault("info", {})
+
+    @property
+    def familyName(self):
+        return self._meta().get("familyName", "")
+
+    @familyName.setter
+    def familyName(self, v):
+        self._meta()["familyName"] = v
+
+    @property
+    def upm(self):
+        return self._meta().get("unitsPerEm", 1000)
+
+    @upm.setter
+    def upm(self, v):
+        self._meta()["unitsPerEm"] = int(v)
+
+    versionMajor = property(lambda s: s._meta().get("versionMajor", 1), lambda s, v: s._meta().__setitem__("versionMajor", int(v)))
+    versionMinor = property(lambda s: s._meta().get("versionMinor", 0), lambda s, v: s._meta().__setitem__("versionMinor", int(v)))
+
+    @property
+    def filepath(self):
+        """Kernest doesn't hand scripts the file's path."""
+        return None
+
+    @property
+    def parent(self):
+        return None
+
+    @property
+    def glyphs(self):
+        return _FontGlyphs(self)
+
+    @property
+    def masters(self):
+        return _Masters(self)
+
+    @property
+    def selectedFontMaster(self):
+        chosen = self.masters[self._selection.get("masterId") or ""]
+        return chosen or (self.masters[0] if len(self.masters) else None)
+
+    @property
+    def masterIndex(self):
+        return next((i for i, m in enumerate(self.masters) if m.id == self.selectedFontMaster.id), 0)
+
+    @property
+    def instances(self):
+        return [GSInstance(i, self) for i in self._d.get("instances", [])]
+
+    @property
+    def axes(self):
+        return [GSAxis(a) for a in self._d.get("axes", [])]
+
+    @property
+    def customParameters(self):
+        return _Parameters(self._meta())
+
+    @property
+    def selectedLayers(self):
+        names = self._selection.get("glyphs") or [self._selection.get("currentGlyph")]
+        master = self.selectedFontMaster
+        if not master:
+            return []
+        glyphs = (self.glyphs[n] for n in names if n)
+        return [layer for g in glyphs if g for layer in [g.layers[master.id]] if layer]
+
+    @property
+    def selection(self):
+        return [layer.parent for layer in self.selectedLayers]
+
+    # Kerning: Kernest keeps a list of pairs per master; "@x" is a kerning group.
+    def _side(self, key, prefix):
+        key = getattr(key, "name", key)
+        return "@" + key[len(prefix):] if key.startswith(prefix) else key
+
+    def _pair(self, master, left, right, direction):
+        left, right = self._side(left, "@MMK_L_"), self._side(right, "@MMK_R_")
+        pairs = self._d.get(_KERNING[direction], {}).get(master, [])
+        return left, right, next((p for p in pairs if p["left"] == left and p["right"] == right), None)
+
+    def kerningForPair(self, masterId, left, right, direction=GSLTR):
+        pair = self._pair(masterId, left, right, direction)[2]
+        return pair["value"] if pair else None
+
+    def setKerningForPair(self, masterId, left, right, value, direction=GSLTR):
+        left, right, pair = self._pair(masterId, left, right, direction)
+        if pair:
+            pair["value"] = _clean(value)
+        else:
+            self._d.setdefault(_KERNING[direction], {}).setdefault(masterId, []).append({"left": left, "right": right, "value": _clean(value)})
+
+    def removeKerningForPair(self, masterId, left, right, direction=GSLTR):
+        pair = self._pair(masterId, left, right, direction)[2]
+        if pair:
+            self._d[_KERNING[direction]][masterId].remove(pair)
+
+    @property
+    def kerning(self):
+        """A read-only copy in Glyphs' shape; use setKerningForPair to change it."""
+        def glyphs_key(key, prefix):
+            return prefix + key[1:] if key.startswith("@") else key
+
+        out = {}
+        for master, pairs in self._d.get("kerning", {}).items():
+            table = out.setdefault(master, {})
+            for p in pairs:
+                table.setdefault(glyphs_key(p["left"], "@MMK_L_"), {})[glyphs_key(p["right"], "@MMK_R_")] = p["value"]
+        return out
+
+    # Tabs
+    @property
+    def currentTab(self):
+        return self._current
+
+    @currentTab.setter
+    def currentTab(self, tab):
+        self._current = tab
+
+    def newTab(self, content=""):
+        tab = _Tab(self, "")
+        if isinstance(content, str):
+            tab._items = [content]
+        else:
+            for layer in content:
+                _TabLayers(tab).append(layer)
+        tab._changed = True
+        self._tabs.append(tab)
+        self._current = tab
+        return tab
+
+    @property
+    def tabs(self):
+        return ([self._current] if self._current else []) + [t for t in self._tabs if t is not self._current]
+
+    @property
+    def grid(self):
+        return (self._meta().get("grid") or {}).get("spacing", 1)
+
+    @property
+    def gridLength(self):
+        sub = (self._meta().get("grid") or {}).get("subdivision") or 1
+        return self.grid / sub
+
+    def glyphForUnicode_(self, code):
+        data = next((g for g in self._d.get("glyphs", []) if code.upper() in g.get("unicodes", [])), None)
+        return GSGlyph(_data=data, _font=self) if data else None
+
+    def disableUpdateInterface(self):
+        pass
+
+    def enableUpdateInterface(self):
+        pass
+
+    def updateFeatures(self):
+        pass
+
+    def _opened(self):
+        """The text of each tab the script made or changed."""
+        tabs = list(self._tabs)
+        if self._current and self._current not in tabs:
+            tabs.append(self._current)
+        return [t.text for t in tabs if t._changed and t.text.strip()]
+
+
+class _GlyphInfo:
+    def __init__(self, name, info):
+        self.name = name
+        self.category = info.get("category")
+        self.subCategory = info.get("subCategory")
+        self.script = info.get("script")
+
+
+class _Application(_Strict):
+    """``Glyphs``. Its ``font`` is set for each run."""
+
+    def __init__(self):
+        self._font = None
+        self._defaults = {}
+
+    @property
+    def font(self):
+        return self._font
+
+    @property
+    def fonts(self):
+        return [self._font] if self._font else []
+
+    @property
+    def versionNumber(self):
+        return 3.0
+
+    @property
+    def versionString(self):
+        return "3.0"
+
+    @property
+    def buildNumber(self):
+        return 3000
+
+    @property
+    def defaults(self):
+        """Lasts for this run only."""
+        return self._defaults
+
+    def glyphInfoForName(self, name, font=None):
+        info = self._font._info.get(name) if self._font else None
+        return _GlyphInfo(name, info) if info else None
+
+    def niceGlyphName(self, name):
+        return name
+
+    def localize(self, values):
+        return values.get("en") or next(iter(values.values()), "")
+
+    def showMacroWindow(self):
+        pass
+
+    def clearLog(self):
+        pass
+
+    def showNotification(self, title, message=""):
+        print(f"{title}: {message}" if message else title)
+
+    def redraw(self):
+        pass
+
+    def reflow(self):
+        pass
+
+    def forceRedraw(self):
+        pass
+
+
+Glyphs = _Application()
+
+
+def Message(message="", title="", OKButton=None):
+    print(f"{title}: {message}" if title else message)
+
+
+def _open(data, selection, info):
+    """Points ``Glyphs.font`` at this run's font (called by the runner)."""
+    Glyphs._font = GSFont(data, selection, info)
+    Glyphs._defaults = {}
+    builtins.Glyphs = Glyphs
+    return Glyphs

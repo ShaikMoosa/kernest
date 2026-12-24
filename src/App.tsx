@@ -694,6 +694,15 @@ export default function App() {
     return f;
   };
   const newTextTab = useCallback(() => openTab(`text:${++textCounter.current}`), [openTab]);
+  // The text a tab a script opened starts with.
+  const openedText = useRef<Record<string, string>>({});
+  const openTexts = useCallback((texts: string[] = []) => {
+    for (const text of texts) {
+      const id = `text:${++textCounter.current}`;
+      openedText.current[id] = text;
+      openTab(id);
+    }
+  }, [openTab]);
   const openKerning = useCallback(() => openTab("kerning"), [openTab]);
   // A click on a kerning bar in a text tab opens the Kerning window on that pair.
   const [kerningFocus, setKerningFocus] = useState<{ left: string; right: string; direction: KernDirection; seq: number } | null>(null);
@@ -1108,12 +1117,13 @@ export default function App() {
       const r = await backend.runScript({ ...opts, current: currentGlyph, masterId: font.masterId, glyphs: glyphTargets });
       if (r.error) setScriptError(translateMessage(r.error));
       if (r.applied) onStructureChanged((await backend.fontView(font.masterId)).status);
+      openTexts(r.tabs);
     } catch (e) {
       setScriptError(errorMessage(e));
     } finally {
       setScriptRunning(false);
     }
-  }, [font, currentGlyph, glyphTargets, onStructureChanged]);
+  }, [font, currentGlyph, glyphTargets, onStructureChanged, openTexts]);
 
   const runScriptPath = useCallback((path: string, name?: string) => {
     setScriptOutput([]);
@@ -1165,8 +1175,9 @@ export default function App() {
     if (!r.ok) throw new Error(r.error ? translateMessage(r.error) : t("The plug-in failed."));
     setPluginFilter(null);
     onStructureChanged((await backend.fontView(font.masterId)).status);
+    openTexts(r.tabs);
     setToast({ kind: "info", text: t("Plug-in applied.") });
-  }, [font, currentGlyph, onStructureChanged]);
+  }, [font, currentGlyph, onStructureChanged, openTexts]);
 
   const reloadScripts = useCallback(() => { backend.listScripts().then(setScripts, fail); }, [fail]);
   const reloadPlugins = useCallback(() => { backend.listPlugins().then(setPlugins, fail); }, [fail]);
@@ -2031,7 +2042,7 @@ export default function App() {
               ) : (
                 <LineTab active={active === id} startEditing={openedFor.current[id] !== undefined} onEditing={(name) => setEditing(id, name)}
                   text={(line) => (
-                    <TextView masterId={font.masterId} version={docVersion} active={line.active} editing={line.editing} onEdit={line.onEdit} onPlaced={line.onPlaced} startText={openedFor.current[id] === undefined ? undefined : glyphText(openedFor.current[id])} glyphs={font.glyphs} onChanged={onCommitted} onError={fail} onOpenGlyph={openGlyph} onOpenKerning={openKerningPair} shortcuts={settings.shortcuts} textWidth={settings.appearance.textWidth} autoDirection={settings.appearance.autoDirection} onMilestone={recordMilestone} onTitle={textTitleSetter(id)} />
+                    <TextView masterId={font.masterId} version={docVersion} active={line.active} editing={line.editing} onEdit={line.onEdit} onPlaced={line.onPlaced} startText={openedText.current[id] ?? (openedFor.current[id] === undefined ? undefined : glyphText(openedFor.current[id]))} glyphs={font.glyphs} onChanged={onCommitted} onError={fail} onOpenGlyph={openGlyph} onOpenKerning={openKerningPair} shortcuts={settings.shortcuts} textWidth={settings.appearance.textWidth} autoDirection={settings.appearance.autoDirection} onMilestone={recordMilestone} onTitle={textTitleSetter(id)} />
                   )}
                   editor={(line) => {
                     const glyph = line.placed.name;

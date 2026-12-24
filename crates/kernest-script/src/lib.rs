@@ -16,7 +16,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
-pub use protocol::{DrawItem, Kind, Message, OutputLine, Request, RunOutcome, Selection};
+pub use protocol::{
+    DrawItem, GlyphInfo, Kind, Message, OutputLine, Request, RunOutcome, Selection,
+};
 
 /// Where to find Python and the `kernest` package, and how long a run may take.
 #[derive(Debug, Clone)]
@@ -162,10 +164,12 @@ pub fn run(
                         ok,
                         font,
                         draw,
+                        tabs,
                         error,
                     } => {
                         outcome.font = font.map(|f| *f);
                         outcome.draw = draw;
+                        outcome.tabs = tabs;
                         outcome.error = if ok {
                             None
                         } else {
