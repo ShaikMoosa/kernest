@@ -889,7 +889,9 @@ pub fn export_all(fonts: &[(Font, ExportOptions)]) -> Result<ExportReport, Strin
 /// (SMO-474). An instance with its own such parameters is built on its own, so they
 /// reach no other file.
 pub fn export(font: &Font, opts: &ExportOptions) -> Result<ExportReport, String> {
-    let (whole, over, mut warnings) = exportparams::apply(font, &font.info.custom_parameters);
+    let (mut whole, over, mut warnings) = exportparams::apply(font, &font.info.custom_parameters);
+    // Linked masters export with their source's widths and kerning, edited or not.
+    kernest_core::linkmetrics::sync(&mut whole);
     let opts = with_overrides(opts, &over);
     if let Some(id) = whole.info.vendor_id.as_deref() {
         if !ufo::is_vendor_tag(id) {
@@ -7788,7 +7790,12 @@ pub(crate) mod tests {
         f.info.custom_parameters = vec![param("Enforce Compatibility Check", "0")];
         let bold = f.masters[1].id.clone();
         f.masters[0].custom_parameters = vec![param("Master Color", "(230,57,70,255)")];
-        f.masters[1].custom_parameters = vec![param("Master Color", "#2a9d8f")];
+        f.masters[1].custom_parameters = vec![
+            param("Master Color", "#2a9d8f"),
+            param("Link Metrics With First Master", "1"),
+        ];
+        // A width that was never synced by an edit: export links it.
+        f.glyph_mut("H").unwrap().layer_mut(&bold).unwrap().width += 40.0;
         // The second colour has one shape fewer, so nothing could interpolate.
         f.glyph_mut("H")
             .unwrap()
@@ -7823,6 +7830,18 @@ pub(crate) mod tests {
                 .table_data(Tag::new(t))
                 .map(|d| d.as_bytes().to_vec())
         };
+        let advances = |name: &str| tag(&read(name), b"hmtx").unwrap();
+        let widest = |t: &[u8]| {
+            t.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                .max()
+        };
+        assert_eq!(
+            widest(&advances("-Front.ttf")),
+            widest(&advances("-Shadow.ttf"))
+        );
         for plain in ["-Front.ttf", "-Shadow.ttf"] {
             let b = read(plain);
             assert!(tag(&b, b"fvar").is_none() && tag(&b, b"COLR").is_none());

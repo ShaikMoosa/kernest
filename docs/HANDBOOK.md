@@ -1027,7 +1027,7 @@ A layered colour font is several fonts typed on top of each other, one per colou
 1. In **Font settings**, add an axis named `Color` with the tag `COLR`, and give every colour its own master with its own value on that axis (1, 2, 3…). The first master is the top layer.
 2. Add the parameter `Enforce Compatibility Check` with the value `0` to the font: the layers don't have to match point for point, because they aren't interpolated.
 3. On each master, add `Master Color` (such as `(230,57,70,255)`, or `"#e63946"` with the quotes). Kernest draws that master filled in this colour, also when you show it behind another layer with the eye; `Master Color Dark` is used in dark mode. The colour isn't written into the separate fonts.
-4. On every master but the first, add `Link Metrics With First Master` (or `Link Metrics With Master` with a master's name, in quotes if it has spaces). Its glyph widths and kerning then follow that master's, after every edit and in exports; outlines are never moved, and a width typed on a linked master goes back to its source's.
+4. On every master but the first, add `Link Metrics With First Master` (or `Link Metrics With Master` with a master's name, in quotes if it has spaces). Its glyph widths and kerning then follow that master's, after every edit and in exports, and its metrics keys are ignored. Changing the left sidebearing on the source (by typing, the batch spacing fields or metrics keys) moves the linked outlines by the same amount; drawing doesn't move them. A width typed on a linked master goes back to its source's.
 5. Add one instance per master.
 
 Export writes one static font per instance. An instance has to sit on a master's `Color` value; others are reported and left out, and no variable font is written.

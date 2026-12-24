@@ -1,10 +1,11 @@
 //! "Link Metrics With First Master" and "Link Metrics With Master": a master's glyph
-//! widths and kerning follow another's, so the layers of a colour font stay stacked
-//! (Glyphs Handbook 15.1.1). Outlines are never moved.
+//! sidebearings and kerning follow another's, so the layers of a colour font stay
+//! stacked (Glyphs Handbook 15.1.1). Outlines only move when the source's do in a
+//! spacing change.
 
 use std::collections::BTreeMap;
 
-use crate::model::{Font, Master};
+use crate::model::{Font, Layer, Master, Shape};
 
 fn parameter<'a>(master: &'a Master, name: &str) -> Option<&'a str> {
     master
@@ -51,6 +52,41 @@ pub fn links(font: &Font) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+/// Whether `master_id` takes its metrics from another master.
+pub fn is_linked(font: &Font, master_id: &str) -> bool {
+    links(font).iter().any(|(linked, _)| linked == master_id)
+}
+
+/// After a spacing change of the layer `key` (`before` is what it was): when its
+/// outline moved sideways, the outlines of the masters linked to it move as far,
+/// so their left sidebearings stay in step.
+pub fn follow_shift(font: &mut Font, glyph: &str, key: &str, before: &Layer) {
+    let first_x = |l: &Layer| {
+        l.shapes.iter().find_map(|s| match s {
+            Shape::Path(p) => p.nodes.first().map(|n| n.x),
+            Shape::Component { transform, .. } => Some(transform[4]),
+        })
+    };
+    let followers: Vec<String> = links(font)
+        .into_iter()
+        .filter(|(_, source)| source == key)
+        .map(|(linked, _)| linked)
+        .collect();
+    let Some(g) = font.glyph_mut(glyph) else {
+        return;
+    };
+    let dx = g
+        .layer(key)
+        .and_then(first_x)
+        .zip(first_x(before))
+        .map_or(0.0, |(after, before)| after - before);
+    for l in &mut g.layers {
+        if followers.contains(&l.master_id) && (l.color.is_some() || l.key() == l.master_id) {
+            crate::edit::translate_x(l, dx);
+        }
+    }
 }
 
 /// Copies widths and kerning from each source master to the masters linked to it.
@@ -135,5 +171,35 @@ mod tests {
         history.undo(&mut f);
         history.undo(&mut f);
         assert_eq!(width(&f), was);
+
+        // A new left sidebearing moves the linked master's outline too.
+        use crate::edit::{with_metric, MetricEdit};
+        let x = |f: &crate::model::Font, m: &str| {
+            crate::geometry::bounds(f, f.glyph("H").unwrap().layer(m).unwrap())
+                .unwrap()
+                .min_x
+        };
+        let (was_first, was_second) = (x(&f, &first), x(&f, "m02"));
+        let before = f.glyph("H").unwrap().layer(&first).unwrap().clone();
+        let moved = with_metric(&f, "H", &first, MetricEdit::Lsb(was_first + 50.0)).unwrap();
+        let mut next = f.clone();
+        *next.glyph_mut("H").unwrap().layer_mut(&first).unwrap() = moved;
+        super::follow_shift(&mut next, "H", &first, &before);
+        assert!(history.apply_font(&mut f, next).unwrap());
+        assert_eq!(x(&f, "m02"), was_second + 50.0);
+        assert_eq!(width(&f), was + 50.0);
+
+        // The batch spacing fields do the same on all masters without moving it twice.
+        let (batched, _) = crate::batch::set_metrics(
+            &f,
+            &["H".to_string()],
+            &first,
+            Some(was_first),
+            None,
+            None,
+            true,
+        )
+        .unwrap();
+        assert_eq!(x(&batched, "m02"), was_second);
     }
 }

@@ -1453,11 +1453,24 @@ pub fn set_metric(
             .ok_or("That layer doesn't exist.")?,
         None => with_metric(&doc.font, &glyph, &master_id, edit).map_err(|e| e.to_string())?,
     };
-    if doc
-        .history
-        .apply(&mut doc.font, &glyph, &master_id, next)
-        .map_err(|e| e.to_string())?
-    {
+    // Masters linked to this one move with it (SMO-500).
+    let changed = if kernest_core::linkmetrics::links(&doc.font).is_empty() {
+        doc.history
+            .apply(&mut doc.font, &glyph, &master_id, next)
+            .map_err(|e| e.to_string())?
+    } else {
+        let mut font = doc.font.clone();
+        let layer = font
+            .glyph_mut(&glyph)
+            .and_then(|g| g.layer_mut(&master_id))
+            .ok_or("That layer doesn't exist.")?;
+        let before = std::mem::replace(layer, next);
+        kernest_core::linkmetrics::follow_shift(&mut font, &glyph, &master_id, &before);
+        doc.history
+            .apply_font(&mut doc.font, font)
+            .map_err(|e| e.to_string())?
+    };
+    if changed {
         doc.revision += 1;
     }
     layer_view_of(doc, &glyph, &master_id)
@@ -2837,10 +2850,13 @@ pub fn set_metrics_key(
         let applied = kernest_core::metricskeys::apply_layer(&next, &glyph, target);
         match applied {
             Ok(Some(l)) => {
-                *next
-                    .glyph_mut(&glyph)
-                    .and_then(|g| g.layer_mut(target))
-                    .expect("layer exists") = l;
+                let before = std::mem::replace(
+                    next.glyph_mut(&glyph)
+                        .and_then(|g| g.layer_mut(target))
+                        .expect("layer exists"),
+                    l,
+                );
+                kernest_core::linkmetrics::follow_shift(&mut next, &glyph, target, &before);
             }
             Ok(None) => {}
             Err(e) if target == &master_id => return Err(e),
