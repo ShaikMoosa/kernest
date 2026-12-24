@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-use kernest_core::color::{effective_palettes, Color, ColorGlyph, ColorStop, Paint};
+use kernest_core::color::{effective_palettes, Color, ColorGlyph, ColorStop, Paint, TEXT_COLOR};
 use kernest_core::model::{Font, GlyphSvg};
 use write_fonts::read::{FontRef, TableProvider};
 use write_fonts::types::Tag;
@@ -255,11 +255,7 @@ fn file_document(gid: u16, svg: &GlyphSvg, text: &str) -> Result<String, String>
 fn stops(stops: &[ColorStop], palette: &[Color]) -> String {
     let mut out = String::new();
     for st in stops {
-        let c = palette
-            .get(st.color as usize)
-            .copied()
-            .unwrap_or(Color::BLACK);
-        let (h, a) = hex(&c);
+        let (h, a) = fill_color(palette, st.color);
         out.push_str(&format!(
             "<stop offset=\"{}\" stop-color=\"{h}\" stop-opacity=\"{}\"/>",
             n(st.offset),
@@ -267,6 +263,15 @@ fn stops(stops: &[ColorStop], palette: &[Color]) -> String {
         ));
     }
     out
+}
+
+/// A palette colour as an SVG colour and opacity. The text colour is the one the app
+/// hands the glyph, which OpenType-SVG calls `currentColor`.
+fn fill_color(palette: &[Color], index: u16) -> (String, f64) {
+    if index == TEXT_COLOR {
+        return ("currentColor".into(), 1.0);
+    }
+    hex(&palette.get(index as usize).copied().unwrap_or(Color::BLACK))
 }
 
 /// The SVG document drawn from a colour glyph's layers (its default-master paints).
@@ -293,11 +298,7 @@ fn color_document(font: &Font, gid: u16, cg: &ColorGlyph, master_id: &str) -> St
             .or_else(|| layer.paints.first().map(|(_, p)| p));
         let fill = match paint {
             Some(Paint::Solid { color, alpha }) => {
-                let c = palette
-                    .get(*color as usize)
-                    .copied()
-                    .unwrap_or(Color::BLACK);
-                let (h, a) = hex(&c);
+                let (h, a) = fill_color(&palette, *color);
                 format!("fill=\"{h}\" fill-opacity=\"{}\"", n(a * alpha))
             }
             Some(Paint::Linear {

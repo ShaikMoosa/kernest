@@ -1016,8 +1016,8 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 
 /* Colour fonts: palette swatches, the paint dialog and Font Info's palette table. */
 .swatches { display: inline-flex; flex-wrap: wrap; gap: var(--k-space-4); }
-.swatch { width: 22px; height: 22px; border-radius: var(--k-radius-sm); border: 1px solid var(--k-border-strong); padding: 0; cursor: pointer; }
-.swatch.is-selected { outline: 2px solid var(--k-border-focus); outline-offset: 1px; }
+.swatch { width: 22px; height: 22px; border-radius: var(--k-radius-sm); border: 1px solid var(--k-border-strong); padding: 0; margin: 0; cursor: pointer; appearance: none; }
+.swatch:checked { outline: 2px solid var(--k-border-focus); outline-offset: 1px; }
 .paint-dialog { width: 560px; }
 .paint-dialog .segmented { align-self: flex-start; margin-bottom: var(--k-space-8); }
 /* .text-input's row-flex basis would become a 360px height in the column field. */
@@ -1904,3 +1904,5 @@ input[type="range"] { min-height: 32px; }
 /* Reordering by dragging (lib/pointerDrag.ts). */
 .drag-ghost { position: fixed; margin: 0; z-index: 1000; opacity: 0.85; pointer-events: none; box-sizing: border-box; overflow: hidden; background: var(--k-bg-surface); border: 1px solid var(--k-border-strong); border-radius: var(--k-radius-md); box-shadow: var(--k-shadow-l); }
 html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
+.swatch-text { display: inline-grid; place-items: center; background: var(--k-text-primary); color: var(--k-bg-surface); font: 700 16px/1 var(--k-font-ui); }
+.swatch-text::after { content: "*"; }

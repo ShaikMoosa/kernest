@@ -1667,7 +1667,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
         <section className="fi-section" data-group="params" aria-labelledby="fi-params">
           <div className="fi-head">
             <h2 id="fi-params" className="k-subtitle">{t("Custom parameters")}</h2>
-            <span className="k-caption muted">{t("Settings from a Glyphs source. They're kept with the font and written back by Save As .glyphs. Kernest applies the OS/2 and post table ones (fsType, panose, unicodeRanges, codePageRanges, isFixedPitch, strikeout, subscript and superscript), Export sbix Table, SBIX to SVG and Color Layers to SVG when it exports; it keeps the others without using them. Masters can have their own under Masters › Parameters.")}</span>
+            <span className="k-caption muted">{t("Settings from a Glyphs source. They're kept with the font and written back by Save As .glyphs. Kernest applies the OS/2 and post table ones (fsType, panose, unicodeRanges, codePageRanges, isFixedPitch, strikeout, subscript and superscript), Export sbix Table, SBIX to SVG, Color Layers to SVG, Export COLR Table, Color Palette for CPAL and Color Palette for SVG when it exports; it keeps the others without using them. Masters can have their own under Masters › Parameters.")}</span>
             <span className="spacer" />
             <AddOs2Param onAdd={(p) => apply(() => backend.setCustomParameters([...info.customParameters, p]))} />
             <select className="metric-input fi-param-add" aria-label={t("Add an export switch")} value=""
@@ -1679,6 +1679,9 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
               <option value="Export sbix Table|0">{t("Export sbix Table (off: leave sbix out)")}</option>
               <option value="SBIX to SVG|128">{t("SBIX to SVG (pixel size)")}</option>
               <option value="Color Layers to SVG|1">{t("Color Layers to SVG")}</option>
+              <option value="Export COLR Table|0">{t("Export COLR Table (off: leave colour out)")}</option>
+              <option value="Color Palette for CPAL|1">{t("Color Palette for CPAL (number, from 0)")}</option>
+              <option value="Color Palette for SVG|1">{t("Color Palette for SVG (number, from 0)")}</option>
             </select>
             <button className="btn btn-secondary btn-sm" onClick={() => apply(() => backend.setCustomParameters([...info.customParameters, { name: t("New parameter"), value: "1" }]))}>
               <AddIcon size={14} /> {t("Add parameter")}

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { errorMessage, type ColorStop, type Paint } from "../lib/backend";
 import { t } from "../lib/i18n";
+import { TEXT_COLOR } from "./ColorGlyph";
 import { AddIcon, CloseIcon } from "./Icons";
 
 interface Props {
@@ -23,12 +24,15 @@ const num = (s: string) => Number(s.trim().replace("−", "-"));
 
 /** Palette colours to choose from, as swatches. */
 function Swatches({ palette, value, onPick, label }: { palette: string[]; value: number; onPick: (i: number) => void; label: string }) {
+  const name = useId();
+  const swatch = (i: number, title: string, className: string, background?: string) => (
+    <input key={i} type="radio" name={name} className={className} checked={value === i} title={title} aria-label={title}
+      style={{ background }} onChange={() => onPick(i)} />
+  );
   return (
     <span className="swatches" role="radiogroup" aria-label={label}>
-      {palette.map((c, i) => (
-        <button key={i} type="button" role="radio" aria-checked={value === i} title={t("Colour {n}", { n: i + 1 })}
-          className={`swatch${value === i ? " is-selected" : ""}`} style={{ background: c }} onClick={() => onPick(i)} />
-      ))}
+      {palette.map((c, i) => swatch(i, t("Colour {n}", { n: i + 1 }), "swatch", c))}
+      {swatch(TEXT_COLOR, t("Text colour (*)"), "swatch swatch-text")}
     </span>
   );
 }
@@ -67,7 +71,7 @@ export function PaintDialog({ glyph, paint, palette, width, height, masters, onL
   const firstColor = draft.type === "solid" ? draft.color : draft.stops[0]?.color ?? 0;
   const defaultStops = (): ColorStop[] => [
     { offset: 0, color: firstColor, alpha: 1 },
-    { offset: 1, color: (firstColor + 1) % Math.max(pal.length, 1), alpha: 1 },
+    { offset: 1, color: firstColor === TEXT_COLOR ? 0 : (firstColor + 1) % Math.max(pal.length, 1), alpha: 1 },
   ];
   const setType = (type: Paint["type"]) => {
     if (type === draft.type) return;

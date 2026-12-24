@@ -1,9 +1,12 @@
 import { useId } from "react";
 import type { ColorLayerView, Paint } from "../lib/backend";
 
+/** The palette index meaning "the colour of the surrounding text" (Glyphs' `*`). */
+export const TEXT_COLOR = 0xffff;
+
 /** A palette colour as CSS, with extra opacity (missing colours show as grey). */
 function css(palette: string[], index: number, alpha = 1): { color: string; opacity: number } {
-  return { color: palette[index] ?? "#888888", opacity: alpha };
+  return { color: index === TEXT_COLOR ? "currentColor" : palette[index] ?? "#888888", opacity: alpha };
 }
 
 /**

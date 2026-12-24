@@ -766,7 +766,8 @@ fn color_layer(font: &Font, l: &Layer) -> Option<String> {
     let gid = q(&l.master_id);
     let lid = q(l.id.as_deref().unwrap_or(&l.master_id));
     if let Paint::Solid { color, alpha } = paint {
-        if *alpha >= 1.0 {
+        // The text colour only exists as a palette layer.
+        if *alpha >= 1.0 || *color == kernest_core::color::TEXT_COLOR {
             return Some(format!(
                 "{{\nassociatedMasterId = {gid};\nattr = {{\ncolorPalette = {color};\n}};\nlayerId = {lid};\nname = {};\n{}\n}}",
                 q(&format!("Color {color}")),
@@ -2120,5 +2121,32 @@ mod tests {
             let read = glyphs_reader::Plist::parse(&file).unwrap();
             assert_eq!(read.get("v").and_then(|v| v.as_str()), Some(typed));
         }
+    }
+}
+
+#[cfg(test)]
+mod text_colour_tests {
+    use kernest_core::color::{self, Color, Paint, TEXT_COLOR};
+
+    /// SMO-500: a `*` layer survives a trip through a `.glyphs` file.
+    #[test]
+    fn text_colour_layer_round_trips() {
+        let f = color::set_palettes(
+            &kernest_core::sample::sample_font(),
+            vec![vec![Color::BLACK]],
+        )
+        .unwrap();
+        let (f, key) = color::add_color_layer(&f, "H", "m01").unwrap();
+        let paint = Paint::Solid {
+            color: TEXT_COLOR,
+            alpha: 1.0,
+        };
+        let f = color::set_paint(&f, "H", &key, paint.clone()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Text.glyphs");
+        crate::write_glyphs(&f, &path).unwrap();
+        let back = crate::import(&path).unwrap().font;
+        let layer = back.glyph("H").unwrap().color_layers("m01").next().unwrap();
+        assert_eq!(layer.color.as_ref().unwrap().paint, paint);
     }
 }

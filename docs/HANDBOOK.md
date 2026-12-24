@@ -1009,6 +1009,7 @@ Kernest makes colour fonts in the **COLRv1** format: glyphs built from coloured 
 2. **Colour layers:** in the glyph editor, **+ Colour** adds a colour layer in every master. The first one starts as a copy of the glyph's outline; later ones start empty. Pick a colour layer in the **Layer** list and draw it like any other layer. Layers stack from Colour 1 at the bottom upwards; **↓** and **↑** change the order. A master's colour layers always share its width: change the width (or a sidebearing) on the master layer or on any of its colour layers, and the others follow, in one undo step.
 3. **Paint…** chooses how the layer is filled:
    - **Solid colour:** a palette colour, with an opacity.
+   - **Text colour (\*):** the swatch with the asterisk, on any solid colour or gradient stop, uses the colour of the surrounding text, as Glyphs' `*` does. Kernest previews it in the canvas's text colour. A Glyphs file keeps it on solid layers, without the opacity; a gradient stop set to it is written to Glyphs files as black.
    - **Linear gradient:** from a start point to an end point, in font units.
    - **Radial gradient:** outwards from a centre, up to a radius.
    - Gradients go through two or more colour stops, each with a palette colour, a position and an opacity.
@@ -1033,6 +1034,11 @@ On export the switches are custom parameters (Font settings › Custom parameter
 - **Export sbix Table** — `0` leaves the bitmaps out.
 - **SBIX to SVG** — a pixel size: glyphs without an SVG drawing get one made from their bitmap at that size (or the next larger one).
 - **Color Layers to SVG** — `1` also writes SVG documents drawn from the colour layers, for apps that read SVG but not COLR.
+- **Export COLR Table** — `0` leaves out the `COLR` and `CPAL` tables, so apps show the plain outline.
+- **Color Palette for CPAL** — the number of the palette apps show, counting from 0. Kernest moves it to the front of `CPAL`; the others stay available.
+- **Color Palette for SVG** — the number of the palette the SVG documents are drawn with.
+
+Like the other parameters, these can go on the font or on one style (instance).
 
 Glyphs files keep bitmaps as `iColor` layers and SVG drawings as `svg` layers, in both directions. A font with bitmaps, SVG drawings or number values saves at format version 15; a font whose instances have family names of their own saves at version 16, one with vertical metrics or writing directions at version 17, one with instance naming overrides or variable font family names at version 18, and one with super-smooth nodes at version 19.
 

@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use kernest_core::color::{Color, ColorGlyph, ColorLayer, ColorStop, Paint};
+use kernest_core::color::{Color, ColorGlyph, ColorLayer, ColorStop, Paint, TEXT_COLOR};
 use kernest_core::designspace::{normalize, VariationModel};
 use kernest_core::model::Font;
 use write_fonts::read::{FontRef, TableProvider};
@@ -387,6 +387,10 @@ impl CpalColumns {
     /// The index of the column whose colour in palette k is `colors[k]`, appending it
     /// if new. `colors` has one entry per palette.
     fn index(&mut self, colors: &[Color]) -> u16 {
+        // The text colour has no column of its own.
+        if colors.is_empty() {
+            return TEXT_COLOR;
+        }
         if let Some(j) = (0..self.palettes.first().map_or(0, Vec::len)).find(|&j| {
             self.palettes
                 .iter()
@@ -405,6 +409,9 @@ impl CpalColumns {
 
 /// The resolved colour of palette slot `slot` in master `m`, one entry per palette.
 fn resolved_column(font: &Font, m: &str, slot: u16) -> Vec<Color> {
+    if slot == TEXT_COLOR {
+        return Vec::new();
+    }
     let pal = kernest_core::color::effective_palettes(font, m);
     pal.iter()
         .map(|p| p.get(slot as usize).copied().unwrap_or(Color::BLACK))

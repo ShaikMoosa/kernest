@@ -76,6 +76,24 @@ impl<'de> Deserialize<'de> for Color {
     }
 }
 
+/// The palette index that means "the colour of the surrounding text" (Glyphs' `*`).
+pub const TEXT_COLOR: u16 = 0xFFFF;
+
+/// `font` with palette `i` moved to the front, so it is the one apps show; `None`
+/// when there is no such palette.
+pub fn with_default_palette(font: &Font, i: usize) -> Option<Font> {
+    if i >= font.palettes.len() {
+        return None;
+    }
+    let mut f = font.clone();
+    for list in std::iter::once(&mut f.palettes).chain(f.master_palettes.values_mut()) {
+        if i < list.len() {
+            list[..=i].rotate_right(1);
+        }
+    }
+    Some(f)
+}
+
 /// A point on a gradient: where it is (0 at the start, 1 at the end) and its colour.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -153,7 +171,10 @@ impl Paint {
         if palette_size == 0 {
             return Err("Add a colour palette in Font settings first.".into());
         }
-        if let Some(i) = self.colors().find(|i| *i as usize >= palette_size) {
+        if let Some(i) = self
+            .colors()
+            .find(|i| *i != TEXT_COLOR && *i as usize >= palette_size)
+        {
             return Err(format!("The palette has no colour {}.", i + 1));
         }
         Ok(())
@@ -231,6 +252,7 @@ pub fn set_palettes(font: &Font, palettes: Vec<Vec<Color>>) -> R<Font> {
         .flat_map(|g| g.layers.iter())
         .filter_map(|l| l.color.as_ref())
         .flat_map(|c| c.paint.colors())
+        .filter(|&c| c != TEXT_COLOR)
         .max();
     if let Some(i) = used.filter(|i| *i as usize >= size) {
         return Err(format!(
@@ -332,6 +354,7 @@ pub fn set_master_palettes(
         .flat_map(|g| g.color_layers(master_id))
         .filter_map(|l| l.color.as_ref())
         .flat_map(|c| c.paint.colors())
+        .filter(|&c| c != TEXT_COLOR)
         .max();
     if let Some(i) = used.filter(|i| *i as usize >= size) {
         return Err(format!(

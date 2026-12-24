@@ -147,6 +147,12 @@ pub struct Overrides {
     pub svg_table: Option<bool>,
     /// "Disable Subroutines".
     pub no_subroutines: Option<bool>,
+    /// "Export COLR Table": off leaves the COLR and CPAL tables out.
+    pub colr_table: Option<bool>,
+    /// "Color Palette for CPAL": the palette apps show, counted from 0.
+    pub cpal_palette: Option<usize>,
+    /// "Color Palette for SVG": the palette SVG glyphs are drawn with.
+    pub svg_palette: Option<usize>,
 }
 
 impl Overrides {
@@ -170,6 +176,9 @@ impl Overrides {
         self.vmtx = self.vmtx.or(font.vmtx);
         self.svg_table = self.svg_table.or(font.svg_table);
         self.no_subroutines = self.no_subroutines.or(font.no_subroutines);
+        self.colr_table = self.colr_table.or(font.colr_table);
+        self.cpal_palette = self.cpal_palette.or(font.cpal_palette);
+        self.svg_palette = self.svg_palette.or(font.svg_palette);
         self
     }
 }
@@ -425,6 +434,15 @@ pub fn apply(font: &Font, params: &[CustomParameter]) -> (Font, Overrides, Vec<S
             "Export vmtx Table" => over.vmtx = Some(on(value)),
             "Export SVG Table" => over.svg_table = Some(on(value)),
             "Disable Subroutines" => over.no_subroutines = Some(on(value)),
+            "Export COLR Table" => over.colr_table = Some(on(value)),
+            "Color Palette for CPAL" => match value.parse() {
+                Ok(i) => over.cpal_palette = Some(i),
+                Err(_) => warnings.push(bad(p)),
+            },
+            "Color Palette for SVG" => match value.parse() {
+                Ok(i) => over.svg_palette = Some(i),
+                Err(_) => warnings.push(bad(p)),
+            },
             "Optical Size" => match size_feature(value) {
                 Some(feature) => {
                     remove_size_feature(&mut out.features);
