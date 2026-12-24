@@ -506,23 +506,30 @@ pub fn set_stems(font: &Font, master_id: &str, list: Option<&[TtStem]>) -> R<Fon
         }
     }
     let mut f = font.clone();
-    let main = delta_master(font).is_some_and(|m| m.id == master_id);
-    let old = delta_master(font).and_then(|m| stems(&m.custom_parameters));
+    let main = delta_master(font).filter(|m| m.id == master_id);
     put(
         &mut master_mut(&mut f, master_id)?.custom_parameters,
         STEMS,
         list.map(stems_text),
     );
-    // Hints count stems by place in the main master's list.
-    if let (true, Some(old), Some(new)) = (main, old, list) {
+    // Hints count stems by place in the main master's list: its TrueType stems,
+    // or its PostScript ones without those.
+    if let Some(master) = main {
+        let postscript: Vec<&str> = master.stems.iter().map(|s| s.name.as_str()).collect();
+        let had = stems(&master.custom_parameters);
+        let names = |l: &'_ [TtStem]| l.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+        let own = || postscript.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let old = had.as_deref().map_or_else(own, names);
+        let new = list.map_or_else(own, names);
+        // In the same list, a stem renamed where it stands is still the same stem.
+        let renames = had.is_some() && list.is_some() && old.len() == new.len();
         let moved: Vec<Option<i64>> = old
             .iter()
             .enumerate()
-            .map(|(i, s)| {
+            .map(|(i, name)| {
                 new.iter()
-                    .position(|n| n.name == s.name)
-                    // A stem renamed where it stands is still the same stem.
-                    .or_else(|| (old.len() == new.len()).then_some(i))
+                    .position(|n| n == name)
+                    .or_else(|| (renames && !old.contains(&new[i])).then_some(i))
                     .map(|j| j as i64)
             })
             .collect();
@@ -681,6 +688,22 @@ size = -12.5;
         let gone = set_stems(&f, &id, Some(&[stem("a")])).unwrap();
         assert_eq!(of(&gone), None);
         assert!(set_stems(&f, &id, Some(&[stem("a"), stem("a")])).is_err());
+        // Between the PostScript list and the TrueType one, hints follow the name.
+        let ps = |name: &str| crate::Stem {
+            name: name.into(),
+            horizontal: true,
+            value: 80.0,
+        };
+        let mut only = f.clone();
+        only.masters[0].custom_parameters.clear();
+        only.masters[0].stems = vec![ps("x"), ps("b")];
+        let added = set_stems(&only, &id, Some(&[stem("b")])).unwrap();
+        assert_eq!(of(&added), Some(0));
+        let other = set_stems(&only, &id, Some(&[stem("c"), stem("d")])).unwrap();
+        assert_eq!(of(&other), None);
+        let mut both = f.clone();
+        both.masters[0].stems = vec![ps("b")];
+        assert_eq!(of(&set_stems(&both, &id, None).unwrap()), Some(0));
         let back = set_stems(&f, &id, None).unwrap();
         assert!(stems(&back.masters[0].custom_parameters).is_none());
     }
@@ -696,6 +719,22 @@ size = -12.5;
         let (zones, _) = from_postscript(&f.masters[0]);
         let names: Vec<_> = zones.iter().map(|z| z.name.as_str()).collect();
         assert_eq!(names, ["baseline", "baseline 2"]);
+    }
+
+    #[test]
+    fn a_fonts_setting_leaves_the_masters_own() {
+        let mut f = crate::sample::sample_font();
+        f.info.custom_parameters = vec![param(BLUE_FUZZ, "2")];
+        f.masters[0].custom_parameters = vec![param(BLUE_FUZZ, "5")];
+        let (out, _, _) = crate::exportparams::apply(&f, &f.info.custom_parameters);
+        assert_eq!(
+            number(&out.masters[0].custom_parameters, &[BLUE_FUZZ]),
+            Some(5.0)
+        );
+        // A style's setting takes the place of both.
+        let (out, _, _) = crate::exportparams::apply(&f, &[param(BLUE_FUZZ, "3")]);
+        assert_eq!(number(&out.info.custom_parameters, &[BLUE_FUZZ]), Some(3.0));
+        assert!(out.masters[0].custom_parameters.is_empty());
     }
 
     #[test]

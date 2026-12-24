@@ -327,7 +327,6 @@ fn masters_match(font: &Font) -> bool {
     })
 }
 
-/// A control value's source: a zone's position or a stem's width, by index.
 /// The font with each master's `TTFZones` and `TTFStems` in place of its
 /// PostScript zones and stems, where it has them.
 fn with_tt_lists(font: &Font) -> Font {
@@ -546,6 +545,7 @@ fn size_program(
     asm
 }
 
+/// A control value's source: a zone's position or a stem's width, by index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Source {
     Zone(usize),
