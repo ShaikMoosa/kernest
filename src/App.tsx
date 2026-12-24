@@ -13,7 +13,8 @@ import { defaultPreviewText } from "./lib/previewPane";
 import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
 import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource} from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
-import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut } from "./lib/shortcuts";
+import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut, scriptActionId } from "./lib/shortcuts";
+import { quietScripts } from "./lib/scriptConsole";
 import { loadTheme, saveTheme, type ThemePref } from "./lib/theme";
 import { applyCanvasColors } from "./lib/appearance";
 import { StartWindow } from "./components/StartWindow";
@@ -83,7 +84,7 @@ const loadLastScript = (): string | null => { try { return localStorage.getItem(
 const saveLastScript = (p: string) => { try { localStorage.setItem(LAST_SCRIPT_KEY, p); } catch { /* not persisted */ } };
 
 /** Builds the Script menu's folder submenus from the discovered scripts. */
-function buildScriptMenu(scripts: ScriptEntry[], run: (e: ScriptEntry) => void): MenuItem[] {
+function buildScriptMenu(scripts: ScriptEntry[], shortcuts: Record<string, string>, run: (e: ScriptEntry) => void): MenuItem[] {
   const root: MenuItem[] = [];
   const folders = new Map<string, MenuItem>();
   const ensureFolder = (path: string): MenuItem[] => {
@@ -97,7 +98,7 @@ function buildScriptMenu(scripts: ScriptEntry[], run: (e: ScriptEntry) => void):
     folders.set(path, item);
     return item.submenu!;
   };
-  for (const s of scripts) ensureFolder(s.folder).push({ label: s.name, onSelect: () => run(s) });
+  for (const s of scripts) ensureFolder(s.folder).push({ label: s.name, shortcut: shortcuts[scriptActionId(s)], tooltip: s.doc ?? undefined, onSelect: () => run(s) });
   if (root.length) root[0].separatorBefore = true;
   return root;
 }
@@ -228,7 +229,10 @@ export default function App() {
       if (s.appearance.language) { saveLanguage(s.appearance.language); setLangState(s.appearance.language); }
       setSettingsReady(true);
     }, e => setToast({ kind: "danger", text: errorMessage(e) }));
-    const off = backend.onScriptOutput((line) => setScriptOutput((prev) => [...prev, line]));
+    const off = backend.onScriptOutput((line) => {
+      scriptPrinted.current = true;
+      setScriptOutput((prev) => [...prev, line]);
+    });
     return () => { off.then((f) => f()); };
   }, []);
 
@@ -1143,8 +1147,9 @@ export default function App() {
   // ---------- Scripts, plug-ins and settings ----------
 
   /** Runs a macro or script file against the open font; one run is one undo step. */
+  /** Resolves true when the script ran without an error. */
   const doRun = useCallback(async (opts: { code?: string; path?: string }) => {
-    if (!font) return;
+    if (!font) return false;
     setScriptRunning(true);
     setScriptError(null);
     try {
@@ -1152,21 +1157,43 @@ export default function App() {
       if (r.error) setScriptError(translateMessage(r.error));
       if (r.applied) onStructureChanged((await backend.fontView(font.masterId)).status);
       openTexts(r.tabs);
+      return !r.error;
     } catch (e) {
       setScriptError(errorMessage(e));
+      return false;
     } finally {
       setScriptRunning(false);
     }
   }, [font, currentGlyph, glyphTargets, onStructureChanged, openTexts]);
 
+  /** A script running with its console still closed; it opens on output or an error. */
+  const unseenScript = useRef<{ name?: string } | null>(null);
+  const scriptBusy = useRef(false);
+  const scriptPrinted = useRef(false);
+
   const runScriptPath = useCallback((path: string, name?: string) => {
+    // With the console closed nothing else stops a second run over the first.
+    if (scriptBusy.current) return;
+    scriptBusy.current = true;
     setScriptOutput([]);
     setScriptError(null);
-    setScriptDialog({ mode: "script", name });
+    scriptPrinted.current = false;
+    const quiet = quietScripts();
+    unseenScript.current = quiet ? { name } : null;
+    if (!quiet) setScriptDialog({ mode: "script", name });
     lastScript.current = path;
     saveLastScript(path);
-    doRun({ path });
+    doRun({ path }).then((ok) => {
+      scriptBusy.current = false;
+      if (quiet && ok && !scriptPrinted.current) setToast({ kind: "info", text: t("Ran {name}.", { name: name ?? path.split(/[\\/]/).pop() ?? path }) });
+    });
   }, [doRun]);
+
+  useEffect(() => {
+    if (!unseenScript.current || (scriptOutput.length === 0 && !scriptError)) return;
+    setScriptDialog({ mode: "script", name: unseenScript.current.name });
+    unseenScript.current = null;
+  }, [scriptOutput, scriptError]);
 
   const openMacro = useCallback(() => {
     setScriptOutput([]);
@@ -1617,6 +1644,18 @@ export default function App() {
         fn();
         return;
       }
+      // Shortcuts given to scripts; the app's own come first.
+      if (font && !inField) {
+        const script = scripts.find((x) => {
+          const s = parseShortcut(settings.shortcuts[scriptActionId(x)] ?? "");
+          return s && matchShortcut(e, s);
+        });
+        if (script) {
+          e.preventDefault();
+          runScriptPath(script.path, script.name);
+          return;
+        }
+      }
       // Ctrl+1…9: the first to ninth master, unless a shortcut of your own took the key.
       if (font && !inField && e.ctrlKey && !e.shiftKey && !e.altKey && /^Digit[1-9]$/.test(e.code)) {
         const m = font.masters[Number(e.code.slice(5)) - 1];
@@ -1629,7 +1668,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shortcutHandlers, settings.shortcuts, font, inGlyph, glyphTargets, openHandbook, undoRedo, show, fail]);
+  }, [shortcutHandlers, settings.shortcuts, font, inGlyph, glyphTargets, openHandbook, undoRedo, show, fail, scripts, runScriptPath]);
 
   /** The editor inspector's glyph properties (SMO-507). */
   const glyphSection = (name: string) => {
@@ -1950,7 +1989,7 @@ export default function App() {
         { label: t("Run Script File…"), onSelect: runScriptFile },
         { label: t("Reload Scripts"), onSelect: reloadScripts, separatorBefore: true },
         { label: t("Open Scripts Folder"), onSelect: openScriptsFolder },
-        ...buildScriptMenu(scripts, (e) => runScriptPath(e.path, e.name)),
+        ...buildScriptMenu(scripts, settings.shortcuts, (e) => runScriptPath(e.path, e.name)),
         ...(reporterPlugins.length ? [{
           label: t("Reporters"),
           separatorBefore: true,
@@ -2294,6 +2333,7 @@ export default function App() {
           onToggleUpdates={toggleUpdates}
           onCheckUpdates={checkForUpdates}
           plugins={plugins}
+          scripts={scripts}
           onClose={() => { setSettingsOpen(false); setSettingsTab(undefined); }}
           onSetPluginEnabled={setPluginEnabled}
           onSetShortcut={setShortcut}

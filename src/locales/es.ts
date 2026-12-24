@@ -3625,4 +3625,7 @@ export const es: Dict = {
   "Saving…": "Guardando…",
   "The names in other languages of these instances weren't kept: {list}.": "No se conservaron los nombres en otros idiomas de estas instancias: {list}.",
   "A font can't be saved inside itself. Choose a folder outside \"{path}\".": "No se puede guardar una fuente dentro de sí misma. Elige una carpeta fuera de \"{path}\".",
+  "Ran {name}.": "Ejecutado: {name}.",
+  "Already used by {action}, which comes first.": "Ya la usa {action}, que tiene prioridad.",
+  "Open the console only when a script prints something or fails": "Abrir la consola solo cuando un script escriba algo o falle",
 };

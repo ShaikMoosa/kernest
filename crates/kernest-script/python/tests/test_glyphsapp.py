@@ -75,6 +75,58 @@ class GlyphsAppTests(unittest.TestCase):
         path.reverse()
         self.assertEqual(path.direction, 1)
 
+    def test_case_ids_and_strings(self):
+        app = GlyphsApp._open(self.data, {}, {"A": {"case": "upper"}, "B": {"case": "lower"}})
+        a, b = app.font.glyphs["A"], app.font.glyphs["B"]
+        self.assertEqual((a.case, b.case), (GlyphsApp.GSUppercase, GlyphsApp.GSLowercase))
+        b.case = GlyphsApp.GSSmallcaps
+        self.assertEqual(self.data["glyphs"][1]["case"], "smallCaps")
+        self.assertEqual(a.string, "A")
+        self.assertEqual(app.font.glyphForId_(a.id).name, "A")
+        self.assertIsNone(app.font.glyphForId_("nothing"))
+
+    def test_decomposing_and_inherited_anchors(self):
+        layer = self.layer("B")
+        layer.components[0].transform = (-1, 0, 0, 1, 600, 0)
+        copy = layer.copyDecomposedLayer()
+        self.assertEqual((len(copy.components), len(copy.paths)), (0, 1))
+        self.assertEqual(copy.bounds.origin.x, 100)
+        # Mirrored, and still running the same way round.
+        self.assertEqual(copy.paths[0].direction, self.layer().paths[0].direction)
+        self.assertEqual(len(layer.components), 1)
+        self.assertEqual([(a.name, a.x, a.y) for a in layer.anchorsTraversingComponents()], [("top", 300, 700)])
+        self.assertEqual(layer.components[0].componentLayer.width, 600)
+        layer.components[0].setAnchor_("top_viet")
+        self.assertEqual(self.raw(1)["shapes"][0]["anchor"], "top_viet")
+
+    def test_style_links_zones_pictures_and_smart_axes(self):
+        self.data["instances"] = [{"name": "Bold Italic"}]
+        instance = self.font.instances[0]
+        instance.isBold = True
+        instance.linkStyle = "Regular"
+        self.assertEqual(self.data["instances"][0]["styleLink"], {"bold": True, "italic": False, "base": "Regular"})
+        instance.isBold, instance.linkStyle = False, ""
+        self.assertNotIn("styleLink", self.data["instances"][0])
+
+        self.data["masters"][0]["alignmentZones"] = [{"position": 700.0, "size": 12.0}]
+        zones = self.font.masters[0].alignmentZones
+        self.assertEqual([(z.position, z.size) for z in zones], [(700, 12)])
+
+        layer = self.layer()
+        self.assertIsNone(layer.backgroundImage)
+        layer.backgroundImage = GlyphsApp.GSBackgroundImage("a.png")
+        layer.backgroundImage.scale = 2
+        layer.backgroundImage.position = (10, 20)
+        self.assertEqual(self.raw()["image"], {"path": "a.png", "x": 10, "y": 20, "scaleX": 2, "scaleY": 2})
+        layer.backgroundImage = None
+        self.assertNotIn("image", self.raw())
+
+        self.data["glyphs"][0]["smartAxes"] = [{"name": "Height", "min": 0.0, "max": 100.0}]
+        axis = self.font.glyphs["A"].smartComponentAxes[0]
+        self.assertEqual((axis.name, axis.bottomValue, axis.topValue), ("Height", 0, 100))
+        with self.assertRaises(ValueError):
+            self.layer("B").copyDecomposedLayer()
+
     def test_anchors_by_name(self):
         layer = self.layer()
         self.assertIsNone(layer.anchors["bottom"])

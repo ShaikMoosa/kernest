@@ -129,6 +129,8 @@ pub struct ScriptEntry {
     pub path: String,
     /// Submenu path relative to the Scripts folder ("" at the top level).
     pub folder: String,
+    /// The script's `__doc__`, shown as its menu tooltip.
+    pub doc: Option<String>,
 }
 
 /// Reads `# MenuTitle:` from the head of a script, else uses the file stem.
@@ -148,6 +150,38 @@ fn menu_title(path: &Path) -> String {
         .unwrap_or_else(|| "Script".into())
 }
 
+/// The text a script describes itself with: `__doc__ = """…"""`, else the
+/// docstring it opens with.
+fn script_doc(text: &str) -> Option<String> {
+    let mut opening = true;
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim();
+        let value = match trimmed.strip_prefix("__doc__") {
+            Some(rest) => rest.trim_start().strip_prefix('='),
+            None => opening.then_some(trimmed),
+        };
+        if let Some(value) = value {
+            let start = at + line.find(value.trim_start()).unwrap_or(0);
+            let quoted = &text[start..];
+            let quoted = quoted.strip_prefix(['r', 'u']).unwrap_or(quoted);
+            for quote in ["\"\"\"", "'''"] {
+                if let Some(body) = quoted.strip_prefix(quote) {
+                    let doc = body.split(quote).next()?.trim();
+                    let lines: Vec<&str> = doc.lines().map(str::trim).collect();
+                    return (!doc.is_empty()).then(|| lines.join("\n"));
+                }
+            }
+        }
+        // A docstring only counts before the first statement.
+        opening &= trimmed.is_empty()
+            || trimmed.starts_with('#')
+            || trimmed.starts_with("from __future__");
+        at += line.len();
+    }
+    None
+}
+
 fn walk_scripts(dir: &Path, base: &Path, out: &mut Vec<ScriptEntry>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -164,6 +198,9 @@ fn walk_scripts(dir: &Path, base: &Path, out: &mut Vec<ScriptEntry>) {
                 .unwrap_or_default();
             out.push(ScriptEntry {
                 name: menu_title(&path),
+                doc: std::fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|text| script_doc(&text)),
                 path: path.to_string_lossy().to_string(),
                 folder,
             });
@@ -308,6 +345,10 @@ fn glyph_info(font: &kernest_core::Font) -> std::collections::BTreeMap<String, G
                 category: category.into(),
                 sub_category: g.subcategory(),
                 script: g.script().to_lowercase(),
+                case: g
+                    .case_override
+                    .clone()
+                    .unwrap_or_else(|| kernest_core::featuretokens::case_of(g).into()),
             };
             (g.name.clone(), info)
         })
@@ -715,6 +756,19 @@ mod tests {
 
     #[test]
     fn menu_title_from_comment_or_stem() {
+        for (text, doc) in [
+            (
+                "#MenuTitle: A\n__doc__ = \"\"\"\n  Fixes A.\n\"\"\"\n",
+                Some("Fixes A."),
+            ),
+            ("# c\n'''Opens\n  both.'''\n", Some("Opens\nboth.")),
+            ("import x\n__doc__=\"\"\"Later\"\"\"\n", Some("Later")),
+            ("import x\n\"\"\"not it\"\"\"\n", None),
+            ("__doc__ = \"\"\"never closed", Some("never closed")),
+            ("print(1)\n", None),
+        ] {
+            assert_eq!(super::script_doc(text).as_deref(), doc, "{text}");
+        }
         let dir = std::env::temp_dir().join(format!("kernest-scripts-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let named = dir.join("a.py");

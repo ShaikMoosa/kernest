@@ -2153,6 +2153,8 @@ export interface ScriptEntry {
   path: string;
   /** Submenu path relative to the Scripts folder ("" at the top level). */
   folder: string;
+  /** The script's `__doc__`, shown as its menu tooltip. */
+  doc?: string | null;
 }
 
 export interface PluginParam {

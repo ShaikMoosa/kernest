@@ -40,6 +40,8 @@ pub struct GlyphInfo {
     pub category: String,
     pub sub_category: String,
     pub script: String,
+    /// `upper`, `lower`, `smallCaps`, `minor`, `other` or `noCase`.
+    pub case: String,
 }
 
 /// One request to the Python process. `code` carries an inline macro; `path`

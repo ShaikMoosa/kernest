@@ -138,6 +138,12 @@ export function findTextShortcut(e: KeyLike, overrides: Record<string, string>):
   return null;
 }
 
+/** The id a script's shortcut is stored under: its place in the Scripts folder, so it survives a new title. */
+export function scriptActionId(script: { folder: string; path: string }): string {
+  const file = script.path.split(/[\\/]/).pop() ?? "";
+  return `script:${script.folder ? `${script.folder}/` : ""}${file}`;
+}
+
 /** The shortcut text for an action, honouring a stored override. */
 export function effectiveShortcut(action: ShortcutAction, overrides: Record<string, string>): string {
   return overrides[action.id] ?? action.default;

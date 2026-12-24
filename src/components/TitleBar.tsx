@@ -7,6 +7,8 @@ import { t } from "../lib/i18n";
 export interface MenuItem {
   label: string;
   shortcut?: string;
+  /** Said on hover (a script's own description). */
+  tooltip?: string;
   onSelect?: () => void;
   disabled?: boolean;
   separatorBefore?: boolean;
@@ -134,6 +136,7 @@ export function MenuItems({ items, onPick }: { items: MenuItem[]; onPick: () => 
               role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
               aria-checked={item.checked}
               className={`menu-item${item.danger ? " is-danger" : ""}`}
+              title={item.tooltip}
               disabled={item.disabled || !item.onSelect}
               onMouseEnter={() => setSub(null)}
               onClick={() => {
