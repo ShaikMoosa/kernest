@@ -239,6 +239,7 @@ fn main() {
             install::web_preview,
             images::glyph_pictures,
             images::add_glyph_bitmap,
+            images::resize_glyph_bitmap,
             images::add_glyph_svg,
             images::place_glyph_picture,
             images::remove_glyph_picture,

@@ -1680,6 +1680,8 @@ export interface Backend {
   /** sbix bitmaps (smallest first) and the SVG drawing of a glyph. */
   glyphPictures(glyph: string): Promise<GlyphPicture[]>;
   addGlyphBitmap(glyph: string, file: string, ppem: number): Promise<GlyphPicture[]>;
+  /** Changes a bitmap's iColor pixel size from `ppem` to `to`, scaling it. */
+  resizeGlyphBitmap(glyph: string, ppem: number, to: number): Promise<GlyphPicture[]>;
   addGlyphSvg(glyph: string, file: string): Promise<GlyphPicture[]>;
   /** Moves the bitmap for ppem (0 = the SVG); scale resizes the SVG. */
   placeGlyphPicture(glyph: string, ppem: number, x: number, y: number, scale?: number): Promise<GlyphPicture[]>;
@@ -2335,6 +2337,7 @@ const tauriBackend: Backend = {
   layerImageData: (glyph, masterId) => invoke("layer_image_data", { glyph, masterId }),
   glyphPictures: (glyph) => invoke("glyph_pictures", { glyph }),
   addGlyphBitmap: (glyph, file, ppem) => invoke("add_glyph_bitmap", { glyph, file, ppem }),
+  resizeGlyphBitmap: (glyph, ppem, to) => invoke("resize_glyph_bitmap", { glyph, ppem, to }),
   addGlyphSvg: (glyph, file) => invoke("add_glyph_svg", { glyph, file }),
   placeGlyphPicture: (glyph, ppem, x, y, scale) => invoke("place_glyph_picture", { glyph, ppem, x, y, scale }),
   removeGlyphPicture: (glyph, ppem) => invoke("remove_glyph_picture", { glyph, ppem }),
@@ -3347,6 +3350,9 @@ const mockBackend: Backend = {
     return [];
   },
   async addGlyphBitmap() {
+    throw "Bitmaps need the desktop app (npm run tauri dev).";
+  },
+  async resizeGlyphBitmap() {
     throw "Bitmaps need the desktop app (npm run tauri dev).";
   },
   async addGlyphSvg() {

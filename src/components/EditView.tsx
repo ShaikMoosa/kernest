@@ -4932,6 +4932,18 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                   <>
                     {!sel.dataUrl && <p className="notice notice-warning k-caption">{t("Image not found: {file}", { file: sel.file })}</p>}
                     <div className="part-scale">
+                      {sel.kind === "bitmap" && (
+                        <MetricField onInvalid={onError} label={t("Pixel size")} title={t("The bitmap's iColor size: a smaller size shows the picture larger.")} value={sel.ppem} disabled={disabled}
+                          onCommit={(v) => {
+                            const to = Math.max(1, Math.min(2048, Math.round(v)));
+                            // A refused size leaves the selection where it was.
+                            pictureCall(async () => {
+                              const next = await backend.resizeGlyphBitmap(glyph, sel.ppem, to);
+                              setShownPicture(to);
+                              return next;
+                            });
+                          }} />
+                      )}
                       <MetricField onInvalid={onError} label="X" value={sel.x} disabled={disabled} onCommit={(v) => pictureCall(() => backend.placeGlyphPicture(glyph, key(sel), v, sel.y))} />
                       <MetricField onInvalid={onError} label="Y" value={sel.y} disabled={disabled} onCommit={(v) => pictureCall(() => backend.placeGlyphPicture(glyph, key(sel), sel.x, v))} />
                       {sel.kind === "svg" && (

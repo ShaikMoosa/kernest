@@ -1038,7 +1038,8 @@ To get the whole stack as one colour font, add another instance with `Color Laye
 
 Some apps show colour glyphs from pictures instead of COLR layers. The **Bitmaps and SVG** panel in the glyph editor's sidebar adds them:
 
-- **Add Bitmap…** adds a PNG for one pixel size (an `sbix` strike, used by Apple apps and some emoji fonts). Set the **Pixel size** first; each image pixel covers units-per-em ÷ pixel-size font units. Add one picture per size you want.
+- **Add Bitmap…** adds a PNG, JPEG or TIFF picture for one pixel size (an `sbix` strike, used by Apple apps and some emoji fonts). Set the **Pixel size** first; each image pixel covers units-per-em ÷ pixel-size font units. Add one picture per size you want.
+- Select a bitmap and change its **Pixel size** (its iColor size) to scale it: a smaller size shows the same picture larger. TIFF pictures go into `sbix` as they are; the canvas and **SBIX to SVG** show them as PNG, because SVG glyphs can't hold TIFF. Few apps outside Apple's read TIFF or JPEG strikes, so use PNG unless you need otherwise.
 - **Add SVG…** adds an SVG drawing (the `SVG ` table, used by Adobe apps and Firefox). It's scaled to the height of the em; X, Y and H place and size it.
 - Click a picture in the list to show it on the canvas, and set its position there. Like placed images, pictures and SVG files are referenced by path, relative to the font file, so keep them in a folder next to the font.
 - The outline stays the fallback wherever pictures aren't supported.

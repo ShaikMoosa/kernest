@@ -164,7 +164,7 @@ export async function pickPng(): Promise<string | null> {
   const picked = await open({
     multiple: false,
     title: t("Add Bitmap"),
-    filters: [{ name: t("PNG pictures"), extensions: ["png"] }],
+    filters: [{ name: t("PNG, JPEG and TIFF pictures"), extensions: ["png", "jpg", "jpeg", "tif", "tiff"] }],
   });
   return typeof picked === "string" ? picked : null;
 }

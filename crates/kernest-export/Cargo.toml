@@ -18,6 +18,8 @@ write-fonts = "0.55"
 brotli = "9"
 flate2 = "1"
 tilvisan = { version = "0.2.1", default-features = false, features = ["control"] }
+tiff = "0.11.3"
+png = "0.18"
 
 [dev-dependencies]
 # Shaping checks of exported fonts (SMO-22); the app already uses it.
