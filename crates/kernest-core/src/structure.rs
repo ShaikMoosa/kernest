@@ -160,8 +160,8 @@ pub fn set_other_switches(font: &Font, no_alignment: bool, no_nice_names: bool) 
 /// The format version `.glyphs` files are written in (SMO-464). Version 3 is the
 /// default and is stored as none.
 pub fn set_glyphs_version(font: &Font, version: u8) -> R<Font> {
-    if !matches!(version, 2 | 3) {
-        return Err("Kernest writes Glyphs format 2 or 3.".into());
+    if !matches!(version, 2..=4) {
+        return Err("Kernest writes Glyphs format 2, 3 or 4.".into());
     }
     let mut f = font.clone();
     f.info.glyphs_version = (version != 3).then_some(version);

@@ -257,6 +257,17 @@ export async function pickSavePath(familyName: string): Promise<string | null> {
   });
 }
 
+/** Picks where Save As writes, starting beside the open file. */
+export async function pickSaveAsPath(name: string, extension: string, label: string, current?: string | null): Promise<string | null> {
+  if (!isTauri) return null;
+  const folder = current?.replace(/[\\/]+$/, "").match(/^.*[\\/]/)?.[0] ?? "";
+  return save({
+    title: t("Save font as"),
+    defaultPath: `${folder}${name.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")}.${extension}`,
+    filters: [{ name: label, extensions: [extension] }],
+  });
+}
+
 /** Picks where to write a Glyphs 3 `.glyphs` copy of the open font. */
 export async function pickGlyphsSavePath(familyName: string): Promise<string | null> {
   if (!isTauri) return null;

@@ -40,7 +40,7 @@ pub struct Document {
     pub history: History,
     /// Incremented on every change; compared with `saved_revision` for the unsaved-changes state.
     pub(crate) revision: u64,
-    saved_revision: u64,
+    pub(crate) saved_revision: u64,
     /// The revision last written as an automatic backup (SMO-69).
     backup_revision: u64,
     /// Compiled preview font for the text view's feature shaping, keyed by the
@@ -1263,7 +1263,7 @@ fn ufo_save_notes(
 }
 
 /// The first few names of a list, and how many more there are.
-fn listed(all: Vec<String>) -> String {
+pub(crate) fn listed(all: Vec<String>) -> String {
     let more = all.len().saturating_sub(8);
     let mut list = all.into_iter().take(8).collect::<Vec<_>>().join(", ");
     if more > 0 {
@@ -1272,7 +1272,10 @@ fn listed(all: Vec<String>) -> String {
     list
 }
 
-fn loss_note(source: Option<&kernest_import::InPlace>, font: &Font) -> CmdResult<Option<String>> {
+pub(crate) fn loss_note(
+    source: Option<&kernest_import::InPlace>,
+    font: &Font,
+) -> CmdResult<Option<String>> {
     let lost = kernest_import::losses(source, font)?;
     if lost.is_empty() {
         return Ok(None);
@@ -1302,7 +1305,7 @@ fn save_notes(
 }
 
 /// Writes through a temporary file, so a failed save leaves the old file whole.
-fn replace_file(target: &Path, text: &str) -> CmdResult<()> {
+pub(crate) fn replace_file(target: &Path, text: &str) -> CmdResult<()> {
     let mut temp = target.as_os_str().to_owned();
     temp.push(".saving");
     let temp = PathBuf::from(temp);

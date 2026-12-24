@@ -155,6 +155,9 @@ export interface ColorStop {
 }
 
 /** How a colour layer is filled. Coordinates are in font units. */
+/** The file formats Save As offers (SMO-464). */
+export type SaveFormat = "kernest" | "glyphs" | "glyphspackage" | "ufo";
+
 export type Paint =
   | { type: "solid"; color: number; alpha: number }
   | { type: "linear"; start: [number, number]; end: [number, number]; stops: ColorStop[] }
@@ -1657,6 +1660,10 @@ export interface Backend {
   glyphsCopyCheck(): Promise<string[]>;
   /** Writes the open font as a .glyphs source (a copy out). Returns the path written. */
   saveGlyphs(path: string): Promise<string>;
+  /** What Save As in `format` would not keep. `master` is the weight a UFO holds. */
+  saveAsCheck(format: SaveFormat, version: number, master: string): Promise<string[]>;
+  /** Saves as `format`; `moved` is false when only a copy was written. */
+  saveAs(path: string, format: Exclude<SaveFormat, "kernest">, version: number, master: string): Promise<{ path: string; moved: boolean }>;
   /** Pastes SVG text into one glyph's layer as one undo step. */
   importSvgText(glyph: string, masterId: string, svg: string, placement: SvgPlacement): Promise<SvgTextResult>;
   /** Imports one SVG file per glyph, matched by file name, as one undo step. */
@@ -2365,6 +2372,8 @@ const tauriBackend: Backend = {
   glyphsSaveCheck: () => invoke("glyphs_save_check"),
   glyphsCopyCheck: () => invoke("glyphs_copy_check"),
   saveGlyphs: (path) => invoke("save_glyphs", { path }),
+  saveAsCheck: (format, version, master) => invoke("save_as_check", { format, version, master }),
+  saveAs: (path, format, version, master) => invoke("save_as", { path, format, version, master }),
   importSvgText: (glyph, masterId, svg, placement) => invoke("import_svg_text", { glyph, masterId, svg, placement }),
   importSvgFiles: (paths, masterId, placement, target, addMissing) => invoke("import_svg_files", { paths, masterId, placement, target: target ?? null, addMissing }),
   pasteOutlines: (glyph, masterId, text, fit) => invoke("paste_outlines", { glyph, masterId, text, fit }),
@@ -3314,6 +3323,12 @@ const mockBackend: Backend = {
     return [];
   },
   async saveGlyphs() {
+    throw "Saving .glyphs needs the desktop app (npm run tauri dev).";
+  },
+  async saveAsCheck() {
+    return [];
+  },
+  async saveAs() {
     throw "Saving .glyphs needs the desktop app (npm run tauri dev).";
   },
   async importSvgText() {

@@ -1348,11 +1348,18 @@ pub(crate) fn version_of(font: &Font) -> u8 {
     font.info.glyphs_version.unwrap_or(3)
 }
 
-/// The `.glyphs` text for a font in format version 2 or 3.
+/// The `.glyphs` text for a font in format version 2, 3 or 4.
 pub fn glyphs_source_as(font: &Font, version: u8) -> Result<String, String> {
     match version {
         2 => crate::glyphs2::from_v3(&glyphs_source(font)),
         3 => Ok(glyphs_source(font)),
+        4 => {
+            let v3 = crate::plist::Value::parse(&glyphs_source(font))?;
+            let mut text = String::new();
+            crate::glyphs4::from_v3(&v3).write(&mut text);
+            text.push('\n');
+            Ok(text)
+        }
         other => Err(format!("Kernest can't write Glyphs format {other}.")),
     }
 }

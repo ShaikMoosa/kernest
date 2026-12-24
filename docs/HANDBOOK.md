@@ -43,7 +43,7 @@ If you chose the guided tour, a short six-step overlay walks the real screens: t
 A Kernest font is a **`.kernest` folder**. Inside it, `font.json` holds the font's info, masters, kerning and features, and the `glyphs` folder holds one readable JSON file per glyph. That makes fonts easy to keep in Git and to compare between versions.
 
 - **New font** (Ctrl+N): choose a family name and the glyph sets to start with.
-- **Open** (Ctrl+O): pick the `.kernest` folder. Fonts you've opened recently are listed on the start window.
+- **Open** (Ctrl+O): pick the `.kernest` folder. Fonts you've opened recently are listed on the start window, and its **Open…** button also opens `.glyphs`, `.glyphspackage` and UFO fonts.
 - **Save** (Ctrl+S) and **Save As** (Ctrl+Shift+S): the title bar shows **Edited** while there are unsaved changes, and Kernest asks before closing a font with unsaved changes.
 - **Open Sample Font**: a ready-made font to try things out with.
 
@@ -58,15 +58,16 @@ Each font has its own window, with its own tabs and undo history. Once a window 
 
 ### Working in a .glyphs file
 
-**File › Open .glyphs File…** (or double-clicking or dropping a `.glyphs` file) opens a Glyphs 2 or 3 file as the font itself: **Save** writes it back where it is, in the same version.
+**File › Open .glyphs File…** (or double-clicking or dropping a `.glyphs` file) opens a Glyphs 2, 3 or 4 file as the font itself: **Save** writes it back where it is, in the same version.
 
 - Data Kernest doesn't edit, such as plug-in and script `userData` or saved tabs, stays in the file. Parts you didn't change keep their text exactly.
 - Before saving, Kernest asks if the file can't hold something you added, or if another program changed it since you opened it.
 - Once you edit feature code, the file's classes and prefixes are saved as one prefix.
-- **Save As** makes a `.kernest` font. **File › Import…** still opens a copy.
-- **Font settings › Other › .glyphs format** chooses the version. A Glyphs 2 font keeps that setting in a `.kernest` folder too, and **File › Export** or **Save As** writes `.glyphs` files in it. Changing the version of an open file rewrites it, keeping `userData` and saved tabs; Kernest asks first.
+- **Save As** asks for a name and a format: a `.kernest` font, a `.glyphs` file, a `.glyphspackage` or a UFO, with the Glyphs format version for the two Glyphs ones. The font is then that file, and **Save** writes there. Whatever the format can't hold is listed before you save. A UFO holds one weight: from a font with more, Save As writes a copy of the weight you're on and the font stays as it was. **File › Import…** still opens a copy.
+- **Font settings › Other › .glyphs format** chooses the version too. A font keeps that setting in a `.kernest` folder, and **File › Export** or **Save As .glyphs** writes `.glyphs` files in it. Changing the version of an open file rewrites it, keeping `userData` and saved tabs; Kernest asks first.
 - Glyphs 2 has no place for some things, such as right-to-left kerning, stem names, gradient colour layers, more than three axes, and variable font settings beyond the family and file names. Saving names what would be lost and asks.
-- **File › Open .glyphspackage…** (or dropping the folder) opens a package the same way. **Save** rewrites only the files that changed, so version control shows just those. Packages hold Glyphs 3 files, so saving one as Glyphs 2 is refused. **Save As** can't write a package.
+- **Glyphs 4** support follows the published file format and hasn't been tested against a file saved by Glyphs 4 itself. Where a Glyphs 4 file holds something Kernest can't read yet (shape groups, image shapes, the new curve kinds and so on), Kernest says which and opens it as a copy, so the file is never saved over.
+- **File › Open .glyphspackage…** (or dropping the folder) opens a package the same way. **Save** rewrites only the files that changed, so version control shows just those. Packages hold Glyphs 3 or 4 files, so saving one as Glyphs 2 is refused.
 - **File › Open UFO…** (or dropping the folder) opens a UFO 2 or 3 as the font itself. **Save** writes back only what you changed, in the same version. Other layers, images, `data`, custom `lib` keys and groups that aren't kerning groups stay. Kernest asks first if a UFO can't hold something you added, such as a second master or an instance. UFO 1 opens as a copy.
 - `.designspace` files are still imported.
 

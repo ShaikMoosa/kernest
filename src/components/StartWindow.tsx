@@ -11,6 +11,9 @@ interface Props {
   recents: RecentFont[];
   onNew: () => void;
   onOpen: () => void;
+  onOpenGlyphs: () => void;
+  onOpenPackage: () => void;
+  onOpenUfo: () => void;
   onOpenRecent: (path: string) => void;
   onForgetRecent: (path: string) => void;
   onSample: () => void;
@@ -24,7 +27,7 @@ interface Props {
 }
 
 /** S01 · Start Window */
-export function StartWindow({ recents, onNew, onOpen, onOpenRecent, onForgetRecent, onSample, onImport, updateInfo, onHandbook, onShortcuts, onWhatsNew }: Props) {
+export function StartWindow({ recents, onNew, onOpen, onOpenGlyphs, onOpenPackage, onOpenUfo, onOpenRecent, onForgetRecent, onSample, onImport, updateInfo, onHandbook, onShortcuts, onWhatsNew }: Props) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [atLaunch, setAtLaunch] = useState(showStartAtLaunch);
@@ -34,6 +37,15 @@ export function StartWindow({ recents, onNew, onOpen, onOpenRecent, onForgetRece
     return q ? recents.filter((r) => r.familyName.toLowerCase().includes(q) || r.path.toLowerCase().includes(q)) : recents;
   }, [recents, query]);
   useEffect(() => { setActive(0); }, [query]);
+
+  // A .kernest, package or UFO is a folder and a .glyphs a file, so each has its own picker.
+  const [openMenu, setOpenMenu] = useState<{ x: number; y: number } | null>(null);
+  const openButton = (
+    <button className="btn btn-secondary" aria-haspopup="menu" onClick={(e) => {
+      const box = e.currentTarget.getBoundingClientRect();
+      setOpenMenu({ x: box.left, y: box.bottom });
+    }}>{t("Open…")}</button>
+  );
 
   const updateBadge = updateInfo && !updateInfo.error
     ? updateInfo.available
@@ -48,9 +60,17 @@ export function StartWindow({ recents, onNew, onOpen, onOpenRecent, onForgetRece
           <h1 className="k-title">{t("Recent fonts")}</h1>
           <span className="spacer" />
           <button className="btn btn-secondary" onClick={onImport} title={t("Import a .glyphs, .glyphspackage, .ufo or .designspace source")}>{t("Import…")}</button>
-          <button className="btn btn-secondary" onClick={onOpen}>{t("Open…")}</button>
+          {openButton}
           <button className="btn btn-primary" onClick={onNew}>{t("New Font")}</button>
         </div>
+        {openMenu && (
+          <ContextMenu x={openMenu.x} y={openMenu.y} label={t("Open…")} onClose={() => setOpenMenu(null)} items={[
+            { label: t("Open .kernest Font…"), onSelect: onOpen },
+            { label: t("Open .glyphs File…"), onSelect: onOpenGlyphs },
+            { label: t("Open .glyphspackage…"), onSelect: onOpenPackage },
+            { label: t("Open UFO…"), onSelect: onOpenUfo },
+          ]} />
+        )}
         {recents.length > 0 && (
           <label className="search">
             <SearchIcon />
@@ -98,10 +118,10 @@ export function StartWindow({ recents, onNew, onOpen, onOpenRecent, onForgetRece
           <div className="empty">
             <div className="empty-art">Aa</div>
             <p className="k-subtitle">{t("No recent fonts")}</p>
-            <p className="k-body muted">{t("Create your first font or open an existing .kernest font.")}</p>
+            <p className="k-body muted">{t("Create your first font or open an existing one.")}</p>
             <div className="row">
               <button className="btn btn-primary" onClick={onNew}>{t("New Font")}</button>
-              <button className="btn btn-secondary" onClick={onOpen}>{t("Open…")}</button>
+              {openButton}
             </div>
             <button className="btn btn-link" onClick={() => onHandbook("getting-started")}>↗ {t("Getting started")}</button>
             <button className="btn btn-link" onClick={onSample}>{t("Explore the sample font")}</button>

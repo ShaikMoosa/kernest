@@ -2160,6 +2160,7 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
           <label className="info-field">
             <span className="k-caption muted">{t("Format version")}</span>
             <select className="select" value={info.glyphsVersion} onChange={(e) => apply(() => backend.setGlyphsVersion(Number(e.target.value)))}>
+              <option value={4}>{t("Glyphs {n}", { n: 4 })}</option>
               <option value={3}>{t("Glyphs {n}", { n: 3 })}</option>
               <option value={2}>{t("Glyphs {n}", { n: 2 })}</option>
             </select>

@@ -16,6 +16,60 @@ use ordered_float::OrderedFloat;
 use crate::{master_id, plural, sorted_pairs, Imported};
 
 pub fn import(path: &Path) -> Result<Imported, String> {
+    match v4_text(path)? {
+        Some(text) => import_v4(&text),
+        None => import_v3(path),
+    }
+}
+
+/// The text of a format 4 file or package.
+fn v4_text(path: &Path) -> Result<Option<String>, String> {
+    let package = path.is_dir();
+    let file = if package {
+        path.join("fontinfo.plist")
+    } else {
+        path.to_path_buf()
+    };
+    // A file that can't be read is left to the reader, which says why.
+    let Ok(text) = std::fs::read_to_string(file) else {
+        return Ok(None);
+    };
+    if !crate::glyphs4::is_v4(&text) {
+        return Ok(None);
+    }
+    if package {
+        return crate::glyphs_package::Package::read(path)?
+            .joined()
+            .map(Some);
+    }
+    Ok(Some(text))
+}
+
+/// Reads a format 4 font as the format 3 it is rewritten to.
+fn import_v4(text: &str) -> Result<Imported, String> {
+    let older = crate::glyphs4::to_v3(&crate::plist::Value::parse(text)?);
+    let mut v3 = String::new();
+    older.root.write(&mut v3);
+    let file = std::env::temp_dir().join(format!(
+        "kernest-v4-{}-{:?}.glyphs",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    std::fs::write(&file, v3).map_err(|e| e.to_string())?;
+    let read = import_v3(&file);
+    let _ = std::fs::remove_file(&file);
+    let mut imported = read?;
+    imported.font.info.glyphs_version = Some(4);
+    if !older.unread.is_empty() {
+        imported.warnings.push(format!(
+            "Kernest can't read these parts of the Glyphs 4 file yet: {}.",
+            older.unread.into_iter().collect::<Vec<_>>().join("; ")
+        ));
+    }
+    Ok(imported)
+}
+
+fn import_v3(path: &Path) -> Result<Imported, String> {
     let g = GFont::load(path)
         .map_err(|e| format!("could not read the Glyphs file \"{}\": {e}", path.display()))?;
     if g.masters.is_empty() {
@@ -2277,8 +2331,17 @@ fn custom_parameters(root: &glyphs_reader::Plist) -> Vec<kernest_core::CustomPar
             if HANDLED_PARAMETERS.contains(&name.as_str()) {
                 return None;
             }
+            // A name is text, not a quoted file value: the same as when it
+            // is a Glyphs 3 property.
+            let plain = kernest_core::exportparams::NAME_PROPERTIES
+                .iter()
+                .any(|(_, n)| *n == name);
+            let value = p.get("value").map(|v| match v.as_str() {
+                Some(text) if plain => text.to_string(),
+                _ => v.to_string(),
+            });
             Some(kernest_core::CustomParameter {
-                value: p.get("value").map(|v| v.to_string()).unwrap_or_default(),
+                value: value.unwrap_or_default(),
                 disabled: p.get("disabled").and_then(num).is_some_and(|v| v != 0.0),
                 name,
             })

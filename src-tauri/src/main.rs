@@ -21,6 +21,7 @@ mod preview;
 mod project;
 mod quality;
 mod safety;
+mod save_as;
 mod script;
 mod settings;
 mod spacing;
@@ -76,6 +77,8 @@ fn main() {
             commands::save_font,
             commands::glyphs_save_check,
             commands::glyphs_copy_check,
+            save_as::save_as_check,
+            save_as::save_as,
             import::open_glyphs,
             commands::close_font,
             commands::font_view,
