@@ -643,18 +643,34 @@ fn pair(items: &[Value], others: &[Value]) -> Vec<Option<usize>> {
     let mut out = vec![None; items.len()];
     let mut taken = BTreeSet::new();
     for key in ["glyphname", "layerId", "id", "tag", "name", "key"] {
-        let index: HashMap<&str, usize> = others
-            .iter()
-            .enumerate()
-            .filter_map(|(i, v)| Some((named_by(v, key)?, i)))
-            .collect();
+        // Each weight may hold a backup layer of the same name.
+        let owner = |v: &'_ Value| {
+            (key == "name")
+                .then(|| v.get("associatedMasterId")?.text().map(str::to_string))
+                .flatten()
+        };
+        let mut index: HashMap<(&str, Option<String>), Vec<usize>> = HashMap::new();
+        for (j, v) in others.iter().enumerate() {
+            if let Some(name) = named_by(v, key) {
+                index.entry((name, owner(v))).or_default().push(j);
+            }
+        }
         for (i, v) in items.iter().enumerate() {
-            let found = named_by(v, key).and_then(|t| index.get(t)).copied();
-            if out[i].is_none() {
-                if let Some(j) = found.filter(|j| !taken.contains(j)) {
-                    out[i] = Some(j);
-                    taken.insert(j);
-                }
+            if out[i].is_some() {
+                continue;
+            }
+            let Some(same) = named_by(v, key).and_then(|t| index.get(&(t, owner(v)))) else {
+                continue;
+            };
+            // Of several of one name, an equal one, or else the next in order.
+            let mut free = same.iter().copied().filter(|j| !taken.contains(j));
+            let found = free
+                .clone()
+                .find(|j| others[*j].same(v))
+                .or_else(|| free.next());
+            if let Some(j) = found {
+                out[i] = Some(j);
+                taken.insert(j);
             }
         }
     }

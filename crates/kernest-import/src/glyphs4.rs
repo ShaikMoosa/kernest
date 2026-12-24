@@ -33,6 +33,7 @@ pub(crate) fn to_v3(v4: &Value) -> Older {
     let mut unread = BTreeSet::new();
     older(&mut root, &mut unread);
     if let Some(e) = entries_mut(&mut root) {
+        fill_axis_defaults(e);
         put(e, ".formatVersion", atom("3"));
         if find(e, "familyName").is_none() {
             if let Some(name) = find(e, "properties").and_then(|p| property(p, "familyNames")) {
@@ -73,6 +74,78 @@ pub(crate) fn to_v3(v4: &Value) -> Older {
     }
     root.rebuild();
     Older { root, unread }
+}
+
+/// Format 4 writes `-` in a layer's coordinates for an axis left at its default,
+/// which format 3 can't say. A smart glyph gives its own axes after the font's;
+/// format 3 has no place for those.
+fn fill_axis_defaults(font: &mut Entries) {
+    let origin = find(font, "customParameters").and_then(|p| {
+        items(p)
+            .iter()
+            .find(|p| p.get("name").and_then(Value::text) == Some("Variable Font Origin"))
+            .and_then(|p| p.get("value")?.text().map(str::to_string))
+    });
+    let masters = find(font, "fontMaster").map(items).unwrap_or(&[]);
+    let defaults: Vec<Value> = masters
+        .iter()
+        .find(|m| m.get("id").and_then(Value::text) == origin.as_deref())
+        .or_else(|| masters.first())
+        .and_then(|m| m.get("axesValues"))
+        .map(items)
+        .unwrap_or(&[])
+        .to_vec();
+    each(font, "glyphs", |glyph| {
+        let own_axes = find(glyph, "axes").is_some();
+        let mut changed = false;
+        each(glyph, "layers", |layer| {
+            let done = fill_layer(layer, &defaults, own_axes);
+            changed |= done;
+            done
+        });
+        changed
+    });
+}
+
+/// Returns whether the layer's coordinates were rewritten.
+fn fill_layer(layer: &mut Entries, defaults: &[Value], own_axes: bool) -> bool {
+    let unset = |c: &Value| c.text() == Some("-");
+    let Some(mut attr) = find(layer, "attr").cloned() else {
+        return false;
+    };
+    let Some(entries) = entries_mut(&mut attr) else {
+        return false;
+    };
+    let Some(mut coordinates) = find(entries, "coordinates").map(|c| items(c).to_vec()) else {
+        return false;
+    };
+    if !coordinates.iter().any(unset) {
+        return false;
+    }
+    coordinates.truncate(defaults.len());
+    // All at their defaults on a smart glyph: the layer is one of its master's
+    // settings, not an intermediate drawing.
+    if own_axes && coordinates.iter().all(unset) {
+        take(entries, "coordinates");
+    } else {
+        for (c, default) in coordinates.iter_mut().zip(defaults) {
+            if unset(c) {
+                *c = default.clone();
+            }
+        }
+        put(
+            entries,
+            "coordinates",
+            Value::built(Kind::Array(coordinates)),
+        );
+    }
+    if entries.is_empty() {
+        take(layer, "attr");
+    } else {
+        attr.rebuild();
+        put(layer, "attr", attr);
+    }
+    true
 }
 
 /// `v3`, a font in format 3, as format 4.

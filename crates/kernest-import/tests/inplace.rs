@@ -299,3 +299,66 @@ fn a_glyphs_2_save_keeps_the_family_name_in_other_languages() {
         font.info.localized_family_names
     );
 }
+
+/// Glyphs names backup layers by date, so two weights often hold one of the same
+/// name: each must stay with its own weight when the file is saved.
+#[test]
+fn backup_layers_of_the_same_name_stay_apart() {
+    let (mut font, bold) = kernest_core::structure::add_master(
+        &sample_font(),
+        "m01",
+        "Bold",
+        &std::collections::BTreeMap::from([("wght".into(), 700.0)]),
+    )
+    .unwrap();
+    let h = font.glyphs.iter_mut().find(|g| g.name == "H").unwrap();
+    // Two on the first weight too: their order tells them apart.
+    for (master, n, width) in [("m01", 1, 301.0), ("m01", 2, 302.0), (&*bold, 1, 303.0)] {
+        let mut layer = h.layer(master).unwrap().clone();
+        layer.id = Some(format!("{master}~{n}"));
+        layer.backup = Some("Draft".into());
+        layer.width = width;
+        h.layers.push(layer);
+    }
+    // Other apps give these layers ids of their own.
+    let ids = [
+        "m01~1".to_string(),
+        "m01~2".to_string(),
+        format!("{bold}~1"),
+    ];
+    let mut text = glyphs_source(&font);
+    for (n, id) in ids.iter().enumerate() {
+        assert!(text.contains(id.as_str()), "{text}");
+        text = text.replace(&format!("\"{id}\""), &format!("\"AAAA-{n}\""));
+    }
+    let (_dir, path, kept, mut font) = open(&text);
+    font.glyphs
+        .iter_mut()
+        .find(|g| g.name == "H")
+        .unwrap()
+        .layers[0]
+        .width += 25.0;
+
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    for n in 0..3 {
+        assert!(
+            saved.text.contains(&format!("\"AAAA-{n}\"")),
+            "{}",
+            saved.text
+        );
+    }
+    std::fs::write(&path, &saved.text).unwrap();
+    let back = import(&path).unwrap().font;
+    let h = back.glyphs.iter().find(|g| g.name == "H").unwrap();
+    let widths: Vec<(&str, f64)> = h
+        .layers
+        .iter()
+        .filter(|l| l.backup.is_some())
+        .map(|l| (l.master_id.as_str(), l.width))
+        .collect();
+    assert_eq!(
+        widths,
+        [("m01", 301.0), ("m01", 302.0), (bold.as_str(), 303.0)]
+    );
+}

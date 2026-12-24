@@ -647,3 +647,45 @@ fn renaming_an_instance_named_in_english_says_nothing_about_other_languages() {
     assert_eq!(saved.names_warning, None);
     assert!(saved.text.contains("Mittel"), "{}", saved.text);
 }
+
+/// `rich`, as format 4, with a layer of H placed by `coordinates`.
+fn with_coordinates(coordinates: &str) -> String {
+    let axis = serde_json::from_value(serde_json::json!({
+        "name": "Weight", "tag": "wght", "min": 400.0, "default": 400.0, "max": 700.0
+    }))
+    .unwrap();
+    let mut font = structure::set_axes(&rich(), vec![axis]).unwrap();
+    let h = font.glyph_mut("H").unwrap();
+    let mut brace = h.layers[0].clone();
+    brace.id = Some("m01~1".into());
+    brace.location = Some(BTreeMap::from([("wght".into(), 550.0)]));
+    brace.width = 555.0;
+    h.layers.push(brace);
+    let text = glyphs_source_as(&font, 4).unwrap();
+    let written = "coordinates = (\n550\n);";
+    assert!(text.contains(written), "{text}");
+    text.replace(written, &format!("coordinates = (\n{coordinates}\n);"))
+}
+
+/// Format 4 writes `-` for an axis left at its default.
+#[test]
+fn a_layer_at_an_axis_default_opens() {
+    let (_dir, _, font) = read(&with_coordinates("\"-\""));
+    // The default is the first master, which already has a drawing there.
+    assert_eq!(font.glyph("H").unwrap().brace_layers().count(), 0);
+}
+
+/// A smart glyph's layers give its own axes after the font's. With the font's all
+/// at their default, the layer belongs to its master and is no intermediate one.
+#[test]
+fn a_smart_glyph_layer_at_the_axis_defaults_opens() {
+    let text = with_coordinates("\"-\",\n100").replace(
+        "glyphname = H;\n",
+        "axes = (\n{\nname = height;\n}\n);\nglyphname = H;\n",
+    );
+    let (_dir, path, font) = read(&text);
+    let h = font.glyph("H").unwrap();
+    assert_eq!(h.brace_layers().count(), 0);
+    // Smart glyphs of format 4 aren't kept whole, so the file is left alone.
+    assert!(InPlace::open(&path, &font).is_none());
+}
