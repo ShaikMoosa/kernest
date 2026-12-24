@@ -131,6 +131,66 @@ pub fn updated(
     Ok(next)
 }
 
+/// Puts another font's drawing of each named glyph into the background of this
+/// font's layer for `master_id`, from the master of the same name (else the first).
+/// Components are copied as outlines, so the background looks as it does there.
+/// Returns the new font and how many glyphs got one; locked glyphs and glyphs the
+/// other font lacks or draws nothing for are left alone.
+pub fn assign_from(
+    font: &Font,
+    source: &Font,
+    glyphs: &[String],
+    master_id: &str,
+) -> Result<(Font, usize)> {
+    let master = font
+        .master(master_id)
+        .ok_or_else(|| Error::Invalid(format!("No master with id \"{master_id}\"")))?;
+    let other = source
+        .masters
+        .iter()
+        .find(|m| m.name == master.name)
+        .or_else(|| source.masters.first())
+        .ok_or_else(|| Error::Invalid("The other font has no masters.".into()))?;
+    let mut next = font.clone();
+    let mut count = 0;
+    for name in glyphs {
+        let Some(layer) = source.glyph(name).and_then(|g| g.layer(&other.id)) else {
+            continue;
+        };
+        let drawn = crate::smart::decompose_layer(source, layer);
+        if drawn.shapes.is_empty() {
+            continue;
+        }
+        let Some(glyph) = next.glyph_mut(name).filter(|g| !g.locked) else {
+            continue;
+        };
+        if let Some(target) = glyph.layer_mut(master_id) {
+            target.background = Some(Background {
+                shapes: drawn.shapes,
+                anchors: drawn.anchors,
+            });
+            count += 1;
+        }
+    }
+    Ok((next, count))
+}
+
+/// Removes the background from the named glyphs' layers for `master_id`. Returns the
+/// new font and how many had one; locked glyphs are left alone.
+pub fn clear_all(font: &Font, glyphs: &[String], master_id: &str) -> (Font, usize) {
+    let mut next = font.clone();
+    let mut count = 0;
+    for name in glyphs {
+        let Some(glyph) = next.glyph_mut(name).filter(|g| !g.locked) else {
+            continue;
+        };
+        if let Some(layer) = glyph.layer_mut(master_id) {
+            count += usize::from(layer.background.take().is_some());
+        }
+    }
+    (next, count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,6 +227,41 @@ mod tests {
             },
         ];
         l
+    }
+
+    #[test]
+    fn backgrounds_come_from_another_font_and_clear_again() {
+        let font = sample_font();
+        let id = font.masters[0].id.clone();
+        let mut source = font.clone();
+        source
+            .glyph_mut("H")
+            .unwrap()
+            .layer_mut(&id)
+            .unwrap()
+            .shapes = two_rects().shapes;
+        let names = vec!["H".to_string(), "missing".to_string()];
+        let (next, count) = assign_from(&font, &source, &names, &id).unwrap();
+        assert_eq!(count, 1);
+        let layer = next.glyph("H").unwrap().layer(&id).unwrap();
+        assert_eq!(
+            layer.background.as_ref().unwrap().shapes,
+            two_rects().shapes
+        );
+        // The outline itself stays as it was.
+        assert_eq!(
+            layer.shapes,
+            font.glyph("H").unwrap().layer(&id).unwrap().shapes
+        );
+        let (cleared, count) = clear_all(&next, &names, &id);
+        assert_eq!(count, 1);
+        assert!(cleared
+            .glyph("H")
+            .unwrap()
+            .layer(&id)
+            .unwrap()
+            .background
+            .is_none());
     }
 
     #[test]

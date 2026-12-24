@@ -15,6 +15,7 @@ mod import;
 mod install;
 mod launch;
 mod layers;
+mod picture;
 mod preferences;
 mod preview;
 mod project;
@@ -308,6 +309,8 @@ fn main() {
             tools::align_selection,
             tools::align_preview,
             tools::background_edit,
+            tools::assign_background,
+            tools::clear_backgrounds,
             tools::update_background,
             tools::measure,
             tools::measure_text_line,

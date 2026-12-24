@@ -147,13 +147,22 @@ export async function pickMetricsSavePath(name: string): Promise<string | null> 
 }
 
 /** Picks another font to copy masters from (Font Info › Masters › Add from font…). */
-/** Glyph › Add Image…: a PNG, JPEG or GIF to place on the layer. */
+const IMAGE_FILTER = ["png", "jpg", "jpeg", "gif", "tif", "tiff", "psd", "pdf"];
+
+/** Glyph › Add Image…: several pictures at once, matched to glyphs by file name. */
+export async function pickImages(): Promise<string[]> {
+  if (!isTauri) return [];
+  const picked = await open({ multiple: true, title: t("Add Image"), filters: [{ name: t("Images"), extensions: IMAGE_FILTER }] });
+  return Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
+}
+
+/** Glyph › Add Image…: a picture to place on the layer. */
 export async function pickImage(): Promise<string | null> {
   if (!isTauri) return null;
   const picked = await open({
     multiple: false,
     title: t("Add Image"),
-    filters: [{ name: t("Images"), extensions: ["png", "jpg", "jpeg", "gif"] }],
+    filters: [{ name: t("Images"), extensions: IMAGE_FILTER }],
   });
   return typeof picked === "string" ? picked : null;
 }

@@ -15,6 +15,7 @@ use crate::commands::{
     LayerView,
 };
 use crate::docs::Doc;
+use crate::picture;
 
 /// Replaces one layer's annotations (one undoable step).
 #[tauri::command]
@@ -68,13 +69,13 @@ pub fn add_layer_image(
     file: String,
 ) -> CmdResult<LayerView> {
     let bytes = std::fs::read(&file).map_err(|e| format!("Couldn't read the image: {e}"))?;
-    let (w, h) = image_size(&bytes).ok_or("Kernest can show PNG, JPEG and GIF images.")?;
+    // Decoded once here, so a kind that can't be drawn is refused with the reason.
+    picture::viewable(bytes)?;
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     ensure_glyph_unlocked(&doc.font, &glyph)?;
     let stored = relative_to_font(doc.path.as_deref(), Path::new(&file));
-    // Points: images carry no reliable resolution here, so one pixel is one point.
-    let _ = (w, h);
+    // Images carry no reliable resolution here, so one pixel is one font unit.
     let image = LayerImage {
         path: stored,
         x: 0.0,
@@ -156,14 +157,23 @@ fn probe_image(file: &Path) -> Result<(u32, u32), String> {
     std::fs::File::open(file)
         .and_then(|f| f.take(PROBE_BYTES).read_to_end(&mut head))
         .map_err(|e| format!("couldn't read it ({e})."))?;
-    let size = match image_size(&head) {
+    let size = match picture::size(&head) {
         Some(s) => Some(s),
         None if len > PROBE_BYTES => std::fs::read(file)
             .map_err(|e| format!("couldn't read it ({e})."))
-            .map(|b| image_size(&b))?,
+            .map(|b| picture::size(&b))?,
         None => None,
     };
-    size.ok_or_else(|| "Kernest can show PNG, JPEG and GIF images.".into())
+    let size = size.ok_or(picture::UNSUPPORTED)?;
+    // PSD and TIFF come in kinds that have a size but can't be drawn.
+    if [&b"8BPS"[..], b"II", b"MM"]
+        .iter()
+        .any(|m| head.starts_with(m))
+    {
+        let bytes = std::fs::read(file).map_err(|e| format!("couldn't read it ({e})."))?;
+        picture::viewable(bytes)?;
+    }
+    Ok(size)
 }
 
 /// Font View: image files dropped on the grid become the layer images of the glyphs
@@ -269,12 +279,18 @@ pub fn layer_image_data(
         return Ok(None);
     };
     let file = resolve(doc.path.as_deref(), &img.path);
-    let read = std::fs::read(&file).ok();
-    let (data_url, (width, height)) =
-        match read.as_deref().and_then(|b| image_size(b).map(|s| (b, s))) {
-            Some((b, size)) => (Some(format!("data:{};base64,{}", mime(b), base64(b))), size),
-            None => (None, (0, 0)),
-        };
+    // A big picture doesn't hold up everything else while it is decoded.
+    drop(guard);
+    let shown = std::fs::read(&file)
+        .ok()
+        .and_then(|b| picture::viewable(b).ok());
+    let (data_url, (width, height)) = match shown {
+        Some(p) => (
+            Some(format!("data:{};base64,{}", p.mime, base64(&p.data))),
+            (p.width, p.height),
+        ),
+        None => (None, (0, 0)),
+    };
     Ok(Some(ImageData {
         data_url,
         width,
@@ -689,8 +705,15 @@ mod tests {
         assert_eq!(probe_image(&dir.join("a.png")), Ok((300, 200)));
         assert_eq!(
             probe_image(&dir.join("b.bmp")).unwrap_err(),
-            "Kernest can show PNG, JPEG and GIF images."
+            "Kernest can show PNG, JPEG, GIF, TIFF, PSD and PDF images."
         );
+        // A 32-bit PSD has a size, but can't be drawn.
+        let mut psd = b"8BPS\x00\x01\0\0\0\0\0\0\x00\x03".to_vec();
+        psd.extend([0, 0, 0, 1, 0, 0, 0, 1, 0, 32, 0, 3]);
+        std::fs::write(dir.join("c.psd"), psd).unwrap();
+        assert!(probe_image(&dir.join("c.psd"))
+            .unwrap_err()
+            .starts_with("This PSD isn't supported."));
         assert!(probe_image(&dir.join("missing.png"))
             .unwrap_err()
             .starts_with("couldn't read it"));

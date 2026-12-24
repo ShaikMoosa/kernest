@@ -7,7 +7,7 @@
  */
 
 /** Picture file types: the drop is treated as images rather than fonts to open. */
-const IMAGE_EXT = /\.(png|jpe?g|gif|bmp|tiff?|webp|heic|avif)$/i;
+const IMAGE_EXT = /\.(png|jpe?g|gif|bmp|tiff?|psd|webp|heic|avif)$/i;
 
 export function isImagePath(path: string): boolean {
   return IMAGE_EXT.test(path);

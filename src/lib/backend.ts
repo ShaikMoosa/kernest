@@ -80,6 +80,8 @@ export interface GlyphDataFile {
 
 export interface GlyphSummary {
   name: string;
+  /** The placed image in the shown master, if any. */
+  image?: LayerImage;
   unicode: string | null;
   /** Every Unicode value, the first being `unicode`. */
   unicodes: string[];
@@ -1517,6 +1519,10 @@ export interface Backend {
   alignPreview(glyph: string, masterId: string, selection: Selection, op: AlignOp, to?: number, origin?: number): Promise<LayerView | null>;
   /** Moves the selection to / adds it to / swaps it with / clears the background. */
   backgroundEdit(glyph: string, masterId: string, edit: BackgroundEdit, selection: Selection): Promise<LayerView>;
+  /** Sets the named glyphs' backgrounds to their drawings in another font (one undo step). */
+  assignBackground(path: string, glyphs: string[], masterId: string): Promise<{ status: DocStatus; count: number }>;
+  /** Clears the named glyphs' backgrounds (one undo step). */
+  clearBackgrounds(glyphs: string[], masterId: string): Promise<{ status: DocStatus; count: number }>;
   /** Replaces the background's outlines and anchors (drawing in background edit mode). */
   updateBackground(glyph: string, masterId: string, paths: EditPath[], components: ComponentEdit[], anchors: { name: string; x: number; y: number }[]): Promise<LayerView>;
   /** Where the segment p0–p1 crosses the outline, and the gaps between crossings. */
@@ -2273,6 +2279,8 @@ const tauriBackend: Backend = {
   alignSelection: (glyph, masterId, selection, op, to, origin) => invoke("align_selection", { glyph, masterId, selection, op, to: to ?? null, origin: origin ?? null }),
   alignPreview: (glyph, masterId, selection, op, to, origin) => invoke("align_preview", { glyph, masterId, selection, op, to: to ?? null, origin: origin ?? null }),
   backgroundEdit: (glyph, masterId, edit, selection) => invoke("background_edit", { glyph, masterId, edit, selection }),
+  assignBackground: (path, glyphs, masterId) => invoke("assign_background", { path, glyphs, masterId }),
+  clearBackgrounds: (glyphs, masterId) => invoke("clear_backgrounds", { glyphs, masterId }),
   updateBackground: (glyph, masterId, paths, components, anchors) => invoke("update_background", { glyph, masterId, paths, components, anchors }),
   measure: (glyph, masterId, p0, p1, onBackground) => invoke("measure", { glyph, masterId, p0, p1, onBackground: onBackground ?? false }),
   measureTextLine: (glyphs, masterId, y) => invoke("measure_text_line", { glyphs, masterId, y }),
@@ -3082,6 +3090,12 @@ const mockBackend: Backend = {
   },
   async alignSelection() {
     throw "Aligning needs the desktop app (npm run tauri dev).";
+  },
+  async assignBackground() {
+    throw "The background layer needs the desktop app (npm run tauri dev).";
+  },
+  async clearBackgrounds() {
+    throw "The background layer needs the desktop app (npm run tauri dev).";
   },
   async backgroundEdit() {
     throw "The background layer needs the desktop app (npm run tauri dev).";
