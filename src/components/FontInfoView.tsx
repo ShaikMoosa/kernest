@@ -680,7 +680,7 @@ function TtDeltaDialog({ name, masters, deltas, onChange, onClose }: {
   const sizes = [...new Set([...DELTA_SIZES, ...Object.values(deltas).flatMap((d) => Object.keys(d).map(Number))])].sort((a, b) => a - b);
   const cycle = (m: MasterView, ppem: number) => {
     const key = keyOf(m);
-    const column = { ...(deltas[key] ?? {}) };
+    const column = { ...deltas[key] };
     const step = column[ppem] ?? 0;
     const next = step === 0 ? 8 : step > 0 ? -8 : 0;
     if (next) column[ppem] = next;
@@ -691,7 +691,7 @@ function TtDeltaDialog({ name, masters, deltas, onChange, onClose }: {
   };
   return (
     <div className="scrim" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog tt-delta-dialog" role="dialog" aria-modal="true" aria-labelledby="tt-delta-title">
+      <dialog open className="dialog tt-delta-dialog dialog-native" aria-modal="true" aria-labelledby="tt-delta-title">
         <header className="dialog-header">
           <h2 id="tt-delta-title" className="k-subtitle">{t("Deltas of {name}", { name })}</h2>
           <span className="spacer" />
@@ -726,7 +726,7 @@ function TtDeltaDialog({ name, masters, deltas, onChange, onClose }: {
             </tbody>
           </table>
         </div>
-      </div>
+      </dialog>
     </div>
   );
 }
