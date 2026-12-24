@@ -1006,6 +1006,8 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .layer-row.is-selected { background: var(--k-bg-selected); color: var(--k-text-accent); font-weight: 600; }
 .layer-row .layer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer-row .k-caption { font-weight: 400; }
+/* A layer of another master shows its name, then its kind. */
+.layer-row .k-caption + .k-caption { margin-inline-start: var(--k-space-4); }
 .layer-actions { display: flex; flex-wrap: wrap; gap: var(--k-space-4); }
 .layer-actions:empty { display: none; }
 .view-toggles .segment { font-size: 12px; }
