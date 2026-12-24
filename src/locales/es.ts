@@ -3575,4 +3575,8 @@ export const es: Dict = {
   "This PSD file is cut short.": "Este archivo PSD está incompleto.",
   "PDF images can only be shown on Windows.": "Las imágenes PDF solo se pueden mostrar en Windows.",
   "Couldn't read the PDF.": "No se pudo leer el PDF.",
+  "Dropped PDF": "PDF soltado",
+  "What should {file} be in {glyph}?": "¿Qué debe ser {file} en {glyph}?",
+  "Outlines, imported from its shapes": "Contornos, importados de sus formas",
+  "A picture behind the outline, to trace": "Una imagen detrás del contorno, para calcar",
 };

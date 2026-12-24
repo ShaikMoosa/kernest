@@ -915,7 +915,27 @@ export default function App() {
     vectorDropRef.current = {
       enabled: !!font,
       inGlyph: activeGlyph,
-      drop: (paths, target) => setSvgDialog({ mode: "files", files: paths, glyph: target ?? undefined }),
+      drop: async (paths, target) => {
+        // A PDF dropped on the open glyph can be its outlines or a picture to trace.
+        if (activeGlyph && paths.length === 1 && /\.pdf$/i.test(paths[0])) {
+          const picked = await askChoices({
+            title: t("Dropped PDF"),
+            message: t("What should {file} be in {glyph}?", { file: fileName(paths[0]), glyph: activeGlyph }),
+            okLabel: t("Continue"),
+            single: true,
+            choices: [
+              { id: "outlines", label: t("Outlines, imported from its shapes"), checked: true },
+              { id: "picture", label: t("A picture behind the outline, to trace"), checked: false },
+            ],
+          });
+          if (!picked) return;
+          if (picked.picture) {
+            imageDropRef.current.place(paths, activeGlyph);
+            return;
+          }
+        }
+        setSvgDialog({ mode: "files", files: paths, glyph: target ?? undefined });
+      },
     };
   });
 
