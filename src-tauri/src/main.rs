@@ -277,6 +277,7 @@ fn main() {
             layers::add_color_layer,
             layers::set_color_paint,
             layers::set_master_paint,
+            layers::set_color_style,
             layers::master_color_paint,
             layers::move_color_layer,
             layers::set_smart_axes,

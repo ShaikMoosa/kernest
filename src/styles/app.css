@@ -1589,12 +1589,19 @@ fieldset.origin-picker { margin: 0; min-width: 0; }
 dialog.view-popover { margin: 0; inset-inline-start: auto; color: var(--k-text-primary); }
 
 fieldset.segmented { margin-block: 0; }
+/* A segment that is a real radio button: the input is there but not drawn. */
+.segment-radio { position: relative; display: inline-flex; align-items: center; }
+.segment-radio input { position: absolute; inset: 0; margin: 0; opacity: 0; }
+.segment-radio:focus-within { outline: 2px solid var(--k-editor-selection); outline-offset: -2px; }
 /* ---------- Right-click menus (SMO-511) ---------- */
 .menu.context-menu { position: fixed; z-index: 200; min-width: 220px; outline: 0; }
 .menu-item.is-danger:not(:disabled) { color: var(--k-text-danger); }
 .menu-item.is-danger:not(:disabled):hover { background: var(--k-status-danger-subtle); color: var(--k-text-danger); }
 
 /* ---------- Direct manipulation (SMO-510) ---------- */
+.gradient-line { stroke: var(--k-editor-selection); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
+.gradient-knob { fill: var(--k-bg-surface); stroke: var(--k-editor-selection); stroke-width: 2; cursor: grab; }
+.gradient-knob.is-end, .gradient-knob.is-radius { fill: var(--k-editor-selection); }
 .hover-outline { fill: none; stroke: var(--k-editor-selection); stroke-width: 2; opacity: 0.6; vector-effect: non-scaling-stroke; }
 .shape-box > rect { fill: none; stroke: var(--k-editor-selection); stroke-width: 1; }
 .shape-box .shape-handle { fill: var(--k-bg-surface); }

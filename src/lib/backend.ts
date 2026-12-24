@@ -158,11 +158,24 @@ export type Paint =
   | { type: "linear"; start: [number, number]; end: [number, number]; stops: ColorStop[] }
   | { type: "radial"; center: [number, number]; radius: number; focus?: [number, number] | null; stops: ColorStop[] };
 
+/** A colour layer's stroke. `left` of an outline drawn the PostScript way is inside. */
+export interface ColorStroke {
+  /** Palette index. */
+  color: number;
+  alpha: number;
+  /** In font units. */
+  width: number;
+  align: "center" | "left" | "right";
+}
+
 /** A colour layer as drawn: its outline (SVG path data, font units, y up) and paint. */
 export interface ColorLayerView {
   key: string;
   svg: string;
   paint: Paint;
+  stroke?: ColorStroke | null;
+  /** The stroke's outline; empty without a stroke. */
+  strokeSvg?: string;
 }
 
 /** A kernest:// link (SMO-75): the font to open and the glyphs to show in tabs. */
@@ -410,6 +423,9 @@ export interface LayerView {
   palette?: string[];
   /** This layer's paint, when it is a colour layer. */
   paint?: Paint;
+  stroke?: ColorStroke | null;
+  /** Whether this colour layer looks different in another master. */
+  paintVaries?: boolean;
   /** Local guides of this layer. */
   guides: Guide[];
   /** Global guides of this layer's master, drawn in every glyph. */
@@ -1475,7 +1491,9 @@ export interface Backend {
   /** Sets a colour layer's paint in one master only. */
   setMasterPaint(glyph: string, key: string, masterId: string, paint: Paint): Promise<{ key: string; status: DocStatus }>;
   /** Reads one master's paint and effective palette for a colour layer. */
-  masterColorPaint(glyph: string, key: string, masterId: string): Promise<{ paint: Paint; palette: string[] }>;
+  masterColorPaint(glyph: string, key: string, masterId: string): Promise<{ paint: Paint; stroke: ColorStroke | null; palette: string[] }>;
+  /** Sets a colour layer's paint and stroke, in every master (`null`) or in one. */
+  setColorStyle(glyph: string, key: string, masterId: string | null, paint: Paint, stroke: ColorStroke | null): Promise<{ key: string; status: DocStatus }>;
   /** Opens (or brings forward) the separate preview window (SMO-36). */
   openPreviewWindow(): Promise<void>;
   /** Opens (or brings forward) the Text Preview window (SMO-485). */
@@ -2213,6 +2231,7 @@ const tauriBackend: Backend = {
   setColorPaint: (glyph, key, paint) => invoke("set_color_paint", { glyph, key, paint }),
   setMasterPaint: (glyph, key, masterId, paint) => invoke("set_master_paint", { glyph, key, masterId, paint }),
   masterColorPaint: (glyph, key, masterId) => invoke("master_color_paint", { glyph, key, masterId }),
+  setColorStyle: (glyph, key, masterId, paint, stroke) => invoke("set_color_style", { glyph, key, masterId, paint, stroke }),
   openPreviewWindow: () => invoke("open_preview_window"),
   openTextPreviewWindow: () => invoke("open_text_preview_window"),
   previewFontBytes: (masterId, location) => invoke("preview_font_bytes", { masterId, location: location ?? null }),
@@ -3491,6 +3510,9 @@ const mockBackend: Backend = {
     throw "Colour fonts need the desktop app (npm run tauri dev).";
   },
   async setMasterPaint() {
+    throw "Colour fonts need the desktop app (npm run tauri dev).";
+  },
+  async setColorStyle() {
     throw "Colour fonts need the desktop app (npm run tauri dev).";
   },
   async masterColorPaint() {

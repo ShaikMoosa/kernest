@@ -2547,6 +2547,23 @@ fn glyphs_round_trip_keeps_guides_backgrounds_metrics_and_colour() {
             l.shapes = outline.clone();
         }
     }
+    // Strokes, on a solid and on a gradient fill (SMO-500).
+    use color::{ColorStroke, StrokeAlign};
+    for (i, align) in [
+        (0, StrokeAlign::Left),
+        (2, StrokeAlign::Right),
+        (3, StrokeAlign::Center),
+    ] {
+        let h = src.glyph("H").unwrap();
+        let key = h.color_layers("m01").nth(i).unwrap().key().to_string();
+        let stroke = ColorStroke {
+            color: 2,
+            alpha: 1.0,
+            width: 12.0 + i as f64,
+            align,
+        };
+        src = color::set_stroke(&src, "H", &key, None, Some(stroke)).unwrap();
+    }
     {
         let m = &mut src.masters[0];
         m.guides = vec![Guide {
@@ -2604,6 +2621,29 @@ fn glyphs_round_trip_keeps_guides_backgrounds_metrics_and_colour() {
         text.contains("lastChange = \"2026-12-08 09:30:15 +0000\";"),
         "lastChange missing"
     );
+    // A shape with a stroke and no fill stays unfilled.
+    let mut unfilled = text.clone();
+    while let Some(at) = unfilled.find("fillColor = (") {
+        let end = at + unfilled[at..].find(");").unwrap() + 2;
+        unfilled.replace_range(at..end, "");
+    }
+    let bare = dir.path().join("Unfilled.glyphs");
+    std::fs::write(&bare, unfilled).unwrap();
+    let bare = import(&bare).unwrap().font;
+    let stroked: Vec<_> = bare
+        .glyph("H")
+        .unwrap()
+        .layers
+        .iter()
+        .filter_map(|l| l.color.as_ref())
+        .filter(|c| c.stroke.is_some())
+        .collect();
+    assert!(!stroked.is_empty());
+    assert!(stroked.iter().all(
+        |c| matches!(c.paint, Paint::Solid { alpha, .. } if alpha == 0.0)
+            || !matches!(c.paint, Paint::Solid { .. })
+    ));
+
     let (la, lb) = (a.layer("m01").unwrap(), b.layer("m01").unwrap());
     assert_eq!(la.guides, lb.guides);
     assert_eq!(la.background, lb.background);
@@ -2612,6 +2652,12 @@ fn glyphs_round_trip_keeps_guides_backgrounds_metrics_and_colour() {
             .color_layers(m)
             .map(|l| &l.color.as_ref().unwrap().paint)
             .collect();
+        let strokes = |g: &kernest_core::Glyph| -> Vec<Option<ColorStroke>> {
+            g.color_layers(m)
+                .map(|l| l.color.as_ref().unwrap().stroke)
+                .collect()
+        };
+        assert_eq!(strokes(a), strokes(src.glyph("H").unwrap()), "{m}");
         assert_eq!(got.len(), paints.len(), "{m}");
         for (g, want) in got.iter().zip(&paints) {
             let close = |x: f64, y: f64| (x - y).abs() < 1e-6;

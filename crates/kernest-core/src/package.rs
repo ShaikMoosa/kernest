@@ -79,11 +79,12 @@ const KERNING_FILES: [(KernDirection, &str); 3] = [
 /// bottom kerning groups; version 42 adds saving as Glyphs 2; version 43 adds the family
 /// name in other languages; version 44 adds stroke heights, pen points between nodes and
 /// the inset and axis-aligned stroke caps; version 45 adds the Dimensions notepad; version 46
-/// adds the TrueType instructions kept on glyphs from a compiled font.
+/// adds the TrueType instructions kept on glyphs from a compiled font; version 47 adds
+/// strokes on colour layers.
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 46;
+pub const FORMAT_VERSION: u32 = 47;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -272,6 +273,11 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
             .iter()
             .any(|a| !a.map.is_empty() || !a.labels.is_empty());
     let has_var_color = crate::color::varies_between_masters(font);
+    let has_color_stroke = font.glyphs.iter().any(|g| {
+        g.layers
+            .iter()
+            .any(|l| l.color.as_ref().is_some_and(|c| c.stroke.is_some()))
+    });
     let has_phase10 = !font.info.control_instructions.is_empty()
         || font.info.ps_hinting.is_some()
         || font
@@ -471,7 +477,9 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v46 {
+        format_version: if has_color_stroke {
+            47
+        } else if has_v46 {
             46
         } else if has_v45 {
             45
