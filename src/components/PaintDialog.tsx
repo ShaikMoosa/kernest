@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { errorMessage, type ColorStop, type Paint } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { TEXT_COLOR } from "./ColorGlyph";
@@ -24,14 +24,15 @@ const num = (s: string) => Number(s.trim().replace("−", "-"));
 
 /** Palette colours to choose from, as swatches. */
 function Swatches({ palette, value, onPick, label }: { palette: string[]; value: number; onPick: (i: number) => void; label: string }) {
+  const name = useId();
+  const swatch = (i: number, title: string, className: string, background?: string) => (
+    <input key={i} type="radio" name={name} className={className} checked={value === i} title={title} aria-label={title}
+      style={{ background }} onChange={() => onPick(i)} />
+  );
   return (
     <span className="swatches" role="radiogroup" aria-label={label}>
-      {palette.map((c, i) => (
-        <button key={i} type="button" role="radio" aria-checked={value === i} title={t("Colour {n}", { n: i + 1 })}
-          className={`swatch${value === i ? " is-selected" : ""}`} style={{ background: c }} onClick={() => onPick(i)} />
-      ))}
-      <button type="button" role="radio" aria-checked={value === TEXT_COLOR} title={t("Text colour (*)")} aria-label={t("Text colour (*)")}
-        className={`swatch swatch-text${value === TEXT_COLOR ? " is-selected" : ""}`} onClick={() => onPick(TEXT_COLOR)}>*</button>
+      {palette.map((c, i) => swatch(i, t("Colour {n}", { n: i + 1 }), "swatch", c))}
+      {swatch(TEXT_COLOR, t("Text colour (*)"), "swatch swatch-text")}
     </span>
   );
 }
