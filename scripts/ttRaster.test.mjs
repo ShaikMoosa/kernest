@@ -9,8 +9,8 @@ for (let r = DOWN / 2; r < DOWN; r++) alpha[r * 2 * ACROSS] = 255;
 
 test("grayscale averages the pixel, ClearType colours its thirds", () => {
   const gray = rasterize(alpha, 2, 1, "grayscale");
-  assert.deepEqual([...gray.slice(0, 4)], [212, 212, 212, 255]);
-  assert.deepEqual([...gray.slice(4, 8)], [255, 255, 255, 255]);
+  assert.deepEqual(Array.from(gray.slice(0, 4)), [212, 212, 212, 255]);
+  assert.deepEqual(Array.from(gray.slice(4, 8)), [255, 255, 255, 255]);
   const gdi = rasterize(alpha, 2, 1, "clearType");
   // The middle row is inked: red most, blue not at all.
   assert.ok(gdi[0] < gdi[2] && gdi[2] === 255, `${gdi}`);

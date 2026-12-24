@@ -1,7 +1,7 @@
 // SMO-499 · The TrueType Instructor's side card: the selected instruction's options
 // (rounding, stem or zone, reverse, triple) and the hinting preview.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { backend, errorMessage } from "../lib/backend";
 import type { TtHint, TtIntent, TtRounding, TtWaterfall } from "../lib/backend";
 import { t, translateMessage } from "../lib/i18n";
@@ -65,16 +65,19 @@ function hintName(h: TtHint): string {
 
 /** One glyph outline at one size, drawn as the intent would show it, pixels enlarged. */
 function Sample({ path, ppem, advance, scale, zoom, intent, label }: { path: string; ppem: number; advance: number; scale: number; zoom: number; intent: TtIntent; label: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
   const width = Math.max(1, Math.ceil(advance) + 2);
   const height = Math.ceil(ppem * 1.4);
-  useEffect(() => {
-    const out = ref.current?.getContext("2d");
+  // Drawn off screen and shown as a picture, so it has a name of its own.
+  const src = useMemo(() => {
     const work = document.createElement("canvas");
     work.width = width * ACROSS;
     work.height = height * DOWN;
     const draw = work.getContext("2d", { willReadFrequently: true });
-    if (!out || !draw) return;
+    const shown = document.createElement("canvas");
+    shown.width = width;
+    shown.height = height;
+    const out = shown.getContext("2d");
+    if (!out || !draw) return "";
     draw.setTransform(ACROSS * scale, 0, 0, DOWN * scale, ACROSS, DOWN * Math.round(ppem * 1.05));
     draw.fill(new Path2D(path), "nonzero");
     const data = draw.getImageData(0, 0, work.width, work.height).data;
@@ -83,8 +86,9 @@ function Sample({ path, ppem, advance, scale, zoom, intent, label }: { path: str
     const image = out.createImageData(width, height);
     image.data.set(rasterize(alpha, width, height, intent));
     out.putImageData(image, 0, 0);
+    return shown.toDataURL();
   }, [path, ppem, width, height, scale, intent]);
-  return <canvas ref={ref} className="tt-sample" width={width} height={height} style={{ width: width * zoom, height: height * zoom }} role="img" aria-label={label} />;
+  return <img className="tt-sample" src={src} width={width * zoom} height={height * zoom} alt={label} />;
 }
 
 export function TtPanel(p: Props) {
