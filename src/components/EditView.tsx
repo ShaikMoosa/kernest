@@ -610,6 +610,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const [imgSel, setImgSel] = useState(false);
   const [imgEdit, setImgEdit] = useState<LayerImage | null>(null);
   const [imgCropping, setImgCropping] = useState(false);
+  const [imageOpen, setImageOpen] = useState(true);
+  const [backgroundOpen, setBackgroundOpen] = useState(true);
   const imgHandle = useRef<{ kind: "scale" | "rotate" | "crop"; corner: number } | null>(null);
   useEffect(() => { setImgSel(false); setImgEdit(null); setImgCropping(false); }, [glyph, masterId]);
   // sbix bitmaps and the SVG drawing (S63): which one is shown on the canvas.
@@ -1088,6 +1090,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       const file = await pickImage();
       if (!file) return;
       accept(await backend.addLayerImage(glyph, masterId, file));
+      setImageOpen(true);
     } catch (e) {
       onError(e);
     }
@@ -2113,6 +2116,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           if (selMode === "replace") { setSelection(new Set()); setCompSel(new Set()); setAnchorSel(new Set()); }
           if (selMode === "replace" && hitImage(wp)) {
             setImgSel(true);
+            setImageOpen(true);
+            setBackgroundOpen(true);
             drag.current = { mode: "image", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
             return;
           }
@@ -3320,14 +3325,19 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   // The Image and Background panels, as on the SMO-488 screen.
   const imagePanels = (<>
     <section className="inspector-section image-section" aria-label={t("Image")}>
-      <h3 className="inspector-title">{t("Image")}</h3>
-      {(() => {
+      <button type="button" className="transform-head left-toggle" aria-expanded={imageOpen} onClick={() => setImageOpen((o) => !o)}>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+        {t("Image")}
+        {layer.image && <span className="k-caption muted">{layer.image.path.split(/[\\/]/).pop()}</span>}
+      </button>
+      {imageOpen && (() => {
         const disabled = editingBackground || layer.glyphLocked;
         const im = layer.image;
         if (!im) {
           return (
             <>
               <p className="k-body section-note">{t("PNG, JPEG, GIF, TIFF, PSD, PDF. Drop onto the glyph.")}</p>
+              <p className="k-caption muted section-note">{t("Place a scan or sketch behind the outline to trace it. Images never export.")}</p>
               <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={addImage}>{t("Add Image…")}</button>
             </>
           );
@@ -3349,6 +3359,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             </div>
             <div className="image-actions">
               <button type="button" className="btn btn-secondary btn-sm" disabled={fixed || !w} aria-pressed={imgCropping}
+                title={t("Drag the image's corners to crop it; Alt+Ctrl-drag does the same")}
                 onClick={() => { setImgCropping((c) => !c); setImgSel(true); }}>{t("Crop (Alt+Ctrl-drag)")}</button>
             </div>
             <div className="image-actions">
@@ -3363,6 +3374,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
               <button type="button" className="btn btn-secondary btn-sm" disabled={!imageData?.dataUrl} onClick={() => imageData && revealItemInDir(imageData.file).catch(onError)}>{t("Reveal")}</button>
             </div>
             <p className="k-body section-note">{t("PNG, JPEG, GIF, TIFF, PSD, PDF. Drop onto the glyph.")}</p>
+            <p className="k-caption muted section-note">{t("Click the image to drag its corners; drag just outside a corner to turn it. Shift stretches freely or turns in 15° steps. Transform works on a picked image, without slant.")}</p>
             {/* Not on the screen, so tucked away. */}
             <details className="image-more">
               <summary className="k-caption muted">{t("More image options")}</summary>
@@ -3381,7 +3393,11 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       })()}
     </section>
     <section className="inspector-section background-section" aria-label={t("Background")}>
-      <h3 className="inspector-title">{t("Background")}</h3>
+      <button type="button" className="transform-head left-toggle" aria-expanded={backgroundOpen} onClick={() => setBackgroundOpen((o) => !o)}>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+        {t("Background")}
+      </button>
+      {backgroundOpen && <>
       <div className="image-actions is-stack">
         <button type="button" className="btn btn-secondary btn-sm" onClick={onAssignBackground}>{t("Assign from another font…")}</button>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onClearBackgrounds}>{t("Clear in selected glyphs")}</button>
@@ -3394,6 +3410,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         <span className="k-body">{t("Snap to background")}</span>
         <input type="checkbox" role="switch" className="switch" checked={snapToBackground} aria-checked={snapToBackground} onChange={() => onToggleView?.("snapBackground")} />
       </label>
+      </>}
     </section>
   </>);
 
@@ -4537,8 +4554,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           zoom={view.s} onZoom={(f) => { const m = measured.current; if (m) zoomAt(f, m.w / 2, m.h / 2); }} onFit={fit} onActualSize={() => runCommand("zoom-actual")} />
       </div>
       {showSidebar && (
-        <aside className={`edit-sidebar${imgSel && layer.image ? " is-image" : ""}`} aria-label={t("Sidebar")}>
-        {/* A picked image shows its own panels in place of the glyph's. */}
+        <aside className="edit-sidebar" aria-label={t("Sidebar")}>
+        {/* A picked image brings its panels to the top of the sidebar. */}
         {imgSel && layer.image && imagePanels}
         {showInfo && <><header className="inspector-head">
           <h2 className="k-title"><bdi>{hasSelection ? selectionTitle : layer.glyph}</bdi></h2>

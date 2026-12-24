@@ -969,10 +969,9 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .hint-row { display: flex; align-items: flex-end; gap: var(--k-space-8); }
 .hint-row .select { height: var(--k-control-md); }
 .hints-add { display: flex; gap: var(--k-space-8); }
-/* SMO-488: the Image and Background panels. A picked image replaces the glyph's own. */
-.edit-sidebar.is-image > .inspector-head, .edit-sidebar.is-image > .inspector-section:not(.image-section, .background-section) { display: none; }
+/* SMO-488: the Image and Background panels. */
 .image-section, .background-section { display: flex; flex-direction: column; align-items: flex-start; gap: var(--k-space-8); }
-.image-section > .inspector-title, .background-section > .inspector-title { margin: 0; }
+.image-section > .left-toggle, .background-section > .left-toggle { flex: none; align-self: stretch; gap: var(--k-space-8); padding: 0; }
 .image-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; }
 .image-fields.is-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .image-fields .info-field { margin: 0; min-width: 0; }
@@ -1549,7 +1548,7 @@ fieldset.tt-axis { border: 0; margin: 0; min-width: 0; }
 .inspector-section .text-input { flex: none; width: 100%; min-width: 0; }
 .inspector-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--k-space-8); }
 .inspector-fields .info-field { margin-top: 0; }
-.inspector-fields .metric-input { width: 74px; }
+.inspector-fields .metric-input { width: 72px; }
 .inspector-fields .info-title { min-width: 100%; }
 .inspector-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-4); margin-bottom: var(--k-space-8); }
 .inspector-buttons > .k-caption { width: 100%; }

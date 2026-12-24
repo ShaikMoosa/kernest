@@ -3778,4 +3778,7 @@ export const ar: Dict = {
   "More image options": "خيارات أخرى للصورة",
   "New layer": "طبقة جديدة",
   "master": "رئيسية",
+  "Place a scan or sketch behind the outline to trace it. Images never export.": "ضع صورة ممسوحة أو رسمًا أوليًا خلف المخطط لتشفّه. لا تُصدَّر الصور أبدًا.",
+  "Click the image to drag its corners; drag just outside a corner to turn it. Shift stretches freely or turns in 15° steps. Transform works on a picked image, without slant.": "انقر الصورة لسحب زواياها؛ واسحب خارج إحدى الزوايا مباشرةً لتدويرها. يمدّها Shift بحرية أو يدوّرها بخطوات 15°. يعمل التحويل على الصورة المختارة دون إمالة.",
+  "Drag the image's corners to crop it; Alt+Ctrl-drag does the same": "اسحب زوايا الصورة لقصّها؛ والسحب مع Alt+Ctrl يفعل الشيء نفسه",
 };
