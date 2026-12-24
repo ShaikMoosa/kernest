@@ -158,11 +158,12 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
               <ul className="settings-list shortcut-list">
                 {[
                   ...SHORTCUT_ACTIONS.map((a) => ({ id: a.id, label: t(a.label), current: effectiveShortcut(a, settings.shortcuts), taken: undefined })),
-                  ...scripts.map((s) => {
+                  ...scripts.map((s, i) => {
                     const id = scriptActionId(s);
                     const current = settings.shortcuts[id] ?? "";
-                    // The app's own action gets the keys first.
-                    const taken = current ? SHORTCUT_ACTIONS.find((a) => effectiveShortcut(a, settings.shortcuts) === current)?.label : undefined;
+                    // The app's own action gets the keys first, then the script listed first.
+                    const own = current ? SHORTCUT_ACTIONS.find((a) => effectiveShortcut(a, settings.shortcuts) === current) : undefined;
+                    const taken = own ? t(own.label) : current ? scripts.slice(0, i).find((x) => settings.shortcuts[scriptActionId(x)] === current)?.name : undefined;
                     return { id, label: `${t("Script")}: ${s.name}`, current, taken };
                   }),
                 ].filter((a) => {
@@ -175,7 +176,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
                   return (
                     <li key={a.id} className="settings-item shortcut-item">
                       <span className="k-label">{a.label}</span>
-                      {a.taken && <span className="k-caption muted">{t("Already used by {action}, which comes first.", { action: t(a.taken) })}</span>}
+                      {a.taken && <span className="k-caption muted">{t("Already used by {action}, which comes first.", { action: a.taken })}</span>}
                       <span className="spacer" />
                       {recording === a.id ? (
                         <span className="shortcut-recording k-label">{t("Press keys…")}</span>
