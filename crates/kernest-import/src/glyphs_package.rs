@@ -1,8 +1,12 @@
 //! The files of a `.glyphspackage` (SMO-464). They are joined into the one text a
 //! `.glyphs` file would hold, so both are merged the same way, and split again so
 //! that a save touches only the files whose content changed.
+//!
+//! A format 4 package also keeps kerning, the font note and the code of each
+//! class, prefix and feature in files of their own; the joined text holds them as
+//! a format 4 `.glyphs` file does.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::plist::{Kind, Value};
@@ -10,6 +14,17 @@ use crate::plist::{Kind, Value};
 const FONTINFO: &str = "fontinfo.plist";
 const ORDER: &str = "order.plist";
 const GLYPHS: &str = "glyphs";
+const KERNING: &str = "kerning.plist";
+const NOTE: &str = "note.md";
+const FEATURES: &str = "features";
+const KERNING_KEYS: [&str; 4] = [
+    "kerningContext",
+    "kerningLTR",
+    "kerningRTL",
+    "kerningVertical",
+];
+/// The lists whose code a format 4 package keeps in files.
+const CODE_LISTS: [&str; 3] = ["classes", "featurePrefixes", "features"];
 
 #[derive(Clone, PartialEq)]
 pub(crate) struct Package {
@@ -17,6 +32,8 @@ pub(crate) struct Package {
     order: Option<String>,
     /// Sorted by file name.
     glyphs: Vec<GlyphFile>,
+    /// The other files of a format 4 package, by path.
+    extra: BTreeMap<String, String>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -80,10 +97,52 @@ impl Package {
             }
         }
         glyphs.sort_by(|a, b| a.file.cmp(&b.file));
+        let mut extra = BTreeMap::new();
+        let root = Value::parse(&fontinfo)?;
+        let v4 = is_v4(&root);
+        if v4 {
+            for file in [KERNING, NOTE] {
+                let path = dir.join(file);
+                if path.exists() {
+                    extra.insert(file.to_string(), read_text(&path)?);
+                }
+            }
+        }
+        let folder = dir.join(FEATURES);
+        if folder.is_dir() {
+            let listed = listed_files(&root);
+            for entry in std::fs::read_dir(folder).map_err(|e| e.to_string())? {
+                let path = entry.map_err(|e| e.to_string())?.path();
+                if path
+                    .extension()
+                    .is_none_or(|e| !e.eq_ignore_ascii_case("fea"))
+                {
+                    continue;
+                }
+                let file = path
+                    .file_name()
+                    .and_then(|f| f.to_str())
+                    .ok_or_else(|| format!("\"{}\" has an unreadable name", path.display()))?;
+                // Under the name the font gives it, should the case differ.
+                let file = listed
+                    .get(&file.to_lowercase())
+                    .map_or(file, String::as_str);
+                // A format 3 package has no use for these, so none can stop it opening.
+                let text = if v4 {
+                    read_text(&path)?
+                } else {
+                    let bytes = std::fs::read(&path)
+                        .map_err(|e| format!("could not read \"{}\": {e}", path.display()))?;
+                    String::from_utf8_lossy(&bytes).into_owned()
+                };
+                extra.insert(format!("{FEATURES}/{file}"), text);
+            }
+        }
         Ok(Package {
             fontinfo,
             order,
             glyphs,
+            extra,
         })
     }
 
@@ -118,6 +177,38 @@ impl Package {
         let Kind::Dict(entries) = &mut root.kind else {
             return Err("fontinfo.plist isn't a dictionary".into());
         };
+        if let Some(kerning) = self.extra.get(KERNING) {
+            if let Kind::Dict(tables) = Value::parse(kerning)?.kind {
+                entries.extend(tables);
+            }
+        }
+        if let Some(note) = self.extra.get(NOTE) {
+            entries.push(("note".to_string(), text_value(note)));
+        }
+        for (key, list) in entries.iter_mut() {
+            if !CODE_LISTS.contains(&key.as_str()) {
+                continue;
+            }
+            let Kind::Array(items) = &mut list.kind else {
+                continue;
+            };
+            for item in items {
+                let Some(code) = item
+                    .get("file")
+                    .and_then(Value::text)
+                    .and_then(|f| self.extra.get(&format!("{FEATURES}/{f}")))
+                else {
+                    continue;
+                };
+                let code = text_value(code);
+                if let Kind::Dict(d) = &mut item.kind {
+                    d.retain(|(k, _)| k != "code");
+                    d.push(("code".to_string(), code));
+                    item.rebuild();
+                }
+            }
+            list.rebuild();
+        }
         entries.push((GLYPHS.to_string(), Value::built(Kind::Array(glyphs))));
         root.rebuild();
         let mut text = String::new();
@@ -140,6 +231,32 @@ impl Package {
             },
             None => Vec::new(),
         };
+        // A file in `features` that no entry names isn't the font's to change:
+        // it stays, and no new entry takes its name.
+        let listed = listed_files(&Value::parse(&self.fontinfo)?);
+        let unlisted: BTreeMap<&String, &String> = self
+            .extra
+            .iter()
+            .filter(|(path, _)| {
+                path.strip_prefix("features/")
+                    .is_some_and(|file| !listed.contains_key(&file.to_lowercase()))
+            })
+            .collect();
+        let mut extra = if is_v4(&root) {
+            let taken = unlisted
+                .keys()
+                .filter_map(|path| path.strip_prefix("features/"))
+                .map(str::to_lowercase)
+                .collect();
+            self.take_extra(&mut root, taken)?
+        } else {
+            BTreeMap::new()
+        };
+        for (path, text) in &unlisted {
+            extra
+                .entry((*path).clone())
+                .or_insert_with(|| (*text).clone());
+        }
         root.rebuild();
         let mut changes = Vec::new();
         let mut put = |path: String, text: &str| {
@@ -220,6 +337,19 @@ impl Package {
             Some(text)
         };
 
+        for (path, text) in &extra {
+            if self.extra.get(path) != Some(text) {
+                put(path.clone(), text);
+            }
+        }
+        for path in self
+            .extra
+            .keys()
+            .filter(|p| !extra.contains_key(*p) && !unlisted.contains_key(p))
+        {
+            changes.push(Change::delete(path));
+        }
+
         files.sort_by(|a, b| a.file.cmp(&b.file));
         for gone in &self.glyphs {
             if !files
@@ -236,9 +366,180 @@ impl Package {
             fontinfo,
             order,
             glyphs: files,
+            extra,
         };
         Ok((package, changes))
     }
+
+    /// Moves what a format 4 package keeps outside `fontinfo.plist` out of `root`,
+    /// and returns those files. One that means the same keeps its text.
+    fn take_extra(
+        &self,
+        root: &mut Value,
+        mut taken: HashSet<String>,
+    ) -> Result<BTreeMap<String, String>, String> {
+        let mut extra = BTreeMap::new();
+        let Kind::Dict(entries) = &mut root.kind else {
+            return Ok(extra);
+        };
+        let mut kerning = Vec::new();
+        for key in KERNING_KEYS {
+            if let Some(at) = entries.iter().position(|(k, _)| k == key) {
+                kerning.push(entries.remove(at));
+            }
+        }
+        if !kerning.is_empty() {
+            let kerning = Value::built(Kind::Dict(kerning));
+            let text = match self.extra.get(KERNING) {
+                Some(was) if Value::parse(was)?.same(&kerning) => was.clone(),
+                _ => {
+                    let mut text = String::new();
+                    kerning.write(&mut text);
+                    text.push('\n');
+                    text
+                }
+            };
+            extra.insert(KERNING.to_string(), text);
+        }
+        if let Some(at) = entries.iter().position(|(k, _)| k == "note") {
+            if let Some(note) = entries.remove(at).1.text().filter(|n| !n.is_empty()) {
+                extra.insert(NOTE.to_string(), note.to_string());
+            }
+        }
+
+        // Names already in use, compared without case.
+        taken.extend(
+            entries
+                .iter()
+                .filter(|(k, _)| CODE_LISTS.contains(&k.as_str()))
+                .flat_map(|(_, v)| match &v.kind {
+                    Kind::Array(items) => items.as_slice(),
+                    _ => &[],
+                })
+                .filter_map(|i| i.get("file").and_then(Value::text))
+                .map(str::to_lowercase),
+        );
+        for (key, list) in entries.iter_mut() {
+            if !CODE_LISTS.contains(&key.as_str()) {
+                continue;
+            }
+            let Kind::Array(items) = &mut list.kind else {
+                continue;
+            };
+            for item in items {
+                let code = item
+                    .get("code")
+                    .and_then(Value::text)
+                    .unwrap_or_default()
+                    .to_string();
+                // A name that leads out of the folder is replaced, never written to.
+                let held = item
+                    .get("file")
+                    .and_then(Value::text)
+                    .filter(|f| is_fea_file(f))
+                    .map(str::to_string);
+                let file = held.unwrap_or_else(|| {
+                    let name = item
+                        .get(if key == "features" { "tag" } else { "name" })
+                        .and_then(Value::text)
+                        .unwrap_or("feature");
+                    let prefix = match key.as_str() {
+                        "classes" => "@",
+                        "featurePrefixes" => "_",
+                        _ => "",
+                    };
+                    fea_name(&format!("{prefix}{name}"), &mut taken)
+                });
+                if let Kind::Dict(d) = &mut item.kind {
+                    d.retain(|(k, _)| k != "code" && k != "file");
+                    d.push(("file".to_string(), text_value(&file)));
+                    d.sort_by(|a, b| a.0.cmp(&b.0));
+                    item.rebuild();
+                }
+                extra.insert(format!("{FEATURES}/{file}"), code);
+            }
+            list.rebuild();
+        }
+        Ok(extra)
+    }
+}
+
+/// Whether `name` is a `.fea` file directly in a folder, not a path.
+fn is_fea_file(name: &str) -> bool {
+    !name.contains(['/', '\\', ':'])
+        && Path::new(name)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("fea"))
+}
+
+/// The files the classes, prefixes and features of `root` name, by their name in
+/// lower case.
+fn listed_files(root: &Value) -> HashMap<String, String> {
+    CODE_LISTS
+        .iter()
+        .filter_map(|key| match &root.get(key)?.kind {
+            Kind::Array(items) => Some(items),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|i| i.get("file").and_then(Value::text))
+        .map(|file| (file.to_lowercase(), file.to_string()))
+        .collect()
+}
+
+fn is_v4(fontinfo: &Value) -> bool {
+    fontinfo.get(".formatVersion").and_then(Value::text) == Some("4")
+}
+
+fn text_value(text: &str) -> Value {
+    Value::built(Kind::Atom {
+        text: text.to_string(),
+        quoted: true,
+    })
+}
+
+/// A file for a class, prefix or feature: `@Upper.fea`, `_Languages.fea`,
+/// `calt.fea`, then `calt.2.fea`.
+fn fea_name(stem: &str, taken: &mut HashSet<String>) -> String {
+    let stem: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_control() || r#"\/:*?"<>|"#.contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let stem = match stem.strip_prefix('.') {
+        Some(rest) => format!("_{rest}"),
+        None => stem,
+    };
+    let mut name = format!("{stem}.fea");
+    let mut n = 2;
+    while !taken.insert(name.to_lowercase()) {
+        name = format!("{stem}.{n}.fea");
+        n += 1;
+    }
+    name
+}
+
+/// Writes `text`, a `.glyphs` file's, as the package at `dir`. A package already
+/// there keeps the text of the files that don't change, and its other files.
+pub fn write_package(dir: &Path, text: &str) -> Result<(), String> {
+    let held = if dir.join(FONTINFO).is_file() {
+        Package::read(dir)?
+    } else {
+        Package {
+            fontinfo: "{\n}\n".into(),
+            order: None,
+            glyphs: Vec::new(),
+            extra: BTreeMap::new(),
+        }
+    };
+    std::fs::create_dir_all(dir)
+        .map_err(|e| format!("could not write \"{}\": {e}", dir.display()))?;
+    write(dir, &held.split(text)?.1)
 }
 
 /// A file for a new glyph, named as Glyphs and UFOs do: `A_.glyph`, `_notdef.glif`.

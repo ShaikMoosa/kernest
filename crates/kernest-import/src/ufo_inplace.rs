@@ -1016,6 +1016,7 @@ impl UfoInPlace {
             let mut f = f.clone();
             // A UFO holds no edit times.
             f.glyphs.iter_mut().for_each(|g| g.last_change = None);
+            crate::inplace::sort_kerning(&mut f);
             serde_json::to_value(f).map_err(|e| e.to_string())
         };
         let mut out = BTreeSet::new();

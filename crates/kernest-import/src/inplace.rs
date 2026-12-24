@@ -1,4 +1,4 @@
-//! Saving a `.glyphs` file (format 2 or 3) or a `.glyphspackage` back where it came
+//! Saving a `.glyphs` file (format 2, 3 or 4) or a `.glyphspackage` back where it came
 //! from (SMO-464).
 //!
 //! Kernest doesn't model everything a Glyphs file holds (plug-in `userData`, saved
@@ -12,6 +12,7 @@ use std::path::Path;
 use kernest_core::exportparams::NAME_PROPERTIES;
 use kernest_core::Font;
 
+use crate::glyphs4;
 use crate::glyphs_package::{self, Package};
 use crate::glyphs_write::{glyphs_source, glyphs_source_as, version_of};
 use crate::plist::{Kind, Value};
@@ -35,6 +36,14 @@ pub struct Saved {
     pub text: String,
     /// Set when the file's own extra data couldn't be carried over.
     pub warning: Option<String>,
+    /// Said beside `warning`, so that each is one message.
+    pub names_warning: Option<String>,
+}
+
+impl Saved {
+    pub fn warnings(self) -> impl Iterator<Item = String> {
+        self.warning.into_iter().chain(self.names_warning)
+    }
 }
 
 impl InPlace {
@@ -47,7 +56,12 @@ impl InPlace {
             Some(v) => v.text()?.parse().ok()?,
             None => 2,
         };
-        if !matches!(version, 2 | 3) {
+        if !matches!(version, 2..=4) {
+            return None;
+        }
+        // Saving over a file Kernest only partly reads could damage it: such a
+        // font is opened as a new one and the file is left alone.
+        if version == 4 && !glyphs4::to_v3(&root).unread.is_empty() {
             return None;
         }
         let Kind::Array(masters) = &root.get("fontMaster")?.kind else {
@@ -80,7 +94,7 @@ impl InPlace {
         let package = Package::read(path).ok()?;
         let kept = InPlace::new(package.joined().ok()?, font)?;
         // Glyphs 2 has no packages.
-        (kept.version == 3).then_some(InPlace {
+        (kept.version >= 3).then_some(InPlace {
             package: Some(package),
             ..kept
         })
@@ -92,8 +106,8 @@ impl InPlace {
 
     /// Fails when `font` can't be saved back where it came from.
     pub fn can_save(&self, font: &Font) -> Result<(), String> {
-        if self.package.is_some() && version_of(font) != 3 {
-            return Err("A .glyphspackage holds Glyphs 3 files. Choose Glyphs 3 in Font settings, or save a .glyphs copy.".into());
+        if self.package.is_some() && version_of(font) < 3 {
+            return Err("A .glyphspackage holds Glyphs 3 or 4 files. Choose one of them in Font settings, or save a .glyphs copy.".into());
         }
         Ok(())
     }
@@ -117,21 +131,50 @@ impl InPlace {
     pub fn save(&self, font: &Font) -> Result<Saved, String> {
         let version = version_of(font);
         let new = glyphs_source_as(font, version)?;
-        if version != self.version {
+        // Formats 3 and 4 hold nearly the same: the file is rewritten in the other
+        // one and then merged as usual, which keeps its other data.
+        let (original, mut lost) = match (self.version, version) {
+            (3, 4) => (
+                Some(glyphs4::from_v3(&Value::parse(&self.original)?)),
+                Vec::new(),
+            ),
+            (4, 3) => {
+                let original = Value::parse(&self.original)?;
+                let lost = only_v4(&original);
+                (Some(glyphs4::to_v3(&original).root), lost)
+            }
+            (was, now) if was == now => (Some(Value::parse(&self.original)?), Vec::new()),
+            _ => (None, Vec::new()),
+        };
+        let Some(original) = original else {
             return Ok(Saved {
+                names_warning: None,
                 text: self.converted(&new)?,
                 warning: Some(format!(
                     "Saving as Glyphs {} rewrites the file: of the data Kernest doesn't edit, only saved tabs and the userData of the font, masters, instances, glyphs and layers are kept.",
                     version
                 )),
             });
-        }
-        match self.merged(&new) {
-            Ok(text) => Ok(Saved {
+        };
+        let warning = (!lost.is_empty()).then(|| {
+            format!(
+                "Glyphs 3 doesn't keep these parts of the file: {}.",
+                std::mem::take(&mut lost).join("; ")
+            )
+        });
+        match self.merged(&original, version, &new) {
+            Ok((text, renamed)) => Ok(Saved {
                 text,
-                warning: None,
+                warning,
+                names_warning: (!renamed.is_empty()).then(|| {
+                    format!(
+                        "The names in other languages of these instances weren't kept: {}.",
+                        renamed.join(", ")
+                    )
+                }),
             }),
             Err(why) => Ok(Saved {
+                names_warning: None,
                 text: new,
                 warning: Some(format!(
                     "Data in the file that Kernest doesn't edit couldn't be carried over ({why})."
@@ -168,9 +211,16 @@ impl InPlace {
                 self.masters.push((m.id.clone(), m.id.clone()));
             }
         }
+        let mut text = text;
         if let Some(package) = &self.package {
             // The text was split once already, to be written.
             if let Ok((package, _)) = package.split(&text) {
+                // Format 4 names each new code file; the text has to know them too.
+                if version_of(font) == 4 {
+                    if let Ok(joined) = package.joined() {
+                        text = joined;
+                    }
+                }
                 self.package = Some(package);
             }
         }
@@ -179,20 +229,31 @@ impl InPlace {
         self.version = version_of(font);
     }
 
-    fn merged(&self, new: &str) -> Result<String, String> {
-        let original = Value::parse(&self.original)?;
-        let mut base = Value::parse(&glyphs_source_as(&self.opened, self.version)?)?;
+    /// `original`, the file in format `version`, after the edits that make it `new`,
+    /// and the instances whose translated names it lost.
+    fn merged(
+        &self,
+        original: &Value,
+        version: u8,
+        new: &str,
+    ) -> Result<(String, Vec<String>), String> {
+        let mut base = Value::parse(&glyphs_source_as(&self.opened, version)?)?;
         let mut now = Value::parse(new)?;
         self.file_ids(&mut base);
         self.file_ids(&mut now);
         for written in [&mut base, &mut now] {
-            use_file_languages(written, &original);
-            keep_in_list(written, &original, "instances", use_file_languages);
+            use_file_languages(written, original);
+            keep_in_list(written, original, "instances", use_file_languages);
         }
-        let mut merged = merge(&original, &base, &now);
-        keep_implied_order(&mut merged, &original);
-        if self.version == 2 {
+        let mut merged = merge(original, &base, &now);
+        keep_implied_order(&mut merged, original);
+        if version == 2 {
             master_names(&mut merged, &base, &now);
+        }
+        if version == 4 {
+            let removed =
+                glyphs4::has_palettes_parameter(&base) && !glyphs4::has_palettes_parameter(&now);
+            glyphs4::keep_palettes(&mut merged, removed);
         }
         let mut text = String::new();
         merged.write(&mut text);
@@ -203,7 +264,7 @@ impl InPlace {
         if text != self.original && manual(&reread(&text)?) != manual(&reread(new)?) {
             return Err("the merged file didn't read back the same".into());
         }
-        Ok(text)
+        Ok((text, lost_translations(original, &merged)))
     }
 
     /// Puts the file's master ids where Kernest writes its own.
@@ -483,6 +544,17 @@ fn manual(text: &str) -> String {
     text.replace("automatic = 1;\n", "")
 }
 
+/// A style name that only repeats the instance's name is not data of its own:
+/// format 4 has one place for the two, format 3 may have both.
+fn drop_repeated_name(i: &mut kernest_core::Instance) {
+    i.custom_parameters
+        .retain(|p| !(p.name == "styleNames" && p.value == i.name));
+}
+
+fn drop_repeated_names(font: &mut Font) {
+    font.instances.iter_mut().for_each(drop_repeated_name);
+}
+
 /// `text` as Kernest reads and writes it again.
 fn reread(text: &str) -> Result<String, String> {
     let file = std::env::temp_dir().join(format!(
@@ -491,7 +563,10 @@ fn reread(text: &str) -> Result<String, String> {
         std::thread::current().id()
     ));
     std::fs::write(&file, text).map_err(|e| e.to_string())?;
-    let read = crate::import(&file).map(|i| glyphs_source(&i.font));
+    let read = crate::import(&file).map(|mut i| {
+        drop_repeated_names(&mut i.font);
+        glyphs_source(&i.font)
+    });
     let _ = std::fs::remove_file(&file);
     read
 }
@@ -571,14 +646,10 @@ fn pair(items: &[Value], others: &[Value]) -> Vec<Option<usize>> {
         let index: HashMap<&str, usize> = others
             .iter()
             .enumerate()
-            .filter_map(|(i, v)| Some((v.get(key)?.text()?, i)))
+            .filter_map(|(i, v)| Some((named_by(v, key)?, i)))
             .collect();
         for (i, v) in items.iter().enumerate() {
-            let found = v
-                .get(key)
-                .and_then(Value::text)
-                .and_then(|t| index.get(t))
-                .copied();
+            let found = named_by(v, key).and_then(|t| index.get(t)).copied();
             if out[i].is_none() {
                 if let Some(j) = found.filter(|j| !taken.contains(j)) {
                     out[i] = Some(j);
@@ -591,7 +662,7 @@ fn pair(items: &[Value], others: &[Value]) -> Vec<Option<usize>> {
     for renamed in [false, true] {
         for (i, v) in items.iter().enumerate() {
             if out[i].is_none() {
-                let found = (0..others.len()).find(|j| {
+                let mut found = (0..others.len()).filter(|j| {
                     !taken.contains(j)
                         && if renamed {
                             same_but_name(&others[*j], v)
@@ -599,7 +670,11 @@ fn pair(items: &[Value], others: &[Value]) -> Vec<Option<usize>> {
                             others[*j].same(v)
                         }
                 });
-                if let Some(j) = found {
+                let first = found.next();
+                // Instances that differ only in name can't be told apart: taking
+                // one would give it the other's translated names.
+                let guess = renamed && style_name(v).is_some() && found.next().is_some();
+                if let Some(j) = first.filter(|_| !guess) {
                     out[i] = Some(j);
                     taken.insert(j);
                 }
@@ -616,15 +691,123 @@ fn pair(items: &[Value], others: &[Value]) -> Vec<Option<usize>> {
     out
 }
 
+/// What `v` holds under `key`. A format 4 instance has no `name` key: its name is
+/// its style name.
+fn named_by<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+    if let Some(found) = v.get(key) {
+        return found.text();
+    }
+    if key != "name" {
+        return None;
+    }
+    style_name(v)
+}
+
+fn is_style_names(property: &Value) -> bool {
+    property.get("key").and_then(Value::text) == Some("styleNames")
+}
+
+/// The default style name in the `properties` of an instance.
+fn style_name(v: &Value) -> Option<&str> {
+    let Kind::Array(properties) = &v.get("properties")?.kind else {
+        return None;
+    };
+    let style = properties.iter().find(|p| is_style_names(p))?;
+    glyphs4::default_value(style.get("values")?)
+}
+
 fn same_but_name(a: &Value, b: &Value) -> bool {
     let (Kind::Dict(x), Kind::Dict(y)) = (&a.kind, &b.kind) else {
         return false;
     };
     let named = |k: &str| matches!(k, "glyphname" | "name");
+    // A format 4 instance is named by a property, the others by a key.
+    let others = |v: &Value| -> Vec<Value> {
+        match v.get("properties").map(|p| &p.kind) {
+            Some(Kind::Array(list)) => list
+                .iter()
+                .filter(|p| !is_style_names(p))
+                .cloned()
+                .collect(),
+            _ => Vec::new(),
+        }
+    };
+    let same_properties = || {
+        let (p, q) = (others(a), others(b));
+        p.len() == q.len() && p.iter().zip(&q).all(|(v, w)| v.same(w))
+    };
     x.len() == y.len()
-        && x.iter().any(|(k, _)| named(k))
-        && x.iter()
-            .all(|(k, v)| named(k) || b.get(k).is_some_and(|w| v.same(w)))
+        && (x.iter().any(|(k, _)| named(k)) || style_name(a).is_some())
+        && x.iter().all(|(k, v)| {
+            named(k)
+                || b.get(k)
+                    .is_some_and(|w| v.same(w) || (k == "properties" && same_properties()))
+        })
+}
+
+/// The instances of `original` whose style names in other languages `merged` no
+/// longer holds, by their default names.
+fn lost_translations(original: &Value, merged: &Value) -> Vec<String> {
+    fn translated(instance: &Value) -> Vec<(&str, &str)> {
+        let Some(Kind::Array(properties)) = instance.get("properties").map(|p| &p.kind) else {
+            return Vec::new();
+        };
+        properties
+            .iter()
+            .filter(|p| is_style_names(p))
+            .filter_map(|p| p.get("values"))
+            .flat_map(|values| {
+                let default = glyphs4::default_value(values);
+                let all = match &values.kind {
+                    Kind::Array(all) => all.as_slice(),
+                    _ => &[],
+                };
+                all.iter()
+                    .filter_map(|v| Some((v.get("language")?.text()?, v.get("value")?.text()?)))
+                    // The default one follows the instance's name.
+                    .filter(move |(language, value)| {
+                        !matches!(*language, "dflt" | "default") && Some(*value) != default
+                    })
+            })
+            .collect()
+    }
+    fn instances(root: &Value) -> &[Value] {
+        match root.get("instances").map(|v| &v.kind) {
+            Some(Kind::Array(items)) => items,
+            _ => &[],
+        }
+    }
+    let kept: BTreeSet<(&str, &str)> = instances(merged).iter().flat_map(translated).collect();
+    instances(original)
+        .iter()
+        .filter(|i| translated(i).iter().any(|name| !kept.contains(name)))
+        .filter_map(|i| named_by(i, "name").map(str::to_string))
+        .collect()
+}
+
+/// The parts of a format 4 file that format 3 has no place for.
+fn only_v4(root: &Value) -> Vec<&'static str> {
+    fn list<'a>(v: &'a Value, key: &str) -> &'a [Value] {
+        match v.get(key).map(|v| &v.kind) {
+            Some(Kind::Array(items)) => items,
+            _ => &[],
+        }
+    }
+    let inactive = |v: &Value| v.get("active").and_then(Value::text) == Some("0");
+    let glyphs = list(root, "glyphs");
+    let mut lost = Vec::new();
+    if root.get("kerningContext").is_some() {
+        lost.push("kerning contexts");
+    }
+    if glyphs.iter().any(|g| g.get("group").is_some()) {
+        lost.push("glyph groups");
+    }
+    if list(root, "fontMaster").iter().any(inactive)
+        || glyphs.iter().flat_map(|g| list(g, "layers")).any(inactive)
+    {
+        lost.push("which masters and layers are switched off");
+    }
+    lost
 }
 
 /// What a `.glyphs` file can't hold of `font`: the parts that don't come back from
@@ -658,16 +841,36 @@ fn differences(font: &Font) -> Result<BTreeSet<String>, String> {
             m.alignment_zones
                 .sort_by(|a, b| b.position.total_cmp(&a.position));
         }
+        sort_kerning(&mut f);
+        // The file keeps feature code in pieces: the comment that names a prefix
+        // and the blank lines between pieces are how Kernest joins them.
+        f.features = f
+            .features
+            .lines()
+            .map(str::trim_end)
+            .filter(|l| !l.is_empty() && !l.starts_with("# Prefix: "))
+            .collect::<Vec<_>>()
+            .join("\n");
         // Which form a naming parameter takes in the file isn't font data.
         f.info.name_properties.clear();
         for i in &mut f.instances {
             i.name_properties.clear();
+            drop_repeated_name(i);
         }
         serde_json::to_value(f).map_err(|e| e.to_string())
     };
     let mut out = BTreeSet::new();
     compare(&json(font)?, &json(&back?)?, &mut Vec::new(), &mut out);
     Ok(out)
+}
+
+/// Kerning pairs are a set, and a file has its own order for them.
+pub(crate) fn sort_kerning(font: &mut Font) {
+    for table in font.kerning_tables_mut() {
+        for list in table.values_mut() {
+            list.sort_by(|a, b| (&a.left, &a.right).cmp(&(&b.left, &b.right)));
+        }
+    }
 }
 
 /// Adds the name of each part that differs, two levels deep ("glyph A: color").

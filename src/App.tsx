@@ -10,8 +10,8 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
 import { sendSampleCommand } from "./lib/sampleCommands";
 import { defaultPreviewText } from "./lib/previewPane";
-import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type ScriptEntry, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
-import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSavePath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource} from "./lib/desktop";
+import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
+import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource} from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut } from "./lib/shortcuts";
 import { loadTheme, saveTheme, type ThemePref } from "./lib/theme";
@@ -46,6 +46,7 @@ import { SvgImportDialog } from "./components/SvgImportDialog";
 import { MetricsImportDialog } from "./components/MetricsImportDialog";
 import { FeatureImportDialog } from "./components/FeatureImportDialog";
 import { ImportNotesDialog } from "./components/ImportNotesDialog";
+import { SaveAsDialog } from "./components/SaveAsDialog";
 import { AboutDialog } from "./components/AboutDialog";
 import { ScriptDialog } from "./components/ScriptDialog";
 import { PluginFilterDialog } from "./components/PluginFilterDialog";
@@ -286,6 +287,7 @@ export default function App() {
 
   /** Asks before throwing away unsaved changes. Resolves true when it is OK to continue. */
   // S50 · "Save changes to …?" before closing, opening or replacing an edited font.
+  const [saveAsPrompt, setSaveAsPrompt] = useState<{ glyphsVersion: number; resolve: (saved: boolean) => void } | null>(null);
   const [savePrompt, setSavePrompt] = useState<{ name: string; resolve: (choice: "save" | "discard" | "cancel") => void } | null>(null);
   const saveRef = useRef<() => Promise<boolean>>(async () => false);
   const fontNameRef = useRef("");
@@ -545,21 +547,20 @@ export default function App() {
     show(view);
   }, [font?.masterId, show]);
 
-  const saveAs = useCallback(async (): Promise<boolean> => {
+  // Resolves to whether the font is saved once the Save As dialog is done with.
+  const saveAs = useStable(async (): Promise<boolean> => {
     if (!font) return false;
     try {
-      const path = await pickSavePath(font.familyName);
-      if (!path) return false;
-      const saved = await backend.saveFont(path);
-      setRecents(rememberRecent(saved, font.familyName));
-      await refreshStatusAfterSave();
-      setToast({ kind: "info", text: t("Saved to {path}", { path: saved }) });
-      return true;
+      const { glyphsVersion } = await backend.fontInfo();
+      return await new Promise<boolean>((resolve) => setSaveAsPrompt((open) => {
+        open?.resolve(false);
+        return { glyphsVersion, resolve };
+      }));
     } catch (e) {
       fail(e);
       return false;
     }
-  }, [font, refreshStatusAfterSave, fail]);
+  });
 
   const save = useCallback(async (): Promise<boolean> => {
     if (!font) return false;
@@ -577,6 +578,39 @@ export default function App() {
       return false;
     }
   }, [font, saveAs, refreshStatusAfterSave, fail]);
+
+  const submitSaveAs = useStable(async (format: SaveFormat, name: string, version: number) => {
+    const prompt = saveAsPrompt;
+    if (!font || !prompt) return;
+    const done = (saved: boolean) => { setSaveAsPrompt(null); prompt.resolve(saved); };
+    const label = { kernest: t("Kernest font"), glyphs: t("Glyphs file"), glyphspackage: t("Glyphs package"), ufo: t("Unified Font Object") }[format];
+    try {
+      const path = await pickSaveAsPath(name, format, label, font.path);
+      if (!path) return;
+      const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+      // Picking the open file itself is a Save, with the same questions.
+      if (format !== "kernest" && font.path && norm(path) === norm(font.path)) {
+        if (format !== "ufo" && version !== prompt.glyphsVersion) await backend.setGlyphsVersion(version);
+        done(await save());
+        return;
+      }
+      if (format === "kernest") {
+        const saved = await backend.saveFont(path);
+        setRecents(rememberRecent(saved, font.familyName));
+        setToast({ kind: "info", text: t("Saved to {path}", { path: saved }) });
+        await refreshStatusAfterSave();
+        done(true);
+        return;
+      }
+      const { path: saved, moved } = await backend.saveAs(path, format, version, font.masterId);
+      if (moved) setRecents(rememberRecent(saved, font.familyName));
+      setToast({ kind: "info", text: moved ? t("Saved to {path}", { path: saved }) : t("Saved a copy to {path}", { path: saved }) });
+      await refreshStatusAfterSave();
+      done(moved);
+    } catch (e) {
+      fail(e);
+    }
+  });
 
   const saveAsGlyphs = useStable(async () => {
     if (!font) return;
@@ -2074,6 +2108,9 @@ export default function App() {
           recents={recents}
           onNew={showNewFont}
           onOpen={open}
+          onOpenGlyphs={openGlyphsFile}
+          onOpenPackage={openGlyphsPackage}
+          onOpenUfo={openUfo}
           onOpenRecent={openAny}
           onForgetRecent={(p) => setRecents(forgetRecent(p))}
           onSample={openSample}
@@ -2114,6 +2151,17 @@ export default function App() {
         </div>
       )}
       {importNotes && <ImportNotesDialog {...importNotes} onClose={() => setImportNotes(null)} />}
+      {saveAsPrompt && font && (
+        <SaveAsDialog
+          defaultName={font.path ? fileName(font.path.replace(/[\\/]+$/, "")).replace(/\.(kernest|glyphs|glyphspackage|ufo)$/i, "") : font.familyName}
+          glyphsVersion={saveAsPrompt.glyphsVersion}
+          master={{ id: font.masterId, name: font.masters.find((m) => m.id === font.masterId)?.name ?? "" }}
+          masterCount={font.masters.length}
+          saveShortcut={shortcutText("save") ?? ""}
+          onCancel={() => { setSaveAsPrompt(null); saveAsPrompt.resolve(false); }}
+          onSave={submitSaveAs}
+        />
+      )}
       {exporting && font && <ExportDialog fontPath={font.path} version={docVersion} onChanged={onStructureChanged} onClose={() => setExporting(false)} onExported={() => recordMilestone("exported")} onFontInfo={() => { setExporting(false); openTab("info"); }} onGlyph={name => { setExporting(false); openGlyph(name); }} />}
       {exportingUfo && font && <UfoExportDialog fontPath={font.path} onClose={() => setExportingUfo(false)} />}
       {filterDialog && font && filterGlyph && (

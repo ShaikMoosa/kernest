@@ -257,6 +257,22 @@ export async function pickSavePath(familyName: string): Promise<string | null> {
   });
 }
 
+/** `name` with what Windows doesn't allow in a file name replaced. */
+function fileName(name: string): string {
+  return Array.from(name, (c) => (c < " " || '<>:"/\\|?*'.includes(c) ? "_" : c)).join("");
+}
+
+/** Picks where Save As writes, starting beside the open file. */
+export async function pickSaveAsPath(name: string, extension: string, label: string, current?: string | null): Promise<string | null> {
+  if (!isTauri) return null;
+  const folder = current?.replace(/[\\/]+$/, "").match(/^.*[\\/]/)?.[0] ?? "";
+  return save({
+    title: t("Save font as"),
+    defaultPath: `${folder}${fileName(name)}.${extension}`,
+    filters: [{ name: label, extensions: [extension] }],
+  });
+}
+
 /** Picks where to write a Glyphs 3 `.glyphs` copy of the open font. */
 export async function pickGlyphsSavePath(familyName: string): Promise<string | null> {
   if (!isTauri) return null;
