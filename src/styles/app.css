@@ -969,8 +969,24 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .hint-row { display: flex; align-items: flex-end; gap: var(--k-space-8); }
 .hint-row .select { height: var(--k-control-md); }
 .hints-add { display: flex; gap: var(--k-space-8); }
-.image-panel .hints-add, .background-panel .hints-add { flex-wrap: wrap; }
-.image-panel .transform-body > p, .image-panel .part-scale, .background-panel .transform-body > * { min-width: 0; max-width: 100%; }
+/* SMO-488: the Image and Background panels. A picked image replaces the glyph's own. */
+.edit-sidebar.is-image > .inspector-head, .edit-sidebar.is-image > .inspector-section:not(.image-section, .background-section) { display: none; }
+.image-section, .background-section { display: flex; flex-direction: column; align-items: flex-start; gap: var(--k-space-8); }
+.image-section > .inspector-title, .background-section > .inspector-title { margin: 0; }
+.image-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.image-fields.is-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.image-fields .info-field { margin: 0; min-width: 0; }
+.image-fields .metric-input { width: 100%; box-sizing: border-box; height: var(--k-control-md); text-align: start; font: 400 13px/18px var(--k-font-ui); }
+.image-actions { display: flex; flex-wrap: wrap; gap: var(--k-space-8); }
+.image-actions.is-stack { flex-direction: column; align-items: flex-start; }
+.section-note { margin: var(--k-space-4) 0 0; color: var(--k-text-secondary); }
+.background-section .switch-row, .image-more .switch-row { align-self: stretch; height: 26px; }
+/* The screen's divider stops short of both edges. */
+.edit-sidebar .image-section { border-bottom: 0; }
+.edit-sidebar .image-section + .background-section { margin: 0 var(--k-space-16); padding-inline: 0; border-top: 1px solid var(--k-border-default); }
+.image-more { align-self: stretch; }
+.image-more summary { cursor: pointer; }
+.image-more[open] > :not(summary) { margin-top: var(--k-space-8); }
 .hints-note { margin: 0; }
 .snap-line { stroke: var(--k-canvas-snap); stroke-width: 1; opacity: 0.85; }
 .zone-band { fill: var(--k-editor-hint-color, var(--k-accent-default)); opacity: 0.07; }
@@ -1208,7 +1224,8 @@ hr.menu-separator { border: 0; }
 .layer-image { opacity: 0.55; }
 .layer-image-frame { fill: none; stroke: var(--k-border-strong); stroke-width: 1px; stroke-dasharray: 4 3; }
 .layer-image-frame.is-selected { stroke: var(--k-accent-default); }
-.image-handle { fill: var(--k-bg-surface); stroke: var(--k-accent-default); stroke-width: 1.5px; }
+.image-handle { fill: var(--k-bg-surface); stroke: var(--k-accent-default); stroke-width: 1px; }
+.image-name { font: 500 12px/16px var(--k-font-ui); fill: var(--k-text-muted); pointer-events: none; }
 .image-handle.is-crop { fill: var(--k-accent-default); }
 .image-turn { fill: transparent; cursor: grab; }
 .cell-image.is-faint { opacity: 0.3; }
