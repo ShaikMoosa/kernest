@@ -203,13 +203,14 @@ export function PaintDialog({ glyph, paint, stroke, palette, width, height, mast
             {line.width > 0 ? (
               <>
                 <Swatches palette={pal} value={line.color} label={t("Stroke colour")} onPick={(color) => setLine({ ...line, color })} />
-                <div className="segmented" role="radiogroup" aria-label={t("Stroke position")}>
+                <fieldset className="segmented" aria-label={t("Stroke position")}>
                   {(["left", "center", "right"] as const).map((k) => (
-                    <button key={k} type="button" role="radio" aria-checked={line.align === k} className={`segment${line.align === k ? " is-selected" : ""}`} onClick={() => setLine({ ...line, align: k })}>
+                    <label key={k} className={`segment segment-radio${line.align === k ? " is-selected" : ""}`}>
+                      <input type="radio" name="stroke-align" checked={line.align === k} onChange={() => setLine({ ...line, align: k })} />
                       {{ left: t("Left (inside)"), center: t("Centred"), right: t("Right (outside)") }[k]}
-                    </button>
+                    </label>
                   ))}
-                </div>
+                </fieldset>
               </>
             ) : (
               <span className="k-caption muted">{t("Type a width to draw a line along the paths. For a line only, set the fill's opacity to 0.")}</span>

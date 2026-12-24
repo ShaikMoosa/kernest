@@ -60,7 +60,6 @@ export function GradientKnobs({ paint, toScreen, toWorld, onPreview, onCommit }:
       <line className="gradient-line" x1={screen[0].x} y1={screen[0].y} x2={screen[1].x} y2={screen[1].y} />
       {list.map((k, i) => (
         <circle key={k.id} className={`gradient-knob is-${k.id}`} cx={screen[i].x} cy={screen[i].y} r={6}
-          role="button" aria-label={k.label}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.stopPropagation();

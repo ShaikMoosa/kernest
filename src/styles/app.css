@@ -1589,6 +1589,10 @@ fieldset.origin-picker { margin: 0; min-width: 0; }
 dialog.view-popover { margin: 0; inset-inline-start: auto; color: var(--k-text-primary); }
 
 fieldset.segmented { margin-block: 0; }
+/* A segment that is a real radio button: the input is there but not drawn. */
+.segment-radio { position: relative; display: inline-flex; align-items: center; }
+.segment-radio input { position: absolute; inset: 0; margin: 0; opacity: 0; }
+.segment-radio:focus-within { outline: 2px solid var(--k-editor-selection); outline-offset: -2px; }
 /* ---------- Right-click menus (SMO-511) ---------- */
 .menu.context-menu { position: fixed; z-index: 200; min-width: 220px; outline: 0; }
 .menu-item.is-danger:not(:disabled) { color: var(--k-text-danger); }
