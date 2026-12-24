@@ -42,7 +42,8 @@ export function SaveAsDialog({ defaultName, glyphsVersion, master, masterCount, 
   }, [key, format, version, master.id]);
 
   // Nothing is saved before what it would lose has been listed.
-  const result = format === "kernest" ? { notes: [], error: false } : checked?.key === key ? checked : null;
+  const listed = checked?.key === key ? checked : null;
+  const result = format === "kernest" ? { notes: [], error: false } : listed;
   const ready = result !== null;
   const notes = result?.notes.map((n) => translateMessage(n)) ?? [];
   if (ready && format === "ufo" && masterCount > 1) {
