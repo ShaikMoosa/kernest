@@ -16,10 +16,15 @@
 //! values (after the autohinter's, if any). In a variable font they vary with the
 //! masters through `cvar` (part 5); when the masters' zones or stems don't match up,
 //! or the autohinter's `cvar` can't be read, variable fonts measure instead.
+//!
+//! A master's `TTFZones` and `TTFStems` take the place of its PostScript zones and
+//! stems (SMO-498, Handbook 14.2). What the zones ask for at particular sizes
+//! (rounding threshold, alignment, family zones, deltas) is added to the `prep`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use kernest_core::designspace::{normalize, Location};
+use kernest_core::ttparams::{self, TtStem, TtZone};
 use kernest_core::{Font, Layer, Master, NodeKind, Shape, TtHint, TtHintKind, TtRounding};
 use write_fonts::read::tables::glyf::Glyph;
 use write_fonts::read::{FontRef, TableProvider};
@@ -47,6 +52,20 @@ const MIRP: u8 = 0xE0;
 const DELTAP1: u8 = 0x5D;
 const SDB: u8 = 0x5E;
 const SDS: u8 = 0x5F;
+const DELTAC1: u8 = 0x73;
+const RCVT: u8 = 0x45;
+const WCVTP: u8 = 0x44;
+const ROUND_GRAY: u8 = 0x68;
+const ADD: u8 = 0x60;
+const MPPEM: u8 = 0x4B;
+const LT: u8 = 0x50;
+const LTEQ: u8 = 0x51;
+const IF: u8 = 0x58;
+const EIF: u8 = 0x59;
+const SCVTCI: u8 = 0x1D;
+const SMD: u8 = 0x1A;
+/// The usual control value cut-in: 17/16 of a pixel.
+const CUT_IN: usize = 68;
 /// MDAP / MIAP: round.
 const ROUND_POINT: u8 = 0x01;
 /// MDRP / MIRP: keep the minimum distance (one pixel).
@@ -82,14 +101,17 @@ pub(crate) fn add_manual_hints(
     layers: Option<&[(String, Layer)]>,
     variable: bool,
 ) -> Result<Option<Hinted>, String> {
-    if !has_manual_hints(font) {
+    let params = &font.info.custom_parameters;
+    if !has_manual_hints(font) || ttparams::flag(params, ttparams::EXPORT_HINTS) == Some(false) {
         return Ok(None);
     }
+    let view = with_tt_lists(font);
+    let font = &view;
+    let mut warnings = Vec::new();
     let f = FontRef::new(ttf).map_err(|e| format!("not a valid font: {e}"))?;
     if f.table_data(Tag::new(b"glyf")).is_none() {
         return Ok(None);
     }
-    let mut warnings = Vec::new();
     let Some(order) = crate::compiled_order(ttf, font) else {
         warnings.push(
             "manual TrueType hints were left out: the font has no glyph names to find the glyphs by."
@@ -121,6 +143,24 @@ pub(crate) fn add_manual_hints(
             .unwrap_or_else(|| (dflt.alignment_zones.clone(), dflt.stems.clone())),
         (None, None) => (dflt.alignment_zones.clone(), dflt.stems.clone()),
     };
+    // Names, filters, alignment and deltas come from the main master's lists.
+    let described = ttparams::delta_master(font);
+    let zone_info = described
+        .and_then(|m| ttparams::zones(&m.custom_parameters))
+        .unwrap_or_default();
+    let stem_info = described
+        .and_then(|m| ttparams::stems(&m.custom_parameters))
+        .unwrap_or_default();
+    let settings = Settings::new(font, location, at_master, hint_master);
+    let zone_scope: Vec<Option<HashSet<String>>> = zone_info
+        .iter()
+        .map(|z| scope(font, &z.name, z.filter.as_deref(), &mut warnings))
+        .collect();
+    let stem_scope: Vec<Option<HashSet<String>>> = stem_info
+        .iter()
+        .map(|s| scope(font, &s.name, s.filter.as_deref(), &mut warnings))
+        .collect();
+    let main = ttparams::main_master(font);
     let by_name: HashMap<&str, &Layer> = layers
         .map(|ls| ls.iter().map(|(n, l)| (n.as_str(), l)).collect())
         .unwrap_or_default();
@@ -165,9 +205,13 @@ pub(crate) fn add_manual_hints(
         let Some(&gid) = gids.get(g.name.as_str()) else {
             continue;
         };
-        let own = g.layer(&hint_master.id).filter(|l| !l.tt_hints.is_empty());
-        let Some(hint_layer) = own.or_else(|| g.layer(&dflt.id).filter(|l| !l.tt_hints.is_empty()))
-        else {
+        let hinted = |id: &str| g.layer(id).filter(|l| !l.tt_hints.is_empty());
+        // "Get Hints From Master": that master's hints and no other's.
+        let chosen = match main {
+            Some(m) => hinted(&m.id),
+            None => hinted(&hint_master.id).or_else(|| hinted(&dflt.id)),
+        };
+        let Some(hint_layer) = chosen else {
             continue;
         };
         let hints: Vec<&TtHint> = hint_layer.tt_hints.iter().collect();
@@ -202,7 +246,26 @@ pub(crate) fn add_manual_hints(
             contours.push(start..end.min(points.len()));
             start = end;
         }
-        match glyph_program(&hints, coords, &points, &contours, &zones, &stems, &mut cvt) {
+        // A zone or stem whose filter leaves this glyph out matches nothing here.
+        let out_of = |s: &[Option<HashSet<String>>], i: usize| {
+            s.get(i)
+                .is_some_and(|s| s.as_ref().is_some_and(|s| !s.contains(&g.name)))
+        };
+        let mut own_zones = zones.clone();
+        for (i, z) in own_zones.iter_mut().enumerate() {
+            if out_of(&zone_scope, i) {
+                (z.position, z.size) = (f64::NAN, f64::NAN);
+            }
+        }
+        let mut own_stems = stems.clone();
+        for (i, s) in own_stems.iter_mut().enumerate() {
+            if out_of(&stem_scope, i) {
+                s.value = f64::NAN;
+            }
+        }
+        match glyph_program(
+            &hints, coords, &points, &contours, &own_zones, &own_stems, &mut cvt, &settings,
+        ) {
             Ok((code, stack)) => {
                 max_stack = max_stack.max(stack);
                 programs.insert(gid, code);
@@ -232,6 +295,11 @@ pub(crate) fn add_manual_hints(
         .as_ref()
         .and_then(|h| h.hinting_limit)
         .unwrap_or(200);
+    // What the zones and stems ask for at particular sizes.
+    let at = location.unwrap_or(&hint_master.location);
+    let prep = size_program(
+        font, at, &zones, &zone_info, &stems, &stem_info, &settings, &mut cvt,
+    );
     let cvar = match (variable, old_cvar) {
         (true, Some(mut tuples)) if !cvt.index.is_empty() => {
             tuples.extend(our_variations(font, &cvt, &axis_tags)?);
@@ -239,7 +307,7 @@ pub(crate) fn add_manual_hints(
         }
         _ => None,
     };
-    let bytes = rebuild(&f, &programs, &cvt.values, cvar, max_stack, limit)?;
+    let bytes = rebuild(&f, &programs, &cvt.values, cvar, &prep, max_stack, limit)?;
     Ok(Some(Hinted { bytes, warnings }))
 }
 
@@ -259,11 +327,233 @@ fn masters_match(font: &Font) -> bool {
     })
 }
 
+/// The font with each master's `TTFZones` and `TTFStems` in place of its
+/// PostScript zones and stems, where it has them.
+fn with_tt_lists(font: &Font) -> Font {
+    let mut out = font.clone();
+    for m in &mut out.masters {
+        if let Some(zones) = ttparams::zones(&m.custom_parameters) {
+            m.alignment_zones = zones
+                .iter()
+                .map(|z| kernest_core::Zone {
+                    position: z.position,
+                    size: z.size,
+                })
+                .collect();
+        }
+        if let Some(stems) = ttparams::stems(&m.custom_parameters) {
+            m.stems = stems
+                .into_iter()
+                .map(|s| kernest_core::Stem {
+                    name: s.name,
+                    horizontal: s.horizontal,
+                    value: s.width,
+                })
+                .collect();
+        }
+    }
+    out
+}
+
+/// The glyphs a zone's or stem's filter allows; `None` for all of them.
+fn scope(
+    font: &Font,
+    name: &str,
+    filter: Option<&str>,
+    warnings: &mut Vec<String>,
+) -> Option<HashSet<String>> {
+    let filter = filter?;
+    match kernest_core::featuretokens::predicate_glyphs(font, filter) {
+        Ok(names) => Some(names.into_iter().collect()),
+        Err(_) => {
+            warnings.push(format!(
+                "TrueType hinting: the filter of \"{name}\" couldn't be read, so it applies to every glyph."
+            ));
+            None
+        }
+    }
+}
+
+/// The TrueType hinting switches and limits for one exported font.
+struct Settings {
+    /// How far beyond a zone a node still counts as inside it.
+    fuzz: f64,
+    suppress_below: Option<u16>,
+    /// Pixels added to a top zone before it's rounded.
+    rounding: Option<f64>,
+    min_distance: Option<f64>,
+    plain_diagonals: bool,
+    ignore_vertical: bool,
+    /// The font's family zones, used up to this size.
+    family: Option<(u16, Vec<TtZone>)>,
+}
+
+impl Settings {
+    fn new(
+        font: &Font,
+        location: Option<&Location>,
+        at_master: Option<&Master>,
+        hint_master: &Master,
+    ) -> Self {
+        let params = &font.info.custom_parameters;
+        let ttf_zones = ttparams::zones(&hint_master.custom_parameters).is_some();
+        let fuzz_of = |m: &Master| {
+            ttparams::number(&m.custom_parameters, &[ttparams::BLUE_FUZZ])
+                .or_else(|| ttparams::number(params, &[ttparams::BLUE_FUZZ]))
+                .unwrap_or(1.0)
+        };
+        // An instance between masters gets the masters' values interpolated.
+        let fuzz = match (at_master, location) {
+            (None, Some(l)) => kernest_core::interpolate::Interpolator::new(font, l)
+                .ok()
+                .map_or_else(
+                    || fuzz_of(hint_master),
+                    |i| {
+                        let per: Vec<Vec<f64>> =
+                            font.masters.iter().map(|m| vec![fuzz_of(m)]).collect();
+                        i.values(&per).first().copied().unwrap_or(1.0)
+                    },
+                ),
+            _ => fuzz_of(hint_master),
+        };
+        let size = |name: &str| {
+            ttparams::number(params, &[name])
+                .filter(|v| *v > 0.0)
+                .map(|v| v.min(f64::from(i16::MAX)) as u16)
+        };
+        Settings {
+            fuzz: if ttf_zones { fuzz.max(0.0) } else { 0.0 },
+            suppress_below: size(ttparams::SUPPRESS_BELOW),
+            rounding: ttparams::number(params, &ttparams::ROUNDING)
+                .or(ttf_zones.then_some(0.09375))
+                .map(|v| v.clamp(0.0, 1.0)),
+            min_distance: ttparams::number(params, &ttparams::MIN_DISTANCE)
+                .map(|v| v.clamp(0.0, 8.0)),
+            plain_diagonals: ttparams::flag(params, ttparams::DONT_PRESERVE_DIAGONALS)
+                == Some(true),
+            ignore_vertical: ttparams::flag(params, ttparams::IGNORE_VERTICAL) == Some(true),
+            family: size(ttparams::FAMILY_THRESHOLD).zip(ttparams::zones(params)),
+        }
+    }
+}
+
+/// The `prep` code that works on the zones' and stems' control values: top zones
+/// rounded with the threshold, family zones at small sizes, aligned zones kept a
+/// whole number of pixels from their reference, then the deltas.
+#[allow(clippy::too_many_arguments)]
+fn size_program(
+    font: &Font,
+    location: &Location,
+    zones: &[kernest_core::Zone],
+    zone_info: &[TtZone],
+    stems: &[kernest_core::Stem],
+    stem_info: &[TtStem],
+    settings: &Settings,
+    cvt: &mut Cvt,
+) -> Asm {
+    let mut asm = Asm::default();
+    let reference = |i: usize| {
+        let name = zone_info.get(i)?.align.as_deref()?;
+        let j = zone_info.iter().position(|z| z.name == name)?;
+        (j != i && j < zones.len()).then_some(j)
+    };
+    // Zones the glyphs use, and those they're aligned to, a reference first.
+    let mut used: Vec<usize> = (0..zones.len())
+        .filter(|&i| cvt.index.contains_key(&Source::Zone(i)))
+        .collect();
+    let mut at = 0;
+    while at < used.len() {
+        if let Some(j) = reference(used[at]).filter(|j| !used.contains(j)) {
+            used.push(j);
+        }
+        at += 1;
+    }
+    let depth = |mut i: usize| {
+        let mut n = 0;
+        while let Some(j) = reference(i).filter(|_| n < zones.len()) {
+            (i, n) = (j, n + 1);
+        }
+        n
+    };
+    used.sort_by_key(|&i| (depth(i), i));
+
+    for &i in &used {
+        let Some(c) = cvt.entry(Source::Zone(i), zones[i].position) else {
+            continue;
+        };
+        let threshold = settings.rounding.filter(|_| zones[i].size > 0.0).map(|t| {
+            let twice = zone_info.get(i).is_some_and(|z| z.name == "xHeight");
+            (t * 64.0 * if twice { 2.0 } else { 1.0 }).round() as usize
+        });
+        // Rounds `from` (with the threshold) into this zone's value.
+        let round_into = |asm: &mut Asm, from: usize| {
+            asm.push(&[c, from]);
+            asm.op(RCVT, 0);
+            if let Some(t) = threshold {
+                asm.push(&[t]);
+                asm.op(ADD, 1);
+            }
+            asm.op(ROUND_GRAY, 0);
+            asm.op(WCVTP, 2);
+        };
+        let aligned = reference(i).and_then(|j| {
+            let r = cvt.entry(Source::Zone(j), zones[j].position)?;
+            let apart = cvt.entry(Source::Apart(i, j), zones[i].position - zones[j].position)?;
+            Some((r, apart))
+        });
+        if aligned.is_none() && settings.rounding.is_some() {
+            round_into(&mut asm, c);
+        }
+        let family = settings.family.as_ref().and_then(|(size, family)| {
+            let v = family.get(i).filter(|_| family.len() == zones.len())?;
+            Some((*size, cvt.entry(Source::Family(i), v.position)?))
+        });
+        if let Some((size, from)) = family {
+            asm.op(MPPEM, 0);
+            asm.depth += 1;
+            asm.max_depth = asm.max_depth.max(asm.depth);
+            asm.push(&[usize::from(size)]);
+            asm.op(LTEQ, 1);
+            asm.op(IF, 1);
+            round_into(&mut asm, from);
+            asm.op(EIF, 0);
+        }
+        if let Some((r, apart)) = aligned {
+            asm.push(&[c, r]);
+            asm.op(RCVT, 0);
+            asm.push(&[apart]);
+            asm.op(RCVT, 0);
+            asm.op(ROUND_GRAY, 0);
+            asm.op(ADD, 1);
+            asm.op(WCVTP, 2);
+        }
+    }
+
+    let zone_deltas = used
+        .iter()
+        .filter_map(|&i| Some((Source::Zone(i), &zone_info.get(i)?.deltas)));
+    let stem_deltas =
+        (0..stems.len()).filter_map(|i| Some((Source::Stem(i), &stem_info.get(i)?.deltas)));
+    for (source, deltas) in zone_deltas.chain(stem_deltas) {
+        let Some(&c) = cvt.index.get(&source) else {
+            continue;
+        };
+        for (ppem, step) in ttparams::deltas_at(font, deltas, location) {
+            delta(&mut asm, DELTAC1, c, ppem, f64::from(step) / 8.0);
+        }
+    }
+    asm
+}
+
 /// A control value's source: a zone's position or a stem's width, by index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Source {
     Zone(usize),
     Stem(usize),
+    /// How far a zone is from the one it's aligned to.
+    Apart(usize, usize),
+    /// A font-wide family zone.
+    Family(usize),
 }
 
 impl Source {
@@ -271,6 +561,9 @@ impl Source {
         match self {
             Source::Zone(i) => m.alignment_zones.get(i).map_or(0.0, |z| z.position),
             Source::Stem(i) => m.stems.get(i).map_or(0.0, |s| s.value),
+            Source::Apart(i, j) => Source::Zone(i).value(m) - Source::Zone(j).value(m),
+            // The same in every master; `our_variations` skips it.
+            Source::Family(_) => 0.0,
         }
     }
 }
@@ -417,6 +710,7 @@ fn glyph_program(
     zones: &[kernest_core::Zone],
     stems: &[kernest_core::Stem],
     cvt: &mut Cvt,
+    settings: &Settings,
 ) -> Result<(Vec<u8>, usize), &'static str> {
     let paths: Vec<&kernest_core::Path> = coords
         .shapes
@@ -455,6 +749,12 @@ fn glyph_program(
     };
 
     let mut asm = Asm::default();
+    if let Some(d) = settings.min_distance {
+        if hints.iter().any(|h| h.kind == TtHintKind::Stem) {
+            asm.push(&[(d * 64.0).round() as usize]);
+            asm.op(SMD, 1);
+        }
+    }
     for horizontal in [true, false] {
         let list: Vec<&&TtHint> = hints
             .iter()
@@ -466,9 +766,13 @@ fn glyph_program(
         asm.op(if horizontal { SVTCA_Y } else { SVTCA_X }, 0);
         let mut touched: HashSet<usize> = HashSet::new();
         let anchor = |asm: &mut Asm, cvt: &mut Cvt, p: usize, r: TtRounding, d: Option<&str>| {
-            anchor_point(asm, cvt, zones, points, horizontal, p, r, d)
+            anchor_point(asm, cvt, zones, points, settings, horizontal, p, r, d)
         };
         for h in list {
+            // "Ignore Vertical Hints": no stems across the vertical strokes.
+            if settings.ignore_vertical && !h.horizontal && h.kind == TtHintKind::Stem {
+                continue;
+            }
             let o = find(h.origin)?;
             let rounding = h.rounding;
             let state = round_state(rounding, None);
@@ -497,7 +801,7 @@ fn glyph_program(
                         h.stem
                             .and_then(|i| usize::try_from(i).ok())
                             .and_then(|i| Some((i, stems.get(i)?)))
-                            .filter(|(_, s)| s.horizontal == horizontal)
+                            .filter(|(_, s)| s.horizontal == horizontal && s.value.is_finite())
                             .and_then(|(i, s)| cvt.entry(Source::Stem(i), s.value))
                     } else {
                         None
@@ -574,6 +878,18 @@ fn glyph_program(
                     if along.abs() < 0.25 {
                         return Err("a diagonal hint's edge is too close to the direction it moves nodes in");
                     }
+                    // "TTFDontPreserveDiagonals": two plain distances, measured
+                    // along the axis, which lets the angle change and is smaller.
+                    if settings.plain_diagonals {
+                        for (from, to) in [(o, c), (t, d)] {
+                            asm.push(&[from]);
+                            asm.op(SRP0, 1);
+                            asm.push(&[to]);
+                            asm.op(MDRP | KEEP_MIN | round, 1);
+                        }
+                        touched.extend([o, t, c, d]);
+                        continue;
+                    }
                     asm.push(&[o, t]);
                     asm.op(SDPVTL_PERP, 2);
                     asm.op(if horizontal { SFVTCA_Y } else { SFVTCA_X }, 0);
@@ -609,7 +925,7 @@ fn glyph_program(
         {
             let p = find(h.origin)?;
             for (ppem, shift) in kernest_core::tthints::delta_shifts(h) {
-                delta(&mut asm, p, ppem, shift);
+                delta(&mut asm, DELTAP1, p, ppem, shift);
             }
         }
     }
@@ -620,7 +936,7 @@ fn glyph_program(
 /// (SDB), and the finest step (1/2 to 1/64 px, SDS) that still reaches the shift in
 /// at most 8 steps. Sizes above 255 and shifts beyond 8 px are left out (the
 /// Instructor tool doesn't allow them).
-fn delta(asm: &mut Asm, p: usize, ppem: u16, shift: f64) {
+fn delta(asm: &mut Asm, op: u8, p: usize, ppem: u16, shift: f64) {
     if ppem == 0 || ppem > 255 {
         return;
     }
@@ -639,7 +955,7 @@ fn delta(asm: &mut Asm, p: usize, ppem: u16, shift: f64) {
     asm.push(&[usize::from(shift_bits)]);
     asm.op(SDS, 1);
     asm.push(&[code, p, 1]);
-    asm.op(DELTAP1, 3);
+    asm.op(op, 3);
 }
 
 /// Rounds a point to the grid, or (y only) to the edge of the zone it's in.
@@ -649,6 +965,7 @@ fn anchor_point(
     cvt: &mut Cvt,
     zones: &[kernest_core::Zone],
     points: &[(i16, i16, bool)],
+    settings: &Settings,
     horizontal: bool,
     p: usize,
     rounding: TtRounding,
@@ -665,14 +982,31 @@ fn anchor_point(
         .enumerate()
         .find(|(_, z)| {
             let (a, b) = (z.position, z.position + z.size);
-            horizontal && y >= a.min(b) && y <= a.max(b)
+            horizontal && y >= a.min(b) - settings.fuzz && y <= a.max(b) + settings.fuzz
         })
         .and_then(|(i, z)| cvt.entry(Source::Zone(i), z.position));
     let flag = if round { ROUND_POINT } else { 0 };
     match zone {
         Some(c) => {
+            // "TTFOvershootSuppressionBelowPPM": below that size the node goes to
+            // the zone's flat edge however far that is.
+            let suppress = |asm: &mut Asm, cut_in: usize| {
+                if let Some(size) = settings.suppress_below {
+                    asm.op(MPPEM, 0);
+                    asm.depth += 1;
+                    asm.max_depth = asm.max_depth.max(asm.depth);
+                    asm.push(&[usize::from(size)]);
+                    asm.op(LT, 1);
+                    asm.op(IF, 1);
+                    asm.push(&[cut_in]);
+                    asm.op(SCVTCI, 1);
+                    asm.op(EIF, 0);
+                }
+            };
+            suppress(asm, 64 * 64);
             asm.push(&[p, c]);
             asm.op(MIAP | flag, 2);
+            suppress(asm, CUT_IN);
         }
         None => {
             asm.push(&[p]);
@@ -691,6 +1025,7 @@ fn rebuild(
     programs: &BTreeMap<u32, Vec<u8>>,
     cvt: &[i16],
     cvar: Option<Vec<u8>>,
+    sizes: &Asm,
     max_stack: usize,
     limit: u16,
 ) -> Result<Vec<u8>, String> {
@@ -747,8 +1082,9 @@ fn rebuild(
     head[50..52].copy_from_slice(&1u16.to_be_bytes());
 
     // A prep for fonts without one (no autohinter): dropout control, and no
-    // hinting above the size limit.
-    let prep = match f.table_data(Tag::new(b"prep")) {
+    // hinting above the size limit. The zones' code follows either one.
+    let old_prep = f.table_data(Tag::new(b"prep"));
+    let mut prep = match old_prep {
         Some(_) => None,
         None => {
             let mut p = Asm::default();
@@ -771,6 +1107,16 @@ fn rebuild(
             Some(p)
         }
     };
+
+    if !sizes.code.is_empty() {
+        let p = prep.get_or_insert_with(|| Asm {
+            code: old_prep.map(|d| d.as_bytes().to_vec()).unwrap_or_default(),
+            ..Asm::default()
+        });
+        p.code.push(RTG);
+        p.code.extend(&sizes.code);
+        p.max_depth = p.max_depth.max(sizes.max_depth);
+    }
 
     let mut maxp = f
         .table_data(Tag::new(b"maxp"))
@@ -795,6 +1141,7 @@ fn rebuild(
             .iter()
             .any(|x| t == Tag::new(x))
             || (cvar.is_some() && t == Tag::new(b"cvar"))
+            || (prep.is_some() && t == Tag::new(b"prep"))
         {
             continue;
         }
@@ -972,6 +1319,157 @@ mod tests {
     use super::*;
     use kernest_core::Zone;
 
+    /// The TrueType zones parameter on the first master, one zone per entry.
+    fn with_zones(mut f: Font, zones: &[TtZone]) -> Font {
+        f.masters[0]
+            .custom_parameters
+            .push(ttparams::zones_text(zones).pipe(ttparams::ZONES));
+        f
+    }
+    trait Pipe {
+        fn pipe(self, name: &str) -> kernest_core::CustomParameter;
+    }
+    impl Pipe for String {
+        fn pipe(self, name: &str) -> kernest_core::CustomParameter {
+            kernest_core::CustomParameter {
+                name: name.into(),
+                value: self,
+                disabled: false,
+            }
+        }
+    }
+    fn set(mut f: Font, name: &str, value: &str) -> Font {
+        f.info.custom_parameters.push(value.to_string().pipe(name));
+        f
+    }
+    fn zone(name: &str, position: f64, size: f64) -> TtZone {
+        TtZone {
+            name: name.into(),
+            position,
+            size,
+            ..Default::default()
+        }
+    }
+    /// An "l" whose top node sits at `top`, snapped to whatever zone holds it.
+    fn anchored(top: f64) -> Font {
+        let mut f = with_l(top, vec![hint(TtHintKind::Anchor, true, [0, 2], None)]);
+        f.info.units_per_em = 1000;
+        f.masters[0].alignment_zones.clear();
+        f
+    }
+    fn top_at(f: &Font, ppem: f32) -> f32 {
+        let (bytes, warnings) = export_ttf(f, false);
+        assert!(
+            warnings.iter().all(|w| !w.contains("left out")),
+            "{warnings:?}"
+        );
+        l_box(&bytes, ppem, true).3
+    }
+
+    #[test]
+    fn truetype_zones_replace_the_postscript_ones() {
+        // 505 units at 20 ppem is 10.1 px. The zone's flat edge, 480, is 9.6 px.
+        assert_eq!(top_at(&anchored(505.0), 20.0), 10.0);
+        let zoned = with_zones(anchored(505.0), &[zone("x", 530.0, -40.0)]);
+        // 530 units is 10.6 px: the node inside the zone goes to 11.
+        assert_eq!(top_at(&zoned, 20.0), 11.0);
+    }
+
+    #[test]
+    fn a_top_zone_rounds_with_the_threshold_and_deltas_move_it() {
+        // 520 units at 20 ppem is 10.4 px.
+        let z = zone("top", 520.0, 10.0);
+        let f = with_zones(anchored(520.0), std::slice::from_ref(&z));
+        assert_eq!(top_at(&f, 20.0), 10.0);
+        let pushed = set(f.clone(), ttparams::ROUNDING[0], "0.2");
+        assert_eq!(top_at(&pushed, 20.0), 11.0);
+        // The x-height takes it twice.
+        let x = with_zones(anchored(520.0), &[zone("xHeight", 520.0, 10.0)]);
+        assert_eq!(top_at(&set(x, ttparams::ROUNDING[0], "0.06"), 20.0), 11.0);
+        // A delta of one pixel at 20 ppem only.
+        let key = ttparams::location_key(&f, &f.masters[0].location);
+        let delta = TtZone {
+            deltas: [(key, [(20, 8)].into())].into(),
+            ..z
+        };
+        let f = with_zones(anchored(520.0), &[delta]);
+        assert_eq!(top_at(&f, 20.0), 11.0);
+        assert_eq!(top_at(&f, 21.0), 11.0); // 10.92 px, undisturbed
+        assert_eq!(top_at(&f, 30.0), 16.0); // 15.6 px
+    }
+
+    #[test]
+    fn blue_fuzz_widens_zones_and_a_filter_narrows_them() {
+        // The node is 3 units above a zone ending at 500.
+        let z = zone("z", 540.0, -40.0);
+        let f = with_zones(anchored(497.0), std::slice::from_ref(&z));
+        assert_eq!(top_at(&f, 20.0), 10.0);
+        assert_eq!(top_at(&set(f, ttparams::BLUE_FUZZ, "3"), 20.0), 11.0);
+        let elsewhere = TtZone {
+            filter: Some("name == \"o\"".into()),
+            ..zone("z", 540.0, -60.0)
+        };
+        let f = with_zones(anchored(497.0), &[elsewhere]);
+        assert_eq!(top_at(&f, 20.0), 10.0);
+    }
+
+    #[test]
+    fn overshoots_are_flattened_below_the_chosen_size() {
+        // At 60 ppem the node is 2.4 px above the zone's flat edge: too far for the
+        // usual cut-in, unless overshoots are suppressed at that size.
+        let f = with_zones(anchored(540.0), &[zone("z", 500.0, 50.0)]);
+        assert_eq!(top_at(&f, 60.0), 32.0);
+        assert_eq!(
+            top_at(&set(f.clone(), ttparams::SUPPRESS_BELOW, "70"), 60.0),
+            30.0
+        );
+        assert_eq!(top_at(&set(f, ttparams::SUPPRESS_BELOW, "50"), 60.0), 32.0);
+    }
+
+    #[test]
+    fn aligned_and_family_zones_follow_their_reference() {
+        // At 20 ppem 470 is 9.4 px and 484 is 9.68 px: apart they round to 9 and
+        // 10; aligned, the 0.28 px between them rounds away.
+        let zones = [
+            zone("cap", 470.0, -10.0),
+            TtZone {
+                align: Some("cap".into()),
+                ..zone("small", 484.0, 10.0)
+            },
+        ];
+        let f = with_zones(anchored(484.0), &zones);
+        assert_eq!(top_at(&f, 20.0), 9.0);
+        let f = with_zones(anchored(520.0), &[zone("top", 520.0, 10.0)]);
+        let family = set(
+            f,
+            ttparams::ZONES,
+            &ttparams::zones_text(&[zone("top", 540.0, 10.0)]),
+        );
+        let family = set(family, ttparams::FAMILY_THRESHOLD, "24");
+        // 540 units: 10.8 px at 20 ppem, 16.2 px (past the limit: 15.6) at 30.
+        assert_eq!(top_at(&family, 20.0), 11.0);
+        assert_eq!(top_at(&family, 30.0), 16.0);
+    }
+
+    #[test]
+    fn ignore_vertical_hints_and_no_hints_at_all() {
+        let stem = hint(TtHintKind::Stem, false, [0, 0], Some([0, 1]));
+        let width = |f: &Font| {
+            let (bytes, _) = export_ttf(f, false);
+            let b = l_box(&bytes, 11.0, true);
+            b.2 - b.0
+        };
+        let f = with_l(700.0, vec![stem]);
+        assert_eq!(width(&f), 1.0);
+        let ignored = width(&set(f.clone(), ttparams::IGNORE_VERTICAL, "1"));
+        assert!((ignored - 0.88).abs() < 0.02, "{ignored}");
+        let off = set(f, ttparams::EXPORT_HINTS, "0");
+        let (bytes, _) = export_ttf(&off, true);
+        let font = FontRef::new(&bytes).unwrap();
+        let has = |t: &[u8; 4]| font.table_data(Tag::new(t)).is_some();
+        assert!(!has(b"fpgm") && !has(b"prep"));
+    }
+
     #[test]
     fn a_stem_hint_makes_the_l_one_pixel_wide() {
         // The acceptance check: at 11 ppem the 80-unit stem is 0.88 px unhinted; its
@@ -1146,20 +1644,20 @@ mod tests {
     #[test]
     fn delta_steps_reach_their_shift() {
         let mut a = Asm::default();
-        delta(&mut a, 3, 13, 0.5);
+        delta(&mut a, DELTAP1, 3, 13, 0.5);
         // SDB 13, SDS 4 (1/16 px: 8 steps), then step 8 → code 15.
         assert_eq!(
             a.code,
             vec![0xB0, 13, SDB, 0xB0, 4, SDS, 0xB2, 15, 3, 1, DELTAP1]
         );
         let mut b = Asm::default();
-        delta(&mut b, 3, 20, -2.0);
+        delta(&mut b, DELTAP1, 3, 20, -2.0);
         // 2 px in 8 steps of 1/4 px: SDS 2, step -8 → code 0.
         assert_eq!(&b.code[3..5], &[0xB0, 2]);
         assert_eq!(b.code[7], 0);
         let mut c = Asm::default();
-        delta(&mut c, 3, 300, 1.0);
-        delta(&mut c, 3, 12, 0.001);
+        delta(&mut c, DELTAP1, 3, 300, 1.0);
+        delta(&mut c, DELTAP1, 3, 12, 0.001);
         assert!(c.code.is_empty());
     }
 
@@ -1470,5 +1968,37 @@ mod more_tests {
                 .any(|w| w.contains("(o): a hint is on a handle")),
             "{warnings:?}"
         );
+    }
+
+    #[test]
+    fn hints_come_from_the_chosen_master() {
+        // Bold has no hints of its own, so it borrows Regular's, unless the font
+        // says hints come from Bold.
+        let mut f = two_master_l(Some(110.0));
+        let bold = f.masters[1].id.clone();
+        let l = f.glyph_mut("l").unwrap();
+        l.layer_mut(&bold).unwrap().tt_hints.clear();
+        let location = f.masters[1].location.clone();
+        let location = kernest_core::designspace::normalize(&f, &location);
+        let (ttf, _) = variable_ttf(&f, false);
+        let chosen = {
+            let mut f = f;
+            f.info
+                .custom_parameters
+                .push(kernest_core::CustomParameter {
+                    name: ttparams::MAIN_MASTER.into(),
+                    value: bold,
+                    disabled: false,
+                });
+            f
+        };
+        let (other, _) = variable_ttf(&chosen, false);
+        assert!(location.values().any(|&v| v == 1.0));
+        let width = |b: &[u8]| {
+            let b = l_box(b, 11.0, true);
+            b.2 - b.0
+        };
+        assert_eq!(width(&ttf), 1.0);
+        assert!((width(&other) - 0.88).abs() < 0.02);
     }
 }

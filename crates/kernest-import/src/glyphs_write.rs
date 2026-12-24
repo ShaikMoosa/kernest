@@ -2165,3 +2165,51 @@ mod text_colour_tests {
         assert_eq!(layer.color.as_ref().unwrap().paint, paint);
     }
 }
+
+#[cfg(test)]
+mod truetype_list_tests {
+    use kernest_core::ttparams::{self, TtStem, TtZone};
+
+    /// SMO-498: TrueType zones and stems survive a trip through a `.glyphs` file.
+    #[test]
+    fn zones_and_stems_round_trip() {
+        let zone = |name: &str| TtZone {
+            name: name.into(),
+            position: 500.0,
+            size: 12.0,
+            ..Default::default()
+        };
+        let zones = vec![
+            zone("cap"),
+            TtZone {
+                align: Some("cap".into()),
+                filter: Some("name CONTAINS \".dnom\"".into()),
+                deltas: [("{0, 0, 0, 0, 0, 0}".to_string(), [(12, 8)].into())].into(),
+                ..zone("small caps")
+            },
+        ];
+        let stems = vec![TtStem {
+            name: "*a".into(),
+            horizontal: true,
+            width: 60.0,
+            ..Default::default()
+        }];
+        let f = kernest_core::sample::sample_font();
+        let id = f.masters[0].id.clone();
+        let f = ttparams::set_zones(&f, &id, Some(&zones)).unwrap();
+        let f = ttparams::set_stems(&f, &id, Some(&stems)).unwrap();
+        // The font's own, empty family list too.
+        let f = ttparams::set_zones(&f, "", Some(&[])).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tt.glyphs");
+        crate::write_glyphs(&f, &path).unwrap();
+        let back = crate::import(&path).unwrap().font;
+        let params = &back.masters[0].custom_parameters;
+        assert_eq!(ttparams::zones(params), Some(zones));
+        assert_eq!(ttparams::stems(params), Some(stems));
+        assert_eq!(
+            ttparams::zones(&back.info.custom_parameters),
+            Some(Vec::new())
+        );
+    }
+}

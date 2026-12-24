@@ -527,4 +527,13 @@ export const DYNAMIC_KEYS = [
   "Cyrillic",
   "Arabic",
   "Hebrew",
+  // Manual TrueType hinting settings (SMO-498).
+  "Flatten overshoots below (px)",
+  "Zone rounding threshold (px)",
+  "Minimum stem distance (px)",
+  "TrueType blue fuzz (units)",
+  "Family zones up to (px)",
+  "Export TrueType hints",
+  "Ignore vertical stem hints",
+  "Don’t preserve diagonal angles",
 ];

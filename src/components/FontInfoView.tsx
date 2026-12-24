@@ -2,7 +2,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useRef, us
 import { askUser } from "../lib/confirm";
 import { useSimpleMode } from "../lib/mode";
 import { HeightsDrawing } from "./HeightsDrawing";
-import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VerticalMetrics, type VirtualMaster, type NamedMetric, type Zone } from "../lib/backend";
+import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VerticalMetrics, type VirtualMaster, type NamedMetric, type Zone, type TtDeltas, type TtStem, type TtZone } from "../lib/backend";
 import { designBounds, designToUser, hasMap, userToDesign } from "../lib/axisMap";
 import { hasLabels, statStyleName } from "../lib/statName";
 import { pickMasterSource } from "../lib/desktop";
@@ -655,6 +655,240 @@ function InstanceParamsFields({ params, onChange }: { params: CustomParameter[] 
   );
 }
 
+const DELTA_SIZES = Array.from({ length: 41 }, (_, i) => i + 8);
+
+/** A delta key's numbers, so keys written differently still match. */
+const keyNumbers = (key: string) => {
+  const n = key.replace(/[{}]/g, "").split(",").map(Number);
+  while (n.length < 6) n.push(0);
+  return n.join(",");
+};
+
+/** Rounds one zone or stem up or down at single sizes, per master (SMO-498). */
+function TtDeltaDialog({ name, masters, deltas, onChange, onClose }: {
+  name: string; masters: MasterView[]; deltas: TtDeltas; onChange: (deltas: TtDeltas) => unknown; onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const keyOf = (m: MasterView) => {
+    const want = keyNumbers(m.deltaKey ?? "");
+    return Object.keys(deltas).find((k) => keyNumbers(k) === want) ?? m.deltaKey ?? "";
+  };
+  const sizes = [...new Set([...DELTA_SIZES, ...Object.values(deltas).flatMap((d) => Object.keys(d).map(Number))])].sort((a, b) => a - b);
+  const cycle = (m: MasterView, ppem: number) => {
+    const key = keyOf(m);
+    const column = { ...deltas[key] };
+    const step = column[ppem] ?? 0;
+    const next = step === 0 ? 8 : step > 0 ? -8 : 0;
+    if (next) column[ppem] = next;
+    else delete column[ppem];
+    const all = { ...deltas, [key]: column };
+    if (!Object.keys(column).length) delete all[key];
+    onChange(all);
+  };
+  return (
+    <div className="scrim" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <dialog open className="dialog tt-delta-dialog dialog-native" aria-modal="true" aria-labelledby="tt-delta-title">
+        <header className="dialog-header">
+          <h2 id="tt-delta-title" className="k-subtitle">{t("Deltas of {name}", { name })}</h2>
+          <span className="spacer" />
+          <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onClose}><CloseIcon /></button>
+        </header>
+        <div className="dialog-body tt-delta-body">
+          <p className="k-caption muted">{t("Click a size to round up, round down, or leave it. A delta moves by one pixel at that size only.")}</p>
+          <table className="tt-delta-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("Size (px)")}</th>
+                {masters.map((m) => <th key={m.id} scope="col">{m.name}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {sizes.map((ppem) => (
+                <tr key={ppem}>
+                  <th scope="row">{ppem}</th>
+                  {masters.map((m) => {
+                    const step = deltas[keyOf(m)]?.[ppem] ?? 0;
+                    const state = step > 0 ? t("round up") : step < 0 ? t("round down") : t("no change");
+                    return (
+                      <td key={m.id}>
+                        <button type="button" className={`btn btn-secondary btn-sm tt-delta-cell${step ? " set" : ""}`} aria-label={t("{master}, {size} px: {state}", { master: m.name, size: ppem, state })} title={state} onClick={() => cycle(m, ppem)}>
+                          {step > 0 ? "↑" : step < 0 ? "↓" : "·"}
+                        </button>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </dialog>
+    </div>
+  );
+}
+
+/** The deltas button and glyph filter a zone or stem has in the main master. */
+function TtExtras({ name, masters, item, onChange }: {
+  name: string; masters: MasterView[]; item: TtZone | TtStem; onChange: (patch: { deltas?: TtDeltas; filter?: string | null }) => unknown;
+}) {
+  const [open, setOpen] = useState(false);
+  const set = Object.keys(item.deltas ?? {}).length > 0;
+  return (
+    <>
+      <button type="button" className={`btn btn-secondary btn-sm${set ? " tt-has-delta" : ""}`} aria-label={t("Deltas of {name}", { name })} onClick={() => setOpen(true)}>
+        {set ? `${t("Deltas")} •` : t("Deltas")}
+      </button>
+      <ScopeFields filter={item.filter ?? ""} label={name} onChange={(filter) => onChange({ filter: filter || null })} />
+      {open && <TtDeltaDialog name={name} masters={masters} deltas={item.deltas ?? {}} onChange={(deltas) => onChange({ deltas })} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+const freeName = (names: string[], make: (n: number) => string) => {
+  let n = names.length + 1;
+  while (names.includes(make(n))) n++;
+  return make(n);
+};
+
+/** The TTFZones list of one master, or the font's family zones (`masterId` ""). */
+function TtZoneEditor({ masterId, zones, extras, masters, apply }: {
+  masterId: string; zones: TtZone[] | null | undefined; extras: boolean; masters: MasterView[]; apply: (task: () => Promise<FontInfo>) => unknown;
+}) {
+  const save = (list: TtZone[] | null) => apply(() => backend.setTtZones(masterId, list));
+  const list = zones ?? [];
+  const change = (i: number, patch: Partial<TtZone>) => {
+    const before = list[i].name;
+    // Zones aligned to a renamed one follow its new name.
+    save(list.map((z, j) => (j === i ? { ...z, ...patch } : patch.name && z.align === before ? { ...z, align: patch.name } : z)));
+  };
+  return (
+    <>
+      <div className="fi-hint-rows">
+        {list.map((z, i) => (
+          <div key={i} className="fi-hint-row tt-row">
+            <label className="info-field"><span className="k-caption muted">{t("Name")}</span>
+              <Field label={t("TrueType zone name")} value={z.name} width={120} mono={false} numeric={false} onCommit={(v) => change(i, { name: v.trim() })} />
+            </label>
+            <label className="info-field"><span className="k-caption muted">{t("Position")}</span>
+              <Field label={t("TrueType zone position")} value={z.position} onCommit={(v) => change(i, { position: num(v) })} />
+            </label>
+            <label className="info-field"><span className="k-caption muted">{t("Size")}</span>
+              <Field label={t("TrueType zone size")} value={z.size} onCommit={(v) => change(i, { size: num(v) })} />
+            </label>
+            {masterId !== "" && (
+              <label className="info-field"><span className="k-caption muted">{t("Align")}</span>
+                <select className="select" value={z.align ?? ""} aria-label={t("Align {name} to", { name: z.name })} onChange={(e) => change(i, { align: e.target.value || null })}>
+                  <option value="">{t("No alignment")}</option>
+                  {list.filter((x) => x.name !== z.name).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+                </select>
+              </label>
+            )}
+            {extras && <TtExtras name={z.name} masters={masters} item={z} onChange={(patch) => change(i, patch)} />}
+            <button className="icon-btn" aria-label={t("Remove zone")} title={t("Remove zone")} onClick={() => save(list.filter((_, j) => j !== i))}><CloseIcon size={14} /></button>
+          </div>
+        ))}
+      </div>
+      <div className="fi-row">
+        <button className="btn btn-secondary btn-sm" onClick={() => save([...list, { name: freeName(list.map((z) => z.name), (n) => t("Zone {n}", { n })), position: 0, size: 10 }])}>
+          <AddIcon size={14} /> {t("Add TrueType zone")}
+        </button>
+        {masterId !== "" && (
+          <button className="btn btn-secondary btn-sm" onClick={() => apply(() => backend.ttFromPostscript(masterId, false))}>{t("Get PostScript zones")}</button>
+        )}
+        {zones && <button className="btn btn-secondary btn-sm" onClick={() => save(null)}>{t("Remove TrueType zones")}</button>}
+      </div>
+    </>
+  );
+}
+
+/** The TTFStems list of one master. */
+function TtStemEditor({ masterId, stems, extras, masters, apply }: {
+  masterId: string; stems: TtStem[] | null | undefined; extras: boolean; masters: MasterView[]; apply: (task: () => Promise<FontInfo>) => unknown;
+}) {
+  const save = (list: TtStem[] | null) => apply(() => backend.setTtStems(masterId, list));
+  const list = stems ?? [];
+  const change = (i: number, patch: Partial<TtStem>) => save(list.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  return (
+    <>
+      <div className="fi-hint-rows">
+        {list.map((s, i) => (
+          <div key={i} className="fi-hint-row tt-row">
+            <label className="info-field"><span className="k-caption muted">{t("Name")}</span>
+              <Field label={t("TrueType stem name")} value={s.name} width={120} mono={false} numeric={false} onCommit={(v) => change(i, { name: v.trim() })} />
+            </label>
+            <label className="info-field"><span className="k-caption muted">{t("Direction")}</span>
+              <select className="select" value={s.horizontal ? "h" : "v"} aria-label={t("Direction of {name}", { name: s.name })} onChange={(e) => change(i, { horizontal: e.target.value === "h" })}>
+                <option value="h">{t("Horizontal")}</option>
+                <option value="v">{t("Vertical")}</option>
+              </select>
+            </label>
+            <label className="info-field"><span className="k-caption muted">{t("Width")}</span>
+              <Field label={t("TrueType stem width")} value={s.width} onCommit={(v) => change(i, { width: num(v) })} />
+            </label>
+            {extras && <TtExtras name={s.name} masters={masters} item={s} onChange={(patch) => change(i, patch)} />}
+            <button className="icon-btn" aria-label={t("Remove stem")} title={t("Remove stem")} onClick={() => save(list.filter((_, j) => j !== i))}><CloseIcon size={14} /></button>
+          </div>
+        ))}
+      </div>
+      <div className="fi-row">
+        <button className="btn btn-secondary btn-sm" onClick={() => save([...list, { name: freeName(list.map((s) => s.name), (n) => t("Stem {n}", { n })), horizontal: true, width: 80 }])}>
+          <AddIcon size={14} /> {t("Add TrueType stem")}
+        </button>
+        <button className="btn btn-secondary btn-sm" onClick={() => apply(() => backend.ttFromPostscript(masterId, true))}>{t("Get PostScript stems")}</button>
+        {stems && <button className="btn btn-secondary btn-sm" onClick={() => save(null)}>{t("Remove TrueType stems")}</button>}
+      </div>
+    </>
+  );
+}
+
+/** Font-wide TrueType hinting parameters (Handbook 14.5). */
+const MAIN_MASTER_PARAMETER = "Get Hints From Master";
+const TT_NUMBERS = [
+  ["TTFOvershootSuppressionBelowPPM", "Flatten overshoots below (px)", ""],
+  ["TTZoneRoundingThreshold", "Zone rounding threshold (px)", "0.09375"],
+  ["TTMinimumDistance", "Minimum stem distance (px)", ""],
+  ["TTFBlueFuzz", "TrueType blue fuzz (units)", "1"],
+  ["TTFFamilyZonesThreshold", "Family zones up to (px)", ""],
+] as const;
+const TT_SWITCHES = [
+  ["Export TrueType Hints", "Export TrueType hints", true],
+  ["Ignore Vertical Hints", "Ignore vertical stem hints", false],
+  ["TTFDontPreserveDiagonals", "Don’t preserve diagonal angles", false],
+] as const;
+
+function TtSettings({ params, masters, onSave }: { params: CustomParameter[]; masters: MasterView[]; onSave: (list: CustomParameter[]) => unknown }) {
+  const read = (name: string) => params.find((p) => p.name === name && !p.disabled)?.value.replace(/^"|"$/g, "");
+  const write = (name: string, value: string | null) =>
+    onSave([...params.filter((p) => p.name !== name), ...(value === null ? [] : [{ name, value }])]);
+  return (
+    <>
+      <div className="fi-row tt-settings">
+        {TT_NUMBERS.map(([name, en, usual]) => { const label = t(en); return (
+          <label key={name} className="info-field" title={name}><span className="k-caption muted">{label}</span>
+            <Field label={label} value={read(name) ?? ""} width={150} placeholder={usual || t("Off")} onCommit={(v) => write(name, v.trim() === "" ? null : String(num(v)))} />
+          </label>
+        ); })}
+        <label className="info-field" title={MAIN_MASTER_PARAMETER}><span className="k-caption muted">{t("Take manual hints from")}</span>
+          <select className="select" value={read("Get Hints From Master") ?? ""} aria-label={t("Take manual hints from")} onChange={(e) => write("Get Hints From Master", e.target.value || null)}>
+            <option value="">{t("Each style’s master")}</option>
+            {masters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </label>
+      </div>
+      {TT_SWITCHES.map(([name, en, usual]) => (
+        <label key={name} className="check-row" title={name}>
+          <input type="checkbox" checked={read(name) === undefined ? usual : read(name) !== "0"} onChange={(e) => write(name, e.target.checked === usual ? null : e.target.checked ? "1" : "0")} />
+          <span className="k-body">{t(en)}</span>
+        </label>
+      ))}
+    </>
+  );
+}
+
 export function FontInfoView({ version, onChanged, onError, onGenerateInstances }: Props) {
   const simple = useSimpleMode();
   const [picked, setPicked] = useState(0);
@@ -1177,6 +1411,16 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
                   <button className="btn btn-secondary btn-sm" onClick={() => apply(() => backend.setStems(m.id, [...m.stems, { name: t("Stem {n}", { n: m.stems.length + 1 }), horizontal: true, value: 80 }]))}>
                     <AddIcon size={14} /> {t("Add stem")}
                   </button>
+                </div>
+                <div className="fi-hint-editor">
+                  <h3 className="k-body-strong">{t("TrueType zones")}</h3>
+                  <p className="k-caption muted">{t("Zones for manual TrueType hints (TTFZones). Without them, the alignment zones above are used.")}</p>
+                  <TtZoneEditor masterId={m.id} zones={m.ttZones} extras={m.id === info.deltaMasterId} masters={info.masters} apply={apply} />
+                </div>
+                <div className="fi-hint-editor">
+                  <h3 className="k-body-strong">{t("TrueType stems")}</h3>
+                  <p className="k-caption muted">{t("Stems for manual TrueType hints (TTFStems). Without them, the stems above are used.")}</p>
+                  <TtStemEditor masterId={m.id} stems={m.ttStems} extras={m.id === info.deltaMasterId} masters={info.masters} apply={apply} />
                 </div>
                 </div>
                 <div>
@@ -1825,6 +2069,14 @@ export function FontInfoView({ version, onChanged, onError, onGenerateInstances 
             <span className="k-body">{t("Flex hints")}</span>
             <span className="k-caption muted">{t("shallow curves in OTF exports")}</span>
           </label>
+          <h3 className="k-label fi-sub">{t("Manual TrueType hinting")}</h3>
+          <p className="k-caption muted">{t("Settings for the hints made with the TrueType Instructor. A master or an export style can set its own as custom parameters.")}</p>
+          <TtSettings params={info.customParameters} masters={info.masters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />
+          <div className="fi-hint-editor">
+            <h3 className="k-body-strong">{t("Family zones")}</h3>
+            <p className="k-caption muted">{t("Used by every style up to the size set above, so the family lines up at small sizes. Give as many zones as each master has, in the same order.")}</p>
+            <TtZoneEditor masterId="" zones={info.ttFamilyZones} extras={false} masters={info.masters} apply={apply} />
+          </div>
           <h3 className="k-label fi-sub">{t("Control instructions")}</h3>
           <p className="k-caption muted">{t("TTFAutohint control instructions, applied when exporting TrueType. One instruction per line.")}</p>
           <textarea

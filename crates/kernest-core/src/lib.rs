@@ -78,6 +78,7 @@ pub mod tokens;
 pub mod transform;
 pub mod truetype;
 pub mod tthints;
+pub mod ttparams;
 pub mod vertical;
 pub mod wizard;
 

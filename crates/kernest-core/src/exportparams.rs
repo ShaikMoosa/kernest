@@ -199,6 +199,9 @@ const VARIATION_FEATURES: &[&str] = &["rvrn", "rclt"];
 
 /// Whether a parameter of this name changes what an export builds (or is reported).
 pub fn handles(name: &str) -> bool {
+    if crate::ttparams::SETTINGS.contains(&name) {
+        return true;
+    }
     const APPLIED: &[&str] = &[
         "Add Class",
         "Add Prefix",
@@ -292,10 +295,25 @@ pub fn apply(font: &Font, params: &[CustomParameter]) -> (Font, Overrides, Vec<S
             p.value.trim()
         )
     };
+    // The font's own parameters are where they belong already; moving them again
+    // would take away the masters' values, which win over them.
+    let fonts_own = std::ptr::eq(params, font.info.custom_parameters.as_slice());
     for p in params.iter().filter(|p| !p.disabled) {
         let text = plain(&p.value);
         let value = text.as_str();
         match p.name.as_str() {
+            // TrueType hinting settings (SMO-498): the export reads them from the
+            // font, so a style's takes the place of the font's and the masters'.
+            name if crate::ttparams::SETTINGS.contains(&name) => {
+                if fonts_own {
+                    continue;
+                }
+                out.info.custom_parameters.retain(|q| q.name != name);
+                out.info.custom_parameters.push(p.clone());
+                for m in &mut out.masters {
+                    m.custom_parameters.retain(|q| q.name != name);
+                }
+            }
             "Add Class" => match name_and_code(value) {
                 Some((name, code)) => {
                     let code = code.trim_start_matches('[').trim_end_matches([']', ';']);
