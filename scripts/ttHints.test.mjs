@@ -74,7 +74,7 @@ test("picked nodes make several hints at once, as in Glyphs", async () => {
 });
 
 test("three stems make a triple, and come apart together", async () => {
-  const { canTriple, clearTriple, makeHints, makeTriple, reverseHint } = await import("../src/lib/ttHints.ts");
+  const { canTriple, clearTriple, makeHints, makeTriple, removeHint, reverseHint } = await import("../src/lib/ttHints.ts");
   const stems = makeHints("stem", [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]], true);
   const list = [stems[0], makeHints("anchor", [[3, 0]], true)[0], stems[1], stems[2]];
   assert.equal(canTriple(list, [0, 2]), false);
@@ -83,4 +83,6 @@ test("three stems make a triple, and come apart together", async () => {
   assert.deepEqual(tripled.map((h) => !!h.triple), [false, true, true, true]);
   assert.deepEqual(clearTriple(tripled, 2), [list[1], stems[0], stems[1], stems[2]]);
   assert.deepEqual(reverseHint(stems[0]), { ...stems[0], origin: [0, 1], target: [0, 0] });
+  // Removing one stem of a triple leaves the other two plain.
+  assert.deepEqual(removeHint(tripled, 2), [list[1], stems[0], stems[2]]);
 });

@@ -151,7 +151,7 @@ struct Edge {
     ink_after: bool,
 }
 
-/// Whether a point is inside the ink (even-odd, over the paths' control polygons).
+/// Whether a point is inside the ink, over the paths' control polygons.
 fn inked(paths: &[&crate::Path], x: f64, y: f64) -> bool {
     // Non-zero winding, as TrueType fills: overlapping shapes stay inked.
     let mut winding = 0;
@@ -435,11 +435,38 @@ pub fn reconcile(old: &Layer, new: &mut Layer) -> usize {
         a.iter().zip(&b).map(|(x, y)| renumbered(x, y)).collect()
     };
     let before = new.tt_hints.len();
-    new.tt_hints.retain(|h| {
-        h.nodes()
-            .all(|[p, n]| !changed.get(p).copied().unwrap_or(true) && b[p].len() > n)
-    });
+    let keep: Vec<bool> = new
+        .tt_hints
+        .iter()
+        .map(|h| {
+            h.nodes()
+                .all(|[p, n]| !changed.get(p).copied().unwrap_or(true) && b[p].len() > n)
+        })
+        .collect();
+    break_triples(&mut new.tt_hints, &keep);
+    let mut kept = keep.into_iter();
+    new.tt_hints.retain(|_| kept.next() == Some(true));
     before - new.tt_hints.len()
+}
+
+/// A triple is three triple stems of one direction, in list order. Takes apart each
+/// one that is about to lose a member, so the others don't regroup with the next.
+fn break_triples(hints: &mut [crate::TtHint], keep: &[bool]) {
+    for horizontal in [true, false] {
+        let places: Vec<usize> = (0..hints.len())
+            .filter(|&i| {
+                let h = &hints[i];
+                h.triple && h.kind == crate::TtHintKind::Stem && h.horizontal == horizontal
+            })
+            .collect();
+        for three in places.chunks(3) {
+            if three.iter().any(|&i| !keep[i]) {
+                for &i in three {
+                    hints[i].triple = false;
+                }
+            }
+        }
+    }
 }
 
 /// [`reconcile`] for every layer of every glyph in `new` that also exists in `old`.
@@ -656,6 +683,19 @@ mod tests {
                 .count()
         };
         assert_eq!((stems(true), stems(false)), (1, 2), "{hints:?}");
+    }
+
+    #[test]
+    fn a_triple_that_loses_a_stem_comes_apart() {
+        let mut hints: Vec<TtHint> = (0..6)
+            .map(|p| TtHint {
+                triple: true,
+                ..stem(p)
+            })
+            .collect();
+        break_triples(&mut hints, &[true, false, true, true, true, true]);
+        let flags: Vec<bool> = hints.iter().map(|h| h.triple).collect();
+        assert_eq!(flags, [false, false, false, true, true, true]);
     }
 
     #[test]

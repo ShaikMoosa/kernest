@@ -48,6 +48,21 @@ fn font_with_hints() -> Font {
 }
 
 #[test]
+fn a_stem_with_no_font_stem_stays_that_way() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("NoStem.glyphs");
+    let mut f = font_with_hints();
+    f.glyph_mut("H").unwrap().layers[0].tt_hints[0].stem = Some(-1);
+    write_glyphs(&f, &path).unwrap();
+    assert!(fs::read_to_string(&path).unwrap().contains("stem = -2;"));
+    let back = import(&path).unwrap().font;
+    assert_eq!(
+        back.glyph("H").unwrap().layers[0].tt_hints[0].stem,
+        Some(-1)
+    );
+}
+
+#[test]
 fn tt_hints_round_trip_through_glyphs_files() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("TT.glyphs");

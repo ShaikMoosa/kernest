@@ -135,7 +135,8 @@ export function TtPanel(p: Props) {
             <span className="spacer" />
             <button type="button" className="icon-btn" aria-label={t("Remove hint")} title={t("Remove hint (Delete)")} disabled={p.locked} onClick={p.onRemove}><CloseIcon size={14} /></button>
           </div>
-          {(sel.kind === "anchor" || sel.kind === "stem") && (
+          {/* Zones are heights, so only a snap that moves up or down has them. */}
+          {((sel.kind === "anchor" && sel.horizontal) || sel.kind === "stem") && (
             <label className="tt-card-field">
               <span className="k-caption muted">{sel.kind === "anchor" ? t("Zone") : t("Stem")}</span>
               <select className="metric-input" value={sel.stem ?? ""} disabled={p.locked} onChange={(e) => p.onChange({ ...sel, stem: e.target.value === "" ? null : Number(e.target.value) })}>

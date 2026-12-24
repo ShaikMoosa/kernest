@@ -24,7 +24,7 @@ import { classifyHeight, zoneRange, type ZoneMark } from "../lib/zones";
 import { combineSelection, extendLasso, insidePolygon, isLassoClick, selectModeFor, type LassoPt, type SelectMode } from "../lib/lasso";
 import { ColorGlyph } from "./ColorGlyph";
 import { GradientKnobs } from "./GradientKnobs";
-import { canMake, canTriple, clearTriple, hasHint, hintsFor, indexOfHint, makeDelta, makeHints, makeTriple, MARKER_ON_NODE, pickNode, reverseHint } from "../lib/ttHints";
+import { canMake, canTriple, clearTriple, hasHint, hintsFor, indexOfHint, makeDelta, makeHints, makeTriple, MARKER_ON_NODE, pickNode, removeHint, reverseHint } from "../lib/ttHints";
 import { TtPanel, type TtChoice } from "./TtPanel";
 import { PaintDialog } from "./PaintDialog";
 import { PixelPreviewPanel } from "./PixelPreviewPanel";
@@ -1262,15 +1262,27 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     return () => { live = false; };
   }, [tool, masterId, layer]);
 
+  // Why a glyph has no point numbers is said once. `onWarning` is new on every
+  // render, so it stays out of what restarts the request.
+  const ttWarn = useRef(onWarning);
+  ttWarn.current = onWarning;
+  const ttWarned = useRef("");
   useEffect(() => {
     if (tool !== "tt" || !ttShow.points) {
       setTtPoints([]);
+      ttWarned.current = "";
       return;
     }
     let live = true;
-    backend.ttPoints(glyph, masterId).then((v) => { if (live) setTtPoints(v); }, (e) => { if (live) { setTtPoints([]); onWarning?.(errorMessage(e)); } });
+    backend.ttPoints(glyph, masterId).then((v) => { if (live) setTtPoints(v); }, (e) => {
+      if (!live) return;
+      setTtPoints([]);
+      const why = errorMessage(e);
+      if (ttWarned.current !== `${glyph} ${why}`) ttWarn.current?.(translateMessage(why));
+      ttWarned.current = `${glyph} ${why}`;
+    });
     return () => { live = false; };
-  }, [tool, ttShow.points, glyph, masterId, layer, onWarning]);
+  }, [tool, ttShow.points, glyph, masterId, layer]);
 
   // SMO-499: adds the hints of a kind that the picked nodes make (the Instructor's
   // A, S, F, G and E keys, and Diagonal).
@@ -1318,7 +1330,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         e.stopImmediatePropagation();
-        saveTt((layer?.ttHints ?? []).filter((_, i) => i !== ttSel));
+        saveTt(removeHint(layer?.ttHints ?? [], ttSel));
         setTtSelHint(null);
       }
     };
@@ -4186,7 +4198,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             saveTt(hints.map((h, i) => (i === ttSel ? next : h)));
             setTtSelHint(next);
           };
-          const remove = () => { if (ttSel === null) return; saveTt(hints.filter((_, i) => i !== ttSel)); setTtSelHint(null); setTtAlso([]); };
+          const remove = () => { if (ttSel === null) return; saveTt(removeHint(hints, ttSel)); setTtSelHint(null); setTtAlso([]); };
           const triple = () => {
             if (ttSel === null) return;
             saveTt(sel?.triple ? clearTriple(hints, ttSel) : makeTriple(hints, chosen));

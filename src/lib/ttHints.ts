@@ -101,6 +101,11 @@ export function clearTriple(hints: TtHint[], place: number): TtHint[] {
   });
 }
 
+/** The list without the hint at `place`. A triple it was in comes apart. */
+export function removeHint(hints: TtHint[], place: number): TtHint[] {
+  return clearTriple(hints, place).filter((_, i) => i !== place);
+}
+
 /** Whether two node refs are the same node. */
 export const sameNode = (a: NodeRef, b: NodeRef) => a[0] === b[0] && a[1] === b[1];
 

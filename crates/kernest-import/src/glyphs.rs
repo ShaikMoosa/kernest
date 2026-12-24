@@ -1164,11 +1164,16 @@ fn tt_hints_in(ld: &glyphs_reader::Plist) -> Vec<kernest_core::TtHint> {
                 },
                 // Glyphs' TRIPLE bit of `options`.
                 triple: options & 128 != 0,
+                // Glyphs' -2 is a stem that uses no font stem, Kernest's -1.
+                // Elsewhere it is left unset.
                 stem: h
                     .get("stem")
                     .and_then(num)
                     .map(|v| v as i64)
-                    .filter(|v| *v != -2),
+                    .and_then(|v| match v {
+                        -2 => (kind == TtHintKind::Stem).then_some(-1),
+                        v => Some(v),
+                    }),
                 extra,
             })
         })

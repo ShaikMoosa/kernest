@@ -538,8 +538,9 @@ pub struct TtHint {
     pub other2: Option<NodeRef>,
     #[serde(default, skip_serializing_if = "is_round")]
     pub rounding: TtRounding,
-    /// The TrueType stem it uses, by index into the font's TT stems; `None` lets
-    /// the hint measure its own (Glyphs' `stem = -2`).
+    /// The TrueType stem a stem hint uses, or the zone a snap uses, by index into
+    /// the master's list. `None` picks one ("Auto"); -1 uses none (a stem hint's
+    /// `stem = -2` in Glyphs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stem: Option<i64>,
     /// One of the three stems of a triple hint, which keep a pixel between them.
