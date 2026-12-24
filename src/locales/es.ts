@@ -3581,4 +3581,5 @@ export const es: Dict = {
   "Place a scan or sketch behind the outline to trace it. Images never export.": "Coloca un escaneo o un boceto detrás del contorno para calcarlo. Las imágenes nunca se exportan.",
   "Click the image to drag its corners; drag just outside a corner to turn it. Shift stretches freely or turns in 15° steps. Transform works on a picked image, without slant.": "Haz clic en la imagen para arrastrar sus esquinas; arrastra justo fuera de una esquina para girarla. Mayús estira libremente o gira en pasos de 15°. Transformar actúa sobre una imagen elegida, sin inclinarla.",
   "Drag the image's corners to crop it; Alt+Ctrl-drag does the same": "Arrastra las esquinas de la imagen para recortarla; Alt+Ctrl y arrastrar hace lo mismo",
+  "Neighbouring letters": "Letras vecinas",
 };

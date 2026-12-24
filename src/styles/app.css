@@ -246,7 +246,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .line-metrics text { direction: ltr; }
 .line-metrics line { stroke: var(--k-border-strong); }
 .group-mate { fill: var(--k-text-muted); opacity: .22; pointer-events: none; }
-.context-glyph { fill: var(--k-text-muted); opacity: .45; }
+.context-glyph { fill: var(--k-text-muted); opacity: .3; }
 
 /* ---------- Edit view (S05) ---------- */
 .editor { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
@@ -1596,7 +1596,7 @@ fieldset.tt-axis { border: 0; margin: 0; min-width: 0; }
 .view-popover .row { display: flex; gap: var(--k-space-8); margin-top: var(--k-space-8); }
 /* A narrow canvas lifts the view controls clear of the tool bar. */
 .canvas-wrap { container-type: inline-size; }
-@container (max-width: 760px) { .view-controls { bottom: 80px; } }
+@container (max-width: 900px) { .view-controls { bottom: 80px; } }
 .canvas-badge { position: absolute; top: var(--k-space-12); inset-inline-start: var(--k-space-12); }
 /* The left panel and status line as on the editor screens. */
 .edit-left .search { border-color: transparent; background: var(--k-bg-subtle); }
@@ -1612,7 +1612,7 @@ fieldset.tt-axis { border: 0; margin: 0; min-width: 0; }
 .canvas-status { position: absolute; bottom: var(--k-space-8); left: var(--k-space-12); margin: 0; color: var(--k-text-muted); white-space: pre; display: flex; flex-direction: column; pointer-events: none; }
 .canvas-status .toolbar-hint { margin: 0; padding: 0; pointer-events: auto; }
 /* The first line stops short of the tool bar, which is centred. */
-.status-first { display: flex; max-width: max(200px, calc(50cqw - 220px)); white-space: nowrap; }
+.status-first { display: flex; max-width: max(200px, calc(50cqw - 220px)); white-space: pre; }
 .status-layer { overflow: hidden; text-overflow: ellipsis; min-width: 0; pointer-events: auto; }
 @container (max-width: 900px) { .status-first { max-width: calc(100cqw - 24px); } }
 .left-toggle { width: auto; flex: 1; justify-content: flex-start; padding-inline: var(--k-space-4); font: 600 13px/18px var(--k-font-ui); text-transform: none; letter-spacing: 0; color: var(--k-text-primary); }
@@ -1735,7 +1735,6 @@ input[type="checkbox"]:not(.switch):not(:disabled):hover { filter: brightness(0.
 .sb-handle { fill: var(--k-accent-default); opacity: 0.35; cursor: ew-resize; }
 .sb-handle:hover { opacity: 1; }
 .kern-drag { cursor: ew-resize; }
-@media (max-width: 1000px) { .text-inspector { width: 220px; } }
 
 /* Export: two questions, the rest under Options. */
 .export-dialog.dialog { width: min(560px, calc(100vw - 48px)); max-height: calc(100vh - 80px); }
@@ -1786,18 +1785,23 @@ input[type="checkbox"]:not(.switch):not(:disabled):hover { filter: brightness(0.
 .field-error { color: var(--k-text-danger); }
 button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; }
 
-/* Narrow window: side panels open over the canvas from buttons in the top bar. */
-.drawer-toggle { display: none; }
+/* Narrow window: the right panel stays; the left one folds into a rail that opens it as a drawer. */
+.drawer-toggle, .left-rail { display: none; }
 @media (max-width: 1199px) {
   .drawer-toggle { display: grid; }
   /* Only where there is a panel to open. */
-  :root:not(:has(.tab-panel:not([hidden]) .edit-left, .tab-panel:not([hidden]) .text-glyphs)) .drawer-start { display: none; }
-  :root:not(:has(.tab-panel:not([hidden]) .edit-sidebar, .tab-panel:not([hidden]) .text-inspector, .fontview > .glyph-props)) .drawer-end { display: none; }
+  :root:not(:has(.fontview > .glyph-props)) .drawer-end { display: none; }
+  :root:not(:has(.tab-panel:not([hidden]) .edit-sidebar, .tab-panel:not([hidden]) .text-inspector)) .drawer-keep { display: none; }
+  [data-end-hidden="yes"] .edit-sidebar, [data-end-hidden="yes"] .text-inspector { display: none; }
   .drawer-toggle[aria-pressed="true"] { background: var(--k-bg-selected); color: var(--k-text-accent); }
   .editor-columns, .textview, .fontview { position: relative; }
-  .edit-left, .edit-sidebar, .text-inspector, .text-glyphs { display: none; }
-  [data-drawer-start="open"] .edit-left, [data-drawer-start="open"] .text-glyphs { display: flex; position: absolute; top: 0; bottom: 0; inset-inline-start: 0; z-index: 40; box-shadow: var(--k-shadow-xl); }
-  [data-drawer-end="open"] .edit-sidebar, [data-drawer-end="open"] .text-inspector { display: flex; position: absolute; top: 0; bottom: 0; inset-inline-end: 0; z-index: 40; box-shadow: var(--k-shadow-xl); }
+  .left-rail { display: flex; flex-direction: column; align-items: center; gap: var(--k-space-8); width: 48px; flex: none; padding-block: var(--k-space-12); background: var(--k-bg-surface); border-inline-end: 1px solid var(--k-border-default); }
+  .edit-left, .text-glyphs { display: none; }
+  [data-drawer-start="open"] .edit-left, [data-drawer-start="open"] .textview > .text-glyphs { display: flex; position: absolute; top: 0; bottom: 0; inset-inline-start: 48px; z-index: 40; box-shadow: var(--k-shadow-xl); }
+  [data-drawer-start="open"] .rail-main { background: var(--k-bg-selected); color: var(--k-text-accent); }
+  .edit-left .text-glyphs { display: flex; }
+  .edit-sidebar, .text-inspector { width: 260px; }
+  .edit-sidebar .inspector-fields .metric-input { width: 66px; }
   .fontview, .fontview.is-list, .fontview:has(> .glyph-props) { grid-template-columns: 200px minmax(0, 1fr); }
   .fontview > .glyph-props { display: none; }
   [data-drawer-end="open"] .fontview > .glyph-props { display: flex; position: absolute; top: 0; bottom: 0; inset-inline-end: 0; width: 280px; z-index: 40; box-shadow: var(--k-shadow-xl); }

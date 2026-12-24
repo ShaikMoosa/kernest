@@ -52,6 +52,16 @@ export function glyphUnder(around: LineGlyph[], p: { x: number; y: number }, wid
   return inside(0, 0, width) ? undefined : around.find((g) => inside(g.x, g.y, g.width));
 }
 
+/** The letters a glyph's spacing is judged between, by its character: H and O
+ * around Latin capitals, n and o around lowercase, zeros around figures. */
+export function spacingControls(unicode: string | null): [string, string] | null {
+  if (!unicode) return null;
+  const c = String.fromCodePoint(parseInt(unicode, 16));
+  if (/^[0-9]$/.test(c)) return ["zero", "zero"];
+  if (!/\p{Script=Latin}/u.test(c)) return null;
+  return /\p{Lu}/u.test(c) ? ["H", "O"] : /\p{Ll}/u.test(c) ? ["n", "o"] : null;
+}
+
 /** The text that puts one glyph on a line by itself. */
 export const glyphText = (name: string) => `/${name} `;
 
