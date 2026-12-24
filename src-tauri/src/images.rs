@@ -15,6 +15,7 @@ use crate::commands::{
     LayerView,
 };
 use crate::docs::Doc;
+use crate::picture;
 
 /// Replaces one layer's annotations (one undoable step).
 #[tauri::command]
@@ -68,13 +69,12 @@ pub fn add_layer_image(
     file: String,
 ) -> CmdResult<LayerView> {
     let bytes = std::fs::read(&file).map_err(|e| format!("Couldn't read the image: {e}"))?;
-    let (w, h) = image_size(&bytes).ok_or("Kernest can show PNG, JPEG and GIF images.")?;
+    picture::size(&bytes).ok_or(picture::UNSUPPORTED)?;
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     ensure_glyph_unlocked(&doc.font, &glyph)?;
     let stored = relative_to_font(doc.path.as_deref(), Path::new(&file));
-    // Points: images carry no reliable resolution here, so one pixel is one point.
-    let _ = (w, h);
+    // Images carry no reliable resolution here, so one pixel is one font unit.
     let image = LayerImage {
         path: stored,
         x: 0.0,
@@ -156,14 +156,14 @@ fn probe_image(file: &Path) -> Result<(u32, u32), String> {
     std::fs::File::open(file)
         .and_then(|f| f.take(PROBE_BYTES).read_to_end(&mut head))
         .map_err(|e| format!("couldn't read it ({e})."))?;
-    let size = match image_size(&head) {
+    let size = match picture::size(&head) {
         Some(s) => Some(s),
         None if len > PROBE_BYTES => std::fs::read(file)
             .map_err(|e| format!("couldn't read it ({e})."))
-            .map(|b| image_size(&b))?,
+            .map(|b| picture::size(&b))?,
         None => None,
     };
-    size.ok_or_else(|| "Kernest can show PNG, JPEG and GIF images.".into())
+    size.ok_or_else(|| picture::UNSUPPORTED.into())
 }
 
 /// Font View: image files dropped on the grid become the layer images of the glyphs
@@ -269,12 +269,18 @@ pub fn layer_image_data(
         return Ok(None);
     };
     let file = resolve(doc.path.as_deref(), &img.path);
-    let read = std::fs::read(&file).ok();
-    let (data_url, (width, height)) =
-        match read.as_deref().and_then(|b| image_size(b).map(|s| (b, s))) {
-            Some((b, size)) => (Some(format!("data:{};base64,{}", mime(b), base64(b))), size),
-            None => (None, (0, 0)),
-        };
+    // A big picture doesn't hold up everything else while it is decoded.
+    drop(guard);
+    let shown = std::fs::read(&file)
+        .ok()
+        .and_then(|b| picture::viewable(b).ok());
+    let (data_url, (width, height)) = match shown {
+        Some(p) => (
+            Some(format!("data:{};base64,{}", p.mime, base64(&p.data))),
+            (p.width, p.height),
+        ),
+        None => (None, (0, 0)),
+    };
     Ok(Some(ImageData {
         data_url,
         width,
@@ -689,7 +695,7 @@ mod tests {
         assert_eq!(probe_image(&dir.join("a.png")), Ok((300, 200)));
         assert_eq!(
             probe_image(&dir.join("b.bmp")).unwrap_err(),
-            "Kernest can show PNG, JPEG and GIF images."
+            "Kernest can show PNG, JPEG, GIF, TIFF, PSD and PDF images."
         );
         assert!(probe_image(&dir.join("missing.png"))
             .unwrap_err()

@@ -3,11 +3,12 @@
 
 use kernest_core::model::{Anchor, Layer, Shape};
 use kernest_core::transform::{self, Selection};
-use kernest_core::{background, measure, structure, Guide};
+use kernest_core::{background, measure, structure, Font, Guide};
+use serde::Serialize;
 
 use crate::commands::{
-    doc_mut, ensure_glyph_unlocked, layer_view_font, layer_view_of, lock, to_component, to_path,
-    CmdResult, ComponentInput, Document, LayerView, PathDto,
+    doc_mut, ensure_glyph_unlocked, layer_view_font, layer_view_of, lock, status, to_component,
+    to_path, CmdResult, ComponentInput, DocStatus, Document, LayerView, PathDto,
 };
 use crate::docs::Doc;
 
@@ -346,6 +347,64 @@ pub fn background_edit(
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     background_edit_in(doc, &glyph, &master_id, edit, &selection)
+}
+
+#[derive(Serialize)]
+pub struct BackgroundsChanged {
+    status: DocStatus,
+    /// How many glyphs changed.
+    count: usize,
+}
+
+/// Font-wide background changes as one undoable step.
+fn apply_backgrounds(
+    doc: &mut Document,
+    next: Font,
+    count: usize,
+) -> CmdResult<BackgroundsChanged> {
+    if count > 0
+        && doc
+            .history
+            .apply_font(&mut doc.font, next)
+            .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(BackgroundsChanged {
+        status: status(doc),
+        count,
+    })
+}
+
+/// Assign Background: the named glyphs' backgrounds become their drawings in another
+/// font (a file, or one that is open).
+#[tauri::command]
+pub fn assign_background(
+    app: tauri::AppHandle,
+    state: Doc,
+    path: String,
+    glyphs: Vec<String>,
+    master_id: String,
+) -> CmdResult<BackgroundsChanged> {
+    let source = crate::docs::source_font(&app, &path)?;
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let (next, count) = background::assign_from(&doc.font, &source, &glyphs, &master_id)
+        .map_err(|e| e.to_string())?;
+    apply_backgrounds(doc, next, count)
+}
+
+/// Clears the backgrounds of the named glyphs.
+#[tauri::command]
+pub fn clear_backgrounds(
+    state: Doc,
+    glyphs: Vec<String>,
+    master_id: String,
+) -> CmdResult<BackgroundsChanged> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let (next, count) = background::clear_all(&doc.font, &glyphs, &master_id);
+    apply_backgrounds(doc, next, count)
 }
 
 fn measure_in(

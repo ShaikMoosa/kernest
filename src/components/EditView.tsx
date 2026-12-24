@@ -1,4 +1,5 @@
 import { askUser } from "../lib/confirm";
+import { corners, cropTo, imageBounds, resize, rotate, shownPart, toImage, transformImage } from "../lib/imageTransform";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { componentMatrix, componentParts, endNear, featureT, insertOnSegment, joinEnds, mirrorHandle, nearestT, nudgeProportional, openAt } from "../lib/pathGestures";
 import { TextGlyphList } from "./TextGlyphList";
@@ -305,7 +306,11 @@ interface Props {
   showSidebar?: boolean;
   onToggleSidebar?: () => void;
   /** Toolbar view toggles (Nodes, Metrics, Anchors, Guides, Background), shared with the View menu. */
-  onToggleView?: (view: "nodes" | "metrics" | "anchors" | "guides" | "background" | "zones") => void;
+  onToggleView?: (view: "nodes" | "metrics" | "anchors" | "guides" | "background" | "zones" | "backgroundNodes" | "snapBackground") => void;
+  /** Nodes also snap to the shown background's points. */
+  snapToBackground?: boolean;
+  onAssignBackground?: () => void;
+  onClearBackgrounds?: () => void;
   /** The current master's id; `masterId` differs when a brace or bracket layer is open. */
   masterKey?: string;
   /** Switches this tab to another layer (a layer key). */
@@ -375,7 +380,7 @@ function AnchorMark({ at, shape, className }: { at: { x: number; y: number }; sh
   return <circle cx={at.x} cy={at.y} r={5} className={className} />;
 }
 
-export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, onView }: Props) {
+export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, onView }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -601,7 +606,14 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   // Placed image: its picture, a live drag offset, and the panel.
   const [imageData, setImageData] = useState<ImageData | null>(null);
   const [imgDrag, setImgDrag] = useState<{ dx: number; dy: number } | null>(null);
+  // A clicked image shows handles; while one is dragged the new shape is previewed.
+  const [imgSel, setImgSel] = useState(false);
+  const [imgEdit, setImgEdit] = useState<LayerImage | null>(null);
+  const [imgCropping, setImgCropping] = useState(false);
+  const imgHandle = useRef<{ kind: "scale" | "rotate" | "crop"; corner: number } | null>(null);
+  useEffect(() => { setImgSel(false); setImgEdit(null); setImgCropping(false); }, [glyph, masterId]);
   const [imageOpen, setImageOpen] = useState(false);
+  const [backgroundOpen, setBackgroundOpen] = useState(false);
   // sbix bitmaps and the SVG drawing (S63): which one is shown on the canvas.
   const [pictures, setPictures] = useState<GlyphPicture[]>([]);
   const [picturesOpen, setPicturesOpen] = useState(false);
@@ -1071,7 +1083,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     });
   }, [glyph, masterId, accept, onError]);
 
-  /** Glyph › Add Image… (or the Image panel): pick a file and place it. */
+  /** The Image panel: pick a file and place it. */
   const addImage = useCallback(async () => {
     try {
       const file = await pickImage();
@@ -1154,12 +1166,6 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     window.addEventListener("keydown", on, true);
     return () => window.removeEventListener("keydown", on, true);
   }, [active, tool, annSel, setAnnSel, layer, saveAnnotations]);
-  useEffect(() => {
-    if (!active) return;
-    const on = () => { addImage(); };
-    window.addEventListener("kernest:add-image", on);
-    return () => window.removeEventListener("kernest:add-image", on);
-  }, [active, addImage]);
 
   /** Runs a stroke command and shows the layer it returns. */
   const strokeCall = useCallback((run: () => Promise<LayerView>) => {
@@ -1466,7 +1472,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const applyTransform = (patch: Partial<typeof tf>) => {
     const v = { ...tf, sx: 100, sy: 100, rot: 0, kx: 0, ky: 0, mh: false, mv: false, ...patch };
     if (!v.mh && !v.mv) setLastTf(patch);
-    const b = contentBounds();
+    // With the image picked and no outline selected, the palette works on the image.
+    const { selection, compSel, anchorSel } = latest.current;
+    const picked = selection.size + compSel.size + anchorSel.size === 0 ? handleImage() : null;
+    const b = picked ? imageBounds(picked, shownPart(picked, imageData!.width, imageData!.height)) : contentBounds();
     // Past the nine box points: a height of the font, or the point the tools turn about.
     const metrics = latest.current.layer?.metrics;
     const heights = metrics ? [0, metrics.xHeight / 2, metrics.xHeight, metrics.capHeight / 2, metrics.capHeight] : [];
@@ -1479,6 +1488,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     // Same order as the engine's panel affine: scale, skew, rotate, mirror.
     // The engine wraps it about the origin, so it is sent without a shift.
     const affine = mulAffine(mirror, mulAffine(rotate, mulAffine(skew, scale)));
+    if (picked) {
+      strokeCall(() => backend.setLayerImage(glyph, masterId, transformImage(picked, affine, o)));
+      return;
+    }
     const bg = latest.current.editingBackground;
     chain.current = chain.current.then(async () => {
       try {
@@ -1512,6 +1525,13 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const l = latest.current.layer;
     const xs: number[] = l ? [0, l.width, l.width / 2] : [0];
     const ys: number[] = l ? [0, l.metrics.xHeight, l.metrics.capHeight, l.metrics.ascender, l.metrics.descender] : [0];
+    if (snapToBackground && showBackground && !latest.current.editingBackground) {
+      for (const p of l?.background?.paths ?? []) {
+        for (const n of p.nodes) {
+          if (n.kind !== "offcurve") { xs.push(n.x); ys.push(n.y); }
+        }
+      }
+    }
     drag.current?.base.forEach((p, pi) => {
       if (p.locked) return;
       p.nodes.forEach((n, ni) => {
@@ -1756,13 +1776,26 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   function hitImage(wp: Pt): boolean {
     const im = layer?.image;
     if (!im || im.locked || !showImage || !imageData?.width) return false;
-    // Into the image's own frame: undo the position, the rotation and the scale.
-    const r = (-(im.angle ?? 0) * Math.PI) / 180;
-    const dx = wp.x - im.x, dy = wp.y - im.y;
-    const lx = (dx * Math.cos(r) - dy * Math.sin(r)) / im.scaleX;
-    const ly = (dx * Math.sin(r) + dy * Math.cos(r)) / im.scaleY;
-    const [cx, cy, cw, ch] = im.crop ?? [0, 0, imageData.width, imageData.height];
-    return lx >= cx && lx <= cx + cw && ly >= cy && ly <= cy + ch;
+    const l = toImage(im, wp);
+    const [cx, cy, cw, ch] = shownPart(im, imageData.width, imageData.height);
+    return l.x >= cx && l.x <= cx + cw && l.y >= cy && l.y <= cy + ch;
+  }
+
+  /** The selected image, when its handles can be used. */
+  function handleImage(): LayerImage | null {
+    const im = layer?.image;
+    return imgSel && activeTool === "select" && im && !im.locked && !editingBackground && showImage && imageData?.width ? im : null;
+  }
+
+  /** The handle under a screen point: a corner to resize (or crop), or just outside it to turn. */
+  function imageHandleAt(sp: Pt, wp: Pt, crop: boolean): { kind: "scale" | "rotate" | "crop"; corner: number } | null {
+    const im = handleImage();
+    if (!im) return null;
+    const at = corners(im, shownPart(im, imageData!.width, imageData!.height)).map((c) => toScreen(c.x, c.y));
+    const near = at.map((c) => Math.hypot(c.x - sp.x, c.y - sp.y));
+    const corner = near.indexOf(Math.min(...near));
+    if (near[corner] <= HIT + 3) return { kind: crop ? "crop" : "scale", corner };
+    return near[corner] <= HIT + 20 && !hitImage(wp) ? { kind: "rotate", corner } : null;
   }
 
   function hitComponent(wp: Pt): number | null {
@@ -1834,6 +1867,14 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       onWarning?.(t("This glyph is locked. Unlock it to edit."));
       return;
     }
+
+    const grabbed = imageHandleAt(sp, wp, imgCropping || (e.altKey && (e.ctrlKey || e.metaKey)));
+    if (grabbed) {
+      imgHandle.current = grabbed;
+      drag.current = { mode: "image-handle", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
+      return;
+    }
+    if (activeTool === "select") setImgSel(false);
 
     if (activeTool === "measure") {
       const p = { x: Math.round(wp.x * 10) / 10, y: Math.round(wp.y * 10) / 10 };
@@ -2069,6 +2110,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           const selMode = selectModeFor(e);
           if (selMode === "replace") { setSelection(new Set()); setCompSel(new Set()); setAnchorSel(new Set()); }
           if (selMode === "replace" && hitImage(wp)) {
+            setImgSel(true);
+            setImageOpen(true);
+            setBackgroundOpen(true);
             drag.current = { mode: "image", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
             return;
           }
@@ -2209,6 +2253,15 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     if (!d.moved && Math.hypot(sp.x - d.startScreen.x, sp.y - d.startScreen.y) < 3) return;
     d.moved = true;
 
+    if (d.mode === "image-handle") {
+      const im = layer?.image, h = imgHandle.current;
+      if (!im || !h || !imageData?.width) return;
+      const crop = shownPart(im, imageData.width, imageData.height);
+      setImgEdit(h.kind === "rotate" ? rotate(im, crop, d.startWorld, wp, e.shiftKey)
+        : h.kind === "crop" ? cropTo(im, imageData.width, imageData.height, h.corner, wp)
+        : resize(im, crop, h.corner, wp, e.shiftKey));
+      return;
+    }
     if (d.mode === "image") {
       setImgDrag({ dx: Math.round(wp.x - d.startWorld.x), dy: Math.round(wp.y - d.startWorld.y) });
       return;
@@ -2398,6 +2451,13 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       const sp = local(e);
       const fitted = zoomToRect(view, d.startScreen, sp, size.w, size.h);
       setView(fitted ?? zoomView(view, e.altKey ? 0.5 : 2, d.startScreen));
+      return;
+    }
+    if (d.mode === "image-handle") {
+      imgHandle.current = null;
+      const next = imgEdit;
+      if (next && d.moved && next !== layer?.image) strokeCall(() => backend.setLayerImage(glyph, masterId, next)).then(() => setImgEdit(null));
+      else setImgEdit(null);
       return;
     }
     if (d.mode === "image") {
@@ -3257,6 +3317,90 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     commit(paths, next);
   };
 
+  const imagePanels = (<>
+        <div className="transform-panel background-panel">
+          <button type="button" className="transform-head" aria-expanded={backgroundOpen} onClick={() => setBackgroundOpen((o) => !o)}>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+            {t("Background")}
+          </button>
+          {backgroundOpen && (
+            <div className="transform-body">
+              <div className="hints-add">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={onAssignBackground}>{t("Assign from another font…")}</button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={onClearBackgrounds}>{t("Clear in selected glyphs")}</button>
+              </div>
+              <label className="check-row">
+                <input type="checkbox" checked={showBackgroundNodes} onChange={() => onToggleView?.("backgroundNodes")} />
+                <span className="k-body">{t("Show background nodes")}</span>
+              </label>
+              <label className="check-row">
+                <input type="checkbox" checked={snapToBackground} onChange={() => onToggleView?.("snapBackground")} />
+                <span className="k-body">{t("Snap to background")}</span>
+              </label>
+            </div>
+          )}
+        </div>
+        <div className="transform-panel image-panel">
+          <button type="button" className="transform-head" aria-expanded={imageOpen} onClick={() => setImageOpen((o) => !o)}>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+            {t("Image")}
+            {layer.image && <span className="k-caption muted">{layer.image.path.split(/[\\/]/).pop()}</span>}
+          </button>
+          {imageOpen && (() => {
+            const disabled = editingBackground || layer.glyphLocked;
+            const im = layer.image;
+            if (!im) {
+              return (
+                <div className="transform-body">
+                  <p className="k-caption muted stroke-note">{t("Place a scan or sketch behind the outline to trace it. Images never export.")}</p>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={addImage}>{t("Add Image…")}</button>
+                </div>
+              );
+            }
+            const w = imageData?.width ?? 0, h = imageData?.height ?? 0;
+            const put = (patch: Partial<LayerImage>) => strokeCall(() => backend.setLayerImage(glyph, masterId, { ...im, ...patch }));
+            return (
+              <div className="transform-body stroke-body">
+                {!imageData?.dataUrl && <p className="notice notice-warning k-caption">{t("Image not found: {file}", { file: imageData?.file ?? im.path })}</p>}
+                <div className="part-scale">
+                  <MetricField onInvalid={onError} label="X" value={im.x} disabled={disabled || im.locked} onCommit={(v) => put({ x: v })} />
+                  <MetricField onInvalid={onError} label="Y" value={im.y} disabled={disabled || im.locked} onCommit={(v) => put({ y: v })} />
+                </div>
+                <div className="part-scale">
+                  <MetricField onInvalid={onError} label={t("W")} value={w ? w * im.scaleX : null} disabled={disabled || im.locked || !w} onCommit={(v) => w && put({ scaleX: v / w })} />
+                  <MetricField onInvalid={onError} label={t("H")} value={h ? h * im.scaleY : null} disabled={disabled || im.locked || !h} onCommit={(v) => h && put({ scaleY: v / h })} />
+                  <MetricField onInvalid={onError} decimals label={t("Rotate °")} value={im.angle ?? 0} disabled={disabled || im.locked} onCommit={(v) => put({ angle: v })} />
+                </div>
+                <label className="check-row" title={t("A locked image can't be moved or changed")}>
+                  <input type="checkbox" checked={!!im.locked} disabled={disabled} onChange={(e) => put({ locked: e.target.checked })} />
+                  <span className="k-body">{t("Lock image")}</span>
+                </label>
+                <div className="hints-add">
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled || im.locked || !w}
+                    title={t("Show only the part of the image inside the glyph's width, from descender to ascender")}
+                    onClick={() => {
+                      const { ascender, descender } = layer.metrics;
+                      const cx = Math.max(0, (0 - im.x) / im.scaleX), cy = Math.max(0, (descender - im.y) / im.scaleY);
+                      const cw = Math.min(w - cx, layer.width / im.scaleX), ch = Math.min(h - cy, (ascender - descender) / im.scaleY);
+                      if (cw > 0 && ch > 0) put({ crop: [cx, cy, cw, ch] });
+                    }}>{t("Crop to Layer Bounds")}</button>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled || im.locked || !im.crop} onClick={() => put({ crop: null })}>{t("Reset Crop")}</button>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled || im.locked || !w} aria-pressed={imgCropping}
+                    title={t("Drag the image's corners to crop it; Alt+Ctrl-drag does the same")}
+                    onClick={() => { setImgCropping((c) => !c); setImgSel(true); }}>{t("Crop by dragging")}</button>
+                </div>
+                <p className="k-caption muted">{t("Click the image to drag its corners; drag just outside a corner to turn it. Shift stretches freely or turns in 15° steps. Transform works on a picked image, without slant.")}</p>
+                <div className="hints-add">
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={!imageData?.dataUrl} onClick={() => imageData && revealItemInDir(imageData.file).catch(onError)}>{t("Reveal")}</button>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={addImage}>{t("Replace…")}</button>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => strokeCall(() => backend.setLayerImage(glyph, masterId, null))}>{t("Remove")}</button>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+  </>);
+
   return (
     <div className="editor">
       <div className="editor-columns">
@@ -3609,7 +3753,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           })}
           {/* Placed image (a scan to trace): never exports; shown for empty glyphs too. */}
           {layer.image && (showImage || (paths.length === 0 && comps.length === 0)) && (() => {
-            const im = layer.image;
+            const im = imgEdit ?? layer.image;
             const off = imgDrag ?? { dx: 0, dy: 0 };
             const ok = imageData?.dataUrl && imageData.width > 0;
             if (!ok) {
@@ -3630,10 +3774,25 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                 <g transform={`translate(${im.x + off.dx} ${im.y + off.dy}) rotate(${im.angle ?? 0}) scale(${im.scaleX} ${-im.scaleY})`}>
                   <clipPath id={clipId}><rect x={crop[0]} y={-(crop[1] + crop[3])} width={crop[2]} height={crop[3]} /></clipPath>
                   <image href={imageData!.dataUrl!} x={0} y={-h} width={w} height={h} clipPath={`url(#${clipId})`} preserveAspectRatio="none" className={`layer-image${im.locked ? " is-locked" : ""}`} />
-                  <rect x={crop[0]} y={-(crop[1] + crop[3])} width={crop[2]} height={crop[3]} className="layer-image-frame" vectorEffect="non-scaling-stroke" />
+                  <rect x={crop[0]} y={-(crop[1] + crop[3])} width={crop[2]} height={crop[3]} className={`layer-image-frame${imgSel ? " is-selected" : ""}`} vectorEffect="non-scaling-stroke" />
                 </g>
               </g>
             );
+          })()}
+          {/* Handles of a selected image: corners resize or crop, just outside them turns. */}
+          {(() => {
+            const sel = handleImage();
+            if (!sel) return null;
+            const off = imgDrag ?? { dx: 0, dy: 0 };
+            const im = imgEdit ?? sel;
+            const at = corners(im, shownPart(im, imageData!.width, imageData!.height)).map((c) => toScreen(c.x + off.dx, c.y + off.dy));
+            const mid = { x: (at[0].x + at[2].x) / 2, y: (at[0].y + at[2].y) / 2 };
+            return at.map((c, i) => (
+              <g key={`imgh${i}`}>
+                <circle cx={c.x + Math.sign(c.x - mid.x) * 12} cy={c.y + Math.sign(c.y - mid.y) * 12} r={9} className="image-turn" />
+                <rect x={c.x - 4.5} y={c.y - 4.5} width={9} height={9} className={`image-handle${imgCropping ? " is-crop" : ""}`} style={{ cursor: (c.x - mid.x) * (c.y - mid.y) > 0 ? "nwse-resize" : "nesw-resize" }} />
+              </g>
+            ));
           })()}
           {/* sbix bitmap or SVG drawing (S63), when one is chosen in its panel. */}
           {shownPicture !== null && (() => {
@@ -4367,6 +4526,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       </div>
       {showSidebar && (
         <aside className="edit-sidebar" aria-label={t("Sidebar")}>
+        {/* A picked image brings its panels to the top of the sidebar. */}
+        {imgSel && imagePanels}
         {showInfo && <><header className="inspector-head">
           <h2 className="k-title"><bdi>{hasSelection ? selectionTitle : layer.glyph}</bdi></h2>
           <span className="k-caption muted">{hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
@@ -4911,61 +5072,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             );
           })()}
         </div>
-        <div className="transform-panel image-panel">
-          <button type="button" className="transform-head" aria-expanded={imageOpen} onClick={() => setImageOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Image")}
-            {layer.image && <span className="k-caption muted">{layer.image.path.split(/[\\/]/).pop()}</span>}
-          </button>
-          {imageOpen && (() => {
-            const disabled = editingBackground || layer.glyphLocked;
-            const im = layer.image;
-            if (!im) {
-              return (
-                <div className="transform-body">
-                  <p className="k-caption muted stroke-note">{t("Place a scan or sketch behind the outline to trace it. Images never export.")}</p>
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={addImage}>{t("Add Image…")}</button>
-                </div>
-              );
-            }
-            const w = imageData?.width ?? 0, h = imageData?.height ?? 0;
-            const put = (patch: Partial<LayerImage>) => strokeCall(() => backend.setLayerImage(glyph, masterId, { ...im, ...patch }));
-            return (
-              <div className="transform-body stroke-body">
-                {!imageData?.dataUrl && <p className="notice notice-warning k-caption">{t("Image not found: {file}", { file: imageData?.file ?? im.path })}</p>}
-                <div className="part-scale">
-                  <MetricField onInvalid={onError} label="X" value={im.x} disabled={disabled || im.locked} onCommit={(v) => put({ x: v })} />
-                  <MetricField onInvalid={onError} label="Y" value={im.y} disabled={disabled || im.locked} onCommit={(v) => put({ y: v })} />
-                </div>
-                <div className="part-scale">
-                  <MetricField onInvalid={onError} label={t("W")} value={w ? w * im.scaleX : null} disabled={disabled || im.locked || !w} onCommit={(v) => w && put({ scaleX: v / w })} />
-                  <MetricField onInvalid={onError} label={t("H")} value={h ? h * im.scaleY : null} disabled={disabled || im.locked || !h} onCommit={(v) => h && put({ scaleY: v / h })} />
-                  <MetricField onInvalid={onError} decimals label={t("Rotate °")} value={im.angle ?? 0} disabled={disabled || im.locked} onCommit={(v) => put({ angle: v })} />
-                </div>
-                <label className="check-row" title={t("A locked image can't be moved or changed")}>
-                  <input type="checkbox" checked={!!im.locked} disabled={disabled} onChange={(e) => put({ locked: e.target.checked })} />
-                  <span className="k-body">{t("Lock image")}</span>
-                </label>
-                <div className="hints-add">
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled || im.locked || !w}
-                    title={t("Show only the part of the image inside the glyph's width, from descender to ascender")}
-                    onClick={() => {
-                      const { ascender, descender } = layer.metrics;
-                      const cx = Math.max(0, (0 - im.x) / im.scaleX), cy = Math.max(0, (descender - im.y) / im.scaleY);
-                      const cw = Math.min(w - cx, layer.width / im.scaleX), ch = Math.min(h - cy, (ascender - descender) / im.scaleY);
-                      if (cw > 0 && ch > 0) put({ crop: [cx, cy, cw, ch] });
-                    }}>{t("Crop to Layer Bounds")}</button>
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled || im.locked || !im.crop} onClick={() => put({ crop: null })}>{t("Reset Crop")}</button>
-                </div>
-                <div className="hints-add">
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={!imageData?.dataUrl} onClick={() => imageData && revealItemInDir(imageData.file).catch(onError)}>{t("Reveal")}</button>
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={addImage}>{t("Replace…")}</button>
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => strokeCall(() => backend.setLayerImage(glyph, masterId, null))}>{t("Remove")}</button>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
+        {!imgSel && imagePanels}
         {(!simple || pictures.length > 0) && (
         <div className="transform-panel pictures-panel">
           <button type="button" className="transform-head" aria-expanded={picturesOpen} onClick={() => setPicturesOpen((o) => !o)}>

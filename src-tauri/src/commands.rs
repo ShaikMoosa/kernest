@@ -212,6 +212,9 @@ pub struct GlyphSummary {
     /// The shown master's layer has review notes on it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     annotations: bool,
+    /// The placed image in the shown master's layer, for the Font View cell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    image: Option<kernest_core::LayerImage>,
     /// The glyph's category, subcategory, case, script or sort name is set by hand.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     custom_info: bool,
@@ -662,6 +665,7 @@ fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> 
                     _ => false,
                 },
                 annotations: layer.is_some_and(|l| !l.annotations.is_empty()),
+                image: layer.and_then(|l| l.image.clone()),
                 custom_info: g.category_override.is_some()
                     || g.subcategory_override.is_some()
                     || g.case_override.is_some()

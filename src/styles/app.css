@@ -969,6 +969,8 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .hint-row { display: flex; align-items: flex-end; gap: var(--k-space-8); }
 .hint-row .select { height: var(--k-control-md); }
 .hints-add { display: flex; gap: var(--k-space-8); }
+.image-panel .hints-add, .background-panel .hints-add { flex-wrap: wrap; }
+.image-panel .transform-body > p, .image-panel .part-scale, .background-panel .transform-body > * { min-width: 0; max-width: 100%; }
 .hints-note { margin: 0; }
 .snap-line { stroke: var(--k-canvas-snap); stroke-width: 1; opacity: 0.85; }
 .zone-band { fill: var(--k-editor-hint-color, var(--k-accent-default)); opacity: 0.07; }
@@ -1205,6 +1207,11 @@ hr.menu-separator { border: 0; }
 .shape-row.is-selected { background: var(--k-accent-subtle, rgba(99,91,255,0.12)); }
 .layer-image { opacity: 0.55; }
 .layer-image-frame { fill: none; stroke: var(--k-border-strong); stroke-width: 1px; stroke-dasharray: 4 3; }
+.layer-image-frame.is-selected { stroke: var(--k-accent-default); }
+.image-handle { fill: var(--k-bg-surface); stroke: var(--k-accent-default); stroke-width: 1.5px; }
+.image-handle.is-crop { fill: var(--k-accent-default); }
+.image-turn { fill: transparent; cursor: grab; }
+.cell-image.is-faint { opacity: 0.3; }
 .glyph-picture { opacity: 0.85; }
 .glyph-picture.is-bitmap { image-rendering: pixelated; }
 .glyph-picture-frame { fill: none; stroke: var(--k-status-success, #3a9a3a); stroke-width: 1px; stroke-dasharray: 5 3; }
