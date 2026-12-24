@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CloseIcon } from "./Icons";
 import { backend, type SaveFormat } from "../lib/backend";
 import { t, translateMessage } from "../lib/i18n";
+import { useStable } from "../lib/useStable";
 
 interface Props {
   defaultName: string;
@@ -26,15 +27,12 @@ export function SaveAsDialog({ defaultName, glyphsVersion, master, masterCount, 
   const version = format === "glyphspackage" && chosen < 3 ? 3 : chosen;
   const glyphs = format === "glyphs" || format === "glyphspackage";
   const key = `${format} ${glyphs ? version : ""}`;
-  const [checked, setChecked] = useState<{ key: string; notes: string[]; error?: boolean }>({ key: "kernest ", notes: [] });
+  const [checked, setChecked] = useState<{ key: string; notes: string[]; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     // A .kernest font holds everything.
-    if (format === "kernest") {
-      setChecked({ key, notes: [] });
-      return;
-    }
+    if (format === "kernest") return;
     let current = true;
     backend.saveAsCheck(format, version, master.id).then(
       (notes) => { if (current) setChecked({ key, notes }); },
@@ -44,8 +42,9 @@ export function SaveAsDialog({ defaultName, glyphsVersion, master, masterCount, 
   }, [key, format, version, master.id]);
 
   // Nothing is saved before what it would lose has been listed.
-  const ready = checked.key === key;
-  const notes = ready ? checked.notes.map((n) => translateMessage(n)) : [];
+  const result = format === "kernest" ? { notes: [], error: false } : checked?.key === key ? checked : null;
+  const ready = result !== null;
+  const notes = result?.notes.map((n) => translateMessage(n)) ?? [];
   if (ready && format === "ufo" && masterCount > 1) {
     notes.unshift(t("A UFO holds one weight: a copy of {master} is saved and this font stays as it is.", { master: master.name }));
   }
@@ -58,7 +57,7 @@ export function SaveAsDialog({ defaultName, glyphsVersion, master, masterCount, 
   ];
 
   const submit = async () => {
-    if (busy || !ready || checked.error || !name.trim()) return;
+    if (busy || !result || result.error || !name.trim()) return;
     setBusy(true);
     try {
       await onSave(format, name.trim(), version);
@@ -67,20 +66,29 @@ export function SaveAsDialog({ defaultName, glyphsVersion, master, masterCount, 
     }
   };
 
+  // Listened to on the element: it keeps the keyboard, and isn't a control itself.
+  const dialog = useRef<HTMLDialogElement>(null);
+  const onKey = useStable((e: KeyboardEvent) => {
+    // The app's shortcuts don't act behind the dialog.
+    e.stopPropagation();
+    if (e.key === "Escape" && !busy) onCancel();
+    if (e.key === "Tab") {
+      const els = [...(dialog.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), select:not(:disabled)") ?? [])];
+      if (e.shiftKey && document.activeElement === els[0]) { e.preventDefault(); els.at(-1)?.focus(); }
+      else if (!e.shiftKey && document.activeElement === els.at(-1)) { e.preventDefault(); els[0]?.focus(); }
+    }
+  });
+  useEffect(() => {
+    const element = dialog.current;
+    element?.addEventListener("keydown", onKey);
+    return () => element?.removeEventListener("keydown", onKey);
+  }, [onKey]);
+
   return (
     <div className="scrim" role="presentation">
-      <form className="dialog save-as-dialog" role="dialog" aria-modal="true" aria-labelledby="save-as-title" tabIndex={-1}
-        onSubmit={(e) => { e.preventDefault(); void submit(); }}
-        onKeyDown={(e) => {
-          // The app's shortcuts don't act behind the dialog.
-          e.stopPropagation();
-          if (e.key === "Escape" && !busy) onCancel();
-          if (e.key === "Tab") {
-            const els = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), select:not(:disabled)")];
-            if (e.shiftKey && document.activeElement === els[0]) { e.preventDefault(); els.at(-1)?.focus(); }
-            else if (!e.shiftKey && document.activeElement === els.at(-1)) { e.preventDefault(); els[0]?.focus(); }
-          }
-        }}>
+      {/* Not showModal: messages about a failed save have to stay above it. */}
+      <dialog ref={dialog} open className="dialog save-as-dialog" aria-modal="true" aria-labelledby="save-as-title" tabIndex={-1}>
+      <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <header className="dialog-header">
           <h2 id="save-as-title" className="k-subtitle">{t("Save as")}</h2>
           <button type="button" className="icon-btn" aria-label={t("Close")} disabled={busy} onClick={onCancel}><CloseIcon /></button>
@@ -110,23 +118,24 @@ export function SaveAsDialog({ defaultName, glyphsVersion, master, masterCount, 
               <option value={2} disabled={format === "glyphspackage"}>2</option>
             </select>
           </label>
-          <div role="status">
-            {!ready && <p className="notice save-notes k-label muted">{t("Checking what the format can hold…")}</p>}
+          <output className="save-status">
+            {!ready && <span className="notice save-notes k-label muted">{t("Checking what the format can hold…")}</span>}
             {notes.length > 0 && (
-              <div className={`notice save-notes k-label${checked.error ? " notice-danger" : ""}`}>
-                {notes.map((n) => <p key={n}>⚠ {n}</p>)}
-                {!checked.error && <p>{t("Nothing is dropped without asking.")}</p>}
-              </div>
+              <span className={`notice save-notes k-label${result?.error ? " notice-danger" : ""}`}>
+                {notes.map((n) => <span key={n}>⚠ {n}</span>)}
+                {!result?.error && <span>{t("Nothing is dropped without asking.")}</span>}
+              </span>
             )}
-          </div>
+          </output>
           <p className="k-body muted">{t("An opened .glyphs or UFO is saved back in place with {shortcut}.", { shortcut: saveShortcut })}</p>
         </div>
         <footer className="dialog-footer">
           <span className="spacer" />
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={onCancel}>{t("Cancel")}</button>
-          <button type="submit" className="btn btn-primary" disabled={busy || !ready || checked.error || !name.trim()}>{busy ? t("Saving…") : t("Save")}</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || !result || result.error || !name.trim()}>{busy ? t("Saving…") : t("Save")}</button>
         </footer>
       </form>
+      </dialog>
     </div>
   );
 }

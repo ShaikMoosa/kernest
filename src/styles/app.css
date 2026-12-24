@@ -804,14 +804,15 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .quality-pass { background: var(--k-status-success-subtle); color: var(--k-text-success); }
 @media (max-width: 1100px) { .quality-layout { grid-template-columns: 180px minmax(0, 1fr); } .quality-row { flex-wrap: wrap; } .quality-description { min-width: 240px; } }
 .import-dialog { width: 560px; }
-.save-as-dialog { width: 640px; }
+.save-as-dialog { width: 640px; position: static; margin: 0; padding: 0; color: inherit; }
+.save-as-dialog > form { display: contents; }
 .save-formats { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; border: 0; }
 .save-format { position: relative; display: flex; align-items: center; gap: var(--k-space-8); min-height: 30px; padding: 0 var(--k-space-8); border-radius: var(--k-radius-md); cursor: pointer; }
 .save-format input { position: absolute; opacity: 0; pointer-events: none; }
 .save-format:focus-within { outline: 2px solid var(--k-border-focus); outline-offset: -2px; }
 .save-format.is-selected { background: var(--k-accent-subtle); color: var(--k-text-accent); }
+.save-status, .save-notes, .save-notes > span { display: block; }
 .save-notes { margin: 0; }
-.save-notes p { margin: 0; }
 .save-notes:not(.notice-danger) { background: var(--k-bg-subtle); color: var(--k-text-secondary); }
 .add-glyphs-dialog { width: 520px; }
 .rename-dialog { width: 560px; }

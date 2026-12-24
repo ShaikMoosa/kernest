@@ -548,7 +548,7 @@ export default function App() {
   }, [font?.masterId, show]);
 
   // Resolves to whether the font is saved once the Save As dialog is done with.
-  const saveAs = useCallback(async (): Promise<boolean> => {
+  const saveAs = useStable(async (): Promise<boolean> => {
     if (!font) return false;
     try {
       const { glyphsVersion } = await backend.fontInfo();
@@ -560,7 +560,7 @@ export default function App() {
       fail(e);
       return false;
     }
-  }, [font, fail]);
+  });
 
   const save = useCallback(async (): Promise<boolean> => {
     if (!font) return false;
