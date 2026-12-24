@@ -1,6 +1,6 @@
 //! Bitmap and SVG colour glyphs (S63): the `sbix` and `SVG ` tables.
 //!
-//! sbix holds PNG pictures of glyphs at fixed pixel sizes. The SVG table holds one SVG
+//! sbix holds PNG, JPEG or TIFF pictures of glyphs at fixed pixel sizes. The SVG table holds one SVG
 //! document per glyph: from the glyph's own SVG file, from its colour layers ("Color
 //! Layers to SVG") or from one of its bitmaps ("SBIX to SVG"). Pictures and SVG files
 //! are referenced by path, relative to the font file.
@@ -81,8 +81,109 @@ pub fn png_size(data: &[u8]) -> Option<(u32, u32)> {
     Some((be(16), be(20)))
 }
 
-/// One glyph's picture in a strike: origin offset in pixels and the PNG.
-type Picture = (i16, i16, Vec<u8>);
+/// The picture formats an sbix strike can hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PictureKind {
+    Png,
+    Jpeg,
+    Tiff,
+}
+
+impl PictureKind {
+    /// The sbix `graphicType`.
+    fn tag(self) -> &'static [u8; 4] {
+        match self {
+            Self::Png => b"png ",
+            Self::Jpeg => b"jpg ",
+            Self::Tiff => b"tiff",
+        }
+    }
+}
+
+/// A picture's format and its width and height in pixels, or `None` when it isn't a
+/// PNG, JPEG or TIFF file.
+pub fn picture_info(data: &[u8]) -> Option<(PictureKind, u32, u32)> {
+    if let Some((w, h)) = png_size(data) {
+        return Some((PictureKind::Png, w, h));
+    }
+    if data.starts_with(&[0xFF, 0xD8]) {
+        let (w, h) = jpeg_size(data)?;
+        return Some((PictureKind::Jpeg, w, h));
+    }
+    if data.starts_with(b"II*\0") || data.starts_with(b"MM\0*") {
+        let mut t = tiff::decoder::Decoder::new(std::io::Cursor::new(data)).ok()?;
+        let (w, h) = t.dimensions().ok()?;
+        return Some((PictureKind::Tiff, w, h));
+    }
+    None
+}
+
+/// Width and height from a JPEG's start-of-frame marker.
+fn jpeg_size(b: &[u8]) -> Option<(u32, u32)> {
+    let mut i = 2;
+    while i + 9 < b.len() {
+        if b[i] != 0xFF {
+            i += 1;
+            continue;
+        }
+        let marker = b[i + 1];
+        // Start-of-frame markers (not DHT, JPG or DAC).
+        if (0xC0..=0xCF).contains(&marker) && ![0xC4, 0xC8, 0xCC].contains(&marker) {
+            let h = u16::from_be_bytes([b[i + 5], b[i + 6]]) as u32;
+            let w = u16::from_be_bytes([b[i + 7], b[i + 8]]) as u32;
+            return Some((w, h));
+        }
+        i += 2 + u16::from_be_bytes([b[i + 2], b[i + 3]]) as usize;
+    }
+    None
+}
+
+/// A TIFF picture as PNG, for where TIFF can't be shown (the canvas and SVG glyphs).
+pub fn tiff_to_png(data: &[u8]) -> Result<Vec<u8>, String> {
+    use tiff::decoder::{Decoder, DecodingResult};
+    use tiff::ColorType;
+    const UNSUPPORTED: &str =
+        "This TIFF's colour format isn't supported. Save it as 8-bit RGB or grey, or as PNG.";
+    let fail = |e: tiff::TiffError| format!("Couldn't read the TIFF: {e}");
+    let mut t = Decoder::new(std::io::Cursor::new(data)).map_err(fail)?;
+    let (w, h) = t.dimensions().map_err(fail)?;
+    let (color, depth, channels) = match t.colortype().map_err(fail)? {
+        ColorType::Gray(d) => (png::ColorType::Grayscale, d, 1),
+        ColorType::GrayA(d) => (png::ColorType::GrayscaleAlpha, d, 2),
+        ColorType::RGB(d) => (png::ColorType::Rgb, d, 3),
+        ColorType::RGBA(d) => (png::ColorType::Rgba, d, 4),
+        _ => return Err(UNSUPPORTED.into()),
+    };
+    let (depth, pixels) = match (depth, t.read_image().map_err(fail)?) {
+        (8, DecodingResult::U8(v)) => (png::BitDepth::Eight, v),
+        (16, DecodingResult::U16(v)) => (
+            png::BitDepth::Sixteen,
+            v.into_iter().flat_map(u16::to_be_bytes).collect(),
+        ),
+        _ => return Err(UNSUPPORTED.into()),
+    };
+    let bytes = if depth == png::BitDepth::Sixteen {
+        2
+    } else {
+        1
+    };
+    // Planar files only give their first plane here.
+    if pixels.len() != w as usize * h as usize * channels * bytes {
+        return Err(UNSUPPORTED.into());
+    }
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, w, h);
+    encoder.set_color(color);
+    encoder.set_depth(depth);
+    encoder
+        .write_header()
+        .and_then(|mut w| w.write_image_data(&pixels))
+        .map_err(|e| format!("Couldn't read the TIFF: {e}"))?;
+    Ok(out)
+}
+
+/// One glyph's picture in a strike: origin offset in pixels, format and file.
+type Picture = (i16, i16, PictureKind, Vec<u8>);
 
 /// Builds the sbix table: one strike per pixel size used by any glyph.
 pub fn sbix_table(
@@ -99,15 +200,18 @@ pub fn sbix_table(
             continue;
         };
         for b in &g.bitmaps {
-            let png = read(base, &b.path)?;
-            if png_size(&png).is_none() {
-                return Err(format!("{}: {} is not a PNG picture", g.name, b.path));
-            }
+            let data = read(base, &b.path)?;
+            let Some((kind, ..)) = picture_info(&data) else {
+                return Err(format!(
+                    "{}: {} is not a PNG, JPEG or TIFF picture",
+                    g.name, b.path
+                ));
+            };
             let px = |v: f64| (v * b.ppem as f64 / upm).round().clamp(-32768.0, 32767.0) as i16;
             strikes
                 .entry(b.ppem)
                 .or_default()
-                .insert(gid, (px(b.x), px(b.y), png));
+                .insert(gid, (px(b.x), px(b.y), kind, data));
         }
     }
     if strikes.is_empty() {
@@ -129,11 +233,11 @@ pub fn sbix_table(
         let mut offsets = Vec::with_capacity(n + 1);
         for gid in 0..n as u16 {
             offsets.push((offsets_len + data.len()) as u32);
-            if let Some((x, y, png)) = glyphs.get(&gid) {
+            if let Some((x, y, kind, picture)) = glyphs.get(&gid) {
                 data.extend(x.to_be_bytes());
                 data.extend(y.to_be_bytes());
-                data.extend(b"png ");
-                data.extend(png);
+                data.extend(kind.tag());
+                data.extend(picture);
             }
         }
         offsets.push((offsets_len + data.len()) as u32);
@@ -357,18 +461,35 @@ fn base64(data: &[u8]) -> String {
 }
 
 /// The SVG document showing one bitmap ("SBIX to SVG").
-fn bitmap_document(font: &Font, gid: u16, ppem: u16, x: f64, y: f64, png: &[u8]) -> String {
-    let (w, h) = png_size(png).unwrap_or((0, 0));
+fn bitmap_document(
+    font: &Font,
+    gid: u16,
+    ppem: u16,
+    x: f64,
+    y: f64,
+    data: &[u8],
+) -> Result<String, String> {
+    // SVG glyphs may only embed PNG and JPEG, so TIFF is converted.
+    let converted;
+    let (kind, w, h) = picture_info(data).ok_or("not a PNG, JPEG or TIFF picture")?;
+    let (mime, data) = match kind {
+        PictureKind::Png => ("image/png", data),
+        PictureKind::Jpeg => ("image/jpeg", data),
+        PictureKind::Tiff => {
+            converted = tiff_to_png(data)?;
+            ("image/png", &converted[..])
+        }
+    };
     let unit = font.info.units_per_em as f64 / ppem.max(1) as f64;
     let (w, h) = (w as f64 * unit, h as f64 * unit);
-    format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><image id=\"glyph{gid}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" xlink:href=\"data:image/png;base64,{}\"/></svg>",
+    Ok(format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><image id=\"glyph{gid}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" xlink:href=\"data:{mime};base64,{}\"/></svg>",
         n(x),
         n(-(y + h)),
         n(w),
         n(h),
-        base64(png)
-    )
+        base64(data)
+    ))
 }
 
 /// Builds the SVG table, or `None` when no glyph has an SVG document.
@@ -396,8 +517,10 @@ pub fn svg_table(
             let mut bs: Vec<_> = g.bitmaps.iter().collect();
             bs.sort_by_key(|b| b.ppem);
             if let Some(b) = bs.iter().find(|b| b.ppem >= ppem).or(bs.last()) {
-                let png = read(base, &b.path)?;
-                docs.insert(gid, bitmap_document(font, gid, b.ppem, b.x, b.y, &png));
+                let data = read(base, &b.path)?;
+                let doc = bitmap_document(font, gid, b.ppem, b.x, b.y, &data)
+                    .map_err(|e| format!("{}: {e}", g.name))?;
+                docs.insert(gid, doc);
             }
         }
     }
@@ -488,6 +611,49 @@ pub fn add_to(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// SMO-500: JPEG and TIFF bitmaps keep their format in sbix; SVG glyphs get TIFF
+    /// as PNG.
+    #[test]
+    fn jpeg_and_tiff_bitmaps() {
+        let jpeg = [
+            0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x0B, 8, 0x00, 0x20, 0x00, 0x40, 1, 1, 0x11, 0, 0xFF,
+            0xD9,
+        ];
+        assert_eq!(picture_info(&jpeg), Some((PictureKind::Jpeg, 64, 32)));
+        let mut file = std::io::Cursor::new(Vec::new());
+        tiff::encoder::TiffEncoder::new(&mut file)
+            .unwrap()
+            .write_image::<tiff::encoder::colortype::RGBA8>(2, 1, &[255, 0, 0, 255, 0, 0, 0, 0])
+            .unwrap();
+        let tiff = file.into_inner();
+        assert_eq!(picture_info(&tiff), Some((PictureKind::Tiff, 2, 1)));
+        assert_eq!(png_size(&tiff_to_png(&tiff).unwrap()), Some((2, 1)));
+        assert_eq!(picture_info(b"GIF89a"), None);
+
+        let mut f = kernest_core::sample::sample_font();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("h.jpg"), jpeg).unwrap();
+        std::fs::write(dir.path().join("h.tif"), &tiff).unwrap();
+        let glyph = f.glyph_mut("H").unwrap();
+        for (ppem, path) in [(32, "h.jpg"), (64, "h.tif")] {
+            glyph.bitmaps.push(kernest_core::GlyphBitmap {
+                ppem,
+                path: path.into(),
+                x: 0.0,
+                y: 0.0,
+            });
+        }
+        let ids = HashMap::from([("H".to_string(), 1u16)]);
+        let table = sbix_table(&f, &ids, 2, Some(dir.path())).unwrap().unwrap();
+        for tag in [b"jpg ", b"tiff"] {
+            assert!(table.windows(4).any(|w| w == tag), "{tag:?}");
+        }
+        let doc = bitmap_document(&f, 1, 64, 0.0, 0.0, &tiff).unwrap();
+        assert!(doc.contains("data:image/png;base64,"), "{doc}");
+        let doc = bitmap_document(&f, 1, 32, 0.0, 0.0, &jpeg).unwrap();
+        assert!(doc.contains("data:image/jpeg;base64,"), "{doc}");
+    }
 
     #[test]
     fn reads_png_size() {

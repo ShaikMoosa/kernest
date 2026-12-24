@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use kernest_core::{Annotation, GlyphBitmap, GlyphSvg, LayerImage};
+use kernest_export::bitmap::{picture_info, tiff_to_png, PictureKind};
 use serde::{Deserialize, Serialize};
 
 use crate::commands::{
@@ -305,6 +306,16 @@ pub struct GlyphPicture {
     file: String,
 }
 
+/// A bitmap file as the webview can show it, with its size. TIFF is converted.
+fn bitmap_preview(data: Vec<u8>) -> CmdResult<(Vec<u8>, u32, u32)> {
+    let (kind, w, h) =
+        picture_info(&data).ok_or("sbix bitmaps must be PNG, JPEG or TIFF pictures.")?;
+    Ok(match kind {
+        PictureKind::Tiff => (tiff_to_png(&data)?, w, h),
+        _ => (data, w, h),
+    })
+}
+
 /// A glyph's sbix bitmaps (smallest first) and its SVG drawing.
 #[tauri::command]
 pub fn glyph_pictures(state: Doc, glyph: String) -> CmdResult<Vec<GlyphPicture>> {
@@ -325,10 +336,12 @@ fn pictures(doc: &Document, glyph: &str) -> CmdResult<Vec<GlyphPicture>> {
     for b in bitmaps {
         let file = resolve(doc.path.as_deref(), &b.path);
         let bytes = std::fs::read(&file).ok();
-        let (data_url, (w, h)) = match bytes.as_deref().and_then(|d| image_size(d).map(|s| (d, s)))
-        {
-            Some((d, s)) => (Some(format!("data:{};base64,{}", mime(d), base64(d))), s),
-            None => (None, (0, 0)),
+        let shown = bytes
+            .and_then(|d| bitmap_preview(d).ok())
+            .map(|(d, w, h)| (format!("data:{};base64,{}", mime(&d), base64(&d)), w, h));
+        let (data_url, w, h) = match shown {
+            Some((url, w, h)) => (Some(url), w, h),
+            None => (None, 0, 0),
         };
         let unit = upm / b.ppem.max(1) as f64;
         out.push(GlyphPicture {
@@ -398,7 +411,32 @@ fn edit_glyph(
     pictures(doc, glyph)
 }
 
-/// Adds a PNG as the glyph's bitmap for one pixel size (replacing one already there),
+/// Changes a bitmap's iColor pixel size: the same file, shown larger at a smaller
+/// size and smaller at a larger one.
+#[tauri::command]
+pub fn resize_glyph_bitmap(
+    state: Doc,
+    glyph: String,
+    ppem: u16,
+    to: u16,
+) -> CmdResult<Vec<GlyphPicture>> {
+    if !(1..=2048).contains(&to) {
+        return Err("Choose a pixel size between 1 and 2048.".into());
+    }
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    edit_glyph(doc, &glyph, |g| {
+        if to != ppem && g.bitmaps.iter().any(|b| b.ppem == to) {
+            return Err("This glyph already has a bitmap at that pixel size.".into());
+        }
+        let b = g.bitmaps.iter_mut().find(|b| b.ppem == ppem);
+        b.ok_or("This glyph has no bitmap at that size.")?.ppem = to;
+        g.bitmaps.sort_by_key(|b| b.ppem);
+        Ok(())
+    })
+}
+
+/// Adds a PNG, JPEG or TIFF file as the glyph's bitmap for one pixel size (replacing one already there),
 /// standing on the baseline at the left edge.
 #[tauri::command]
 pub fn add_glyph_bitmap(
@@ -411,9 +449,8 @@ pub fn add_glyph_bitmap(
         return Err("Choose a pixel size between 1 and 2048.".into());
     }
     let bytes = std::fs::read(&file).map_err(|e| format!("Couldn't read the picture: {e}"))?;
-    if kernest_export::bitmap::png_size(&bytes).is_none() {
-        return Err("sbix bitmaps must be PNG pictures.".into());
-    }
+    // Also refuses a TIFF that couldn't be shown or converted.
+    bitmap_preview(bytes)?;
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let stored = relative_to_font(doc.path.as_deref(), Path::new(&file));
