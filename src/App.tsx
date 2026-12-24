@@ -1169,7 +1169,7 @@ export default function App() {
   }, []);
 
   /** A filter plug-in runs over the chosen glyphs as one undo step; errors stay in the dialog. */
-  const applyPluginFilter = useCallback(async (plugin: PluginInfo, params: Record<string, number | string | boolean>, glyphs: string[]) => {
+  const applyPluginFilter = async (plugin: PluginInfo, params: Record<string, number | string | boolean>, glyphs: string[]) => {
     if (!font) return;
     const r = await backend.runFilterPlugin({ name: plugin.name, params, current: currentGlyph, masterId: font.masterId, glyphs });
     if (!r.ok) throw new Error(r.error ? translateMessage(r.error) : t("The plug-in failed."));
@@ -1177,7 +1177,7 @@ export default function App() {
     onStructureChanged((await backend.fontView(font.masterId)).status);
     openTexts(r.tabs);
     setToast({ kind: "info", text: t("Plug-in applied.") });
-  }, [font, currentGlyph, onStructureChanged, openTexts]);
+  };
 
   const reloadScripts = useCallback(() => { backend.listScripts().then(setScripts, fail); }, [fail]);
   const reloadPlugins = useCallback(() => { backend.listPlugins().then(setPlugins, fail); }, [fail]);

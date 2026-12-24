@@ -1,4 +1,9 @@
-"""Tests for the GlyphsApp module (SMO-475): the common idioms of Glyphs scripts."""
+"""Tests for the GlyphsApp module (SMO-475): the common idioms of Glyphs scripts.
+
+Run like the package's other tests, with the python dir on the path:
+
+    PYTHONPATH=python python -m unittest discover -s python/tests
+"""
 
 import json
 import os
@@ -6,12 +11,10 @@ import subprocess
 import sys
 import unittest
 
+import GlyphsApp
+from GlyphsApp import GSAnchor, GSComponent, GSControlLayer, GSGlyph, GSNode, GSPath, NSPoint
+
 PKG_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, PKG_DIR)
-
-import GlyphsApp  # noqa: E402
-from GlyphsApp import GSAnchor, GSComponent, GSControlLayer, GSGlyph, GSNode, GSPath, NSPoint  # noqa: E402
-
 
 def fixture():
     square = ["100 0 line", "500 0 line", "500 700 line", "100 700 line"]
