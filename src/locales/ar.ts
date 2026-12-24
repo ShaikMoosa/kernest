@@ -2437,7 +2437,6 @@ export const ar: Dict = {
   "Is not a group": "ليس مجموعة",
   "Kerning {value} ({pair}) · Alt+←/→": "التقنين {value} ({pair}) · Alt+←/→",
   "Keyboard shortcuts": "اختصارات لوحة المفاتيح",
-  "Layer: {name}": "الطبقة: {name}",
   "Layers": "الطبقات",
   "Nearest instance: {name}": "أقرب نمط: {name}",
   "Next: Review": "التالي: المراجعة",
@@ -2491,7 +2490,6 @@ export const ar: Dict = {
   "backup": "نسخة احتياطية",
   "colour": "لون",
   "intermediate": "وسيطة",
-  "master": "رئيسية",
   "smart pole": "قطب ذكي",
   "{name} is already in the font": "{name} موجود في الخط بالفعل",
   "{n} instances": {"zero": "لا أنماط", "one": "نمط واحد", "two": "نمطان", "few": "{n} أنماط", "many": "{n} نمطًا", "other": "{n} نمط"},
@@ -3778,4 +3776,6 @@ export const ar: Dict = {
   "Crop to glyph": "قصّ على قدر الحرف",
   "PNG, JPEG, GIF, TIFF, PSD, PDF. Drop onto the glyph.": "PNG وJPEG وGIF وTIFF وPSD وPDF. أفلتها على الحرف.",
   "More image options": "خيارات أخرى للصورة",
+  "New layer": "طبقة جديدة",
+  "master": "رئيسية",
 };

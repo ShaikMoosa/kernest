@@ -2238,7 +2238,6 @@ export const es: Dict = {
   "Is not a group": "No es un grupo",
   "Kerning {value} ({pair}) · Alt+←/→": "Kerning {value} ({pair}) · Alt+←/→",
   "Keyboard shortcuts": "Atajos de teclado",
-  "Layer: {name}": "Capa: {name}",
   "Layers": "Capas",
   "Nearest instance: {name}": "Instancia más cercana: {name}",
   "Next: Review": "Siguiente: Revisión",
@@ -2292,7 +2291,6 @@ export const es: Dict = {
   "backup": "copia",
   "colour": "color",
   "intermediate": "intermedia",
-  "master": "máster",
   "smart pole": "polo inteligente",
   "{name} is already in the font": "{name} ya está en la fuente",
   "{n} instances": {"one": "{n} instancia", "other": "{n} instancias"},
@@ -3578,4 +3576,6 @@ export const es: Dict = {
   "Crop to glyph": "Recortar al glifo",
   "PNG, JPEG, GIF, TIFF, PSD, PDF. Drop onto the glyph.": "PNG, JPEG, GIF, TIFF, PSD, PDF. Suelta sobre el glifo.",
   "More image options": "Más opciones de imagen",
+  "New layer": "Nueva capa",
+  "master": "máster",
 };

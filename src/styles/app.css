@@ -1599,7 +1599,25 @@ fieldset.tt-axis { border: 0; margin: 0; min-width: 0; }
 .canvas-wrap { container-type: inline-size; }
 @container (max-width: 760px) { .view-controls { bottom: 80px; } }
 .canvas-badge { position: absolute; top: var(--k-space-12); inset-inline-start: var(--k-space-12); }
-.edit-status .toolbar-hint { margin-inline-end: var(--k-space-12); }
+/* The left panel and status line as on the editor screens. */
+.edit-left .search { border-color: transparent; background: var(--k-bg-subtle); }
+.edit-left .search:focus-within { border-color: var(--k-border-focus); }
+.edit-left .inspector-title { margin: 0; padding-inline: var(--k-space-4); }
+.left-section { flex: none; display: flex; flex-direction: column; gap: var(--k-space-8); margin-inline: calc(-1 * var(--k-space-8)); padding: var(--k-space-12) var(--k-space-8) 0; border-top: 1px solid var(--k-border-default); }
+.left-section .layers-body { padding: 0; }
+.left-head { position: relative; display: flex; align-items: center; justify-content: space-between; }
+.ctx-menu.layer-menu { position: absolute; top: 100%; inset-inline-end: 0; z-index: 20; min-width: 160px; }
+.layer-eye { color: var(--k-text-secondary); }
+.layer-eye[data-current]:disabled { visibility: visible; opacity: 1; color: var(--k-text-accent); }
+/* Left in every language: the view controls are on the right. */
+.canvas-status { position: absolute; bottom: var(--k-space-8); left: var(--k-space-12); margin: 0; color: var(--k-text-muted); white-space: pre; display: flex; flex-direction: column; pointer-events: none; }
+.canvas-status .toolbar-hint { margin: 0; padding: 0; pointer-events: auto; }
+.left-toggle { width: auto; flex: 1; justify-content: flex-start; padding-inline: var(--k-space-4); font: 600 13px/18px var(--k-font-ui); text-transform: none; letter-spacing: 0; color: var(--k-text-primary); }
+[dir="rtl"] .canvas-status { direction: rtl; }
+/* A narrower canvas lifts it clear of the tool bar. */
+@container (max-width: 900px) { .canvas-status { bottom: 80px; } }
+.shapes-body { display: flex; flex-direction: column; gap: var(--k-space-8); }
+.edit-left .shape-name::before { content: "\25B1"; margin-inline-end: var(--k-space-8); color: var(--k-text-secondary); }
 .preset-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-8); margin-bottom: var(--k-space-12); }
 
 .titlebar-search {
@@ -1865,7 +1883,7 @@ input[type="range"] { min-height: 32px; }
 .list-resize::after { content: ""; position: absolute; inset-block: 0; inset-inline: -12px -12px; }
 /* The editor's glyph list takes the top third of the left panel. */
 .edit-left .text-glyphs { width: auto; flex: 0 0 34%; padding: 0; border: 0; }
-.edit-help { align-self: flex-start; margin-top: auto; min-height: 32px; }
+.edit-help { align-self: stretch; justify-content: flex-start; margin: auto calc(-1 * var(--k-space-8)) 0; padding-inline: var(--k-space-12); border-top: 1px solid var(--k-border-default); border-radius: 0; min-height: 40px; color: var(--k-text-secondary); }
 /* A button that is working shows a spinner (SMO-519). */
 .btn.is-busy::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-inline-end: var(--k-space-6); vertical-align: -1px; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; animation: k-spin 0.8s linear infinite; }
 @keyframes k-spin { to { transform: rotate(360deg); } }
