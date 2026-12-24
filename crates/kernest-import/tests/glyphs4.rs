@@ -590,3 +590,60 @@ fn instances_that_differ_only_in_name_do_not_swap_translated_names() {
     let warning = saved.names_warning.expect("names were lost");
     assert!(warning.contains("Medium"), "{warning}");
 }
+
+#[test]
+fn converting_a_package_to_3_and_back_leaves_unlisted_feature_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let pkg = dir.path().join("Test.glyphspackage");
+    write_glyphs_package(&pkg, &glyphs_source_as(&rich(), 4).unwrap()).unwrap();
+    std::fs::write(pkg.join("features/tables.fea"), "# mine\n").unwrap();
+    std::fs::write(pkg.join("features/liga.fea"), "# also mine\n").unwrap();
+    let read = |name: &str| std::fs::read_to_string(pkg.join("features").join(name)).unwrap();
+
+    resave(&pkg, |f| *f = set_glyphs_version(f, 3).unwrap());
+    assert!(!pkg.join("kerning.plist").exists());
+    assert!(!pkg.join("features/_Prefix.fea").exists());
+    assert_eq!(read("tables.fea"), "# mine\n");
+    assert_eq!(read("liga.fea"), "# also mine\n");
+
+    resave(&pkg, |f| {
+        *f = set_glyphs_version(f, 4).unwrap();
+        f.features = "feature liga {\n    sub H by O;\n} liga;\n".into();
+    });
+    assert_eq!(read("liga.fea"), "# also mine\n");
+    assert_eq!(read("liga.2.fea").trim(), "sub H by O;");
+}
+
+#[test]
+fn a_feature_file_named_in_another_case_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let pkg = dir.path().join("Test.glyphspackage");
+    write_glyphs_package(&pkg, &glyphs_source_as(&rich(), 4).unwrap()).unwrap();
+    std::fs::rename(
+        pkg.join("features/_Prefix.fea"),
+        pkg.join("features/_PREFIX.fea"),
+    )
+    .unwrap();
+    let before = std::fs::read_to_string(pkg.join("features/_PREFIX.fea")).unwrap();
+    resave(&pkg, |f| f.glyphs[1].layers[0].width += 1.0);
+    let after = std::fs::read_to_string(pkg.join("features/_PREFIX.fea")).unwrap();
+    assert_eq!(after, before);
+    assert!(!import(&pkg).unwrap().font.features.is_empty());
+}
+
+#[test]
+fn renaming_an_instance_named_in_english_says_nothing_about_other_languages() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("A.glyphs");
+    let text = glyphs_source_as(&rich(), 4).unwrap().replace(
+        "language = dflt;\nvalue = Medium;\n",
+        "language = DEU;\nvalue = Mittel;\n},\n{\nlanguage = ENG;\nvalue = Medium;\n",
+    );
+    std::fs::write(&path, text).unwrap();
+    let mut font = import(&path).unwrap().font;
+    let source = InPlace::open(&path, &font).unwrap();
+    font.instances[0].name = "Heavy".into();
+    let saved = source.save(&font).unwrap();
+    assert_eq!(saved.names_warning, None);
+    assert!(saved.text.contains("Mittel"), "{}", saved.text);
+}

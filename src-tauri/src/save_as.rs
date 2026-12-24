@@ -203,18 +203,18 @@ fn chosen<'a>(font: &'a Font, master: &str) -> CmdResult<&'a str> {
 
 /// `font` cut down to `master`, under the id `id`: what a UFO of it should hold.
 fn one_master(font: &Font, master: &str, id: &str) -> CmdResult<Font> {
-    if font.masters.len() == 1 {
-        return Ok(font.clone());
-    }
     let master = chosen(font, master)?;
     let mut out = font.clone();
     for other in font.masters.iter().filter(|m| m.id != master) {
         out = remove_master(&out, &other.id)?;
     }
-    // A UFO of one weight has no design space.
-    out.axes.clear();
-    out.instances.clear();
-    out.masters[0].location.clear();
+    // A copy of one of several weights leaves the design space out on purpose.
+    // A font of one weight keeps its own, so what a UFO can't hold of it is said.
+    if font.masters.len() > 1 {
+        out.axes.clear();
+        out.instances.clear();
+        out.masters[0].location.clear();
+    }
     if master != id {
         out.masters[0].id = id.to_string();
         for layer in out.glyphs.iter_mut().flat_map(|g| g.layers.iter_mut()) {
@@ -552,6 +552,22 @@ mod tests {
         // It belongs to that weight, so a copy of the other doesn't miss it.
         assert_eq!(
             notes(&open(font), Format::Ufo, 3, "m01").unwrap(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_weight_that_is_the_only_one_left_loses_nothing_as_a_ufo() {
+        let (font, bold) = add_master(
+            &sample_font(),
+            "m01",
+            "Bold",
+            &BTreeMap::from([("wght".into(), 700.0)]),
+        )
+        .unwrap();
+        let font = remove_master(&font, "m01").unwrap();
+        assert_eq!(
+            notes(&open(font), Format::Ufo, 3, &bold).unwrap(),
             Vec::<String>::new()
         );
     }

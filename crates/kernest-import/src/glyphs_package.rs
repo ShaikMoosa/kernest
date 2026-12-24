@@ -98,29 +98,44 @@ impl Package {
         }
         glyphs.sort_by(|a, b| a.file.cmp(&b.file));
         let mut extra = BTreeMap::new();
-        if is_v4(&Value::parse(&fontinfo)?) {
+        let root = Value::parse(&fontinfo)?;
+        let v4 = is_v4(&root);
+        if v4 {
             for file in [KERNING, NOTE] {
                 let path = dir.join(file);
                 if path.exists() {
                     extra.insert(file.to_string(), read_text(&path)?);
                 }
             }
-            let folder = dir.join(FEATURES);
-            if folder.is_dir() {
-                for entry in std::fs::read_dir(folder).map_err(|e| e.to_string())? {
-                    let path = entry.map_err(|e| e.to_string())?.path();
-                    if path
-                        .extension()
-                        .is_none_or(|e| !e.eq_ignore_ascii_case("fea"))
-                    {
-                        continue;
-                    }
-                    let file = path
-                        .file_name()
-                        .and_then(|f| f.to_str())
-                        .ok_or_else(|| format!("\"{}\" has an unreadable name", path.display()))?;
-                    extra.insert(format!("{FEATURES}/{file}"), read_text(&path)?);
+        }
+        let folder = dir.join(FEATURES);
+        if folder.is_dir() {
+            let listed = listed_files(&root);
+            for entry in std::fs::read_dir(folder).map_err(|e| e.to_string())? {
+                let path = entry.map_err(|e| e.to_string())?.path();
+                if path
+                    .extension()
+                    .is_none_or(|e| !e.eq_ignore_ascii_case("fea"))
+                {
+                    continue;
                 }
+                let file = path
+                    .file_name()
+                    .and_then(|f| f.to_str())
+                    .ok_or_else(|| format!("\"{}\" has an unreadable name", path.display()))?;
+                // Under the name the font gives it, should the case differ.
+                let file = listed
+                    .get(&file.to_lowercase())
+                    .map_or(file, String::as_str);
+                // A format 3 package has no use for these, so none can stop it opening.
+                let text = if v4 {
+                    read_text(&path)?
+                } else {
+                    let bytes = std::fs::read(&path)
+                        .map_err(|e| format!("could not read \"{}\": {e}", path.display()))?;
+                    String::from_utf8_lossy(&bytes).into_owned()
+                };
+                extra.insert(format!("{FEATURES}/{file}"), text);
             }
         }
         Ok(Package {
@@ -216,11 +231,32 @@ impl Package {
             },
             None => Vec::new(),
         };
-        let extra = if is_v4(&root) {
-            self.take_extra(&mut root)?
+        // A file in `features` that no entry names isn't the font's to change:
+        // it stays, and no new entry takes its name.
+        let listed = listed_files(&Value::parse(&self.fontinfo)?);
+        let unlisted: BTreeMap<&String, &String> = self
+            .extra
+            .iter()
+            .filter(|(path, _)| {
+                path.strip_prefix("features/")
+                    .is_some_and(|file| !listed.contains_key(&file.to_lowercase()))
+            })
+            .collect();
+        let mut extra = if is_v4(&root) {
+            let taken = unlisted
+                .keys()
+                .filter_map(|path| path.strip_prefix("features/"))
+                .map(str::to_lowercase)
+                .collect();
+            self.take_extra(&mut root, taken)?
         } else {
             BTreeMap::new()
         };
+        for (path, text) in &unlisted {
+            extra
+                .entry((*path).clone())
+                .or_insert_with(|| (*text).clone());
+        }
         root.rebuild();
         let mut changes = Vec::new();
         let mut put = |path: String, text: &str| {
@@ -306,7 +342,11 @@ impl Package {
                 put(path.clone(), text);
             }
         }
-        for path in self.extra.keys().filter(|p| !extra.contains_key(*p)) {
+        for path in self
+            .extra
+            .keys()
+            .filter(|p| !extra.contains_key(*p) && !unlisted.contains_key(p))
+        {
             changes.push(Change::delete(path));
         }
 
@@ -333,7 +373,11 @@ impl Package {
 
     /// Moves what a format 4 package keeps outside `fontinfo.plist` out of `root`,
     /// and returns those files. One that means the same keeps its text.
-    fn take_extra(&self, root: &mut Value) -> Result<BTreeMap<String, String>, String> {
+    fn take_extra(
+        &self,
+        root: &mut Value,
+        mut taken: HashSet<String>,
+    ) -> Result<BTreeMap<String, String>, String> {
         let mut extra = BTreeMap::new();
         let Kind::Dict(entries) = &mut root.kind else {
             return Ok(extra);
@@ -364,28 +408,17 @@ impl Package {
         }
 
         // Names already in use, compared without case.
-        let mut taken: HashSet<String> = entries
-            .iter()
-            .filter(|(k, _)| CODE_LISTS.contains(&k.as_str()))
-            .flat_map(|(_, v)| match &v.kind {
-                Kind::Array(items) => items.as_slice(),
-                _ => &[],
-            })
-            .filter_map(|i| i.get("file").and_then(Value::text))
-            .map(str::to_lowercase)
-            .collect();
-        // A file in `features` that no entry names isn't the font's to change:
-        // it stays, and no new entry takes its name.
-        let listed = listed_files(&Value::parse(&self.fontinfo)?);
-        for (path, text) in &self.extra {
-            let Some(file) = path.strip_prefix("features/") else {
-                continue;
-            };
-            if !listed.contains(&file.to_lowercase()) {
-                taken.insert(file.to_lowercase());
-                extra.insert(path.clone(), text.clone());
-            }
-        }
+        taken.extend(
+            entries
+                .iter()
+                .filter(|(k, _)| CODE_LISTS.contains(&k.as_str()))
+                .flat_map(|(_, v)| match &v.kind {
+                    Kind::Array(items) => items.as_slice(),
+                    _ => &[],
+                })
+                .filter_map(|i| i.get("file").and_then(Value::text))
+                .map(str::to_lowercase),
+        );
         for (key, list) in entries.iter_mut() {
             if !CODE_LISTS.contains(&key.as_str()) {
                 continue;
@@ -439,8 +472,9 @@ fn is_fea_file(name: &str) -> bool {
             .is_some_and(|e| e.eq_ignore_ascii_case("fea"))
 }
 
-/// The files the classes, prefixes and features of `root` name, in lower case.
-fn listed_files(root: &Value) -> HashSet<String> {
+/// The files the classes, prefixes and features of `root` name, by their name in
+/// lower case.
+fn listed_files(root: &Value) -> HashMap<String, String> {
     CODE_LISTS
         .iter()
         .filter_map(|key| match &root.get(key)?.kind {
@@ -449,7 +483,7 @@ fn listed_files(root: &Value) -> HashSet<String> {
         })
         .flatten()
         .filter_map(|i| i.get("file").and_then(Value::text))
-        .map(str::to_lowercase)
+        .map(|file| (file.to_lowercase(), file.to_string()))
         .collect()
 }
 

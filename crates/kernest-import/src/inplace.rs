@@ -755,13 +755,20 @@ fn lost_translations(original: &Value, merged: &Value) -> Vec<String> {
         properties
             .iter()
             .filter(|p| is_style_names(p))
-            .filter_map(|p| match &p.get("values")?.kind {
-                Kind::Array(values) => Some(values),
-                _ => None,
+            .filter_map(|p| p.get("values"))
+            .flat_map(|values| {
+                let default = glyphs4::default_value(values);
+                let all = match &values.kind {
+                    Kind::Array(all) => all.as_slice(),
+                    _ => &[],
+                };
+                all.iter()
+                    .filter_map(|v| Some((v.get("language")?.text()?, v.get("value")?.text()?)))
+                    // The default one follows the instance's name.
+                    .filter(move |(language, value)| {
+                        !matches!(*language, "dflt" | "default") && Some(*value) != default
+                    })
             })
-            .flatten()
-            .filter_map(|v| Some((v.get("language")?.text()?, v.get("value")?.text()?)))
-            .filter(|(language, _)| !matches!(*language, "dflt" | "default"))
             .collect()
     }
     fn instances(root: &Value) -> &[Value] {
