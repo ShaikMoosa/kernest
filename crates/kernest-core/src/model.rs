@@ -2041,11 +2041,9 @@ impl Font {
                         ));
                     }
                     if let Some(c) = &l.color {
-                        if let Some(i) = c
-                            .paint
-                            .colors()
-                            .find(|i| *i as usize >= self.palette_size())
-                        {
+                        if let Some(i) = c.paint.colors().find(|i| {
+                            *i != crate::color::TEXT_COLOR && *i as usize >= self.palette_size()
+                        }) {
                             return bad(format!(
                                 "colour layer \"{id}\" of \"{}\" uses colour {i}, which the palette doesn't have",
                                 g.name

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use glyphs_reader::{Font as GFont, InstanceType, NodeType, Shape as GShape};
-use kernest_core::color::{Color as KColor, Paint};
+use kernest_core::color::{Color as KColor, Paint, TEXT_COLOR};
 use kernest_core::designspace::design_to_user;
 use kernest_core::{
     Anchor, Axis, AxisRange, Codepoint, Font, FontInfo, Glyph, Instance, KernPair, Layer, Master,
@@ -179,7 +179,7 @@ pub fn import(path: &Path) -> Result<Imported, String> {
                 .collect()
         })
         .unwrap_or_default();
-    let mut foreground_layers = 0;
+    let mut uses_text_colour = false;
     let glyphs: Vec<Glyph> = order
         .iter()
         .map(|name| {
@@ -260,17 +260,12 @@ pub fn import(path: &Path) -> Result<Imported, String> {
                         let m = owner(l);
                         let base = layer(&m, l);
                         let paints: Vec<(Paint, Vec<Shape>)> = match l.attributes.color_palette {
-                            Some(0xFFFF) => {
-                                foreground_layers += 1;
-                                continue;
+                            Some(i) => {
+                                // 65535 is the text colour (`*`).
+                                let color = i.clamp(0, TEXT_COLOR.into()) as u16;
+                                uses_text_colour |= color == TEXT_COLOR;
+                                vec![(Paint::Solid { color, alpha: 1.0 }, base.shapes.clone())]
                             }
-                            Some(i) => vec![(
-                                Paint::Solid {
-                                    color: i.clamp(0, 0xFFFE) as u16,
-                                    alpha: 1.0,
-                                },
-                                base.shapes.clone(),
-                            )],
                             None => {
                                 // A full-colour layer: each shape has its own fill;
                                 // neighbouring shapes with the same fill share a layer.
@@ -376,16 +371,9 @@ pub fn import(path: &Path) -> Result<Imported, String> {
             if extra_layers == 1 { " was" } else { "s were" }
         ));
     }
-    if foreground_layers > 0 {
-        warnings.push(format!(
-            "{foreground_layers} colour layer{} in the text colour (colorPalette *) {} left out.",
-            plural(foreground_layers),
-            if foreground_layers == 1 {
-                "was"
-            } else {
-                "were"
-            }
-        ));
+    // A colour font needs a palette, even when every layer is in the text colour.
+    if uses_text_colour && palettes.is_empty() {
+        palettes.push(vec![KColor::BLACK]);
     }
     if skipped_braces > 0 {
         warnings.push(format!(

@@ -1904,3 +1904,4 @@ input[type="range"] { min-height: 32px; }
 /* Reordering by dragging (lib/pointerDrag.ts). */
 .drag-ghost { position: fixed; margin: 0; z-index: 1000; opacity: 0.85; pointer-events: none; box-sizing: border-box; overflow: hidden; background: var(--k-bg-surface); border: 1px solid var(--k-border-strong); border-radius: var(--k-radius-md); box-shadow: var(--k-shadow-l); }
 html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
+.swatch-text { background: var(--k-text-primary); color: var(--k-bg-surface); font: 700 16px/1 var(--k-font-ui); }

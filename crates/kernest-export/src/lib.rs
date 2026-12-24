@@ -1125,6 +1125,18 @@ fn build(
     // Colour layers become ordinary glyphs; COLR and CPAL are added to each file.
     let (split, colored) = kernest_core::color::split_color_layers(font);
     let font = &split;
+    // "Color Palette for CPAL" / "for SVG": the chosen palette goes first.
+    let mut chosen = |name: &str, i: Option<usize>| {
+        let Some(i) = i else { return font.clone() };
+        kernest_core::color::with_default_palette(font, i).unwrap_or_else(|| {
+            report.warnings.push(format!(
+                "{name}: the font has no palette {i}; palettes are numbered from 0."
+            ));
+            font.clone()
+        })
+    };
+    let colr_font = chosen("Color Palette for CPAL", over.cpal_palette);
+    let svg_font = chosen("Color Palette for SVG", over.svg_palette);
     let colorize = |report: &mut ExportReport,
                     label: &str,
                     ids_from: &[u8],
@@ -1139,7 +1151,7 @@ fn build(
             .map(|m| m.id.clone())
             .unwrap_or_default();
         let bytes = match bitmap::add_to(
-            font,
+            &svg_font,
             &colored,
             ids_from,
             bytes.clone(),
@@ -1154,7 +1166,8 @@ fn build(
                 bytes
             }
         };
-        if colored.is_empty() {
+        // "Export COLR Table" off: only the fallback outlines, no colour tables.
+        if colored.is_empty() || over.colr_table == Some(false) {
             return bytes;
         }
         let with = colr::glyph_ids(ids_from)
@@ -1172,13 +1185,13 @@ fn build(
             })
             .and_then(|ids| {
                 if variable {
-                    colr::variable_tables(font, &colored, &ids)
+                    colr::variable_tables(&colr_font, &colored, &ids)
                 } else if let Some(m) =
                     location.and_then(|loc| font.masters.iter().find(|m| &m.location == loc))
                 {
-                    colr::tables_at(font, &colored, &ids, &m.id)
+                    colr::tables_at(&colr_font, &colored, &ids, &m.id)
                 } else {
-                    colr::tables(&colored, &font.palettes, &ids)
+                    colr::tables(&colored, &colr_font.palettes, &ids)
                 }
             })
             .and_then(|(c, p)| colr::add_tables(&bytes, &c, &p));
@@ -7576,6 +7589,75 @@ pub(crate) mod tests {
         let records = cpal.color_records_array().unwrap().unwrap();
         let red = |p: usize| records[usize::from(first[p].get())].red();
         assert_eq!((red(0), red(1)), (0xe6, 0x2a));
+    }
+
+    #[test]
+    fn text_colour_palette_choice_and_colr_switch() {
+        // SMO-500: a `*` layer, "Color Palette for CPAL" and "Export COLR Table".
+        use kernest_core::color::{self, Color, Paint, TEXT_COLOR};
+        use kernest_core::CustomParameter;
+        use write_fonts::types::Tag;
+        let red = Color::parse("#e63946").unwrap();
+        let teal = Color::parse("#2a9d8f").unwrap();
+        let f = color::set_palettes(&two_masters(), vec![vec![red], vec![teal]]).unwrap();
+        let (f, key) = color::add_color_layer(&f, "H", "m01").unwrap();
+        let text = Paint::Solid {
+            color: TEXT_COLOR,
+            alpha: 1.0,
+        };
+        let mut f = color::set_paint(&f, "H", &key, text).unwrap();
+        let export_with = |f: &Font| {
+            let out = tempfile::tempdir().unwrap();
+            let r = export(f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+            assert!(r.problems.is_empty(), "{:?}", r.problems);
+            (std::fs::read(&r.files[0].path).unwrap(), r.warnings)
+        };
+        let param = |name: &str, value: &str| CustomParameter {
+            name: name.into(),
+            value: value.into(),
+            disabled: false,
+        };
+
+        f.info.custom_parameters = vec![param("Color Palette for CPAL", "1")];
+        let (bytes, _) = export_with(&f);
+        let font = FontRef::new(&bytes).unwrap();
+        let cpal = font.cpal().unwrap();
+        let records = cpal.color_records_array().unwrap().unwrap();
+        let first = usize::from(cpal.color_record_indices()[0].get());
+        assert_eq!(records[first].red(), 0x2a, "the chosen palette goes first");
+        let colr = font.colr().unwrap();
+        let v0 = colr.layer_records().unwrap().unwrap();
+        assert_eq!(v0[0].palette_index(), TEXT_COLOR);
+
+        f.info.custom_parameters = vec![param("Color Palette for CPAL", "7")];
+        let (_, warnings) = export_with(&f);
+        assert!(
+            warnings.iter().any(|w| w.contains("no palette 7")),
+            "{warnings:?}"
+        );
+
+        f.info.custom_parameters = vec![param("Export COLR Table", "0")];
+        let (bytes, _) = export_with(&f);
+        let font = FontRef::new(&bytes).unwrap();
+        assert!(font.table_data(Tag::new(b"COLR")).is_none());
+        assert!(font.table_data(Tag::new(b"CPAL")).is_none());
+
+        // SVG: the text colour is `currentColor`, other layers use the chosen palette.
+        let (mut f, second) = color::add_color_layer(&f, "H", "m01").unwrap();
+        // Only the first colour layer copies the outline; give this one a shape too.
+        let shapes = f.glyph("H").unwrap().layers[0].shapes.clone();
+        let g = f.glyph_mut("H").unwrap();
+        g.layer_mut(&second).unwrap().shapes = shapes;
+        f.info.custom_parameters = vec![
+            param("Color Layers to SVG", "1"),
+            param("Color Palette for SVG", "1"),
+        ];
+        let (bytes, _) = export_with(&f);
+        let font = FontRef::new(&bytes).unwrap();
+        let svg = font.table_data(Tag::new(b"SVG ")).unwrap();
+        let svg = String::from_utf8_lossy(svg.as_bytes());
+        assert!(svg.contains("fill=\"currentColor\""), "{svg}");
+        assert!(svg.contains("#2a9d8f") && !svg.contains("#e63946"), "{svg}");
     }
 
     #[test]
