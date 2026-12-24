@@ -849,4 +849,6 @@ export const ENGINE_MESSAGES = [
   "no UFO was written",
   // SMO-464 · Save As.
   "\"{path}\" isn't a full file path.",
+  "The names in other languages of these instances weren't kept: {list}.",
+  "A font can't be saved inside itself. Choose a folder outside \"{path}\".",
 ];

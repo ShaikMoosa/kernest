@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use kernest_core::structure::{self, set_glyphs_version};
 use kernest_core::{sample::sample_font, Font, Instance, KernPair};
-use kernest_import::{glyphs_source_as, import, losses, InPlace};
+use kernest_import::{glyphs_source_as, import, losses, write_glyphs_package, InPlace};
 
 /// A v3 instance may name its style in a property too, which format 4 keeps as
 /// its only name.
@@ -415,4 +415,178 @@ fn a_version_4_package_keeps_its_own_files() {
     save(&mut kept, &font);
     assert_eq!(read("fontinfo.plist"), after);
     assert!(import(&pkg).unwrap().font.features.contains("sub H by O"));
+}
+
+/// Writes `font` as a format 4 package at `dir`, edits it in Kernest and saves it.
+fn resave(dir: &std::path::Path, edit: impl FnOnce(&mut Font)) {
+    let mut font = import(dir).unwrap().font;
+    let mut kept = InPlace::open(dir, &font).expect("a Glyphs 4 package");
+    edit(&mut font);
+    let saved = kept.save(&font).unwrap();
+    kept.write_package(dir, &saved.text, &font).unwrap();
+    kept.saved(saved.text, &font);
+    // A second save must not undo what the first left alone.
+    let saved = kept.save(&font).unwrap();
+    kept.write_package(dir, &saved.text, &font).unwrap();
+}
+
+#[test]
+fn a_package_save_leaves_feature_files_it_does_not_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let pkg = dir.path().join("Test.glyphspackage");
+    write_glyphs_package(&pkg, &glyphs_source_as(&rich(), 4).unwrap()).unwrap();
+    std::fs::write(pkg.join("features/tables.fea"), "# mine\n").unwrap();
+    std::fs::write(pkg.join("features/liga.fea"), "# also mine\n").unwrap();
+
+    resave(&pkg, |f| {
+        f.features = "feature liga {\n    sub H by O;\n} liga;\n".into()
+    });
+    let read = |name: &str| std::fs::read_to_string(pkg.join("features").join(name)).unwrap();
+    assert_eq!(read("tables.fea"), "# mine\n");
+    // The new feature takes another name.
+    assert_eq!(read("liga.fea"), "# also mine\n");
+    assert_eq!(read("liga.2.fea").trim(), "sub H by O;");
+
+    // A removed feature takes the file it listed with it, and no other.
+    resave(&pkg, |f| f.features.clear());
+    assert!(!pkg.join("features/liga.2.fea").exists());
+    assert_eq!(read("tables.fea"), "# mine\n");
+    assert_eq!(read("liga.fea"), "# also mine\n");
+}
+
+#[test]
+fn a_package_save_never_writes_outside_the_package() {
+    let dir = tempfile::tempdir().unwrap();
+    for bad in [
+        "../../escaped.fea",
+        "..\\\\..\\\\escaped.fea",
+        "C:escaped.fea",
+        "../note.md",
+    ] {
+        let pkg = dir.path().join("in").join("Test.glyphspackage");
+        write_glyphs_package(&pkg, &glyphs_source_as(&rich(), 4).unwrap()).unwrap();
+        let info = pkg.join("fontinfo.plist");
+        let text = std::fs::read_to_string(&info).unwrap();
+        let at = text.find("file = ").expect("a code file");
+        let end = at + text[at..].find(';').unwrap();
+        let text = format!("{}file = \"{bad}\"{}", &text[..at], &text[end..]);
+        std::fs::write(&info, text).unwrap();
+
+        resave(&pkg, |f| f.glyphs[1].layers[0].width += 1.0);
+        for outside in [
+            dir.path().join("escaped.fea"),
+            dir.path().join("in/escaped.fea"),
+        ] {
+            assert!(!outside.exists(), "{bad}");
+        }
+        assert!(!pkg.join("note.md").exists(), "{bad}");
+        // The entry got a file name of its own.
+        let after = std::fs::read_to_string(&info).unwrap();
+        assert!(
+            !after.contains("escaped") && !after.contains(".."),
+            "{after}"
+        );
+        std::fs::remove_dir_all(&pkg).unwrap();
+    }
+}
+
+#[test]
+fn removing_the_colour_palettes_of_a_version_4_file_stays_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("A.glyphs");
+    let text = glyphs_source_as(&rich(), 4).unwrap().replacen(
+        ".formatVersion = 4;\n",
+        ".formatVersion = 4;\npalettes = (\n{\ncolors = (\n(1,0,0,1)\n);\n}\n);\n",
+        1,
+    );
+    std::fs::write(&path, text).unwrap();
+    let mut font = import(&path).unwrap().font;
+    assert_eq!(font.palettes.len(), 1);
+    let source = InPlace::open(&path, &font).unwrap();
+    font.palettes.clear();
+    let saved = source.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    std::fs::write(&path, &saved.text).unwrap();
+    assert!(
+        import(&path).unwrap().font.palettes.is_empty(),
+        "{}",
+        saved.text
+    );
+}
+
+#[test]
+fn a_broken_version_4_file_is_named_in_the_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Broken.glyphs");
+    for text in [
+        "{\n.formatVersion = 4;\nfontMaster = (\n",
+        "{\n.formatVersion = 4;\nunitsPerEm = abc;\n}\n",
+    ] {
+        std::fs::write(&path, text).unwrap();
+        let Err(error) = import(&path) else {
+            panic!("a broken file was read");
+        };
+        assert!(error.contains("Broken.glyphs"), "{error}");
+        assert!(!error.contains("kernest-v4"), "{error}");
+    }
+}
+
+/// Instances with a Chinese style name, at different places in the design space.
+fn translated(path: &std::path::Path, places: [f64; 3]) -> Font {
+    let axis = serde_json::from_value(serde_json::json!({
+        "name": "Weight", "tag": "wght", "min": 300.0, "default": 400.0, "max": 700.0
+    }))
+    .unwrap();
+    let mut font = structure::set_axes(&rich(), vec![axis]).unwrap();
+    font.instances = ["Light", "Medium", "Bold"]
+        .into_iter()
+        .zip(places)
+        .map(|(name, wght)| {
+            serde_json::from_value(serde_json::json!({
+                "name": name, "location": {"wght": wght}, "export": true
+            }))
+            .unwrap()
+        })
+        .collect();
+    let mut text = glyphs_source_as(&font, 4).unwrap();
+    for name in ["Light", "Medium", "Bold"] {
+        let one = format!("language = dflt;\nvalue = {name};\n");
+        assert!(text.contains(&one), "{text}");
+        let two = format!("language = ZHS;\nvalue = \"Z-{name}\";\n}},\n{{\n{one}");
+        text = text.replacen(&one, &two, 1);
+    }
+    std::fs::write(path, text).unwrap();
+    import(path).unwrap().font
+}
+
+#[test]
+fn a_renamed_instance_keeps_its_names_when_another_is_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("A.glyphs");
+    let mut font = translated(&path, [300.0, 500.0, 700.0]);
+    let source = InPlace::open(&path, &font).unwrap();
+    font.instances.remove(0);
+    font.instances[0].name = "Regular".into();
+    let saved = source.save(&font).unwrap();
+    assert!(saved.text.contains("Z-Medium"), "{}", saved.text);
+    assert!(saved.text.contains("Z-Bold") && !saved.text.contains("Z-Light"));
+    assert_eq!(
+        saved.names_warning.as_deref(),
+        Some("The names in other languages of these instances weren't kept: Light.")
+    );
+}
+
+#[test]
+fn instances_that_differ_only_in_name_do_not_swap_translated_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("A.glyphs");
+    let mut font = translated(&path, [400.0, 400.0, 700.0]);
+    let source = InPlace::open(&path, &font).unwrap();
+    font.instances.remove(0);
+    font.instances[0].name = "Regular".into();
+    let saved = source.save(&font).unwrap();
+    // Which of the two became Regular can't be told, so neither's names are used.
+    assert!(!saved.text.contains("Z-Light"), "{}", saved.text);
+    let warning = saved.names_warning.expect("names were lost");
+    assert!(warning.contains("Medium"), "{warning}");
 }

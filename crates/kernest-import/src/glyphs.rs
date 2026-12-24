@@ -17,7 +17,7 @@ use crate::{master_id, plural, sorted_pairs, Imported};
 
 pub fn import(path: &Path) -> Result<Imported, String> {
     match v4_text(path)? {
-        Some(text) => import_v4(&text),
+        Some(text) => import_v4(path, &text),
         None => import_v3(path),
     }
 }
@@ -45,9 +45,12 @@ fn v4_text(path: &Path) -> Result<Option<String>, String> {
     Ok(Some(text))
 }
 
-/// Reads a format 4 font as the format 3 it is rewritten to.
-fn import_v4(text: &str) -> Result<Imported, String> {
-    let older = crate::glyphs4::to_v3(&crate::plist::Value::parse(text)?);
+/// Reads the format 4 font at `path`, whose text is `text`, as the format 3 it is
+/// rewritten to.
+fn import_v4(path: &Path, text: &str) -> Result<Imported, String> {
+    let read = crate::plist::Value::parse(text)
+        .map_err(|e| format!("could not read the Glyphs file \"{}\": {e}", path.display()))?;
+    let older = crate::glyphs4::to_v3(&read);
     let mut v3 = String::new();
     older.root.write(&mut v3);
     let file = std::env::temp_dir().join(format!(
@@ -58,7 +61,9 @@ fn import_v4(text: &str) -> Result<Imported, String> {
     std::fs::write(&file, v3).map_err(|e| e.to_string())?;
     let read = import_v3(&file);
     let _ = std::fs::remove_file(&file);
-    let mut imported = read?;
+    // Errors name the file the user opened, not the one it was rewritten to.
+    let mut imported =
+        read.map_err(|e| e.replace(&file.display().to_string(), &path.display().to_string()))?;
     imported.font.info.glyphs_version = Some(4);
     if !older.unread.is_empty() {
         imported.warnings.push(format!(

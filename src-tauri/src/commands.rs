@@ -1234,7 +1234,7 @@ pub async fn glyphs_copy_check(state: Doc) -> CmdResult<Vec<String>> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut notes = Vec::new();
         if let Some(source) = &source {
-            notes.extend(source.save(&font)?.warning);
+            notes.extend(source.save(&font)?.warnings());
         }
         notes.extend(loss_note(source.as_ref(), &font)?);
         Ok(notes)
@@ -1299,7 +1299,7 @@ fn save_notes(
                 .to_string(),
         );
     }
-    notes.extend(source.save(font)?.warning);
+    notes.extend(source.save(font)?.warnings());
     notes.extend(loss_note(Some(source), font)?);
     Ok(notes)
 }

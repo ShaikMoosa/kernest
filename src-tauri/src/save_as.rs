@@ -4,7 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use kernest_core::{structure::set_glyphs_version, Font};
+use kernest_core::structure::{remove_master, set_glyphs_version};
+use kernest_core::Font;
 use kernest_export::UfoExportOptions;
 use kernest_import::{InPlace, UfoInPlace};
 use serde::{Deserialize, Serialize};
@@ -92,11 +93,11 @@ pub async fn save_as(
         let doc = doc_mut(&mut guard)?;
         // Edits made while the file was being written stay unsaved.
         let unedited = doc.revision == revision;
-        if unedited
-            && doc
-                .history
-                .apply_font(&mut doc.font, font)
-                .map_err(|e| e.to_string())?
+        let next = after_move(&doc.font, font, unedited, &kept);
+        if doc
+            .history
+            .apply_font(&mut doc.font, next)
+            .map_err(|e| e.to_string())?
         {
             doc.revision += 1;
         }
@@ -114,6 +115,19 @@ pub async fn save_as(
         path: target.display().to_string(),
         moved,
     })
+}
+
+/// The document's font once it is the file written from `written`. Edits made
+/// meanwhile are kept, and so is the format version chosen for the file.
+fn after_move(current: &Font, written: Font, unedited: bool, kept: &Kept) -> Font {
+    if unedited {
+        return written;
+    }
+    let mut next = current.clone();
+    if matches!(kept, Kept::Glyphs(_)) {
+        next.info.glyphs_version = written.info.glyphs_version;
+    }
+    next
 }
 
 /// `path` with the format's extension.
@@ -153,15 +167,15 @@ fn notes(open: &Open, format: Format, version: u8, master: &str) -> CmdResult<Ve
                 let work = Scratch::new(&std::env::temp_dir().join("kernest-save-as"))?;
                 let (ufo, problems) = export_ufo(&open.font, master, &work.0)?;
                 notes.extend(problems);
-                // A copy of one weight is meant to hold only that one.
-                if open.font.masters.len() == 1 {
-                    let back = kernest_import::import(&ufo)?.font;
-                    let lost = UfoInPlace::open(&ufo, &back)
-                        .ok_or("the UFO couldn't be read back")?
-                        .losses(&open.font)?;
-                    if !lost.is_empty() {
-                        notes.push(format!("A UFO can't hold these changes: {}.", listed(lost)));
-                    }
+                // Only the chosen weight is compared: the others are left out
+                // on purpose.
+                let back = kernest_import::import(&ufo)?.font;
+                let id = &back.masters.first().ok_or("the UFO has no master")?.id;
+                let lost = UfoInPlace::open(&ufo, &back)
+                    .ok_or("the UFO couldn't be read back")?
+                    .losses(&one_master(&open.font, master, id)?)?;
+                if !lost.is_empty() {
+                    notes.push(format!("A UFO can't hold these changes: {}.", listed(lost)));
                 }
             }
         }
@@ -172,10 +186,55 @@ fn notes(open: &Open, format: Format, version: u8, master: &str) -> CmdResult<Ve
     }
     let font = set_glyphs_version(&open.font, version)?;
     if let Some(source) = &open.glyphs {
-        notes.extend(source.save(&font)?.warning);
+        notes.extend(source.save(&font)?.warnings());
     }
     notes.extend(loss_note(open.glyphs.as_ref(), &font)?);
     Ok(notes)
+}
+
+/// The master a UFO is written from: `master`, or else the first.
+fn chosen<'a>(font: &'a Font, master: &str) -> CmdResult<&'a str> {
+    let chosen = font.masters.iter().find(|m| m.id == master);
+    Ok(&chosen
+        .or_else(|| font.masters.first())
+        .ok_or("the font has no master")?
+        .id)
+}
+
+/// `font` cut down to `master`, under the id `id`: what a UFO of it should hold.
+fn one_master(font: &Font, master: &str, id: &str) -> CmdResult<Font> {
+    if font.masters.len() == 1 {
+        return Ok(font.clone());
+    }
+    let master = chosen(font, master)?;
+    let mut out = font.clone();
+    for other in font.masters.iter().filter(|m| m.id != master) {
+        out = remove_master(&out, &other.id)?;
+    }
+    // A UFO of one weight has no design space.
+    out.axes.clear();
+    out.instances.clear();
+    out.masters[0].location.clear();
+    if master != id {
+        out.masters[0].id = id.to_string();
+        for layer in out.glyphs.iter_mut().flat_map(|g| g.layers.iter_mut()) {
+            if layer.master_id == master {
+                layer.master_id = id.to_string();
+            }
+        }
+        for table in out.kerning_tables_mut() {
+            if let Some(pairs) = table.remove(master) {
+                table.insert(id.to_string(), pairs);
+            }
+        }
+        if let Some(dimensions) = out.info.dimensions.remove(master) {
+            out.info.dimensions.insert(id.to_string(), dimensions);
+        }
+        if let Some(palettes) = out.master_palettes.remove(master) {
+            out.master_palettes.insert(id.to_string(), palettes);
+        }
+    }
+    Ok(out)
 }
 
 /// Writes the font as `target`, and returns it as written.
@@ -186,6 +245,15 @@ fn write(
     version: u8,
     master: &str,
 ) -> CmdResult<(Font, Kept)> {
+    // Copying a UFO or package into a folder inside itself would never end.
+    if let Some(from) = open.path.as_deref().filter(|p| p.is_dir()) {
+        if format != Format::Glyphs && inside(target, from) {
+            return Err(format!(
+                "A font can't be saved inside itself. Choose a folder outside \"{}\".",
+                from.display()
+            ));
+        }
+    }
     match format {
         Format::Ufo => write_ufo(open, target, master),
         _ => write_glyphs_source(open, target, format, version),
@@ -265,14 +333,8 @@ fn write_ufo(open: &Open, target: &Path, master: &str) -> CmdResult<(Font, Kept)
 
 /// Writes `master` of `font` as a UFO inside `dir`, and says what was left out.
 fn export_ufo(font: &Font, master: &str, dir: &Path) -> CmdResult<(PathBuf, Vec<String>)> {
-    let master = font
-        .masters
-        .iter()
-        .find(|m| m.id == master)
-        .or_else(|| font.masters.first())
-        .ok_or("the font has no master")?;
     let options = UfoExportOptions {
-        masters: vec![master.id.clone()],
+        masters: vec![chosen(font, master)?.to_string()],
         decompose_smart: false,
         color_layers: true,
         production_names: false,
@@ -285,6 +347,17 @@ fn export_ufo(font: &Font, master: &str, dir: &Path) -> CmdResult<(PathBuf, Vec<
         .find(|f| f.extension().is_some_and(|e| e == "ufo"))
         .ok_or("no UFO was written")?;
     Ok((ufo, report.problems))
+}
+
+/// Whether `target` would be somewhere within the folder `folder`.
+fn inside(target: &Path, folder: &Path) -> bool {
+    let Ok(folder) = folder.canonicalize() else {
+        return false;
+    };
+    target
+        .ancestors()
+        .skip(1)
+        .any(|a| a.canonicalize().is_ok_and(|a| a == folder))
 }
 
 /// Fails unless `target` is free to write: absent, empty, or a folder of the same
@@ -450,6 +523,73 @@ mod tests {
         let (_, kept) = write(&open(font), &path, Format::Ufo, 3, &bold).unwrap();
         assert!(matches!(kept, Kept::Copy));
         assert_eq!(kernest_import::import(&path).unwrap().font.masters.len(), 1);
+    }
+
+    #[test]
+    fn a_ufo_copy_lists_what_the_chosen_weight_loses() {
+        let (mut font, bold) = add_master(
+            &sample_font(),
+            "m01",
+            "Bold",
+            &BTreeMap::from([("wght".into(), 700.0)]),
+        )
+        .unwrap();
+        for id in ["m01", bold.as_str()] {
+            assert_eq!(
+                notes(&open(font.clone()), Format::Ufo, 3, id).unwrap(),
+                Vec::<String>::new(),
+                "{id}"
+            );
+        }
+        // An intermediate layer of the chosen weight can't be in a UFO of it.
+        let glyph = font.glyph_mut("H").unwrap();
+        let mut brace = glyph.layer_mut(&bold).unwrap().clone();
+        brace.id = Some(format!("{bold}~1"));
+        brace.location = Some(BTreeMap::from([("wght".into(), 550.0)]));
+        glyph.layers.push(brace);
+        let lost = notes(&open(font.clone()), Format::Ufo, 3, &bold).unwrap();
+        assert!(lost.iter().any(|n| n.contains("glyph H")), "{lost:?}");
+        // It belongs to that weight, so a copy of the other doesn't miss it.
+        assert_eq!(
+            notes(&open(font), Format::Ufo, 3, "m01").unwrap(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_ufo_or_package_is_not_saved_inside_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, inner, format) in [
+            ("A.ufo", "B.ufo", Format::Ufo),
+            ("C.glyphspackage", "D.glyphspackage", Format::Glyphspackage),
+        ] {
+            let first = dir.path().join(name);
+            let (font, kept) = write(&open(sample_font()), &first, format, 3, "m01").unwrap();
+            let doc = moved(font, &first, kept);
+            for target in [first.join(inner), first.join("sub").join(inner)] {
+                let error = write(&doc, &target, format, 3, "m01").err().unwrap();
+                assert!(error.contains("inside itself"), "{error}");
+                assert!(!target.exists());
+            }
+            // Saving over itself still works.
+            write(&doc, &first, format, 3, "m01").unwrap();
+        }
+    }
+
+    #[test]
+    fn an_edit_made_while_saving_keeps_the_chosen_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("A.glyphs");
+        let (written, kept) = write(&open(sample_font()), &file, Format::Glyphs, 4, "m01").unwrap();
+        let mut edited = sample_font();
+        edited.glyphs[1].layers[0].width += 10.0;
+        let next = after_move(&edited, written.clone(), false, &kept);
+        assert_eq!(next.info.glyphs_version, Some(4));
+        assert_eq!(next.glyphs, edited.glyphs);
+        assert_eq!(
+            after_move(&edited, written.clone(), true, &kept).glyphs,
+            written.glyphs
+        );
     }
 
     #[test]

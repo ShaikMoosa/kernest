@@ -36,6 +36,14 @@ pub struct Saved {
     pub text: String,
     /// Set when the file's own extra data couldn't be carried over.
     pub warning: Option<String>,
+    /// Said beside `warning`, so that each is one message.
+    pub names_warning: Option<String>,
+}
+
+impl Saved {
+    pub fn warnings(self) -> impl Iterator<Item = String> {
+        self.warning.into_iter().chain(self.names_warning)
+    }
 }
 
 impl InPlace {
@@ -140,6 +148,7 @@ impl InPlace {
         };
         let Some(original) = original else {
             return Ok(Saved {
+                names_warning: None,
                 text: self.converted(&new)?,
                 warning: Some(format!(
                     "Saving as Glyphs {} rewrites the file: of the data Kernest doesn't edit, only saved tabs and the userData of the font, masters, instances, glyphs and layers are kept.",
@@ -154,8 +163,18 @@ impl InPlace {
             )
         });
         match self.merged(&original, version, &new) {
-            Ok(text) => Ok(Saved { text, warning }),
+            Ok((text, renamed)) => Ok(Saved {
+                text,
+                warning,
+                names_warning: (!renamed.is_empty()).then(|| {
+                    format!(
+                        "The names in other languages of these instances weren't kept: {}.",
+                        renamed.join(", ")
+                    )
+                }),
+            }),
             Err(why) => Ok(Saved {
+                names_warning: None,
                 text: new,
                 warning: Some(format!(
                     "Data in the file that Kernest doesn't edit couldn't be carried over ({why})."
@@ -210,8 +229,14 @@ impl InPlace {
         self.version = version_of(font);
     }
 
-    /// `original`, the file in format `version`, after the edits that make it `new`.
-    fn merged(&self, original: &Value, version: u8, new: &str) -> Result<String, String> {
+    /// `original`, the file in format `version`, after the edits that make it `new`,
+    /// and the instances whose translated names it lost.
+    fn merged(
+        &self,
+        original: &Value,
+        version: u8,
+        new: &str,
+    ) -> Result<(String, Vec<String>), String> {
         let mut base = Value::parse(&glyphs_source_as(&self.opened, version)?)?;
         let mut now = Value::parse(new)?;
         self.file_ids(&mut base);
@@ -226,7 +251,9 @@ impl InPlace {
             master_names(&mut merged, &base, &now);
         }
         if version == 4 {
-            glyphs4::keep_palettes(&mut merged);
+            let removed =
+                glyphs4::has_palettes_parameter(&base) && !glyphs4::has_palettes_parameter(&now);
+            glyphs4::keep_palettes(&mut merged, removed);
         }
         let mut text = String::new();
         merged.write(&mut text);
@@ -237,7 +264,7 @@ impl InPlace {
         if text != self.original && manual(&reread(&text)?) != manual(&reread(new)?) {
             return Err("the merged file didn't read back the same".into());
         }
-        Ok(text)
+        Ok((text, lost_translations(original, &merged)))
     }
 
     /// Puts the file's master ids where Kernest writes its own.
@@ -635,7 +662,7 @@ fn pair(items: &[Value], others: &[Value]) -> Vec<Option<usize>> {
     for renamed in [false, true] {
         for (i, v) in items.iter().enumerate() {
             if out[i].is_none() {
-                let found = (0..others.len()).find(|j| {
+                let mut found = (0..others.len()).filter(|j| {
                     !taken.contains(j)
                         && if renamed {
                             same_but_name(&others[*j], v)
@@ -643,7 +670,11 @@ fn pair(items: &[Value], others: &[Value]) -> Vec<Option<usize>> {
                             others[*j].same(v)
                         }
                 });
-                if let Some(j) = found {
+                let first = found.next();
+                // Instances that differ only in name can't be told apart: taking
+                // one would give it the other's translated names.
+                let guess = renamed && style_name(v).is_some() && found.next().is_some();
+                if let Some(j) = first.filter(|_| !guess) {
                     out[i] = Some(j);
                     taken.insert(j);
                 }
@@ -669,16 +700,20 @@ fn named_by<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     if key != "name" {
         return None;
     }
+    style_name(v)
+}
+
+fn is_style_names(property: &Value) -> bool {
+    property.get("key").and_then(Value::text) == Some("styleNames")
+}
+
+/// The default style name in the `properties` of an instance.
+fn style_name(v: &Value) -> Option<&str> {
     let Kind::Array(properties) = &v.get("properties")?.kind else {
         return None;
     };
-    let style = properties
-        .iter()
-        .find(|p| p.get("key").and_then(Value::text) == Some("styleNames"))?;
-    let Kind::Array(values) = &style.get("values")?.kind else {
-        return None;
-    };
-    values.first()?.get("value")?.text()
+    let style = properties.iter().find(|p| is_style_names(p))?;
+    glyphs4::default_value(style.get("values")?)
 }
 
 fn same_but_name(a: &Value, b: &Value) -> bool {
@@ -686,10 +721,61 @@ fn same_but_name(a: &Value, b: &Value) -> bool {
         return false;
     };
     let named = |k: &str| matches!(k, "glyphname" | "name");
+    // A format 4 instance is named by a property, the others by a key.
+    let others = |v: &Value| -> Vec<Value> {
+        match v.get("properties").map(|p| &p.kind) {
+            Some(Kind::Array(list)) => list
+                .iter()
+                .filter(|p| !is_style_names(p))
+                .cloned()
+                .collect(),
+            _ => Vec::new(),
+        }
+    };
+    let same_properties = || {
+        let (p, q) = (others(a), others(b));
+        p.len() == q.len() && p.iter().zip(&q).all(|(v, w)| v.same(w))
+    };
     x.len() == y.len()
-        && x.iter().any(|(k, _)| named(k))
-        && x.iter()
-            .all(|(k, v)| named(k) || b.get(k).is_some_and(|w| v.same(w)))
+        && (x.iter().any(|(k, _)| named(k)) || style_name(a).is_some())
+        && x.iter().all(|(k, v)| {
+            named(k)
+                || b.get(k)
+                    .is_some_and(|w| v.same(w) || (k == "properties" && same_properties()))
+        })
+}
+
+/// The instances of `original` whose style names in other languages `merged` no
+/// longer holds, by their default names.
+fn lost_translations(original: &Value, merged: &Value) -> Vec<String> {
+    fn translated(instance: &Value) -> Vec<(&str, &str)> {
+        let Some(Kind::Array(properties)) = instance.get("properties").map(|p| &p.kind) else {
+            return Vec::new();
+        };
+        properties
+            .iter()
+            .filter(|p| is_style_names(p))
+            .filter_map(|p| match &p.get("values")?.kind {
+                Kind::Array(values) => Some(values),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|v| Some((v.get("language")?.text()?, v.get("value")?.text()?)))
+            .filter(|(language, _)| !matches!(*language, "dflt" | "default"))
+            .collect()
+    }
+    fn instances(root: &Value) -> &[Value] {
+        match root.get("instances").map(|v| &v.kind) {
+            Some(Kind::Array(items)) => items,
+            _ => &[],
+        }
+    }
+    let kept: BTreeSet<(&str, &str)> = instances(merged).iter().flat_map(translated).collect();
+    instances(original)
+        .iter()
+        .filter(|i| translated(i).iter().any(|name| !kept.contains(name)))
+        .filter_map(|i| named_by(i, "name").map(str::to_string))
+        .collect()
 }
 
 /// The parts of a format 4 file that format 3 has no place for.

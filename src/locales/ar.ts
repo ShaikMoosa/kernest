@@ -3823,4 +3823,6 @@ export const ar: Dict = {
   // SMO-464 · Save As.
   "\"{path}\" isn't a full file path.": "\"{path}\" ليس مسار ملف كاملاً.",
   "Saving…": "جارٍ الحفظ…",
+  "The names in other languages of these instances weren't kept: {list}.": "لم تُحفظ أسماء هذه المثيلات باللغات الأخرى: {list}.",
+  "A font can't be saved inside itself. Choose a folder outside \"{path}\".": "لا يمكن حفظ الخط داخل نفسه. اختر مجلدًا خارج \"{path}\".",
 };

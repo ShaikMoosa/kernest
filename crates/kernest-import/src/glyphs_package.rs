@@ -109,7 +109,10 @@ impl Package {
             if folder.is_dir() {
                 for entry in std::fs::read_dir(folder).map_err(|e| e.to_string())? {
                     let path = entry.map_err(|e| e.to_string())?.path();
-                    if path.extension().is_none_or(|e| e != "fea") {
+                    if path
+                        .extension()
+                        .is_none_or(|e| !e.eq_ignore_ascii_case("fea"))
+                    {
                         continue;
                     }
                     let file = path
@@ -371,6 +374,18 @@ impl Package {
             .filter_map(|i| i.get("file").and_then(Value::text))
             .map(str::to_lowercase)
             .collect();
+        // A file in `features` that no entry names isn't the font's to change:
+        // it stays, and no new entry takes its name.
+        let listed = listed_files(&Value::parse(&self.fontinfo)?);
+        for (path, text) in &self.extra {
+            let Some(file) = path.strip_prefix("features/") else {
+                continue;
+            };
+            if !listed.contains(&file.to_lowercase()) {
+                taken.insert(file.to_lowercase());
+                extra.insert(path.clone(), text.clone());
+            }
+        }
         for (key, list) in entries.iter_mut() {
             if !CODE_LISTS.contains(&key.as_str()) {
                 continue;
@@ -384,7 +399,12 @@ impl Package {
                     .and_then(Value::text)
                     .unwrap_or_default()
                     .to_string();
-                let held = item.get("file").and_then(Value::text).map(str::to_string);
+                // A name that leads out of the folder is replaced, never written to.
+                let held = item
+                    .get("file")
+                    .and_then(Value::text)
+                    .filter(|f| is_fea_file(f))
+                    .map(str::to_string);
                 let file = held.unwrap_or_else(|| {
                     let name = item
                         .get(if key == "features" { "tag" } else { "name" })
@@ -409,6 +429,28 @@ impl Package {
         }
         Ok(extra)
     }
+}
+
+/// Whether `name` is a `.fea` file directly in a folder, not a path.
+fn is_fea_file(name: &str) -> bool {
+    !name.contains(['/', '\\', ':'])
+        && Path::new(name)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("fea"))
+}
+
+/// The files the classes, prefixes and features of `root` name, in lower case.
+fn listed_files(root: &Value) -> HashSet<String> {
+    CODE_LISTS
+        .iter()
+        .filter_map(|key| match &root.get(key)?.kind {
+            Kind::Array(items) => Some(items),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|i| i.get("file").and_then(Value::text))
+        .map(str::to_lowercase)
+        .collect()
 }
 
 fn is_v4(fontinfo: &Value) -> bool {

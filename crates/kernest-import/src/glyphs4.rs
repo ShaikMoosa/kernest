@@ -109,13 +109,25 @@ pub(crate) fn from_v3(v3: &Value) -> Value {
     root
 }
 
+/// Whether `root` has a "Color Palettes" custom parameter.
+pub(crate) fn has_palettes_parameter(root: &Value) -> bool {
+    root.get("customParameters")
+        .is_some_and(|p| items(p).iter().any(is_palettes_parameter))
+}
+
 /// The colour palettes of a format 4 file are a key of their own. Puts the colours
-/// of a "Color Palettes" parameter saved beside it back into it.
-pub(crate) fn keep_palettes(root: &mut Value) {
+/// of a "Color Palettes" parameter saved beside it back into it, and takes the key
+/// out when the palettes were `removed`.
+pub(crate) fn keep_palettes(root: &mut Value, removed: bool) {
     let Some(e) = entries_mut(root) else {
         return;
     };
     if find(e, "palettes").is_none() {
+        return;
+    }
+    if removed {
+        take(e, "palettes");
+        root.rebuild();
         return;
     }
     let mut colors = None;
@@ -629,6 +641,10 @@ fn each(e: &mut Entries, key: &str, mut change: impl FnMut(&mut Entries) -> bool
 
 /// The default-language text of a list of `{language, value}` entries.
 fn default_of(values: &Value) -> Option<String> {
+    default_value(values).map(str::to_string)
+}
+
+pub(crate) fn default_value(values: &Value) -> Option<&str> {
     let list = items(values);
     let tagged = |tag: &str| {
         list.iter()
@@ -640,7 +656,6 @@ fn default_of(values: &Value) -> Option<String> {
         .or_else(|| list.first())?
         .get("value")?
         .text()
-        .map(str::to_string)
 }
 
 /// The default text of the `properties` entry named `key`.

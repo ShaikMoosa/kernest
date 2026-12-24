@@ -3623,4 +3623,6 @@ export const es: Dict = {
   // SMO-464 · Save As.
   "\"{path}\" isn't a full file path.": "\"{path}\" no es una ruta de archivo completa.",
   "Saving…": "Guardando…",
+  "The names in other languages of these instances weren't kept: {list}.": "No se conservaron los nombres en otros idiomas de estas instancias: {list}.",
+  "A font can't be saved inside itself. Choose a folder outside \"{path}\".": "No se puede guardar una fuente dentro de sí misma. Elige una carpeta fuera de \"{path}\".",
 };
