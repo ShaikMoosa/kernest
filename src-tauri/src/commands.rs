@@ -2191,6 +2191,28 @@ pub fn set_tt_hints(
     })
 }
 
+/// Autohint: Snap and Stem hints for the named glyphs, to edit (SMO-499).
+#[tauri::command]
+pub fn autohint_tt(state: Doc, glyphs: Vec<String>, master_id: String) -> CmdResult<DocStatus> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    for g in &glyphs {
+        ensure_glyph_unlocked(&doc.font, g)?;
+    }
+    let (next, done) = kernest_core::tthints::autohint_glyphs(&doc.font, &glyphs, &master_id)?;
+    if done == 0 {
+        return Err("Autohint found no stems or zone edges to hint.".into());
+    }
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(status(doc))
+}
+
 /// Shape Order: puts the layer's shapes (paths and components) in a new order.
 #[tauri::command]
 pub fn reorder_shapes(

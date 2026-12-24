@@ -813,4 +813,9 @@ export const ENGINE_MESSAGES = [
   "A UFO can't hold these changes: {list}.",
   "A .glyphspackage holds Glyphs 3 files. Choose Glyphs 3 in Font settings, or save a .glyphs copy.",
   "Data in the file that Kernest doesn't edit couldn't be carried over ({why}).",
+  "{label}: the manual TrueType hints were left out, because Autohint is on.",
+  "Autohint found no stems or zone edges to hint.",
+  "That master isn't in the font.",
+  "Only a glyph exported as outlines has point numbers.",
+  "This glyph doesn't export, so its points have no numbers.",
 ];

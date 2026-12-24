@@ -269,9 +269,11 @@ pub fn hint_preview(
     if !hints_wanted(font) {
         return Ok(ttf.to_vec());
     }
-    // The font's own programs take the autohinter's place (SMO-477).
+    // The font's own programs take the autohinter's place (SMO-477), and so do
+    // manual hints, which an autohinted export leaves out (SMO-499).
     let auto = match keep::restore(ttf, font, false)? {
         Some(own) => own.bytes,
+        None if tt::has_manual_hints(font) => ttf.to_vec(),
         None => hint::autohint(
             ttf,
             &font.info.hinting.clone().unwrap_or_default(),
@@ -285,6 +287,21 @@ pub fn hint_preview(
         .cloned()
         .or_else(|| font.master(master_id).map(|m| m.location.clone()));
     Ok(tt::add_manual_hints(&auto, font, at.as_ref(), None, false)?.map_or(auto, |h| h.bytes))
+}
+
+/// For each on-curve node of `glyph`'s layer, its point number in the compiled
+/// `ttf`: `(path, node, point)`. Nodes removing overlaps took away have none.
+pub fn point_indexes(
+    ttf: &[u8],
+    font: &Font,
+    glyph: &str,
+    master_id: &str,
+) -> Result<Vec<(usize, usize, usize)>, String> {
+    let layer = font
+        .glyph(glyph)
+        .and_then(|g| g.layer(master_id))
+        .ok_or("That layer doesn't exist.")?;
+    tt::node_points(ttf, font, glyph, layer)
 }
 
 /// One master as a UFO source. For a static font (`for_static`) each glyph uses the
@@ -1422,8 +1439,17 @@ fn build(
         } else {
             tt
         };
-        // Manual TrueType hints replace the autohinter's for their glyphs (SMO-72).
-        let tt = if opts.ttf || opts.woff2 || opts.woff {
+        // An autohinted export leaves the manual hints out, as Glyphs does (SMO-499).
+        let auto = wanted && !own_hinting && opts.autohint && autohint;
+        if auto && tt::has_manual_hints(source) {
+            let note = format!(
+                "{label}: the manual TrueType hints were left out, because Autohint is on."
+            );
+            if (opts.ttf || opts.woff2 || opts.woff) && !report.warnings.contains(&note) {
+                report.warnings.push(note);
+            }
+        }
+        let tt = if !auto && (opts.ttf || opts.woff2 || opts.woff) {
             match tt::add_manual_hints(&tt, source, location, layers, layers.is_none()) {
                 Ok(Some(h)) => {
                     report

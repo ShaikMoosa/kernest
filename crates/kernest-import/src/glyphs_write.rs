@@ -480,7 +480,10 @@ fn tt_hint_entries(l: &Layer, shapes: &[Shape], skip_paths: &[usize]) -> Vec<Str
             if h.horizontal {
                 keys.insert("horizontal", "1".into());
             }
-            let rounding = h.rounding.glyphs_value();
+            if h.rounding == kernest_core::TtRounding::GdiOnly {
+                keys.insert(crate::glyphs::GDI_ROUND, "1".into());
+            }
+            let rounding = h.rounding.glyphs_value() + if h.triple { 128 } else { 0 };
             if rounding != 0 {
                 keys.insert("options", rounding.to_string());
             }
@@ -492,6 +495,11 @@ fn tt_hint_entries(l: &Layer, shapes: &[Shape], skip_paths: &[usize]) -> Vec<Str
                 keys.insert("other2", index(o)?);
             }
             if let Some(stem) = h.stem {
+                // "No stem" is -2 in Glyphs.
+                let stem = match (h.kind, stem) {
+                    (kernest_core::TtHintKind::Stem, -1) => -2,
+                    _ => stem,
+                };
                 keys.insert("stem", stem.to_string());
             }
             match (&h.target, &h.direction) {

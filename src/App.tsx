@@ -1571,6 +1571,16 @@ export default function App() {
       fail(e);
     }
   };
+  const autohintTargets = async () => {
+    if (!font || !glyphTargets.length) return;
+    try {
+      const status = await backend.autohintTt(glyphTargets, font.masterId);
+      onStructureChanged(status);
+      await refreshAll(font.masterId);
+    } catch (e) {
+      fail(e);
+    }
+  };
   const exportAllPresets = async () => {
     try {
       const info = await backend.fontInfo();
@@ -1700,6 +1710,7 @@ export default function App() {
         { label: t("Set Anchors"), shortcut: shortcutText("set-anchors"), onSelect: font && glyphTargets.length ? () => setAnchors(glyphTargets) : undefined, separatorBefore: true },
         { label: t("Create Composites…"), onSelect: font ? () => setComposites({ initial: glyphTargets.join(" ") }) : undefined },
         { label: t("Decompose Components"), onSelect: font && glyphTargets.length ? () => { decomposeTargets(); } : undefined },
+        { label: t("Autohint TrueType"), onSelect: font && glyphTargets.length ? () => { autohintTargets(); } : undefined },
         { label: t("Locked"), onSelect: font && glyphTargets.length ? () => toggleGlyphLocked(glyphTargets) : undefined, checked: glyphTargets.length > 0 && glyphTargets.every((n) => font?.glyphs.find((g) => g.name === n)?.locked), separatorBefore: true },
         { label: t("Update Metrics"), onSelect: font ? updateMetrics : undefined, separatorBefore: true },
       ],

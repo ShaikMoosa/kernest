@@ -141,6 +141,225 @@ fn plist_tokens(text: &str) -> Vec<String> {
     out
 }
 
+/// An edge of the ink that a hint can hold: where it is across the direction, how
+/// far it runs along it, its node, and whether the ink is above (to the right of) it.
+struct Edge {
+    at: f64,
+    from: f64,
+    to: f64,
+    node: [usize; 2],
+    ink_after: bool,
+}
+
+/// Whether a point is inside the ink, over the paths' control polygons.
+fn inked(paths: &[&crate::Path], x: f64, y: f64) -> bool {
+    // Non-zero winding, as TrueType fills: overlapping shapes stay inked.
+    let mut winding = 0;
+    for p in paths.iter().filter(|p| p.closed) {
+        let n = p.nodes.len();
+        for i in 0..n {
+            let (a, b) = (&p.nodes[i], &p.nodes[(i + 1) % n]);
+            if (a.y > y) != (b.y > y) && x < a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x) {
+                winding += if b.y > a.y { 1 } else { -1 };
+            }
+        }
+    }
+    winding != 0
+}
+
+/// The flat edges and extremes of an outline, across y (`horizontal`) or x.
+fn edges(paths: &[&crate::Path], horizontal: bool) -> Vec<Edge> {
+    let split = |n: &crate::Node| if horizontal { (n.y, n.x) } else { (n.x, n.y) };
+    let mut out: Vec<Edge> = Vec::new();
+    for (pi, path) in paths.iter().enumerate().filter(|(_, p)| p.closed) {
+        let len = path.nodes.len();
+        for (ni, node) in path.nodes.iter().enumerate() {
+            if node.kind == crate::NodeKind::OffCurve {
+                continue;
+            }
+            let (at, along) = split(node);
+            // Flat toward a neighbour: a straight edge, or a curve's extreme.
+            let flat: Vec<f64> = [(ni + len - 1) % len, (ni + 1) % len]
+                .into_iter()
+                .map(|i| split(&path.nodes[i]))
+                .filter(|(a, b)| (a - at).abs() <= 1.0 && (b - along).abs() > 1.0)
+                .map(|(_, b)| b)
+                .collect();
+            let Some(&other) = flat.first() else {
+                continue;
+            };
+            // Which side is ink, asked where no other shape covers the edge.
+            let side = [0.5, 0.25, 0.75, 0.05, 0.95].into_iter().find_map(|f| {
+                let m = along + (other - along) * f;
+                let probe = |d: f64| {
+                    if horizontal {
+                        inked(paths, m, at + d)
+                    } else {
+                        inked(paths, at + d, m)
+                    }
+                };
+                let (after, before) = (probe(2.0), probe(-2.0));
+                (after != before).then_some(after)
+            });
+            let Some(after) = side else {
+                continue;
+            };
+            let from = flat.iter().fold(along, |m, &v| m.min(v));
+            let to = flat.iter().fold(along, |m, &v| m.max(v));
+            // One edge per place: a segment's two ends are the same edge.
+            if let Some(e) = out.iter_mut().find(|e| {
+                (e.at - at).abs() <= 1.0 && e.ink_after == after && from <= e.to && to >= e.from
+            }) {
+                e.from = e.from.min(from);
+                e.to = e.to.max(to);
+            } else {
+                out.push(Edge {
+                    at,
+                    from,
+                    to,
+                    node: [pi, ni],
+                    ink_after: after,
+                });
+            }
+        }
+    }
+    out.sort_by(|a, b| a.at.total_cmp(&b.at));
+    out
+}
+
+/// Autohint: Snap and Stem hints for a layer's outline, as a starting point to
+/// edit (Glyphs adds no Shift, Interpolate or Delta hints). The master's TrueType
+/// zones and stems are used, or its PostScript ones.
+pub fn autohint(font: &Font, layer: &Layer, master: &crate::Master) -> Vec<crate::TtHint> {
+    let paths: Vec<&crate::Path> = layer
+        .shapes
+        .iter()
+        .filter_map(|s| match s {
+            Shape::Path(p) => Some(p),
+            _ => None,
+        })
+        .collect();
+    let zones: Vec<(f64, f64)> = match crate::ttparams::zones(&master.custom_parameters) {
+        Some(z) => z.iter().map(|z| (z.position, z.size)).collect(),
+        None => master
+            .alignment_zones
+            .iter()
+            .map(|z| (z.position, z.size))
+            .collect(),
+    };
+    let zone_of = |y: f64| {
+        zones.iter().position(|&(p, s)| {
+            let (a, b) = (p.min(p + s), p.max(p + s));
+            y >= a - 1.0 && y <= b + 1.0
+        })
+    };
+    let stems: Vec<(bool, f64)> = match crate::ttparams::stems(&master.custom_parameters) {
+        Some(s) => s.iter().map(|s| (s.horizontal, s.width)).collect(),
+        None => master
+            .stems
+            .iter()
+            .map(|s| (s.horizontal, s.value))
+            .collect(),
+    };
+    let hint = |kind, horizontal, origin, target| crate::TtHint {
+        kind,
+        horizontal,
+        origin,
+        target,
+        direction: None,
+        other1: None,
+        other2: None,
+        rounding: crate::TtRounding::Round,
+        stem: None,
+        triple: false,
+        extra: String::new(),
+    };
+    let mut out = Vec::new();
+    let mut snapped = std::collections::HashSet::new();
+    for horizontal in [true, false] {
+        let list = edges(&paths, horizontal);
+        // A stem is at most half as wide again as the font's widest one.
+        let widest = stems
+            .iter()
+            .filter(|(h, _)| *h == horizontal)
+            .map(|s| s.1)
+            .fold(0.0, f64::max);
+        let limit = if widest > 0.0 {
+            widest * 1.5
+        } else {
+            f64::from(font.info.units_per_em) * 0.25
+        };
+        let mut used = vec![false; list.len()];
+        for i in 0..list.len() {
+            let low = &list[i];
+            if used[i] || !low.ink_after {
+                continue;
+            }
+            // The next edge across the same stretch closes the stem.
+            let high = (i + 1..list.len()).find(|&j| {
+                let e = &list[j];
+                e.at > low.at + 1.0 && e.from < low.to && e.to > low.from
+            });
+            let Some(j) = high.filter(|&j| !used[j] && !list[j].ink_after) else {
+                continue;
+            };
+            let high = &list[j];
+            if high.at - low.at > limit {
+                continue;
+            }
+            (used[i], used[j]) = (true, true);
+            // It starts from the edge that sits in a zone.
+            let top = horizontal && zone_of(low.at).is_none() && zone_of(high.at).is_some();
+            let (a, b) = if top { (high, low) } else { (low, high) };
+            if horizontal {
+                snapped.extend(zone_of(a.at));
+            }
+            out.push(hint(
+                crate::TtHintKind::Stem,
+                horizontal,
+                a.node,
+                Some(b.node),
+            ));
+        }
+        // The other edges in zones snap to them.
+        if horizontal {
+            for (i, e) in list.iter().enumerate() {
+                if let Some(z) = zone_of(e.at).filter(|_| !used[i]) {
+                    if snapped.insert(z) {
+                        out.insert(0, hint(crate::TtHintKind::Anchor, true, e.node, None));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Autohints each named glyph's layer of `master_id`, replacing its hints. Returns
+/// the font and how many glyphs got hints.
+pub fn autohint_glyphs(
+    font: &Font,
+    names: &[String],
+    master_id: &str,
+) -> Result<(Font, usize), String> {
+    let master = font
+        .master(master_id)
+        .ok_or("That master isn't in the font.")?;
+    let mut f = font.clone();
+    let mut done = 0;
+    for name in names {
+        let Some(layer) = f.glyph_mut(name).and_then(|g| g.layer_mut(master_id)) else {
+            continue;
+        };
+        let hints = autohint(font, layer, master);
+        if !hints.is_empty() {
+            layer.tt_hints = hints;
+            done += 1;
+        }
+    }
+    Ok((f, done))
+}
+
 /// Replaces a layer's TrueType hints (the Instructor tool), after checking each.
 pub fn set_hints(
     font: &Font,
@@ -216,11 +435,38 @@ pub fn reconcile(old: &Layer, new: &mut Layer) -> usize {
         a.iter().zip(&b).map(|(x, y)| renumbered(x, y)).collect()
     };
     let before = new.tt_hints.len();
-    new.tt_hints.retain(|h| {
-        h.nodes()
-            .all(|[p, n]| !changed.get(p).copied().unwrap_or(true) && b[p].len() > n)
-    });
+    let keep: Vec<bool> = new
+        .tt_hints
+        .iter()
+        .map(|h| {
+            h.nodes()
+                .all(|[p, n]| !changed.get(p).copied().unwrap_or(true) && b[p].len() > n)
+        })
+        .collect();
+    break_triples(&mut new.tt_hints, &keep);
+    let mut kept = keep.into_iter();
+    new.tt_hints.retain(|_| kept.next() == Some(true));
     before - new.tt_hints.len()
+}
+
+/// A triple is three triple stems of one direction, in list order. Takes apart each
+/// one that is about to lose a member, so the others don't regroup with the next.
+fn break_triples(hints: &mut [crate::TtHint], keep: &[bool]) {
+    for horizontal in [true, false] {
+        let places: Vec<usize> = (0..hints.len())
+            .filter(|&i| {
+                let h = &hints[i];
+                h.triple && h.kind == crate::TtHintKind::Stem && h.horizontal == horizontal
+            })
+            .collect();
+        for three in places.chunks(3) {
+            if three.iter().any(|&i| !keep[i]) {
+                for &i in three {
+                    hints[i].triple = false;
+                }
+            }
+        }
+    }
 }
 
 /// [`reconcile`] for every layer of every glyph in `new` that also exists in `old`.
@@ -265,6 +511,7 @@ mod tests {
             other2: None,
             rounding: crate::TtRounding::Round,
             stem: None,
+            triple: false,
             extra: "settings = { ppm = { 14 = { x = 1; y = -0.25; }; 13 = \"0.5\"; 20 = { x = 1; }; }; };\n".into(),
         };
         assert_eq!(delta_shifts(&h), vec![(13, 0.5), (14, -0.25)]);
@@ -321,6 +568,7 @@ mod tests {
             other2: None,
             rounding: TtRounding::Round,
             stem: None,
+            triple: false,
             extra: String::new(),
         }
     }
@@ -371,6 +619,83 @@ mod tests {
         assert!(set_hints(&font, "H", &key, vec![interp])
             .unwrap_err()
             .contains("two reference"));
+    }
+
+    #[test]
+    fn autohint_snaps_zones_and_finds_stems() {
+        let mut font = crate::sample::sample_font();
+        let id = font.masters[0].id.clone();
+        font.masters[0].alignment_zones = vec![crate::Zone {
+            position: 0.0,
+            size: -10.0,
+        }];
+        font.masters[0].stems.clear();
+        font.masters[0].custom_parameters.clear();
+        let mut l = Layer::new(&id, 500.0);
+        l.shapes = vec![square(0.0)];
+        let master = font.masters[0].clone();
+        let hints = autohint(&font, &l, &master);
+        let of = |h: bool| {
+            hints
+                .iter()
+                .filter(|x| x.horizontal == h)
+                .collect::<Vec<_>>()
+        };
+        // One stem each way; the horizontal one starts at the edge in the zone.
+        assert_eq!(of(true).len(), 1, "{hints:?}");
+        assert_eq!(of(false).len(), 1, "{hints:?}");
+        assert!(hints.iter().all(|h| h.kind == TtHintKind::Stem));
+        assert!(of(true)[0].origin[1] < 2);
+        assert!(problem(of(true)[0], &l).is_none());
+        // Too wide for a stem: only the edge in the zone snaps.
+        font.info.units_per_em = 200;
+        let hints = autohint(&font, &l, &master);
+        assert_eq!(hints.len(), 1);
+        assert_eq!(hints[0].kind, TtHintKind::Anchor);
+    }
+
+    #[test]
+    fn autohint_finds_the_stems_of_overlapping_shapes() {
+        // An H drawn as two uprights and a crossbar that overlaps them.
+        let font = crate::sample::sample_font();
+        let master = font.masters[0].clone();
+        let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
+            let node = |x, y| crate::Node::new(x, y, crate::NodeKind::Line);
+            Shape::Path(crate::Path {
+                closed: true,
+                nodes: vec![node(x0, y0), node(x1, y0), node(x1, y1), node(x0, y1)],
+                locked: false,
+                stroke: None,
+                mask: false,
+            })
+        };
+        let mut l = Layer::new(&master.id, 680.0);
+        l.shapes = vec![
+            rect(80.0, 0.0, 170.0, 700.0),
+            rect(510.0, 0.0, 600.0, 700.0),
+            rect(80.0, 310.0, 600.0, 390.0),
+        ];
+        let hints = autohint(&font, &l, &master);
+        let stems = |h: bool| {
+            hints
+                .iter()
+                .filter(|x| x.kind == TtHintKind::Stem && x.horizontal == h)
+                .count()
+        };
+        assert_eq!((stems(true), stems(false)), (1, 2), "{hints:?}");
+    }
+
+    #[test]
+    fn a_triple_that_loses_a_stem_comes_apart() {
+        let mut hints: Vec<TtHint> = (0..6)
+            .map(|p| TtHint {
+                triple: true,
+                ..stem(p)
+            })
+            .collect();
+        break_triples(&mut hints, &[true, false, true, true, true, true]);
+        let flags: Vec<bool> = hints.iter().map(|h| h.triple).collect();
+        assert_eq!(flags, [false, false, false, true, true, true]);
     }
 
     #[test]

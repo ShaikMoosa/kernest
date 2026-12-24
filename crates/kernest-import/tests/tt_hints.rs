@@ -17,6 +17,7 @@ fn hint(kind: TtHintKind, origin: [usize; 2]) -> TtHint {
         other2: None,
         rounding: TtRounding::Round,
         stem: None,
+        triple: false,
         extra: String::new(),
     }
 }
@@ -44,6 +45,21 @@ fn font_with_hints() -> Font {
     delta.extra = "settings = { ppm = { 13 = { y = 0.25; }; }; };\n".into();
     l.tt_hints = vec![stem, anchor, interp, delta];
     f
+}
+
+#[test]
+fn a_stem_with_no_font_stem_stays_that_way() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("NoStem.glyphs");
+    let mut f = font_with_hints();
+    f.glyph_mut("H").unwrap().layers[0].tt_hints[0].stem = Some(-1);
+    write_glyphs(&f, &path).unwrap();
+    assert!(fs::read_to_string(&path).unwrap().contains("stem = -2;"));
+    let back = import(&path).unwrap().font;
+    assert_eq!(
+        back.glyph("H").unwrap().layers[0].tt_hints[0].stem,
+        Some(-1)
+    );
 }
 
 #[test]

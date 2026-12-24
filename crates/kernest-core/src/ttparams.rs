@@ -677,6 +677,7 @@ size = -12.5;
             other2: None,
             rounding: Default::default(),
             stem: Some(1),
+            triple: false,
             extra: String::new(),
         };
         f.glyph_mut("H").unwrap().layer_mut(&id).unwrap().tt_hints = vec![hint];

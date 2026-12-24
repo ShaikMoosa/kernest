@@ -1080,6 +1080,9 @@ fn one_line(text: &str) -> String {
     out
 }
 
+/// The key Kernest adds for "Round only in GDI ClearType".
+pub(crate) const GDI_ROUND: &str = "kernestGdiRound";
+
 /// Manual TrueType hints (SMO-72): the layer's `hints` of TT types, with their
 /// nodes turned from Glyphs' (shape, node) into Kernest's (path, node). Keys Kernest
 /// doesn't read are kept as plist text. Hints on components are left out.
@@ -1119,6 +1122,7 @@ fn tt_hints_in(ld: &glyphs_reader::Plist) -> Vec<kernest_core::TtHint> {
         "other2",
         "options",
         "stem",
+        GDI_ROUND,
     ];
     hints
         .iter()
@@ -1133,6 +1137,7 @@ fn tt_hints_in(ld: &glyphs_reader::Plist) -> Vec<kernest_core::TtHint> {
                 }
             }
             let other = |key: &str| h.get(key).and_then(node_ref);
+            let options = h.get("options").and_then(num).unwrap_or(0.0) as i64;
             let extra = h
                 .as_dict()
                 .map(|d| {
@@ -1152,14 +1157,23 @@ fn tt_hints_in(ld: &glyphs_reader::Plist) -> Vec<kernest_core::TtHint> {
                 direction,
                 other1: other("other1"),
                 other2: other("other2"),
-                rounding: TtRounding::from_glyphs(
-                    h.get("options").and_then(num).unwrap_or(0.0) as i64
-                ),
+                rounding: if h.get(GDI_ROUND).is_some() {
+                    TtRounding::GdiOnly
+                } else {
+                    TtRounding::from_glyphs(options)
+                },
+                // Glyphs' TRIPLE bit of `options`.
+                triple: options & 128 != 0,
+                // Glyphs' -2 is a stem that uses no font stem, Kernest's -1.
+                // Elsewhere it is left unset.
                 stem: h
                     .get("stem")
                     .and_then(num)
                     .map(|v| v as i64)
-                    .filter(|v| *v != -2),
+                    .and_then(|v| match v {
+                        -2 => (kind == TtHintKind::Stem).then_some(-1),
+                        v => Some(v),
+                    }),
                 extra,
             })
         })

@@ -64,6 +64,9 @@ const IF: u8 = 0x58;
 const EIF: u8 = 0x59;
 const SCVTCI: u8 = 0x1D;
 const SMD: u8 = 0x1A;
+const ELSE: u8 = 0x1B;
+const ROFF: u8 = 0x7A;
+const GETINFO: u8 = 0x88;
 /// The usual control value cut-in: 17/16 of a pixel.
 const CUT_IN: usize = 68;
 /// MDAP / MIAP: round.
@@ -685,6 +688,228 @@ impl Asm {
     }
 }
 
+/// Sets the round state a hint asks for; `true` when it's not the usual one and
+/// has to be put back with `RTG`.
+fn set_round(asm: &mut Asm, r: TtRounding, direction: Option<&str>) -> bool {
+    if r == TtRounding::GdiOnly && direction.is_none() {
+        // GDI ClearType: GETINFO says subpixel hinting is on (selector 64), and
+        // symmetrical smoothing, which DirectWrite adds, is off (selector 2048).
+        asm.push(&[64]);
+        asm.op(GETINFO, 0);
+        asm.op(IF, 1);
+        asm.push(&[2048]);
+        asm.op(GETINFO, 0);
+        asm.op(IF, 1);
+        asm.op(ROFF, 0);
+        asm.op(ELSE, 0);
+        asm.op(RTG, 0);
+        asm.op(EIF, 0);
+        asm.op(ELSE, 0);
+        asm.op(ROFF, 0);
+        asm.op(EIF, 0);
+        return true;
+    }
+    match round_state(r, direction) {
+        Some(op) => {
+            asm.op(op, 0);
+            true
+        }
+        None => false,
+    }
+}
+
+/// The nodes of a layer's paths, and where each is among an outline's points.
+fn compiled_point(
+    paths: &[&kernest_core::Path],
+    points: &[(i16, i16, bool)],
+    contours: &[std::ops::Range<usize>],
+    [p, n]: [usize; 2],
+) -> Result<usize, &'static str> {
+    let node = paths
+        .get(p)
+        .and_then(|path| path.nodes.get(n))
+        .ok_or("a hint uses a node this style's outline doesn't have")?;
+    let on = node.kind != NodeKind::OffCurve;
+    let (x, y) = (node.x.round() as i32, node.y.round() as i32);
+    let near = |i: &usize| {
+        let (px, py, pon) = points[*i];
+        (pon == on).then(|| (i32::from(px) - x).abs().max((i32::from(py) - y).abs()))
+    };
+    let best = |range: std::ops::Range<usize>| {
+        range
+            .filter_map(|i| near(&i).filter(|d| *d <= 1).map(|d| (d, i)))
+            .min()
+            .map(|(_, i)| i)
+    };
+    contours
+        .get(p)
+        .and_then(|r| best(r.clone()))
+        .or_else(|| best(0..points.len()))
+        // A node that removing overlaps took away: its hint moves to the nearest
+        // point left, which is where the outlines cross.
+        .or_else(|| {
+            (on && covered(paths, p, node))
+                .then(|| {
+                    (0..points.len()).filter(|&i| points[i].2).min_by_key(|&i| {
+                        let (dx, dy) = (i32::from(points[i].0) - x, i32::from(points[i].1) - y);
+                        i64::from(dx).pow(2) + i64::from(dy).pow(2)
+                    })
+                })
+                .flatten()
+        })
+        .ok_or(if on {
+            "a hint's node isn't in the exported outline"
+        } else {
+            "a hint is on a handle, which the TrueType outline doesn't keep"
+        })
+}
+
+/// Whether a node of path `own` lies inside, or on, another of the paths, so that
+/// removing overlaps drops it.
+fn covered(paths: &[&kernest_core::Path], own: usize, node: &kernest_core::Node) -> bool {
+    let (x, y) = (node.x, node.y);
+    paths
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| *i != own && p.closed)
+        .any(|(_, path)| {
+            let n = path.nodes.len();
+            let mut inside = false;
+            for i in 0..n {
+                let (a, b) = (&path.nodes[i], &path.nodes[(i + 1) % n]);
+                let (dx, dy) = (b.x - a.x, b.y - a.y);
+                let len = dx * dx + dy * dy;
+                let t = if len == 0.0 {
+                    0.0
+                } else {
+                    (((x - a.x) * dx + (y - a.y) * dy) / len).clamp(0.0, 1.0)
+                };
+                if (a.x + t * dx - x).hypot(a.y + t * dy - y) <= 1.0 {
+                    return true;
+                }
+                if (a.y > y) != (b.y > y) && x < a.x + (y - a.y) / dy * dx {
+                    inside = !inside;
+                }
+            }
+            inside
+        })
+}
+
+/// For each on-curve node of `layer`, its point number in the compiled `ttf`
+/// ("Show Point Indexes"): `(path, node, point)`.
+pub(crate) fn node_points(
+    ttf: &[u8],
+    font: &Font,
+    glyph: &str,
+    layer: &Layer,
+) -> Result<Vec<(usize, usize, usize)>, String> {
+    let f = FontRef::new(ttf).map_err(|e| format!("not a valid font: {e}"))?;
+    let gid = crate::compiled_order(ttf, font)
+        .and_then(|o| o.iter().position(|n| n == glyph))
+        .ok_or("This glyph doesn't export, so its points have no numbers.")?;
+    let loca = f.loca(None).map_err(|e| e.to_string())?;
+    let glyf = f.glyf().map_err(|e| e.to_string())?;
+    let Ok(Some(Glyph::Simple(s))) = loca.get_glyf(GlyphId::new(gid as u32), &glyf) else {
+        return Err("Only a glyph exported as outlines has point numbers.".into());
+    };
+    let points: Vec<(i16, i16, bool)> = s.points().map(|p| (p.x, p.y, p.on_curve)).collect();
+    let mut contours = Vec::new();
+    let mut start = 0usize;
+    for e in s.end_pts_of_contours() {
+        let end = e.get() as usize + 1;
+        contours.push(start..end.min(points.len()));
+        start = end;
+    }
+    let paths = paths_of(layer);
+    let mut out = Vec::new();
+    for (pi, path) in paths.iter().enumerate() {
+        for (ni, node) in path.nodes.iter().enumerate() {
+            if node.kind == NodeKind::OffCurve || covered(&paths, pi, node) {
+                continue;
+            }
+            if let Ok(i) = compiled_point(&paths, &points, &contours, [pi, ni]) {
+                out.push((pi, ni, i));
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn paths_of(layer: &Layer) -> Vec<&kernest_core::Path> {
+    layer
+        .shapes
+        .iter()
+        .filter_map(|s| match s {
+            Shape::Path(p) => Some(p),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A stem hint's place in a triple: the far edge of the stem before it, which its
+/// near edge keeps at least a pixel from.
+struct Step<'a> {
+    hint: &'a TtHint,
+    /// The hint's nodes, lower (left) edge first for a triple's stem.
+    origin: [usize; 2],
+    target: Option<[usize; 2]>,
+    after: Option<[usize; 2]>,
+}
+
+/// The hints of one direction in the order they run: a triple's three stems go
+/// together, from the lowest (or leftmost) up.
+fn steps<'a>(list: &[&&'a TtHint], coords: &Layer, horizontal: bool) -> Vec<Step<'a>> {
+    let paths = paths_of(coords);
+    let at = |r: [usize; 2]| {
+        paths
+            .get(r[0])
+            .and_then(|p| p.nodes.get(r[1]))
+            .map_or(0.0, |n| if horizontal { n.y } else { n.x })
+    };
+    let plain = |h: &'a TtHint| Step {
+        hint: h,
+        origin: h.origin,
+        target: h.target,
+        after: None,
+    };
+    let is_triple = |h: &TtHint| h.triple && h.kind == TtHintKind::Stem && h.target.is_some();
+    let triples: Vec<&'a TtHint> = list.iter().map(|h| **h).filter(|h| is_triple(h)).collect();
+    let mut out = Vec::new();
+    for h in list.iter().map(|h| **h) {
+        let place = triples.iter().position(|t| std::ptr::eq(*t, h));
+        match place {
+            // The whole three run where the first of them is listed.
+            Some(i) if i % 3 == 0 && i + 3 <= triples.len() => {
+                let mut three: Vec<(&TtHint, [usize; 2], [usize; 2])> = triples[i..i + 3]
+                    .iter()
+                    .filter_map(|h| {
+                        let t = h.target?;
+                        Some(if at(h.origin) <= at(t) {
+                            (*h, h.origin, t)
+                        } else {
+                            (*h, t, h.origin)
+                        })
+                    })
+                    .collect();
+                three.sort_by(|a, b| at(a.1).total_cmp(&at(b.1)));
+                let mut after = None;
+                for (hint, low, high) in three {
+                    out.push(Step {
+                        hint,
+                        origin: low,
+                        target: Some(high),
+                        after,
+                    });
+                    after = Some(high);
+                }
+            }
+            Some(i) if i - i % 3 + 3 <= triples.len() => {}
+            _ => out.push(plain(h)),
+        }
+    }
+    out
+}
+
 /// The round state a hint asks for (`None`: the usual round-to-grid).
 fn round_state(r: TtRounding, direction: Option<&str>) -> Option<u8> {
     match direction {
@@ -720,33 +945,7 @@ fn glyph_program(
             _ => None,
         })
         .collect();
-    let find = |[p, n]: [usize; 2]| -> Result<usize, &'static str> {
-        let node = paths
-            .get(p)
-            .and_then(|path| path.nodes.get(n))
-            .ok_or("a hint uses a node this style's outline doesn't have")?;
-        let on = node.kind != NodeKind::OffCurve;
-        let (x, y) = (node.x.round() as i32, node.y.round() as i32);
-        let near = |i: &usize| {
-            let (px, py, pon) = points[*i];
-            (pon == on).then(|| (i32::from(px) - x).abs().max((i32::from(py) - y).abs()))
-        };
-        let best = |range: std::ops::Range<usize>| {
-            range
-                .filter_map(|i| near(&i).filter(|d| *d <= 1).map(|d| (d, i)))
-                .min()
-                .map(|(_, i)| i)
-        };
-        contours
-            .get(p)
-            .and_then(|r| best(r.clone()))
-            .or_else(|| best(0..points.len()))
-            .ok_or(if on {
-                "a hint's node isn't in the exported outline"
-            } else {
-                "a hint is on a handle, which the TrueType outline doesn't keep"
-            })
-    };
+    let find = |r: [usize; 2]| compiled_point(&paths, points, contours, r);
 
     let mut asm = Asm::default();
     if let Some(d) = settings.min_distance {
@@ -765,17 +964,30 @@ fn glyph_program(
         }
         asm.op(if horizontal { SVTCA_Y } else { SVTCA_X }, 0);
         let mut touched: HashSet<usize> = HashSet::new();
-        let anchor = |asm: &mut Asm, cvt: &mut Cvt, p: usize, r: TtRounding, d: Option<&str>| {
-            anchor_point(asm, cvt, zones, points, settings, horizontal, p, r, d)
+        let anchor = |asm: &mut Asm,
+                      cvt: &mut Cvt,
+                      p: usize,
+                      r: TtRounding,
+                      d: Option<&str>,
+                      zone: Option<i64>| {
+            anchor_point(asm, cvt, zones, points, settings, horizontal, p, r, d, zone)
         };
-        for h in list {
+        for step in steps(&list, coords, horizontal) {
+            let h = step.hint;
             // "Ignore Vertical Hints": no stems across the vertical strokes.
             if settings.ignore_vertical && !h.horizontal && h.kind == TtHintKind::Stem {
                 continue;
             }
-            let o = find(h.origin)?;
+            let o = find(step.origin)?;
             let rounding = h.rounding;
-            let state = round_state(rounding, None);
+            if let Some(far) = step.after {
+                // At least a pixel between this stem of a triple and the one before.
+                asm.push(&[find(far)?]);
+                asm.op(SRP0, 1);
+                asm.push(&[o]);
+                asm.op(MDRP | KEEP_MIN | ROUND_DIST, 1);
+                touched.insert(o);
+            }
             let round = if rounding == TtRounding::DontRound {
                 0
             } else {
@@ -783,23 +995,40 @@ fn glyph_program(
             };
             match h.kind {
                 TtHintKind::Anchor => {
-                    anchor(&mut asm, cvt, o, rounding, h.direction.as_deref());
+                    anchor(&mut asm, cvt, o, rounding, h.direction.as_deref(), h.stem);
                     touched.insert(o);
                 }
                 TtHintKind::Stem | TtHintKind::Align => {
-                    let t = find(h.target.ok_or("a stem or align hint has no second node")?)?;
+                    let t = find(
+                        step.target
+                            .ok_or("a stem or align hint has no second node")?,
+                    )?;
                     if h.kind == TtHintKind::Stem && !touched.contains(&o) {
-                        anchor(&mut asm, cvt, o, TtRounding::Round, None);
+                        anchor(&mut asm, cvt, o, TtRounding::Round, None, None);
                         touched.insert(o);
                     }
                     asm.push(&[o]);
                     asm.op(SRP0, 1);
-                    if let Some(op) = state {
-                        asm.op(op, 0);
-                    }
+                    let changed = set_round(&mut asm, rounding, None);
                     let stem_cvt = if h.kind == TtHintKind::Stem {
+                        // "Auto" takes the font's stem nearest the drawn width;
+                        // -1 is "No Stem".
+                        let width = (i32::from(if horizontal { points[t].1 } else { points[t].0 })
+                            - i32::from(if horizontal { points[o].1 } else { points[o].0 }))
+                        .abs();
+                        let width = f64::from(width);
+                        let auto = || {
+                            stems
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, s)| s.horizontal == horizontal)
+                                .map(|(i, s)| ((s.value - width).abs(), i))
+                                .filter(|(off, _)| *off <= width / 4.0)
+                                .min_by(|a, b| a.0.total_cmp(&b.0))
+                                .map(|(_, i)| i)
+                        };
                         h.stem
-                            .and_then(|i| usize::try_from(i).ok())
+                            .map_or_else(auto, |i| usize::try_from(i).ok())
                             .and_then(|i| Some((i, stems.get(i)?)))
                             .filter(|(_, s)| s.horizontal == horizontal && s.value.is_finite())
                             .and_then(|(i, s)| cvt.entry(Source::Stem(i), s.value))
@@ -821,7 +1050,7 @@ fn glyph_program(
                             asm.op(MDRP | min | round, 1);
                         }
                     }
-                    if state.is_some() {
+                    if changed {
                         asm.op(RTG, 0);
                     }
                     touched.insert(t);
@@ -842,12 +1071,10 @@ fn glyph_program(
                     asm.push(&[o]);
                     asm.op(IP, 1);
                     if rounding != TtRounding::DontRound {
-                        if let Some(op) = state {
-                            asm.op(op, 0);
-                        }
+                        let changed = set_round(&mut asm, rounding, None);
                         asm.push(&[o]);
                         asm.op(MDAP | ROUND_POINT, 1);
-                        if state.is_some() {
+                        if changed {
                             asm.op(RTG, 0);
                         }
                     }
@@ -902,12 +1129,10 @@ fn glyph_program(
                     for (from, to) in [(o, c), (t, d)] {
                         asm.push(&[from]);
                         asm.op(SRP0, 1);
-                        if let Some(op) = state {
-                            asm.op(op, 0);
-                        }
+                        let changed = set_round(&mut asm, rounding, None);
                         asm.push(&[to]);
                         asm.op(MDRP | KEEP_MIN | round, 1);
-                        if state.is_some() {
+                        if changed {
                             asm.op(RTG, 0);
                         }
                     }
@@ -970,19 +1195,22 @@ fn anchor_point(
     p: usize,
     rounding: TtRounding,
     direction: Option<&str>,
+    // `None`: the zone it's in; -1: no zone; otherwise that zone.
+    chosen: Option<i64>,
 ) {
-    let state = round_state(rounding, direction);
     let round = rounding != TtRounding::DontRound || direction.is_some();
-    if let Some(op) = state {
-        asm.op(op, 0);
-    }
+    let changed = set_round(asm, rounding, direction);
     let y = f64::from(points[p].1);
     let zone = zones
         .iter()
         .enumerate()
-        .find(|(_, z)| {
+        .find(|(i, z)| {
             let (a, b) = (z.position, z.position + z.size);
-            horizontal && y >= a.min(b) - settings.fuzz && y <= a.max(b) + settings.fuzz
+            horizontal
+                && match chosen {
+                    None => y >= a.min(b) - settings.fuzz && y <= a.max(b) + settings.fuzz,
+                    Some(n) => usize::try_from(n) == Ok(*i) && z.position.is_finite(),
+                }
         })
         .and_then(|(i, z)| cvt.entry(Source::Zone(i), z.position));
     let flag = if round { ROUND_POINT } else { 0 };
@@ -1013,7 +1241,7 @@ fn anchor_point(
             asm.op(MDAP | flag, 1);
         }
     }
-    if state.is_some() {
+    if changed {
         asm.op(RTG, 0);
     }
 }
@@ -1232,6 +1460,7 @@ mod tests_support {
             other2: None,
             rounding: TtRounding::Round,
             stem: None,
+            triple: false,
             extra: String::new(),
         }
     }
@@ -1542,22 +1771,14 @@ mod tests {
         let (l, _, r, _) = l_box(&bytes, 100.0, true);
         assert_eq!(r - l, 10.0);
 
-        // With the autohinter, our control values follow its own; its prep leaves
-        // them alone, so the same sizes come out.
-        let (auto, _) = export_ttf(&f, true);
-        let cvt = FontRef::new(&auto)
-            .unwrap()
-            .table_data(Tag::new(b"cvt "))
-            .unwrap();
-        assert!(cvt.as_bytes().len() > 4);
-        assert_eq!(
-            &cvt.as_bytes()[cvt.as_bytes().len() - 4..],
-            &[0x02, 0xBC, 0x00, 0x50]
+        // With Autohint on, the manual hints are left out, as in Glyphs.
+        let (auto, warnings) = export_ttf(&f, true);
+        assert!(
+            warnings.iter().any(|w| w.contains("Autohint is on")),
+            "{warnings:?}"
         );
-        let (_, b, _, t) = l_box(&auto, 20.0, true);
-        assert_eq!((b, t), (0.0, 14.0));
-        let (l, _, r, _) = l_box(&auto, 50.0, true);
-        assert_eq!(r - l, 4.0);
+        let (plain, _) = export_ttf(&with_l(730.0, Vec::new()), true);
+        assert_eq!(l_box(&auto, 50.0, true).1, l_box(&plain, 50.0, true).1);
     }
 
     #[test]
@@ -1567,7 +1788,7 @@ mod tests {
         let (plain, _) = export_ttf(&with_l(700.0, Vec::new()), true);
         let (bytes, warnings) = export_ttf(&f, true);
         assert!(
-            warnings.iter().all(|w| !w.contains("hints")),
+            warnings.iter().any(|w| w.contains("Autohint is on")),
             "{warnings:?}"
         );
         let program = |bytes: &[u8], ch: char| {
@@ -1579,17 +1800,61 @@ mod tests {
                 Glyph::Composite(_) => Vec::new(),
             }
         };
-        // H keeps the autohinter's program; l gets its own (y has no hints: x only).
+        // Autohinted: exactly what the autohinter makes, manual hints or not.
         assert_eq!(program(&bytes, 'H'), program(&plain, 'H'));
+        assert_eq!(program(&bytes, 'l'), program(&plain, 'l'));
+        // Without it: the manual program only (y has no hints: x only).
+        let (bytes, _) = export_ttf(&f, false);
         let l = program(&bytes, 'l');
-        assert_ne!(l, program(&plain, 'l'));
         assert_eq!(l[0], SVTCA_X);
         assert_eq!(l.last(), Some(&IUP_X));
-        // The autohinter's tables stay, and the stem still comes out a pixel wide.
-        let font = FontRef::new(&bytes).unwrap();
-        assert!(font.table_data(Tag::new(b"fpgm")).is_some());
+        assert!(program(&bytes, 'H').is_empty());
         let (l, _, r, _) = l_box(&bytes, 11.0, true);
         assert_eq!(r - l, 1.0);
+    }
+
+    #[test]
+    fn triple_stems_keep_a_pixel_between_them() {
+        // Three 40-unit bars with 20-unit gaps: under a pixel at 20 ppem.
+        let bar = |y: f64| vec![(100.0, y), (400.0, y), (400.0, y + 40.0), (100.0, y + 40.0)];
+        let hints: Vec<TtHint> = (0..3)
+            .map(|p| {
+                let mut h = hint(TtHintKind::Stem, true, [p, 0], Some([p, 3]));
+                h.triple = true;
+                h
+            })
+            .collect();
+        let mut f = with_l(700.0, hints);
+        let id = f.masters[0].id.clone();
+        let layer = f.glyph_mut("l").unwrap().layer_mut(&id).unwrap();
+        layer.shapes = [0.0, 60.0, 120.0]
+            .iter()
+            .map(|&y| {
+                Shape::Path(kernest_core::Path {
+                    closed: true,
+                    nodes: bar(y)
+                        .into_iter()
+                        .map(|(x, y)| kernest_core::Node::new(x, y, NodeKind::Line))
+                        .collect(),
+                    locked: false,
+                    stroke: None,
+                    mask: false,
+                })
+            })
+            .collect();
+        let (bytes, warnings) = export_ttf(&f, false);
+        assert!(
+            warnings.iter().all(|w| !w.contains("left out")),
+            "{warnings:?}"
+        );
+        let pts = points_at(&bytes, 20.0, true, Default::default());
+        let mut ys: Vec<f32> = pts.iter().map(|p| p.1).collect();
+        ys.sort_by(f32::total_cmp);
+        ys.dedup();
+        assert_eq!(ys.len(), 6, "{ys:?}");
+        for gap in [(1, 2), (3, 4)] {
+            assert!(ys[gap.1] - ys[gap.0] >= 1.0, "{ys:?}");
+        }
     }
 
     #[test]
@@ -1876,9 +2141,12 @@ mod more_tests {
         );
         assert_eq!(widths(&bytes), (2.0, 3.0));
 
-        // With the autohinter: Bold still gets 3 px.
-        let (auto, _) = variable_ttf(&two_master_l(Some(120.0)), true);
-        assert_eq!(widths(&auto).1, 3.0);
+        // With Autohint on, the manual hints are left out, as in Glyphs.
+        let (_, warnings) = variable_ttf(&two_master_l(Some(120.0)), true);
+        assert!(
+            warnings.iter().any(|w| w.contains("Autohint is on")),
+            "{warnings:?}"
+        );
 
         // Masters whose stems don't match up: measured, so Bold is 2.
         let (bytes, _) = variable_ttf(&two_master_l(None), false);

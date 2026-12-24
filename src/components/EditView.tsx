@@ -5,7 +5,7 @@ import { TextGlyphList } from "./TextGlyphList";
 import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
 import { timing } from "../lib/hoiTiming";
-import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtRounding, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type SmartAxis } from "../lib/backend";
+import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type SmartAxis } from "../lib/backend";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
 import { SmartDialog, type SmartDialogMode, type SmartSettings } from "./SmartDialog";
@@ -24,7 +24,8 @@ import { classifyHeight, zoneRange, type ZoneMark } from "../lib/zones";
 import { combineSelection, extendLasso, insidePolygon, isLassoClick, selectModeFor, type LassoPt, type SelectMode } from "../lib/lasso";
 import { ColorGlyph } from "./ColorGlyph";
 import { GradientKnobs } from "./GradientKnobs";
-import { DELTA_SHIFTS, deltaShifts, hasHint, hintsFor, indexOfHint, makeDelta, makeHint, MARKER_ON_NODE, NODES_NEEDED, pickNode, withDeltaShifts } from "../lib/ttHints";
+import { canMake, canTriple, clearTriple, hasHint, hintsFor, indexOfHint, makeDelta, makeHints, makeTriple, MARKER_ON_NODE, pickNode, removeHint, reverseHint } from "../lib/ttHints";
+import { TtPanel, type TtChoice } from "./TtPanel";
 import { PaintDialog } from "./PaintDialog";
 import { PixelPreviewPanel } from "./PixelPreviewPanel";
 import { PreviewDock } from "./PreviewPane";
@@ -629,6 +630,13 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const [ttSelHint, setTtSelHint] = useState<TtHint | null>(null);
   const ttSelIndex = ttSelHint ? indexOfHint(layer?.ttHints ?? [], ttSelHint) : -1;
   const ttSel = ttSelIndex >= 0 ? ttSelIndex : null;
+  // SMO-499: more stems Shift+clicked for a triple hint; how the preview is drawn
+  // and what it shows; the master's zones and stems; the glyph's point numbers.
+  const [ttAlso, setTtAlso] = useState<TtHint[]>([]);
+  const [ttIntent, setTtIntent] = useState<TtIntent>("directWrite");
+  const [ttShow, setTtShow] = useState({ unhinted: false, hinted: true, points: false });
+  const [ttLists, setTtLists] = useState<{ zones: TtChoice[]; stems: (TtChoice & { horizontal: boolean })[] }>({ zones: [], stems: [] });
+  const [ttPoints, setTtPoints] = useState<[number, number, number][]>([]);
   // SMO-72 part 4: the size (pixels per em) the glyph is previewed hinted at; empty
   // turns the preview off. Deltas are made at this size.
   const [ttPpemText, setTtPpemText] = useState("");
@@ -1224,12 +1232,12 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
     let live = true;
-    backend.ttPreview(glyph, masterId, ttPpem).then(
+    backend.ttPreview(glyph, masterId, ttPpem, ttIntent).then(
       (v) => { if (live) { setTtPreview(v); setTtPreviewError(v.problem || null); } },
       (e) => { if (live) { setTtPreview(null); setTtPreviewError(errorMessage(e)); } },
     );
     return () => { live = false; };
-  }, [tool, ttPpem, glyph, masterId, layer]);
+  }, [tool, ttPpem, ttIntent, glyph, masterId, layer]);
 
   // Its pixels: on where the hinted outline covers at least half of the pixel (as
   // the Pixel preview panel draws them), in pixel units, y down.
@@ -1237,6 +1245,81 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   useEffect(() => {
     setTtCells(ttPreview ? pixelCells(ttPreview) : null);
   }, [ttPreview]);
+
+  useEffect(() => {
+    if (tool !== "tt") return;
+    let live = true;
+    backend.fontInfo().then((info) => {
+      const m = info.masters.find((x) => x.id === masterId);
+      if (!live || !m) return;
+      const zones = (m.ttZones ?? m.alignmentZones).map((z, place) => ({ place, label: "name" in z && z.name ? String(z.name) : `${z.position} (${z.size})` }));
+      const stems = (m.ttStems
+        ? m.ttStems.map((x) => ({ name: x.name, horizontal: x.horizontal, width: x.width }))
+        : m.stems.map((x) => ({ name: x.name, horizontal: x.horizontal, width: x.value }))
+      ).map((x, place) => ({ place, horizontal: x.horizontal, label: x.name ? `${x.name} (${x.width})` : String(x.width) }));
+      setTtLists({ zones, stems });
+    }, () => {});
+    return () => { live = false; };
+  }, [tool, masterId, layer]);
+
+  // Why a glyph has no point numbers is said once. `onWarning` is new on every
+  // render, so it stays out of what restarts the request.
+  const ttWarn = useRef(onWarning);
+  ttWarn.current = onWarning;
+  const ttWarned = useRef("");
+  useEffect(() => {
+    if (tool !== "tt" || !ttShow.points) {
+      setTtPoints([]);
+      ttWarned.current = "";
+      return;
+    }
+    let live = true;
+    backend.ttPoints(glyph, masterId).then((v) => { if (live) setTtPoints(v); }, (e) => {
+      if (!live) return;
+      setTtPoints([]);
+      const why = errorMessage(e);
+      if (ttWarned.current !== `${glyph} ${why}`) ttWarn.current?.(translateMessage(why));
+      ttWarned.current = `${glyph} ${why}`;
+    });
+    return () => { live = false; };
+  }, [tool, ttShow.points, glyph, masterId, layer]);
+
+  // SMO-499: adds the hints of a kind that the picked nodes make (the Instructor's
+  // A, S, F, G and E keys, and Diagonal).
+  const addTt = useCallback((kind: Parameters<typeof makeHints>[0] | "delta") => {
+    const { layer: now, paths: nowPaths } = latest.current;
+    if (!now || now.glyphLocked) return;
+    const hints = now.ttHints ?? [];
+    const picked = ttPicked.filter((r) => nowPaths[r[0]]?.nodes[r[1]]);
+    const horizontal = ttAxis === "y";
+    if (kind !== "delta" && !canMake(kind, picked.length)) return;
+    // Deltas are made on each node at the preview size (12 px without one), a
+    // pixel's eighth up or right; sizes and shifts are then set per size.
+    const made = kind === "delta" ? picked.map((n) => makeDelta(n, horizontal, ttPpem || 12, 0.125)) : makeHints(kind, picked, horizontal, hints);
+    if (!made.length) return;
+    const fresh = made.filter((h) => !hasHint(hints, h));
+    if (!fresh.length) { onWarning?.(t("This hint is already there.")); return; }
+    saveTt([...hints, ...fresh]);
+    setTtPicked([]);
+    setTtSelHint(fresh[fresh.length - 1]);
+    setTtAlso([]);
+  }, [ttPicked, ttAxis, ttPpem, saveTt, onWarning]);
+
+  useEffect(() => {
+    if (!active || tool !== "tt") return;
+    const keys = { a: "anchor", s: "stem", f: "align", g: "interpolate", e: "delta" } as const;
+    const on = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.closest("dialog, [role=dialog]"))) return;
+      const kind = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey ? keys[e.key.toLowerCase() as keyof typeof keys] : undefined;
+      if (!kind) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      addTt(kind);
+    };
+    window.addEventListener("keydown", on, true);
+    return () => window.removeEventListener("keydown", on, true);
+  }, [active, tool, addTt]);
 
   // SMO-72: Delete removes the selected TrueType hint.
   useEffect(() => {
@@ -1247,7 +1330,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         e.stopImmediatePropagation();
-        saveTt((layer?.ttHints ?? []).filter((_, i) => i !== ttSel));
+        saveTt(removeHint(layer?.ttHints ?? [], ttSel));
         setTtSelHint(null);
       }
     };
@@ -1792,10 +1875,15 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       // A hint's marker selects the hint; a node joins the picked ones.
       for (const { hint } of hintsFor(layer.ttHints ?? [], ttAxis === "y")) {
         const ms = ttMarkerAt(hint);
-        if (ms && Math.hypot(ms.x - sp.x, ms.y - sp.y) <= HIT) { setTtSelHint(hint); return; }
+        if (ms && Math.hypot(ms.x - sp.x, ms.y - sp.y) <= HIT) {
+          if (e.shiftKey && ttSelHint) setTtAlso((l) => (l.includes(hint) || hint === ttSelHint ? l.filter((x) => x !== hint) : [...l, hint].slice(-2)));
+          else { setTtSelHint(hint); setTtAlso([]); }
+          return;
+        }
       }
       const hit = hitNode(sp);
       setTtSelHint(null);
+      setTtAlso([]);
       if (hit) {
         const [pi, ni] = hit.split(":").map(Number);
         setTtPicked((p) => pickNode(p, [pi, ni], e.shiftKey));
@@ -3965,7 +4053,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
               const n = r ? paths[r[0]]?.nodes[r[1]] : undefined;
               return n ? toScreen(n.x, n.y) : null;
             };
-            const marks: Record<string, string> = { anchor: "A", stem: "S", align: "L", interpolate: "I", diagonal: "D", delta: "Δ" };
+            const marks: Record<string, string> = { anchor: "A", stem: "S", align: "F", interpolate: "G", diagonal: "D", delta: "Δ" };
             return (
               <g className="tt-hints" pointerEvents="none">
                 {ttPreview && ttCells && (() => {
@@ -3981,7 +4069,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                       {cells.map(([x, y]) => <rect key={`${x},${y}`} className="tt-px" x={x} y={y} width={1} height={1} />)}
                       {cols.map((x) => <line key={`c${x}`} className="tt-grid" x1={x} y1={top} x2={x} y2={bottom} vectorEffect="non-scaling-stroke" />)}
                       {rows.map((y) => <line key={`r${y}`} className={`tt-grid${y === 0 ? " tt-baseline" : ""}`} x1={left} y1={y} x2={right} y2={y} vectorEffect="non-scaling-stroke" />)}
-                      <path className="tt-ppem-outline" d={ttPreview.hinted} vectorEffect="non-scaling-stroke" />
+                      {ttShow.hinted && <path className="tt-ppem-outline" d={ttPreview.hinted} vectorEffect="non-scaling-stroke" />}
                     </g>
                   );
                 })()}
@@ -3990,7 +4078,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                   const mp = ttMarkerAt(hint);
                   if (!o || !mp) return null;
                   return (
-                    <g key={`tt${index}`} className={`tt-hint tt-${hint.kind}${ttSel === index ? " is-selected" : ""}`}>
+                    <g key={`tt${index}`} className={`tt-hint tt-${hint.kind}${hint.triple ? " tt-triple" : ""}${ttSel === index || ttAlso.some((x) => indexOfHint(layer.ttHints ?? [], x) === index) ? " is-selected" : ""}`}>
                       {tg && <line x1={o.x} y1={o.y} x2={tg.x} y2={tg.y} className={hint.kind === "align" ? "tt-line tt-dashed" : "tt-line"} />}
                       {a && <line x1={a.x} y1={a.y} x2={o.x} y2={o.y} className="tt-line tt-dotted" />}
                       {b && hint.kind === "interpolate" && <line x1={b.x} y1={b.y} x2={o.x} y2={o.y} className="tt-line tt-dotted" />}
@@ -3999,6 +4087,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                       <text x={mp.x} y={mp.y + 3.5} className="tt-mark-text" textAnchor="middle">{marks[hint.kind]}</text>
                     </g>
                   );
+                })}
+                {ttPoints.map(([pi, ni, n]) => {
+                  const p = at([pi, ni]);
+                  return p && <text key={`pt${pi}:${ni}`} x={p.x - 6} y={p.y + 14} textAnchor="end" className="tt-point-no">{n}</text>;
                 })}
                 {ttPicked.map((r, i) => {
                   const p = at(r);
@@ -4098,100 +4190,55 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           const hints = layer.ttHints ?? [];
           const picked = ttPicked.filter((r) => paths[r[0]]?.nodes[r[1]]);
           const horizontal = ttAxis === "y";
-          const add = (kind: keyof typeof NODES_NEEDED) => {
-            const h = makeHint(kind, picked, horizontal);
-            if (!h) return;
-            if (hasHint(hints, h)) { onWarning?.(t("This hint is already there.")); return; }
-            saveTt([...hints, h]);
-            setTtPicked([]);
-            setTtSelHint(h);
-          };
           const sel = ttSel !== null ? hints[ttSel] : undefined;
-          const change = (patch: Partial<TtHint>) => {
-            if (!sel || ttSel === null) return;
-            saveTt(hints.map((h, i) => (i === ttSel ? { ...h, ...patch } : h)));
-            setTtSelHint({ ...sel, ...patch });
-          };
-          const remove = () => { if (ttSel === null) return; saveTt(hints.filter((_, i) => i !== ttSel)); setTtSelHint(null); };
-          // Deltas: made on one node at the preview size (12 px without one), a
-          // pixel's eighth up or right; then sizes and shifts are set per size.
-          const addDelta = () => {
-            if (picked.length !== 1) return;
-            const h = makeDelta(picked[0], horizontal, ttPpem || 12, 0.125);
-            if (hasHint(hints, h)) { onWarning?.(t("This node already has a delta in this direction: select it to add sizes.")); return; }
-            saveTt([...hints, h]);
-            setTtPicked([]);
-            setTtSelHint(h);
-          };
-          const shifts = sel?.kind === "delta" ? deltaShifts(sel) : [];
-          const setShifts = (list: [number, number][]) => {
-            if (!sel || ttSel === null) return;
-            const next = withDeltaShifts(sel, list);
+          const also = ttAlso.map((h) => indexOfHint(hints, h)).filter((i) => i >= 0);
+          const chosen = ttSel === null ? also : [ttSel, ...also];
+          const replace = (next: TtHint) => {
+            if (ttSel === null) return;
             saveTt(hints.map((h, i) => (i === ttSel ? next : h)));
             setTtSelHint(next);
           };
-          const used = new Set(shifts.map(([s]) => s));
-          let newSize = ttPpem || 12;
-          while (used.has(newSize) && newSize < 255) newSize++;
-          const shiftLabel = (v: number) => {
-            if (v > 0) return `+${v}`;
-            if (v < 0) return `\u2212${-v}`;
-            return "0";
+          const remove = () => { if (ttSel === null) return; saveTt(removeHint(hints, ttSel)); setTtSelHint(null); setTtAlso([]); };
+          const triple = () => {
+            if (ttSel === null) return;
+            saveTt(sel?.triple ? clearTriple(hints, ttSel) : makeTriple(hints, chosen));
+            setTtSelHint(null);
+            setTtAlso([]);
           };
-          const kinds: [keyof typeof NODES_NEEDED, string, string][] = [
-            ["anchor", t("Anchor"), t("Snaps the node to the pixel grid (1 node)")],
-            ["stem", t("Stem"), t("Keeps the distance between two nodes even (2 nodes)")],
-            ["align", t("Align"), t("Moves the second node with the first (2 nodes)")],
-            ["interpolate", t("Interpolate"), t("Keeps the first node's place between the next two (3 nodes)")],
+          const autohint = () => strokeCall(async () => {
+            const status = await backend.autohintTt([glyph], masterId);
+            (onStructureChanged ?? onCommitted)(status);
+            setTtSelHint(null);
+            setTtAlso([]);
+            return backend.glyphLayer(glyph, masterId);
+          });
+          const kinds: [Parameters<typeof makeHints>[0] | "delta", string, string][] = [
+            ["anchor", t("Snap (A)"), t("Snaps each node to the pixel grid or its zone")],
+            ["stem", t("Stem (S)"), t("Keeps the distance between two nodes even (nodes in pairs)")],
+            ["align", t("Shift (F)"), t("Moves the other nodes with the first")],
+            ["interpolate", t("Interpolate (G)"), t("Keeps the free node's place between the other two (3 nodes)")],
             ["diagonal", t("Diagonal"), t("A stem at an angle: two nodes of one edge, then two of the other (4 nodes)")],
+            ["delta", t("Delta (E)"), t("Moves nodes at chosen sizes only")],
           ];
           return (
-            <div className="annot-palette hoi-panel tt-panel" role="toolbar" aria-label={t("TrueType Instructor")}>
-              <span className="k-caption muted">{t("TrueType hints")}</span>
-              <fieldset className="segmented tt-axis" aria-label={t("Hint direction")}>
-                <button type="button" aria-pressed={horizontal} className={`segment${horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes up and down")} onClick={() => { setTtAxis("y"); setTtSelHint(null); }}>Y</button>
-                <button type="button" aria-pressed={!horizontal} className={`segment${!horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes sideways")} onClick={() => { setTtAxis("x"); setTtSelHint(null); }}>X</button>
-              </fieldset>
-              <span className="toolbar-sep" />
-              {kinds.map(([kind, label, help]) => (
-                <button key={kind} type="button" className="btn btn-secondary btn-sm" title={help} disabled={picked.length !== NODES_NEEDED[kind] || !!layer.glyphLocked} onClick={() => add(kind)}>{label}</button>
-              ))}
-              <button type="button" className="btn btn-secondary btn-sm" title={t("Moves one node at chosen sizes only (1 node)")} disabled={picked.length !== 1 || !!layer.glyphLocked} onClick={addDelta}>{t("Delta")}</button>
-              <span className="toolbar-sep" />
-              <label className="tt-ppem-field" title={t("Shows the glyph hinted at this size, in pixels per em, as a TTF export hints it")}>
-                <span className="k-caption muted">{t("Preview size")}</span>
-                <input className="metric-input" inputMode="numeric" value={ttPpemText} placeholder={t("Off")} aria-invalid={ttPpemText.trim() !== "" && !ttPpem} onChange={(e) => setTtPpemText(e.target.value)} />
-              </label>
-              {ttPpemText.trim() !== "" && !ttPpem && <span className="k-caption">{t("Use a size from 1 to 255.")}</span>}
-              {ttPpem > 0 && ttPreviewError && <span className="k-caption">{translateMessage(ttPreviewError)}</span>}
-              {!sel && <span className="k-caption muted">{tn(picked.length, "1 node picked", "{n} nodes picked")}</span>}
-              {sel && <>
-                <span className="toolbar-sep" />
-                {sel.kind !== "delta" && <select className="metric-input" aria-label={t("Rounding")} value={sel.rounding ?? "round"} onChange={(e) => change({ rounding: e.target.value as TtRounding })}>
-                  <option value="round">{t("Round")}</option>
-                  <option value="roundUp">{t("Round up")}</option>
-                  <option value="roundDown">{t("Round down")}</option>
-                  <option value="dontRound">{t("Don't round")}</option>
-                </select>}
-                {sel.kind === "delta" && <>
-                  {shifts.length === 0 && <span className="k-caption muted">{t("No sizes yet")}</span>}
-                  {shifts.map(([size, shift]) => {
-                    const options = DELTA_SHIFTS.includes(shift) ? DELTA_SHIFTS : [...DELTA_SHIFTS, shift].sort((a, b) => a - b);
-                    return (
-                      <span key={size} className="tt-delta-row">
-                        <span className="k-caption">{t("{n} px", { n: size })}</span>
-                        <select className="metric-input" aria-label={t("Shift at {n} px", { n: size })} value={shift} onChange={(e) => setShifts(shifts.map(([s, v]) => [s, s === size ? Number(e.target.value) : v]))}>
-                          {options.map((v) => <option key={v} value={v}>{shiftLabel(v)}</option>)}
-                        </select>
-                        <button type="button" className="icon-btn" aria-label={t("Remove the shift at {n} px", { n: size })} title={t("Remove the shift at {n} px", { n: size })} onClick={() => setShifts(shifts.filter(([s]) => s !== size))}><CloseIcon size={12} /></button>
-                      </span>
-                    );
-                  })}
-                  <button type="button" className="btn btn-secondary btn-sm" title={t("Adds a shift at the preview size, or the next free size")} disabled={used.has(newSize) || !!layer.glyphLocked} onClick={() => setShifts([...shifts, [newSize, 0.125]])}>{t("Add {n} px", { n: newSize })}</button>
-                </>}
-                <button type="button" className="icon-btn" aria-label={t("Remove hint")} title={t("Remove hint (Delete)")} onClick={remove}><CloseIcon size={14} /></button>
-              </>}
-            </div>
+            <>
+              <div className="annot-palette hoi-panel tt-panel" role="toolbar" aria-label={t("TrueType hints")}>
+                <fieldset className="segmented tt-axis" aria-label={t("Hint direction")}>
+                  <button type="button" aria-pressed={horizontal} className={`segment${horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes up and down")} onClick={() => { setTtAxis("y"); setTtSelHint(null); setTtAlso([]); }}>Y</button>
+                  <button type="button" aria-pressed={!horizontal} className={`segment${!horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes sideways")} onClick={() => { setTtAxis("x"); setTtSelHint(null); setTtAlso([]); }}>X</button>
+                </fieldset>
+                {kinds.map(([kind, label, help]) => (
+                  <button key={kind} type="button" className="btn btn-secondary btn-sm" title={help} disabled={(kind === "delta" ? !picked.length : !canMake(kind, picked.length)) || !!layer.glyphLocked} onClick={() => addTt(kind)}>{label}</button>
+                ))}
+                <span className="k-caption muted">{tn(picked.length, "1 node picked", "{n} nodes picked")}</span>
+              </div>
+              <TtPanel glyph={glyph} masterId={masterId} layerKey={layer} selected={sel} zones={ttLists.zones}
+                stems={ttLists.stems.filter((x) => x.horizontal === !!sel?.horizontal)} locked={!!layer.glyphLocked} hasHints={hints.length > 0}
+                canTriple={canTriple(hints, chosen)} onChange={replace} onReverse={() => sel && replace(reverseHint(sel))} onTriple={triple} onRemove={remove}
+                onAutohint={autohint} onRemoveAll={() => { saveTt([]); setTtSelHint(null); setTtAlso([]); }}
+                ppemText={ttPpemText} ppem={ttPpem} onPpem={setTtPpemText} previewError={ttPpem > 0 ? ttPreviewError : null}
+                intent={ttIntent} onIntent={setTtIntent} show={ttShow} onShow={setTtShow} />
+            </>
           );
         })()}
         {activeTool === "hoi" && hoi && (() => {
@@ -5290,7 +5337,7 @@ function hint(tool: Tool, lasso = false): string {
     case "pixel": return t("Click a grid cell to add or remove a pixel · drag to paint");
     case "annotate": return t("Pick a mark in the palette and click to place it · select to move or delete");
     case "hoi": return t("Drag a node's midpoint knob to curve its way to the next master · click a node to choose the curve type");
-    case "tt": return t("Click a node, Shift+click more, then add a hint in the panel · click a hint to select it · Delete removes it");
+    case "tt": return t("Click a node, Shift+click more, then press A, S, F, G or E · click a hint to select it · Delete removes it");
     case "ellipse": return t("Drag to draw an ellipse · Shift for a circle");
     case "knife": return t("Drag a line across the outline to cut paths · Esc cancels");
     case "measure": return t("Drag a line across the outline to measure distances and angles · Esc clears");
