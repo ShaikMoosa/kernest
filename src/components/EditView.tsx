@@ -380,6 +380,9 @@ function AnchorMark({ at, shape, className }: { at: { x: number; y: number }; sh
   return <circle cx={at.x} cy={at.y} r={5} className={className} />;
 }
 
+/** Puts the keyboard on a menu's first entry as it opens (a stable ref, so only then). */
+const focusFirstItem = (menu: HTMLDivElement | null) => menu?.querySelector("button")?.focus();
+
 export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, onView }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
@@ -722,6 +725,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const fitRange = useFitRange(paletteInfo?.fitRange);
   const [layersOpen, setLayersOpen] = useState(true);
   const [addingLayer, setAddingLayer] = useState(false);
+  const addLayerButton = useRef<HTMLButtonElement>(null);
   const [hintsOpen, setHintsOpen] = useState(false);
   const [strokeOpen, setStrokeOpen] = useState(true);
   // The pen point picked in the Stroke panel or on the canvas, by its place.
@@ -3428,11 +3432,12 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
               {t("Layers")}
             </button>
-            <button type="button" className="icon-btn" aria-haspopup="menu" aria-expanded={addingLayer} aria-label={t("New layer")} title={t("New layer")} onClick={() => setAddingLayer((o) => !o)}><AddIcon size={14} /></button>
+            <button type="button" ref={addLayerButton} className="icon-btn" aria-haspopup="menu" aria-expanded={addingLayer} aria-label={t("New layer")} title={t("New layer")} onClick={() => setAddingLayer((o) => !o)}><AddIcon size={14} /></button>
             {addingLayer && <>
               <span className="tool-menu-scrim" onPointerDown={() => setAddingLayer(false)} />
-              <div className="ctx-menu layer-menu" role="menu" tabIndex={-1} aria-label={t("New layer")} onClick={() => setAddingLayer(false)}
-                onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAddingLayer(false); } }}>
+              <div className="ctx-menu layer-menu" role="menu" tabIndex={-1} ref={focusFirstItem} aria-label={t("New layer")}
+                onClick={() => { setAddingLayer(false); setLayersOpen(true); }}
+                onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAddingLayer(false); addLayerButton.current?.focus(); } }}>
                 <button type="button" role="menuitem" onClick={addBackup} title={t("Save a copy of this master's drawing as a backup layer. Backups aren't exported.")}>{t("+ Backup")}</button>
                 {(!simple || layerList.some((l) => l.kind === "brace")) && <button type="button" role="menuitem" onClick={() => openLayerDialog("brace", false)} title={t("Add an intermediate (brace) layer")}>{t("+ Intermediate")}</button>}
                 {(!simple || layerList.some((l) => l.kind === "bracket")) && <button type="button" role="menuitem" onClick={() => openLayerDialog("bracket", false)} title={t("Add an alternate design (bracket layers)")}>{t("+ Alternate")}</button>}
@@ -4543,8 +4548,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           onTool={(id) => { setTool(id); pen.current = { path: null, pendingOut: null }; }}
           onSelectShape={setSelectShape} onAddComponent={() => setPicking(true)} />
         <p className="k-caption canvas-status">
-          <span><bdi>{currentLayer ? (currentLayer.kind === "master" ? currentLayer.label : `${currentLayer.masterName} · ${currentLayer.kind === "smart" ? poleName(currentLayer.label) : currentLayer.label}`) : master}</bdi>
-          {" · "}{t("{selected} of {total} nodes selected", { selected: selectionCounts(paths, selection).nodes, total: paths.reduce((n, p) => n + p.nodes.filter(isOn).length, 0) })}</span>
+          <span className="status-first">
+            <bdi className="status-layer" title={currentLayer?.label}>{currentLayer ? (currentLayer.kind === "master" ? currentLayer.label : `${currentLayer.masterName} · ${currentLayer.kind === "smart" ? poleName(currentLayer.label) : currentLayer.label}`) : master}</bdi>
+            <span>{" · "}{t("{selected} of {total} nodes selected", { selected: selectionCounts(paths, selection).nodes, total: paths.reduce((n, p) => n + p.nodes.filter(isOn).length, 0) })}</span>
+          </span>
           <span><span className="toolbar-hint" title={hint(activeTool, selectShape === "lasso")}>{toolName(activeTool, preset, selectShape === "lasso")}</span>
           {cursor && <>{" · "}<bdi dir="ltr">x {cursor.x}  y {cursor.y}</bdi></>}</span>
         </p>

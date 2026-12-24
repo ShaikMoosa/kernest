@@ -1611,6 +1611,10 @@ fieldset.tt-axis { border: 0; margin: 0; min-width: 0; }
 /* Left in every language: the view controls are on the right. */
 .canvas-status { position: absolute; bottom: var(--k-space-8); left: var(--k-space-12); margin: 0; color: var(--k-text-muted); white-space: pre; display: flex; flex-direction: column; pointer-events: none; }
 .canvas-status .toolbar-hint { margin: 0; padding: 0; pointer-events: auto; }
+/* The first line stops short of the tool bar, which is centred. */
+.status-first { display: flex; max-width: max(200px, calc(50cqw - 220px)); white-space: nowrap; }
+.status-layer { overflow: hidden; text-overflow: ellipsis; min-width: 0; pointer-events: auto; }
+@container (max-width: 900px) { .status-first { max-width: calc(100cqw - 24px); } }
 .left-toggle { width: auto; flex: 1; justify-content: flex-start; padding-inline: var(--k-space-4); font: 600 13px/18px var(--k-font-ui); text-transform: none; letter-spacing: 0; color: var(--k-text-primary); }
 [dir="rtl"] .canvas-status { direction: rtl; }
 /* A narrower canvas lifts it clear of the tool bar. */
