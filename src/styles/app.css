@@ -1798,12 +1798,13 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: no
   .drawer-toggle[aria-pressed="true"] { background: var(--k-bg-selected); color: var(--k-text-accent); }
   .editor-columns, .textview, .fontview { position: relative; }
   .left-rail { display: flex; flex-direction: column; align-items: center; gap: var(--k-space-8); width: 48px; flex: none; padding-block: var(--k-space-12); background: var(--k-bg-surface); border-inline-end: 1px solid var(--k-border-default); }
-  .edit-left, .text-glyphs { display: none; }
+  /* The second selector outranks the list's own display rule, which comes later. */
+  .edit-left, .textview > .text-glyphs { display: none; }
   [data-drawer-start="open"] .edit-left, [data-drawer-start="open"] .textview > .text-glyphs { display: flex; position: absolute; top: 0; bottom: 0; inset-inline-start: 48px; z-index: 40; box-shadow: var(--k-shadow-xl); }
   [data-drawer-start="open"] .rail-main { background: var(--k-bg-selected); color: var(--k-text-accent); }
   .edit-left .text-glyphs { display: flex; }
   .edit-sidebar, .text-inspector { width: 260px; }
-  .edit-sidebar .inspector-fields .metric-input { width: 66px; }
+  .edit-sidebar .inspector-fields .metric-input { width: 60px; }
   .fontview, .fontview.is-list, .fontview:has(> .glyph-props) { grid-template-columns: 200px minmax(0, 1fr); }
   .fontview > .glyph-props { display: none; }
   [data-drawer-end="open"] .fontview > .glyph-props { display: flex; position: absolute; top: 0; bottom: 0; inset-inline-end: 0; width: 280px; z-index: 40; box-shadow: var(--k-shadow-xl); }

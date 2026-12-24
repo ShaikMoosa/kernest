@@ -19,7 +19,7 @@ export function PanelToggles() {
       if (part) requestAnimationFrame(() => document.querySelector(`.tab-panel:not([hidden]) ${part}`)?.scrollIntoView({ block: "nearest" }));
     };
     const onPointer = (e: PointerEvent) => {
-      if ((e.target as Element).closest(".canvas-wrap")) setOpen((o) => (o.start ? { ...o, start: false } : o));
+      if ((e.target as Element).closest(".canvas-wrap, .text-stage")) setOpen((o) => (o.start ? { ...o, start: false } : o));
     };
     window.addEventListener("kernest:drawer", onRail);
     window.addEventListener("pointerdown", onPointer, true);

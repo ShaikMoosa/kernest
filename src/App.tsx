@@ -1610,6 +1610,9 @@ export default function App() {
   };
 
   const masterIcon = font?.masters.find((m) => m.id === font.masterId)?.icon;
+  // Long names would crowd the tabs off the bar.
+  const masterNames = font?.masters.map((m) => m.name) ?? [];
+  const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
   const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
@@ -1998,14 +2001,14 @@ export default function App() {
             )}
             {font.masters.length > 1 && (
               <div className="master-picker">
-                {font.masters.length > 3 && <span className="k-caption muted">{t("Master")}</span>}
+                {!masterButtons && <span className="k-caption muted">{t("Master")}</span>}
                 {masterIcon && (
                   <svg className="master-icon" aria-hidden="true" viewBox={`0 ${-masterIcon.ascender} ${Math.max(masterIcon.width, 1)} ${Math.max(masterIcon.ascender - masterIcon.descender, 1)}`}>
                     <path d={masterIcon.svg} transform="scale(1,-1)" />
                   </svg>
                 )}
-                {/* A few masters are one click each; more stay in a list. */}
-                {font.masters.length <= 3 ? (
+                {/* A few short names are one click each; more, or long ones, stay in a list. */}
+                {masterButtons ? (
                   <fieldset className="segmented" aria-label={t("Master")}>
                     {font.masters.map((m) => <button key={m.id} type="button" aria-pressed={m.id === font.masterId} className={`segment${m.id === font.masterId ? " is-selected" : ""}`} onClick={() => { backend.fontView(m.id).then(show, fail); }}>{m.name}</button>)}
                   </fieldset>
