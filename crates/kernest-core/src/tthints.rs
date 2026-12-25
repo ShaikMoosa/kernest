@@ -418,22 +418,12 @@ fn renumbered(old: &[(i64, i64)], new: &[(i64, i64)]) -> bool {
 /// Removes from `new` the TrueType hints that use a path `old` → `new` renumbered.
 /// Returns how many were removed.
 pub fn reconcile(old: &Layer, new: &mut Layer) -> usize {
+    follow_nodes(old, new);
     if new.tt_hints.is_empty() {
         return 0;
     }
-    let (a, b) = (paths(old), paths(new));
-    // Paths added or removed shift the numbers of every path from the first one
-    // that differs at all; otherwise only the renumbered paths are affected.
-    let changed: Vec<bool> = if a.len() != b.len() {
-        let first = a
-            .iter()
-            .zip(&b)
-            .position(|(x, y)| x != y)
-            .unwrap_or(a.len().min(b.len()));
-        (0..b.len()).map(|i| i >= first).collect()
-    } else {
-        a.iter().zip(&b).map(|(x, y)| renumbered(x, y)).collect()
-    };
+    let b = paths(new);
+    let changed = renumbered_paths(&paths(old), &b);
     let before = new.tt_hints.len();
     let keep: Vec<bool> = new
         .tt_hints
@@ -447,6 +437,43 @@ pub fn reconcile(old: &Layer, new: &mut Layer) -> usize {
     let mut kept = keep.into_iter();
     new.tt_hints.retain(|_| kept.next() == Some(true));
     before - new.tt_hints.len()
+}
+
+/// Which paths of `b` have other node numbers than they had in `a`.
+fn renumbered_paths(a: &[Vec<(i64, i64)>], b: &[Vec<(i64, i64)>]) -> Vec<bool> {
+    // Paths added or removed shift the numbers of every path from the first one
+    // that differs at all; otherwise only the renumbered paths are affected.
+    if a.len() != b.len() {
+        let first = a
+            .iter()
+            .zip(b)
+            .position(|(x, y)| x != y)
+            .unwrap_or(a.len().min(b.len()));
+        (0..b.len()).map(|i| i >= first).collect()
+    } else {
+        a.iter().zip(b).map(|(x, y)| renumbered(x, y)).collect()
+    }
+}
+
+/// Moves the linked PostScript hints of `new` with their nodes (SMO-497). A hint on a
+/// renumbered path keeps its numbers and loses the link.
+fn follow_nodes(old: &Layer, new: &mut Layer) {
+    if new.hints.iter().all(|h| h.origin.is_none()) {
+        return;
+    }
+    let changed = renumbered_paths(&paths(old), &paths(new));
+    let mut hints = std::mem::take(&mut new.hints);
+    for h in &mut hints {
+        let lost = [h.origin, h.target]
+            .into_iter()
+            .flatten()
+            .any(|[p, _]| changed.get(p).copied().unwrap_or(true));
+        match h.from_nodes(new).filter(|_| !lost) {
+            Some((position, width)) => (h.position, h.width) = (position, width),
+            None => h.unlink(),
+        }
+    }
+    new.hints = hints;
 }
 
 /// A triple is three triple stems of one direction, in list order. Takes apart each
@@ -471,11 +498,11 @@ fn break_triples(hints: &mut [crate::TtHint], keep: &[bool]) {
 
 /// [`reconcile`] for every layer of every glyph in `new` that also exists in `old`.
 pub fn reconcile_font(old: &Font, new: &mut Font) -> usize {
-    if !new
-        .glyphs
-        .iter()
-        .any(|g| g.layers.iter().any(|l| !l.tt_hints.is_empty()))
-    {
+    if !new.glyphs.iter().any(|g| {
+        g.layers
+            .iter()
+            .any(|l| !l.tt_hints.is_empty() || l.hints.iter().any(|h| h.origin.is_some()))
+    }) {
         return 0;
     }
     let mut removed = 0;

@@ -89,6 +89,8 @@ fn main() {
             commands::update_layer,
             commands::set_metric,
             commands::set_glyph_hints,
+            commands::autohint_glyph,
+            commands::set_glyph_no_autohint,
             preview::pixel_preview,
             commands::set_undo_context,
             commands::undo,

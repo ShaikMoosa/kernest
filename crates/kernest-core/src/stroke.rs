@@ -457,6 +457,10 @@ pub fn expand_font(font: &crate::model::Font) -> crate::model::Font {
     let mut f = font.clone();
     for g in &mut f.glyphs {
         for l in &mut g.layers {
+            // What follows redraws the outline, so linked hints are settled first.
+            if !l.parts.is_empty() || crate::masking::has_masks(l) || has_strokes(l) {
+                l.hints = crate::hinting::settled_hints(font, &g.name, l);
+            }
             if !l.parts.is_empty() {
                 *l = crate::parts::apply(font, l);
             }

@@ -583,7 +583,7 @@ impl TtHint {
 /// A manual PostScript stem hint on a layer. `width` 0 makes it a ghost hint,
 /// which snaps a single edge; `ghost_top` then picks the edge (top or right when
 /// true, bottom or left when false).
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Hint {
     pub horizontal: bool,
@@ -593,11 +593,47 @@ pub struct Hint {
     pub width: f64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ghost_top: bool,
+    /// The node the hint starts on (SMO-497). A linked hint follows its nodes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<NodeRef>,
+    /// The node a stem's far edge is on. Unset for ghost hints.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<NodeRef>,
 }
 
 impl Hint {
     pub fn is_ghost(&self) -> bool {
         self.width == 0.0
+    }
+
+    /// Where `layer`'s nodes put a linked hint: its position and width. `None` for
+    /// an unlinked hint, or when a node it names isn't there.
+    pub fn from_nodes(&self, layer: &Layer) -> Option<(f64, f64)> {
+        let paths: Vec<&Path> = layer
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Path(p) => Some(p),
+                _ => None,
+            })
+            .collect();
+        let at = |[p, n]: NodeRef| {
+            let node = paths.get(p)?.nodes.get(n)?;
+            Some(if self.horizontal { node.y } else { node.x })
+        };
+        let start = at(self.origin?)?;
+        match self.target {
+            // A stem linked at one end keeps its width.
+            Some(t) => {
+                let end = at(t)?;
+                Some((start.min(end), (end - start).abs()))
+            }
+            None => Some((start, self.width)),
+        }
+    }
+
+    pub fn unlink(&mut self) {
+        (self.origin, self.target) = (None, None);
     }
 }
 
@@ -999,6 +1035,9 @@ pub struct Glyph {
     /// A locked glyph refuses every edit until it is unlocked.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    /// Never autohint this glyph: without manual hints it gets no PostScript hints.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_autohint: bool,
     /// For a smart glyph: the axes components of it can be set on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub smart_axes: Vec<SmartAxis>,
@@ -1089,6 +1128,7 @@ fn is_true(b: &bool) -> bool {
 impl Glyph {
     pub fn new(name: impl Into<String>, unicodes: Vec<Codepoint>) -> Self {
         Self {
+            no_autohint: false,
             name: name.into(),
             unicodes,
             export: true,

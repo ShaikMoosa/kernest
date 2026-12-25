@@ -21,7 +21,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { t, tn, translateMessage } from "../lib/i18n";
 import { poleName } from "../lib/poleName";
 import { magneticSnap } from "../lib/snap";
-import { evalField, handleInfo, referencePoint, scaleSelection, selectedBounds, selectionCounts, setHandleLength, setHandleOffset, stepValue, twoPointDistance } from "../lib/infoMeasure";
+import { handleInfo, referencePoint, scaleSelection, selectedBounds, selectionCounts, setHandleLength, setHandleOffset, twoPointDistance } from "../lib/infoMeasure";
 import { classifyHeight, zoneRange, type ZoneMark } from "../lib/zones";
 import { combineSelection, extendLasso, insidePolygon, isLassoClick, selectModeFor, type LassoPt, type SelectMode } from "../lib/lasso";
 import { ColorGlyph } from "./ColorGlyph";
@@ -56,6 +56,10 @@ import { ShapeOrderDialog } from "./ShapeOrderDialog";
 import { labelName } from "../lib/colorLabels";
 import { getVisibleOrder, neighbourGlyph } from "../lib/visibleOrder";
 import { glyphText, glyphUnder, spacingControls, type LineGlyph } from "../lib/lineEdit";
+import { MetricField } from "./MetricField";
+import { PsHintLayer } from "./PsHintLayer";
+import { PsHintPanel } from "./PsHintPanel";
+import { linkHints, unlinked } from "../lib/psHints";
 
 type AnnotSub = "select" | Annotation["kind"];
 interface Pt { x: number; y: number }
@@ -134,62 +138,6 @@ const FIGURE = /^(zero|one|two|three|four|five|six|seven|eight|nine)(superior|in
 const movedByHand = (c: Comp, dx: number, dy: number): Comp => ({ ...c, dx: c.dx + dx, dy: c.dy + dy, align: c.align && dx === 0 && FIGURE.test(c.base) });
 const fromView = (cs: ComponentView[]): Comp[] => cs.map((c) => ({ ...c, dx: 0, dy: 0 }));
 const middle = (b: { minX: number; maxX: number; minY: number; maxY: number } | null) => (b ? { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 } : null);
-
-function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInvalid, decimals, autoFrom, title, stale, onSync, suffix = "" }: { suffix?: string; stale?: boolean; onSync?: () => void; label: string; value: number | null; disabled?: boolean; onCommit: (v: number) => void; metricKey?: string; onKey?: (key: string | null) => void; onInvalid?: (message: string) => void; decimals?: boolean; autoFrom?: string; title?: string }) {
-  const shown = value === null ? "" : `${decimals ? Math.round(value * 10) / 10 : Math.round(value)}${suffix}`;
-  const [text, setText] = useState(shown);
-  useEffect(() => setText(shown), [shown]);
-  const commit = (raw: string) => {
-    const s = (suffix ? raw.replace(suffix, "") : raw).trim();
-    // A metrics key such as "=n" or "=|H+10" makes this value follow another glyph.
-    if (onKey && s.startsWith("=")) {
-      if (s !== metricKey) onKey(s);
-      return setText(shown);
-    }
-    if (s === "" || raw === shown) return setText(shown);
-    // Arithmetic (SMO-44): 300+20, or +10 / *2 on the current value.
-    const v = evalField(s, value ?? 0) ?? NaN;
-    if (!Number.isFinite(v)) {
-      setText(shown);
-      return onInvalid?.(onKey ? t("{name}: enter a number, or a metrics key such as =n.", { name: label }) : t("{name}: enter a number or a sum such as +10 or *2.", { name: label }));
-    }
-    onCommit(v);
-    // A field whose value reads the same afterwards (a transform amount) goes back to it;
-    // otherwise the new value replaces this through the effect above.
-    setText(shown);
-  };
-  return (
-    <label className="info-field" title={autoFrom ? t("Taken from “{name}”, the first component. A number you type is kept as an offset such as =+10.", { name: autoFrom }) : onKey ? t("Type a number, or a metrics key such as =n, =|H or =o+10") : title}>
-      <span className="k-caption muted">
-        {label}
-        {autoFrom && <span className="metric-auto">{" "}{t("auto")}</span>}
-        {metricKey && (
-          <span className={`metric-key${stale ? " is-stale" : ""}`} title={stale ? t("Out of sync: the glyph it follows has changed") : undefined}>
-            {" "}{metricKey}
-            {stale && onSync && <button type="button" className="metric-key-sync" aria-label={t("Update {name} from its metrics key", { name: label })} title={t("Update from the metrics key")} onClick={(e) => { e.preventDefault(); onSync(); }}>↻</button>}
-            <button type="button" className="metric-key-clear" aria-label={t("Remove the {name} metrics key", { name: label })} onClick={(e) => { e.preventDefault(); onKey?.(null); }}>×</button>
-          </span>
-        )}
-      </span>
-      <input
-        className="metric-input"
-        value={text}
-        disabled={disabled}
-        placeholder="—"
-        onChange={(e) => setText(e.target.value)}
-        onBlur={(e) => commit(e.currentTarget.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") { setText(shown); (e.target as HTMLInputElement).blur(); }
-          // Up/Down step the value by 1, with Shift by 10 (SMO-92).
-          const typed = Number(text.trim().replace("−", "-"));
-          const stepped = value === null || disabled ? null : stepValue(Number.isFinite(typed) && text.trim() !== "" ? typed : value, e.key, e.shiftKey);
-          if (stepped !== null) { e.preventDefault(); onCommit(stepped); setText(shown); }
-        }}
-      />
-    </label>
-  );
-}
 
 /** Picker for Glyph › Add Component, also used to list the glyphs that use this one. */
 function ComponentPicker({ names, exclude, onPick, onCancel, title, offerAllMasters }: { names: string[]; exclude: string; onPick: (name: string, allMasters: boolean) => void; onCancel: () => void; title?: string; offerAllMasters?: boolean }) {
@@ -744,6 +692,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const [addingLayer, setAddingLayer] = useState(false);
   const addLayerButton = useRef<HTMLButtonElement>(null);
   const [hintsOpen, setHintsOpen] = useState(false);
+  // The manual hints picked on the canvas or in the Hints panel.
+  const [selHints, setSelHints] = useState<number[]>([]);
+  useEffect(() => setSelHints([]), [glyph, masterId]);
+  useEffect(() => { if (selection.size) setSelHints((s) => (s.length ? [] : s)); }, [selection]);
   const [strokeOpen, setStrokeOpen] = useState(true);
   // The pen point picked in the Stroke panel or on the canvas, by its place.
   const [penSel, setPenSel] = useState<number | null>(null);
@@ -983,6 +935,32 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   }, [glyph, masterId, accept, onError]);
 
   // ---------- Hints ----------
+
+  // Picking a hint lets go of the nodes, so Delete and Tab mean the hint.
+  const pickHints = useCallback((next: number[]) => {
+    setSelHints(next);
+    if (next.length) setSelection((s) => (s.size ? new Set() : s));
+  }, []);
+  const autohint = useCallback(() => {
+    chain.current = chain.current.then(async () => {
+      try {
+        const found = await backend.autohintGlyph(glyph, masterId);
+        if (!found.length) return onWarning?.(t("No stems found to hint in this glyph."));
+        accept(await backend.setGlyphHints(glyph, masterId, linkHints(latest.current.paths, found)));
+      } catch (e) {
+        onError(e);
+      }
+    });
+  }, [glyph, masterId, accept, onError, onWarning]);
+  const setNoAutohint = useCallback((value: boolean) => {
+    chain.current = chain.current.then(async () => {
+      try {
+        accept(await backend.setGlyphNoAutohint(glyph, masterId, value));
+      } catch (e) {
+        onError(e);
+      }
+    });
+  }, [glyph, masterId, accept, onError]);
 
   /** Replaces the layer's manual hints as one undoable step. */
   const setHints = useCallback((next: Hint[]) => {
@@ -1867,6 +1845,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   function onPointerDown(e: React.PointerEvent<SVGSVGElement>) {
     if (!layer) return;
     setCtxMenu(null);
+    setSelHints((s) => (s.length ? [] : s));
     svgRef.current!.setPointerCapture(e.pointerId);
     const sp = local(e);
     const wp = toWorld(sp.x, sp.y);
@@ -3791,8 +3770,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             }
             const x = toScreen(h.position, 0).x;
             return h.width === 0
-              ? <line key={`hint${i}`} x1={x} x2={x} y1={top} y2={bot} className={`hint-ghost${auto ? " is-auto" : ""}`} pointerEvents="none" />
-              : <rect key={`hint${i}`} x={x} y={top} width={h.width * view.s} height={bot - top} className={`hint-band${auto ? " is-auto" : ""}`} pointerEvents="none" />;
+              ? <line key={`hint${i}`} x1={x} x2={x} y1={top} y2={bot} className={`hint-ghost is-vertical${auto ? " is-auto" : ""}`} pointerEvents="none" />
+              : <rect key={`hint${i}`} x={x} y={top} width={h.width * view.s} height={bot - top} className={`hint-band is-vertical${auto ? " is-auto" : ""}`} pointerEvents="none" />;
           })}
           {/* Placed image (a scan to trace): never exports; shown for empty glyphs too. */}
           {layer.image && (showImage || (paths.length === 0 && comps.length === 0)) && (() => {
@@ -4356,6 +4335,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           {marquee && <rect className="marquee" x={Math.min(marquee.x0, marquee.x1)} y={Math.min(marquee.y0, marquee.y1)} width={Math.abs(marquee.x1 - marquee.x0)} height={Math.abs(marquee.y1 - marquee.y0)} />}
           {activeTool === "select" && currentLayer?.kind === "color" && layer?.paint && !layer.glyphLocked && (
             <GradientKnobs key={masterId} paint={layer.paint} toScreen={toScreen} toWorld={toWorld} onPreview={setKnobPaint} onCommit={dragPaint} />
+          )}
+          {showHints && !editingBackground && tool !== "tt" && layer.hints.length > 0 && (
+            <PsHintLayer hints={layer.hints} paths={paths} selected={selHints} onSelect={pickHints} onChange={setHints}
+              toScreen={toScreen} toWorld={toWorld} left={x0} right={x1} disabled={!!layer.glyphLocked} active={active} />
           )}
         </svg>
         <CanvasScrollBars width={size.w} height={size.h}
@@ -5218,10 +5201,11 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                 </p>
               )}
               {layer.hints.map((h, i) => {
-                const patch = (p: Partial<Hint>) => setHints(layer.hints.map((x, j) => (j === i ? { ...x, ...p } : x)));
+                // Typed numbers part a hint from its nodes.
+                const patch = (p: Partial<Hint>) => setHints(layer.hints.map((x, j) => (j === i ? unlinked({ ...x, ...p }) : x)));
                 const disabled = editingBackground || layer.glyphLocked;
                 return (
-                  <div key={i} className="hint-row">
+                  <div key={i} className={`hint-row${selHints.includes(i) ? " is-selected" : ""}`} onFocusCapture={() => pickHints([i])}>
                     <select className="select" value={h.horizontal ? "h" : "v"} aria-label={t("Hint direction")} disabled={disabled}
                       onChange={(e) => patch({ horizontal: e.target.value === "h" })}>
                       <option value="h">{t("Horizontal")}</option>
@@ -5241,15 +5225,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                   </div>
                 );
               })}
-              <div className="hints-add">
-                <button type="button" className="btn btn-secondary btn-sm" disabled={editingBackground || layer.glyphLocked}
-                  onClick={() => setHints([...layer.hints, { horizontal: true, position: 0, width: 80 }])}>{t("+ Horizontal")}</button>
-                <button type="button" className="btn btn-secondary btn-sm" disabled={editingBackground || layer.glyphLocked}
-                  onClick={() => setHints([...layer.hints, { horizontal: false, position: 0, width: 80 }])}>{t("+ Vertical")}</button>
-                <button type="button" className="btn btn-secondary btn-sm" disabled={editingBackground || layer.glyphLocked}
-                  title={t("A ghost hint marks a single edge, with no width")}
-                  onClick={() => setHints([...layer.hints, { horizontal: true, position: 0, width: 0, ghostTop: true }])}>{t("+ Ghost")}</button>
-              </div>
+              <PsHintPanel layer={layer} paths={paths} picked={[...selection].map(parseKey)} selected={selHints} onSelect={pickHints} onChange={setHints}
+                middle={{ horizontal: (ascender + descender) / 2, vertical: layer.width / 2 }} disabled={editingBackground || !!layer.glyphLocked}
+                version={version} open={hintsOpen} onNoAutohint={setNoAutohint} onAutohint={autohint} onFontChanged={(info) => (onStructureChanged ?? onCommitted)(info.status)} onError={onError} />
               <p className="k-caption muted hints-note">{t("Manual hints replace the automatic ones for this glyph. A width of 0 makes a ghost hint.")}</p>
             </div>
           )}
