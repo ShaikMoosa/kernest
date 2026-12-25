@@ -899,6 +899,16 @@ class GSHint(_Strict):
     def parent(self):
         return self._layer
 
+    def _placed(self, layer):
+        """``_encode`` for a hint being added, whose points the layer must have."""
+        data, truetype = self._encode(self._state(), layer)
+        if truetype:
+            paths = _paths(layer)
+            for path, node in (data[n] for n in _HINT_NODES if n in data):
+                if not (0 <= path < len(paths) and 0 <= node < len(paths[path])):
+                    raise ValueError("The layer doesn't have the points this hint is attached to.")
+        return data, truetype
+
     def copy(self):
         twin = GSHint()
         twin._pending, twin._layer = self._state(), self._layer
@@ -935,7 +945,9 @@ class _Hints:
         del rows[next(at for at, row in enumerate(rows) if row is raw)]
 
     def append(self, hint):
-        data, truetype = hint._encode(hint._state(), self._layer)
+        self._add(hint, *hint._placed(self._layer))
+
+    def _add(self, hint, data, truetype):
         self._layer._d.setdefault("ttHints" if truetype else "hints", []).append(data)
         hint._bind(data, truetype, self._layer)
 
@@ -1164,11 +1176,14 @@ class GSLayer(_Strict):
 
     @hints.setter
     def hints(self, values):
-        # Read them all first: they may be this layer's own hints.
+        # Read and check them all first: they may be this layer's own hints, and a
+        # bad one must leave the old ones in place.
         hints = [h.copy() for h in values or []]
+        placed = [(h, *h._placed(self)) for h in hints]
         self._d.pop("hints", None)
         self._d.pop("ttHints", None)
-        _Hints(self).extend(hints)
+        for row in placed:
+            _Hints(self)._add(*row)
 
     def addHint_(self, hint):
         self.hints.append(hint)

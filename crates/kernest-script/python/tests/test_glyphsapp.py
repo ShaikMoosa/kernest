@@ -236,6 +236,14 @@ class GlyphsAppTests(unittest.TestCase):
         other = self.layer("B")
         other.hints = [h.copy() for h in layer.hints]
         self.assertEqual(self.raw(1)["ttHints"], [saved])
+        # A layer without those points refuses the copy, and keeps its own hints.
+        bare = GlyphsApp.GSLayer({"shapes": []})
+        with self.assertRaisesRegex(ValueError, "doesn't have the points"):
+            bare.hints.append(layer.hints[0].copy())
+        with self.assertRaisesRegex(ValueError, "doesn't have the points"):
+            bare.hints = layer.hints
+        self.assertEqual(len(bare.hints), 0)
+
         layer.hints = None
         self.assertNotIn("ttHints", self.raw())
 
