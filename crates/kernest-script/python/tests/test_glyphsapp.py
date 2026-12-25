@@ -233,9 +233,10 @@ class GlyphsAppTests(unittest.TestCase):
         self.assertEqual(layer.hints[0].targetNode, nodes[1])
 
         # A copy keeps the places of its nodes, so it lands on another layer's.
-        other = self.layer("B")
+        data = {"shapes": [dict(self.raw()["shapes"][0])]}
+        other = GlyphsApp.GSLayer(data)
         other.hints = [h.copy() for h in layer.hints]
-        self.assertEqual(self.raw(1)["ttHints"], [saved])
+        self.assertEqual(data["ttHints"], [saved])
         # A layer without those points refuses the copy, and keeps its own hints.
         bare = GlyphsApp.GSLayer({"shapes": []})
         with self.assertRaisesRegex(ValueError, "doesn't have the points"):
