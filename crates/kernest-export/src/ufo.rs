@@ -794,7 +794,13 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
         .collect();
     for (gname, layer) in src.layers.iter().filter(|_| export_hints) {
         let mut hints = kernest_core::hinting::manual_hints(font, gname, layer);
-        if hints.is_empty() && !unhinted.contains(gname.as_str()) {
+        // A bracket alternate follows its glyph's "never autohint".
+        let base = src
+            .alternates
+            .iter()
+            .find(|a| a.0 == *gname)
+            .map_or(gname, |a| &a.1);
+        if hints.is_empty() && !unhinted.contains(base.as_str()) {
             hints =
                 kernest_core::hinting::auto_stems_near(font, layer, &h_stems, &v_stems, tolerance);
         }

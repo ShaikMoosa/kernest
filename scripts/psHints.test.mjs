@@ -1,7 +1,7 @@
 // SMO-497: PostScript hints made from and dragged onto nodes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hintsFromNodes, linkHints, moveHintEdge, unlinked } from "../src/lib/psHints.ts";
+import { ghostOf, hintsFromNodes, linkHints, moveHintEdge, unlinked } from "../src/lib/psHints.ts";
 
 const on = (x, y) => ({ x, y, kind: "line", smooth: false });
 const bar = (x) => ({ closed: true, nodes: [on(x, 0), on(x + 100, 0), on(x + 100, 700), on(x, 700)] });
@@ -29,6 +29,11 @@ test("dragging a marker moves that edge and links it to the node", () => {
   assert.deepEqual([wider.position, wider.width, wider.target], [80, 440, [1, 1]]);
   const loose = moveHintEdge(paths, stem, "origin", 60, null);
   assert.deepEqual([loose.position, loose.width, loose.origin, loose.target], [60, 120, undefined, undefined]);
+});
+
+test("a stem made a ghost marks its top edge", () => {
+  const [stem] = hintsFromNodes(paths, [[0, 0], [0, 2]], true, 300);
+  assert.deepEqual(ghostOf(stem), { horizontal: true, position: 700, width: 0, ghostTop: true, origin: [0, 2] });
 });
 
 test("autohints link to the nodes on their edges; typed numbers unlink", () => {

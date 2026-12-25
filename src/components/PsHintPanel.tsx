@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { backend, type FontInfo, type Hint, type LayerView, type NodeRef } from "../lib/backend";
 import type { EditPath } from "../lib/outline";
-import { hintsFromNodes, unlinked } from "../lib/psHints";
+import { ghostOf, hintsFromNodes, unlinked } from "../lib/psHints";
 import { MetricField } from "./MetricField";
 import { t } from "../lib/i18n";
 
@@ -65,7 +65,7 @@ export function PsHintPanel({ layer, paths, picked, selected, onSelect, onChange
           </div>
           <div className="hints-add">
             <button type="button" className="btn btn-secondary btn-sm" disabled={disabled || hint.width === 0}
-              onClick={() => onChange(hints.map((h, i) => (i === index ? { horizontal: h.horizontal, position: h.position, width: 0, ghostTop: true, origin: h.target } : h)))}>{t("Make ghost hint")}</button>
+              onClick={() => onChange(hints.map((h, i) => (i === index ? ghostOf(h) : h)))}>{t("Make ghost hint")}</button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
               onClick={() => { onChange(hints.filter((_, i) => i !== index)); onSelect([]); }}>{t("Delete")}</button>
           </div>

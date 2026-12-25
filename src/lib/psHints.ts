@@ -73,6 +73,9 @@ export function moveHintEdge(paths: EditPath[], h: Hint, end: "origin" | "size",
 /** The hint typed or nudged to new numbers: no longer linked. */
 export const unlinked = (h: Hint): Hint => ({ horizontal: h.horizontal, position: h.position, width: h.width, ghostTop: h.width === 0 ? h.ghostTop : undefined });
 
+/** A stem turned into a ghost hint on its top (or right) edge. */
+export const ghostOf = (h: Hint): Hint => ({ horizontal: h.horizontal, position: h.position + h.width, width: 0, ghostTop: true, origin: h.target });
+
 /** Hints with their edges linked to the nodes that lie on them, where both do. */
 export function linkHints(paths: EditPath[], hints: Hint[]): Hint[] {
   const on = (value: number, horizontal: boolean): NodeRef | undefined => {

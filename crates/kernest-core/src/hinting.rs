@@ -585,7 +585,9 @@ pub fn measure_master_stems(font: &Font, master_id: &str) -> (Vec<f64>, Vec<f64>
 
 /// The stem hints "Autohint glyph" offers: from the master's stems, else Font Info's
 /// stem snaps, else stems measured in the master's outlines, as export does.
-pub fn autohint(font: &Font, master_id: &str, layer: &Layer) -> Vec<Hint> {
+pub fn autohint(font: &Font, layer: &Layer) -> Vec<Hint> {
+    // A brace or bracket layer uses its master's stems.
+    let master_id = layer.master_id.as_str();
     let master = font.masters.iter().find(|m| m.id == master_id);
     let ps = font.info.ps_hinting.as_ref();
     let measured = std::cell::OnceCell::new();
@@ -633,7 +635,7 @@ mod tests {
             g.layers.iter_mut().for_each(|l| l.shapes.clear());
         }
         f.glyph_mut("H").unwrap().layers = vec![layer.clone()];
-        let found = autohint(&f, &layer.master_id, &layer);
+        let found = autohint(&f, &layer);
         assert!(
             found.iter().any(|h| !h.horizontal && h.width == 100.0),
             "{found:?}"

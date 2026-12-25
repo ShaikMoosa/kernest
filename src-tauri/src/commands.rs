@@ -2437,9 +2437,7 @@ pub fn autohint_glyph(state: Doc, glyph: String, master_id: String) -> CmdResult
         .find(|g| g.name == glyph)
         .and_then(|g| g.layer(&master_id))
         .ok_or_else(|| format!("No glyph named \"{glyph}\""))?;
-    Ok(kernest_core::hinting::autohint(
-        &doc.font, &master_id, layer,
-    ))
+    Ok(kernest_core::hinting::autohint(&doc.font, layer))
 }
 
 /// Keeps a glyph out of PostScript autohinting, or lets it back in. One undoable step.
