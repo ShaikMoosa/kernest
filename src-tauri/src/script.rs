@@ -396,6 +396,7 @@ fn selection(
 
 /// Runs a request, streaming output to the console, and applies the changed font
 /// (unless it is a reporter). Holds the cancel token so `cancel_script` can stop it.
+#[allow(clippy::too_many_arguments)]
 fn execute(
     app: &AppHandle,
     label: &str,
@@ -520,6 +521,7 @@ pub fn list_plugins(app: AppHandle, settings: State<SettingsState>) -> CmdResult
 
 /// Runs off the main thread so the IPC loop stays free to process `cancel_script`
 /// while a script blocks; a sync command would queue the cancel behind the run.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn run_script(
     app: AppHandle,
