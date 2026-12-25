@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 import GlyphsApp
@@ -259,6 +260,65 @@ class GlyphsAppTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "kind of hint"):
             self.layer().hints.append(hint)
 
+    CODE = ("@Figures = [ zero one two\n];\n\n# Prefix: Languagesystems\nlanguagesystem DFLT dflt;\n\n"
+            "# Prefix: Lookups\nlookup TEST {\n  sub a by a.alt;\n} TEST;\n\n"
+            "feature liga {\n# automatic\nsub f i by f_i; # a } in a comment\n} liga;\n\n"
+            "feature salt {\n  sub a by a.alt;\n} salt;\n")
+
+    def test_feature_code_reads_as_glyphs_objects(self):
+        self.data["features"] = self.CODE
+        font = self.font
+        self.assertEqual([(c.name, c.code) for c in font.classes], [("Figures", "zero one two")])
+        self.assertEqual([p.name for p in font.featurePrefixes], ["Languagesystems", "Lookups"])
+        self.assertEqual([f.name for f in font.features], ["liga", "salt"])
+        liga = font.features["liga"]
+        self.assertEqual((liga.automatic, liga.code), (True, "sub f i by f_i; # a } in a comment"))
+        self.assertIn("lookup TEST {", font.featurePrefixes["Lookups"].code)
+        self.assertIsNone(font.features["none"])
+
+    def test_changing_feature_code_leaves_the_rest_alone(self):
+        self.data["features"] = self.CODE
+        font = self.font
+        font.features["salt"].code = "sub b by b.alt;"
+        self.assertEqual(self.data["features"], self.CODE.replace("\n  sub a by a.alt;\n} salt", "\nsub b by b.alt;\n} salt"))
+        font.features["liga"].code = "sub f l by f_l;"
+        self.assertIn("feature liga {\n# automatic\nsub f l by f_l;\n} liga;", self.data["features"])
+        font.featurePrefixes["Languagesystems"].code += "\nlanguagesystem latn dflt;"
+        self.assertIn("dflt;\nlanguagesystem latn dflt;\n\n# Prefix: Lookups", self.data["features"])
+
+    def test_adding_and_removing_feature_code(self):
+        font = self.font
+        font.features.append(GlyphsApp.GSFeature("ss01", "sub a by a.alt;"))
+        font.classes.append(GlyphsApp.GSClass("Upper", "A B"))
+        font.featurePrefixes.append(GlyphsApp.GSFeaturePrefix("Lookups", "lookup X {\n} X;"))
+        self.assertEqual(self.data["features"], "@Upper = [ A B ];\n\n# Prefix: Lookups\nlookup X {\n} X;\n\n"
+                         "feature ss01 {\nsub a by a.alt;\n} ss01;\n")
+        again = GlyphsApp._parse(self.data["features"])
+        self.assertEqual([s.kind for s in again if s.kind != "text"], ["class", "prefix", "feature"])
+        del font.features["ss01"]
+        font.classes.remove(font.classes[0])
+        self.assertEqual(self.data["features"], "# Prefix: Lookups\nlookup X {\n} X;\n\n")
+        font.featurePrefixes = []
+        self.assertEqual(self.data["features"], "")
+
+    def test_loose_code_is_one_prefix(self):
+        self.data["features"] = "languagesystem DFLT dflt;\nfeature kern {\n} kern;\n"
+        self.assertEqual([p.name for p in self.font.featurePrefixes], ["Prefix"])
+        self.assertEqual(self.font.featurePrefixes[0].code, "languagesystem DFLT dflt;")
+
+    def test_renaming_the_unnamed_prefix_gives_it_a_header(self):
+        self.data["features"] = "feature kern {\n} kern; languagesystem DFLT dflt;\n"
+        self.font.featurePrefixes["Prefix"].name = "Languages"
+        self.assertEqual(self.data["features"],
+                         "feature kern {\n} kern; \n# Prefix: Languages\nlanguagesystem DFLT dflt;\n")
+        self.assertEqual([p.name for p in self.font.featurePrefixes], ["Languages"])
+
+    def test_deleting_a_range_of_feature_code(self):
+        self.data["features"] = self.CODE
+        del self.font.features[0:2]
+        self.assertEqual(len(self.font.features), 0)
+        self.assertEqual([p.name for p in self.font.featurePrefixes], ["Languagesystems", "Lookups"])
+
     def test_unsupported_names_say_so(self):
         for action in (lambda: self.layer().removeOverlap(), lambda: setattr(self.layer(), "vertWidth", 5)):
             with self.assertRaisesRegex(AttributeError, "Kernest does not support"):
@@ -266,8 +326,9 @@ class GlyphsAppTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
-    def run_code(self, code):
-        request = {"kind": "macro", "font": fixture(), "selection": {"masterId": "m01", "glyphs": ["A"]}, "code": code}
+    def run_code(self, code, path=None):
+        request = {"kind": "macro", "font": fixture(), "selection": {"masterId": "m01", "glyphs": ["A"]}, "code": code,
+                   "path": path}
         out = subprocess.run([sys.executable, "-u", "-m", "kernest"], input=json.dumps(request), capture_output=True,
                              text=True, cwd=PKG_DIR, env={**os.environ, "PYTHONPATH": PKG_DIR})
         return json.loads(out.stdout.strip().splitlines()[-1])
@@ -277,6 +338,17 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["font"]["glyphs"][0]["layers"][0]["width"], 610)
         self.assertEqual(result["tabs"], ["/A "])
+
+    def test_a_script_imports_what_lies_beside_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "helper_475.py"), "w", encoding="utf-8") as fh:
+                fh.write("WIDTH = 432\n")
+            script = os.path.join(folder, "use.py")
+            with open(script, "w", encoding="utf-8") as fh:
+                fh.write("import helper_475\nGlyphs.font.selectedLayers[0].width = helper_475.WIDTH\n")
+            result = self.run_code(None, path=script)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["font"]["glyphs"][0]["layers"][0]["width"], 432)
 
     def test_windows_and_macos_calls_are_explained(self):
         self.assertIn("vanilla, which only works on macOS", self.run_code("import vanilla\n")["error"])

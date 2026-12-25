@@ -1861,6 +1861,10 @@ export interface Backend {
   onScriptOutput(cb: (line: OutputLine) => void): Promise<() => void>;
   /** The Python Kernest would run, for Settings › Python. */
   pythonInfo(): Promise<PythonInfo>;
+  /** Modules installed for scripts (SMO-475). */
+  listPythonModules(): Promise<PythonModule[]>;
+  /** Installs one from the Python Package Index; resolves to the new list. */
+  installPythonModule(name: string): Promise<PythonModule[]>;
 }
 
 export type PathOperation = "correct-direction" | "add-extremes" | "add-inflections" | "remove-overlap" | "to-cubic" | "to-quadratic";
@@ -2201,7 +2205,14 @@ export interface ScriptResult {
   tabs?: string[];
 }
 
+export interface PythonModule {
+  name: string;
+  version: string;
+}
+
 export interface RunScriptOptions {
+  /** Also write the output to scripts.log in the logs folder. */
+  log?: boolean;
   code?: string;
   path?: string;
   current?: string;
@@ -2488,7 +2499,7 @@ const tauriBackend: Backend = {
   setPythonPath: (path) => invoke("set_python_path", { path }),
   listScripts: () => invoke("list_scripts"),
   listPlugins: () => invoke("list_plugins"),
-  runScript: (opts) => invoke("run_script", { code: opts.code ?? null, path: opts.path ?? null, current: opts.current ?? null, masterId: opts.masterId ?? null, glyphs: opts.glyphs ?? [] }),
+  runScript: (opts) => invoke("run_script", { code: opts.code ?? null, path: opts.path ?? null, current: opts.current ?? null, masterId: opts.masterId ?? null, glyphs: opts.glyphs ?? [], log: opts.log ?? false }),
   cancelScript: () => invoke("cancel_script"),
   runFilterPlugin: (opts) => invoke("run_filter_plugin", { name: opts.name, params: opts.params, current: opts.current ?? null, masterId: opts.masterId ?? null, glyphs: opts.glyphs ?? [] }),
   reporterDraw: (name, glyph, masterId) => invoke("reporter_draw", { name, glyph, masterId }),
@@ -2496,6 +2507,8 @@ const tauriBackend: Backend = {
   openPluginsFolder: () => invoke("open_plugins_folder"),
   onScriptOutput: (cb) => getCurrentWindow().listen<OutputLine>("script-output", (e) => cb(e.payload)),
   pythonInfo: () => invoke("python_info"),
+  listPythonModules: () => invoke("list_python_modules"),
+  installPythonModule: (name) => invoke("install_python_module", { name }),
 };
 
 // ---------- Browser preview mock ----------
@@ -3921,6 +3934,12 @@ const mockBackend: Backend = {
   },
   async pythonInfo() {
     return { path: "", version: null, bundled: false };
+  },
+  async listPythonModules() {
+    return [];
+  },
+  async installPythonModule() {
+    throw "Installing modules needs the desktop app (npm run tauri dev).";
   },
 };
 

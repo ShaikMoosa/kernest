@@ -9,6 +9,7 @@ channel; user output is redirected so it can never corrupt the protocol.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import traceback
 
@@ -70,6 +71,12 @@ def _run(request):
         with open(src_path, "r", encoding="utf-8") as fh:
             code = fh.read()
         ns["__file__"] = src_path
+    # As in Glyphs, a script can import what lies beside it and in the Scripts
+    # folder. Appended, so nothing there stands in for Python's own modules.
+    dirs = os.environ.get("KERNEST_IMPORT_DIRS", "").split(os.pathsep)
+    if src_path:
+        dirs.append(os.path.dirname(os.path.abspath(src_path)))
+    sys.path.extend(d for d in dirs if d and d not in sys.path)
     if code is None:
         raise RuntimeError("No script code or path was given.")
     exec(compile(code, src_path or "<macro>", "exec"), ns)

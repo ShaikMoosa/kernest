@@ -15,6 +15,7 @@ mod import;
 mod install;
 mod launch;
 mod layers;
+mod modules;
 mod picture;
 mod preferences;
 mod preview;
@@ -337,6 +338,8 @@ fn main() {
             script::open_scripts_folder,
             script::open_plugins_folder,
             script::python_info,
+            modules::list_python_modules,
+            modules::install_python_module,
         ])
         .build(tauri::generate_context!())
         .expect("error while running Kernest")

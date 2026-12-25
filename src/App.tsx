@@ -14,7 +14,7 @@ import { backend, errorMessage, initialSettings, isTauri, type Appearance, type 
 import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource} from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut, scriptActionId } from "./lib/shortcuts";
-import { quietScripts } from "./lib/scriptConsole";
+import { logScripts, quietScripts } from "./lib/scriptConsole";
 import { loadTheme, saveTheme, type ThemePref } from "./lib/theme";
 import { applyCanvasColors } from "./lib/appearance";
 import { StartWindow } from "./components/StartWindow";
@@ -1159,7 +1159,7 @@ export default function App() {
     setScriptRunning(true);
     setScriptError(null);
     try {
-      const r = await backend.runScript({ ...opts, current: currentGlyph, masterId: font.masterId, glyphs: glyphTargets });
+      const r = await backend.runScript({ ...opts, current: currentGlyph, masterId: font.masterId, glyphs: glyphTargets, log: logScripts() });
       if (r.error) setScriptError(translateMessage(r.error));
       if (r.applied) onStructureChanged((await backend.fontView(font.masterId)).status);
       openTexts(r.tabs);
@@ -2317,6 +2317,9 @@ export default function App() {
           onRun={(code) => doRun({ code })}
           onCancelRun={cancelScriptRun}
           onClose={() => setScriptDialog(null)}
+          scripts={scripts}
+          shortcuts={settings.shortcuts}
+          onShortcuts={() => { setScriptDialog(null); openSettingsAt("shortcuts"); }}
         />
       )}
       {pluginFilter && font && (
