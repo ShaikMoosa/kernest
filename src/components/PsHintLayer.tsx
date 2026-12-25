@@ -128,7 +128,8 @@ export function PsHintLayer({ hints, paths, selected, onSelect, onChange, toScre
         const edge = (v: number) => (h.horizontal ? { x: left - 12, y: toScreen(0, v).y } : { x: toScreen(v, 0).x, y: zero + 44 });
         return (
           <g key={index} className={`pshint${on ? " is-selected" : ""}${h.origin ? " is-linked" : ""}`}>
-            <g className="pshint-badge" role="button" aria-pressed={on} aria-label={`${h.horizontal ? t("Horizontal") : t("Vertical")} ${text}`}
+            {/* Keyboard and screen reader users pick hints in the Hints panel. */}
+            <g className="pshint-badge"
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 e.stopPropagation();

@@ -1014,7 +1014,8 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .pshint-badge text { fill: var(--k-text-primary); font-size: 12px; user-select: none; }
 .pshint.is-selected .pshint-badge rect { stroke: var(--k-accent-default); stroke-width: 2; }
 .pshint-marker { fill: var(--k-accent-default); stroke: var(--k-bg-surface); stroke-width: 1.5; cursor: grab; }
-.pshint-selected { display: flex; flex-direction: column; gap: var(--k-space-8); }
+.pshint-selected { display: flex; flex-direction: column; gap: var(--k-space-8); margin: 0; padding: 0; border: 0; min-width: 0; }
+.pshint-selected legend { padding: 0; margin-bottom: var(--k-space-4); }
 .hint-row.is-selected { outline: 1px solid var(--k-accent-default); outline-offset: -1px; border-radius: var(--k-radius-sm); }
 .hint-row { padding-block: var(--k-space-4); }
 .hint-band.is-vertical { fill: var(--k-status-warning); }

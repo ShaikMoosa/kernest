@@ -1,12 +1,17 @@
 // A number field of the editor's panels, with arithmetic and metrics keys.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { t } from "../lib/i18n";
 import { evalField, stepValue } from "../lib/infoMeasure";
 
 export function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInvalid, decimals, autoFrom, title, stale, onSync, suffix = "" }: { suffix?: string; stale?: boolean; onSync?: () => void; label: string; value: number | null; disabled?: boolean; onCommit: (v: number) => void; metricKey?: string; onKey?: (key: string | null) => void; onInvalid?: (message: string) => void; decimals?: boolean; autoFrom?: string; title?: string }) {
   const shown = value === null ? "" : `${decimals ? Math.round(value * 10) / 10 : Math.round(value)}${suffix}`;
   const [text, setText] = useState(shown);
-  useEffect(() => setText(shown), [shown]);
+  // A new value from outside replaces what's in the field, during render.
+  const [seen, setSeen] = useState(shown);
+  if (seen !== shown) {
+    setSeen(shown);
+    setText(shown);
+  }
   const commit = (raw: string) => {
     const s = (suffix ? raw.replace(suffix, "") : raw).trim();
     // A metrics key such as "=n" or "=|H+10" makes this value follow another glyph.
@@ -23,7 +28,7 @@ export function MetricField({ label, value, disabled, onCommit, metricKey, onKey
     }
     onCommit(v);
     // A field whose value reads the same afterwards (a transform amount) goes back to it;
-    // otherwise the new value replaces this through the effect above.
+    // otherwise the new value replaces this as it arrives (above).
     setText(shown);
   };
   return (

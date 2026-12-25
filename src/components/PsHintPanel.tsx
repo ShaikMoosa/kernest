@@ -57,8 +57,8 @@ export function PsHintPanel({ layer, paths, picked, selected, onSelect, onChange
   return (
     <>
       {hint && (
-        <div className="pshint-selected" role="group" aria-label={t("Hint selected")}>
-          <span className="k-caption muted">{t("Hint selected")}</span>
+        <fieldset className="pshint-selected">
+          <legend className="k-caption muted">{t("Hint selected")}</legend>
           <div className="hint-row">
             <MetricField onInvalid={onError} label={t("Origin")} value={hint.position} disabled={disabled} onCommit={(v) => patch({ position: v })} />
             <MetricField onInvalid={onError} label={t("Size")} value={hint.width} disabled={disabled} onCommit={(v) => patch({ width: v })} />
@@ -69,7 +69,7 @@ export function PsHintPanel({ layer, paths, picked, selected, onSelect, onChange
             <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
               onClick={() => { onChange(hints.filter((_, i) => i !== index)); onSelect([]); }}>{t("Delete")}</button>
           </div>
-        </div>
+        </fieldset>
       )}
       <p className="k-caption muted hints-note">{t("Drag ● for origin and ▲ for size onto nodes to link them.")}</p>
       <div className="hints-add">
