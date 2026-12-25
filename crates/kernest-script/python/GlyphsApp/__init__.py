@@ -1123,6 +1123,13 @@ class _Code(_Strict):
             segments = _segments(self._font)
             if self._seg not in segments:
                 raise ValueError("This code is no longer in the font.")
+            # The unnamed code gets its "# Prefix:" line once it is renamed.
+            if self._seg.kind == "prefix" and not self._seg.header and name != self._seg.name:
+                self._seg.header = True
+                at = segments.index(self._seg)
+                before = "".join(s.render() for s in segments[:at])
+                if before and not before.endswith("\n"):
+                    segments.insert(at, _Segment("text", raw="\n"))
         self._seg.name, self._seg.body, self._seg.raw = name, body, None
         if self._font is not None:
             _write(self._font, segments)
@@ -1191,9 +1198,16 @@ class _CodeList:
         return self._cls._bound(self._font, self._rows()[key])
 
     def __delitem__(self, key):
+        if isinstance(key, slice):
+            for item in self[key]:
+                self._drop(item)
+            return
         item = self[key]
         if item is None:
             raise KeyError(key)
+        self._drop(item)
+
+    def _drop(self, item):
         segments = list(_segments(self._font))
         at = segments.index(item._seg)
         # The blank lines after it go too.

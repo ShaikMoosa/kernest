@@ -306,6 +306,19 @@ class GlyphsAppTests(unittest.TestCase):
         self.assertEqual([p.name for p in self.font.featurePrefixes], ["Prefix"])
         self.assertEqual(self.font.featurePrefixes[0].code, "languagesystem DFLT dflt;")
 
+    def test_renaming_the_unnamed_prefix_gives_it_a_header(self):
+        self.data["features"] = "feature kern {\n} kern; languagesystem DFLT dflt;\n"
+        self.font.featurePrefixes["Prefix"].name = "Languages"
+        self.assertEqual(self.data["features"],
+                         "feature kern {\n} kern; \n# Prefix: Languages\nlanguagesystem DFLT dflt;\n")
+        self.assertEqual([p.name for p in self.font.featurePrefixes], ["Languages"])
+
+    def test_deleting_a_range_of_feature_code(self):
+        self.data["features"] = self.CODE
+        del self.font.features[0:2]
+        self.assertEqual(len(self.font.features), 0)
+        self.assertEqual([p.name for p in self.font.featurePrefixes], ["Languagesystems", "Lookups"])
+
     def test_unsupported_names_say_so(self):
         for action in (lambda: self.layer().removeOverlap(), lambda: setattr(self.layer(), "vertWidth", 5)):
             with self.assertRaisesRegex(AttributeError, "Kernest does not support"):

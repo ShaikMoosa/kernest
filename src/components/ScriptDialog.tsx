@@ -39,7 +39,8 @@ export function ScriptDialog({ mode, name, output, running, error, canRun, onRun
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
-      if (mode === "macro" && e.ctrlKey && e.key === "Enter") {
+      // In the module name box, Enter installs; it doesn't also run the macro.
+      if (mode === "macro" && e.ctrlKey && e.key === "Enter" && !(e.target as Element).closest?.(".script-sidebar")) {
         e.preventDefault();
         if (canRun && !running && code.trim()) run();
       }
