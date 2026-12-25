@@ -627,6 +627,10 @@ fn merge(original: &Value, base: &Value, new: &Value) -> Value {
                         out.push((k.clone(), merge(value, &none, n)));
                     }
                     (None, Some(n)) => out.push((k.clone(), n.clone())),
+                    // Removing the last hint Kernest shows leaves those it can't.
+                    (Some(_), None) if k == "hints" => {
+                        out.extend(sidebearing_hints(value).map(|v| (k.clone(), v)));
+                    }
                     // Kernest wrote it before and doesn't now: it was removed.
                     (Some(_), None) => {}
                 }
@@ -676,6 +680,19 @@ fn merge(original: &Value, base: &Value, new: &Value) -> Value {
         }
         _ => new.clone(),
     }
+}
+
+/// The hints of the list `hints` that are anchored to a sidebearing, when it has any.
+fn sidebearing_hints(hints: &Value) -> Option<Value> {
+    let Kind::Array(items) = &hints.kind else {
+        return None;
+    };
+    let kept: Vec<Value> = items
+        .iter()
+        .filter(|h| matches!(h.get("origin").and_then(Value::text), Some("lsb" | "rsb")))
+        .cloned()
+        .collect();
+    (!kept.is_empty()).then(|| Value::built(Kind::Array(kept)))
 }
 
 /// For each of `items`, the entry of `others` it stands for: by name or id, then by

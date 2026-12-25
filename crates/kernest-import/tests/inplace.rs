@@ -409,6 +409,16 @@ fn a_hint_anchored_to_a_sidebearing_opens_and_is_kept() {
     assert_eq!(saved.warning, None);
     assert!(saved.text.contains("origin = lsb;"));
     assert!(saved.text.contains("type = TTSnap;"), "{}", saved.text);
+
+    // Removing it again leaves the one Kernest doesn't show.
+    let mut kept = kept;
+    kept.saved(saved.text, &font);
+    let h = font.glyphs.iter_mut().find(|g| g.name == "H").unwrap();
+    h.layers[0].tt_hints.clear();
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(saved.text.contains("origin = lsb;"), "{}", saved.text);
+    assert!(!saved.text.contains("type = TTSnap;"));
 }
 
 /// SMO-479: a glyph-wide metrics key reaches a colour layer the same way whether the
