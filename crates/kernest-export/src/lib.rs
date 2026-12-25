@@ -307,13 +307,21 @@ pub fn point_indexes(
 /// One master as a UFO source. For a static font (`for_static`) each glyph uses the
 /// layer that applies at the master's location (a bracket alternate if its ranges
 /// include it); for the variable font, the master's own layers.
+/// Hints take their numbers from their nodes here, before overlap removal,
+/// filters or curve conversion renumber them.
+fn settle_hints(source: &mut UfoSource) {
+    for (name, layer) in &mut source.layers {
+        layer.hints = kernest_core::hinting::settled_hints(source.font, name, layer);
+    }
+}
+
 fn master_source<'a>(
     font: &'a Font,
     master: &Master,
     style: &'a str,
     for_static: bool,
 ) -> UfoSource<'a> {
-    UfoSource {
+    let mut source = UfoSource {
         font,
         style_name: style,
         metrics: master.metrics,
@@ -344,7 +352,9 @@ fn master_source<'a>(
         location: master.location.clone(),
         instance: None,
         variable: !for_static,
-    }
+    };
+    settle_hints(&mut source);
+    source
 }
 
 /// The generated glyph name for a glyph's `n`-th alternate (bracket layers).
@@ -418,7 +428,7 @@ fn instance_source<'a>(
 
     let [kerning, kerning_rtl, kerning_vertical] =
         KernDirection::ALL.map(|d| interpolated_kerning(font, &interp, d));
-    Ok(UfoSource {
+    let mut source = UfoSource {
         font,
         style_name: style,
         metrics,
@@ -430,7 +440,9 @@ fn instance_source<'a>(
         location: location.clone(),
         instance: None,
         variable: false,
-    })
+    };
+    settle_hints(&mut source);
+    Ok(source)
 }
 
 /// One direction's kerning at a location: every pair that exists in any master,
@@ -2100,6 +2112,8 @@ pub fn write_sources(font: &Font, dir: &Path) -> Result<PathBuf, String> {
                 .or_else(|| g.layer(&m.id))
                 .cloned()
                 .ok_or_else(|| format!("\"{}\" has no layer for {}", g.name, m.name))?;
+            let mut layer = layer;
+            layer.hints = kernest_core::hinting::settled_hints(src.font, &g.name, &layer);
             src.layers.push((r.with.clone(), layer));
             src.alternates.push((r.with.clone(), r.glyph.clone()));
         }
@@ -2266,6 +2280,8 @@ pub fn export_ufo(
                 .or_else(|| g.layer(&m.id))
                 .cloned()
                 .ok_or_else(|| format!("\"{}\" has no layer for {}", g.name, m.name))?;
+            let mut layer = layer;
+            layer.hints = kernest_core::hinting::settled_hints(src.font, &g.name, &layer);
             src.layers.push((r.with.clone(), layer));
             src.alternates.push((r.with.clone(), r.glyph.clone()));
         }
@@ -7283,6 +7299,54 @@ pub(crate) mod tests {
         });
         let (_, table, order2) = otf_cff(&none);
         assert!(!drawn(&cs(&table, &order2, "H"), &uprights));
+    }
+
+    /// SMO-497: a linked hint keeps its place when removing overlaps renumbers the
+    /// nodes it was linked to.
+    #[test]
+    fn linked_hints_survive_overlap_removal() {
+        use kernest_core::{Hint, Node, Path};
+        let square = |x: f64, y: f64, w: f64| {
+            Shape::Path(Path {
+                closed: true,
+                locked: false,
+                stroke: None,
+                mask: false,
+                nodes: [(x, y), (x + w, y), (x + w, y + w), (x, y + w)]
+                    .iter()
+                    .map(|&(x, y)| Node::new(x, y, NodeKind::Line))
+                    .collect(),
+            })
+        };
+        let mut f = sample_font();
+        let layer = f.glyph_mut("H").unwrap().layer_mut("m01").unwrap();
+        // Two overlapping squares, the one the hint is on, and one more to take its
+        // place in the path list once the first two merge.
+        layer.shapes = vec![
+            square(0.0, 0.0, 200.0),
+            square(100.0, 100.0, 200.0),
+            square(400.0, 0.0, 90.0),
+            square(600.0, 0.0, 40.0),
+        ];
+        layer.hints = vec![Hint {
+            horizontal: false,
+            position: 400.0,
+            width: 90.0,
+            origin: Some([2, 0]),
+            target: Some([2, 1]),
+            ..Default::default()
+        }];
+        let location = f.masters[0].location.clone();
+        let mut src = instance_source(&f, "Regular", &location).unwrap();
+        for (_, l) in &mut src.layers {
+            kernest_core::overlap::remove_overlaps(l);
+        }
+        let ufo = to_ufo(&src).unwrap();
+        let hints = ufo.lib.get("com.kernest.hints").unwrap();
+        let h = hints.as_dictionary().unwrap().get("H").unwrap();
+        let first = h.as_array().unwrap()[0].as_dictionary().unwrap();
+        assert_eq!(first.get("position").and_then(|v| v.as_real()), Some(400.0));
+        assert_eq!(first.get("width").and_then(|v| v.as_real()), Some(90.0));
     }
 
     #[test]

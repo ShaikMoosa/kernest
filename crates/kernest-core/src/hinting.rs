@@ -53,6 +53,14 @@ pub fn manual_hints(font: &Font, glyph: &str, layer: &Layer) -> Vec<Hint> {
         .collect()
 }
 
+/// [`manual_hints`] as plain numbers, for an outline that is about to be changed:
+/// the changes renumber the nodes the hints were linked to.
+pub fn settled_hints(font: &Font, glyph: &str, layer: &Layer) -> Vec<Hint> {
+    let mut hints = manual_hints(font, glyph, layer);
+    hints.iter_mut().for_each(Hint::unlink);
+    hints
+}
+
 /// The blue values of the master the "Family Alignment Zones" parameter names (by
 /// name or id): the family's common zones.
 pub fn family_blues(

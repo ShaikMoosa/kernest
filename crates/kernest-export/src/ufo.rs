@@ -793,7 +793,8 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
         .map(|g| g.name.as_str())
         .collect();
     for (gname, layer) in src.layers.iter().filter(|_| export_hints) {
-        let mut hints = kernest_core::hinting::manual_hints(font, gname, layer);
+        // Already settled on the outline as the source was built.
+        let mut hints = layer.hints.clone();
         // A bracket alternate follows its glyph's "never autohint".
         let base = src
             .alternates
