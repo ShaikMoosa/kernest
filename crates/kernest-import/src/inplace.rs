@@ -7,6 +7,7 @@
 //! last two agree, the file keeps its own text.
 
 use std::collections::{BTreeSet, HashMap};
+use std::fmt::Write as _;
 use std::path::Path;
 
 use kernest_core::exportparams::NAME_PROPERTIES;
@@ -541,7 +542,42 @@ fn keep(into: &mut Value, from: &Value, keys: &[&str]) {
 /// `text` without the marks of generated code: an edited class or prefix loses its
 /// mark in the file, though the comment saying so is still in Kernest's code.
 fn manual(text: &str) -> String {
-    text.replace("automatic = 1;\n", "")
+    round_noise(&text.replace("automatic = 1;\n", ""))
+}
+
+/// `text` with its long decimals cut to 9 places: a component's scale and angle are
+/// worked out from its transform, and differ in the last digits from one read to
+/// the next.
+fn round_noise(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(dot) = rest.find('.') {
+        let (head, tail) = rest.split_at(dot + 1);
+        let digits = tail.bytes().take_while(u8::is_ascii_digit).count();
+        let whole = head[..dot]
+            .bytes()
+            .rev()
+            .take_while(u8::is_ascii_digit)
+            .count();
+        let start = dot - whole;
+        match head[start..]
+            .len()
+            .checked_add(digits)
+            .and_then(|n| rest.get(start..start + n)?.parse::<f64>().ok())
+        {
+            Some(v) if whole > 0 && digits > 9 => {
+                out.push_str(&head[..start]);
+                let _ = write!(out, "{v:.9}");
+            }
+            _ => {
+                out.push_str(head);
+                out.push_str(&tail[..digits]);
+            }
+        }
+        rest = &tail[digits..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A style name that only repeats the instance's name is not data of its own:
@@ -585,6 +621,11 @@ fn merge(original: &Value, base: &Value, new: &Value) -> Value {
                     (Some(b), Some(n)) => out.push((k.clone(), merge(value, b, n))),
                     // Kernest doesn't know the key.
                     (None, None) => out.push((k.clone(), value.clone())),
+                    // Hints Kernest didn't read stay beside the ones now added.
+                    (None, Some(n)) if k == "hints" => {
+                        let none = Value::built(Kind::Array(Vec::new()));
+                        out.push((k.clone(), merge(value, &none, n)));
+                    }
                     (None, Some(n)) => out.push((k.clone(), n.clone())),
                     // Kernest wrote it before and doesn't now: it was removed.
                     (Some(_), None) => {}
@@ -936,5 +977,19 @@ pub(crate) fn compare(
             };
             out.insert(part);
         }
+    }
+}
+
+#[cfg(test)]
+mod noise_tests {
+    use super::round_noise;
+
+    #[test]
+    fn only_long_decimals_are_cut() {
+        let a = "scale = (0.8454973555262767,0.8000000000000003);\nangle = 19.999999999999996;";
+        let b = "scale = (0.8454973555262769,0.8000000000000004);\nangle = 19.999999999999993;";
+        assert_eq!(round_noise(a), round_noise(b));
+        let short = "name = A.ss01;\nwidth = 600.5;\ntransform = \"{1, 0, 0, 1, -0.25, 3}\";";
+        assert_eq!(round_noise(short), short);
     }
 }
