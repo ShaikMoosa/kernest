@@ -227,8 +227,14 @@ for layer in Glyphs.font.selectedLayers:
 | `GSFontMaster`, `GSInstance` | `alignmentZones` (read only); `isBold`, `isItalic`, `linkStyle` |
 
 A glyph also has `id` (its name), `string`, `case` and `smartComponentAxes`
-(read only), and `font.glyphForId_` finds it again. The feature code as
-`GSFeature` objects is not available yet.
+(read only), and `font.glyphForId_` finds it again.
+
+`font.features`, `font.featurePrefixes` and `font.classes` hold `GSFeature`,
+`GSFeaturePrefix` and `GSClass` objects with `name`, `code` and `automatic`, found by
+place or name, with `append`, `remove` and `del`. Kernest keeps one text of feature
+code, with a prefix under each `# Prefix: name` line; what a script doesn't change is
+written back as it was. Generating features (`updateFeatures`) and disabled features
+are not available.
 
 `layer.hints` holds `GSHint` objects: PostScript stem and ghost hints (`STEM`,
 `TOPGHOST`, `BOTTOMGHOST`) and TrueType instructions (`TTSNAP`, `TTSTEM`,
@@ -242,6 +248,17 @@ A name that isn't here raises `Kernest does not support … yet`, so a script do
 half-work without saying so. A tab the script creates or changes opens when it
 finishes. Settings windows (`vanilla`) and macOS calls (`AppKit`, `Foundation`) are
 not available.
+
+A script can import files that lie beside it or in the Scripts folder.
+
+### Extra Python modules
+
+The Macro panel lists the modules installed for scripts and installs more by name,
+such as `fontTools` or `uharfbuzz==0.39.0`. Kernest runs pip with wheels only, so
+installing runs none of the package's own code; a package that has no wheel is
+refused. They go to `%APPDATA%\Kernest\Modules`; delete a folder there to remove
+one. Scripts run the modules' code with your own rights, so install only ones you
+trust.
 
 ## Plug-ins
 

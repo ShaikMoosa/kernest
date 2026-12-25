@@ -1084,6 +1084,17 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
   width: 100%; flex: 1 1 auto; min-height: 160px; height: auto; resize: vertical;
   padding: var(--k-space-8); font: 400 12px/18px var(--k-font-code); white-space: pre; overflow: auto;
 }
+/* The macro panel's two columns, as on the screen. */
+.script-main { display: flex; flex-direction: column; gap: var(--k-space-12); min-width: 0; }
+.script-dialog.is-macro { width: min(900px, 92vw); }
+.script-dialog.is-macro .dialog-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--k-space-24); align-items: start; }
+@media (max-width: 760px) { .script-dialog.is-macro .dialog-body { grid-template-columns: minmax(0, 1fr); } }
+.script-run { display: flex; align-items: center; gap: var(--k-space-8); }
+.script-sidebar { display: flex; flex-direction: column; gap: var(--k-space-8); min-width: 0; }
+.script-rows { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow: auto; }
+.script-rows li { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); min-height: 32px; padding-inline: var(--k-space-8); }
+.script-install { display: flex; gap: var(--k-space-8); }
+.script-install .text-input { flex: 1 1 auto; min-width: 0; }
 .script-console-wrap { display: flex; flex-direction: column; gap: var(--k-space-6); }
 .script-console {
   min-height: 120px; max-height: 240px; overflow: auto; padding: var(--k-space-8);

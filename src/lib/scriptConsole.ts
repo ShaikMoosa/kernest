@@ -9,3 +9,13 @@ export const quietScripts = (): boolean => {
 export const setQuietScripts = (on: boolean) => {
   try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* not persisted */ }
 };
+
+const LOG_KEY = "kernest.scriptLog";
+
+export const logScripts = (): boolean => {
+  try { return localStorage.getItem(LOG_KEY) === "1"; } catch { return false; }
+};
+
+export const setLogScripts = (on: boolean) => {
+  try { localStorage.setItem(LOG_KEY, on ? "1" : "0"); } catch { /* not persisted */ }
+};

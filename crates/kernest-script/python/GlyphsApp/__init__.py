@@ -653,6 +653,9 @@ class GSBackgroundImage(_Strict):
     def path(self, v):
         self._d["path"] = str(v)
 
+    def setImagePath_(self, path):
+        self.path = path
+
     @property
     def position(self):
         return NSPoint(_clean(self._d["x"]), _clean(self._d["y"]))
@@ -1473,6 +1476,9 @@ class GSLayer(_Strict):
 
     def addHint_(self, hint):
         self.hints.append(hint)
+
+    def removeHint_(self, hint):
+        self.hints.remove(hint)
 
     @property
     def backgroundImage(self):

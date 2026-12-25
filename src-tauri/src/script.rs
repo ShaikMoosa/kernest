@@ -6,6 +6,7 @@
 //! streams its output to the console, and applies the changed font as one undo
 //! step. Reporters only return drawing instructions.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -47,7 +48,10 @@ fn resource_root(app: &AppHandle) -> CmdResult<PathBuf> {
     }
 }
 
-fn resolve_python(app: &AppHandle, settings: &crate::settings::Settings) -> CmdResult<PathBuf> {
+pub(crate) fn resolve_python(
+    app: &AppHandle,
+    settings: &crate::settings::Settings,
+) -> CmdResult<PathBuf> {
     let bundled = if cfg!(debug_assertions) || settings.python_path.is_some() {
         None
     } else {
@@ -95,6 +99,7 @@ fn runner_config(app: &AppHandle, settings: &crate::settings::Settings) -> CmdRe
     let python = resolve_python(app, settings)?;
     let mut cfg = RunnerConfig::new(python, package_dir);
     cfg.timeout = std::time::Duration::from_secs(60);
+    cfg.import_dirs = vec![crate::modules::modules_dir(), scripts_dir()];
     Ok(cfg)
 }
 
@@ -118,6 +123,22 @@ pub fn python_info(app: AppHandle, settings: State<SettingsState>) -> CmdResult<
         version,
         bundled,
     })
+}
+
+/// `scripts.log` in the logs folder, for "Also write to the log file". Started
+/// over once it passes a megabyte.
+fn open_script_log() -> Option<std::fs::File> {
+    let dir = crate::safety::logs_dir();
+    std::fs::create_dir_all(&dir).ok()?;
+    let path = dir.join("scripts.log");
+    let full = std::fs::metadata(&path).is_ok_and(|m| m.len() > 1_000_000);
+    std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(!full)
+        .truncate(full)
+        .open(path)
+        .ok()
 }
 
 // ---------- Discovery ----------
@@ -383,6 +404,7 @@ fn execute(
     config: &RunnerConfig,
     request: Request,
     apply: bool,
+    log: bool,
 ) -> CmdResult<ScriptResult> {
     let token = Arc::new(AtomicBool::new(false));
     {
@@ -396,7 +418,12 @@ fn execute(
         *slot = Some(token.clone());
     }
 
+    let mut log = log.then(open_script_log).flatten();
     let outcome = kernest_script::run(config, &request, token.clone(), |line| {
+        if let Some(file) = log.as_mut() {
+            // A full disk mustn't stop the script.
+            let _ = writeln!(file, "{}", line.text);
+        }
         let _ = app.emit_to(label, "script-output", &line);
     });
 
@@ -439,7 +466,7 @@ fn execute(
     Ok(result)
 }
 
-fn settings_of(state: &State<SettingsState>) -> CmdResult<crate::settings::Settings> {
+pub(crate) fn settings_of(state: &State<SettingsState>) -> CmdResult<crate::settings::Settings> {
     Ok(state
         .0
         .lock()
@@ -502,6 +529,7 @@ pub async fn run_script(
     current: Option<String>,
     master_id: Option<String>,
     glyphs: Vec<String>,
+    log: Option<bool>,
 ) -> CmdResult<ScriptResult> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Documents>().of(webview.label());
@@ -534,6 +562,7 @@ pub async fn run_script(
             &config,
             request,
             true,
+            log.unwrap_or(false),
         )
     })
     .await
@@ -624,6 +653,7 @@ pub async fn run_filter_plugin(
             &config,
             request,
             true,
+            false,
         )
     })
     .await
@@ -664,6 +694,7 @@ pub async fn reporter_draw(
             &script_state,
             &config,
             request,
+            false,
             false,
         )?;
         if !result.ok {

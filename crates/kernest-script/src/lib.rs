@@ -26,6 +26,8 @@ pub struct RunnerConfig {
     pub python: PathBuf,
     pub package_dir: PathBuf,
     pub timeout: Duration,
+    /// Further folders scripts import from: installed modules and the Scripts folder.
+    pub import_dirs: Vec<PathBuf>,
 }
 
 impl RunnerConfig {
@@ -34,6 +36,7 @@ impl RunnerConfig {
             python: python.into(),
             package_dir: package_dir.into(),
             timeout: Duration::from_secs(30),
+            import_dirs: Vec::new(),
         }
     }
 }
@@ -82,6 +85,11 @@ fn spawn(config: &RunnerConfig) -> Result<Child, String> {
         .env("PYTHONPATH", &config.package_dir)
         .env("PYTHONIOENCODING", "utf-8")
         .env("PYTHONDONTWRITEBYTECODE", "1")
+        // Not PYTHONPATH: the bundled runtime ignores it.
+        .env(
+            "KERNEST_IMPORT_DIRS",
+            std::env::join_paths(&config.import_dirs).unwrap_or_default(),
+        )
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

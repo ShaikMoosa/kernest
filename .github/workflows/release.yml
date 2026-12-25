@@ -105,6 +105,14 @@ jobs:
           $pth = (Get-ChildItem "$dest/python*._pth" | Select-Object -First 1).FullName
           $zip = (Get-ChildItem "$dest/python*.zip" | Select-Object -First 1).Name
           Set-Content -Path $pth -Value "$zip`n.`n..`nimport site" -Encoding ascii
+          # pip, so scripts' extra modules can be installed from the app (SMO-475).
+          # The embeddable distribution has none; a wheel unpacked beside it is enough.
+          $pipUrl = 'https://files.pythonhosted.org/packages/f3/6e/1736e5b4ae2b778ef2f81c47d797de9f891d4d8acb047a24ca37a60294dd/pip-26.2.1-py3-none-any.whl'
+          $pipSha = '71138adf1f4ca900cdb7d289c21b7494329f2332b6d85f0e1c42108c0384ed3e'
+          Invoke-WebRequest -Uri $pipUrl -OutFile pip.zip
+          $actual = (Get-FileHash pip.zip -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $pipSha) { throw "pip wheel SHA256 mismatch: $actual != $pipSha" }
+          Expand-Archive -Path pip.zip -DestinationPath $dest -Force
 
       # The runtime is downloaded above, so it is added to the bundled resources
       # here (not in tauri.conf.json) to keep ordinary builds and tests working

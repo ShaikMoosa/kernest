@@ -423,6 +423,7 @@ export const ENGINE_MESSAGES = [
   "Could not locate app resources: {e}",
   "Python was not found. Install Python or set its path in Settings › Python.",
   "A script is already running. Cancel it first.",
+  "Type a module name, such as fontTools.",
   "Internal error: script lock poisoned",
   "The plug-in \"{name}\" is disabled.",
   "No plug-in named \"{name}\".",

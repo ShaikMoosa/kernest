@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { OutputLine } from "../lib/backend";
+import type { OutputLine, ScriptEntry } from "../lib/backend";
+import { ScriptSidebar } from "./ScriptSidebar";
+import { logScripts, setLogScripts } from "../lib/scriptConsole";
 import { CloseIcon } from "./Icons";
 import { t } from "../lib/i18n";
 
@@ -14,6 +16,9 @@ interface Props {
   onRun: (code: string) => void;
   onCancelRun: () => void;
   onClose: () => void;
+  scripts: ScriptEntry[];
+  shortcuts: Record<string, string>;
+  onShortcuts: () => void;
 }
 
 const MACRO_KEY = "kernest.macro";
@@ -26,7 +31,8 @@ const loadCode = () => {
  * with Ctrl+Enter; a menu script runs on open. Output streams in live and the
  * run can be cancelled. One run is one undo step.
  */
-export function ScriptDialog({ mode, name, output, running, error, canRun, onRun, onCancelRun, onClose }: Props) {
+export function ScriptDialog({ mode, name, output, running, error, canRun, onRun, onCancelRun, onClose, scripts, shortcuts, onShortcuts }: Props) {
+  const [log, setLog] = useState(logScripts);
   const [code, setCode] = useState(loadCode);
   const consoleRef = useRef<HTMLDivElement>(null);
 
@@ -56,12 +62,13 @@ export function ScriptDialog({ mode, name, output, running, error, canRun, onRun
 
   return (
     <div className="scrim" role="presentation">
-      <div className="dialog dialog-md script-dialog" role="dialog" aria-modal="true" aria-labelledby="script-title">
+      <div className={`dialog dialog-md script-dialog${mode === "macro" ? " is-macro" : ""}`} role="dialog" aria-modal="true" aria-labelledby="script-title">
         <header className="dialog-header">
           <h2 id="script-title" className="k-subtitle">{title}</h2>
           <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onClose}><CloseIcon /></button>
         </header>
         <div className="dialog-body">
+          <div className="script-main">
           {mode === "macro" && (
             <label className="field">
               <span className="k-label">{t("Python code")}</span>
@@ -75,6 +82,13 @@ export function ScriptDialog({ mode, name, output, running, error, canRun, onRun
               />
             </label>
           )}
+          {mode === "macro" && (
+            <div className="script-run">
+              <button type="button" className="btn btn-primary" disabled={!canRun || running || !code.trim()} onClick={run}>{t("Run")}</button>
+              <button type="button" className="btn btn-secondary" disabled={!running} onClick={onCancelRun}>{t("Stop")}</button>
+              <span className="k-caption muted">{t("Ctrl+Enter runs")}</span>
+            </div>
+          )}
           <div className="script-console-wrap">
             <span className="k-label">{t("Console")}</span>
             <div className="script-console" ref={consoleRef} role="log" aria-live="polite" aria-label={t("Console")}>
@@ -87,18 +101,19 @@ export function ScriptDialog({ mode, name, output, running, error, canRun, onRun
           </div>
           {error && <p className="notice notice-danger k-label script-error">{error}</p>}
           {!canRun && <p className="notice notice-warning k-label">{t("Open a font to run scripts.")}</p>}
+          {mode === "macro" && (
+            <label className="switch-row">
+              <span className="k-label">{t("Also write to the log file")}</span>
+              <input type="checkbox" role="switch" className="switch" checked={log} aria-checked={log} onChange={(e) => { setLogScripts(e.target.checked); setLog(e.target.checked); }} />
+            </label>
+          )}
+          </div>
+          {mode === "macro" && <ScriptSidebar scripts={scripts} shortcuts={shortcuts} onShortcuts={onShortcuts} />}
         </div>
         <footer className="dialog-footer">
-          {mode === "macro" && <span className="k-caption muted">{t("Ctrl+Enter runs")}</span>}
           <span className="spacer" />
-          {running ? (
-            <button type="button" className="btn btn-secondary" onClick={onCancelRun}>{t("Stop")}</button>
-          ) : (
-            mode === "macro" && (
-              <button type="button" className="btn btn-primary" disabled={!canRun || !code.trim()} onClick={run}>{t("Run")}</button>
-            )
-          )}
-          <button type="button" className="btn btn-secondary" onClick={onClose}>{t("Close")}</button>
+          {mode !== "macro" && running && <button type="button" className="btn btn-secondary" onClick={onCancelRun}>{t("Stop")}</button>}
+          <button type="button" className={`btn ${mode === "macro" ? "btn-primary" : "btn-secondary"}`} onClick={onClose}>{t("Close")}</button>
         </footer>
       </div>
     </div>

@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 import GlyphsApp
@@ -312,8 +313,9 @@ class GlyphsAppTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
-    def run_code(self, code):
-        request = {"kind": "macro", "font": fixture(), "selection": {"masterId": "m01", "glyphs": ["A"]}, "code": code}
+    def run_code(self, code, path=None):
+        request = {"kind": "macro", "font": fixture(), "selection": {"masterId": "m01", "glyphs": ["A"]}, "code": code,
+                   "path": path}
         out = subprocess.run([sys.executable, "-u", "-m", "kernest"], input=json.dumps(request), capture_output=True,
                              text=True, cwd=PKG_DIR, env={**os.environ, "PYTHONPATH": PKG_DIR})
         return json.loads(out.stdout.strip().splitlines()[-1])
@@ -323,6 +325,17 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["font"]["glyphs"][0]["layers"][0]["width"], 610)
         self.assertEqual(result["tabs"], ["/A "])
+
+    def test_a_script_imports_what_lies_beside_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "helper_475.py"), "w", encoding="utf-8") as fh:
+                fh.write("WIDTH = 432\n")
+            script = os.path.join(folder, "use.py")
+            with open(script, "w", encoding="utf-8") as fh:
+                fh.write("import helper_475\nGlyphs.font.selectedLayers[0].width = helper_475.WIDTH\n")
+            result = self.run_code(None, path=script)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["font"]["glyphs"][0]["layers"][0]["width"], 432)
 
     def test_windows_and_macos_calls_are_explained(self):
         self.assertIn("vanilla, which only works on macOS", self.run_code("import vanilla\n")["error"])
