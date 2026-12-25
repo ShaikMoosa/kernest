@@ -1080,6 +1080,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 
 /* Macro panel and script console. */
 .script-dialog .dialog-body { gap: var(--k-space-12); }
+.script-dialog.dialog { max-height: calc(100% - 64px); border: 1px solid var(--k-border-default); }
 .macro-code {
   width: 100%; flex: 1 1 auto; min-height: 160px; height: auto; resize: vertical;
   padding: var(--k-space-8); font: 400 12px/18px var(--k-font-code); white-space: pre; overflow: auto;

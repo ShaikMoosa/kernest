@@ -63,7 +63,7 @@ export function ScriptDialog({ mode, name, output, running, error, canRun, onRun
 
   return (
     <div className="scrim" role="presentation">
-      <div className={`dialog dialog-md script-dialog${mode === "macro" ? " is-macro" : ""}`} role="dialog" aria-modal="true" aria-labelledby="script-title">
+      <dialog open className={`dialog dialog-md script-dialog dialog-native${mode === "macro" ? " is-macro" : ""}`} aria-modal="true" aria-labelledby="script-title">
         <header className="dialog-header">
           <h2 id="script-title" className="k-subtitle">{title}</h2>
           <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onClose}><CloseIcon /></button>
@@ -116,7 +116,7 @@ export function ScriptDialog({ mode, name, output, running, error, canRun, onRun
           {mode !== "macro" && running && <button type="button" className="btn btn-secondary" onClick={onCancelRun}>{t("Stop")}</button>}
           <button type="button" className={`btn ${mode === "macro" ? "btn-primary" : "btn-secondary"}`} onClick={onClose}>{t("Close")}</button>
         </footer>
-      </div>
+      </dialog>
     </div>
   );
 }
