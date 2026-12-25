@@ -422,6 +422,7 @@ impl StemSink {
             position: a,
             width,
             ghost_top,
+            ..Default::default()
         };
         // The same stem may be declared again for a hint mask.
         if !self.0.contains(&h) {

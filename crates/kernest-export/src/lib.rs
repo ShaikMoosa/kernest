@@ -6743,12 +6743,14 @@ pub(crate) mod tests {
                 position: 700.0,
                 width: 0.0,
                 ghost_top: true,
+                ..Default::default()
             },
             Hint {
                 horizontal: false,
                 position: 80.0,
                 width: 100.0,
                 ghost_top: false,
+                ..Default::default()
             },
         ];
         f
@@ -7225,6 +7227,62 @@ pub(crate) mod tests {
             cff_glyphs(&with, false, 0.0, n),
             cff_glyphs(&without, false, 0.0, n)
         );
+    }
+
+    /// SMO-497: overlapping manual stems are swapped with `hintmask` without
+    /// changing the drawing; "never autohint" and "Export PostScript Hints" leave
+    /// glyphs without stems.
+    #[test]
+    fn otf_hint_replacement_and_hint_switches() {
+        use kernest_core::{CustomParameter, Hint};
+        use write_fonts::read::ps::cff::CffFontRef;
+        let cs = |table: &[u8], order: &[String], name: &str| {
+            let cff = CffFontRef::new_cff(table, 0, None).unwrap();
+            let gid = order.iter().position(|g| g == name).unwrap();
+            cff.charstrings().get(gid).unwrap().to_vec()
+        };
+        let drawn = |b: &[u8], want: &[u8]| b.windows(want.len()).any(|w| w == want);
+        // The H's automatic vstem 80 100 240 100.
+        let uprights = [219u8, 239, 247, 132, 239, 3];
+
+        let f = hinted_font();
+        let (_, plain, order) = otf_cff(&f);
+        assert!(drawn(&cs(&plain, &order, "H"), &uprights));
+
+        let mut over = hinted_font();
+        let stem = |position, width| Hint {
+            horizontal: true,
+            position,
+            width,
+            ..Default::default()
+        };
+        over.glyph_mut("H").unwrap().layer_mut("m01").unwrap().hints =
+            vec![stem(0.0, 340.0), stem(330.0, 50.0)];
+        let (_, table, order2) = otf_cff(&over);
+        let h = cs(&table, &order2, "H");
+        assert!(
+            h.contains(&18) && h.contains(&19),
+            "hstemhm and hintmask: {h:?}"
+        );
+        let n = order.len() as u16;
+        assert_eq!(
+            cff_glyphs(&table, false, 0.0, n),
+            cff_glyphs(&plain, false, 0.0, n)
+        );
+
+        let mut off = hinted_font();
+        off.glyph_mut("H").unwrap().no_autohint = true;
+        let (_, table, order2) = otf_cff(&off);
+        assert!(!drawn(&cs(&table, &order2, "H"), &uprights));
+
+        let mut none = hinted_font();
+        none.info.custom_parameters.push(CustomParameter {
+            name: "Export PostScript Hints".into(),
+            value: "0".into(),
+            disabled: false,
+        });
+        let (_, table, order2) = otf_cff(&none);
+        assert!(!drawn(&cs(&table, &order2, "H"), &uprights));
     }
 
     #[test]

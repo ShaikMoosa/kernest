@@ -6,8 +6,10 @@
 use std::collections::HashMap;
 
 use crate::cff::{int, op};
+use crate::charstring::{Operand, FLEX};
 
 /// A stem hint as stored in the UFO lib. `width == 0` is a ghost hint.
+#[derive(Clone, Copy)]
 pub(crate) struct StemHint {
     pub horizontal: bool,
     pub position: f64,
@@ -65,8 +67,13 @@ pub(crate) fn glyph_hints(ufo: &norad::Font) -> HashMap<String, Vec<StemHint>> {
 /// hints use the special widths -20 (top/right) and -21 (bottom/left). Horizontal
 /// stems come first, as the charstring convention expects.
 pub(crate) fn encode_hints(hints: &[StemHint]) -> Vec<u8> {
+    stem_operators(hints, [1, 3])
+}
+
+/// The stem operators, with the codes for the horizontal and vertical ones.
+fn stem_operators(hints: &[StemHint], codes: [u8; 2]) -> Vec<u8> {
     let mut out = Vec::new();
-    for (horizontal, code) in [(true, 1u8), (false, 3u8)] {
+    for (horizontal, code) in [(true, codes[0]), (false, codes[1])] {
         let mut axis: Vec<&StemHint> = hints
             .iter()
             .filter(|h| h.horizontal == horizontal)
@@ -107,6 +114,164 @@ pub(crate) fn encode_hints(hints: &[StemHint]) -> Vec<u8> {
         }
     }
     out
+}
+
+/// The most stems one charstring may declare.
+const MAX_STEMS: usize = 96;
+
+/// A glyph's stem operators and, where stems overlap, the `hintmask`s that
+/// replace them along the outline, each with the operation it goes before.
+pub(crate) type Hinted = (Vec<u8>, Vec<(usize, Vec<u8>)>);
+
+/// A declared stem: its axis and the two edges it covers.
+struct Edges {
+    horizontal: bool,
+    low: i32,
+    high: i32,
+}
+
+impl Edges {
+    /// Two stems that may not be active together.
+    fn overlaps(&self, other: &Edges) -> bool {
+        self.horizontal == other.horizontal && self.low <= other.high && other.low <= self.high
+    }
+}
+
+/// The on-curve points each operation reaches, in order.
+fn points(ops: &[(u8, Vec<Operand>)]) -> Vec<Vec<(i32, i32)>> {
+    let (mut x, mut y) = (0, 0);
+    ops.iter()
+        .map(|(op, args)| {
+            // A flex is two curves and a depth; every other operation is one segment.
+            let segments: Vec<&[Operand]> = if *op == FLEX {
+                args[..12].chunks(6).collect()
+            } else {
+                vec![args.as_slice()]
+            };
+            segments
+                .iter()
+                .map(|segment| {
+                    for pair in segment.chunks(2) {
+                        x += pair[0][0];
+                        y += pair[1][0];
+                    }
+                    (x, y)
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Adds `stem` to the active set unless it overlaps one already there.
+fn activate(active: &mut Vec<usize>, stem: usize, stems: &[Edges]) -> bool {
+    let free = !active.iter().any(|&a| stems[a].overlaps(&stems[stem]));
+    if free {
+        active.push(stem);
+    }
+    free
+}
+
+/// Encodes a glyph's stems for the outline drawn by `ops`. Stems that don't
+/// overlap are simply declared. Overlapping ones need hint replacement: they are
+/// declared with `hstemhm`/`vstemhm`, and a `hintmask` picks the active ones
+/// wherever the outline reaches an edge of a stem that is off.
+pub(crate) fn hint_glyph(hints: &[StemHint], ops: &[(u8, Vec<Operand>)]) -> Hinted {
+    // In the order the operators declare them: horizontal first, each by position.
+    let mut order: Vec<&StemHint> = hints.iter().collect();
+    order.sort_by(|a, b| {
+        b.horizontal.cmp(&a.horizontal).then(
+            a.position
+                .partial_cmp(&b.position)
+                .unwrap_or(std::cmp::Ordering::Equal),
+        )
+    });
+    let stems: Vec<Edges> = order
+        .iter()
+        .map(|h| {
+            let start = h.position.round() as i32;
+            let end = start + h.width.round() as i32;
+            Edges {
+                horizontal: h.horizontal,
+                low: start.min(end),
+                high: start.max(end),
+            }
+        })
+        .collect();
+    let overlapping = stems
+        .iter()
+        .enumerate()
+        .any(|(i, a)| stems[i + 1..].iter().any(|b| a.overlaps(b)));
+    if !overlapping || ops.is_empty() {
+        return (encode_hints(hints), Vec::new());
+    }
+    let count = stems.len().min(MAX_STEMS);
+    let stems = &stems[..count];
+    let declared: Vec<StemHint> = order[..count].iter().map(|h| **h).collect();
+
+    // The stems each operation touches an edge of.
+    let needs: Vec<Vec<usize>> = points(ops)
+        .iter()
+        .map(|reached| {
+            (0..count)
+                .filter(|&i| {
+                    let s = &stems[i];
+                    reached.iter().any(|&(x, y)| {
+                        let v = if s.horizontal { y } else { x };
+                        v == s.low || v == s.high
+                    })
+                })
+                .collect()
+        })
+        .collect();
+
+    // The first mask: what the outline needs from its start, as far as it goes
+    // without a clash, and every stem that never clashes.
+    let mut active = Vec::new();
+    'start: for need in &needs {
+        for &stem in need {
+            if !active.contains(&stem) && !activate(&mut active, stem, stems) {
+                break 'start;
+            }
+        }
+    }
+    for i in 0..count {
+        if (0..count).all(|j| i == j || !stems[i].overlaps(&stems[j])) && !active.contains(&i) {
+            active.push(i);
+        }
+    }
+
+    let mask = |active: &[usize]| {
+        let mut out = vec![19u8];
+        out.resize(1 + count.div_ceil(8), 0);
+        for &i in active {
+            out[1 + i / 8] |= 0x80 >> (i % 8);
+        }
+        out
+    };
+    let mut masks = vec![(0, mask(&active))];
+    for (at, need) in needs.iter().enumerate().skip(1) {
+        let missing = need.iter().any(|&i| {
+            !active.contains(&i)
+                && !need
+                    .iter()
+                    .any(|&j| active.contains(&j) && stems[i].overlaps(&stems[j]))
+        });
+        if !missing {
+            continue;
+        }
+        let mut next = Vec::new();
+        for &stem in need.iter().chain(&active) {
+            if !next.contains(&stem) {
+                activate(&mut next, stem, stems);
+            }
+        }
+        active = next;
+        let bytes = mask(&active);
+        if masks.last().is_some_and(|m| m.1 != bytes) {
+            masks.push((at, bytes));
+        }
+    }
+    (stem_operators(&declared, [18, 23]), masks)
 }
 
 /// A DICT real number in binary coded decimal (opcode 30): digits, `.` and `-`
@@ -212,6 +377,12 @@ pub(crate) fn font_private_hinting(font: &kernest_core::Font, out: &mut Vec<u8>)
     let master = kernest_core::interpolate::default_master(font);
     let (blue, other) = kernest_core::hinting::blues_from_zones(&master.alignment_zones);
     let ps = font.info.ps_hinting.as_ref();
+    let family =
+        kernest_core::hinting::family_blues(font, &font.info.custom_parameters).unwrap_or_default();
+    // Font Info's own family blues win over the "Family Alignment Zones" master.
+    let own = |set: Option<&Vec<f64>>, named: Vec<f64>| {
+        Some(set.filter(|b| !b.is_empty()).cloned().unwrap_or(named))
+    };
     // Without stems on an axis, the default master's glyphs are measured (SMO-71).
     let measured = std::cell::OnceCell::new();
     let snaps = |own: Option<&Vec<f64>>, horizontal: bool| {
@@ -232,8 +403,8 @@ pub(crate) fn font_private_hinting(font: &kernest_core::Font, out: &mut Vec<u8>)
     let info = norad::FontInfo {
         postscript_blue_values: Some(blue),
         postscript_other_blues: Some(other),
-        postscript_family_blues: ps.map(|p| p.family_blues.clone()),
-        postscript_family_other_blues: ps.map(|p| p.family_other_blues.clone()),
+        postscript_family_blues: own(ps.map(|p| &p.family_blues), family.0),
+        postscript_family_other_blues: own(ps.map(|p| &p.family_other_blues), family.1),
         postscript_stem_snap_h: snaps(ps.map(|p| &p.stem_snap_h), true),
         postscript_stem_snap_v: snaps(ps.map(|p| &p.stem_snap_v), false),
         postscript_blue_scale: ps.map(|p| p.blue_scale),
@@ -293,6 +464,31 @@ mod tests {
             .collect();
         let bytes = encode_hints(&hints);
         assert_eq!(bytes.iter().filter(|b| **b == 1).count(), 2);
+    }
+
+    /// A rectangle from the origin, drawn as the CFF builder passes it on.
+    fn rectangle(w: i32, h: i32) -> Vec<(u8, Vec<Operand>)> {
+        let step = |op, x, y| (op, vec![vec![x], vec![y]]);
+        vec![step(21, 0, 0), step(5, w, 0), step(5, 0, h), step(5, -w, 0)]
+    }
+
+    #[test]
+    fn stems_that_do_not_overlap_need_no_masks() {
+        let hints = [stem(true, 0.0, 50.0), stem(true, 650.0, 50.0)];
+        let (bytes, masks) = hint_glyph(&hints, &rectangle(100, 700));
+        assert_eq!(bytes, encode_hints(&hints));
+        assert!(masks.is_empty());
+    }
+
+    #[test]
+    fn overlapping_stems_are_replaced_along_the_outline() {
+        // Two horizontal stems sharing y 30..50: one has its edge at the bottom of
+        // the rectangle, the other at its top.
+        let hints = [stem(true, 0.0, 50.0), stem(true, 30.0, 70.0)];
+        let (bytes, masks) = hint_glyph(&hints, &rectangle(100, 100));
+        assert_eq!(*bytes.last().unwrap(), 18, "hstemhm");
+        // The first stem from the start, the second from the line that reaches y 100.
+        assert_eq!(masks, vec![(0, vec![19, 0x80]), (2, vec![19, 0x40])]);
     }
 
     #[test]

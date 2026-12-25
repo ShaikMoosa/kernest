@@ -3645,30 +3645,40 @@ fn compiled_otf_keeps_postscript_hints() {
     let mut src = sample_font();
     let hints = vec![
         Hint {
+            origin: None,
+            target: None,
             horizontal: true,
             position: 0.0,
             width: 0.0,
             ghost_top: false,
         },
         Hint {
+            origin: None,
+            target: None,
             horizontal: true,
             position: 310.0,
             width: 80.0,
             ghost_top: false,
         },
         Hint {
+            origin: None,
+            target: None,
             horizontal: true,
             position: 700.0,
             width: 0.0,
             ghost_top: true,
         },
         Hint {
+            origin: None,
+            target: None,
             horizontal: false,
             position: 80.0,
             width: 90.0,
             ghost_top: false,
         },
         Hint {
+            origin: None,
+            target: None,
             horizontal: false,
             position: 510.0,
             width: 90.0,

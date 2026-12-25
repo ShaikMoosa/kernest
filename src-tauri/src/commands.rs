@@ -548,6 +548,8 @@ pub struct LayerView {
     can_fix_interpolation: bool,
     /// Whether the whole glyph is locked against editing.
     pub(crate) glyph_locked: bool,
+    /// The glyph is never autohinted.
+    no_autohint: bool,
     /// This master's colour layers, bottom to top, and the default palette.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     color_layers: Vec<ColorLayerView>,
@@ -872,6 +874,7 @@ pub(crate) fn layer_view_font(
         interpolation_warnings: kernest_core::interpolation_quality::warnings(font, glyph),
         can_fix_interpolation: kernest_core::interpolation_quality::fixable(font, glyph),
         glyph_locked: g.locked,
+        no_autohint: g.no_autohint,
         color_layers: color_views(font, g, &layer.master_id),
         palette: css_palette_at(font, &layer.master_id),
         paint: layer.color.as_ref().map(|c| c.paint.clone()),
@@ -2422,6 +2425,48 @@ pub fn set_glyph_locked(state: Doc, glyph: String, locked: bool) -> CmdResult<Do
     set_glyph_locked_in(doc, &glyph, locked)
 }
 
+/// The automatic stem hints for a glyph's layer, for "Autohint glyph" to insert.
+#[tauri::command]
+pub fn autohint_glyph(state: Doc, glyph: String, master_id: String) -> CmdResult<Vec<Hint>> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let layer = doc
+        .font
+        .glyphs
+        .iter()
+        .find(|g| g.name == glyph)
+        .and_then(|g| g.layer(&master_id))
+        .ok_or_else(|| format!("No glyph named \"{glyph}\""))?;
+    Ok(kernest_core::hinting::autohint(
+        &doc.font, &master_id, layer,
+    ))
+}
+
+/// Keeps a glyph out of PostScript autohinting, or lets it back in. One undoable step.
+#[tauri::command]
+pub fn set_glyph_no_autohint(
+    state: Doc,
+    glyph: String,
+    master_id: String,
+    no_autohint: bool,
+) -> CmdResult<LayerView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    ensure_glyph_unlocked(&doc.font, &glyph)?;
+    let mut next = doc.font.clone();
+    next.glyph_mut(&glyph)
+        .ok_or_else(|| format!("No glyph named \"{glyph}\""))?
+        .no_autohint = no_autohint;
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    layer_view_of(doc, &glyph, &master_id)
+}
+
 /// A filter's settings; every field is optional so each dialog only sends its own.
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -3374,6 +3419,8 @@ mod tests {
         assert_eq!(v.auto_hints.len(), 3, "crossbar plus two uprights");
 
         let manual = vec![Hint {
+            origin: None,
+            target: None,
             horizontal: true,
             position: 0.0,
             width: 0.0,

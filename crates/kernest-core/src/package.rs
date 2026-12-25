@@ -84,7 +84,7 @@ const KERNING_FILES: [(KernDirection, &str); 3] = [
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 47;
+pub const FORMAT_VERSION: u32 = 48;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -408,6 +408,13 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
             })
         })
     });
+    // Node-linked PostScript hints and glyphs set never to be autohinted (SMO-497).
+    let has_v48 = font.glyphs.iter().any(|g| {
+        g.no_autohint
+            || g.layers
+                .iter()
+                .any(|l| l.hints.iter().any(|h| h.origin.is_some()))
+    });
     let has_v46 = font.glyphs.iter().any(|g| g.tt_code.is_some());
     let has_v45 = !font.info.dimensions.is_empty();
     let has_v43 = !font.info.localized_family_names.is_empty();
@@ -477,7 +484,9 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_color_stroke {
+        format_version: if has_v48 {
+            48
+        } else if has_color_stroke {
             47
         } else if has_v46 {
             46

@@ -423,6 +423,8 @@ export interface LayerView {
   canFixInterpolation?: boolean;
   /** True when the whole glyph is locked against edits. */
   glyphLocked: boolean;
+  /** The glyph is never autohinted. */
+  noAutohint?: boolean;
   /** This master's colour layers, bottom to top, and the default palette. */
   colorLayers?: ColorLayerView[];
   palette?: string[];
@@ -1024,6 +1026,10 @@ export interface Hint {
   position: number;
   width: number;
   ghostTop?: boolean;
+  /** The node on the stem's lower or left edge; the hint follows it. */
+  origin?: NodeRef;
+  /** The node on the other edge. */
+  target?: NodeRef;
 }
 
 /** PostScript blue zone controls (CFF Private DICT). */
@@ -1425,6 +1431,10 @@ export interface Backend {
   setMetric(glyph: string, masterId: string, metric: MetricName | "shift", value: number): Promise<LayerView>;
   /** Replaces a layer's manual PostScript hints (empty restores the auto stems). */
   setGlyphHints(glyph: string, masterId: string, hints: Hint[]): Promise<LayerView>;
+  /** The automatic stem hints for a layer. */
+  autohintGlyph(glyph: string, masterId: string): Promise<Hint[]>;
+  /** Keeps a glyph out of PostScript autohinting. */
+  setGlyphNoAutohint(glyph: string, masterId: string, noAutohint: boolean): Promise<LayerView>;
   /** Picks the undo history: the glyph's own in its Edit View tab (a name), the font's otherwise (null). */
   setUndoContext(glyph: string | null): Promise<DocStatus>;
   undo(): Promise<UndoResult | null>;
@@ -2242,6 +2252,8 @@ const tauriBackend: Backend = {
     invoke("update_layer", { glyph, masterId, width, paths, components: components ?? null }),
   setMetric: (glyph, masterId, metric, value) => invoke("set_metric", { glyph, masterId, metric, value }),
   setGlyphHints: (glyph, masterId, hints) => invoke("set_glyph_hints", { glyph, masterId, hints }),
+  autohintGlyph: (glyph, masterId) => invoke("autohint_glyph", { glyph, masterId }),
+  setGlyphNoAutohint: (glyph, masterId, noAutohint) => invoke("set_glyph_no_autohint", { glyph, masterId, noAutohint }),
   setUndoContext: (glyph) => invoke("set_undo_context", { glyph }),
   undo: () => invoke("undo"),
   redo: () => invoke("redo"),
@@ -2592,6 +2604,7 @@ interface MockGlyph extends Snapshot {
   rightGroup: string | null;
   note?: string;
   lastChange?: string;
+  noAutohint?: boolean;
 }
 
 /** The current moment as stored (UTC, whole seconds), like kernest_core::fontdate::now. */
@@ -2713,7 +2726,7 @@ function mockLayer(d: MockDoc, g: MockGlyph): LayerView {
   const autoBase = first && (first.align ?? true) ? d.glyphs.find((b) => b.name === first.base) : undefined;
   return {
     glyph: g.name, unicode: g.unicode, masterId: "m01", metrics: METRICS, width: autoBase ? autoBase.width : g.width, ...sb(d, g), autoMetrics: autoBase?.name,
-    paths: clonePaths(g.paths), components, componentSvg: components.map((c) => c.svg).join(""), anchors: [], hints: (g.hints ?? []).map((h) => ({ ...h })), autoHints: [], metricsKeys: {}, issues: [], glyphLocked: false, guides: [], masterGuides: [], status: status(d),
+    paths: clonePaths(g.paths), components, componentSvg: components.map((c) => c.svg).join(""), anchors: [], hints: (g.hints ?? []).map((h) => ({ ...h })), autoHints: [], noAutohint: g.noAutohint, metricsKeys: {}, issues: [], glyphLocked: false, guides: [], masterGuides: [], status: status(d),
   };
 }
 
@@ -3772,6 +3785,15 @@ const mockBackend: Backend = {
       if (!Number.isFinite(h.position) || !Number.isFinite(h.width) || h.width < 0) throw "Hint positions must be numbers and widths 0 or more.";
     }
     mockApply(d, g, { ...snap(g), hints: hints.map((h) => ({ ...h })) });
+    return mockLayer(d, g);
+  },
+  async autohintGlyph() {
+    return [];
+  },
+  async setGlyphNoAutohint(glyph, _m, noAutohint) {
+    const d = need();
+    const g = findGlyph(d, glyph);
+    g.noAutohint = noAutohint;
     return mockLayer(d, g);
   },
   async setUndoContext() {

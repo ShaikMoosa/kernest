@@ -491,9 +491,7 @@ fn open_type_category(font: &Font, gname: &str, layer: &Layer) -> Option<&'stati
     None
 }
 
-/// How far (a fraction) a stem may differ from a measured stem width and still be
-/// hinted: measured widths are typical values, not exact ones.
-const MEASURED_TOLERANCE: f64 = 0.1;
+use kernest_core::hinting::MEASURED_TOLERANCE;
 
 /// Whether `id` fits OS/2 `achVendID`: up to four characters of printable ASCII,
 /// not starting with a space.
@@ -706,6 +704,24 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
         }
     }
 
+    // "Family Alignment Zones" gives the family blues where Font Info sets none.
+    let params: Vec<kernest_core::CustomParameter> = src
+        .instance
+        .filter(|_| !src.variable)
+        .map(|i| i.custom_parameters.clone())
+        .unwrap_or_default()
+        .into_iter()
+        .chain(font.info.custom_parameters.iter().cloned())
+        .collect();
+    if let Some((blue, other)) = kernest_core::hinting::family_blues(font, &params) {
+        if info.postscript_family_blues.is_none() && !blue.is_empty() {
+            info.postscript_family_blues = Some(blue);
+        }
+        if info.postscript_family_other_blues.is_none() && !other.is_empty() {
+            info.postscript_family_other_blues = Some(other);
+        }
+    }
+
     // Per-glyph stem hints: a glyph's manual hints win; otherwise they are generated
     // from its outline within the master's stem ranges. The CFF builder reads them back
     // from this lib key and places them at the start of each charstring.
@@ -767,12 +783,21 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
             .insert("com.kernest.cid".into(), plist::Value::Dictionary(d));
     }
     let mut hints_lib = plist::Dictionary::new();
-    for (gname, layer) in &src.layers {
-        let hints = if layer.hints.is_empty() {
-            kernest_core::hinting::auto_stems_near(font, layer, &h_stems, &v_stems, tolerance)
-        } else {
-            layer.hints.clone()
-        };
+    // "Export PostScript Hints" switched off leaves every glyph unhinted.
+    let export_hints =
+        kernest_core::ttparams::flag(&params, "Export PostScript Hints").unwrap_or(true);
+    let unhinted: std::collections::HashSet<&str> = font
+        .glyphs
+        .iter()
+        .filter(|g| g.no_autohint)
+        .map(|g| g.name.as_str())
+        .collect();
+    for (gname, layer) in src.layers.iter().filter(|_| export_hints) {
+        let mut hints = kernest_core::hinting::manual_hints(font, gname, layer);
+        if hints.is_empty() && !unhinted.contains(gname.as_str()) {
+            hints =
+                kernest_core::hinting::auto_stems_near(font, layer, &h_stems, &v_stems, tolerance);
+        }
         if hints.is_empty() {
             continue;
         }

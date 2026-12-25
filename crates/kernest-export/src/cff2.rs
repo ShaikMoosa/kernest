@@ -250,6 +250,7 @@ pub(crate) fn build_cff2_with(
             ops,
             width: None,
             hints: Vec::new(),
+            masks: Vec::new(),
         });
     }
     let (charstrings, subrs) = charstring::encode(&glyphs, Format::Cff2, regions.len(), optimize);

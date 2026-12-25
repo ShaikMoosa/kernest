@@ -9,6 +9,64 @@ use crate::model::{Font, Hint, Layer, NodeKind, PsHinting, Stem, Zone, IDENTITY}
 
 type R<T> = Result<T, String>;
 
+/// A layer's manual hints as they stand on its outline: a linked hint takes its
+/// numbers from its nodes. With "Get Hints From Master", the named master's linked
+/// hints are placed on this layer's nodes instead of the layer's own.
+pub fn manual_hints(font: &Font, glyph: &str, layer: &Layer) -> Vec<Hint> {
+    let main = crate::ttparams::main_master(font).filter(|m| m.id != layer.master_id);
+    let theirs: Vec<Hint> = main
+        .and_then(|m| {
+            font.glyphs
+                .iter()
+                .find(|g| g.name == glyph)
+                .and_then(|g| g.layer(&m.id))
+        })
+        .map(|source| {
+            source
+                .hints
+                .iter()
+                .filter_map(|h| {
+                    let (position, width) = h.from_nodes(layer)?;
+                    Some(Hint {
+                        position,
+                        width,
+                        ..*h
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if !theirs.is_empty() {
+        return theirs;
+    }
+    layer
+        .hints
+        .iter()
+        .map(|h| {
+            let (position, width) = h.from_nodes(layer).unwrap_or((h.position, h.width));
+            Hint {
+                position,
+                width,
+                ..*h
+            }
+        })
+        .collect()
+}
+
+/// The blue values of the master the "Family Alignment Zones" parameter names (by
+/// name or id): the family's common zones.
+pub fn family_blues(
+    font: &Font,
+    params: &[crate::model::CustomParameter],
+) -> Option<(Vec<f64>, Vec<f64>)> {
+    let name = crate::ttparams::value(params, &["Family Alignment Zones"])?;
+    let master = font
+        .masters
+        .iter()
+        .find(|m| m.id == name || m.name == name)?;
+    Some(blues_from_zones(&master.alignment_zones))
+}
+
 /// Replaces a master's alignment zones.
 pub fn set_alignment_zones(font: &Font, master_id: &str, zones: Vec<Zone>) -> R<Font> {
     for z in &zones {
@@ -51,6 +109,7 @@ pub fn set_stems(font: &Font, master_id: &str, stems: Vec<Stem>) -> R<Font> {
 
 /// Replaces one layer's manual hints. `key` is the master id or a layer id.
 pub fn set_glyph_hints(font: &Font, glyph: &str, key: &str, hints: Vec<Hint>) -> R<Font> {
+    let mut hints = hints;
     for h in &hints {
         if !h.position.is_finite() || !h.width.is_finite() || h.width < 0.0 {
             return Err("Hint positions must be numbers and widths 0 or more.".into());
@@ -61,6 +120,15 @@ pub fn set_glyph_hints(font: &Font, glyph: &str, key: &str, hints: Vec<Hint>) ->
         .glyph_mut(glyph)
         .and_then(|g| g.layer_mut(key))
         .ok_or_else(|| format!("No layer \"{key}\" for glyph \"{glyph}\""))?;
+    for h in &mut hints {
+        // Numbers that don't match the linked nodes were typed by hand.
+        let linked = h.from_nodes(layer).is_some_and(|(position, width)| {
+            (position - h.position).abs() < EDGE_EPS && (width - h.width).abs() < EDGE_EPS
+        });
+        if !linked {
+            h.unlink();
+        }
+    }
     layer.hints = hints;
     Ok(f)
 }
@@ -366,7 +434,7 @@ fn pick_stems(edges: &[f64], values: &[f64], horizontal: bool, tolerance: f64) -
                     horizontal,
                     position: a,
                     width,
-                    ghost_top: false,
+                    ..Hint::default()
                 },
             ));
         }
@@ -515,8 +583,63 @@ pub fn measure_master_stems(font: &Font, master_id: &str) -> (Vec<f64>, Vec<f64>
     measure_stems(font, &layers)
 }
 
+/// The stem hints "Autohint glyph" offers: from the master's stems, else Font Info's
+/// stem snaps, else stems measured in the master's outlines, as export does.
+pub fn autohint(font: &Font, master_id: &str, layer: &Layer) -> Vec<Hint> {
+    let master = font.masters.iter().find(|m| m.id == master_id);
+    let ps = font.info.ps_hinting.as_ref();
+    let measured = std::cell::OnceCell::new();
+    let axis = |horizontal: bool| -> (Vec<f64>, f64) {
+        let own: Vec<f64> = master
+            .into_iter()
+            .flat_map(|m| &m.stems)
+            .filter(|s| s.horizontal == horizontal)
+            .map(|s| s.value)
+            .collect();
+        if !own.is_empty() {
+            return (own, 0.0);
+        }
+        let snaps = ps.map(|p| {
+            if horizontal {
+                &p.stem_snap_h
+            } else {
+                &p.stem_snap_v
+            }
+        });
+        if let Some(s) = snaps.filter(|s| !s.is_empty()) {
+            return (s.clone(), 0.0);
+        }
+        let (h, v) = measured.get_or_init(|| measure_master_stems(font, master_id));
+        let found = if horizontal { h } else { v };
+        (found.clone(), MEASURED_TOLERANCE)
+    };
+    let ((h, h_tolerance), (v, v_tolerance)) = (axis(true), axis(false));
+    auto_stems_near(font, layer, &h, &v, (h_tolerance, v_tolerance))
+}
+
+/// How far (a fraction) a stem may differ from a measured stem width and still be
+/// hinted: measured widths are typical values, not exact ones.
+pub const MEASURED_TOLERANCE: f64 = 0.1;
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn autohint_measures_stems_when_the_font_has_none() {
+        let mut f = sample_font();
+        let layer = h_layer();
+        f.masters[0].stems.clear();
+        // Only the H is drawn, so its bars are what gets measured.
+        for g in &mut f.glyphs {
+            g.layers.iter_mut().for_each(|l| l.shapes.clear());
+        }
+        f.glyph_mut("H").unwrap().layers = vec![layer.clone()];
+        let found = autohint(&f, &layer.master_id, &layer);
+        assert!(
+            found.iter().any(|h| !h.horizontal && h.width == 100.0),
+            "{found:?}"
+        );
+    }
+
     use super::*;
     use crate::model::{Node, Path, Shape};
     use crate::sample::sample_font;
@@ -532,6 +655,75 @@ mod tests {
             stroke: None,
             mask: false,
         })
+    }
+
+    /// SMO-497: a linked hint takes its numbers from its nodes, typed numbers part
+    /// it from them, and "Get Hints From Master" places another master's hints.
+    #[test]
+    fn linked_hints_follow_nodes_and_come_from_the_main_master() {
+        let mut f = sample_font();
+        let name = f.glyphs[0].name.clone();
+        let mut light = h_layer();
+        let first = light.master_id.clone();
+        let linked = Hint {
+            position: 80.0,
+            width: 100.0,
+            origin: Some([0, 0]),
+            target: Some([0, 1]),
+            ..Hint::default()
+        };
+        light.hints = vec![linked];
+        let mut bold = h_layer();
+        bold.master_id = "bold".into();
+        if let Shape::Path(p) = &mut bold.shapes[0] {
+            p.nodes[1].x = 230.0;
+        }
+        assert_eq!(linked.from_nodes(&bold), Some((80.0, 150.0)));
+        f.glyphs[0].layers = vec![light.clone(), bold.clone()];
+        let mut master = f.masters[0].clone();
+        master.id = "bold".into();
+        master.name = "Bold".into();
+        f.masters.push(master);
+
+        // Without the parameter, the bold layer has no manual hints of its own.
+        assert!(manual_hints(&f, &name, &bold).is_empty());
+        f.info
+            .custom_parameters
+            .push(crate::model::CustomParameter {
+                name: "Get Hints From Master".into(),
+                value: first.clone(),
+                disabled: false,
+            });
+        let got = manual_hints(&f, &name, &bold);
+        assert_eq!((got[0].position, got[0].width), (80.0, 150.0));
+
+        // Numbers that no longer match the nodes unlink the hint.
+        let typed = Hint {
+            width: 90.0,
+            ..linked
+        };
+        let out = set_glyph_hints(&f, &name, &first, vec![typed]).unwrap();
+        assert_eq!(out.glyphs[0].layers[0].hints[0].origin, None);
+    }
+
+    #[test]
+    fn family_alignment_zones_name_a_master() {
+        let mut f = sample_font();
+        f.masters[0].alignment_zones = vec![Zone {
+            position: 700.0,
+            size: 10.0,
+        }];
+        let param = |value: &str| {
+            vec![crate::model::CustomParameter {
+                name: "Family Alignment Zones".into(),
+                value: value.into(),
+                disabled: false,
+            }]
+        };
+        let name = f.masters[0].name.clone();
+        let (blue, _) = family_blues(&f, &param(&name)).unwrap();
+        assert_eq!(blue, vec![700.0, 710.0]);
+        assert!(family_blues(&f, &param("No such master")).is_none());
     }
 
     /// An H: two 100-wide bars and a 50-tall crossbar between y 330 and 380.
@@ -745,6 +937,7 @@ mod tests {
             position: 0.0,
             width: 0.0,
             ghost_top: false,
+            ..Default::default()
         }];
         let f = set_glyph_hints(&f, &g, &id, hints.clone()).unwrap();
         assert_eq!(f.glyphs[0].layers[0].hints, hints);
@@ -756,7 +949,8 @@ mod tests {
                 horizontal: true,
                 position: 0.0,
                 width: -1.0,
-                ghost_top: false
+                ghost_top: false,
+                ..Default::default()
             }]
         )
         .is_err());

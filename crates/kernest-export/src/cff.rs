@@ -485,13 +485,15 @@ pub(crate) fn build_cff_noted(
             ];
         }
         let w = widths[gid];
+        let (hints, masks) = hint_map
+            .get(source)
+            .map(|h| crate::cffhint::hint_glyph(h, &ops))
+            .unwrap_or_default();
         glyphs.push(GlyphOps {
             ops,
             width: (w != default_width).then_some(w - nominal_width),
-            hints: hint_map
-                .get(source)
-                .map(|h| crate::cffhint::encode_hints(h))
-                .unwrap_or_default(),
+            hints,
+            masks,
         });
         if gid > 0 && cid.is_none() {
             glyph_sids.push(sid(name));
