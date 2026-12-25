@@ -17,6 +17,8 @@ __all__ = [
     "Glyphs", "GSFont", "GSGlyph", "GSLayer", "GSPath", "GSNode", "GSComponent",
     "GSAnchor", "GSCustomParameter", "GSInstance", "GSControlLayer", "Message", "NSPoint",
     "GSBackgroundImage", "GSAlignmentZone", "GSSmartComponentAxis",
+    "GSHint", "TOPGHOST", "STEM", "BOTTOMGHOST", "TTSNAP", "TTANCHOR", "TTSTEM", "TTSHIFT", "TTALIGN",
+    "TTINTERPOLATE", "TTDIAGONAL", "TTDELTA", "TTROUND", "TTROUNDUP", "TTROUNDDOWN", "TTDONTROUND", "TRIPLE",
     "GSNoCase", "GSUppercase", "GSLowercase", "GSSmallcaps", "GSMinor", "GSOtherCase",
     "distance", "addPoints", "subtractPoints",
     "GSLINE", "GSCURVE", "GSQCURVE", "GSOFFCURVE", "GSSMOOTH", "LINE", "CURVE",
@@ -29,6 +31,13 @@ GSQCURVE = QCURVE = "qcurve"
 GSOFFCURVE = OFFCURVE = "offcurve"
 GSSMOOTH = 100
 GSNoCase, GSUppercase, GSLowercase, GSSmallcaps, GSMinor, GSOtherCase = range(6)
+# Hint types and TrueType rounding options, numbered as Glyphs numbers them.
+TOPGHOST, STEM, BOTTOMGHOST = -1, 0, 1
+TTSNAP = TTANCHOR = 3
+TTSTEM = 4
+TTSHIFT = TTALIGN = 5
+TTINTERPOLATE, TTDIAGONAL, TTDELTA = 6, 8, 9
+TTROUND, TTROUNDUP, TTROUNDDOWN, TTDONTROUND, TRIPLE = 0, 1, 2, 4, 128
 # Kernest's name for each case, in the order of those numbers.
 _CASES = ("noCase", "upper", "lower", "smallCaps", "minor", "other")
 # Kerning directions, and where Kernest keeps each one.
@@ -329,6 +338,15 @@ class GSNode(_Strict):
     @connection.setter
     def connection(self, v):
         self.smooth = v == GSSMOOTH
+
+    def __eq__(self, other):
+        # Two looks at the same node of a path are the same node.
+        if not isinstance(other, GSNode):
+            return NotImplemented
+        return self._home[0] is other._home[0] and self._home[1] == other._home[1]
+
+    def __hash__(self):
+        return hash((id(self._home[0]), self._home[1]))
 
     def __repr__(self):
         x, y, k, _ = self._read()
@@ -704,6 +722,235 @@ class GSSmartComponentAxis(_Strict):
         return _clean(self._d["max"])
 
 
+# ---- Hints ----
+
+# Kernest's kind of TrueType hint and its way of rounding, by Glyphs' number.
+_TT_KINDS = {TTSNAP: "anchor", TTSTEM: "stem", TTSHIFT: "align", TTINTERPOLATE: "interpolate",
+             TTDIAGONAL: "diagonal", TTDELTA: "delta"}
+_ROUNDINGS = {TTROUND: "round", TTROUNDUP: "roundUp", TTROUNDDOWN: "roundDown", TTDONTROUND: "dontRound"}
+_HINT_NODES = ("origin", "target", "other1", "other2")
+
+
+def _paths(layer):
+    return [s["nodes"] for s in layer._d.get("shapes", []) if s.get("type") == "path"]
+
+
+def _hint_node(name):
+    def get(self):
+        state = self._state()
+        ref = state.get(name)
+        if ref is None or isinstance(ref, GSNode):
+            return ref
+        if self._layer is None:
+            return None
+        paths = _paths(self._layer)
+        if isinstance(ref, list):
+            path, node = ref
+            found = path < len(paths) and node < len(paths[path])
+            return GSNode(_home=(paths[path], node)) if found else None
+        # A PostScript hint keeps an edge, not a node: the first node on it stands in.
+        for raw in paths:
+            for node in _Nodes(raw):
+                if node.type != OFFCURVE and (node.y if state["horizontal"] else node.x) == ref:
+                    return node
+        return None
+
+    return property(get, lambda self, v: self._change(name, v))
+
+
+class GSHint(_Strict):
+    """A PostScript stem or ghost hint, or a TrueType instruction.
+
+    Kernest keeps a PostScript hint as a position and a width, so it stays where it
+    is when its nodes move.
+    """
+
+    def __init__(self):
+        self._pending = {"type": None, "horizontal": False, "options": TTROUND, "stem": -2}
+        self._raw = self._layer = None
+        self._truetype = False
+
+    def _bind(self, raw, truetype, layer):
+        self._raw, self._truetype, self._layer = raw, truetype, layer
+        return self
+
+    def _state(self):
+        d = self._raw
+        if d is None:
+            return dict(self._pending)
+        if not self._truetype:
+            position, width = d["position"], d.get("width", 0)
+            ghost = TOPGHOST if d.get("ghostTop") else BOTTOMGHOST
+            return {
+                "type": ghost if width == 0 else STEM, "horizontal": d["horizontal"],
+                "origin": _clean(position), "target": None if width == 0 else _clean(position + width),
+                "options": TTROUND, "stem": -2,
+            }
+        rounding = d.get("rounding", "round")
+        state = {
+            "type": next(k for k, v in _TT_KINDS.items() if v == d["kind"]),
+            "horizontal": d.get("horizontal", False),
+            "options": next((k for k, v in _ROUNDINGS.items() if v == rounding), TTDONTROUND)
+            + (TRIPLE if d.get("triple") else 0),
+            "stem": -2 if d.get("stem") is None else d["stem"],
+            "rounding": rounding, "direction": d.get("direction"), "extra": d.get("extra"),
+        }
+        for name in _HINT_NODES:
+            state[name] = list(d[name]) if d.get(name) is not None else None
+        return state
+
+    def _encode(self, state, layer):
+        """The hint as Kernest's data for ``layer``, and whether it is TrueType."""
+        kind, origin, target = state["type"], state.get("origin"), state.get("target")
+        if origin is None:
+            raise ValueError("A hint needs an originNode.")
+        if kind in (None, TOPGHOST, STEM, BOTTOMGHOST):
+            if state["options"] or state["stem"] != -2:
+                raise ValueError("options and stem belong to TrueType hints.")
+            if state.get("other1") is not None or state.get("other2") is not None:
+                raise ValueError("A PostScript hint has no other nodes.")
+            horizontal = state["horizontal"]
+
+            def edge(ref):
+                if isinstance(ref, GSNode):
+                    return ref.y if horizontal else ref.x
+                if isinstance(ref, list):
+                    node = _paths(self._layer)[ref[0]]
+                    return edge(GSNode(_home=(node, ref[1])))
+                return ref
+
+            start = edge(origin)
+            data = {"horizontal": horizontal, "position": start, "width": 0}
+            if target is None or kind in (TOPGHOST, BOTTOMGHOST):
+                # With no side given, an edge above the origin is taken for a top.
+                if kind == TOPGHOST or (kind != BOTTOMGHOST and start > 0):
+                    data["ghostTop"] = True
+            else:
+                end = edge(target)
+                if end == start:
+                    raise ValueError("A stem hint needs two different edges.")
+                data["position"], data["width"] = min(start, end), _clean(abs(end - start))
+            return data, False
+        if kind not in _TT_KINDS:
+            raise ValueError("Kernest does not support this kind of hint yet.")
+        data = {"kind": _TT_KINDS[kind], "horizontal": state["horizontal"]}
+        for name in _HINT_NODES:
+            ref = state.get(name)
+            if isinstance(ref, GSNode):
+                raw, index = ref._home
+                path = next((i for i, p in enumerate(_paths(layer)) if p is raw), None)
+                if path is None:
+                    raise ValueError("The hint's node is not on this layer.")
+                ref = [path, index]
+            if isinstance(ref, list):
+                data[name] = ref
+            elif ref is not None:
+                raise ValueError("A TrueType hint needs nodes.")
+        options = state["options"]
+        rounding = _ROUNDINGS.get(options & 7, "round")
+        # "Round only in GDI ClearType" reads as "don't round", so keep it.
+        if options & 7 == TTDONTROUND and state.get("rounding") == "gdiOnly":
+            rounding = "gdiOnly"
+        if rounding != "round":
+            data["rounding"] = rounding
+        if options & TRIPLE:
+            data["triple"] = True
+        if state["stem"] != -2:
+            data["stem"] = state["stem"]
+        for key in ("direction", "extra"):
+            if state.get(key):
+                data[key] = state[key]
+        return data, True
+
+    def _change(self, name, value):
+        state = self._state()
+        state[name] = value
+        if self._raw is None:
+            self._pending = state
+            return
+        if (state["type"] in _TT_KINDS) != self._truetype:
+            raise ValueError("A hint can't change between PostScript and TrueType.")
+        data, _ = self._encode(state, self._layer)
+        self._raw.clear()
+        self._raw.update(data)
+
+    originNode = _hint_node("origin")
+    targetNode = _hint_node("target")
+    otherNode1 = _hint_node("other1")
+    otherNode2 = _hint_node("other2")
+
+    @property
+    def type(self):
+        kind = self._state()["type"]
+        return STEM if kind is None else kind
+
+    @type.setter
+    def type(self, v):
+        self._change("type", v)
+
+    horizontal = property(lambda s: s._state()["horizontal"], lambda s, v: s._change("horizontal", bool(v)))
+    options = property(lambda s: s._state()["options"], lambda s, v: s._change("options", int(v)))
+    stem = property(lambda s: s._state()["stem"], lambda s, v: s._change("stem", int(v)))
+
+    def setStem_(self, v):
+        self.stem = v
+
+    @property
+    def parent(self):
+        return self._layer
+
+    def copy(self):
+        twin = GSHint()
+        twin._pending, twin._layer = self._state(), self._layer
+        return twin
+
+
+class _Hints:
+    """A layer's hints: the PostScript ones, then the TrueType ones."""
+
+    def __init__(self, layer):
+        self._layer = layer
+
+    def _entries(self):
+        d = self._layer._d
+        return [(key, raw) for key in ("hints", "ttHints") for raw in d.get(key, [])]
+
+    def _wrap(self, entry):
+        return GSHint()._bind(entry[1], entry[0] == "ttHints", self._layer)
+
+    def __len__(self):
+        return len(self._entries())
+
+    def __iter__(self):
+        return (self._wrap(e) for e in self._entries())
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return [self._wrap(e) for e in self._entries()[i]]
+        return self._wrap(self._entries()[i])
+
+    def __delitem__(self, i):
+        key, raw = self._entries()[i]
+        rows = self._layer._d[key]
+        del rows[next(at for at, row in enumerate(rows) if row is raw)]
+
+    def append(self, hint):
+        data, truetype = hint._encode(hint._state(), self._layer)
+        self._layer._d.setdefault("ttHints" if truetype else "hints", []).append(data)
+        hint._bind(data, truetype, self._layer)
+
+    def extend(self, hints):
+        for hint in list(hints):
+            self.append(hint)
+
+    def remove(self, hint):
+        for i, (_, raw) in enumerate(self._entries()):
+            if raw is hint._raw:
+                del self[i]
+                return
+        raise ValueError("That hint is not on this layer.")
+
+
 # ---- Layers and glyphs ----
 
 class GSLayer(_Strict):
@@ -910,6 +1157,21 @@ class GSLayer(_Strict):
 
         own = self._glyph.name if self._glyph else None
         return [GSAnchor(name, (_clean(x), _clean(y))) for name, (x, y) in inherited(self, (own,)).items()]
+
+    @property
+    def hints(self):
+        return _Hints(self)
+
+    @hints.setter
+    def hints(self, values):
+        # Read them all first: they may be this layer's own hints.
+        hints = [h.copy() for h in values or []]
+        self._d.pop("hints", None)
+        self._d.pop("ttHints", None)
+        _Hints(self).extend(hints)
+
+    def addHint_(self, hint):
+        self.hints.append(hint)
 
     @property
     def backgroundImage(self):
