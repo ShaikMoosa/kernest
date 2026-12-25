@@ -41,7 +41,8 @@ if (process.argv.includes("--keys")) {
   process.exit(0);
 }
 
-const ENGLISH_ONLY = new Set(["s", "was", "are"]);
+// Chinese has no plural forms, so these markers are dropped in the Chinese text.
+const ENGLISH_ONLY = new Set(["s", "was", "are", "is"]);
 const holes = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
 let problems = 0;
 const report = (msg) => { problems++; console.log(msg); };
@@ -55,7 +56,7 @@ async function loadDict(name) {
   return Object.values(await import(url))[0];
 }
 
-for (const lang of ["es", "ar"]) {
+for (const lang of ["es", "ar", "zh"]) {
   const dict = await loadDict(lang);
   for (const [k, f] of keys) {
     const e = dict[k];
