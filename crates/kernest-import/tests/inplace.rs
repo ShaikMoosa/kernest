@@ -362,3 +362,82 @@ fn backup_layers_of_the_same_name_stay_apart() {
         [("m01", 301.0), ("m01", 302.0), (bold.as_str(), 303.0)]
     );
 }
+
+/// SMO-479: a TrueType hint anchored to a sidebearing (`origin = lsb;`) doesn't stop
+/// the file from opening, and stays in it.
+#[test]
+fn a_hint_anchored_to_a_sidebearing_opens_and_is_kept() {
+    let hint = "hints = (\n{\norigin = lsb;\ntarget = (0,0);\ntype = Stem;\n}\n);\n";
+    let plain = file();
+    let at = plain.find("glyphname = H;\n").unwrap();
+    let layer = at + plain[at..].find("layerId = ").unwrap();
+    let text = format!("{}{hint}{}", &plain[..layer], &plain[layer..]);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Test.glyphs");
+    std::fs::write(&path, &text).unwrap();
+
+    let imported = import(&path).unwrap();
+    assert!(
+        imported.warnings.iter().any(|w| w.contains("sidebearing")),
+        "{:?}",
+        imported.warnings
+    );
+    let kept = InPlace::new(text.clone(), &imported.font).unwrap();
+    let mut font = imported.font;
+    let h = font.glyphs.iter_mut().find(|g| g.name == "H").unwrap();
+    h.layers[0].width += 25.0;
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(saved.text.contains("origin = lsb;"));
+
+    // A hint added in Kernest joins the one it couldn't read.
+    let h = font.glyphs.iter_mut().find(|g| g.name == "H").unwrap();
+    h.layers[0].tt_hints.push(kernest_core::TtHint {
+        kind: kernest_core::TtHintKind::Anchor,
+        horizontal: false,
+        origin: [0, 0],
+        target: None,
+        direction: None,
+        other1: None,
+        other2: None,
+        rounding: Default::default(),
+        stem: None,
+        triple: false,
+        extra: String::new(),
+    });
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(saved.text.contains("origin = lsb;"));
+    assert!(saved.text.contains("type = TTSnap;"), "{}", saved.text);
+
+    // Removing it again leaves the one Kernest doesn't show.
+    let mut kept = kept;
+    kept.saved(saved.text, &font);
+    let h = font.glyphs.iter_mut().find(|g| g.name == "H").unwrap();
+    h.layers[0].tt_hints.clear();
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(saved.text.contains("origin = lsb;"), "{}", saved.text);
+    assert!(!saved.text.contains("type = TTSnap;"));
+}
+
+/// SMO-479: a glyph-wide metrics key reaches a colour layer the same way whether the
+/// file or Kernest wrote it, so saving keeps the file's data.
+#[test]
+fn a_glyph_wide_metrics_key_with_a_colour_layer_saves_in_place() {
+    use kernest_core::color::{add_color_layer, set_palettes, Color};
+    let font = set_palettes(&sample_font(), vec![vec![Color::BLACK]]).unwrap();
+    let (font, _) = add_color_layer(&font, "H", "m01").unwrap();
+    let text = glyphs_source(&font)
+        .replace("glyphname = H;\n", "glyphname = H;\nmetricLeft = \"=O\";\n")
+        .replace(
+            ".formatVersion = 3;\n",
+            ".formatVersion = 3;\nuserData = {\ncom.example.tool = \"keep me\";\n};\n",
+        );
+    let (_dir, _path, kept, mut font) = open(&text);
+    let h = font.glyphs.iter_mut().find(|g| g.name == "H").unwrap();
+    h.layers[0].width += 25.0;
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(saved.text.contains("keep me"));
+}

@@ -2147,6 +2147,7 @@ export const ar: Dict = {
   "Turn every corner, cap and segment component of this glyph into outline, in all masters": "تحويل كل مكوّنات الزوايا والأطراف والمقاطع في هذا الحرف إلى محيط، في كل النسخ الرئيسية",
   "Decompose": "تفكيك",
   "{name}: corner, cap or segment components differ from {ref}": "{name}: مكوّنات الزوايا أو الأطراف أو المقاطع تختلف عن {ref}",
+  "TrueType hints anchored to a sidebearing aren't shown or exported by Kernest: {n}. Saving the Glyphs file in place keeps them.": "لا يعرض Kernest ولا يصدّر تلميحات TrueType المثبتة على الحيز الجانبي: {n}. يؤدي حفظ ملف Glyphs في مكانه إلى الاحتفاظ بها.",
   "{n} cap or segment component{s} from Glyphs {was} left out (Kernest places corner components only from Glyphs files).": {"zero": "استُبعد {n} مكوّن طرف أو مقطع من Glyphs (يضع Kernest مكوّنات الزوايا فقط من ملفات Glyphs).", "one": "استُبعد مكوّن طرف أو مقطع واحد من Glyphs (يضع Kernest مكوّنات الزوايا فقط من ملفات Glyphs).", "two": "استُبعد مكوّنا طرف أو مقطع من Glyphs (يضع Kernest مكوّنات الزوايا فقط من ملفات Glyphs).", "few": "استُبعدت {n} مكوّنات طرف أو مقطع من Glyphs (يضع Kernest مكوّنات الزوايا فقط من ملفات Glyphs).", "many": "استُبعد {n} مكوّنًا للطرف أو المقطع من Glyphs (يضع Kernest مكوّنات الزوايا فقط من ملفات Glyphs).", "other": "استُبعد {n} مكوّن طرف أو مقطع من Glyphs (يضع Kernest مكوّنات الزوايا فقط من ملفات Glyphs)."},
   "A glyph can't be placed on its own outline.": "لا يمكن وضع حرف على محيطه نفسه.",
   "There is no such part.": "لا يوجد مكوّن كهذا.",

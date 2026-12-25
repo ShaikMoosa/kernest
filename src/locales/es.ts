@@ -1950,6 +1950,7 @@ export const es: Dict = {
   "Turn every corner, cap and segment component of this glyph into outline, in all masters": "Convierte cada componente de esquina, remate y segmento de este glifo en contorno, en todos los másteres",
   "Decompose": "Descomponer",
   "{name}: corner, cap or segment components differ from {ref}": "{name}: los componentes de esquina, remate o segmento difieren de {ref}",
+  "TrueType hints anchored to a sidebearing aren't shown or exported by Kernest: {n}. Saving the Glyphs file in place keeps them.": "Kernest no muestra ni exporta las instrucciones TrueType ancladas a un margen lateral: {n}. Al guardar el archivo de Glyphs en su sitio se conservan.",
   "{n} cap or segment component{s} from Glyphs {was} left out (Kernest places corner components only from Glyphs files).": {"one": "Se omitió {n} componente de remate o segmento de Glyphs (Kernest solo coloca componentes de esquina de archivos de Glyphs).", "other": "Se omitieron {n} componentes de remate o segmento de Glyphs (Kernest solo coloca componentes de esquina de archivos de Glyphs)."},
   "A glyph can't be placed on its own outline.": "Un glifo no se puede colocar sobre su propio contorno.",
   "There is no such part.": "Ese componente no existe.",

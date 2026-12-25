@@ -528,6 +528,7 @@ export const ENGINE_MESSAGES = [
   "The pixel tool needs the desktop app (npm run tauri dev).",
   // Corner, cap and segment components; smart handles
   "{name}: corner, cap or segment components differ from {ref}",
+  "TrueType hints anchored to a sidebearing aren't shown or exported by Kernest: {n}. Saving the Glyphs file in place keeps them.",
   "{n} cap or segment component{s} from Glyphs {was} left out (Kernest places corner components only from Glyphs files).",
   "A glyph can't be placed on its own outline.",
   "There is no such part.",
