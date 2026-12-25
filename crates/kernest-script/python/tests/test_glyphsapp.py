@@ -259,6 +259,52 @@ class GlyphsAppTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "kind of hint"):
             self.layer().hints.append(hint)
 
+    CODE = ("@Figures = [ zero one two\n];\n\n# Prefix: Languagesystems\nlanguagesystem DFLT dflt;\n\n"
+            "# Prefix: Lookups\nlookup TEST {\n  sub a by a.alt;\n} TEST;\n\n"
+            "feature liga {\n# automatic\nsub f i by f_i; # a } in a comment\n} liga;\n\n"
+            "feature salt {\n  sub a by a.alt;\n} salt;\n")
+
+    def test_feature_code_reads_as_glyphs_objects(self):
+        self.data["features"] = self.CODE
+        font = self.font
+        self.assertEqual([(c.name, c.code) for c in font.classes], [("Figures", "zero one two")])
+        self.assertEqual([p.name for p in font.featurePrefixes], ["Languagesystems", "Lookups"])
+        self.assertEqual([f.name for f in font.features], ["liga", "salt"])
+        liga = font.features["liga"]
+        self.assertEqual((liga.automatic, liga.code), (True, "sub f i by f_i; # a } in a comment"))
+        self.assertIn("lookup TEST {", font.featurePrefixes["Lookups"].code)
+        self.assertIsNone(font.features["none"])
+
+    def test_changing_feature_code_leaves_the_rest_alone(self):
+        self.data["features"] = self.CODE
+        font = self.font
+        font.features["salt"].code = "sub b by b.alt;"
+        self.assertEqual(self.data["features"], self.CODE.replace("\n  sub a by a.alt;\n} salt", "\nsub b by b.alt;\n} salt"))
+        font.features["liga"].code = "sub f l by f_l;"
+        self.assertIn("feature liga {\n# automatic\nsub f l by f_l;\n} liga;", self.data["features"])
+        font.featurePrefixes["Languagesystems"].code += "\nlanguagesystem latn dflt;"
+        self.assertIn("dflt;\nlanguagesystem latn dflt;\n\n# Prefix: Lookups", self.data["features"])
+
+    def test_adding_and_removing_feature_code(self):
+        font = self.font
+        font.features.append(GlyphsApp.GSFeature("ss01", "sub a by a.alt;"))
+        font.classes.append(GlyphsApp.GSClass("Upper", "A B"))
+        font.featurePrefixes.append(GlyphsApp.GSFeaturePrefix("Lookups", "lookup X {\n} X;"))
+        self.assertEqual(self.data["features"], "@Upper = [ A B ];\n\n# Prefix: Lookups\nlookup X {\n} X;\n\n"
+                         "feature ss01 {\nsub a by a.alt;\n} ss01;\n")
+        again = GlyphsApp._parse(self.data["features"])
+        self.assertEqual([s.kind for s in again if s.kind != "text"], ["class", "prefix", "feature"])
+        del font.features["ss01"]
+        font.classes.remove(font.classes[0])
+        self.assertEqual(self.data["features"], "# Prefix: Lookups\nlookup X {\n} X;\n\n")
+        font.featurePrefixes = []
+        self.assertEqual(self.data["features"], "")
+
+    def test_loose_code_is_one_prefix(self):
+        self.data["features"] = "languagesystem DFLT dflt;\nfeature kern {\n} kern;\n"
+        self.assertEqual([p.name for p in self.font.featurePrefixes], ["Prefix"])
+        self.assertEqual(self.font.featurePrefixes[0].code, "languagesystem DFLT dflt;")
+
     def test_unsupported_names_say_so(self):
         for action in (lambda: self.layer().removeOverlap(), lambda: setattr(self.layer(), "vertWidth", 5)):
             with self.assertRaisesRegex(AttributeError, "Kernest does not support"):

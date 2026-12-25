@@ -12,6 +12,7 @@ from __future__ import annotations
 import builtins
 import copy as _copy
 import math
+import re
 
 __all__ = [
     "Glyphs", "GSFont", "GSGlyph", "GSLayer", "GSPath", "GSNode", "GSComponent",
@@ -19,6 +20,7 @@ __all__ = [
     "GSBackgroundImage", "GSAlignmentZone", "GSSmartComponentAxis",
     "GSHint", "TOPGHOST", "STEM", "BOTTOMGHOST", "TTSNAP", "TTANCHOR", "TTSTEM", "TTSHIFT", "TTALIGN",
     "TTINTERPOLATE", "TTDIAGONAL", "TTDELTA", "TTROUND", "TTROUNDUP", "TTROUNDDOWN", "TTDONTROUND", "TRIPLE",
+    "GSFeature", "GSFeaturePrefix", "GSClass",
     "GSNoCase", "GSUppercase", "GSLowercase", "GSSmallcaps", "GSMinor", "GSOtherCase",
     "distance", "addPoints", "subtractPoints",
     "GSLINE", "GSCURVE", "GSQCURVE", "GSOFFCURVE", "GSSMOOTH", "LINE", "CURVE",
@@ -963,6 +965,290 @@ class _Hints:
         raise ValueError("That hint is not on this layer.")
 
 
+# ---- Feature code ----
+
+# Kernest keeps one text of feature code. It is read as Glyphs' classes, prefixes
+# (the "# Prefix: name" sections) and features; what a script leaves alone is
+# written back byte for byte.
+_PREFIX_HEADER = "# Prefix: "
+_AUTOMATIC = "# automatic\n"
+_FEATURE = re.compile(r"feature\s+(\w+)\s*\{")
+_CLASS = re.compile(r"@([\w.\-]+)\s*=\s*\[")
+_SKIP = re.compile(r'#[^\n]*|"[^"\n]*"')
+_SEGMENTS = {}
+
+
+class _Segment:
+    def __init__(self, kind, name="", body="", raw=None, header=True, gap="\n\n"):
+        # ``raw`` is the text as read; ``None`` once the segment has been changed.
+        self.kind, self.name, self.body, self.raw, self.header, self.gap = kind, name, body, raw, header, gap
+
+    def render(self):
+        if self.raw is not None:
+            return self.raw
+        if self.kind == "class":
+            code = self.body
+            auto = ""
+            if code.startswith(_AUTOMATIC):
+                auto, code = _AUTOMATIC, code[len(_AUTOMATIC):]
+            return f"{auto}@{self.name} = [ {code}\n];" if "\n" in code else f"{auto}@{self.name} = [ {code} ];"
+        if self.kind == "feature":
+            return f"feature {self.name} {{\n{self.body}\n}} {self.name};"
+        head = f"{_PREFIX_HEADER}{self.name}\n" if self.header else ""
+        return head + self.body + self.gap
+
+
+def _find(text, at, opening, closing):
+    """The index of the bracket that closes the one before ``at``, or -1."""
+    depth = 1
+    while at < len(text):
+        skip = _SKIP.match(text, at)
+        if skip:
+            at = skip.end()
+            continue
+        if text[at] == opening:
+            depth += 1
+        elif text[at] == closing:
+            depth -= 1
+            if not depth:
+                return at
+        at += 1
+    return -1
+
+
+def _prefix(text, name, header, start):
+    body = text[start:]
+    code = body.rstrip()
+    return _Segment("prefix", name, code, text, header, body[len(code):])
+
+
+def _parse(text):
+    segments, loose, at, depth = [], 0, 0, 0
+    prefix = None  # (name, where its header starts, where its code starts)
+
+    def close(end):
+        """Ends the prefix, or the unnamed code, that runs up to ``end``."""
+        nonlocal prefix, loose
+        if prefix:
+            name, start, code = prefix
+            segments.append(_prefix(text[start:end], name, True, code - start))
+            prefix = None
+        elif loose < end:
+            chunk = text[loose:end]
+            if chunk.strip():
+                lead = chunk[: len(chunk) - len(chunk.lstrip())]
+                if lead:
+                    segments.append(_Segment("text", raw=lead))
+                segments.append(_prefix(chunk[len(lead):], "Prefix", False, 0))
+            else:
+                segments.append(_Segment("text", raw=chunk))
+        loose = end
+
+    while at < len(text):
+        line_start = at == 0 or text[at - 1] == "\n"
+        if depth == 0 and line_start and text.startswith(_PREFIX_HEADER, at):
+            end = text.find("\n", at)
+            end = len(text) if end < 0 else end + 1
+            close(at)
+            prefix = (text[at + len(_PREFIX_HEADER):end].strip(), at, end)
+            at = loose = end
+            continue
+        skip = _SKIP.match(text, at)
+        if skip:
+            at = skip.end()
+            continue
+        boundary = at == 0 or text[at - 1].isspace() or text[at - 1] == ";"
+        feature = depth == 0 and boundary and _FEATURE.match(text, at)
+        if feature:
+            brace = _find(text, feature.end(), "{", "}")
+            if brace >= 0:
+                tag = feature[1]
+                tail = re.compile(r"\s*" + re.escape(tag) + r"\s*;").match(text, brace + 1)
+                end = tail.end() if tail else brace + 1
+                close(at)
+                segments.append(_Segment("feature", tag, text[feature.end():brace].strip(), text[at:end]))
+                at = loose = end
+                continue
+        cls = depth == 0 and not prefix and boundary and _CLASS.match(text, at)
+        if cls:
+            bracket = _find(text, cls.end(), "[", "]")
+            tail = bracket >= 0 and re.compile(r"\s*;").match(text, bracket + 1)
+            if tail:
+                start, body = at, text[cls.end():bracket].strip()
+                if text[loose:at].endswith(_AUTOMATIC):
+                    start, body = at - len(_AUTOMATIC), _AUTOMATIC + body
+                close(start)
+                segments.append(_Segment("class", cls[1], body, text[start:tail.end()]))
+                at = loose = tail.end()
+                continue
+        depth += {"{": 1, "}": -1}.get(text[at], 0)
+        at += 1
+    close(len(text))
+    return segments
+
+
+def _segments(font):
+    text = font.get("features") or ""
+    entry = _SEGMENTS.get(id(font))
+    if not entry or entry[0] != text:
+        entry = _SEGMENTS[id(font)] = [text, _parse(text)]
+    return entry[1]
+
+
+def _write(font, segments):
+    text = "".join(s.render() for s in segments)
+    font["features"] = text
+    _SEGMENTS[id(font)] = [text, segments]
+
+
+class _Code(_Strict):
+    """A class, a prefix or a feature."""
+
+    _kind = None
+
+    def __init__(self, name="", code=""):
+        self._font, self._seg = None, _Segment(self._kind, str(name), str(code).strip())
+
+    @classmethod
+    def _bound(cls, font, segment):
+        item = cls()
+        item._font, item._seg = font, segment
+        return item
+
+    def _set(self, name, body):
+        if self._font is not None:
+            segments = _segments(self._font)
+            if self._seg not in segments:
+                raise ValueError("This code is no longer in the font.")
+        self._seg.name, self._seg.body, self._seg.raw = name, body, None
+        if self._font is not None:
+            _write(self._font, segments)
+
+    @property
+    def name(self):
+        return self._seg.name
+
+    @name.setter
+    def name(self, v):
+        self._set(str(v), self._seg.body)
+
+    @property
+    def code(self):
+        body = self._seg.body
+        return body[len(_AUTOMATIC):] if body.startswith(_AUTOMATIC) else body
+
+    @code.setter
+    def code(self, v):
+        self._set(self.name, (_AUTOMATIC if self.automatic else "") + str(v).strip())
+
+    @property
+    def automatic(self):
+        return self._seg.body.startswith(_AUTOMATIC) or self._seg.body == _AUTOMATIC.strip()
+
+    @automatic.setter
+    def automatic(self, v):
+        self._set(self.name, (_AUTOMATIC if v else "") + self.code)
+
+    def __repr__(self):
+        return f"<{type(self).__name__} {self.name}>"
+
+
+class GSClass(_Code):
+    _kind = "class"
+
+
+class GSFeaturePrefix(_Code):
+    _kind = "prefix"
+
+
+class GSFeature(_Code):
+    _kind = "feature"
+
+
+class _CodeList:
+    """The font's classes, prefixes or features, by place or by name."""
+
+    def __init__(self, font, cls):
+        self._font, self._cls = font, cls
+
+    def _rows(self):
+        return [s for s in _segments(self._font) if s.kind == self._cls._kind]
+
+    def __len__(self):
+        return len(self._rows())
+
+    def __iter__(self):
+        return (self._cls._bound(self._font, s) for s in self._rows())
+
+    def __getitem__(self, key):
+        if isinstance(key, str):
+            return next((x for x in self if x.name == key), None)
+        if isinstance(key, slice):
+            return [self._cls._bound(self._font, s) for s in self._rows()[key]]
+        return self._cls._bound(self._font, self._rows()[key])
+
+    def __delitem__(self, key):
+        item = self[key]
+        if item is None:
+            raise KeyError(key)
+        segments = list(_segments(self._font))
+        at = segments.index(item._seg)
+        # The blank lines after it go too.
+        end = at + 2 if at + 1 < len(segments) and segments[at + 1].kind == "text" else at + 1
+        del segments[at:end]
+        _write(self._font, segments)
+
+    def remove(self, item):
+        del self[self._rows().index(item._seg)]
+
+    def append(self, item):
+        if not isinstance(item, self._cls):
+            raise TypeError(f"Only a {self._cls.__name__} goes here.")
+        if not item.name:
+            raise ValueError("Feature code needs a name.")
+        if item._font is not None:
+            item = self._cls(item.name, item._seg.body)
+        segments = list(_segments(self._font))
+        kind = self._cls._kind
+        # After the last of its kind; else classes lead and prefixes stay above the features.
+        same = [i for i, s in enumerate(segments) if s.kind == kind]
+        if same:
+            at = same[-1] + 1
+        elif kind == "class":
+            at = 0
+        elif kind == "prefix":
+            at = next((i for i, s in enumerate(segments) if s.kind == "feature"), len(segments))
+        else:
+            at = len(segments)
+        seg = item._seg
+        seg.header, seg.gap, seg.raw = True, "", None
+        before = "".join(s.render() for s in segments[:at])
+        lead = "" if not before or before.endswith("\n\n") else "\n" if before.endswith("\n") else "\n\n"
+        after = "".join(s.render() for s in segments[at:])
+        trail = "\n" if not after else "" if after.startswith("\n\n") else "\n" if after.startswith("\n") else "\n\n"
+        new = [seg, _Segment("text", raw=trail)]
+        if lead:
+            new.insert(0, _Segment("text", raw=lead))
+        segments[at:at] = new
+        _write(self._font, segments)
+        item._font = self._font
+
+    def extend(self, items):
+        for item in list(items):
+            self.append(item)
+
+    def _replace(self, items):
+        items = [self._cls(x.name, x._seg.body) for x in items]
+        while len(self):
+            del self[0]
+        self.extend(items)
+
+
+def _code_list(cls):
+    return property(lambda self: _CodeList(self._d, cls),
+                    lambda self, v: _CodeList(self._d, cls)._replace(list(v or [])))
+
+
 # ---- Layers and glyphs ----
 
 class GSLayer(_Strict):
@@ -1779,6 +2065,10 @@ class GSFont(_Strict):
     def gridLength(self):
         sub = (self._meta().get("grid") or {}).get("subdivision") or 1
         return self.grid / sub
+
+    classes = _code_list(GSClass)
+    featurePrefixes = _code_list(GSFeaturePrefix)
+    features = _code_list(GSFeature)
 
     def glyphForId_(self, glyph_id):
         return self.glyphs[glyph_id] if self._by_name(glyph_id) else None
