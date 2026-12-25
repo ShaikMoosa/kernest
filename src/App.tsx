@@ -188,6 +188,7 @@ export default function App() {
   const [pluginFilter, setPluginFilter] = useState<PluginInfo | null>(null);
   const [enabledReporters, setEnabledReporters] = useState<string[]>(loadReporters);
   const lastScript = useRef<string | null>(loadLastScript());
+  const scriptBusy = useRef(false);
   /** Whether the script now running has printed anything. */
   const scriptPrinted = useRef(false);
   const dirtyRef = useRef(false);
@@ -1176,7 +1177,8 @@ export default function App() {
 
   const runScriptPath = useCallback((path: string, name?: string) => {
     // With the console closed nothing else stops a second run over the first.
-    if (scriptRunning) return;
+    if (scriptBusy.current) return;
+    scriptBusy.current = true;
     setScriptOutput([]);
     setScriptError(null);
     scriptPrinted.current = false;
@@ -1186,9 +1188,10 @@ export default function App() {
     lastScript.current = path;
     saveLastScript(path);
     doRun({ path }).then((ok) => {
+      scriptBusy.current = false;
       if (quiet && ok && !scriptPrinted.current) setToast({ kind: "info", text: t("Ran {name}.", { name: name ?? path.split(/[\\/]/).pop() ?? path }) });
     });
-  }, [doRun, scriptRunning]);
+  }, [doRun]);
 
   useEffect(() => {
     if (!unseenScript.current || (scriptOutput.length === 0 && !scriptError)) return;
