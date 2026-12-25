@@ -1152,8 +1152,8 @@ export default function App() {
 
   // ---------- Scripts, plug-ins and settings ----------
 
-  /** Runs a macro or script file against the open font; one run is one undo step. */
-  /** Resolves true when the script ran without an error. */
+  /** Runs a macro or script file against the open font; one run is one undo step.
+   *  Resolves true when it ran without an error. */
   const doRun = useCallback(async (opts: { code?: string; path?: string }) => {
     if (!font) return false;
     setScriptRunning(true);
@@ -1189,7 +1189,10 @@ export default function App() {
     saveLastScript(path);
     doRun({ path }).then((ok) => {
       scriptBusy.current = false;
-      if (quiet && ok && !scriptPrinted.current) setToast({ kind: "info", text: t("Ran {name}.", { name: name ?? path.split(/[\\/]/).pop() ?? path }) });
+      if (!quiet || !ok || scriptPrinted.current) return;
+      // Nothing to show: stop waiting, or a later macro's output would open this script's console.
+      unseenScript.current = null;
+      setToast({ kind: "info", text: t("Ran {name}.", { name: name ?? path.split(/[\\/]/).pop() ?? path }) });
     });
   }, [doRun]);
 
