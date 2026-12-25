@@ -188,12 +188,14 @@ layer.anchors.append("top", 300, 700)   # add an anchor
 
 - **Scripts** are `.py` files in `%APPDATA%\Kernest\Scripts`. Subfolders become
   submenus under the **Script** menu. A `# MenuTitle: Name` comment on the first lines
-  sets the menu name; otherwise the file name is used. **Script › Open Scripts Folder**
+  sets the menu name; otherwise the file name is used. The script's `__doc__` shows
+  when you hover over it, and **Settings › Keyboard shortcuts** can give it keys. **Script › Open Scripts Folder**
   opens the folder, **Reload Scripts** rescans it, and **Run Last Script** repeats the
   previous run. Kernest seeds the folder with the two samples below the first time.
 - **Macro panel** (**Script › Macro Panel…**, `Ctrl+Shift+P`) is a code box and a
   console. `Ctrl+Enter` runs the code against the open font; the code is remembered
-  between sessions. **Run Script File…** runs any `.py` from disk (with a warning if it
+  between sessions. **Settings › Python** can keep the console closed until a
+  script prints something or fails. **Run Script File…** runs any `.py` from disk (with a warning if it
   is outside your Scripts folder).
 
 A script changes the font simply by writing to `font`:
@@ -219,9 +221,14 @@ for layer in Glyphs.font.selectedLayers:
 | `Glyphs` | `font`, `fonts`, `defaults` (for one run), `glyphInfoForName`, `localize`, `showNotification` |
 | `GSFont` | names and versions, `upm`, `glyphs`, `masters`, `selectedFontMaster`, `selectedLayers`, `instances`, `axes`, `customParameters`, `grid`, kerning, `newTab`, `currentTab`, `tabs` |
 | `GSGlyph` | `name`, `unicode`, `export`, kerning groups, `category`, `subCategory`, `script`, `note`, `tags`, `layers` |
-| `GSLayer` | `width`, `LSB`, `RSB`, `bounds`, metrics keys, `shapes`, `paths`, `components`, `anchors`, `background`, `applyTransform`, `copy`, `clear` |
+| `GSLayer` | `width`, `LSB`, `RSB`, `bounds`, metrics keys, `shapes`, `paths`, `components`, `anchors`, `background`, `backgroundImage`, `anchorsTraversingComponents`, `copyDecomposedLayer`, `applyTransform`, `copy`, `clear` |
 | `GSPath`, `GSNode` | `nodes`, `closed`, `bounds`, `area`, `direction`, `reverse`; `position`, `type`, `smooth` |
-| `GSComponent`, `GSAnchor` | name, `position`, `transform`, `automaticAlignment` |
+| `GSComponent`, `GSAnchor` | name, `position`, `transform`, `automaticAlignment`, `anchor`, `componentLayer` |
+| `GSFontMaster`, `GSInstance` | `alignmentZones` (read only); `isBold`, `isItalic`, `linkStyle` |
+
+A glyph also has `id` (its name), `string`, `case` and `smartComponentAxes`
+(read only), and `font.glyphForId_` finds it again. Hints and the feature code
+as `GSFeature` objects are not available yet.
 
 A name that isn't here raises `Kernest does not support … yet`, so a script doesn't
 half-work without saying so. A tab the script creates or changes opens when it

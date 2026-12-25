@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { backend, errorMessage, type Appearance, type PluginInfo, type PythonInfo, type Settings, type UpdateInfo, type UserSettings as User } from "../lib/backend";
+import { backend, errorMessage, type Appearance, type PluginInfo, type PythonInfo, type ScriptEntry, type Settings, type UpdateInfo, type UserSettings as User } from "../lib/backend";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { UserSettings } from "./UserSettings";
 import { UpdateSettings } from "./UpdateSettings";
 import type { ThemePref } from "../lib/theme";
-import { SHORTCUT_ACTIONS, effectiveShortcut, shortcutFromEvent } from "../lib/shortcuts";
+import { SHORTCUT_ACTIONS, effectiveShortcut, scriptActionId, shortcutFromEvent } from "../lib/shortcuts";
+import { quietScripts, setQuietScripts } from "../lib/scriptConsole";
 import { PresetPicker } from "./PresetPicker";
 import { CloseIcon, SearchIcon } from "./Icons";
 import { t, type Lang } from "../lib/i18n";
@@ -24,6 +25,8 @@ interface Props {
   onToggleUpdates: (enabled: boolean) => Promise<void>;
   onCheckUpdates: () => Promise<void>;
   plugins: PluginInfo[];
+  /** The Scripts folder, so each script can have a shortcut. */
+  scripts: ScriptEntry[];
   onClose: () => void;
   onSetPluginEnabled: (name: string, enabled: boolean) => void;
   onSetShortcut: (action: string, shortcut: string) => void;
@@ -40,11 +43,12 @@ export type Tab = "appearance" | "user" | "updates" | "samples" | "glyphdata" | 
 const TYPE_LABEL: Record<string, string> = { filter: "Filter", reporter: "Reporter", general: "General" };
 
 /** S44 · Settings: plug-ins, keyboard shortcuts and the Python runtime. */
-export function SettingsDialog({ settings, theme, language, updateInfo, onAppearance, onUser, onToggleUpdates, onCheckUpdates, plugins, onClose, onSetPluginEnabled, onSetShortcut, onResetShortcuts, onSetPythonPath, onOpenPluginsFolder, onReloadPlugins, onGlyphDataReloaded, initialTab }: Props) {
+export function SettingsDialog({ settings, theme, language, updateInfo, onAppearance, onUser, onToggleUpdates, onCheckUpdates, plugins, scripts, onClose, onSetPluginEnabled, onSetShortcut, onResetShortcuts, onSetPythonPath, onOpenPluginsFolder, onReloadPlugins, onGlyphDataReloaded, initialTab }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab ?? "appearance");
   const [shortcutQuery, setShortcutQuery] = useState("");
   const [onlyCustom, setOnlyCustom] = useState(false);
   const [recording, setRecording] = useState<string | null>(null);
+  const [quiet, setQuiet] = useState(quietScripts);
   const [python, setPython] = useState<PythonInfo | null>(null);
   const [pythonPath, setPythonPath] = useState(settings.pythonPath ?? "");
   const [pythonError, setPythonError] = useState<string | null>(null);
@@ -152,21 +156,32 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
               </div>
               <p className="k-caption muted">{t("Click Change, then press the keys. Escape cancels.")}</p>
               <ul className="settings-list shortcut-list">
-                {SHORTCUT_ACTIONS.filter((a) => {
+                {[
+                  ...SHORTCUT_ACTIONS.map((a) => ({ id: a.id, label: t(a.label), current: effectiveShortcut(a, settings.shortcuts), taken: undefined })),
+                  ...scripts.map((s, i) => {
+                    const id = scriptActionId(s);
+                    const current = settings.shortcuts[id] ?? "";
+                    // The app's own action gets the keys first, then the script listed first.
+                    const own = current ? SHORTCUT_ACTIONS.find((a) => effectiveShortcut(a, settings.shortcuts) === current) : undefined;
+                    const taken = own ? t(own.label) : current ? scripts.slice(0, i).find((x) => settings.shortcuts[scriptActionId(x)] === current)?.name : undefined;
+                    return { id, label: `${t("Script")}: ${s.name}`, current, taken };
+                  }),
+                ].filter((a) => {
                   if (onlyCustom && settings.shortcuts[a.id] === undefined) return false;
                   const q = shortcutQuery.trim().toLowerCase();
-                  return !q || t(a.label).toLowerCase().includes(q) || effectiveShortcut(a, settings.shortcuts).toLowerCase().includes(q);
+                  return !q || a.label.toLowerCase().includes(q) || a.current.toLowerCase().includes(q);
                 }).map((a) => {
-                  const current = effectiveShortcut(a, settings.shortcuts);
+                  const current = a.current;
                   const overridden = settings.shortcuts[a.id] !== undefined;
                   return (
                     <li key={a.id} className="settings-item shortcut-item">
-                      <span className="k-label">{t(a.label)}</span>
+                      <span className="k-label">{a.label}</span>
+                      {a.taken && <span className="k-caption muted">{t("Already used by {action}, which comes first.", { action: a.taken })}</span>}
                       <span className="spacer" />
                       {recording === a.id ? (
                         <span className="shortcut-recording k-label">{t("Press keys…")}</span>
                       ) : (
-                        <kbd className="shortcut-keys">{current}</kbd>
+                        <kbd className="shortcut-keys">{current || "—"}</kbd>
                       )}
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRecording(recording === a.id ? null : a.id)}>
                         {recording === a.id ? t("Cancel") : t("Change")}
@@ -181,6 +196,10 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
           {tab === "python" && (
             <>
               <p className="k-caption muted">{t("Scripts and plug-ins run in Python. Kernest bundles its own; you can point it at another install.")}</p>
+              <label className="check-row">
+                <input type="checkbox" checked={quiet} onChange={(e) => { setQuietScripts(e.target.checked); setQuiet(e.target.checked); }} />
+                <span className="k-label">{t("Open the console only when a script prints something or fails")}</span>
+              </label>
               <div className="settings-python-info">
                 <div className="settings-row"><span className="k-label">{t("Version")}</span><span className="k-caption">{python?.version ?? t("Not found")}</span></div>
                 <div className="settings-row"><span className="k-label">{t("Path")}</span><span className="k-caption settings-path">{python?.path ?? "—"}</span></div>

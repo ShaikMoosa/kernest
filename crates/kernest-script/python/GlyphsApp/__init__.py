@@ -16,6 +16,8 @@ import math
 __all__ = [
     "Glyphs", "GSFont", "GSGlyph", "GSLayer", "GSPath", "GSNode", "GSComponent",
     "GSAnchor", "GSCustomParameter", "GSInstance", "GSControlLayer", "Message", "NSPoint",
+    "GSBackgroundImage", "GSAlignmentZone", "GSSmartComponentAxis",
+    "GSNoCase", "GSUppercase", "GSLowercase", "GSSmallcaps", "GSMinor", "GSOtherCase",
     "distance", "addPoints", "subtractPoints",
     "GSLINE", "GSCURVE", "GSQCURVE", "GSOFFCURVE", "GSSMOOTH", "LINE", "CURVE",
     "QCURVE", "OFFCURVE", "GSLTR", "GSRTL", "GSVertical",
@@ -26,6 +28,9 @@ GSCURVE = CURVE = "curve"
 GSQCURVE = QCURVE = "qcurve"
 GSOFFCURVE = OFFCURVE = "offcurve"
 GSSMOOTH = 100
+GSNoCase, GSUppercase, GSLowercase, GSSmallcaps, GSMinor, GSOtherCase = range(6)
+# Kernest's name for each case, in the order of those numbers.
+_CASES = ("noCase", "upper", "lower", "smallCaps", "minor", "other")
 # Kerning directions, and where Kernest keeps each one.
 GSLTR, GSRTL, GSVertical = 0, 2, 4
 _KERNING = {GSLTR: "kerning", GSRTL: "kerningRtl", GSVertical: "kerningVertical"}
@@ -109,6 +114,15 @@ def subtractPoints(a, b):
 
 def _apply(m, x, y):
     return m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]
+
+
+def _compose(outer, inner):
+    """The transform that applies ``inner``, then ``outer``."""
+    x, y = _apply(outer, inner[4], inner[5])
+    return [
+        outer[0] * inner[0] + outer[2] * inner[1], outer[1] * inner[0] + outer[3] * inner[1],
+        outer[0] * inner[2] + outer[2] * inner[3], outer[1] * inner[2] + outer[3] * inner[3], x, y,
+    ]
 
 
 def _cubic(p0, p1, p2, p3):
@@ -409,11 +423,11 @@ class GSPath(_Strict):
 
 
 class GSComponent(_Strict):
-    def __init__(self, base="", offset=(0, 0), _data=None, _font=None):
+    def __init__(self, base="", offset=(0, 0), _data=None, _font=None, _master=None):
         if _data is None:
             name = base.name if isinstance(base, GSGlyph) else base
             _data = {"type": "component", "base": name, "transform": [1, 0, 0, 1, offset[0], offset[1]]}
-        self._d, self._font = _data, _font
+        self._d, self._font, self._master = _data, _font, _master
 
     def _matrix(self):
         return list(self._d.get("transform", _IDENTITY))
@@ -427,6 +441,31 @@ class GSComponent(_Strict):
         self._d["base"] = v
 
     name = componentName
+
+    @property
+    def anchor(self):
+        """The anchor it attaches to, when that isn't the plain one."""
+        return self._d.get("anchor")
+
+    @anchor.setter
+    def anchor(self, v):
+        if v:
+            self._d["anchor"] = v
+        else:
+            self._d.pop("anchor", None)
+
+    def setAnchor_(self, name):
+        self.anchor = name
+
+    @property
+    def componentLayer(self):
+        """The layer of the base glyph that this component draws."""
+        glyph = self.component
+        if glyph is None or self._master is None:
+            return None
+        if self._d.get("smart") or glyph._d.get("smartAxes"):
+            raise ValueError("Kernest does not support componentLayer of a smart component yet.")
+        return glyph.layers[self._master]
 
     @property
     def component(self):
@@ -462,15 +501,10 @@ class GSComponent(_Strict):
             self._d["align"] = False
 
     def applyTransform(self, m):
-        a = self._matrix()
-        x, y = _apply(m, a[4], a[5])
-        self.transform = [
-            m[0] * a[0] + m[2] * a[1], m[1] * a[0] + m[3] * a[1],
-            m[0] * a[2] + m[2] * a[3], m[1] * a[2] + m[3] * a[3], x, y,
-        ]
+        self.transform = _compose(m, self._matrix())
 
     def copy(self):
-        return GSComponent(_data=_copy.deepcopy(self._d), _font=self._font)
+        return GSComponent(_data=_copy.deepcopy(self._d), _font=self._font, _master=self._master)
 
 
 class GSAnchor(_Strict):
@@ -583,6 +617,91 @@ class _Parameters:
 
     def append(self, parameter):
         self._raw().append(parameter._d)
+
+
+class GSBackgroundImage(_Strict):
+    """A layer's picture. A scale of 1 draws one image point per font unit."""
+
+    def __init__(self, path="", _data=None):
+        self._d = _data if _data is not None else {"path": str(path), "x": 0, "y": 0}
+
+    @property
+    def path(self):
+        return self._d["path"]
+
+    @path.setter
+    def path(self, v):
+        self._d["path"] = str(v)
+
+    @property
+    def position(self):
+        return NSPoint(_clean(self._d["x"]), _clean(self._d["y"]))
+
+    @position.setter
+    def position(self, v):
+        x, y = v
+        self._d["x"], self._d["y"] = _clean(x), _clean(y)
+
+    @property
+    def scale(self):
+        return NSPoint(_clean(self._d.get("scaleX", 1)), _clean(self._d.get("scaleY", 1)))
+
+    @scale.setter
+    def scale(self, v):
+        x, y = (v, v) if isinstance(v, (int, float)) else v
+        self._d["scaleX"], self._d["scaleY"] = _clean(x), _clean(y)
+
+    @property
+    def rotation(self):
+        return self._d.get("angle", 0)
+
+    @rotation.setter
+    def rotation(self, v):
+        self._d["angle"] = _clean(v)
+
+    @property
+    def locked(self):
+        return self._d.get("locked", False)
+
+    @locked.setter
+    def locked(self, v):
+        self._d["locked"] = bool(v)
+
+
+class GSAlignmentZone(_Strict):
+    """Read only, as ``GSFontMaster.alignmentZones`` is."""
+
+    def __init__(self, position=0, size=0):
+        self._position, self._size = position, size
+
+    @property
+    def position(self):
+        return self._position
+
+    @property
+    def size(self):
+        return self._size
+
+
+class GSSmartComponentAxis(_Strict):
+    """Read only: one of a smart glyph's own axes."""
+
+    def __init__(self, data):
+        self._d = data
+
+    @property
+    def name(self):
+        return self._d["name"]
+
+    id = name
+
+    @property
+    def bottomValue(self):
+        return _clean(self._d["min"])
+
+    @property
+    def topValue(self):
+        return _clean(self._d["max"])
 
 
 # ---- Layers and glyphs ----
@@ -705,23 +824,21 @@ class GSLayer(_Strict):
     widthMetricsKey = property(lambda s: s._key("width"), lambda s, v: s._set_key("width", v))
 
     # Contents
+    def _wrap(self, s):
+        if s.get("type") == "path":
+            return GSPath(s)
+        return GSComponent(_data=s, _font=self._font(), _master=self.associatedMasterId)
+
     @property
     def shapes(self):
-        font = self._font()
-        return _Proxy(
-            self._d.setdefault("shapes", []),
-            lambda s: GSPath(s) if s.get("type") == "path" else GSComponent(_data=s, _font=font),
-            lambda v: v._d,
-        )
+        return _Proxy(self._d.setdefault("shapes", []), self._wrap, lambda v: v._d)
 
     @shapes.setter
     def shapes(self, values):
         self._d["shapes"] = [v._d for v in list(values)]
 
     def _only(self, kind):
-        font = self._font()
-        wrap = GSPath if kind == "path" else (lambda s: GSComponent(_data=s, _font=font))
-        return _Proxy(self._d.setdefault("shapes", []), wrap, lambda v: v._d, lambda s: s.get("type") == kind)
+        return _Proxy(self._d.setdefault("shapes", []), self._wrap, lambda v: v._d, lambda s: s.get("type") == kind)
 
     def _replace(self, kind, values):
         values = [v._d for v in list(values)]
@@ -737,6 +854,74 @@ class GSLayer(_Strict):
     @anchors.setter
     def anchors(self, values):
         self._d["anchors"] = [v._d for v in list(values)]
+
+    def _base_layer(self, shape, seen):
+        """The layer a component shape draws, or ``None`` if it can't be followed."""
+        font, base = self._font(), shape.get("base")
+        glyph = font.glyphs[base] if font and base not in seen else None
+        if glyph is None:
+            return None
+        if shape.get("smart") or glyph._d.get("smartAxes"):
+            raise ValueError("Kernest does not support decomposing smart components yet.")
+        return glyph.layers[self.associatedMasterId]
+
+    def _decomposed(self, matrix, seen):
+        shapes = []
+        for s in self._d.get("shapes", []):
+            if s.get("type") == "path":
+                path = GSPath(_copy.deepcopy(s))
+                if matrix != _IDENTITY:
+                    path.applyTransform(matrix)
+                    # A mirrored component keeps its outlines' direction.
+                    if matrix[0] * matrix[3] - matrix[1] * matrix[2] < 0:
+                        path.reverse()
+                shapes.append(path._d)
+                continue
+            layer = self._base_layer(s, seen)
+            if layer is None:
+                raise ValueError(f'The component "{s.get("base")}" can\'t be decomposed.')
+            shapes += layer._decomposed(_compose(matrix, s.get("transform", _IDENTITY)), (*seen, s["base"]))
+        return shapes
+
+    def copyDecomposedLayer(self):
+        if self.isSpecialLayer:
+            raise ValueError("Kernest does not support decomposing special layers yet.")
+        data = _copy.deepcopy(self._d)
+        data["shapes"] = self._decomposed(_IDENTITY, (self._glyph.name,) if self._glyph else ())
+        return GSLayer(data, self._glyph)
+
+    def anchorsTraversingComponents(self):
+        """Copies of the layer's anchors and those its components bring along."""
+        def inherited(layer, seen):
+            out = {}
+            for s in layer._d.get("shapes", []):
+                if s.get("type") == "path":
+                    continue
+                base = layer._base_layer(s, seen)
+                if base is None:
+                    continue
+                m = s.get("transform", _IDENTITY)
+                for name, (x, y) in inherited(base, (*seen, s["base"])).items():
+                    # A later component sits on an earlier one, so it wins.
+                    if not name.startswith("_"):
+                        out[name] = _apply(m, x, y)
+            out.update({a["name"]: (a["x"], a["y"]) for a in layer._d.get("anchors", [])})
+            return out
+
+        own = self._glyph.name if self._glyph else None
+        return [GSAnchor(name, (_clean(x), _clean(y))) for name, (x, y) in inherited(self, (own,)).items()]
+
+    @property
+    def backgroundImage(self):
+        image = self._d.get("image")
+        return GSBackgroundImage(_data=image) if image else None
+
+    @backgroundImage.setter
+    def backgroundImage(self, v):
+        if v is None:
+            self._d.pop("image", None)
+        else:
+            self._d["image"] = v._d
 
     @property
     def background(self):
@@ -865,6 +1050,29 @@ class GSGlyph(_Strict):
     note = _text("note")
     productionName = _text("productionName")
 
+    @property
+    def id(self):
+        """Kernest tells glyphs apart by name."""
+        return self.name
+
+    @property
+    def string(self):
+        code = self.unicode
+        return chr(int(code, 16)) if code else None
+
+    @property
+    def smartComponentAxes(self):
+        return tuple(GSSmartComponentAxis(a) for a in self._d.get("smartAxes", []))
+
+    @property
+    def case(self):
+        name = self._info("case")
+        return _CASES.index(name) if name in _CASES else GSNoCase
+
+    @case.setter
+    def case(self, v):
+        self._d["case"] = _CASES[v]
+
     def _info(self, key):
         return self._d.get(key) or (self._font._info.get(self.name) or {}).get(key)
 
@@ -985,6 +1193,12 @@ class GSFontMaster(_Strict):
     italicAngle = _metric("italicAngle")
 
     @property
+    def alignmentZones(self):
+        return tuple(
+            GSAlignmentZone(_clean(z["position"]), _clean(z["size"])) for z in self._d.get("alignmentZones", [])
+        )
+
+    @property
     def axes(self):
         location = self._d.get("location", {})
         return [location.get(a["tag"], a.get("default", 0)) for a in self._font._d.get("axes", [])]
@@ -1016,6 +1230,24 @@ class GSInstance(_Strict):
         self._d["export"] = bool(v)
 
     exports = active
+
+    def _link(key, empty):
+        def get(self):
+            return (self._d.get("styleLink") or {}).get(key, empty)
+
+        def set_(self, v):
+            link = {"bold": False, "italic": False, "base": "", **(self._d.get("styleLink") or {})}
+            link[key] = type(empty)(v or empty)
+            if any(link.values()):
+                self._d["styleLink"] = link
+            else:
+                self._d.pop("styleLink", None)
+
+        return property(get, set_)
+
+    isBold = _link("bold", False)
+    isItalic = _link("italic", False)
+    linkStyle = _link("base", "")
 
     @property
     def axes(self):
@@ -1270,6 +1502,9 @@ class GSFont(_Strict):
     def gridLength(self):
         sub = (self._meta().get("grid") or {}).get("subdivision") or 1
         return self.grid / sub
+
+    def glyphForId_(self, glyph_id):
+        return self.glyphs[glyph_id] if self._by_name(glyph_id) else None
 
     def glyphForUnicode_(self, code):
         data = next((g for g in self._d.get("glyphs", []) if code.upper() in g.get("unicodes", [])), None)

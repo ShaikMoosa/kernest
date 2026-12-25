@@ -3825,4 +3825,7 @@ export const ar: Dict = {
   "Saving…": "جارٍ الحفظ…",
   "The names in other languages of these instances weren't kept: {list}.": "لم تُحفظ أسماء هذه المثيلات باللغات الأخرى: {list}.",
   "A font can't be saved inside itself. Choose a folder outside \"{path}\".": "لا يمكن حفظ الخط داخل نفسه. اختر مجلدًا خارج \"{path}\".",
+  "Ran {name}.": "تم تشغيل {name}.",
+  "Already used by {action}, which comes first.": "يستخدمه {action} بالفعل، وله الأولوية.",
+  "Open the console only when a script prints something or fails": "افتح وحدة التحكم فقط عندما يطبع النص البرمجي شيئًا أو يفشل",
 };
