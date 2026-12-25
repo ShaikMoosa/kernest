@@ -195,6 +195,70 @@ class GlyphsAppTests(unittest.TestCase):
         self.font.newTab("/B ")
         self.assertEqual(self.font._opened(), ["/A \n", "/B "])
 
+    def test_postscript_hints_from_nodes(self):
+        layer = self.layer()
+        nodes = layer.paths[0].nodes
+        hint = GlyphsApp.GSHint()
+        hint.originNode, hint.targetNode = nodes[2], nodes[1]
+        hint.type = GlyphsApp.STEM
+        hint.horizontal = True  # set last, as scripts do
+        layer.addHint_(hint)
+        self.assertEqual(self.raw()["hints"], [{"horizontal": True, "position": 0, "width": 700}])
+        self.assertEqual((hint.originNode, hint.targetNode), (nodes[0], nodes[2]))
+
+        ghost = GlyphsApp.GSHint()
+        ghost.originNode, ghost.type, ghost.horizontal = nodes[2], GlyphsApp.TOPGHOST, True
+        layer.hints.append(ghost)
+        self.assertEqual(self.raw()["hints"][1], {"horizontal": True, "position": 700, "width": 0, "ghostTop": True})
+        self.assertEqual([h.type for h in layer.hints], [GlyphsApp.STEM, GlyphsApp.TOPGHOST])
+        self.assertIsNone(layer.hints[1].targetNode)
+        with self.assertRaisesRegex(ValueError, "between PostScript and TrueType"):
+            layer.hints[0].type = GlyphsApp.TTSTEM
+        del layer.hints[0]
+        self.assertEqual(len(layer.hints), 1)
+
+    def test_truetype_hints(self):
+        layer = self.layer()
+        nodes = layer.paths[0].nodes
+        hint = GlyphsApp.GSHint()
+        hint.type, hint.originNode, hint.targetNode = GlyphsApp.TTSTEM, nodes[0], nodes[1]
+        layer.hints.append(hint)
+        self.assertEqual(self.raw()["ttHints"], [{"kind": "stem", "horizontal": False, "origin": [0, 0], "target": [0, 1]}])
+        self.assertEqual((layer.hints[0].type, layer.hints[0].stem), (GlyphsApp.TTSTEM, -2))
+        for h in layer.hints:
+            h.setStem_(-1)
+        hint.options = GlyphsApp.TTROUNDUP | GlyphsApp.TRIPLE
+        saved = self.raw()["ttHints"][0]
+        self.assertEqual((saved["stem"], saved["rounding"], saved["triple"]), (-1, "roundUp", True))
+        self.assertEqual(layer.hints[0].targetNode, nodes[1])
+
+        # A copy keeps the places of its nodes, so it lands on another layer's.
+        data = {"shapes": [dict(self.raw()["shapes"][0])]}
+        other = GlyphsApp.GSLayer(data)
+        other.hints = [h.copy() for h in layer.hints]
+        self.assertEqual(data["ttHints"], [saved])
+        # A layer without those points refuses the copy, and keeps its own hints.
+        bare = GlyphsApp.GSLayer({"shapes": []})
+        with self.assertRaisesRegex(ValueError, "doesn't have the points"):
+            bare.hints.append(layer.hints[0].copy())
+        with self.assertRaisesRegex(ValueError, "doesn't have the points"):
+            bare.hints = layer.hints
+        self.assertEqual(len(bare.hints), 0)
+
+        layer.hints = None
+        self.assertNotIn("ttHints", self.raw())
+
+    def test_hints_need_nodes_of_their_layer(self):
+        hint = GlyphsApp.GSHint()
+        with self.assertRaisesRegex(ValueError, "originNode"):
+            self.layer().hints.append(hint)
+        hint.type, hint.originNode = GlyphsApp.TTSNAP, GSNode((0, 0))
+        with self.assertRaisesRegex(ValueError, "not on this layer"):
+            self.layer().hints.append(hint)
+        hint.type = GlyphsApp.GSLINE
+        with self.assertRaisesRegex(ValueError, "kind of hint"):
+            self.layer().hints.append(hint)
+
     def test_unsupported_names_say_so(self):
         for action in (lambda: self.layer().removeOverlap(), lambda: setattr(self.layer(), "vertWidth", 5)):
             with self.assertRaisesRegex(AttributeError, "Kernest does not support"):

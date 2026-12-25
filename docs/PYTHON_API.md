@@ -221,14 +221,22 @@ for layer in Glyphs.font.selectedLayers:
 | `Glyphs` | `font`, `fonts`, `defaults` (for one run), `glyphInfoForName`, `localize`, `showNotification` |
 | `GSFont` | names and versions, `upm`, `glyphs`, `masters`, `selectedFontMaster`, `selectedLayers`, `instances`, `axes`, `customParameters`, `grid`, kerning, `newTab`, `currentTab`, `tabs` |
 | `GSGlyph` | `name`, `unicode`, `export`, kerning groups, `category`, `subCategory`, `script`, `note`, `tags`, `layers` |
-| `GSLayer` | `width`, `LSB`, `RSB`, `bounds`, metrics keys, `shapes`, `paths`, `components`, `anchors`, `background`, `backgroundImage`, `anchorsTraversingComponents`, `copyDecomposedLayer`, `applyTransform`, `copy`, `clear` |
+| `GSLayer` | `width`, `LSB`, `RSB`, `bounds`, metrics keys, `shapes`, `paths`, `components`, `anchors`, `background`, `backgroundImage`, `anchorsTraversingComponents`, `copyDecomposedLayer`, `applyTransform`, `copy`, `clear`, `hints` |
 | `GSPath`, `GSNode` | `nodes`, `closed`, `bounds`, `area`, `direction`, `reverse`; `position`, `type`, `smooth` |
 | `GSComponent`, `GSAnchor` | name, `position`, `transform`, `automaticAlignment`, `anchor`, `componentLayer` |
 | `GSFontMaster`, `GSInstance` | `alignmentZones` (read only); `isBold`, `isItalic`, `linkStyle` |
 
 A glyph also has `id` (its name), `string`, `case` and `smartComponentAxes`
-(read only), and `font.glyphForId_` finds it again. Hints and the feature code
-as `GSFeature` objects are not available yet.
+(read only), and `font.glyphForId_` finds it again. The feature code as
+`GSFeature` objects is not available yet.
+
+`layer.hints` holds `GSHint` objects: PostScript stem and ghost hints (`STEM`,
+`TOPGHOST`, `BOTTOMGHOST`) and TrueType instructions (`TTSNAP`, `TTSTEM`,
+`TTSHIFT`, `TTINTERPOLATE`, `TTDIAGONAL`, `TTDELTA`), with `originNode`,
+`targetNode`, `otherNode1`, `otherNode2`, `horizontal`, `options` and `stem`.
+Kernest keeps a PostScript hint as a position and a width, so it stays put when its
+nodes move, and `originNode` is then whichever node lies on that edge, or `None`.
+Corner and cap components are not reached through `hints`.
 
 A name that isn't here raises `Kernest does not support … yet`, so a script doesn't
 half-work without saying so. A tab the script creates or changes opens when it
