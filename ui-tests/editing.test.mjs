@@ -1,0 +1,122 @@
+// The basic editing steps, done with the real mouse and keyboard in the real app
+// (SMO-532). They are the safety net for the editor split, so they act only on
+// what a user sees and check the result with the Rust side, not with the screen.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { launch } from "./app.mjs";
+
+/** Waits until `check` passes; edits reach the font a moment after the gesture. */
+async function eventually(check, timeout = 15_000) {
+  const until = Date.now() + timeout;
+  for (;;) {
+    try {
+      return await check();
+    } catch (e) {
+      if (Date.now() > until) throw e;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+}
+
+const points = (path) => path.nodes.map((n) => [n.x, n.y]);
+
+test("open the sample, draw, move a point, undo, kern and export", { timeout: 240_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  let masterId;
+  let original;
+  let drawn;
+  let corner;
+
+  const paths = async () => (await app.invoke("glyph_layer", { glyph: "n", masterId })).paths;
+  /** A step that fails leaves nothing for the next one to work on. */
+  const step = async (name, run) => {
+    let failure;
+    await t.test(name, () => run().catch((e) => { failure = e; throw e; }));
+    if (failure) throw failure;
+  };
+
+  await step("open the sample font", async () => {
+    await page.getByRole("button", { name: /Explore a sample font/ }).click();
+    await page.getByRole("button", { name: /Continue/ }).click();
+    await page.locator('[data-glyph="n"]').dblclick();
+    await page.locator("svg.canvas").waitFor();
+    masterId = (await app.invoke("font_view", { masterId: null })).masterId;
+    original = await paths();
+    assert.ok(original.length > 0, "the sample's n has shapes");
+  });
+
+  await step("draw a rectangle", async () => {
+    const box = await page.locator("svg.canvas").boundingBox();
+    // Below the baseline, where the n has nothing to snap to or hit.
+    const from = { x: box.x + box.width * 0.38, y: box.y + box.height * 0.72 };
+    corner = { x: box.x + box.width * 0.55, y: box.y + box.height * 0.8 };
+    await page.keyboard.press("f");
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(corner.x, corner.y, { steps: 8 });
+    await page.mouse.up();
+    drawn = await eventually(async () => {
+      const now = await paths();
+      assert.equal(now.length, original.length + 1);
+      return now;
+    });
+    assert.equal(drawn.at(-1).nodes.length, 4);
+  });
+
+  await step("move one of its points", async () => {
+    await page.keyboard.press("v");
+    // Click empty canvas first: a selected shape would move as a whole.
+    const box = await page.locator("svg.canvas").boundingBox();
+    await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.9);
+    await page.mouse.move(corner.x, corner.y);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + 40, corner.y, { steps: 8 });
+    await page.mouse.up();
+    await eventually(async () => {
+      const before = points(drawn.at(-1));
+      const after = points((await paths()).at(-1));
+      const moved = after.filter(([x, y], i) => x !== before[i][0] || y !== before[i][1]);
+      assert.equal(moved.length, 1, "exactly one point moved");
+      assert.ok(moved[0][0] > before[after.indexOf(moved[0])][0], "it moved to the right");
+    });
+  });
+
+  await step("undo the move, then the rectangle", async () => {
+    await page.keyboard.press("Control+z");
+    await eventually(async () => assert.deepEqual((await paths()).map(points), drawn.map(points)));
+    await page.keyboard.press("Control+z");
+    await eventually(async () => assert.deepEqual((await paths()).map(points), original.map(points)));
+  });
+
+  await step("add a kerning pair", async () => {
+    await page.keyboard.press("Control+Shift+K");
+    const kerning = async () => JSON.stringify(await app.invoke("kerning_list", { masterId, direction: "ltr" }));
+    assert.doesNotMatch(await kerning(), /-37\b/, "the pair is not there yet");
+    const row = page.locator(".kern-table .add-row");
+    await row.locator("input").nth(0).fill("n");
+    await row.locator("input").nth(1).fill("-37");
+    await row.locator("input").nth(2).fill("o");
+    await row.getByRole("button", { name: "Add pair" }).click();
+    await eventually(async () => {
+      assert.match(await kerning(), /-37\b/);
+    });
+  });
+
+  await step("export the font", async () => {
+    await page.keyboard.press("Control+e");
+    const dialog = page.getByRole("dialog");
+    await dialog.locator(".dest-input").fill(app.exportDir);
+    await dialog.getByRole("button", { name: /^Export( \d+ fonts?)?$/ }).click();
+    await eventually(async () => {
+      const fonts = readdirSync(app.exportDir, { recursive: true }).filter((f) => /\.(ttf|otf|woff2?)$/i.test(f));
+      assert.ok(fonts.length > 0, "a font file was written");
+      for (const f of fonts) assert.ok(statSync(join(app.exportDir, f)).size > 1000, `${f} is not empty`);
+    }, 90_000);
+  });
+
+  assert.deepEqual(app.errors, [], "no script errors in the app");
+});
