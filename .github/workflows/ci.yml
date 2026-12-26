@@ -46,7 +46,7 @@ jobs:
       - name: Typecheck and build frontend
         run: npm run build
 
-      - name: Translations complete (Spanish, Arabic)
+      - name: Translations complete (Spanish, Arabic, Chinese)
         run: npm run check:i18n
 
       # Node's test runner expands the glob, so new scripts/*.test.mjs files are picked up.

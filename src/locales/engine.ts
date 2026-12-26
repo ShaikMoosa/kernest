@@ -98,7 +98,7 @@ export const ENGINE_MESSAGES = [
   "Save the report outside the font source package.",
   "Could not save the report: {e}",
   "Choose System, Light or Dark for the theme.",
-  "Choose English, Spanish or Arabic.",
+  "Choose English, Spanish, Arabic or Chinese.",
   "Choose Small, Medium or Large for the handles.",
   "Text line width must be between 1000 and 100000.",
   "Use a six-digit hex colour, such as #5b4bff.",

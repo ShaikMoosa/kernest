@@ -193,7 +193,7 @@ export const ar: Dict = {
   "Save the report outside the font source package.": "احفظ التقرير خارج حزمة مصدر الخط.",
   "Could not save the report: {e}": "تعذر حفظ التقرير: {e}",
   "Choose System, Light or Dark for the theme.": "اختر النظام أو الفاتح أو الداكن للسمة.",
-  "Choose English, Spanish or Arabic.": "اختر الإنجليزية أو الإسبانية أو العربية.",
+  "Choose English, Spanish, Arabic or Chinese.": "اختر الإنجليزية أو الإسبانية أو العربية أو الصينية.",
   "Choose Small, Medium or Large for the handles.": "اختر صغيرًا أو متوسطًا أو كبيرًا للمقابض.",
   "Use a six-digit hex colour, such as #5b4bff.": "استخدم لونًا سداسيًا من ست خانات، مثل #5b4bff.",
   "The getting-started settings are invalid.": "إعدادات البدء غير صالحة.",

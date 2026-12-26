@@ -1,5 +1,5 @@
-// Checks the translations: every UI string passed to t() / tn() has a Spanish and an
-// Arabic translation with the same {placeholders}, and no translation is left over.
+// Checks the translations: every UI string passed to t() / tn() has a Spanish, Arabic and
+// Chinese translation with the same {placeholders}, and no translation is left over.
 // Also lists English text in components that isn't passed through t() (so it would
 // never be translated). Run: npm run check:i18n
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -41,8 +41,7 @@ if (process.argv.includes("--keys")) {
   process.exit(0);
 }
 
-// Chinese has no plural forms, so these markers are dropped in the Chinese text.
-const ENGLISH_ONLY = new Set(["s", "was", "are", "is"]);
+const ENGLISH_ONLY = new Set(["s", "was", "are"]);
 const holes = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
 let problems = 0;
 const report = (msg) => { problems++; console.log(msg); };
@@ -89,5 +88,5 @@ for (const f of sources.filter((f) => f.endsWith(".tsx"))) {
   });
 }
 
-console.log(problems ? `\n${problems} problem(s); ${keys.size} strings.` : `Translations complete: ${keys.size} strings in Spanish and Arabic.`);
+console.log(problems ? `\n${problems} problem(s); ${keys.size} strings.` : `Translations complete: ${keys.size} strings in Spanish, Arabic and Chinese.`);
 process.exit(problems ? 1 : 0);

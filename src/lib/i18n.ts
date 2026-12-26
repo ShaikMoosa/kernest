@@ -37,8 +37,11 @@ export function loadLanguage(): Lang {
   } catch {
     // Use the system language.
   }
-  const sys = (navigator.language || "en").slice(0, 2).toLowerCase();
-  return sys === "es" || sys === "ar" || sys === "zh" ? sys : "en";
+  const sys = (navigator.language || "en").toLowerCase();
+  // Only Simplified Chinese is translated; Traditional Chinese systems stay in English.
+  if (/^zh(-(cn|sg|hans.*))?$/.test(sys)) return "zh";
+  const short = sys.slice(0, 2);
+  return short === "es" || short === "ar" ? short : "en";
 }
 
 export function language(): Lang {
