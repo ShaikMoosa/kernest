@@ -2037,6 +2037,7 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 .project-variable-item { display: flex; flex-direction: column; gap: var(--k-space-4); margin-block-end: var(--k-space-8); }
 .project-variable-item .text-input { min-width: 0; flex: 1; }
 .plugin-manager { width: min(56rem, 94vw); }
+.dialog.plugin-manager { max-height: calc(100vh - 64px); }
 .plugin-manager .dialog-body { display: flex; flex-direction: column; gap: var(--k-space-8); }
 .plugin-manager-filters { flex-wrap: wrap; }
 .plugin-manager-filters fieldset { border: 0; margin: 0; }

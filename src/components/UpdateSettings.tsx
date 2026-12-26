@@ -25,7 +25,7 @@ export function UpdateSettings({ enabled, info, onToggle, beta, onBeta, onCheck 
     <label className="check-row"><input type="checkbox" checked={beta} disabled={busy} onChange={e => { const checked = e.target.checked; run(() => onBeta(checked)); }} />{t("Also offer beta versions")}</label>
     <p className="k-caption muted">{t("When enabled, Kernest checks GitHub Releases at most once a day. It only shows a notice and never installs updates automatically.")}</p>
     {!enabled && <p className="notice k-caption">{t("Update checking is off. No update requests are sent.")}</p>}
-    {enabled && info?.latestVersion && <p role="status" className="notice k-label">{info.available ? t("Kernest {version} is available.", { version: info.latestVersion }) : beta ? t("You have the latest version.") : t("You have the latest stable version.")}</p>}
+    {enabled && info?.latestVersion && <output className="notice k-label">{info.available ? t("Kernest {version} is available.", { version: info.latestVersion }) : beta ? t("You have the latest version.") : t("You have the latest stable version.")}</output>}
     {enabled && info?.checkedAt && <p className="k-caption muted">{t("Last checked: {time}", { time: new Date(info.checkedAt * 1000).toLocaleString(document.documentElement.lang) })}</p>}
     {(error || (enabled && info?.error)) && <p role="alert" className="notice notice-warning">{error ?? translateMessage(info!.error!)}</p>}
   </section>;

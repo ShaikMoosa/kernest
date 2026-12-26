@@ -172,12 +172,12 @@ export function ProjectDialog({ view, onChange, onClose }: Props) {
               <div className="project-list">
                 <ul aria-label={t("Instances")}>
                   {draft.map((inst, i) => (
-                    <li key={`${inst.familyName ?? ""}-${inst.name}-${i}`} draggable={!busy}
+                    <li key={`${inst.familyName ?? ""}-${inst.name}-${i}`}>
+                      <button type="button" className={`project-item${i === selected ? " is-selected" : ""}${inst.export === false ? " muted" : ""}`} aria-pressed={i === selected} onClick={() => setSelected(i)} draggable={!busy}
                       onDragStart={(e) => { e.dataTransfer.setData("text/plain", inst.name); e.dataTransfer.effectAllowed = "move"; setDragged(i); }}
                       onDragEnd={() => setDragged(null)}
                       onDragOver={(e) => { if (dragged !== null) e.preventDefault(); }}
                       onDrop={(e) => { e.preventDefault(); if (dragged !== null && dragged !== i) commit(moveItem(draft, dragged, i - dragged), i); setDragged(null); }}>
-                      <button type="button" className={`project-item${i === selected ? " is-selected" : ""}${inst.export === false ? " muted" : ""}`} aria-pressed={i === selected} onClick={() => setSelected(i)}>
                         <span className="k-body">{inst.name}</span>
                         {inst.familyName && <span className="k-caption muted">{inst.familyName}</span>}
                       </button>

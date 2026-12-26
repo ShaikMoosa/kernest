@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { VariableAxisSubset, VariableFontSetting } from "../lib/backend";
 import type { ProjectAxis } from "../lib/project";
 import { CloseIcon } from "./Icons";
@@ -15,7 +15,12 @@ interface Props {
 /** The project's variable font settings (SMO-503): name, file name and axis ranges. */
 export function VariableFontList({ fonts, axes, family, busy, onChange }: Props) {
   const [draft, setDraft] = useState(fonts);
-  useEffect(() => { setDraft(fonts); }, [fonts]);
+  // A new list from the project replaces what was being typed.
+  const [from, setFrom] = useState(fonts);
+  if (from !== fonts) {
+    setFrom(fonts);
+    setDraft(fonts);
+  }
 
   const commit = (next = draft) => {
     if (JSON.stringify(next) !== JSON.stringify(fonts)) onChange(next);

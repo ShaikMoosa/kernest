@@ -1347,7 +1347,7 @@ export default function App() {
     return true;
   };
   const installDroppedRef = useRef(installDropped);
-  installDroppedRef.current = installDropped;
+  useEffect(() => { installDroppedRef.current = installDropped; });
 
   /** A filter plug-in runs over the chosen glyphs as one undo step; errors stay in the dialog. */
   const applyPluginFilter = async (plugin: PluginInfo, params: Record<string, number | string | boolean>, glyphs: string[]) => {
@@ -2160,7 +2160,8 @@ export default function App() {
       ],
     },
   ];
-  menuActionsRef.current = menuActions(menus, new Set(scripts.map((x) => x.name)));
+  const actions = menuActions(menus, new Set(scripts.map((x) => x.name)));
+  useEffect(() => { menuActionsRef.current = actions; });
 
   const title = font ? `${font.path ? fileName(font.path.replace(/[\\/]+$/, "")) : font.familyName}${status.dirty ? ` • ${t("Edited")}` : ""} — Kernest` : "Kernest";
 
@@ -2502,7 +2503,7 @@ export default function App() {
           onSetPluginEnabled={setPluginEnabled}
           onSetShortcut={setShortcut}
           onResetShortcuts={resetShortcuts}
-          menuActions={menuActionsRef.current}
+          menuActions={actions}
           onSetPythonPath={setPythonPath}
           onOpenPluginsFolder={openPluginsFolder}
           onReloadPlugins={reloadPlugins}

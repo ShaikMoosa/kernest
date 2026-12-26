@@ -74,8 +74,8 @@ export function PluginManagerDialog({ plugins, scripts, repositories, onChanged,
 
   const fail = (e: unknown) => setError(translateMessage(errorMessage(e)));
 
+  /** Reads the lists again; `loading` is set by whoever asks, and starts true. */
   const load = useCallback(() => {
-    setLoading(true);
     backend.listPythonModules().then(setModules, () => {});
     backend.fetchCatalogue().then(
       (c) => { setEntries(c.entries); setProblems(c.problems); },
@@ -112,6 +112,7 @@ export function PluginManagerDialog({ plugins, scripts, repositories, onChanged,
     try {
       await work();
       onChanged();
+      setLoading(true);
       load();
     } catch (e) {
       fail(e);
@@ -160,7 +161,7 @@ export function PluginManagerDialog({ plugins, scripts, repositories, onChanged,
 
   return (
     <div className="scrim" role="presentation">
-      <div className="dialog plugin-manager" role="dialog" aria-modal="true" aria-labelledby="plugin-manager-title">
+      <dialog open className="dialog plugin-manager dialog-native" aria-modal="true" aria-labelledby="plugin-manager-title">
         <header className="dialog-header">
           <h2 id="plugin-manager-title" className="k-subtitle">{t("Plugin Manager")}</h2>
           <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onClose}><CloseIcon /></button>
@@ -216,7 +217,7 @@ export function PluginManagerDialog({ plugins, scripts, repositories, onChanged,
           <label className="field">
             <span className="k-label">{t("Repositories — extra repository (one address per line)")}</span>
             <textarea className="text-input plugin-manager-repos" rows={2} value={extra} spellCheck={false} onChange={(e) => setExtra(e.target.value)}
-              onBlur={() => { if (extra.trim() !== repositories.join("\n")) onSetRepositories(extra.split("\n")).then(() => { setError(null); load(); }, fail); }} />
+              onBlur={() => { if (extra.trim() !== repositories.join("\n")) onSetRepositories(extra.split("\n")).then(() => { setError(null); setLoading(true); load(); }, fail); }} />
             <span className="k-caption muted">{t("Whoever runs a repository decides what its plug-ins do. Add only ones you trust.")}</span>
           </label>
           <label className="check-row">
@@ -230,7 +231,7 @@ export function PluginManagerDialog({ plugins, scripts, repositories, onChanged,
             <button type="button" className="btn btn-secondary btn-sm" disabled={!isTauri} onClick={onOpenPluginsFolder}>{t("Open Plugins Folder")}</button>
           </div>
         </div>
-      </div>
+      </dialog>
     </div>
   );
 }
