@@ -22,7 +22,7 @@ async function eventually(check, timeout = 15_000) {
 
 const points = (path) => path.nodes.map((n) => [n.x, n.y]);
 
-test("open the sample, draw, move a point, undo, kern and export", { timeout: 240_000 }, async (t) => {
+test("open the sample, draw, move a point, undo, kern and export", { timeout: 360_000 }, async (t) => {
   const app = await launch();
   t.after(() => app.close());
   const { page } = app;

@@ -20,7 +20,8 @@ const freePort = () => new Promise((resolve, reject) => {
 });
 
 async function connect(port, child) {
-  const until = Date.now() + 60_000;
+  // A newly built program can be held for minutes while antivirus checks it.
+  const until = Date.now() + 180_000;
   for (;;) {
     if (child.exitCode !== null) throw new Error("Kernest closed at start. Is another UI test still running?");
     try {
@@ -47,13 +48,34 @@ export async function launch() {
     },
   });
 
-  const browser = await connect(port, child);
-  const context = browser.contexts()[0];
-  const page = context.pages()[0] ?? (await context.waitForEvent("page"));
-  page.setDefaultTimeout(30_000);
+  /** Ends the whole tree: WebView2's helper processes hold the profile open. */
+  const stop = async () => {
+    if (child.exitCode !== null) return;
+    const gone = new Promise((r) => child.once("exit", r));
+    execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    await gone;
+  };
+  // A run that stalls must not leave the app behind or wait for ever.
+  const watchdog = setTimeout(() => {
+    console.error("The UI test ran too long; closing Kernest.");
+    stop();
+  }, 300_000);
+  watchdog.unref();
+
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  await page.waitForLoadState();
+  let browser, page;
+  try {
+    browser = await connect(port, child);
+    const context = browser.contexts()[0];
+    page = context.pages()[0] ?? (await context.waitForEvent("page"));
+    page.setDefaultTimeout(30_000);
+    page.on("pageerror", (e) => errors.push(e.message));
+    // The window starts on a blank page; wait until the app itself is drawn.
+    await page.locator(".menubar").waitFor({ timeout: 120_000 });
+  } catch (e) {
+    await stop();
+    throw e;
+  }
 
   return {
     page,
@@ -62,13 +84,10 @@ export async function launch() {
     /** Asks the Rust side directly: what the font holds, whatever the screen shows. */
     invoke: (command, args) => page.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a), [command, args ?? {}]),
     async close() {
+      // The app goes first: with it gone, closing the connection cannot hang.
+      clearTimeout(watchdog);
+      await stop();
       await browser.close().catch(() => {});
-      // The whole tree: WebView2's helper processes hold the profile open.
-      if (child.exitCode === null) {
-        const gone = new Promise((r) => child.once("exit", r));
-        execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
-        await gone;
-      }
       try {
         rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
       } catch {
