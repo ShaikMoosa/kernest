@@ -4014,7 +4014,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           <span className="k-caption muted">{namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
         </header>
         </>}
-        {namedPath !== null && <ShapeName name={paths[namedPath].name ?? ""} placeholder={t("Path {n}", { n: namedPath + 1 })} disabled={!!layer.glyphLocked} onRename={(name) => renamePath(namedPath, name)} />}
+        {namedPath !== null && <ShapeName key={namedPath} name={paths[namedPath].name ?? ""} placeholder={t("Path {n}", { n: namedPath + 1 })} disabled={!!layer.glyphLocked} onRename={(name) => renamePath(namedPath, name)} />}
         {pointMode && (
           <PointPanel paths={paths} selection={selection} locked={!!layer.glyphLocked} glyph={glyph} masterId={masterId} glyphNames={glyphNames}
             position={<>{showInfo && positionSection}{alignSection}</>} fit={fitSection} runCommand={runCommand}

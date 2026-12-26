@@ -316,6 +316,12 @@ export function levelHandles(paths: EditPath[], selection: ReadonlySet<string>):
       return h && !isOn(h) ? [{ h, dx: h.x - node.x, dy: h.y - node.y }] : [];
     });
     if (!handles.length) continue;
+    // A smooth point's one handle beside a straight segment stays in line with it:
+    // turning it would put a kink in the point.
+    if (node.smooth && handles.length === 1 && [-1, 1].some((d) => {
+      const beside = path.nodes[path.closed ? (ni + d + count) % count : ni + d];
+      return !!beside && isOn(beside);
+    })) continue;
     const longest = handles.reduce((a, b) => (Math.hypot(b.dx, b.dy) > Math.hypot(a.dx, a.dy) ? b : a));
     for (const one of handles) {
       const lead = node.smooth ? longest : one;

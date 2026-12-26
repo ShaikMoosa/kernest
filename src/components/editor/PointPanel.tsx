@@ -33,6 +33,19 @@ interface Props {
 /** Letters that share stems and arches with each other. */
 const PEERS = [["n", "h", "m", "u", "o"], ["H", "I", "E", "O", "N"]];
 
+function kindOf(smooth: boolean[]): string {
+  if (!smooth.length) return "";
+  if (smooth.every(Boolean)) return "smooth";
+  return smooth.some(Boolean) ? "" : "corner";
+}
+
+/** How this thickness sits beside other letters', as a pill. */
+function Compared({ to }: { to: NonNullable<ReturnType<typeof compareThickness>> }) {
+  if ("same" in to) return <span className="pill pill-group">{t("Same as {glyphs}", { glyphs: to.same.join(", ") })}</span>;
+  const words = to.diff < 0 ? t("{n} thinner than {glyph}", { n: -to.diff, glyph: to.name }) : t("{n} thicker than {glyph}", { n: to.diff, glyph: to.name });
+  return <span className="pill">{words}</span>;
+}
+
 function useOthers(glyph: string, masterId: string, names: ReadonlySet<string>) {
   const [others, setOthers] = useState<{ name: string; all: Thickness[] }[]>([]);
   const peers = (PEERS.find((list) => list.includes(glyph)) ?? (/^\p{Lu}/u.test(glyph) ? PEERS[1] : PEERS[0])).filter((p) => p !== glyph && names.has(p)).join(" ");
@@ -50,7 +63,8 @@ export function PointPanel({ paths, selection, locked, glyph, masterId, glyphNam
   const on = [...selection].map(parseKey).filter(([pi, ni]) => paths[pi]?.nodes[ni] && isOn(paths[pi].nodes[ni]));
   const one = on.length === 1 && selection.size === 1 ? on[0] : null;
   const smooth = on.map(([pi, ni]) => paths[pi].nodes[ni].smooth);
-  const kind = !smooth.length ? "" : smooth.every(Boolean) ? "smooth" : smooth.some(Boolean) ? "" : "corner";
+  // Which the points all are: "" when there are none, or they differ.
+  const kind = kindOf(smooth);
   const setKind = (to: string) => {
     const want = to === "smooth";
     const next = toggleSmooth(paths, new Set(on.filter(([pi, ni]) => paths[pi].nodes[ni].smooth !== want).map(([pi, ni]) => nodeKey(pi, ni))));
@@ -128,9 +142,7 @@ export function PointPanel({ paths, selection, locked, glyph, masterId, glyphNam
         <p className="point-measure">
           <span>{mine.axis === "stem" ? t("Stem here") : t("Bar or arch here")}</span>
           <b>{mine.width}</b>
-          {compared && ("same" in compared
-            ? <span className="pill pill-group">{t("Same as {glyphs}", { glyphs: compared.same.join(", ") })}</span>
-            : <span className="pill">{compared.diff < 0 ? t("{n} thinner than {glyph}", { n: -compared.diff, glyph: compared.name }) : t("{n} thicker than {glyph}", { n: compared.diff, glyph: compared.name })}</span>)}
+          {compared && <Compared to={compared} />}
         </p>
       </Fold>
     )}

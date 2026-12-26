@@ -39,9 +39,10 @@ fn closed_outline(layer: &Layer) -> (BezPath, Vec<usize>) {
 }
 
 /// Replaces the shapes at `used` with the closed contours of `result`, cleaned of
-/// points that sit on a straight line between their neighbours.
-fn replace_outline(layer: &mut Layer, used: &[usize], result: &BezPath) {
-    let mut new_paths: Vec<Shape> = subpaths(result)
+/// points that sit on a straight line between their neighbours. With `keep_names`,
+/// each replaced shape's name goes to the contour that now lies where it did.
+fn replace_outline(layer: &mut Layer, used: &[usize], result: &BezPath, keep_names: bool) {
+    let mut contours: Vec<Path> = subpaths(result)
         .into_iter()
         .filter_map(|(b, _)| from_bez(&b, true))
         .map(|mut p| {
@@ -49,8 +50,18 @@ fn replace_outline(layer: &mut Layer, used: &[usize], result: &BezPath) {
             p
         })
         .filter(|p| p.nodes.len() >= 3)
-        .map(Shape::Path)
         .collect();
+    if keep_names {
+        let sources: Vec<&Path> = used
+            .iter()
+            .filter_map(|&i| match &layer.shapes[i] {
+                Shape::Path(p) if !p.name.is_empty() => Some(p),
+                _ => None,
+            })
+            .collect();
+        name_by_place(&sources, &mut contours);
+    }
+    let mut new_paths: Vec<Shape> = contours.into_iter().map(Shape::Path).collect();
     let mut out = Vec::with_capacity(layer.shapes.len() + new_paths.len());
     let first = used.first().copied();
     for (i, s) in layer.shapes.drain(..).enumerate() {
@@ -62,6 +73,30 @@ fn replace_outline(layer: &mut Layer, used: &[usize], result: &BezPath) {
         }
     }
     layer.shapes = out;
+}
+
+/// Gives each source's name to the unnamed result whose bounds are nearest its own.
+fn name_by_place(sources: &[&Path], results: &mut [Path]) {
+    let bounds = |p: &Path| {
+        p.nodes.iter().fold(
+            [f64::MAX, f64::MAX, f64::MIN, f64::MIN],
+            |[left, bottom, right, top], n| {
+                [left.min(n.x), bottom.min(n.y), right.max(n.x), top.max(n.y)]
+            },
+        )
+    };
+    for source in sources {
+        let at = bounds(source);
+        let distance =
+            |p: &Path| -> f64 { bounds(p).iter().zip(at).map(|(a, b)| (a - b).abs()).sum() };
+        if let Some(best) = results
+            .iter_mut()
+            .filter(|p| p.name.is_empty())
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+        {
+            best.name.clone_from(&source.name);
+        }
+    }
 }
 
 /// Removes line points that lie on the straight line between two line neighbours.
@@ -166,7 +201,7 @@ pub fn extrude(layer: &mut Layer, angle: f64, offset: f64, keep_original: bool) 
     } else {
         boolean(result, closed_outline(layer).0, BinaryOp::Difference)
     };
-    replace_outline(layer, &used, &result);
+    replace_outline(layer, &used, &result, true);
     true
 }
 
@@ -204,7 +239,7 @@ pub fn hatch(layer: &mut Layer, angle: f64, spacing: f64, thickness: f64) -> boo
     }
     let place = Affine::translate(centre.to_vec2()) * Affine::rotate(angle.to_radians());
     let result = boolean(bez, place * bars, BinaryOp::Intersection);
-    replace_outline(layer, &used, &result);
+    replace_outline(layer, &used, &result, false);
     true
 }
 
@@ -309,7 +344,7 @@ pub fn rounded_font(layer: &mut Layer, radius: f64) -> bool {
     };
     let opened = grow(shrink(bez));
     let result = shrink(grow(opened));
-    replace_outline(layer, &used, &result);
+    replace_outline(layer, &used, &result, true);
     true
 }
 
@@ -571,5 +606,28 @@ mod tests {
         assert!(!extrude(&mut l, 45.0, 30.0, true));
         assert!(!rounded_font(&mut l, 10.0));
         assert_eq!(paths(&l)[0], &locked);
+    }
+
+    #[test]
+    fn rounding_the_font_keeps_shape_names() {
+        let mut stem = rect(0.0, 0.0, 100.0, 700.0);
+        stem.name = "Stem".into();
+        let mut bar = rect(300.0, 0.0, 200.0, 100.0);
+        bar.name = "Crossbar".into();
+        let mut l = layer_with(vec![stem, bar]);
+        assert!(rounded_font(&mut l, 20.0));
+        let mut named: Vec<(String, bool)> = l
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Path(p) => Some((p.name.clone(), p.nodes.iter().all(|n| n.x < 200.0))),
+                _ => None,
+            })
+            .collect();
+        named.sort();
+        assert_eq!(
+            named,
+            [("Crossbar".to_string(), false), ("Stem".to_string(), true)]
+        );
     }
 }

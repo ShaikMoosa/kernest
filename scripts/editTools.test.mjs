@@ -255,6 +255,11 @@ test("an S-curve shows one inflection; bulges and lines none", () => {
   assert.deepEqual(inflectionPoints([bulge, sq]), []);
 });
 
+test("level handles keeps a smooth node's handle in line with the straight segment beside it", () => {
+  const path = { closed: false, nodes: [on(0, 0), on(100, 100, "line", true), off(130, 130), off(170, 130), on(200, 100, "curve")] };
+  assert.equal(levelHandles([path], new Set(["0:1"])), null);
+});
+
 test("level handles turns a smooth node's two handles onto one axis", () => {
   const n = (x, y, kind = "offcurve", smooth = false) => ({ x, y, kind, smooth });
   const path = { closed: false, nodes: [n(0, 0, "line"), n(0, 50), n(60, 108), n(100, 100, "curve", true), n(130, 94), n(200, 40), n(200, 0, "curve")] };

@@ -19,16 +19,18 @@ export function AddMenu({ groups, onClose }: { groups: AddGroup[]; onClose: () =
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const picked = useRef(false);
   useEffect(() => {
-    // Back to whatever had the keyboard, once the menu is gone.
+    // Closed without picking: back to whatever had the keyboard. After a pick it
+    // stays with what the pick opened.
     const before = document.activeElement as HTMLElement | null;
     field.current?.focus();
-    return () => before?.focus?.();
+    return () => { if (!picked.current) before?.focus?.(); };
   }, []);
 
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown = groups.map((g) => ({ ...g, items: g.items.filter((i) => words.every((w) => `${i.label} ${i.words ?? ""} ${g.title}`.toLowerCase().includes(w))) })).filter((g) => g.items.length);
-  const pick = (item: AddItem) => { if (item.blocked) return; onClose(); item.run(); };
+  const pick = (item: AddItem) => { if (item.blocked) return; picked.current = true; onClose(); item.run(); };
 
   const onKey = (e: KeyboardEvent) => {
     // The menu owns the keyboard: nothing reaches the canvas.

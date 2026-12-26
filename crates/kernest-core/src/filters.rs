@@ -163,6 +163,9 @@ pub fn offset_curve(
                     if !make_stroke && parts.len() == 1 {
                         keep_start_and_direction(p, &mut parts[0]);
                     }
+                    for part in &mut parts {
+                        part.name.clone_from(&p.name);
+                    }
                     changed = true;
                     out.extend(parts.into_iter().map(Shape::Path));
                     continue;
@@ -686,5 +689,17 @@ mod tests {
             y: 0.0,
         }];
         assert_eq!(signature(&l), vec![4]);
+    }
+
+    #[test]
+    fn offset_keeps_the_shape_name() {
+        let mut l = rect(100.0);
+        for s in &mut l.shapes {
+            if let Shape::Path(p) = s {
+                p.name = "Stem".into();
+            }
+        }
+        assert!(offset_curve(&mut l, 10.0, 10.0, false, None));
+        assert!(matches!(&l.shapes[0], Shape::Path(p) if p.name == "Stem"));
     }
 }
