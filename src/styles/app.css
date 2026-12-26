@@ -978,7 +978,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .hints-body { flex-direction: column; align-items: stretch; max-height: 240px; overflow: auto; }
 .hint-row { display: flex; align-items: flex-end; gap: var(--k-space-8); }
 .hint-row .select { height: var(--k-control-md); }
-.hints-add { display: flex; gap: var(--k-space-8); }
+.hints-add { display: flex; flex-wrap: wrap; gap: var(--k-space-8); }
 /* SMO-488: the Image and Background panels. */
 .image-section, .background-section { display: flex; flex-direction: column; align-items: flex-start; gap: var(--k-space-8); }
 .image-section > .left-toggle, .background-section > .left-toggle { flex: none; align-self: stretch; gap: var(--k-space-8); padding: 0; }
@@ -1008,6 +1008,18 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .hint-band.is-auto { opacity: 0.08; }
 .hint-ghost { stroke: var(--k-editor-hint-color, var(--k-accent-default)); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.8; }
 .hint-ghost.is-auto { opacity: 0.4; }
+/* SMO-497: the badges and drag markers of manual PostScript hints. */
+.pshint-badge { cursor: pointer; }
+.pshint-badge rect { fill: var(--k-bg-surface); stroke: var(--k-border-default); }
+.pshint-badge text { fill: var(--k-text-primary); font-size: 12px; user-select: none; }
+.pshint.is-selected .pshint-badge rect { stroke: var(--k-accent-default); stroke-width: 2; }
+.pshint-marker { fill: var(--k-accent-default); stroke: var(--k-bg-surface); stroke-width: 1.5; cursor: grab; }
+.pshint-selected { display: flex; flex-direction: column; gap: var(--k-space-8); margin: 0; padding: 0; border: 0; min-width: 0; }
+.pshint-selected legend { padding: 0; margin-bottom: var(--k-space-4); }
+.hint-row.is-selected { outline: 1px solid var(--k-accent-default); outline-offset: -1px; border-radius: var(--k-radius-sm); }
+.hint-row { padding-block: var(--k-space-4); }
+.hint-band.is-vertical { fill: var(--k-status-warning); }
+.hint-ghost.is-vertical { stroke: var(--k-status-warning); }
 .pixel-panel { max-width: min(680px, calc(100vw - 32px)); }
 .pixel-body { flex-direction: column; align-items: stretch; max-height: 320px; overflow: auto; }
 .pixel-controls { display: flex; align-items: flex-end; gap: var(--k-space-8); }

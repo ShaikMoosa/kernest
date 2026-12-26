@@ -74,9 +74,59 @@ fn import_v4(path: &Path, text: &str) -> Result<Imported, String> {
     Ok(imported)
 }
 
+/// The file as glyphs-reader reads it. That can't parse a TrueType hint anchored to a
+/// sidebearing (`origin = lsb;`), so it is then given a copy with a node that doesn't
+/// exist there. Kernest reads the hints from the file itself.
+fn load(path: &Path) -> Result<GFont, String> {
+    let failed = |e: &str| format!("could not read the Glyphs file \"{}\": {e}", path.display());
+    let error = match GFont::load(path) {
+        Ok(font) => return Ok(font),
+        Err(e) => e.to_string(),
+    };
+    let text = if path.is_dir() {
+        crate::glyphs_package::Package::read(path)?.joined()?
+    } else {
+        std::fs::read_to_string(path).map_err(|_| failed(&error))?
+    };
+    let mut found = false;
+    let readable: String = text
+        .split_inclusive('\n')
+        .map(|line| match line.trim() {
+            "origin = lsb;" | "origin = rsb;" => {
+                found = true;
+                "origin = (-1,-1);\n"
+            }
+            _ => line,
+        })
+        .collect();
+    if !found {
+        return Err(failed(&error));
+    }
+    GFont::load_from_string(&readable).map_err(|e| failed(&e.to_string()))
+}
+
+/// How many TrueType hints of the glyph data `d` are anchored to a sidebearing.
+fn sidebearing_hints(d: &glyphs_reader::Plist) -> usize {
+    let list = |v: &'_ glyphs_reader::Plist, key: &str| -> Vec<glyphs_reader::Plist> {
+        v.get(key)
+            .and_then(|l| l.as_array())
+            .map(<[_]>::to_vec)
+            .unwrap_or_default()
+    };
+    list(d, "layers")
+        .iter()
+        .flat_map(|layer| list(layer, "hints"))
+        .filter(|h| {
+            matches!(
+                h.get("origin").and_then(|o| o.as_str()),
+                Some("lsb" | "rsb")
+            )
+        })
+        .count()
+}
+
 fn import_v3(path: &Path) -> Result<Imported, String> {
-    let g = GFont::load(path)
-        .map_err(|e| format!("could not read the Glyphs file \"{}\": {e}", path.display()))?;
+    let g = load(path)?;
     if g.masters.is_empty() {
         return Err("the Glyphs file has no masters.".into());
     }
@@ -602,6 +652,12 @@ fn import_v3(path: &Path) -> Result<Imported, String> {
         Ok(dicts) => {
             if font.glyphs.iter().any(|g| g.is_smart()) {
                 restore_smart_components(&mut font, &dicts, &master_ids);
+            }
+            let anchored: usize = dicts.values().map(sidebearing_hints).sum();
+            if anchored > 0 {
+                warnings.push(format!(
+                    "TrueType hints anchored to a sidebearing aren't shown or exported by Kernest: {anchored}. Saving the Glyphs file in place keeps them."
+                ));
             }
             let skipped = read_extras(&mut font, &dicts, &layer_keys, &master_ids);
             for g in &mut font.glyphs {
@@ -3461,7 +3517,8 @@ fn apply_metrics_keys(
         for l in &mut g.layers {
             let own = per_layer
                 .iter()
-                .find(|(m, _)| l.is_master() && *m == l.master_id)
+                // A colour layer has its master's: none of its own are read.
+                .find(|(m, _)| (l.is_master() || l.color.is_some()) && *m == l.master_id)
                 .map(|(_, ks)| ks.clone());
             let pick = |i: usize| {
                 own.as_ref()

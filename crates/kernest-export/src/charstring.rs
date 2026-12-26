@@ -82,6 +82,9 @@ pub(crate) struct GlyphOps {
     pub ops: Ops,
     pub width: Option<i32>,
     pub hints: Vec<u8>,
+    /// Hint replacement: encoded `hintmask`s, each placed before the operation at
+    /// that index, in order (CFF only).
+    pub masks: Vec<(usize, Vec<u8>)>,
 }
 
 /// Stack slots an operand list needs when written (blended operands carry deltas).
@@ -261,7 +264,9 @@ fn encode_moveto(args: &[Operand], out: &mut Vec<u8>) {
 
 /// A glyph split into what may be shared: (moveto bytes, body bytes) per contour.
 struct Pieces {
-    contours: Vec<(Vec<u8>, Vec<u8>)>,
+    /// The flag says whether the body may become a subroutine: one holding a
+    /// `hintmask` may not, as the mask belongs to this glyph's stems.
+    contours: Vec<(Vec<u8>, Vec<u8>, bool)>,
     /// The width operand, emitted once before any hints or contours (CFF only).
     width: Option<i32>,
     /// Encoded stem operators, after the width and before the first moveto.
@@ -279,18 +284,36 @@ fn pieces(g: &GlyphOps, format: Format, regions: usize, optimize: bool) -> Piece
             .unwrap_or(g.ops.len());
         let mut mv = Vec::new();
         let mut body = Vec::new();
+        let mask = |at: usize| g.masks.iter().find(|m| m.0 == at).map(|m| &m.1);
+        if let Some(m) = mask(i) {
+            mv.extend(m);
+        }
         if optimize {
             encode_moveto(args, &mut mv);
-            encode_body(&g.ops[i + 1..end], format, regions, &mut body);
         } else {
             write_args(args, &mut mv);
             mv.push(RMOVETO);
-            for (op, a) in &g.ops[i + 1..end] {
-                write_args(a, &mut body);
-                push_op(*op, &mut body);
-            }
         }
-        contours.push((mv, body));
+        // The body in runs, split where the hints change.
+        let mut shared = true;
+        let mut from = i + 1;
+        while from < end {
+            let to = (from + 1..end).find(|&j| mask(j).is_some()).unwrap_or(end);
+            if let Some(m) = mask(from) {
+                body.extend(m);
+                shared = false;
+            }
+            if optimize {
+                encode_body(&g.ops[from..to], format, regions, &mut body);
+            } else {
+                for (op, a) in &g.ops[from..to] {
+                    write_args(a, &mut body);
+                    push_op(*op, &mut body);
+                }
+            }
+            from = to;
+        }
+        contours.push((mv, body, shared));
         i = end;
     }
     Pieces {
@@ -329,8 +352,8 @@ pub(crate) fn encode(
     if optimize {
         let mut counts: HashMap<&[u8], usize> = HashMap::new();
         for p in &all {
-            for (_, body) in &p.contours {
-                if body.len() >= 4 {
+            for (_, body, shared) in &p.contours {
+                if *shared && body.len() >= 4 {
                     *counts.entry(body.as_slice()).or_default() += 1;
                 }
             }
@@ -368,9 +391,9 @@ pub(crate) fn encode(
                 }
                 out.extend(&p.hints);
             }
-            for (mv, body) in &p.contours {
+            for (mv, body, shared) in &p.contours {
                 out.extend(mv);
-                match index_of.get(body) {
+                match index_of.get(body).filter(|_| *shared) {
                     Some(&i) => {
                         int(i as i32 - b, &mut out);
                         out.push(CALLSUBR);
@@ -408,6 +431,7 @@ mod tests {
             ],
             width: None,
             hints: Vec::new(),
+            masks: Vec::new(),
         };
         let (cs, _) = encode(&[g], Format::Cff, 0, true);
         // 10 hmoveto | 100 50 -100 hlineto | endchar
@@ -420,6 +444,7 @@ mod tests {
             ],
             width: Some(0),
             hints: Vec::new(),
+            masks: Vec::new(),
         };
         let (cs, _) = encode(&[g], Format::Cff, 0, true);
         assert_eq!(
@@ -441,6 +466,7 @@ mod tests {
                 .collect(),
             width: None,
             hints: Vec::new(),
+            masks: Vec::new(),
         };
         let glyphs = [glyph(10), glyph(20), glyph(30)];
         let (cs, subrs) = encode(&glyphs, Format::Cff, 0, true);
@@ -461,6 +487,7 @@ mod tests {
             ops: vec![(RMOVETO, vec![vec![5, 0], vec![9, 7]])],
             width: None,
             hints: Vec::new(),
+            masks: Vec::new(),
         };
         let (cs, _) = encode(&[g], Format::Cff2, 1, true);
         // 5 (plain) | 9 7 1 blend | rmoveto
