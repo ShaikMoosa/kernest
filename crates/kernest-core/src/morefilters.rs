@@ -75,7 +75,8 @@ fn replace_outline(layer: &mut Layer, used: &[usize], result: &BezPath, keep_nam
     layer.shapes = out;
 }
 
-/// Gives each source's name to the unnamed result whose bounds are nearest its own.
+/// Gives each source's name to the result whose bounds are nearest its own. Where two
+/// shapes merged into one, the first keeps its name and the other's goes.
 fn name_by_place(sources: &[&Path], results: &mut [Path]) {
     let bounds = |p: &Path| {
         p.nodes.iter().fold(
@@ -91,8 +92,8 @@ fn name_by_place(sources: &[&Path], results: &mut [Path]) {
             |p: &Path| -> f64 { bounds(p).iter().zip(at).map(|(a, b)| (a - b).abs()).sum() };
         if let Some(best) = results
             .iter_mut()
-            .filter(|p| p.name.is_empty())
             .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .filter(|p| p.name.is_empty())
         {
             best.name.clone_from(&source.name);
         }
@@ -629,5 +630,24 @@ mod tests {
             named,
             [("Crossbar".to_string(), false), ("Stem".to_string(), true)]
         );
+    }
+
+    #[test]
+    fn a_merged_shapes_name_does_not_move_to_another_contour() {
+        let mut stem = rect(0.0, 0.0, 100.0, 700.0);
+        stem.name = "Stem".into();
+        let mut arm = rect(50.0, 0.0, 100.0, 700.0);
+        arm.name = "Arm".into();
+        let mut l = layer_with(vec![stem, arm, rect(600.0, 0.0, 100.0, 100.0)]);
+        assert!(rounded_font(&mut l, 10.0));
+        let named: Vec<String> = l
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Path(p) if !p.name.is_empty() => Some(p.name.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(named, ["Stem"]);
     }
 }
