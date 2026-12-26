@@ -1,0 +1,42 @@
+/* Shared pieces of the new layout (SMO-532): src/components/ui/. */
+
+.ui-section { padding: var(--k-space-8) var(--k-space-12); border-bottom: 1px solid var(--k-border-default); }
+.ui-section-head { display: flex; align-items: center; gap: var(--k-space-8); min-height: 28px; }
+.ui-section-title { flex: none; margin: 0; margin-inline-end: auto; font: 600 13px/18px var(--k-font-ui); }
+.ui-section-title button { display: flex; align-items: center; gap: var(--k-space-6); padding: var(--k-space-4) 0; border: 0; background: none; color: var(--k-text-primary); font: inherit; cursor: pointer; }
+.ui-section-title button[aria-expanded="false"] svg { transform: rotate(-90deg); }
+[dir="rtl"] .ui-section-title button[aria-expanded="false"] svg { transform: rotate(90deg); }
+.ui-section-summary { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--k-text-muted); font: 400 12px/16px var(--k-font-ui); }
+.ui-section-body:not([hidden]) { display: flex; flex-direction: column; gap: var(--k-space-8); padding-block: var(--k-space-4); }
+
+.ui-switch { gap: var(--k-space-12); height: auto; min-height: 28px; }
+.ui-switch > span { display: flex; flex-direction: column; min-width: 0; }
+.ui-switch .switch { flex: none; }
+
+.ui-segmented { margin: 0; }
+.ui-segmented .segment { flex: 1; }
+.ui-segmented .segment:disabled { opacity: 0.45; }
+
+.ui-card { display: flex; flex-direction: column; gap: var(--k-space-12); padding: var(--k-space-16); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-xl); background: var(--k-bg-surface); }
+.ui-card > p { margin: 0; }
+.ui-card-head { display: flex; align-items: center; gap: var(--k-space-8); }
+.ui-card-head h3 { flex: 1; margin: 0; font: 600 14px/20px var(--k-font-ui); }
+
+.ui-table-wrap { overflow: auto; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-xl); background: var(--k-bg-surface); }
+.ui-table { width: 100%; border-collapse: collapse; font: 400 13px/18px var(--k-font-ui); }
+.ui-table th, .ui-table td { padding: 0 var(--k-space-12); text-align: start; border-bottom: 1px solid var(--k-border-default); }
+.ui-table th { height: 32px; color: var(--k-text-muted); font: 600 11px/16px var(--k-font-ui); }
+.ui-table td { height: 36px; }
+.ui-table tbody tr:last-child td { border-bottom: 0; }
+.ui-table .num { text-align: end; }
+.ui-table tbody tr[tabindex] { cursor: pointer; }
+.ui-table tbody tr[tabindex]:hover td { background: var(--k-bg-app); }
+.ui-table tbody tr.is-selected td { background: var(--k-bg-selected); }
+.ui-table tbody tr:focus-visible { outline: 2px solid var(--k-accent-default); outline-offset: -2px; }
+
+/* Inverted against the page, so it stands out over the canvas in both themes. */
+.ui-selection-bar { display: inline-flex; align-items: center; gap: 2px; padding: var(--k-space-4); border-radius: 10px; background: var(--k-text-primary); box-shadow: var(--k-shadow-xl); }
+.ui-selection-bar button { height: 30px; padding: 0 var(--k-space-8); border: 0; border-radius: var(--k-radius-md); background: none; color: var(--k-bg-surface); font: 500 12px/16px var(--k-font-ui); white-space: nowrap; cursor: pointer; }
+.ui-selection-bar button:hover:not(:disabled) { background: color-mix(in srgb, var(--k-bg-surface) 18%, transparent); }
+.ui-selection-bar button:disabled { opacity: 0.45; cursor: default; }
+.ui-selection-sep { width: 1px; height: 20px; margin: 0 var(--k-space-4); background: color-mix(in srgb, var(--k-bg-surface) 35%, transparent); }
