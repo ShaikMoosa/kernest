@@ -34,7 +34,9 @@ fn target(value: &str) -> (Option<String>, Option<String>) {
 /// The linked file `named` in the font at `from`. Network paths are refused: a font
 /// must not make Kernest contact another computer just by being opened.
 fn resolve(from: &Path, named: &str) -> Result<PathBuf, String> {
-    if named.starts_with("\\\\") || named.starts_with("//") {
+    // Windows takes either slash, in any mix, at the start of a network path.
+    let mut start = named.chars().map(|c| c == '\\' || c == '/');
+    if start.next() == Some(true) && start.next() == Some(true) {
         return Err("network paths aren't opened".into());
     }
     let path = from.parent().unwrap_or(Path::new("")).join(named);
@@ -98,6 +100,43 @@ pub fn link(font: &mut Font, from: &Path, warnings: &mut Vec<String>) {
         } else if let Err(why) = link_master(font, other, &named, master.as_deref()) {
             warnings.push(format!("{IMPORT_MASTER} \"{named}\" wasn't loaded: {why}."));
         }
+    }
+    fill_layers(font, warnings);
+}
+
+/// Empty layers where a linked file had none, for its master or its glyph: every
+/// glyph needs one for every master.
+fn fill_layers(font: &mut Font, warnings: &mut Vec<String>) {
+    let masters: Vec<(String, bool)> = font
+        .masters
+        .iter()
+        .map(|m| (m.id.clone(), m.linked.is_some()))
+        .collect();
+    let mut filled = 0;
+    for g in &mut font.glyphs {
+        let width = g.layers.first().map_or(600.0, |l| l.width);
+        let before = filled;
+        for (id, linked) in &masters {
+            if (*linked || g.linked.is_some()) && g.layer(id).is_none() {
+                g.layers.push(Layer::new(id, width));
+                filled += 1;
+            }
+        }
+        if filled > before {
+            // Master layers first, in master order.
+            g.layers.sort_by_key(|l| {
+                let master = l.is_master();
+                (
+                    !master,
+                    master.then(|| masters.iter().position(|m| m.0 == l.master_id)),
+                )
+            });
+        }
+    }
+    if filled > 0 {
+        warnings.push(format!(
+            "Linked files had no outline for some glyphs and masters; {filled} empty layers were added."
+        ));
     }
 }
 

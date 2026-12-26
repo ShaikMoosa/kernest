@@ -80,9 +80,38 @@ fn glyphs_and_masters_are_linked_and_never_saved() {
 fn network_paths_are_not_opened() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = font("Regular", &["H"]);
-    host.info.custom_parameters = vec![parameter("Import Font", "//server/share/a.glyphs".into())];
-    let main = dir.path().join("main.glyphs");
-    write(&main, &host);
-    let opened = import(&main).unwrap();
-    assert!(opened.warnings.iter().any(|w| w.contains("network paths")));
+    // Windows takes either slash, in any mix, for a network path.
+    for path in [
+        "//server/share/a.glyphs",
+        r"\\server\share\a.glyphs",
+        r"\/server/share/a.glyphs",
+        r"/\server\share\a.glyphs",
+    ] {
+        host.info.custom_parameters = vec![parameter("Import Font", path.into())];
+        let package = dir.path().join("main.kernest");
+        kernest_core::package::save(&host, &package).unwrap();
+        let (_, warnings) = open_package(&package).unwrap();
+        assert!(
+            warnings.iter().any(|w| w.contains("network paths")),
+            "{path}: {warnings:?}"
+        );
+    }
+}
+
+#[test]
+fn a_package_gets_empty_layers_where_a_linked_file_has_none() {
+    let dir = tempfile::tempdir().unwrap();
+    // The linked file lacks the host's O, and its H is new to the host.
+    write(&dir.path().join("bold.glyphs"), &font("Bold", &["H"]));
+    let mut host = font("Regular", &["O"]);
+    host.info.custom_parameters = vec![
+        parameter("Import Font", "bold.glyphs".into()),
+        parameter("Import Master", "bold.glyphs".into()),
+    ];
+    let package = dir.path().join("main.kernest");
+    kernest_core::package::save(&host, &package).unwrap();
+    let (f, _) = open_package(&package).unwrap();
+    assert_eq!(f.masters.len(), 2);
+    f.validate().unwrap();
+    assert!(f.glyph("O").unwrap().layer(&f.masters[1].id).is_some());
 }
