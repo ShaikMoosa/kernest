@@ -19,7 +19,7 @@ export function shortcutLabel(shortcuts: Record<string, string>, id: string): st
 }
 
 /** "Undo Edit Outlines in “a”", "Undo Change Metrics in 5 glyphs", or plain "Undo". */
-function undoLabel(redo: boolean, step: UndoStep | null | undefined): string {
+export function undoLabel(redo: boolean, step: UndoStep | null | undefined): string {
   if (!step) return redo ? t("Redo") : t("Undo");
   const action = t(step.action);
   if (step.glyph) return redo ? t("Redo {action} in “{name}”", { action, name: step.glyph }) : t("Undo {action} in “{name}”", { action, name: step.glyph });

@@ -2052,3 +2052,38 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 .plugin-palette-text { display: block; white-space: pre-wrap; margin-block: var(--k-space-4); }
 .plugin-palette form { display: flex; flex-direction: column; gap: var(--k-space-4); align-items: flex-start; }
 .edit-toolbar .tool-label { white-space: nowrap; }
+
+/* New layout (SMO-533): tabs, the workspaces in the middle, then the actions. */
+.commandbar-end { display: contents; }
+.commandbar.has-workspaces { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); }
+.has-workspaces .commandbar-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--k-space-6); }
+.workspace-bar .segment { height: 30px; font-weight: 600; }
+.workspace-bar .segment.is-selected { color: var(--k-text-accent); }
+
+.has-workspaces .doc-tabs { scrollbar-width: none; }
+.has-workspaces .doc-tab { flex: none; } /* many tabs scroll instead of overlapping */
+.has-workspaces .icon-btn:disabled { opacity: 0.4; cursor: default; }
+.save-state { white-space: nowrap; }
+[dir="rtl"] .history-icon { transform: scaleX(-1); }
+/* The window title also says "Edited", so the words make room first. */
+@media (max-width: 1200px) { .save-state { display: none; } }
+/* A <dialog> brings its own placing and colours; the scrim places this one. */
+.search-palette { position: static; margin: 12vh 0 0; color: var(--k-text-primary); width: min(680px, calc(100vw - 32px)); }
+.search-group { padding: var(--k-space-8) var(--k-space-8) var(--k-space-4); font-weight: 600; }
+.has-workspaces .preview-icon { display: none; }
+/* Small windows in the new layout (SMO-533): the panels float as cards over the canvas,
+   and the top bar's buttons lose their labels. */
+@media (max-width: 1199px) {
+  .has-workspaces { grid-template-columns: minmax(150px, 1fr) auto max-content; }
+  .has-workspaces .tour-chip-name, .has-workspaces .preview-label { display: none; }
+  .has-workspaces .preview-icon { display: block; }
+  .has-workspaces .workspace-bar .segment { padding-inline: var(--k-space-8); }
+  /* Over the drawing canvas only: the Space tab's toolbar needs the full width beside its panels. */
+  [data-layout="new"] .editor-columns > :is(.left-rail, .edit-sidebar) { position: absolute; top: var(--k-space-12); z-index: 30; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg, 12px); box-shadow: var(--k-shadow-xl); }
+  [data-layout="new"] .editor-columns > .left-rail { inset-inline-start: var(--k-space-12); padding-block: var(--k-space-8); }
+  /* Clear of the toolbar and zoom at the foot of the canvas. */
+  [data-layout="new"] .editor-columns > .edit-sidebar { inset-inline-end: var(--k-space-12); max-height: calc(100% - 140px); overflow: auto; }
+  [data-layout="new"][data-drawer-start="open"] .editor-columns > .edit-left { inset-inline-start: 72px; }
+}
+.search-palette .menu-search-item { width: 100%; border: 0; font: inherit; text-align: start; }
+.search-palette .menu-search-item:not(.is-active) { background: none; color: inherit; }

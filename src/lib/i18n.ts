@@ -81,7 +81,8 @@ export function english(label: string): string {
 /** Translates `en`, filling in `{name}` placeholders from `vars`. */
 export function t(en: string, vars?: Record<string, string | number>): string {
   const e = lookup(en);
-  const text = typeof e === "string" ? e : (e?.other ?? en);
+  // A key may end in "|context" when one English word needs two translations.
+  const text = typeof e === "string" ? e : (e?.other ?? en.replace(/\|[a-z]+$/, ""));
   if (text !== en && !vars) reverse.set(text, en);
   return fill(text, vars);
 }

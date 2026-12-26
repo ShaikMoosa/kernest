@@ -11,6 +11,7 @@ import { quietScripts, setQuietScripts } from "../lib/scriptConsole";
 import { PresetPicker } from "./PresetPicker";
 import { CloseIcon, SearchIcon } from "./Icons";
 import { t, type Lang } from "../lib/i18n";
+import { settingsTabs } from "../lib/settingsPages";
 import { SampleStringsSettings } from "./SampleStringsSettings";
 import { GlyphDataSettings } from "./GlyphDataSettings";
 
@@ -110,16 +111,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
       });
   };
 
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "appearance", label: t("Appearance") },
-    { id: "user", label: t("Files and backups") },
-    { id: "updates", label: t("Updates") },
-    { id: "samples", label: t("Sample strings") },
-    { id: "glyphdata", label: t("Glyph data") },
-    { id: "plugins", label: t("Plug-ins") },
-    { id: "shortcuts", label: t("Keyboard shortcuts") },
-    { id: "python", label: t("Python") },
-  ];
+  const tabs: readonly { id: Tab; label: string }[] = settingsTabs();
 
   return (
     <div className="scrim" role="presentation">
