@@ -2085,3 +2085,5 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
   [data-layout="new"] .editor-columns > .edit-sidebar { inset-inline-end: var(--k-space-12); max-height: calc(100% - 140px); overflow: auto; }
   [data-layout="new"][data-drawer-start="open"] .editor-columns > .edit-left { inset-inline-start: 72px; }
 }
+.search-palette .menu-search-item { width: 100%; border: 0; font: inherit; text-align: start; }
+.search-palette .menu-search-item:not(.is-active) { background: none; color: inherit; }

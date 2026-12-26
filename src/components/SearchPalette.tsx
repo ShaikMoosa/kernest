@@ -101,7 +101,6 @@ export function SearchPalette({ menus, glyphs, settings, onGlyph, onHandbook, on
         <label className="search menu-search-input">
           <SearchIcon />
           <input ref={inputRef} value={query} placeholder={t("Search commands, glyphs, settings and help…")} aria-label={t("Search")}
-            role="combobox" aria-expanded="true" aria-controls="search-results" aria-activedescendant={shown.length ? `search-row-${index}` : undefined}
             onChange={(e) => { setQuery(e.target.value); setIndex(0); }}
             onKeyDown={(e) => {
               if (e.key === "Escape") { e.preventDefault(); onClose(); }
@@ -110,24 +109,23 @@ export function SearchPalette({ menus, glyphs, settings, onGlyph, onHandbook, on
               else if (e.key === "Enter") { e.preventDefault(); run(shown[index]); }
             }} />
         </label>
-        {/* The input keeps the focus and points at the row: a select cannot do that, or hold these rows. */}
-        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
-        <div ref={listRef} id="search-results" className="menu-search-list" role="listbox" aria-label={t("Search")}>
+        {/* The arrows move the highlight while the input keeps the focus, so say which row it is on. */}
+        <output className="sr-only">{shown[index] && `${shown[index].label} ${shown[index].where}`}</output>
+        <div ref={listRef} className="menu-search-list">
           {groups.map((g) => (
             <Fragment key={g.name}>
-              <div role="presentation" className="search-group k-caption muted">{g.name}</div>
+              <div className="search-group k-caption muted">{g.name}</div>
               {g.rows.map((row) => {
                 const i = ++at;
                 return (
-                  // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-                  <div key={`${i}:${row.key}`} id={`search-row-${i}`} role="option" aria-selected={i === index} tabIndex={-1}
+                  <button key={`${i}:${row.key}`} type="button" tabIndex={-1} aria-current={i === index || undefined}
                     className={`menu-search-item${i === index ? " is-active" : ""}`}
-                    onMouseEnter={() => setIndex(i)} onClick={() => run(row)} onKeyDown={(e) => { if (e.key === "Enter") run(row); }}>
+                    onMouseEnter={() => setIndex(i)} onClick={() => run(row)}>
                     <span className="k-body">{row.label}</span>
                     <span className="k-caption muted">{row.where}</span>
                     <span className="spacer" />
                     {row.shortcut && <span className="k-caption muted menu-search-key">{row.shortcut}</span>}
-                  </div>
+                  </button>
                 );
               })}
             </Fragment>
