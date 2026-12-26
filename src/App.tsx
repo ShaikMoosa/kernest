@@ -2,7 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { ConfirmHost } from "./components/ConfirmHost";
 import { askChoices, askUser } from "./lib/confirm";
 import { PanelToggles } from "./components/PanelToggles";
-import { setSimpleMode, useSimpleMode } from "./lib/mode";
+import { setSimpleMode, useNewLayout, useSimpleMode } from "./lib/mode";
 import { open as pickFile, save as pickSaveFile } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -40,6 +40,8 @@ import { LineTab } from "./components/LineTab";
 import { glyphText } from "./lib/lineEdit";
 import { KerningView } from "./components/KerningView";
 import { FontInfoView } from "./components/FontInfoView";
+import { WorkspaceBar } from "./components/WorkspaceBar";
+import { glyphToDraw, workspaceOf, type Workspace } from "./lib/workspaces";
 import { ExportDialog } from "./components/ExportDialog";
 import { UfoExportDialog } from "./components/UfoExportDialog";
 import { FilterDialog } from "./components/FilterDialog";
@@ -94,6 +96,10 @@ function useViewToggle(key: string, defaultOn: boolean): [boolean, () => void] {
 export default function App() {
   const [font, setFont] = useState<FontView | null>(null);
   const simple = useSimpleMode();
+  const newLayout = useNewLayout();
+  // The Font settings page in front, remembered across sessions.
+  const [infoGroup, setInfoGroup] = useState(() => { try { return localStorage.getItem("kernest.fontInfoGroup") ?? "general"; } catch { return "general"; } });
+  useEffect(() => { try { localStorage.setItem("kernest.fontInfoGroup", infoGroup); } catch { /* a convenience only */ } }, [infoGroup]);
   const [status, setStatus] = useState<DocStatus>(CLEAN);
   const [tabs, setTabs] = useState<string[]>([]);
   const [active, setActive] = useState<string | null>(null); // null = Font tab
@@ -1660,6 +1666,31 @@ export default function App() {
   }, [font, undoGlyph]);
 
   const openInfo = useCallback(() => openTab("info"), [openTab]);
+  // The tab last drawn in, which Draw goes back to.
+  const lastDrawn = useRef<string | null>(null);
+  useEffect(() => { if (active !== null && activeGlyph) lastDrawn.current = active; }, [active, activeGlyph]);
+  // Beside the workspaces the tabs have less room: keep the one in front in sight.
+  useEffect(() => { if (newLayout) document.querySelector(".doc-tabs .is-selected")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [newLayout, active]);
+  const openTextWorkspace = () => {
+    const text = tabs.find((id) => id.startsWith("text:") && !editingRef.current[id]);
+    if (text) setActive(text); else newTextTab();
+  };
+  const openWorkspace = (to: Workspace) => {
+    if (to === workspaceOf(active, !!activeGlyph, infoGroup)) return;
+    if (to === "glyphs") setActive(null);
+    else if (to === "space") openTextWorkspace();
+    else if (to === "draw") {
+      const drawing = [lastDrawn.current, ...tabs].find((id) => id && tabs.includes(id) && editingRef.current[id]);
+      // From the grid, a selected glyph wins over going back to the last one drawn.
+      const picked = active === null ? fontSelection : [];
+      const glyph = glyphToDraw(picked, font?.glyphs.map((g) => g.name) ?? []);
+      if (drawing && !(glyph && picked.includes(glyph))) setActive(drawing); else if (glyph) openGlyph(glyph);
+    } else {
+      if (to === "masters") setInfoGroup("masters");
+      else if (infoGroup === "masters") setInfoGroup("general");
+      openInfo();
+    }
+  };
 
   const inGlyph = font !== null && activeGlyph !== null;
 
@@ -2054,11 +2085,13 @@ export default function App() {
       )}
       {font ? (
         <>
-          <div className="commandbar">
+          <div className={`commandbar${newLayout ? " has-workspaces" : ""}`}>
             <div className="doc-tabs" role="tablist" aria-label={t("Open tabs")}>
-              <button role="tab" aria-selected={active === null} className={`doc-tab${active === null ? " is-selected" : ""}`} onClick={() => setActive(null)}>
-                <span className="k-label">{t("Glyphs")}</span>
-              </button>
+              {!newLayout && (
+                <button role="tab" aria-selected={active === null} className={`doc-tab${active === null ? " is-selected" : ""}`} onClick={() => setActive(null)}>
+                  <span className="k-label">{t("Glyphs")}</span>
+                </button>
+              )}
               {tabs.map((id) => (
                 <div key={id} role="tab" tabIndex={0} aria-selected={active === id} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setActive(id); }} onContextMenu={(e) => { e.preventDefault(); setTabMenu({ x: e.clientX, y: e.clientY, id }); }} className={`doc-tab${active === id ? " is-selected" : ""}${editingGlyphs[id] ? "" : " is-tool"}`} onClick={() => setActive(id)}>
                   <span className="k-label"><bdi>{active === id && editingGlyphs[id] ? t("{name} — editing", { name: editingGlyphs[id]! }) : tabLabel(id)}</bdi></span>
@@ -2069,6 +2102,8 @@ export default function App() {
               ))}
               <button className="icon-btn" title={t("New Text Tab (Ctrl+T)")} aria-label={t("New Text Tab")} onClick={newTextTab}><AddIcon size={14} /></button>
             </div>
+            {newLayout && <WorkspaceBar current={workspaceOf(active, !!activeGlyph, infoGroup)} onOpen={openWorkspace} />}
+            <div className="commandbar-end">
             <span className="spacer" />
             <PanelToggles />
             {settingsReady && settings.onboarding.welcomeDone && settings.onboarding.tourEnabled && (
@@ -2095,10 +2130,11 @@ export default function App() {
               </div>
             )}
             {activeGlyph && <button className="btn btn-secondary" aria-pressed={showPreview} onClick={togglePreview}>{t("Preview")}</button>}
-            <button className="btn btn-secondary" title={t("Text (Ctrl+T)")}
-              onClick={() => { const text = tabs.find((id) => id.startsWith("text:") && !editingRef.current[id]); if (text) setActive(text); else newTextTab(); }}>{t("Text")}</button>
-            <button className="btn btn-secondary" onClick={openInfo} title={t("Font settings (Ctrl+I)")}>{t("Font settings")}</button>
+            {/* In the new layout, Space and Font stand in for these two. */}
+            {!newLayout && <button className="btn btn-secondary" title={t("Text (Ctrl+T)")} onClick={openTextWorkspace}>{t("Text")}</button>}
+            {!newLayout && <button className="btn btn-secondary" onClick={openInfo} title={t("Font settings (Ctrl+I)")}>{t("Font settings")}</button>}
             <button className="btn btn-primary" onClick={() => setExporting(true)} title={t("Export fonts (Ctrl+E)")}>{t("Export")}</button>
+            </div>
           </div>
           {active === null && <FontViewScreen glyphActions={{
             copy: (names) => { copyGlyphsToClipboard(names).then((n) => setToast({ kind: "info", text: tn(n, "Copied {n} glyph", "Copied {n} glyphs") }), fail); },
@@ -2122,7 +2158,7 @@ export default function App() {
           {tabs.map((id) => (
             <div key={id} className="tab-panel" hidden={active !== id}>
               {id === "info" ? (
-                <FontInfoView version={docVersion} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} />
+                <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} />
               ) : id === "kerning" ? (
                 <KerningView masterId={font.masterId} masterName={font.masters.find((m) => m.id === font.masterId)?.name ?? ""} version={docVersion} onChanged={s => { onCommitted(s); recordMilestone("kerned"); }} onError={fail} fontSelection={fontSelection} onOpenText={newTextTab} focus={kerningFocus} />
               ) : (

@@ -556,6 +556,9 @@ function Field({ value, onCommit, width = 72, mono = true, label, numeric = true
 }
 
 interface Props {
+  /** The page shown; the app keeps it, so the workspace bar can open one. */
+  group: string;
+  onGroup: (group: string) => void;
   version: number;
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
@@ -889,15 +892,13 @@ function TtSettings({ params, masters, onSave }: { params: CustomParameter[]; ma
   );
 }
 
-export function FontInfoView({ version, onChanged, onError, onGenerateInstances }: Props) {
+export function FontInfoView({ version, group, onGroup: setGroup, onChanged, onError, onGenerateInstances }: Props) {
   const simple = useSimpleMode();
   const [picked, setPicked] = useState(0);
   const [info, setInfo] = useState<FontInfo | null>(null);
-  const [group, setGroup] = useState<string>(() => { try { return localStorage.getItem("kernest.fontInfoGroup") ?? "general"; } catch { return "general"; } });
   const [settingsFilter, setSettingsFilter] = useState("");
   const [notesPreview, setNotesPreview] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { try { localStorage.setItem("kernest.fontInfoGroup", group); } catch { /* a convenience only */ } }, [group]);
   // Filter settings: every section whose labels or values mention the text, across all groups.
   useEffect(() => {
     const root = scrollRef.current;

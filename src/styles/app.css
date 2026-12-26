@@ -2052,3 +2052,13 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 .plugin-palette-text { display: block; white-space: pre-wrap; margin-block: var(--k-space-4); }
 .plugin-palette form { display: flex; flex-direction: column; gap: var(--k-space-4); align-items: flex-start; }
 .edit-toolbar .tool-label { white-space: nowrap; }
+
+/* New layout (SMO-533): tabs, the workspaces in the middle, then the actions. */
+.commandbar-end { display: contents; }
+.commandbar.has-workspaces { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); }
+.has-workspaces .commandbar-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--k-space-6); }
+.workspace-bar .segment { height: 30px; font-weight: 600; }
+.workspace-bar .segment.is-selected { color: var(--k-text-accent); }
+
+.has-workspaces .doc-tabs { scrollbar-width: none; }
+.has-workspaces .doc-tab { flex: none; } /* many tabs scroll instead of overlapping */
