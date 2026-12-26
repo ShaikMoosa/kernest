@@ -850,22 +850,27 @@ pub(crate) fn layer_view_font(
         anchor_contexts: layer.anchor_contexts.clone(),
         hints: layer.hints.clone(),
         zones: master.alignment_zones.clone(),
-        auto_hints: kernest_core::hinting::auto_stems(
-            font,
-            layer,
-            &master
-                .stems
-                .iter()
-                .filter(|s| s.horizontal)
-                .map(|s| s.value)
-                .collect::<Vec<_>>(),
-            &master
-                .stems
-                .iter()
-                .filter(|s| !s.horizontal)
-                .map(|s| s.value)
-                .collect::<Vec<_>>(),
-        ),
+        // None for a glyph set never to be autohinted: export leaves it unhinted.
+        auto_hints: if g.no_autohint {
+            Vec::new()
+        } else {
+            kernest_core::hinting::auto_stems(
+                font,
+                layer,
+                &master
+                    .stems
+                    .iter()
+                    .filter(|s| s.horizontal)
+                    .map(|s| s.value)
+                    .collect::<Vec<_>>(),
+                &master
+                    .stems
+                    .iter()
+                    .filter(|s| !s.horizontal)
+                    .map(|s| s.value)
+                    .collect::<Vec<_>>(),
+            )
+        },
         metrics_keys: layer.metrics_keys.clone(),
         metrics_out_of_sync: kernest_core::metricskeys::out_of_sync(font, glyph, master_id),
         auto_metrics,
@@ -3415,6 +3420,9 @@ mod tests {
         let v = layer_view_of(&doc, "H", &id).unwrap();
         assert!(v.hints.is_empty());
         assert_eq!(v.auto_hints.len(), 3, "crossbar plus two uprights");
+        doc.font.glyph_mut("H").unwrap().no_autohint = true;
+        assert!(layer_view_of(&doc, "H", &id).unwrap().auto_hints.is_empty());
+        doc.font.glyph_mut("H").unwrap().no_autohint = false;
 
         let manual = vec![Hint {
             origin: None,

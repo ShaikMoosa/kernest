@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { backend, type Axis, type Location, type TextLayout } from "../lib/backend";
 import { t } from "../lib/i18n";
+import { locationToDesign, locationToUser } from "../lib/axisMap";
 
 /**
  * S09 · Edit View sidebar: the glyph drawn at any point of the design space, with a
@@ -31,18 +32,20 @@ export function VariationPreview({ glyph, masterId, version }: { glyph: string; 
     if (!usable || !open) return;
     let live = true;
     const id = setTimeout(() => {
-      backend.textLayout(`/${glyph}`, masterId, location).then((l) => { if (live) setLayout(l); }, () => { if (live) setLayout(null); });
+      backend.textLayout(`/${glyph}`, masterId, locationToDesign(axes, location)).then((l) => { if (live) setLayout(l); }, () => { if (live) setLayout(null); });
     }, 60);
     return () => { live = false; clearTimeout(id); };
-  }, [usable, open, glyph, masterId, location, version]);
+  }, [usable, open, glyph, masterId, axes, location, version]);
 
   if (!usable) return null;
   const item = layout?.lines[0]?.[0];
   const asc = layout?.metrics.ascender ?? 800, desc = layout?.metrics.descender ?? -200;
   const h = asc - desc;
   // The instance closest to the sliders, measured across the axes' ranges.
+  // Instances live in design space; the sliders, and so this measure, in user values.
   const nearest = instances.reduce<{ name: string; d: number } | null>((best, i) => {
-    const d = axes.reduce((n, a) => n + (((i.location[a.tag] ?? a.default) - (location[a.tag] ?? a.default)) / (a.max - a.min || 1)) ** 2, 0);
+    const at = locationToUser(axes, i.location);
+    const d = axes.reduce((n, a) => n + (((at[a.tag] ?? a.default) - (location[a.tag] ?? a.default)) / (a.max - a.min || 1)) ** 2, 0);
     return !best || d < best.d ? { name: i.name, d } : best;
   }, null);
 
@@ -72,7 +75,7 @@ export function VariationPreview({ glyph, masterId, version }: { glyph: string; 
           ))}
           {instances.length > 0 && (
             <select className="select" value="" aria-label={t("Go to an instance")}
-              onChange={(e) => { const i = instances.find((x) => x.name === e.target.value); if (i) setLocation({ ...location, ...i.location }); }}>
+              onChange={(e) => { const i = instances.find((x) => x.name === e.target.value); if (i) setLocation({ ...location, ...locationToUser(axes, i.location) }); }}>
               <option value="">{nearest ? t("Nearest instance: {name}", { name: nearest.name }) : t("Go to an instance")}</option>
               {instances.map((i) => <option key={i.name} value={i.name}>{i.name}</option>)}
             </select>
