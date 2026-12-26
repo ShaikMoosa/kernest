@@ -1318,8 +1318,6 @@ export default function App() {
     }
   };
 
-  const reloadPlugins = useCallback(() => { backend.listPlugins().then(setPlugins, fail); }, [fail]);
-
   /** Asks about a dropped package, then installs it. False when it isn't one. */
   const installDropped = async (path: string) => {
     let info;
@@ -1342,7 +1340,7 @@ export default function App() {
     if (ok) {
       try {
         await backend.installPlugin(path, replace);
-        reloadPlugins();
+        setPlugins(await backend.listPlugins());
         setToast({ kind: "info", text: t("Installed {name}.", { name }) });
       } catch (e) {
         fail(translateMessage(errorMessage(e)));
@@ -1364,6 +1362,7 @@ export default function App() {
   };
 
   const reloadScripts = useCallback(() => { backend.listScripts().then(setScripts, fail); }, [fail]);
+  const reloadPlugins = useCallback(() => { backend.listPlugins().then(setPlugins, fail); }, [fail]);
   const openScriptsFolder = useCallback(() => { backend.openScriptsFolder().catch(fail); }, [fail]);
   const openPluginsFolder = useCallback(() => { backend.openPluginsFolder().catch(fail); }, [fail]);
 
