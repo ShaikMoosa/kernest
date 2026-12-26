@@ -2067,7 +2067,8 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 [dir="rtl"] .history-icon { transform: scaleX(-1); }
 /* The window title also says "Edited", so the words make room first. */
 @media (max-width: 1200px) { .save-state { display: none; } }
-.search-palette { width: min(680px, calc(100vw - 32px)); }
+/* A <dialog> brings its own placing and colours; the scrim places this one. */
+.search-palette { position: static; margin: 12vh 0 0; color: var(--k-text-primary); width: min(680px, calc(100vw - 32px)); }
 .search-group { padding: var(--k-space-8) var(--k-space-8) var(--k-space-4); font-weight: 600; }
 .has-workspaces .preview-icon { display: none; }
 /* Small windows in the new layout (SMO-533): the panels float as cards over the canvas,

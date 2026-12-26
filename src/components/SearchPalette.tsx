@@ -57,7 +57,7 @@ export function SearchPalette({ menus, glyphs, settings, onGlyph, onHandbook, on
   const [index, setIndex] = useState(0);
   const [help, setHelp] = useState<HelpPage[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const commands = useMemo(() => {
     const out: Command[] = [];
     const also = alsoCalled();
@@ -85,7 +85,6 @@ export function SearchPalette({ menus, glyphs, settings, onGlyph, onHandbook, on
   }, [commands, settings, glyphs, help, query, onGlyph, onHandbook]);
   const shown = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   useEffect(() => { inputRef.current?.focus(); }, []);
-  useEffect(() => { setIndex(0); }, [query]);
   useEffect(() => { listRef.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" }); }, [index]);
 
   const run = (row: Row | undefined) => {
@@ -98,12 +97,12 @@ export function SearchPalette({ menus, glyphs, settings, onGlyph, onHandbook, on
   let at = -1;
   return (
     <div className="scrim" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="dialog menu-search search-palette" role="dialog" aria-modal="true" aria-label={t("Search")}>
+      <dialog open className="dialog menu-search search-palette" aria-modal="true" aria-label={t("Search")}>
         <label className="search menu-search-input">
           <SearchIcon />
           <input ref={inputRef} value={query} placeholder={t("Search commands, glyphs, settings and help…")} aria-label={t("Search")}
             role="combobox" aria-expanded="true" aria-controls="search-results" aria-activedescendant={shown.length ? `search-row-${index}` : undefined}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setIndex(0); }}
             onKeyDown={(e) => {
               if (e.key === "Escape") { e.preventDefault(); onClose(); }
               else if (e.key === "ArrowDown") { e.preventDefault(); setIndex((i) => Math.min(i + 1, shown.length - 1)); }
@@ -111,28 +110,31 @@ export function SearchPalette({ menus, glyphs, settings, onGlyph, onHandbook, on
               else if (e.key === "Enter") { e.preventDefault(); run(shown[index]); }
             }} />
         </label>
-        <ul ref={listRef} id="search-results" className="menu-search-list" role="listbox" aria-label={t("Search")}>
+        {/* The input keeps the focus and points at the row: a select cannot do that, or hold these rows. */}
+        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+        <div ref={listRef} id="search-results" className="menu-search-list" role="listbox" aria-label={t("Search")}>
           {groups.map((g) => (
             <Fragment key={g.name}>
-              <li role="presentation" className="search-group k-caption muted">{g.name}</li>
+              <div role="presentation" className="search-group k-caption muted">{g.name}</div>
               {g.rows.map((row) => {
                 const i = ++at;
                 return (
-                  <li key={`${i}:${row.key}`} id={`search-row-${i}`} role="option" aria-selected={i === index}
+                  // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+                  <div key={`${i}:${row.key}`} id={`search-row-${i}`} role="option" aria-selected={i === index} tabIndex={-1}
                     className={`menu-search-item${i === index ? " is-active" : ""}`}
-                    onMouseEnter={() => setIndex(i)} onClick={() => run(row)}>
+                    onMouseEnter={() => setIndex(i)} onClick={() => run(row)} onKeyDown={(e) => { if (e.key === "Enter") run(row); }}>
                     <span className="k-body">{row.label}</span>
                     <span className="k-caption muted">{row.where}</span>
                     <span className="spacer" />
                     {row.shortcut && <span className="k-caption muted menu-search-key">{row.shortcut}</span>}
-                  </li>
+                  </div>
                 );
               })}
             </Fragment>
           ))}
-          {shown.length === 0 && <li className="k-caption muted menu-search-empty">{t("Nothing matches “{query}”", { query })}</li>}
-        </ul>
-      </div>
+          {shown.length === 0 && <div className="k-caption muted menu-search-empty">{t("Nothing matches “{query}”", { query })}</div>}
+        </div>
+      </dialog>
     </div>
   );
 }
