@@ -37,7 +37,8 @@ export function Table<R>({ label, columns, rows, rowKey, selected, onSelect }: P
   };
   return (
     <div className="ui-table-wrap">
-      <table className="ui-table" aria-label={label}>
+      {/* A grid, so screen readers announce which row is selected. */}
+      <table className="ui-table" role={onSelect ? "grid" : undefined} aria-label={label}>
         <thead>
           <tr>{columns.map((c) => <th key={c.key} className={c.numeric ? "num" : undefined} style={{ width: c.width }}>{c.label}</th>)}</tr>
         </thead>

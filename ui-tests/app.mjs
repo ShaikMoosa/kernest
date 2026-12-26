@@ -52,8 +52,19 @@ export async function launch() {
   const stop = async () => {
     if (child.exitCode !== null) return;
     const gone = new Promise((r) => child.once("exit", r));
-    execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    try {
+      execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    } catch {
+      child.kill(); // taskkill fails if the app has just exited by itself.
+    }
     await gone;
+  };
+  const removeRoot = () => {
+    try {
+      rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    } catch {
+      // A leftover temp folder is not a test failure.
+    }
   };
   // A run that stalls must not leave the app behind or wait for ever.
   const watchdog = setTimeout(() => {
@@ -73,7 +84,9 @@ export async function launch() {
     // The window starts on a blank page; wait until the app itself is drawn.
     await page.locator(".menubar").waitFor({ timeout: 120_000 });
   } catch (e) {
+    clearTimeout(watchdog);
     await stop();
+    removeRoot();
     throw e;
   }
 
@@ -88,11 +101,7 @@ export async function launch() {
       clearTimeout(watchdog);
       await stop();
       await browser.close().catch(() => {});
-      try {
-        rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
-      } catch {
-        // A leftover temp folder is not a test failure.
-      }
+      removeRoot();
     },
   };
 }
