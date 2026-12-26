@@ -26,13 +26,13 @@ function Palette({ plugin, glyph, masterId, version, active, onApply }: Omit<Pro
     if (!active || !open) return;
     const id = ++seq.current;
     const timer = setTimeout(() => {
-      backend.palettePreview(plugin.name, glyph, masterId, { ...defaults(plugin), apply: false }).then(
+      backend.palettePreview(plugin.name, glyph, masterId, { ...values, apply: false }).then(
         (r) => { if (id === seq.current) setText(r.error ? translateMessage(r.error) : r.output.map((l) => l.text).join("\n").trim()); },
         (e) => { if (id === seq.current) setText(translateMessage(errorMessage(e))); },
       );
     }, 300);
     return () => clearTimeout(timer);
-  }, [plugin, glyph, masterId, version, active, open]);
+  }, [plugin, glyph, masterId, version, active, open, values]);
 
   const apply = async () => {
     setBusy(true);

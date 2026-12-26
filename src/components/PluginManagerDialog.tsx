@@ -141,12 +141,14 @@ export function PluginManagerDialog({ plugins, scripts, repositories, onChanged,
   });
 
   const action = (item: Item) => {
-    const update = item.installed !== null && item.entry && item.kind !== "module" && item.entry.version && newer(item.entry.version, item.installed);
+    // A script folder without a version is the user's own: never replaced or removed.
+    const own = item.kind === "script" && item.installed === "";
+    const update = !own && item.installed !== null && item.entry && item.kind !== "module" && item.entry.version && newer(item.entry.version, item.installed);
     if (item.installed === null || update) {
       return <button type="button" className="btn btn-secondary btn-sm" disabled={busy !== null} onClick={() => void install(item)}>{busy === item.name ? t("Installing…") : update ? t("Update") : t("Install")}</button>;
     }
     // Plug-ins can be removed, and so can scripts that came from a catalogue.
-    if (item.kind === "plugin" || (item.kind === "script" && item.entry)) {
+    if (item.kind === "plugin" || (item.kind === "script" && item.entry && !own)) {
       return <button type="button" className="btn btn-secondary btn-sm" disabled={busy !== null} onClick={() => void remove(item)}>{t("Remove")}</button>;
     }
     return <span className="k-caption muted">{t("Installed")} ✓</span>;

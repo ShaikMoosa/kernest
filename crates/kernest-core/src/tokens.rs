@@ -2,6 +2,11 @@
 //! name fields and Name Table Entry parameters, filled in when a font is exported, so a
 //! copyright can read `© {{{year}}} {{{familyName}}}`.
 
+use std::borrow::Cow;
+
+use crate::designspace::normalize_unclamped;
+use crate::interpolate::Interpolator;
+
 /// The tokens Kernest fills in, with what each stands for (shown as help in Font Info).
 pub const TOKENS: &[(&str, &str)] = &[
     (
@@ -31,6 +36,8 @@ pub struct TokenValues<'a> {
     pub vendor_id: String,
     /// The font and master that number values, glyph values and key paths are read from.
     pub source: Option<(&'a crate::Font, String)>,
+    /// The design-space location, when no master is there: values are interpolated.
+    pub between: Option<std::collections::BTreeMap<String, f64>>,
 }
 
 impl<'a> TokenValues<'a> {
@@ -47,15 +54,22 @@ impl<'a> TokenValues<'a> {
             manufacturer: info.manufacturer.clone().unwrap_or_default(),
             vendor_id: info.vendor_id.clone().unwrap_or_default(),
             source: Some((font, crate::interpolate::default_master(font).id.clone())),
+            between: None,
         }
     }
 
-    /// Reads number values, glyph values and key paths from the master at `location`
-    /// (the default master if none is there).
+    /// Reads number values, glyph values and key paths at `location`: from the master
+    /// there, or interpolated between the masters.
     pub fn at(mut self, location: &std::collections::BTreeMap<String, f64>) -> Self {
         if let Some((font, id)) = &mut self.source {
-            if let Some(m) = font.masters.iter().find(|m| m.location == *location) {
-                *id = m.id.clone();
+            let wanted = normalize_unclamped(font, location);
+            match font
+                .masters
+                .iter()
+                .find(|m| normalize_unclamped(font, &m.location) == wanted)
+            {
+                Some(m) => *id = m.id.clone(),
+                None => self.between = Some(location.clone()),
             }
         }
         self
@@ -66,10 +80,32 @@ impl<'a> TokenValues<'a> {
     fn value_in_font(&self, token: &str) -> Option<String> {
         let (font, master_id) = self.source.as_ref()?;
         let number = |v: f64| format!("{}", (v * 1000.0).round() / 1000.0);
+        let between = match &self.between {
+            Some(at) => Some(Interpolator::new(font, at).ok()?),
+            None => None,
+        };
+        // One number for the exported font, from its value in each master.
+        let mix = |per_master: &dyn Fn(&crate::Master) -> f64| match &between {
+            Some(i) => {
+                let all: Vec<Vec<f64>> = font.masters.iter().map(|m| vec![per_master(m)]).collect();
+                i.values(&all).first().copied().unwrap_or(0.0)
+            }
+            None => font
+                .masters
+                .iter()
+                .find(|m| m.id == *master_id)
+                .map_or(0.0, per_master),
+        };
         if let Some((glyph, key)) = token.split_once(':') {
             let g = font.glyph(glyph)?;
-            let layer = g.layer(master_id)?;
-            let sides = || crate::geometry::sidebearings(font, layer);
+            let (font, layer) = match &between {
+                Some(i) => {
+                    let (font, layer) = interpolated(font, i, glyph, master_id)?;
+                    (Cow::Owned(font), layer)
+                }
+                None => (Cow::Borrowed(*font), g.layer(master_id)?.clone()),
+            };
+            let sides = || crate::geometry::sidebearings(&font, &layer);
             return Some(match key {
                 "width" => number(layer.width),
                 "lsb" => number(sides()?.0),
@@ -80,13 +116,23 @@ impl<'a> TokenValues<'a> {
             });
         }
         if let Some(values) = font.info.numbers.get(token) {
-            return Some(number(values.get(master_id).copied().unwrap_or(0.0)));
+            return Some(number(mix(&|m| values.get(&m.id).copied().unwrap_or(0.0))));
         }
         let (root, path) = token.split_once('.')?;
         let mut value = match root {
             "font" => serde_json::to_value(&font.info).ok()?,
             "master" => {
-                serde_json::to_value(font.masters.iter().find(|m| m.id == *master_id)?).ok()?
+                let mut master = font.masters.iter().find(|m| m.id == *master_id)?.clone();
+                if between.is_some() {
+                    master.metrics = crate::Metrics {
+                        ascender: mix(&|m| m.metrics.ascender),
+                        cap_height: mix(&|m| m.metrics.cap_height),
+                        x_height: mix(&|m| m.metrics.x_height),
+                        descender: mix(&|m| m.metrics.descender),
+                        italic_angle: mix(&|m| m.metrics.italic_angle),
+                    };
+                }
+                serde_json::to_value(master).ok()?
             }
             _ => return None,
         };
@@ -127,6 +173,32 @@ fn current_year() -> i32 {
         .get(..4)
         .and_then(|y| y.parse().ok())
         .unwrap_or(1970)
+}
+
+/// `glyph` at a location between masters, with a copy of the font in which it and
+/// the glyphs its components use are at that location too (for its sidebearings).
+fn interpolated(
+    font: &crate::Font,
+    at: &Interpolator,
+    glyph: &str,
+    master_id: &str,
+) -> Option<(crate::Font, crate::Layer)> {
+    let mut copy = font.clone();
+    let mut todo = vec![glyph.to_string()];
+    let mut done = std::collections::HashSet::new();
+    while let Some(name) = todo.pop() {
+        if !done.insert(name.clone()) {
+            continue;
+        }
+        let layer = at.layer(font, &name).ok()?;
+        todo.extend(layer.shapes.iter().filter_map(|s| match s {
+            crate::Shape::Component { base, .. } => Some(base.clone()),
+            _ => None,
+        }));
+        *copy.glyph_mut(&name)?.layer_mut(master_id)? = layer;
+    }
+    let layer = copy.glyph(glyph)?.layer(master_id)?.clone();
+    Some((copy, layer))
 }
 
 /// Each `{{{token}}}` in `text`, in order: (byte range, token name).
@@ -230,6 +302,7 @@ mod tests {
             manufacturer: "Foundry".into(),
             vendor_id: "KRNS".into(),
             source: None,
+            between: None,
         }
     }
 
@@ -281,6 +354,49 @@ mod tests {
             format!("{} {}", font.info.family_name, font.masters[0].name)
         );
         assert_eq!(unknown("{{{font.nope}}}", &tokens).len(), 1);
+    }
+
+    #[test]
+    fn values_between_masters_are_interpolated() {
+        let mut font = crate::sample::sample_font();
+        font.axes.push(crate::model::Axis {
+            name: "Weight".into(),
+            tag: "wght".into(),
+            min: 400.0,
+            default: 400.0,
+            max: 700.0,
+            hidden: false,
+            map: Vec::new(),
+            labels: Vec::new(),
+        });
+        font.masters[0].location = [("wght".into(), 400.0)].into();
+        let first = font.masters[0].id.clone();
+        let mut bold = font.masters[0].clone();
+        bold.id = "bold".into();
+        bold.location = [("wght".into(), 700.0)].into();
+        bold.metrics.x_height += 20.0;
+        let x_height = font.masters[0].metrics.x_height;
+        font.masters.push(bold);
+        for g in &mut font.glyphs {
+            let mut layer = g.layers[0].clone();
+            layer.master_id = "bold".into();
+            layer.width += 100.0;
+            g.layers.push(layer);
+        }
+        let width = font.glyph("H").unwrap().layer(&first).unwrap().width;
+        font.info.numbers.insert(
+            "padding".into(),
+            [(first, 10.0), ("bold".into(), 30.0)].into(),
+        );
+        let tokens = TokenValues::for_export(&font, "F", "S").at(&[("wght".into(), 550.0)].into());
+        assert_eq!(
+            expand(
+                "{{{padding}}} {{{H:width}}} {{{master.metrics.xHeight}}}",
+                &tokens
+            ),
+            format!("20 {} {}", width + 50.0, x_height + 10.0)
+        );
+        assert!(!expand("{{{H:lsb}}}", &tokens).contains('{'));
     }
 
     #[test]

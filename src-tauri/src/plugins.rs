@@ -234,6 +234,20 @@ fn install_files(files: &Files, plugins: &Path, replace: bool) -> CmdResult<Plug
     Ok(manifest)
 }
 
+/// Installs a catalogue's script package as its own folder. Only a folder a
+/// catalogue made (it has a `.version`) is ever replaced.
+fn install_script(mut files: Files, scripts: &Path, name: &str, version: String) -> CmdResult<()> {
+    let target = scripts.join(folder_name(name).ok_or("The script's name can't be used.")?);
+    if target.exists() && !target.join(".version").is_file() {
+        return Err(format!(
+            "There is already a folder called \"{name}\" in Scripts."
+        ));
+    }
+    files.push((".version".into(), version.into_bytes()));
+    std::fs::create_dir_all(scripts).map_err(|e| format!("Could not install it: {e}"))?;
+    write_folder(&files, &target)
+}
+
 /// What a package is, to ask about before installing it.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -596,14 +610,7 @@ pub async fn install_from_catalogue(entry: CatalogueEntry) -> CmdResult<()> {
                 }
                 install_files(&files, &plugins_dir(), true).map(|_| ())
             }
-            "script" => {
-                let folder = folder_name(&entry.name).ok_or("The script's name can't be used.")?;
-                let mut files = files;
-                files.push((".version".into(), entry.version.into_bytes()));
-                std::fs::create_dir_all(scripts_dir())
-                    .map_err(|e| format!("Could not install it: {e}"))?;
-                write_folder(&files, &scripts_dir().join(folder))
-            }
+            "script" => install_script(files, &scripts_dir(), &entry.name, entry.version),
             other => Err(format!("Kernest can't install a \"{other}\".")),
         }
     })
@@ -674,6 +681,18 @@ mod tests {
         let again = read_package(&plugins.join("Ruler/plugin.json")).unwrap();
         install_files(&again, &plugins, true).unwrap();
         assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_script_replaces_only_what_a_catalogue_installed() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = vec![(PathBuf::from("a.py"), b"pass".to_vec())];
+        install_script(files.clone(), dir.path(), "Mine", "1.0".into()).unwrap();
+        install_script(files.clone(), dir.path(), "Mine", "1.1".into()).unwrap();
+        std::fs::remove_file(dir.path().join("Mine/.version")).unwrap();
+        std::fs::write(dir.path().join("Mine/own.py"), "keep").unwrap();
+        assert!(install_script(files, dir.path(), "Mine", "1.2".into()).is_err());
+        assert!(dir.path().join("Mine/own.py").is_file());
     }
 
     #[test]
