@@ -36,6 +36,8 @@ pub struct Settings {
     pub onboarding: crate::preferences::Onboarding,
     pub updates: crate::preferences::UpdateSettings,
     pub user: crate::preferences::UserSettings,
+    /// Plug-in repositories added to Kernest's own catalogue (SMO-74).
+    pub repositories: Vec<String>,
 }
 
 impl Settings {

@@ -1,0 +1,11 @@
+{
+  "name": "Metrics CSV",
+  "type": "fileformat",
+  "entry": "metrics_csv.py",
+  "version": "1.0",
+  "minKernest": "2.25",
+  "description": "Exports each glyph's advance width to CSV and reads it back.",
+  "extension": "csv",
+  "imports": true,
+  "exports": true
+}

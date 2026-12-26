@@ -82,7 +82,7 @@ Each font has its own window, with its own tabs and undo history. Once a window 
     - **Features:** the GSUB table is turned back into feature code (Font settings › Features): each lookup becomes a named `lookup` block with its lookup flags, and each feature lists the lookups it uses, per script and language where they differ. Single, multiple, alternate, ligature, contextual, chained contextual and reverse substitutions are all written out, so exporting again gives the same substitutions. Kerning and mark positioning come in as kerning and anchors (Kernest writes those features itself); other positioning features are listed as a comment, and the import report names them.
     - **PostScript hints:** an `.otf` font's stem hints (ghost hints included) become each glyph's hints, and its blue zones become the masters' alignment zones.
 - **One window at a time:** if Kernest is already running, the font opens in that window, which asks first if there are unsaved changes.
-- **`kernest://` links** open a font from a web page, a document or another app (the installer registers them). `kernest://show/C:/Fonts/My Font.glyphs?glyphs=a,b` opens the font and a tab for each glyph listed; `kernest://open/…` just opens the font. Spaces and other characters may be written as `%20` and so on. A link to a file that isn't there says so; glyphs the font doesn't have are named in a message.
+- **`kernest://` links** open a font from a web page, a document or another app (the installer registers them). `kernest://show/C:/Fonts/My Font.glyphs?glyphs=a,b` opens the font and a tab for each glyph listed; `kernest://open/…` just opens the font. Spaces and other characters may be written as `%20` and so on. A link to a file that isn't there says so; glyphs the font doesn't have are named in a message. `kernest://show/?path=…&glyph=A` works too: repeat `path=` to open several fonts, give `production=uni01F4` to find a glyph by production name or code point, and `layer=` to show a master by name (brace, bracket and backup layers can't be chosen this way).
 - **Export fonts here** and **Check font** on the same right-click menus build the font with the [command line](#command-line) into a `build` folder next to it (Check font then checks the result). A window shows what happened; press a key to close it.
 - **Icon and tooltip:** when Kernest saves a `.kernest` folder it draws "Aa" in the font as the folder's icon and sets its tooltip to a summary such as *Kernest Sans · 3 masters · 412 glyphs · 7 instances*. (Explorer has no preview pane for folders, so this is what shows there.) The icon and a `desktop.ini` file live inside the folder and are hidden.
 
@@ -888,7 +888,7 @@ Custom parameters, as in Glyphs, on a master or the font (the master's wins). A 
 
 Font settings › **General** holds the names that go into the exported font's name table: designer and designer URL, manufacturer and manufacturer URL, copyright, vendor ID, license and license URL, trademark, description and sample text. Leave a field empty to leave it out of the export. The family name stays at the top of Font settings.
 
-**Text tokens** in these fields, and in Name Table Entry parameters, are filled in for each exported font: `© {{{year}}} {{{familyName}}}` becomes "© 2026 My Font". The tokens are `{{{familyName}}}` (an instance's own family name, if it has one), `{{{styleName}}}`, `{{{year}}}` (the year of the export), `{{{version}}}` (such as 1.002), `{{{versionMajor}}}`, `{{{versionMinor}}}`, `{{{designer}}}`, `{{{manufacturer}}}` and `{{{vendorID}}}`. The **Text tokens** list under the fields shows them too. A token Kernest doesn't know stays as written, and the export says which.
+**Text tokens** in these fields, and in Name Table Entry parameters, are filled in for each exported font: `© {{{year}}} {{{familyName}}}` becomes "© 2026 My Font". The tokens are `{{{familyName}}}` (an instance's own family name, if it has one), `{{{styleName}}}`, `{{{year}}}` (the year of the export), `{{{version}}}` (such as 1.002), `{{{versionMajor}}}`, `{{{versionMinor}}}`, `{{{designer}}}`, `{{{manufacturer}}}` and `{{{vendorID}}}`. The **Text tokens** list under the fields shows them too. A token Kernest doesn't know stays as written, and the export says which. Instance names and feature code can use tokens too. `{{{numberName}}}` is a master number value, `{{{H:width}}}` a glyph value (`width`, `lsb`, `rsb`, `name` or `unicode`), and `{{{font.…}}}` or `{{{master.…}}}` a value by its path, such as `{{{master.ascender}}}`.
 
 Font settings › **Notes** is a free text box for remarks to yourself about the font. Notes are saved in the `.kernest` file and undo with Ctrl+Z, but they are never exported into the font. Switch to **Preview** to read them as Markdown: `#` headings, `**bold**`, `_italic_`, `-` lists and `[links](https://…)`.
 
@@ -1007,7 +1007,7 @@ After exporting, **Check font** runs [Fontspector](https://github.com/fonttools/
 
 A **project** (`.glyphsproject`, as in Glyphs) keeps a list of instances and an export folder apart from the font they come from, so one font can have several projects — say one for a web family and one for print — without changing the font file.
 
-- **File › New Project…** asks for the font (`.glyphs`, a file inside a `.glyphspackage` or `.ufo` folder, or `.designspace`) and starts with the font's own instances. **File › Open Project…** opens a saved project; dropping a `.glyphsproject` on the window or opening it from Explorer does the same.
+- **File › New Project…** asks for the font (`.glyphs`, a file inside a `.glyphspackage` or `.ufo` folder, or `.designspace`) and starts with the font's own instances. Drag instances to reorder them, give one an **Export Folder** inside the export destination, and set up the variable fonts (name, file name, axis ranges) on the **Settings** tab. **File › Open Project…** opens a saved project; dropping a `.glyphsproject` on the window or opening it from Explorer does the same.
 - The **Instances** tab lists the project's instances. **+** adds one at the default location, **−** removes the selected one, **Duplicate** copies it, **↑** and **↓** change the order, and **Use the font's instances** replaces the list with the font's own. On the right, edit the selected instance's name, family name, whether it exports, its axis location and its weight and width classes. Its other settings (naming, custom parameters, glyph changes) are kept as they are.
 - The **Settings** tab shows the linked **Font** (**Choose…** links another one; the instances stay), the **Export destination** folder and the formats to export: OTF, TTF, WOFF2 and a variable font.
 - **Save** writes the project. The font and the export folder are stored relative to the project file when they're on the same drive, so a folder with the font and its projects can be moved together. If the font has been moved, renamed or deleted, the project says so when it opens; choose it again in Settings.
@@ -1151,8 +1151,17 @@ folder. Kernest seeds two samples:
   the sample *Round Widths* asks for a step and rounds each width to it. Like any script,
   a filter's changes are one undo step.
 - **Reporters** draw over the canvas for the current glyph without changing the font.
-  Turn them on and off under **Script › Reporters**; Kernest redraws them as you edit.
+  Turn them on and off under **View › Reporters**; Kernest redraws them as you edit.
   The sample *Show Bounds* draws the glyph's bounding box and its size.
+- **Palettes** are sections in the editor's side panel, **tools** sit in the tool bar and
+  run where you click, **general** plug-ins are commands in the Script menu and **file
+  formats** add Import and Export commands to the File menu.
+
+**Window › Plugin Manager** lists what is installed and what the catalogues offer:
+plug-ins, scripts and Python modules, with Install, Update and Remove. Kernest goes to
+the network for the catalogue only while this window is open. You can add more
+repositories there, one address each; add only ones you trust. You can also drag a
+plug-in's folder, `plugin.json` or `.zip` onto the window to install it.
 
 ### Settings
 
@@ -1160,9 +1169,14 @@ folder. Kernest seeds two samples:
 
 - **Sample strings:** groups of texts for text tabs and the Text Preview window. Add or delete a group on the left, and write one string per line; `\n` breaks a line, `/glyphname` sets a glyph and `/Placeholder` the glyph being edited. **Reset All** restores the standard groups and deletes your own.
 - **Plugins:** enable, disable and open plug-ins.
-- **Shortcuts:** every keyboard action, its current shortcut, **Change** to record a new
-  one and **Reset** to restore the defaults. Search by name or key, or show only the ones
-  you changed (**Customized**). Your choices are saved and used everywhere, including the menus.
+- **Shortcuts:** every command, script and menu item with its shortcut: record a new one,
+  remove it with ✕, or restore the defaults with **Reset**. Search by name or key, or show
+  **All**, **Customized**, **Menu** or **Commands**. Your choices are saved and used
+  everywhere, including the menus.
+- **Files and backups** can turn automatic alignment off for imported files, and
+  **Updates** can offer beta versions too.
+- Your own feature snippets may be grouped (a `group` field, or a dictionary inside the
+  dictionary); **Show snippet folder** in the Snippets menu opens where they live.
 - **Python:** the interpreter Kernest runs, its version and path.
 
 The full scripting reference — every object and field, the plug-in format and the sample

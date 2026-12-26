@@ -3,14 +3,14 @@ import { ConfirmHost } from "./components/ConfirmHost";
 import { askChoices, askUser } from "./lib/confirm";
 import { PanelToggles } from "./components/PanelToggles";
 import { setSimpleMode, useSimpleMode } from "./lib/mode";
-import { open as pickFile } from "@tauri-apps/plugin-dialog";
+import { open as pickFile, save as pickSaveFile } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
 import { sendSampleCommand } from "./lib/sampleCommands";
 import { defaultPreviewText } from "./lib/previewPane";
-import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
+import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
 import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource} from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
 import { menuActions, withShortcuts, type MenuAction } from "./lib/menuActions";
@@ -52,6 +52,7 @@ import { SaveAsDialog } from "./components/SaveAsDialog";
 import { AboutDialog } from "./components/AboutDialog";
 import { ScriptDialog } from "./components/ScriptDialog";
 import { PluginFilterDialog } from "./components/PluginFilterDialog";
+import { PluginManagerDialog } from "./components/PluginManagerDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { CompareDialog, type CompareValue, CompareMastersDialog } from "./components/CompareDialog";
 import { ProjectDialog } from "./components/ProjectDialog";
@@ -187,6 +188,9 @@ export default function App() {
   const [scriptRunning, setScriptRunning] = useState(false);
   const [scriptError, setScriptError] = useState<string | null>(null);
   const [pluginFilter, setPluginFilter] = useState<PluginInfo | null>(null);
+  const [pluginManager, setPluginManager] = useState(false);
+  const palettePlugins = useMemo(() => plugins.filter((p) => p.type === "palette" && p.enabled), [plugins]);
+  const pluginToolNames = useMemo(() => plugins.filter((p) => p.type === "tool" && p.enabled).map((p) => p.name), [plugins]);
   const [enabledReporters, setEnabledReporters] = useState<string[]>(loadReporters);
   const lastScript = useRef<string | null>(loadLastScript());
   const scriptBusy = useRef(false);
@@ -535,7 +539,12 @@ export default function App() {
         setImageDropTarget(null);
         if (images) imageDropRef.current.place(p.paths, glyphAt(p.position));
         else if (vectors) vectorDropRef.current.drop(p.paths, target(p.position));
-        else if (p.paths[0]) openAnyRef.current(p.paths[0]);
+        else if (p.paths[0]) {
+          // A plug-in's folder, plugin.json or zip installs it; anything else opens.
+          const path = p.paths[0];
+          if (/\.(glyphs|glyphspackage|ufo|kernest|designspace|glyphsproject|ttf|otf|woff2?|fea)$/i.test(path)) openAnyRef.current(path);
+          else installDroppedRef.current(path).then((handled) => { if (!handled) openAnyRef.current(path); }, fail);
+        }
       }
     });
     return () => {
@@ -1262,6 +1271,84 @@ export default function App() {
     });
   }, []);
 
+  /** A general or file-format plug-in, with what it prints in the console. */
+  const runPluginCommand = async (p: PluginInfo, params: PluginParams, apply: boolean) => {
+    if (!font || scriptBusy.current) return;
+    scriptBusy.current = true;
+    setScriptRunning(true);
+    setScriptOutput([]);
+    setScriptError(null);
+    setScriptDialog({ mode: "script", name: p.name });
+    try {
+      const r = await backend.runFilterPlugin({ name: p.name, params, apply, current: currentGlyph, masterId: font.masterId, glyphs: glyphTargets, log: logScripts() });
+      if (r.error) setScriptError(translateMessage(r.error));
+      if (r.applied) onStructureChanged((await backend.fontView(font.masterId)).status);
+      openTexts(r.tabs);
+    } catch (e) {
+      setScriptError(translateMessage(errorMessage(e)));
+    } finally {
+      scriptBusy.current = false;
+      setScriptRunning(false);
+    }
+  };
+
+  /** File › Import or Export through a file-format plug-in. */
+  const pluginFile = async (p: PluginInfo, action: "import" | "export") => {
+    if (!isTauri || !p.extension) return;
+    const filters = [{ name: p.name, extensions: [p.extension] }];
+    const path = action === "import"
+      ? await pickFile({ multiple: false, filters })
+      : await pickSaveFile({ filters, defaultPath: `${font?.familyName ?? "font"}.${p.extension}` });
+    if (typeof path === "string") await runPluginCommand(p, { action, path }, action === "import");
+  };
+
+  /** A palette's Apply or a tool's click: one undo step, what it prints as a note. */
+  const runPluginOnGlyph = async (name: string, params: PluginParams, glyph: string, masterId: string) => {
+    if (!font) return;
+    try {
+      const r = await backend.runFilterPlugin({ name, params, current: glyph, masterId, glyphs: [glyph], log: logScripts() });
+      if (r.error) return fail(translateMessage(r.error));
+      if (r.applied) await onStructureChanged((await backend.fontView(font.masterId)).status);
+      const text = r.output.map((l) => l.text).join(" ").trim();
+      if (text) setToast({ kind: "info", text });
+    } catch (e) {
+      fail(translateMessage(errorMessage(e)));
+    }
+  };
+
+  /** Asks about a dropped package, then installs it. False when it isn't one. */
+  const installDropped = async (path: string) => {
+    let info;
+    try {
+      info = await backend.inspectPlugin(path);
+    } catch (e) {
+      if (!/\.zip$|plugin\.json$/i.test(path)) return false;
+      fail(translateMessage(errorMessage(e)));
+      return true;
+    }
+    const { name, version } = info.manifest;
+    const replace = info.installedVersion != null;
+    const ok = await askUser({
+      title: replace ? t("Replace {name}?", { name }) : t("Install {name}?", { name }),
+      message: (replace ? `${t("Version {old} is installed; this is version {new}.", { old: info.installedVersion ?? "", new: version })} ` : "")
+        + t("A plug-in can run any code on your computer. Install only what you trust."),
+      okLabel: t("Install"),
+      danger: true,
+    });
+    if (ok) {
+      try {
+        await backend.installPlugin(path, replace);
+        reloadPlugins();
+        setToast({ kind: "info", text: t("Installed {name}.", { name }) });
+      } catch (e) {
+        fail(translateMessage(errorMessage(e)));
+      }
+    }
+    return true;
+  };
+  const installDroppedRef = useRef(installDropped);
+  installDroppedRef.current = installDropped;
+
   /** A filter plug-in runs over the chosen glyphs as one undo step; errors stay in the dialog. */
   const applyPluginFilter = async (plugin: PluginInfo, params: Record<string, number | string | boolean>, glyphs: string[]) => {
     if (!font) return;
@@ -1745,6 +1832,9 @@ export default function App() {
   };
   const pluginFilters = plugins.filter((p) => p.type === "filter" && p.enabled);
   const reporterPlugins = plugins.filter((p) => p.type === "reporter" && p.enabled);
+  const enabledOf = (type: string) => plugins.filter((p) => p.type === type && p.enabled);
+  const generalPlugins = enabledOf("general");
+
 
   // ---------- Menu bar extras (S46, S47) ----------
   const fontViewCommand = (cmd: string) => window.dispatchEvent(new CustomEvent("kernest:fontview", { detail: cmd }));
@@ -1856,6 +1946,10 @@ export default function App() {
         { label: t("Import Metrics…"), onSelect: font ? importMetrics : undefined },
         { label: t("Export Metrics…"), onSelect: font ? exportMetrics : undefined },
         { label: t("Import Features…"), onSelect: font ? importFeatures : undefined },
+        ...enabledOf("fileformat").flatMap((p) => [
+          ...(p.imports ? [{ label: t("Import with {name}…", { name: p.name }), onSelect: font ? () => { pluginFile(p, "import").catch(fail); } : undefined }] : []),
+          ...(p.exports ? [{ label: t("Export with {name}…", { name: p.name }), onSelect: font ? () => { pluginFile(p, "export").catch(fail); } : undefined }] : []),
+        ]),
         { label: t("Save"), shortcut: shortcutText("save"), onSelect: font ? save : undefined, separatorBefore: true },
         { label: t("Save As…"), shortcut: shortcutText("save-as"), onSelect: font ? saveAs : undefined },
         { label: t("Save As .glyphs…"), onSelect: font ? saveAsGlyphs : undefined },
@@ -2008,6 +2102,10 @@ export default function App() {
       { label: t("Show Alignment Zones"), onSelect: toggleZones, checked: showZones },
       { label: t("Show Sidebar"), onSelect: toggleSidebar, checked: showSidebar },
       { label: t("Show Preview"), shortcut: shortcutText("show-preview"), onSelect: togglePreview, checked: showPreview },
+      ...(reporterPlugins.length ? [{
+        label: t("Reporters"),
+        submenu: reporterPlugins.map((p) => ({ label: p.name, checked: enabledReporters.includes(p.name), onSelect: () => toggleReporter(p.name) })),
+      }] : []),
       { label: t("Theme"), separatorBefore: true, submenu: [
         { label: t("Theme: System"), onSelect: () => setTheme("system"), checked: theme === "system" },
         { label: t("Theme: Light"), onSelect: () => setTheme("light"), checked: theme === "light" },
@@ -2025,7 +2123,7 @@ export default function App() {
         { label: t("Text Preview"), onSelect: font && isTauri ? openTextPreview : undefined },
         { label: t("Glyph Info…"), onSelect: font ? () => setGlyphInfoOpen(true) : undefined },
         { label: t("Macro Panel"), shortcut: shortcutText("macro-panel"), onSelect: openMacro },
-        { label: t("Plugin Manager"), onSelect: () => openSettingsAt("plugins"), separatorBefore: true },
+        { label: t("Plugin Manager"), onSelect: () => setPluginManager(true), separatorBefore: true },
         { label: t("Settings…"), shortcut: shortcutText("settings"), onSelect: () => openSettingsAt() },
       ],
     },
@@ -2038,6 +2136,7 @@ export default function App() {
         { label: t("Reload Scripts"), onSelect: reloadScripts, separatorBefore: true },
         { label: t("Open Scripts Folder"), onSelect: openScriptsFolder },
         ...buildScriptMenu(scripts, settings.shortcuts, requestScript),
+        ...generalPlugins.map((p, i) => ({ label: p.name, separatorBefore: i === 0, onSelect: font ? () => { runPluginCommand(p, {}, true); } : undefined })),
         ...(reporterPlugins.length ? [{
           label: t("Reporters"),
           separatorBefore: true,
@@ -2180,7 +2279,7 @@ export default function App() {
                   editor={(line) => {
                     const glyph = line.placed.name;
                     return (
-                      <EditView masterCount={font.masters.length} glyph={glyph} masterId={layerOf[glyph] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [glyph]: key === font.masterId ? undefined : key }))} version={versions[glyph] ?? 0} active={active === id} around={line.placed.around} startView={line.startView} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} showHints={showHints} showInfo={showInfo} fillPreview={fillPreview} showBackgroundNodes={showBackgroundNodes} snapToBackground={snapToBackground} onAssignBackground={assignBackgrounds} onClearBackgrounds={clearBackgrounds} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones, backgroundNodes: toggleBackgroundNodes, snapBackground: toggleSnapToBackground })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters}
+                      <EditView masterCount={font.masters.length} glyph={glyph} masterId={layerOf[glyph] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [glyph]: key === font.masterId ? undefined : key }))} version={versions[glyph] ?? 0} active={active === id} around={line.placed.around} startView={line.startView} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} showHints={showHints} showInfo={showInfo} fillPreview={fillPreview} showBackgroundNodes={showBackgroundNodes} snapToBackground={snapToBackground} onAssignBackground={assignBackgrounds} onClearBackgrounds={clearBackgrounds} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones, backgroundNodes: toggleBackgroundNodes, snapBackground: toggleSnapToBackground })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters} palettes={palettePlugins} pluginTools={pluginToolNames} onPluginRun={runPluginOnGlyph}
                         onAligned={(text) => setToast({ kind: "info", text, action: { label: t("Undo"), run: () => { undoRedo(false); } } })}
                         glyphSection={glyphSection(glyph)}
                         showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[glyph]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [glyph]: text }))}
@@ -2353,6 +2452,18 @@ export default function App() {
           scripts={scripts}
           shortcuts={settings.shortcuts}
           onShortcuts={() => { setScriptDialog(null); openSettingsAt("shortcuts"); }}
+        />
+      )}
+      {pluginManager && (
+        <PluginManagerDialog
+          plugins={plugins}
+          scripts={scripts}
+          repositories={settings.repositories ?? []}
+          onChanged={() => { reloadPlugins(); reloadScripts(); }}
+          onSetEnabled={setPluginEnabled}
+          onSetRepositories={async (list) => { setSettings(await backend.setRepositories(list)); }}
+          onOpenPluginsFolder={openPluginsFolder}
+          onClose={() => setPluginManager(false)}
         />
       )}
       {pluginFilter && font && (

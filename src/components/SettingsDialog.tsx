@@ -1,3 +1,4 @@
+import { pluginType } from "./PluginManagerDialog";
 import { Fragment, useEffect, useState } from "react";
 import { backend, errorMessage, type Appearance, type PluginInfo, type PythonInfo, type ScriptEntry, type Settings, type UpdateInfo, type UserSettings as User } from "../lib/backend";
 import { AppearanceSettings } from "./AppearanceSettings";
@@ -43,8 +44,6 @@ interface Props {
 }
 
 export type Tab = "appearance" | "user" | "updates" | "samples" | "glyphdata" | "plugins" | "shortcuts" | "python";
-
-const TYPE_LABEL: Record<string, string> = { filter: "Filter", reporter: "Reporter", general: "General" };
 
 /** S44 · Settings: plug-ins, keyboard shortcuts and the Python runtime. */
 export function SettingsDialog({ settings, theme, language, updateInfo, onAppearance, onUser, onToggleUpdates, onToggleBeta, onCheckUpdates, plugins, scripts, onClose, onSetPluginEnabled, onSetShortcut, onResetShortcuts, menuActions, onSetPythonPath, onOpenPluginsFolder, onReloadPlugins, onGlyphDataReloaded, initialTab }: Props) {
@@ -163,7 +162,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
                       <span className="k-label">{p.name}</span>
                     </label>
                     <span className="settings-meta k-caption muted">
-                      {t(TYPE_LABEL[p.type] ?? p.type)}{p.version ? ` · ${p.version}` : ""}
+                      {pluginType(p.type)}{p.version ? ` · ${p.version}` : ""}
                     </span>
                     {p.description && <span className="settings-desc k-caption muted">{p.description}</span>}
                   </li>

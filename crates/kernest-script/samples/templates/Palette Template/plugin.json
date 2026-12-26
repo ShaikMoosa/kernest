@@ -1,0 +1,16 @@
+{
+  "name": "Palette Template",
+  "type": "palette",
+  "entry": "palette.py",
+  "version": "1.0",
+  "minKernest": "2.25",
+  "description": "Starting point for a palette: a section in the Info panel.",
+  "parameters": [
+    {
+      "name": "width",
+      "label": "Width",
+      "type": "number",
+      "default": 600
+    }
+  ]
+}

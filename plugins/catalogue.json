@@ -1,0 +1,63 @@
+{
+  "plugins": [
+    {
+      "name": "Metrics CSV",
+      "kind": "plugin",
+      "type": "fileformat",
+      "version": "1.0",
+      "description": "Exports each glyph's advance width to CSV and reads it back.",
+      "minKernest": "2.25",
+      "url": "packages/metrics-csv.zip",
+      "sha256": "fd3c7288b5302d00d940423bb69deaf27a3b07b722bae6c827db53abe782141a"
+    },
+    {
+      "name": "Ruler",
+      "kind": "plugin",
+      "type": "tool",
+      "version": "1.0",
+      "description": "Click twice to measure the distance between two points.",
+      "minKernest": "2.25",
+      "url": "packages/ruler.zip",
+      "sha256": "92d831add59aa1acf314c881ca499bd48171c0a3da7bbdd398c23ca0b65823c4"
+    },
+    {
+      "name": "Selection Info",
+      "kind": "plugin",
+      "type": "palette",
+      "version": "1.0",
+      "description": "Shows the glyph's size and counts in the Info panel.",
+      "minKernest": "2.25",
+      "url": "packages/selection-info.zip",
+      "sha256": "c8dea32066b3361ab758f4534edf54e97efb747ad847f0af3edaf85fe474d784"
+    },
+    {
+      "name": "Show Angled Handles",
+      "kind": "plugin",
+      "type": "reporter",
+      "version": "1.0",
+      "description": "Marks handles that are neither horizontal nor vertical.",
+      "minKernest": "2.25",
+      "url": "packages/show-angled-handles.zip",
+      "sha256": "892bb96d6f0168e71a28a4f94673879334ead7a489cf1cb7c5651fd6be6635cb"
+    },
+    {
+      "name": "Report Widths",
+      "kind": "script",
+      "version": "1.0",
+      "description": "Prints the advance widths the font uses, and how often.",
+      "minKernest": "2.25",
+      "url": "packages/report-widths.zip",
+      "sha256": "79637f08fe1f6e01274dfc142891ae07c90ccc2129924ee41894b98e838ac847"
+    },
+    {
+      "name": "fontTools",
+      "kind": "module",
+      "description": "Python library for reading and writing font files."
+    },
+    {
+      "name": "numpy",
+      "kind": "module",
+      "description": "Python library for fast number work, used by many scripts."
+    }
+  ]
+}

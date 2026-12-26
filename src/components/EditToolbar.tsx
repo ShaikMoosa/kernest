@@ -29,6 +29,7 @@ export const TOOLS: { id: Tool; key: string; shift?: boolean; label: string; ico
 
 const LASSO_ICON = <><path d="M12 5c4.4 0 8 2 8 4.6S16.4 14.2 12 14.2 4 12.2 4 9.6 7.6 5 12 5z" strokeDasharray="2.6 2" /><path d="M6.5 12.6c-.8 1.6.2 3.4 2 3.4 1.4 0 1.6 1.6.6 2.6" /></>;
 const MORE_ICON = <><circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" /></>;
+const PLUGIN_ICON = <path d="M9 3v4M15 3v4M6 7h12v4a6 6 0 0 1-12 0zM12 17v4" />;
 const COMPONENT_ICON = <path d="M12 3l4 4-4 4-4-4zM6 9l4 4-4 4-4-4zM18 9l4 4-4 4-4-4zM12 15l4 4-4 4-4-4z" transform="translate(0 -1)" />;
 
 /** Puts the keyboard on a flyout's first entry as it opens (a stable ref, so only then). */
@@ -64,24 +65,29 @@ interface ToolbarProps {
   hasTtHints?: boolean;
   /** Likewise for interpolation curves. */
   hasCurves?: boolean;
+  /** Tool plug-ins (SMO-476), and the one that is picked. */
+  pluginTools?: string[];
+  pluginTool?: string | null;
+  onPluginTool?: (name: string) => void;
 }
 
-export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, onText, hasTtHints, hasCurves }: ToolbarProps) {
+export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, onText, hasTtHints, hasCurves, pluginTools = [], pluginTool, onPluginTool }: ToolbarProps) {
   const [open, setOpen] = useState<string | null>(null);
   const simple = useSimpleMode();
   const lasso = selectShape === "lasso";
   const entry = (id: Tool): Entry => ({
     key: id, label: t(TOOLS.find((x) => x.id === id)!.label), shortcut: keyText(toolKey(id, preset)),
-    icon: TOOLS.find((x) => x.id === id)!.icon, checked: tool === id && !(id === "select" && lasso),
+    icon: TOOLS.find((x) => x.id === id)!.icon, checked: tool === id && !(id === "select" && lasso) && !pluginTool,
     pick: () => { if (id === "select") onSelectShape("rect"); onTool(id); },
   });
   const groups: { id: string; label: string; entries: Entry[] }[] = [
-    { id: "move", label: t("Move"), entries: [entry("select"), { key: "lasso", label: t("Lasso Select"), shortcut: "Shift+V", icon: LASSO_ICON, checked: tool === "select" && lasso, pick: () => { onSelectShape("lasso"); onTool("select"); } }, entry("rotate"), entry("scale"), entry("hand")] },
+    { id: "move", label: t("Move"), entries: [entry("select"), { key: "lasso", label: t("Lasso Select"), shortcut: "Shift+V", icon: LASSO_ICON, checked: tool === "select" && lasso && !pluginTool, pick: () => { onSelectShape("lasso"); onTool("select"); } }, entry("rotate"), entry("scale"), entry("hand")] },
     { id: "draw", label: t("Draw"), entries: [entry("pen"), entry("pencil")] },
     { id: "shape", label: t("Shape"), entries: [entry("rect"), entry("ellipse"), { key: "component", label: t("Component…"), shortcut: "Ctrl+Shift+C", icon: COMPONENT_ICON, checked: false, pick: onAddComponent }] },
     { id: "cut", label: t("Cut"), entries: [entry("knife")] },
     { id: "measure", label: t("Measure"), entries: [entry("measure"), entry("annotate")] },
     { id: "more", label: t("More"), entries: [entry("pixel"), ...(["hoi", "tt"] as const).filter((id) => !simple || tool === id || (id === "tt" ? hasTtHints : hasCurves)).map(entry), entry("zoom")] },
+    ...(pluginTools.length ? [{ id: "plugins", label: t("Plug-ins"), entries: pluginTools.map((name): Entry => ({ key: name, label: name, shortcut: "", icon: PLUGIN_ICON, checked: pluginTool === name, pick: () => onPluginTool?.(name) })) }] : []),
   ];
   // Each group button shows, and picks again, the tool last used from it.
   const [last, setLast] = useState<Record<string, string>>({});
@@ -98,7 +104,7 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
           <Fragment key={g.id}>
           <span className="tool-group">
             <button type="button" className={`tool tool-main${active ? " is-selected" : ""}`} aria-pressed={!!active}
-              title={more && !active ? g.label : `${shown.label} · ${shown.shortcut}`} aria-label={more && !active ? g.label : shown.label}
+              title={more && !active ? g.label : [shown.label, shown.shortcut].filter(Boolean).join(" · ")} aria-label={more && !active ? g.label : shown.label}
               aria-haspopup={more && !active ? "menu" : undefined}
               onClick={() => (more && !active ? setOpen(open === g.id ? null : g.id) : pick(shown))}
               onContextMenu={(e) => { e.preventDefault(); if (!single) setOpen(g.id); }}>

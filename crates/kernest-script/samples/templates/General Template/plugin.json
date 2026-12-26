@@ -1,0 +1,8 @@
+{
+  "name": "General Template",
+  "type": "general",
+  "entry": "general.py",
+  "version": "1.0",
+  "minKernest": "2.25",
+  "description": "Starting point for a general plug-in: a command in the Scripts menu."
+}

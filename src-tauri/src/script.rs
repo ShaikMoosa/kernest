@@ -264,6 +264,15 @@ pub struct PluginManifest {
     pub description: String,
     #[serde(default)]
     pub parameters: Vec<PluginParam>,
+    /// A file-format plug-in's extension, without the dot.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub extension: String,
+    /// A file-format plug-in opens files of its extension into the font…
+    #[serde(default)]
+    pub imports: bool,
+    /// …and/or writes the font to one.
+    #[serde(default)]
+    pub exports: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -282,8 +291,24 @@ pub fn parse_manifest(json: &str) -> CmdResult<PluginManifest> {
     if m.name.trim().is_empty() {
         return Err("plugin.json needs a name.".into());
     }
-    if !matches!(m.kind.as_str(), "filter" | "reporter" | "general") {
+    let kinds = [
+        "filter",
+        "reporter",
+        "general",
+        "palette",
+        "tool",
+        "fileformat",
+    ];
+    if !kinds.contains(&m.kind.as_str()) {
         return Err(format!("Unknown plug-in type \"{}\".", m.kind));
+    }
+    if m.kind == "fileformat" {
+        if m.extension.is_empty() || !m.extension.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Err("A file-format plug-in needs an extension, such as \"ttx\".".into());
+        }
+        if !m.imports && !m.exports {
+            return Err("A file-format plug-in needs \"imports\" or \"exports\".".into());
+        }
     }
     if m.entry.trim().is_empty() {
         return Err("plugin.json needs an entry file.".into());
@@ -584,6 +609,48 @@ pub fn cancel_script(script_state: State<ScriptState>) -> CmdResult<()> {
     Ok(())
 }
 
+/// The entry file of the filter plug-in called `name`; `None` when no plug-in has
+/// that name, and why it can't run when it is one.
+pub(crate) fn filter_entry(app: &AppHandle, name: &str) -> Option<CmdResult<PathBuf>> {
+    let settings = app.state::<SettingsState>();
+    match find_plugin(app, &settings, name) {
+        Ok((entry, manifest)) => (manifest.kind == "filter").then_some(Ok(entry)),
+        Err(why) => why.contains("disabled").then_some(Err(why)),
+    }
+}
+
+/// `font` after a filter plug-in ran on `glyphs` (export's Filter parameters).
+pub(crate) fn filter_font(
+    app: &AppHandle,
+    font: kernest_core::Font,
+    master_id: &str,
+    glyphs: Vec<String>,
+    entry: &Path,
+    params: serde_json::Map<String, serde_json::Value>,
+) -> CmdResult<kernest_core::Font> {
+    let settings = app.state::<SettingsState>();
+    let config = runner_config(app, &settings_of(&settings)?)?;
+    let sel = Selection {
+        glyphs,
+        current_glyph: None,
+        master_id: master_id.to_string(),
+        layers: vec![master_id.to_string()],
+    };
+    let info = glyph_info(&font);
+    let mut request = Request::new(Kind::Filter, font, sel);
+    request.glyph_info = info;
+    request.path = Some(entry.to_string_lossy().to_string());
+    request.params = params.into();
+    let token = Arc::new(AtomicBool::new(false));
+    let outcome = kernest_script::run(&config, &request, token, |_| {})?;
+    if let Some(error) = outcome.error {
+        return Err(error);
+    }
+    outcome
+        .font
+        .ok_or_else(|| "The filter returned no font.".into())
+}
+
 fn find_plugin(
     app: &AppHandle,
     settings: &State<SettingsState>,
@@ -619,6 +686,7 @@ fn find_plugin(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn run_filter_plugin(
     app: AppHandle,
     webview: Webview,
@@ -627,6 +695,8 @@ pub async fn run_filter_plugin(
     current: Option<String>,
     master_id: Option<String>,
     glyphs: Vec<String>,
+    apply: Option<bool>,
+    log: Option<bool>,
 ) -> CmdResult<ScriptResult> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Documents>().of(webview.label());
@@ -654,12 +724,47 @@ pub async fn run_filter_plugin(
             &script_state,
             &config,
             request,
-            true,
-            false,
+            apply.unwrap_or(true),
+            log.unwrap_or(false),
         )
     })
     .await
     .map_err(|e| format!("Internal error: script task failed: {e}"))?
+}
+
+/// Runs a plug-in that only looks: nothing it changes is kept and nothing goes to
+/// the console. It doesn't take the script lock, so reporters and palettes can run
+/// beside each other and beside a script.
+fn look(
+    app: &AppHandle,
+    state: &AppState,
+    name: &str,
+    kind: Kind,
+    glyph: String,
+    master_id: String,
+    params: serde_json::Value,
+) -> CmdResult<kernest_script::RunOutcome> {
+    let settings = app.state::<SettingsState>();
+    let (entry, _manifest) = find_plugin(app, &settings, name)?;
+    let config = runner_config(app, &settings_of(&settings)?)?;
+    let font = {
+        let mut guard = lock(state)?;
+        let doc = doc_mut(&mut guard)?;
+        doc.font.clone()
+    };
+    let sel = Selection {
+        glyphs: vec![glyph.clone()],
+        current_glyph: Some(glyph),
+        master_id: master_id.clone(),
+        layers: vec![master_id],
+    };
+    let info = glyph_info(&font);
+    let mut request = Request::new(kind, font, sel);
+    request.glyph_info = info;
+    request.path = Some(entry.to_string_lossy().to_string());
+    request.params = params;
+    let token = Arc::new(AtomicBool::new(false));
+    kernest_script::run(&config, &request, token, |_| {})
 }
 
 #[tauri::command]
@@ -672,39 +777,48 @@ pub async fn reporter_draw(
 ) -> CmdResult<Vec<DrawItem>> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Documents>().of(webview.label());
-        let settings = app.state::<SettingsState>();
-        let script_state = app.state::<ScriptState>();
-        let (entry, _manifest) = find_plugin(&app, &settings, &name)?;
-        let config = runner_config(&app, &settings_of(&settings)?)?;
-        let font = {
-            let mut guard = lock(&state)?;
-            let doc = doc_mut(&mut guard)?;
-            doc.font.clone()
-        };
-        let sel = Selection {
-            glyphs: vec![glyph.clone()],
-            current_glyph: Some(glyph),
-            master_id: master_id.clone(),
-            layers: vec![master_id],
-        };
-        let mut request = Request::new(Kind::Reporter, font, sel);
-        request.path = Some(entry.to_string_lossy().to_string());
-        let result = execute(
+        let outcome = look(
             &app,
-            webview.label(),
             &state,
-            &script_state,
-            &config,
-            request,
-            false,
-            false,
+            &name,
+            Kind::Reporter,
+            glyph,
+            master_id,
+            serde_json::Value::Null,
         )?;
-        if !result.ok {
-            return Err(result
+        if !outcome.ok() {
+            return Err(outcome
                 .error
                 .unwrap_or_else(|| "The reporter failed.".into()));
         }
-        Ok(result.draw)
+        Ok(outcome.draw)
+    })
+    .await
+    .map_err(|e| format!("Internal error: script task failed: {e}"))?
+}
+
+/// What a palette shows for a glyph.
+#[tauri::command]
+pub async fn palette_preview(
+    app: AppHandle,
+    webview: Webview,
+    name: String,
+    glyph: String,
+    master_id: String,
+    params: serde_json::Value,
+) -> CmdResult<ScriptResult> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Documents>().of(webview.label());
+        let outcome = look(&app, &state, &name, Kind::Filter, glyph, master_id, params)?;
+        Ok(ScriptResult {
+            ok: outcome.ok(),
+            output: outcome.output,
+            error: outcome.error,
+            applied: false,
+            revision: 0,
+            draw: Vec::new(),
+            tabs: Vec::new(),
+        })
     })
     .await
     .map_err(|e| format!("Internal error: script task failed: {e}"))?
@@ -718,6 +832,15 @@ pub fn open_scripts_folder(app: AppHandle) -> CmdResult<()> {
     app.opener()
         .open_path(dir.to_string_lossy().to_string(), None::<&str>)
         .map_err(|e| format!("Could not open the Scripts folder: {e}"))
+}
+
+/// Opens the folder of starting points for new plug-ins, one for each type.
+#[tauri::command]
+pub fn open_templates_folder(app: AppHandle) -> CmdResult<()> {
+    let dir = resource_root(&app)?.join("samples").join("templates");
+    app.opener()
+        .open_path(dir.to_string_lossy().to_string(), None::<&str>)
+        .map_err(|e| format!("Could not open the templates folder: {e}"))
 }
 
 #[tauri::command]
@@ -912,6 +1035,47 @@ mod tests {
     /// 17.3.2 Creating Plug-ins: the samples in PYTHON_API.md are the bundled ones,
     /// their manifests load, the filter runs with its dialog values and the reporter
     /// draws.
+    /// Every template and catalogue plug-in loads, and runs as its type does.
+    #[test]
+    fn templates_and_catalogue_plugins_run() {
+        let repo = manifest_root().join("../..");
+        let mut folders = Vec::new();
+        for root in [samples().join("templates"), repo.join("plugins/src")] {
+            for entry in std::fs::read_dir(root).unwrap() {
+                folders.push(entry.unwrap().path());
+            }
+        }
+        assert_eq!(folders.len(), 10);
+        let runner = runner();
+        let font = kernest_core::sample::sample_font();
+        let out_dir = tempfile::tempdir().unwrap();
+        for dir in folders {
+            let json = std::fs::read_to_string(dir.join("plugin.json")).unwrap();
+            let m = parse_manifest(&json).unwrap();
+            let Some(cfg) = &runner else { continue };
+            let kind = if m.kind == "reporter" {
+                Kind::Reporter
+            } else {
+                Kind::Filter
+            };
+            let mut req = Request::new(kind, font.clone(), selection_of(&font, &["H", "O"]));
+            req.path = Some(dir.join(&m.entry).display().to_string());
+            let file = out_dir.path().join(format!("{}.{}", m.name, m.extension));
+            let actions: &[&str] = if m.kind == "fileformat" {
+                &["export", "import"]
+            } else {
+                &["run"]
+            };
+            for action in actions {
+                req.params = serde_json::json!({
+                    "action": action, "path": file, "x": 10, "y": 20, "apply": true, "width": 500
+                });
+                let out = run_blocking(cfg, &req).expect("run");
+                assert!(out.ok(), "{} {action}: {:?}", m.name, out.error);
+            }
+        }
+    }
+
     #[test]
     fn sdk_sample_plugins_match_the_docs_load_and_run() {
         let doc = std::fs::read_to_string(manifest_root().join("../../docs/PYTHON_API.md"))

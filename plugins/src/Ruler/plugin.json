@@ -1,0 +1,8 @@
+{
+  "name": "Ruler",
+  "type": "tool",
+  "entry": "ruler.py",
+  "version": "1.0",
+  "minKernest": "2.25",
+  "description": "Click twice to measure the distance between two points."
+}

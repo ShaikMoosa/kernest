@@ -1,0 +1,8 @@
+{
+  "name": "Show Angled Handles",
+  "type": "reporter",
+  "entry": "reporter.py",
+  "version": "1.0",
+  "minKernest": "2.25",
+  "description": "Marks handles that are neither horizontal nor vertical."
+}

@@ -315,6 +315,7 @@ pub fn project_close(state: State<ProjectState>) -> CmdResult<()> {
 /// its export folder. Like Glyphs, the project must be saved and its font found.
 #[tauri::command]
 pub async fn project_export(
+    app: tauri::AppHandle,
     state: State<'_, ProjectState>,
     ttf: bool,
     otf: bool,
@@ -348,24 +349,26 @@ pub async fn project_export(
     }
     std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        export(
-            &font,
-            &ExportOptions {
-                variable,
-                statics: ttf || otf || woff2,
-                ttf: ttf || (variable && !otf && !woff2),
-                otf,
-                woff2,
-                woff: false,
-                remove_overlaps: true,
-                apply_metrics_keys: true,
-                autohint: false,
-                production_names: false,
-                afm: false,
-                out_dir,
-                assets_dir,
-            },
-        )
+        crate::plugins::with_plugin_filters(&app, &font, || {
+            export(
+                &font,
+                &ExportOptions {
+                    variable,
+                    statics: ttf || otf || woff2,
+                    ttf: ttf || (variable && !otf && !woff2),
+                    otf,
+                    woff2,
+                    woff: false,
+                    remove_overlaps: true,
+                    apply_metrics_keys: true,
+                    autohint: false,
+                    production_names: false,
+                    afm: false,
+                    out_dir,
+                    assets_dir,
+                },
+            )
+        })
     })
     .await
     .map_err(|e| format!("Export stopped unexpectedly: {e}"))?

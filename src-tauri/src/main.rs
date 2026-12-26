@@ -17,6 +17,7 @@ mod launch;
 mod layers;
 mod modules;
 mod picture;
+mod plugins;
 mod preferences;
 mod preview;
 mod project;
@@ -340,8 +341,17 @@ fn main() {
             script::cancel_script,
             script::run_filter_plugin,
             script::reporter_draw,
+            script::palette_preview,
             script::open_scripts_folder,
             script::open_plugins_folder,
+            script::open_templates_folder,
+            plugins::inspect_plugin,
+            plugins::install_plugin,
+            plugins::remove_plugin,
+            plugins::remove_script,
+            plugins::fetch_catalogue,
+            plugins::install_from_catalogue,
+            plugins::set_repositories,
             script::python_info,
             modules::list_python_modules,
             modules::install_python_module,

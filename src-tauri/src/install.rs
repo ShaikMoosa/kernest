@@ -145,7 +145,11 @@ fn options(out_dir: PathBuf, assets_dir: Option<PathBuf>) -> ExportOptions {
 /// Builds the static TTFs and loads them for this session only, replacing any fonts
 /// an earlier Test Install loaded.
 #[tauri::command]
-pub async fn test_install(state: Doc, instances: Option<Vec<String>>) -> CmdResult<InstallReport> {
+pub async fn test_install(
+    app: tauri::AppHandle,
+    state: Doc,
+    instances: Option<Vec<String>>,
+) -> CmdResult<InstallReport> {
     let (font, assets) = current_font(&state)?;
     let font = kernest_core::presets::select_instances(&font, &instances.unwrap_or_default())?;
     let stamp = std::time::SystemTime::now()
@@ -156,7 +160,9 @@ pub async fn test_install(state: Doc, instances: Option<Vec<String>>) -> CmdResu
         .join("Kernest Test Install")
         .join(stamp.to_string());
     tauri::async_runtime::spawn_blocking(move || {
-        let report = export(&font, &options(dir, assets))?;
+        let report = crate::plugins::with_plugin_filters(&app, &font, || {
+            export(&font, &options(dir, assets))
+        })?;
         remove_test_fonts();
         let mut installed = Vec::new();
         let mut list = TEST_FONTS.lock().unwrap_or_else(|e| e.into_inner());
@@ -200,6 +206,7 @@ pub fn user_fonts_dir() -> Option<PathBuf> {
 /// registered so they load at every sign-in, and loaded now.
 #[tauri::command]
 pub async fn install_for_user(
+    app: tauri::AppHandle,
     state: Doc,
     instances: Option<Vec<String>>,
 ) -> CmdResult<InstallReport> {
@@ -210,7 +217,9 @@ pub async fn install_for_user(
     tauri::async_runtime::spawn_blocking(move || {
         // Build elsewhere first: an installed font file is locked while loaded.
         let tmp = tempfile_dir()?;
-        let report = export(&font, &options(tmp.clone(), assets))?;
+        let report = crate::plugins::with_plugin_filters(&app, &font, || {
+            export(&font, &options(tmp.clone(), assets))
+        })?;
         std::fs::create_dir_all(&fonts_dir)
             .map_err(|e| format!("Couldn't create {}: {e}", fonts_dir.display()))?;
         let mut installed = Vec::new();
@@ -327,7 +336,7 @@ fn state_path(dir: &Path) -> PathBuf {
 /// Exports WOFF2 fonts into the web preview folder, starts the local server and
 /// returns the page address. Pages already open reload the fonts by themselves.
 #[tauri::command]
-pub async fn web_preview(state: Doc) -> CmdResult<String> {
+pub async fn web_preview(app: tauri::AppHandle, state: Doc) -> CmdResult<String> {
     let (font, assets) = current_font(&state)?;
     let dir = web_preview_dir().ok_or("Windows didn't say where app data goes.")?;
     let fonts_dir = dir.join("fonts");
@@ -339,7 +348,7 @@ pub async fn web_preview(state: Doc) -> CmdResult<String> {
         o.woff2 = true;
         o.remove_overlaps = true;
         o.assets_dir = assets;
-        let report = export(&font, &o)?;
+        let report = crate::plugins::with_plugin_filters(&app, &font, || export(&font, &o))?;
         if report.files.is_empty() {
             return Err(report
                 .problems

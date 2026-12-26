@@ -6,7 +6,7 @@ import { TextGlyphList } from "./TextGlyphList";
 import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
 import { timing } from "../lib/hoiTiming";
-import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type SmartAxis, type TextItem } from "../lib/backend";
+import { type PluginInfo, type PluginParams, backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type SmartAxis, type TextItem } from "../lib/backend";
 import { gridLines, xLineFor } from "../lib/displayGrid";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
@@ -37,6 +37,7 @@ import { defaultPreviewText } from "../lib/previewPane";
 import { ContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./TitleBar";
 import { HANDLES, gaps, handlePoint, resizeFor, rotatePoint, turnBy } from "../lib/shapeBox";
+import { PluginPalettes } from "./PluginPalettes";
 import { EditToolbar, TOOLS, ViewControls, toolKey, toolName, type Tool } from "./EditToolbar";
 import { loadPreset, subscribePreset } from "../lib/preset";
 import { formatDistance, guideSegment, rulerAngle } from "../lib/measureLine";
@@ -267,6 +268,11 @@ interface Props {
   onPickLayer?: (key: string) => void;
   /** Enabled reporter plug-ins; their drawing is overlaid on the canvas. */
   reporters?: string[];
+  /** Palette plug-ins for the side panel, and tool plug-ins for the tool bar (SMO-476). */
+  palettes?: PluginInfo[];
+  pluginTools?: string[];
+  /** Runs a palette or tool plug-in on this glyph. */
+  onPluginRun?: (name: string, params: PluginParams, glyph: string, masterId: string) => Promise<void>;
   /** The glyph's own properties, shown in the inspector when nothing is selected. */
   glyphSection?: React.ReactNode;
   /** An align or distribute button moved something; offers Undo. */
@@ -333,7 +339,7 @@ function AnchorMark({ at, shape, className }: { at: { x: number; y: number }; sh
 /** Puts the keyboard on a menu's first entry as it opens (a stable ref, so only then). */
 const focusFirstItem = (menu: HTMLDivElement | null) => menu?.querySelector("button")?.focus();
 
-export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, onView }: Props) {
+export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, onView }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -526,6 +532,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   // Focus dims every path but this one, so a single contour can be worked on in peace.
   const [focusPath, setFocusPath] = useState<number | null>(null);
   const [tool, setTool] = useState<Tool>("select");
+  /** A tool plug-in that takes the canvas clicks instead of `tool`. */
+  const [pluginTool, setPluginTool] = useState<string | null>(null);
   const [view, setView] = useState<View>(startView ?? { s: 0.5, ox: 0, oy: 0 });
   const viewed = useRef(onView);
   useEffect(() => { viewed.current = onView; });
@@ -1865,6 +1873,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
     if (e.button !== 0) return;
+    if (pluginTool && pluginTools.includes(pluginTool)) {
+      void onPluginRun?.(pluginTool, { x: Math.round(wp.x), y: Math.round(wp.y), shift: e.shiftKey }, glyph, masterId);
+      return;
+    }
 
     // A locked glyph refuses every edit; looking and measuring stay possible.
     if (layer.glyphLocked && activeTool !== "measure") {
@@ -3095,6 +3107,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       if (e.key.toLowerCase() === "v" && e.shiftKey) {
         // Shift+V: the Select tool, switching between rectangle and lasso selection.
         setTool("select");
+        setPluginTool(null);
         setSelectShape(selectShape === "lasso" ? "rect" : "lasso");
         pen.current = { path: null, pendingOut: null };
         return;
@@ -3114,6 +3127,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       const picked = !e.altKey && TOOLS.find((x) => { const k = toolKey(x.id, preset); return k.key === e.key.toLowerCase() && !!k.shift === e.shiftKey; });
       if (picked) {
         setTool(picked.id);
+        setPluginTool(null);
         pen.current = { path: null, pendingOut: null };
       }
     };
@@ -4571,7 +4585,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         )}
         <EditToolbar tool={tool} selectShape={selectShape} preset={preset} hasTtHints={(layer?.ttHints?.length ?? 0) > 0} hasCurves={!!layer?.hasCurves}
           onText={onTextMode}
-          onTool={(id) => { setTool(id); pen.current = { path: null, pendingOut: null }; }}
+          pluginTools={pluginTools} pluginTool={pluginTool} onPluginTool={setPluginTool}
+          onTool={(id) => { setTool(id); setPluginTool(null); pen.current = { path: null, pendingOut: null }; }}
           onSelectShape={setSelectShape} onAddComponent={() => setPicking(true)} />
         <p className="k-caption canvas-status">
           <span className="status-first">
@@ -5014,6 +5029,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           )}
         </div>
         )}
+        <PluginPalettes plugins={palettes} glyph={glyph} masterId={masterId} version={version} active={active} onApply={(name, params, g, m) => onPluginRun?.(name, params, g, m) ?? Promise.resolve()} />
         <details className="inspector-advanced" open={advancedOpen} onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}>
           <summary className="k-body-strong">{t("Advanced")}</summary>
         <VariationPreview glyph={glyph} masterId={master} version={version} />

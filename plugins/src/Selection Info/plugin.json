@@ -1,0 +1,8 @@
+{
+  "name": "Selection Info",
+  "type": "palette",
+  "entry": "palette.py",
+  "version": "1.0",
+  "minKernest": "2.25",
+  "description": "Shows the glyph's size and counts in the Info panel."
+}

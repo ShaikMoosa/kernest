@@ -63,7 +63,7 @@ impl<'a> TokenValues<'a> {
 
     /// A number value by name (`{{{padding}}}`), a glyph's value (`{{{zero:width}}}`)
     /// or a key path into the font or master (`{{{master.metrics.xHeight}}}`).
-    fn from_font(&self, token: &str) -> Option<String> {
+    fn value_in_font(&self, token: &str) -> Option<String> {
         let (font, master_id) = self.source.as_ref()?;
         let number = |v: f64| format!("{}", (v * 1000.0).round() / 1000.0);
         if let Some((glyph, key)) = token.split_once(':') {
@@ -116,7 +116,7 @@ impl<'a> TokenValues<'a> {
             "designer" => self.designer.clone(),
             "manufacturer" => self.manufacturer.clone(),
             "vendorID" => self.vendor_id.clone(),
-            _ => return self.from_font(token),
+            _ => return self.value_in_font(token),
         })
     }
 }

@@ -282,15 +282,27 @@ entry script:
 | Field | Meaning |
 |---|---|
 | `name` | The menu name (required). |
-| `type` | `"filter"`, `"reporter"` or `"general"` (required). |
+| `type` | `"filter"`, `"reporter"`, `"general"`, `"palette"`, `"tool"` or `"fileformat"` (required). |
 | `entry` | The `.py` file to run, relative to the folder (required). |
-| `version`, `minKernest`, `description` | Shown in Settings › Plugins. |
-| `parameters` | Optional. Describes the settings dialog for a filter. |
+| `version`, `minKernest`, `description` | Shown in Settings › Plugins and the Plugin Manager. |
+| `parameters` | Optional. A filter's settings dialog, or a palette's fields. |
+| `extension`, `imports`, `exports` | File formats only: the extension without the dot, and which directions it handles. |
 
 Each parameter has `name`, `label`, `type` (`number`, `string` or `boolean`), and
 optional `default`, `min`, `max`. The dialog's values arrive in the script as `params`.
 Enable, disable and open plug-ins from **Settings › Plugins**; disabled plug-ins do not
 appear in the menus.
+
+### Installing
+
+Drag a plug-in's folder, its `plugin.json` or a `.zip` of it onto the window, or install
+it from **Window › Plugin Manager**. Kernest asks first: a plug-in can run any code on
+your computer. It is ready at once.
+
+### Templates
+
+**Plugin Manager › Plug-in templates** opens a working starting point for each type.
+Copy one into your Plugins folder, give it a new `name`, and edit its script.
 
 ### Filters
 
@@ -298,11 +310,21 @@ A filter appears in the **Filter** menu. It runs like a script on the selected g
 (or every glyph if none are selected), with `params` from its dialog, and its changes
 apply as one undo step.
 
+A filter also works in an instance's **Filter** and **PreFilter** custom parameters
+when you export from the app (not from the command line):
+
+```
+Round Widths;step=50;exclude:space
+```
+
+`key=value` pairs arrive in `params`; `include:` and `exclude:` take glyph names,
+separated by commas, with `*` and `?` as wildcards.
+
 ### Reporters
 
 A reporter does **not** change the font. It draws over the canvas for the current
 glyph, and Kernest re-requests it (debounced) whenever the glyph changes. Turn reporters
-on and off under **Script › Reporters**.
+on and off under **View › Reporters**.
 
 Call `report(...)` with drawing instructions built by `line`, `path` and `text`.
 Coordinates are in **font units** (the same space as the outline); Kernest transforms
@@ -322,6 +344,47 @@ report(
     text(0, 750, "width 500", size=24, color="#3dd68c"),
 )
 ```
+
+### General
+
+A general plug-in is a command in the **Script** menu. It can change the whole font,
+as one undo step, and what it prints shows in the console.
+
+### Palettes
+
+A palette is a section in the editor's Info panel. It runs when the glyph or master
+changes and shows what it prints; then `params["apply"]` is `False` and nothing it
+changes is kept. With `parameters`, the section has fields and an **Apply** button,
+which runs it with `params["apply"]` `True`.
+
+### Tools
+
+A tool appears in the editor's tool bar under **Plug-ins**. While it is picked, a click
+on the canvas runs it with `params["x"]` and `params["y"]` (font units) and
+`params["shift"]`.
+
+### File formats
+
+A file-format plug-in adds **Import with …** and **Export with …** to the File menu.
+`params["action"]` is `"import"` or `"export"` and `params["path"]` is the chosen file.
+An import's changes apply as one undo step; an export's changes are not kept.
+
+### Publishing a catalogue
+
+A repository is a JSON file at an `https` address, which users add in the Plugin Manager:
+
+```json
+{ "plugins": [
+  { "name": "Ruler", "kind": "plugin", "type": "tool", "version": "1.0",
+    "description": "Click twice to measure.", "minKernest": "2.25",
+    "url": "packages/ruler.zip", "sha256": "…" }
+] }
+```
+
+`kind` is `plugin`, `script` or `module` (a module is installed from the Python Package
+Index by its `name` and needs no `url`). `url` may be relative to the catalogue. The
+download is installed only if its SHA-256 matches. `scripts/build-catalogue.py` builds
+Kernest's own catalogue from `plugins/`.
 
 ## Sample scripts
 

@@ -1,0 +1,8 @@
+{
+  "name": "Tool Template",
+  "type": "tool",
+  "entry": "tool.py",
+  "version": "1.0",
+  "minKernest": "2.25",
+  "description": "Starting point for a tool: runs where you click on the canvas."
+}

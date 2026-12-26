@@ -1,0 +1,8 @@
+{
+  "name": "Reporter Template",
+  "type": "reporter",
+  "entry": "reporter.py",
+  "version": "1.0",
+  "minKernest": "2.25",
+  "description": "Starting point for a reporter: draws over the glyph."
+}

@@ -1892,6 +1892,19 @@ export interface Backend {
   runFilterPlugin(opts: RunFilterPluginOptions): Promise<ScriptResult>;
   /** A reporter's drawing instructions for one glyph, without changing the font. */
   reporterDraw(name: string, glyph: string, masterId: string): Promise<DrawItem[]>;
+  /** What a palette plug-in prints for a glyph; nothing it changes is kept. */
+  palettePreview(name: string, glyph: string, masterId: string, params: PluginParams): Promise<ScriptResult>;
+  /** What a package (a plug-in's folder or zip) holds, to ask before installing. */
+  inspectPlugin(path: string): Promise<PackageInfo>;
+  installPlugin(path: string, replace: boolean): Promise<void>;
+  removePlugin(name: string): Promise<void>;
+  /** Removes a script installed from a catalogue. */
+  removeScript(name: string): Promise<void>;
+  /** Reads the plug-in catalogues from the network. */
+  fetchCatalogue(): Promise<Catalogue>;
+  installFromCatalogue(entry: CatalogueEntry): Promise<void>;
+  setRepositories(repositories: string[]): Promise<Settings>;
+  openTemplatesFolder(): Promise<void>;
   openScriptsFolder(): Promise<void>;
   openPluginsFolder(): Promise<void>;
   /** Subscribes to streamed script output; resolves to an unsubscribe function. */
@@ -2173,6 +2186,8 @@ export function initialSettings(): Settings {
 export interface Settings {
   /** Plug-in name → enabled; a name absent here is enabled. */
   pluginEnabled: Record<string, boolean>;
+  /** Plug-in repositories added to Kernest's own. */
+  repositories?: string[];
   /** Action id → shortcut text; empty means the default. */
   shortcuts: Record<string, string>;
   /** Overrides the bundled Python when set. */
@@ -2208,7 +2223,38 @@ export interface PluginParam {
   max?: number;
 }
 
+export type PluginParams = Record<string, number | string | boolean>;
+
+export interface PackageInfo {
+  manifest: { name: string; type: string; version: string; description: string };
+  installedVersion?: string | null;
+}
+
+export interface CatalogueEntry {
+  name: string;
+  /** `plugin`, `script` or `module`. */
+  kind: string;
+  type: string;
+  version: string;
+  description: string;
+  homepage: string;
+  minKernest: string;
+  url: string;
+  sha256: string;
+  repository: string;
+  installedVersion?: string | null;
+}
+
+export interface Catalogue {
+  entries: CatalogueEntry[];
+  problems: string[];
+}
+
 export interface PluginInfo {
+  /** A file-format plug-in's extension, and what it can do with it. */
+  extension?: string;
+  imports?: boolean;
+  exports?: boolean;
   name: string;
   type: string;
   entry: string;
@@ -2260,10 +2306,14 @@ export interface RunScriptOptions {
 
 export interface RunFilterPluginOptions {
   name: string;
-  params: Record<string, number | string | boolean>;
+  params: PluginParams;
   current?: string;
   masterId?: string;
   glyphs?: string[];
+  /** False keeps the font as it is (a file-format export). */
+  apply?: boolean;
+  /** Also writes what it prints to the log file. */
+  log?: boolean;
 }
 
 const tauriBackend: Backend = {
@@ -2543,7 +2593,16 @@ const tauriBackend: Backend = {
   listPlugins: () => invoke("list_plugins"),
   runScript: (opts) => invoke("run_script", { code: opts.code ?? null, path: opts.path ?? null, current: opts.current ?? null, masterId: opts.masterId ?? null, glyphs: opts.glyphs ?? [], log: opts.log ?? false }),
   cancelScript: () => invoke("cancel_script"),
-  runFilterPlugin: (opts) => invoke("run_filter_plugin", { name: opts.name, params: opts.params, current: opts.current ?? null, masterId: opts.masterId ?? null, glyphs: opts.glyphs ?? [] }),
+  runFilterPlugin: (opts) => invoke("run_filter_plugin", { name: opts.name, params: opts.params, current: opts.current ?? null, masterId: opts.masterId ?? null, glyphs: opts.glyphs ?? [], apply: opts.apply ?? true, log: opts.log ?? false }),
+  palettePreview: (name, glyph, masterId, params) => invoke("palette_preview", { name, glyph, masterId, params }),
+  inspectPlugin: (path) => invoke("inspect_plugin", { path }),
+  installPlugin: (path, replace) => invoke("install_plugin", { path, replace }),
+  removePlugin: (name) => invoke("remove_plugin", { name }),
+  removeScript: (name) => invoke("remove_script", { name }),
+  fetchCatalogue: () => invoke("fetch_catalogue"),
+  installFromCatalogue: (entry) => invoke("install_from_catalogue", { entry }),
+  setRepositories: (repositories) => invoke("set_repositories", { repositories }),
+  openTemplatesFolder: () => invoke("open_templates_folder"),
   reporterDraw: (name, glyph, masterId) => invoke("reporter_draw", { name, glyph, masterId }),
   openScriptsFolder: () => invoke("open_scripts_folder"),
   openPluginsFolder: () => invoke("open_plugins_folder"),
@@ -3980,6 +4039,24 @@ const mockBackend: Backend = {
   async reporterDraw() {
     return [];
   },
+  async palettePreview() {
+    return { ok: true, output: [], applied: false, revision: 0, draw: [] };
+  },
+  async inspectPlugin(): Promise<PackageInfo> {
+    throw "Installing plug-ins needs the desktop app (npm run tauri dev).";
+  },
+  async installPlugin() {},
+  async removePlugin() {},
+  async removeScript() {},
+  async fetchCatalogue() {
+    return { entries: [], problems: [] };
+  },
+  async installFromCatalogue() {},
+  async setRepositories(repositories: string[]) {
+    mockSettings.repositories = repositories;
+    return mockSettingsView();
+  },
+  async openTemplatesFolder() {},
   async openScriptsFolder() {
     throw "Opening folders needs the desktop app (npm run tauri dev).";
   },
