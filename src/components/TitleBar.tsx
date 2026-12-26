@@ -6,6 +6,8 @@ import { t } from "../lib/i18n";
 
 export interface MenuItem {
   label: string;
+  /** Names it had before; menu search finds it by them too. */
+  oldNames?: string[];
   shortcut?: string;
   /** Said on hover (a script's own description). */
   tooltip?: string;

@@ -8,11 +8,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
-import { sendSampleCommand } from "./lib/sampleCommands";
 import { defaultPreviewText } from "./lib/previewPane";
-import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
-import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource} from "./lib/desktop";
-import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
+import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
+import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
+import { TitleBar } from "./components/TitleBar";
 import { menuActions, withShortcuts, type MenuAction } from "./lib/menuActions";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut, scriptActionId } from "./lib/shortcuts";
 import { logScripts, quietScripts } from "./lib/scriptConsole";
@@ -57,24 +56,16 @@ import { SettingsDialog } from "./components/SettingsDialog";
 import { CompareDialog, type CompareValue, CompareMastersDialog } from "./components/CompareDialog";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { isProjectPath, project, type ProjectView } from "./lib/project";
-import { language, LANGUAGES, saveLanguage, t, tn, translateMessage, type Lang } from "./lib/i18n";
+import { language, saveLanguage, t, tn, translateMessage, type Lang } from "./lib/i18n";
 import { copyGlyphsToClipboard, readGlyphClipboard } from "./lib/glyphClipboard";
 import { pickFontSource } from "./lib/fontSources";
 import { useStable } from "./lib/useStable";
 import { FamilyDialog, FontSourceHost } from "./components/OpenFonts";
-import { formatGlyphNames, NAME_FORMATS, type NameFormat } from "./lib/glyphNames";
+import { formatGlyphNames, type NameFormat } from "./lib/glyphNames";
 import { fileName, imageDropPlan, isImageDrop, isVectorDrop } from "./lib/imageDrop";
+import { appMenus, shortcutCommands, shortcutLabel } from "./menus";
 
 const CLEAN: DocStatus = { dirty: false, canUndo: false, canRedo: false };
-
-/** "Undo Edit Outlines in “a”", "Undo Change Metrics in 5 glyphs", or plain "Undo". */
-function undoLabel(redo: boolean, step: UndoStep | null | undefined): string {
-  if (!step) return redo ? t("Redo") : t("Undo");
-  const action = t(step.action);
-  if (step.glyph) return redo ? t("Redo {action} in “{name}”", { action, name: step.glyph }) : t("Undo {action} in “{name}”", { action, name: step.glyph });
-  if (step.glyphs > 1) return redo ? tn(step.glyphs, "Redo {action} in {n} glyph", "Redo {action} in {n} glyphs", { action }) : tn(step.glyphs, "Undo {action} in {n} glyph", "Undo {action} in {n} glyphs", { action });
-  return redo ? t("Redo {action}", { action }) : t("Undo {action}", { action });
-}
 
 const REPORTERS_KEY = "kernest.reporters";
 const loadReporters = (): string[] => {
@@ -84,29 +75,6 @@ const saveReporters = (v: string[]) => { try { localStorage.setItem(REPORTERS_KE
 const LAST_SCRIPT_KEY = "kernest.lastScript";
 const loadLastScript = (): string | null => { try { return localStorage.getItem(LAST_SCRIPT_KEY); } catch { return null; } };
 const saveLastScript = (p: string) => { try { localStorage.setItem(LAST_SCRIPT_KEY, p); } catch { /* not persisted */ } };
-
-/** Asks the app to run a script; the menu is built while rendering, so it can't run one itself. */
-const requestScript = (e: ScriptEntry) => window.dispatchEvent(new CustomEvent("kernest:script", { detail: e }));
-
-/** Builds the Script menu's folder submenus from the discovered scripts. */
-function buildScriptMenu(scripts: ScriptEntry[], shortcuts: Record<string, string>, run: (e: ScriptEntry) => void): MenuItem[] {
-  const root: MenuItem[] = [];
-  const folders = new Map<string, MenuItem>();
-  const ensureFolder = (path: string): MenuItem[] => {
-    if (!path) return root;
-    const existing = folders.get(path);
-    if (existing) return existing.submenu!;
-    const parts = path.split("/");
-    const parent = ensureFolder(parts.slice(0, -1).join("/"));
-    const item: MenuItem = { label: parts[parts.length - 1], submenu: [] };
-    parent.push(item);
-    folders.set(path, item);
-    return item.submenu!;
-  };
-  for (const s of scripts) ensureFolder(s.folder).push({ label: s.name, shortcut: shortcuts[scriptActionId(s)], tooltip: s.doc ?? undefined, onSelect: () => run(s) });
-  if (root.length) root[0].separatorBefore = true;
-  return root;
-}
 
 /** A View-menu toggle remembered across sessions ("0" = off, "1" = on). */
 function useViewToggle(key: string, defaultOn: boolean): [boolean, () => void] {
@@ -1696,46 +1664,38 @@ export default function App() {
   const inGlyph = font !== null && activeGlyph !== null;
 
   // One handler per shortcut action id; the registry below decides when each fires.
-  const shortcutHandlers = useMemo<Record<string, () => void>>(() => ({
-    "new-font": showNewFont,
-    "open": open,
-    "import": () => importSource(false),
-    "save": save,
-    "save-as": saveAs,
-    "close": () => { if (active !== null) closeTabRemembered(active); else closeFont(); },
-    "export": () => setExporting(true),
-    "font-info": openInfo,
-    "undo": () => undoRedo(false),
-    "redo": () => undoRedo(true),
-    "new-text-tab": newTextTab,
-    "kerning": openKerning,
-    "add-glyphs": showAddGlyphs,
-    "remove-glyph": () => removeGlyphs(glyphTargets),
-    "set-anchors": () => setAnchors(glyphTargets),
-    "add-component": () => sendEditCommand("add-component"),
-    "edit-background": () => sendEditCommand("edit-background"),
-    "selection-to-background": () => sendEditCommand("to-background"),
-    "add-to-background": () => sendEditCommand("add-to-background"),
-    "correct-direction": () => sendEditCommand("correct-direction"),
-    "tidy-up": () => sendEditCommand("tidy-up"),
-    "harmonize": () => sendEditCommand("harmonize"),
-    "align-selection": () => sendEditCommand("align-selection"),
-    "repeat-filter": repeatFilter,
-    "show-metrics": toggleMetrics,
-    "show-anchors": toggleAnchors,
-    "show-guides": toggleGuides,
-    "show-background": toggleBackground,
-    "show-bounding-box": toggleBoundingBox,
-    "show-compatibility": toggleCompatibility,
-    "macro-panel": openMacro,
-    "show-preview": togglePreview,
-    "preview-window": openPreviewWindow,
-    "select-sample": () => sendSampleCommand(0),
-    "next-sample": () => sendSampleCommand(1),
-    "previous-sample": () => sendSampleCommand(-1),
-    "settings": () => setSettingsOpen(true),
-    "duplicate": () => sendEditCommand("duplicate"),
-  }), [showNewFont, open, importSource, save, saveAs, active, closeTabRemembered, closeFont, openInfo, undoRedo, newTextTab, openKerning, showAddGlyphs, removeGlyphs, glyphTargets, setAnchors, repeatFilter, toggleMetrics, toggleAnchors, toggleGuides, toggleBackground, toggleBoundingBox, toggleCompatibility, showSidebar, toggleSidebar, openMacro, togglePreview, openPreviewWindow]);
+  const run = shortcutCommands({
+    showNewFont,
+    open,
+    importSource,
+    save,
+    saveAs,
+    active,
+    closeTabRemembered,
+    closeFont,
+    setExporting,
+    openInfo,
+    undoRedo,
+    newTextTab,
+    openKerning,
+    showAddGlyphs,
+    removeGlyphs,
+    glyphTargets,
+    setAnchors,
+    repeatFilter,
+    toggleMetrics,
+    toggleAnchors,
+    toggleGuides,
+    toggleBackground,
+    toggleBoundingBox,
+    toggleCompatibility,
+    openMacro,
+    togglePreview,
+    openPreviewWindow,
+    setSettingsOpen,
+  });
+  const runRef = useRef(run);
+  useEffect(() => { runRef.current = run; });
 
   /** The menu items that can be given shortcuts, as of the last render. */
   const menuActionsRef = useRef<MenuAction[]>([]);
@@ -1762,7 +1722,7 @@ export default function App() {
         if (a.scope === "glyph" && !inGlyph) continue;
         if (a.needsTargets && glyphTargets.length === 0) continue;
         if (a.allowInField === false && inField) continue;
-        const fn = shortcutHandlers[a.id];
+        const fn = runRef.current[a.id];
         if (!fn) continue;
         e.preventDefault();
         fn();
@@ -1804,7 +1764,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shortcutHandlers, settings.shortcuts, font, inGlyph, glyphTargets, openHandbook, undoRedo, show, fail, scripts, runScriptPath]);
+  }, [settings.shortcuts, font, inGlyph, glyphTargets, openHandbook, undoRedo, show, fail, scripts, runScriptPath]);
 
   /** The editor inspector's glyph properties (SMO-507). */
   const glyphSection = (name: string) => {
@@ -1827,10 +1787,7 @@ export default function App() {
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
   /** The shortcut shown in a menu, honouring any rebinding stored in settings. */
-  const shortcutText = (id: string) => {
-    const a = SHORTCUT_ACTIONS.find((x) => x.id === id);
-    return a ? effectiveShortcut(a, settings.shortcuts) : undefined;
-  };
+  const shortcutText = (id: string) => shortcutLabel(settings.shortcuts, id);
   const pluginFilters = plugins.filter((p) => p.type === "filter" && p.enabled);
   const reporterPlugins = plugins.filter((p) => p.type === "reporter" && p.enabled);
   const enabledOf = (type: string) => plugins.filter((p) => p.type === type && p.enabled);
@@ -1925,242 +1882,137 @@ export default function App() {
   };
   menuKeys.current = { search: () => setMenuSearch(true), fullScreen: () => { toggleFullScreen().catch(fail); }, cycle: cycleTab };
 
-  const menus: Menu[] = [
-    {
-      label: t("File"),
-      items: [
-        { label: t("New…"), shortcut: shortcutText("new-font"), onSelect: showNewFont },
-        { label: t("New from Glyph Sets…"), onSelect: showNewFont },
-        { label: t("Open…"), shortcut: shortcutText("open"), onSelect: open },
-        { label: t("Open .glyphs File…"), onSelect: openGlyphsFile },
-        { label: t("Open .glyphspackage…"), onSelect: openGlyphsPackage },
-        { label: t("Open UFO…"), onSelect: openUfo },
-        { label: t("Open Recent"), submenu: recents.length
-          ? recents.filter((r, i) => recents.findIndex((x) => x.path.replace(/\\/g, "/").toLowerCase() === r.path.replace(/\\/g, "/").toLowerCase()) === i).slice(0, 10).map((r) => ({ label: `${r.familyName} — ${r.path.split(/[\\/]/).pop()}`, onSelect: () => { openAny(r.path); } }))
-          : [{ label: t("No recent fonts") }] },
-        { label: t("Open Sample Font"), onSelect: openSample },
-        { label: t("New Project…"), onSelect: () => { newProject().catch(fail); }, separatorBefore: true },
-        { label: t("Open Project…"), onSelect: () => { openProject().catch(fail); } },
-        { label: t("Import…"), shortcut: shortcutText("import"), onSelect: () => importSource(false), separatorBefore: true },
-        { label: t("Import Folder…"), onSelect: () => importSource(true) },
-        { label: t("Import Outlines (SVG, PDF, EPS)…"), onSelect: font ? importSvgFiles : undefined },
-        { label: t("Import Metrics…"), onSelect: font ? importMetrics : undefined },
-        { label: t("Export Metrics…"), onSelect: font ? exportMetrics : undefined },
-        { label: t("Import Features…"), onSelect: font ? importFeatures : undefined },
-        ...enabledOf("fileformat").flatMap((p) => [
-          ...(p.imports ? [{ label: t("Import with {name}…", { name: p.name }), onSelect: font ? () => { pluginFile(p, "import").catch(fail); } : undefined }] : []),
-          ...(p.exports ? [{ label: t("Export with {name}…", { name: p.name }), onSelect: font ? () => { pluginFile(p, "export").catch(fail); } : undefined }] : []),
-        ]),
-        { label: t("Save"), shortcut: shortcutText("save"), onSelect: font ? save : undefined, separatorBefore: true },
-        { label: t("Save As…"), shortcut: shortcutText("save-as"), onSelect: font ? saveAs : undefined },
-        { label: t("Save As .glyphs…"), onSelect: font ? saveAsGlyphs : undefined },
-        { label: t("Revert to Saved"), onSelect: font?.path ? () => { revertToSaved().catch(fail); } : undefined },
-        { label: t("Close Font"), onSelect: font ? closeFont : undefined },
-        { label: t("Export"), separatorBefore: true, submenu: [
-          { label: t("Font…"), shortcut: shortcutText("export"), onSelect: font ? () => setExporting(true) : undefined },
-          { label: t("UFO…"), onSelect: font ? () => setExportingUfo(true) : undefined },
-          { label: t("Export All Presets"), onSelect: font ? () => { exportAllPresets(); } : undefined, separatorBefore: true },
-          { label: t("Test in other apps"), onSelect: font ? () => backend.testInstall().then((r) => setToast({ kind: "info", text: t("Loaded for this session: {styles}", { styles: r.installed.join(", ") }) }), fail) : undefined, separatorBefore: true },
-          { label: t("Preview in browser"), onSelect: font ? () => backend.webPreview().then((url) => openExternal(url), fail) : undefined },
-        ] },
-        { label: t("Generate Instances"), onSelect: font ? generateInstances : undefined },
-        { label: t("Font Settings…"), shortcut: shortcutText("font-info"), onSelect: font ? openInfo : undefined, separatorBefore: true },
-        { label: t("Compare with Font…"), onSelect: font ? compareFont : undefined },
-        { label: t("Compare Family…"), onSelect: font ? () => { backend.compareFamily().then(setFamily, fail); } : undefined },
-        { label: t("Compare Masters…"), onSelect: font && font.masters.length > 1 ? () => setPickMasters(true) : undefined },
-        { label: t("Settings…"), shortcut: shortcutText("settings"), onSelect: () => openSettingsAt() },
-        { label: t("Exit"), shortcut: "Alt+F4", onSelect: isTauri ? () => { backend.exitApp().catch(fail); } : undefined, separatorBefore: true },
-      ],
-    },
-    {
-      label: t("Edit"),
-      items: [
-        { label: undoLabel(false, status.undo), shortcut: shortcutText("undo"), onSelect: status.canUndo ? () => undoRedo(false) : undefined },
-        { label: undoLabel(true, status.redo), shortcut: shortcutText("redo"), onSelect: status.canRedo ? () => undoRedo(true) : undefined },
-        { label: t("Cut"), shortcut: "Ctrl+X", onSelect: inGlyph ? () => sendEditCommand("cut") : undefined, separatorBefore: true },
-        { label: t("Copy"), shortcut: "Ctrl+C", onSelect: inGlyph ? () => sendEditCommand("copy") : undefined },
-        { label: t("Paste"), shortcut: "Ctrl+V", onSelect: inGlyph ? () => sendEditCommand("paste") : undefined },
-        { label: t("Paste SVG…"), onSelect: inGlyph ? pasteSvg : undefined },
-        { label: t("Duplicate"), shortcut: shortcutText("duplicate"), onSelect: inGlyph ? () => sendEditCommand("duplicate") : undefined },
-        { label: t("Copy Glyphs"), onSelect: font && glyphTargets.length ? copyGlyphs : undefined, separatorBefore: true },
-        { label: t("Copy Glyph Names"), submenu: NAME_FORMATS.map((f) => ({ label: t(f.label), onSelect: font && glyphTargets.length ? () => copyNames(f.id) : undefined })) },
-        { label: t("Paste Special…"), onSelect: font ? () => setPasteOpen(true) : undefined },
-        { label: t("Select All"), onSelect: selectCommand("select-all"), separatorBefore: true },
-        { label: t("Deselect All"), onSelect: selectCommand("deselect-all") },
-        { label: t("Invert Selection"), onSelect: selectCommand("invert-selection") },
-        { label: t("Keep Layer Selection in Sync"), onSelect: toggleSelectionSync, checked: keepSelectionSync },
-        { label: t("Find…"), onSelect: font ? () => { setActive(null); setTimeout(() => fontViewCommand("find"), 50); } : undefined, separatorBefore: true },
-        { label: t("Find and Replace…"), onSelect: font ? () => setRenameOpen(true) : undefined },
-        { label: t("Select Sample Text…"), shortcut: shortcutText("select-sample"), onSelect: active?.startsWith("text:") && !activeGlyph ? () => sendSampleCommand(0) : undefined },
-        { label: t("Select Next Sample String"), shortcut: shortcutText("next-sample"), onSelect: active?.startsWith("text:") && !activeGlyph ? () => sendSampleCommand(1) : undefined },
-        { label: t("Select Previous Sample String"), shortcut: shortcutText("previous-sample"), onSelect: active?.startsWith("text:") && !activeGlyph ? () => sendSampleCommand(-1) : undefined },
-        { label: t("Edit Background"), shortcut: shortcutText("edit-background"), onSelect: inGlyph ? () => sendEditCommand("edit-background") : undefined, separatorBefore: true },
-        { label: t("Selection to Background"), shortcut: shortcutText("selection-to-background"), onSelect: inGlyph ? () => sendEditCommand("to-background") : undefined },
-        { label: t("Add to Background"), shortcut: shortcutText("add-to-background"), onSelect: inGlyph ? () => sendEditCommand("add-to-background") : undefined },
-        { label: t("Swap with Background"), onSelect: inGlyph ? () => sendEditCommand("swap-background") : undefined },
-        { label: t("Clear Background"), onSelect: inGlyph ? () => sendEditCommand("clear-background") : font && glyphTargets.length ? clearBackgrounds : undefined },
-        { label: t("Assign Background from Another Font…"), onSelect: font && glyphTargets.length ? assignBackgrounds : undefined },
-      ],
-    },
-    {
-      label: t("Glyph"),
-      items: [
-        { label: t("Add Glyphs…"), shortcut: shortcutText("add-glyphs"), onSelect: font ? showAddGlyphs : undefined },
-        { label: t("Glyph Info…"), onSelect: font ? () => setGlyphInfoOpen(true) : undefined },
-        { label: t("Update Glyph Info"), onSelect: font && glyphTargets.length ? () => { backend.updateGlyphInfo(glyphTargets).then(async (status) => { onStructureChanged(status); await refreshAll(font.masterId); }, fail); } : undefined },
-        { label: t("New Glyph…"), onSelect: font ? showAddGlyphs : undefined },
-        { label: t("Duplicate Glyph"), onSelect: font && glyphTargets.length ? () => { duplicateGlyphs(glyphTargets); } : undefined },
-        { label: t("Add Image…"), onSelect: font ? addImages : undefined },
-        { label: glyphTargets.length > 1 ? tn(glyphTargets.length, "Remove {n} Glyph", "Remove {n} Glyphs") : t("Remove Glyph"), shortcut: shortcutText("remove-glyph"), onSelect: font && glyphTargets.length ? () => removeGlyphs(glyphTargets) : undefined },
-        { label: t("Rename Glyphs…"), onSelect: font ? () => setRenameOpen(true) : undefined },
-        { label: t("Add Component…"), shortcut: shortcutText("add-component"), onSelect: inGlyph ? () => sendEditCommand("add-component") : undefined, separatorBefore: true },
-        { label: t("Component from Selection…"), onSelect: inGlyph ? () => sendEditCommand("component-from-selection") : undefined },
-        { label: t("Set Anchors"), shortcut: shortcutText("set-anchors"), onSelect: font && glyphTargets.length ? () => setAnchors(glyphTargets) : undefined, separatorBefore: true },
-        { label: t("Create Composites…"), onSelect: font ? () => setComposites({ initial: glyphTargets.join(" ") }) : undefined },
-        { label: t("Decompose Components"), onSelect: font && glyphTargets.length ? () => { decomposeTargets(); } : undefined },
-        { label: t("Autohint TrueType"), onSelect: font && glyphTargets.length ? () => { autohintTargets(); } : undefined },
-        { label: t("Locked"), onSelect: font && glyphTargets.length ? () => toggleGlyphLocked(glyphTargets) : undefined, checked: glyphTargets.length > 0 && glyphTargets.every((n) => font?.glyphs.find((g) => g.name === n)?.locked), separatorBefore: true },
-        { label: t("Update Metrics"), onSelect: font ? updateMetrics : undefined, separatorBefore: true },
-      ],
-    },
-    {
-      label: t("Path"),
-      items: [
-        { label: t("Open Corner"), onSelect: inGlyph ? () => sendEditCommand("open-corner") : undefined },
-        { label: t("Reconnect Nodes"), onSelect: inGlyph ? () => sendEditCommand("reconnect-nodes") : undefined },
-        { label: t("Connect Nodes"), onSelect: inGlyph ? () => sendEditCommand("connect-nodes") : undefined },
-        { label: t("Close Open Paths"), onSelect: inGlyph ? () => sendEditCommand("close-open-paths") : undefined },
-        { label: t("Make Node First"), onSelect: inGlyph ? () => sendEditCommand("make-node-first") : undefined },
-        { label: t("Reverse Selected Contours"), onSelect: inGlyph ? () => sendEditCommand("reverse-contours") : undefined },
-        { label: t("Correct Path Direction"), shortcut: shortcutText("correct-direction"), onSelect: inGlyph ? () => sendEditCommand("correct-direction") : undefined, separatorBefore: true },
-        { label: t("Add Extremes"), onSelect: inGlyph ? () => sendEditCommand("add-extremes") : undefined },
-        { label: t("Add Nodes at Inflections"), onSelect: inGlyph ? () => sendEditCommand("add-inflections") : undefined },
-        { label: t("Remove Overlap"), onSelect: inGlyph ? () => sendEditCommand("remove-overlap") : undefined },
-        { label: t("Union"), onSelect: inGlyph ? () => sendEditCommand("union") : undefined },
-        { label: t("Subtract"), onSelect: inGlyph ? () => sendEditCommand("subtract") : undefined },
-        { label: t("Intersect"), onSelect: inGlyph ? () => sendEditCommand("intersect") : undefined },
-        { label: t("Tidy up Paths"), shortcut: shortcutText("tidy-up"), onSelect: inGlyph ? () => sendEditCommand("tidy-up") : undefined, separatorBefore: true },
-        { label: t("Align Selection"), shortcut: shortcutText("align-selection"), onSelect: inGlyph ? () => sendEditCommand("align-selection") : undefined },
-        { label: t("Harmonize"), shortcut: shortcutText("harmonize"), onSelect: inGlyph ? () => sendEditCommand("harmonize") : undefined },
-        { label: t("Super-smooth Nodes"), shortcut: "Alt+Shift+Enter", onSelect: inGlyph ? () => sendEditCommand("super-smooth") : undefined },
-        { label: t("Round Coordinates"), onSelect: inGlyph ? () => sendEditCommand("round-coordinates") : undefined },
-        // SMO-477: the selected paths in a glyph, or the glyphs selected in Font View.
-        { label: t("Other"), submenu: ([["to-cubic", t("Convert to Cubic")], ["to-quadratic", t("Convert to Quadratic")]] as const).map(([id, label]) => (
-          { label, onSelect: inGlyph ? () => sendEditCommand(id) : font && active === null && fontSelection.length ? () => { runBatch(id); } : undefined })) },
-        { label: t("Transformations…"), onSelect: font && filterGlyph ? () => setFilterDialog("transformations") : undefined, separatorBefore: true },
-        { label: t("Focus on Selected Path"), onSelect: inGlyph ? () => sendEditCommand("focus-path") : undefined, separatorBefore: true },
-        { label: t("Clear Focus"), onSelect: inGlyph ? () => sendEditCommand("clear-focus") : undefined },
-      ],
-    },
-    {
-      label: t("Filter"),
-      items: [
-        { label: t("Round Corners…"), onSelect: font && filterGlyph ? () => setFilterDialog("round-corners") : undefined },
-        { label: t("Offset Curve…"), onSelect: font && filterGlyph ? () => setFilterDialog("offset-curve") : undefined },
-        { label: t("Transformations…"), onSelect: font && filterGlyph ? () => setFilterDialog("transformations") : undefined },
-        { label: t("Extrude…"), onSelect: font && filterGlyph ? () => setFilterDialog("extrude") : undefined, separatorBefore: true },
-        { label: t("Hatch Outline…"), onSelect: font && filterGlyph ? () => setFilterDialog("hatch-outline") : undefined },
-        { label: t("Roughen…"), onSelect: font && filterGlyph ? () => setFilterDialog("roughen") : undefined },
-        { label: t("Rounded Font…"), onSelect: font && filterGlyph ? () => setFilterDialog("rounded-font") : undefined },
-        { label: t("Transform Metrics…"), onSelect: font && filterGlyph ? () => setFilterDialog("transform-metrics") : undefined },
-        { label: t("Interpolate with Background…"), onSelect: font && filterGlyph ? () => setFilterDialog("interpolate-background") : undefined },
-        { label: t("Shape Order…"), onSelect: inGlyph ? () => sendEditCommand("shape-order") : undefined },
-        ...pluginFilters.map((p, i) => ({ label: p.name, onSelect: font && filterGlyph ? () => setPluginFilter(p) : undefined, separatorBefore: i === 0 })),
-        { label: t("Repeat Last Filter"), shortcut: shortcutText("repeat-filter"), onSelect: font && lastFilter.current ? repeatFilter : undefined, separatorBefore: true },
-      ],
-    },
-    { label: t("View"), items: [
-      { label: t("New Tab"), shortcut: shortcutText("new-text-tab"), onSelect: font ? newTextTab : undefined },
-      { label: t("Close Tab"), shortcut: shortcutText("close"), onSelect: active !== null ? () => closeTabRemembered(active) : undefined },
-      { label: t("Reopen Closed Tab"), onSelect: font ? reopenClosedTab : undefined },
-      { label: t("Next Tab"), shortcut: "Ctrl+Tab", onSelect: font ? () => cycleTab(1) : undefined },
-      { label: t("Previous Tab"), shortcut: "Ctrl+Shift+Tab", onSelect: font ? () => cycleTab(-1) : undefined },
-      { label: t("Zoom In"), onSelect: inGlyph ? () => sendEditCommand("zoom-in") : undefined, separatorBefore: true },
-      { label: t("Zoom Out"), onSelect: inGlyph ? () => sendEditCommand("zoom-out") : undefined },
-      { label: t("Zoom to Active Layer"), onSelect: inGlyph ? () => sendEditCommand("zoom-fit") : undefined },
-      { label: t("Actual Size"), shortcut: "Ctrl+Alt+0", onSelect: inGlyph ? () => sendEditCommand("zoom-actual") : undefined },
-      { label: t("Zoom to Selection"), shortcut: "Shift+2", onSelect: inGlyph ? () => sendEditCommand("zoom-selection") : undefined },
-      { label: t("Full Screen"), shortcut: "F11", onSelect: isTauri ? () => { toggleFullScreen().catch(fail); } : undefined },
-      { label: t("Simple Mode"), onSelect: () => setSimpleMode(!simple), checked: simple, separatorBefore: true },
-      { label: t("Show Nodes"), onSelect: toggleNodes, checked: showNodes, separatorBefore: true },
-      { label: t("Show Metrics"), shortcut: shortcutText("show-metrics"), onSelect: toggleMetrics, checked: showMetrics },
-      { label: t("Show Anchors"), shortcut: shortcutText("show-anchors"), onSelect: toggleAnchors, checked: showAnchors },
-      { label: t("Show Guides"), shortcut: shortcutText("show-guides"), onSelect: toggleGuides, checked: showGuides },
-      { label: t("Show Background"), shortcut: shortcutText("show-background"), onSelect: toggleBackground, checked: showBackground },
-      { label: t("Show Background Nodes"), onSelect: toggleBackgroundNodes, checked: showBackgroundNodes },
-      { label: t("Snap to Background"), onSelect: toggleSnapToBackground, checked: snapToBackground },
-      { label: t("Show Hints"), onSelect: toggleHints, checked: showHints },
-      { label: t("Show Info"), onSelect: toggleInfo, checked: showInfo },
-      { label: t("Fill Preview"), onSelect: toggleFillPreview, checked: fillPreview },
-      { label: t("Show Image"), onSelect: toggleImage, checked: showImage },
-      { label: t("Show Annotations"), onSelect: toggleAnnotations, checked: showAnnotations },
-      { label: t("Show Bounding Box"), shortcut: shortcutText("show-bounding-box"), onSelect: toggleBoundingBox, checked: showBoundingBox },
-      { label: t("Show Master Compatibility"), shortcut: shortcutText("show-compatibility"), onSelect: toggleCompatibility, checked: showCompatibility },
-      { label: t("Show Inflections"), onSelect: toggleInflections, checked: showInflections },
-      { label: t("Show Extra Nodes"), onSelect: toggleExtraNodes, checked: showExtraNodes },
-      { label: t("Show Mark Cloud"), onSelect: toggleMarkCloud, checked: showMarkCloud },
-      { label: t("Show All Masters"), onSelect: toggleAllMasters, checked: showAllMasters },
-      { label: t("Show Alignment Zones"), onSelect: toggleZones, checked: showZones },
-      { label: t("Show Sidebar"), onSelect: toggleSidebar, checked: showSidebar },
-      { label: t("Show Preview"), shortcut: shortcutText("show-preview"), onSelect: togglePreview, checked: showPreview },
-      ...(reporterPlugins.length ? [{
-        label: t("Reporters"),
-        submenu: reporterPlugins.map((p) => ({ label: p.name, checked: enabledReporters.includes(p.name), onSelect: () => toggleReporter(p.name) })),
-      }] : []),
-      { label: t("Theme"), separatorBefore: true, submenu: [
-        { label: t("Theme: System"), onSelect: () => setTheme("system"), checked: theme === "system" },
-        { label: t("Theme: Light"), onSelect: () => setTheme("light"), checked: theme === "light" },
-        { label: t("Theme: Dark"), onSelect: () => setTheme("dark"), checked: theme === "dark" },
-      ] },
-      { label: t("Language"), submenu: LANGUAGES.map((l) => ({ label: l.name, onSelect: () => setLang(l.id), checked: lang === l.id })) },
-    ] },
-    {
-      label: t("Window"),
-      items: [
-        { label: t("Glyphs"), onSelect: font ? () => setActive(null) : undefined },
-        { label: t("New Text Tab"), shortcut: shortcutText("new-text-tab"), onSelect: font ? newTextTab : undefined },
-        { label: t("Kerning"), shortcut: shortcutText("kerning"), onSelect: font ? openKerning : undefined },
-        { label: t("Preview Window"), shortcut: shortcutText("preview-window"), onSelect: isTauri ? openPreviewWindow : undefined },
-        { label: t("Text Preview"), onSelect: font && isTauri ? openTextPreview : undefined },
-        { label: t("Glyph Info…"), onSelect: font ? () => setGlyphInfoOpen(true) : undefined },
-        { label: t("Macro Panel"), shortcut: shortcutText("macro-panel"), onSelect: openMacro },
-        { label: t("Plugin Manager"), onSelect: () => setPluginManager(true), separatorBefore: true },
-        { label: t("Settings…"), shortcut: shortcutText("settings"), onSelect: () => openSettingsAt() },
-      ],
-    },
-    {
-      label: t("Script"),
-      items: [
-        { label: t("Macro Panel…"), shortcut: shortcutText("macro-panel"), onSelect: openMacro },
-        { label: t("Run Last Script"), onSelect: lastScript.current ? runLastScript : undefined },
-        { label: t("Run Script File…"), onSelect: runScriptFile },
-        { label: t("Reload Scripts"), onSelect: reloadScripts, separatorBefore: true },
-        { label: t("Open Scripts Folder"), onSelect: openScriptsFolder },
-        ...buildScriptMenu(scripts, settings.shortcuts, requestScript),
-        ...generalPlugins.map((p, i) => ({ label: p.name, separatorBefore: i === 0, onSelect: font ? () => { runPluginCommand(p, {}, true); } : undefined })),
-        ...(reporterPlugins.length ? [{
-          label: t("Reporters"),
-          separatorBefore: true,
-          submenu: reporterPlugins.map((p) => ({ label: p.name, checked: enabledReporters.includes(p.name), onSelect: () => toggleReporter(p.name) })),
-        }] : []),
-      ],
-    },
-    {
-      label: t("Help"),
-      items: [
-        { label: t("Search Menus…"), shortcut: "Alt+Q", onSelect: () => setMenuSearch(true) },
-        { label: t("Kernest Handbook"), shortcut: "F1", onSelect: openHandbook, separatorBefore: true },
-        { label: t("Keyboard Shortcuts"), onSelect: () => openSettingsAt("shortcuts") },
-        { label: t("Welcome to Kernest"), onSelect: () => changeOnboarding({ ...settings.onboarding, welcomeDone: false }).catch(fail) },
-        { label: t("Restart guided tour"), onSelect: font ? () => changeOnboarding({ ...settings.onboarding, tourEnabled: true, tourStep: 0 }).then(() => navigateTour(0)).catch(fail) : undefined },
-        { label: t("Reset getting-started checklist"), onSelect: () => changeOnboarding({ ...settings.onboarding, completed: [], tourEnabled: true, tourStep: 0 }).then(() => navigateTour(0)).catch(fail) },
-        { label: t("What's New"), onSelect: () => { openExternal(`${REPO_URL}/releases/latest`).catch(fail); }, separatorBefore: true },
-        { label: t("Check for Updates…"), onSelect: () => { checkUpdatesNow(); } },
-        { label: t("Report a Problem on GitHub…"), onSelect: () => { openExternal(`${REPO_URL}/issues/new`).catch(fail); } },
-        { label: t("About Kernest"), onSelect: () => setAbout(true), separatorBefore: true },
-      ],
-    },
-  ];
+  const menus = appMenus({
+    showNewFont,
+    openGlyphsFile,
+    openGlyphsPackage,
+    openUfo,
+    recents,
+    openAny,
+    openSample,
+    newProject,
+    fail,
+    openProject,
+    importSource,
+    font,
+    importSvgFiles,
+    importMetrics,
+    exportMetrics,
+    importFeatures,
+    enabledOf,
+    pluginFile,
+    saveAsGlyphs,
+    revertToSaved,
+    closeFont,
+    setExportingUfo,
+    exportAllPresets,
+    setToast,
+    generateInstances,
+    compareFont,
+    setFamily,
+    setPickMasters,
+    openSettingsAt,
+    status,
+    inGlyph,
+    pasteSvg,
+    glyphTargets,
+    copyGlyphs,
+    copyNames,
+    setPasteOpen,
+    selectCommand,
+    toggleSelectionSync,
+    keepSelectionSync,
+    setActive,
+    fontViewCommand,
+    setRenameOpen,
+    active,
+    activeGlyph,
+    clearBackgrounds,
+    assignBackgrounds,
+    setGlyphInfoOpen,
+    onStructureChanged,
+    refreshAll,
+    showAddGlyphs,
+    duplicateGlyphs,
+    addImages,
+    setComposites,
+    decomposeTargets,
+    autohintTargets,
+    toggleGlyphLocked,
+    updateMetrics,
+    fontSelection,
+    runBatch,
+    filterGlyph,
+    setFilterDialog,
+    pluginFilters,
+    setPluginFilter,
+    lastFilter,
+    closeTabRemembered,
+    reopenClosedTab,
+    cycleTab,
+    toggleFullScreen,
+    simple,
+    toggleNodes,
+    showNodes,
+    showMetrics,
+    showAnchors,
+    showGuides,
+    showBackground,
+    toggleBackgroundNodes,
+    showBackgroundNodes,
+    toggleSnapToBackground,
+    snapToBackground,
+    toggleHints,
+    showHints,
+    toggleInfo,
+    showInfo,
+    toggleFillPreview,
+    fillPreview,
+    toggleImage,
+    showImage,
+    toggleAnnotations,
+    showAnnotations,
+    showBoundingBox,
+    showCompatibility,
+    toggleInflections,
+    showInflections,
+    toggleExtraNodes,
+    showExtraNodes,
+    toggleMarkCloud,
+    showMarkCloud,
+    toggleAllMasters,
+    showAllMasters,
+    toggleZones,
+    showZones,
+    toggleSidebar,
+    showSidebar,
+    showPreview,
+    reporterPlugins,
+    enabledReporters,
+    toggleReporter,
+    setTheme,
+    theme,
+    setLang,
+    lang,
+    openTextPreview,
+    setPluginManager,
+    lastScript,
+    runLastScript,
+    runScriptFile,
+    reloadScripts,
+    openScriptsFolder,
+    scripts,
+    settings,
+    generalPlugins,
+    runPluginCommand,
+    setMenuSearch,
+    openHandbook,
+    changeOnboarding,
+    navigateTour,
+    checkUpdatesNow,
+    setAbout,
+    run,
+  });
   const actions = menuActions(menus, new Set(scripts.map((x) => x.name)));
   useEffect(() => { menuActionsRef.current = actions; });
 

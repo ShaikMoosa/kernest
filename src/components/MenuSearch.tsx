@@ -2,10 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Menu, MenuItem } from "./TitleBar";
 import { SearchIcon } from "./Icons";
 import { t } from "../lib/i18n";
+import { matching, type Searchable } from "../lib/menuFilter";
 
-interface Entry {
-  path: string;
-  label: string;
+interface Entry extends Searchable {
   shortcut?: string;
   onSelect: () => void;
 }
@@ -15,7 +14,7 @@ function flatten(items: MenuItem[], prefix: string, out: Entry[]) {
     if (it.submenu) {
       flatten(it.submenu, `${prefix} › ${it.label}`, out);
     } else if (it.onSelect && !it.disabled) {
-      out.push({ path: prefix, label: it.label, shortcut: it.shortcut, onSelect: it.onSelect });
+      out.push({ path: prefix, label: it.label, oldNames: it.oldNames, shortcut: it.shortcut, onSelect: it.onSelect });
     }
   }
 }
@@ -30,16 +29,7 @@ export function MenuSearch({ menus, onClose }: { menus: Menu[]; onClose: () => v
     for (const m of menus) flatten(m.items, m.label, out);
     return out;
   }, [menus]);
-  const shown = useMemo(() => {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const list = words.length
-      ? entries.filter((e) => {
-          const text = `${e.path} ${e.label}`.toLowerCase();
-          return words.every((w) => text.includes(w));
-        })
-      : entries;
-    return list.slice(0, 40);
-  }, [entries, query]);
+  const shown = useMemo(() => matching(entries, query).slice(0, 40), [entries, query]);
   useEffect(() => { inputRef.current?.focus(); }, []);
   useEffect(() => { setIndex(0); }, [query]);
 
