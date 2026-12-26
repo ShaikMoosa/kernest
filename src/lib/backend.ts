@@ -405,6 +405,8 @@ export interface LayerView {
   hints: Hint[];
   /** The automatic stem hints the master's stems produce for this layer. */
   autoHints: Hint[];
+  /** What custom parameters such as `CJK Grid` draw for this glyph. */
+  display?: GlyphDisplay;
   /** The master's alignment zones (bottom zones have a negative size). */
   zones?: Zone[];
   /** Metrics keys such as "=n" (left/right sidebearing, width). */
@@ -1119,7 +1121,7 @@ export type Dimensions = Record<string, Record<string, Record<string, string>>>;
 /** What the Dimensions and Fit Curve palettes show. */
 export interface PaletteInfo {
   /** `color` and `colorDark` are the master's "Master Color" (#rrggbbaa). */
-  masters: { id: string; name: string; stems: Stem[]; color?: string; colorDark?: string }[];
+  masters: { id: string; name: string; stems: Stem[]; color?: string; colorDark?: string; stroke?: string; strokeDark?: string }[];
   dimensions: Dimensions;
   /** From the font's `Fit Curve Panel Settings` parameter, if it has one. */
   fitRange: [number, number] | null;
@@ -1250,9 +1252,24 @@ export type TextItem =
 /** A text tab's writing direction. */
 export type TextDirection = "ltr" | "rtl" | "vertical";
 
+/** Editor drawing asked for by custom parameters; grids are [columns, rows]. */
+export interface GlyphDisplay {
+  cjkGrid?: [number, number];
+  cjkGuides?: number[];
+  designGrid?: [number, number];
+  shoulderHeight?: number;
+  smallCapHeight?: number;
+  background?: string;
+  backgroundDark?: string;
+}
+
 export interface TextLayout {
   lines: TextItem[][];
   metrics: Metrics;
+  /** `Preview Ascender`, `Preview Descender` and `EditView Line Height`. */
+  previewAscender?: number;
+  previewDescender?: number;
+  lineHeight?: number;
   /** The default colour palette, for drawing colour glyphs. */
   palette?: string[];
   status: DocStatus;

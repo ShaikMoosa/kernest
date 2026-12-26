@@ -871,6 +871,17 @@ A glyph can be compatible and still morph badly between masters. Kernest compare
 
 These glyphs get an amber dot and are listed in the **Interpolation warnings** category of the Glyphs tab; the smart filter rule **Interpolation** finds them too. In the glyph editor, a banner lists each warning. **Fix order, direction and start points** lines those up with the default master in one undoable step. Kinks need fixing by hand: give the handles the same length ratio in every master. Exporting a variable font lists the glyphs that still have warnings, without stopping the export.
 
+## Display parameters
+
+Custom parameters, as in Glyphs, on a master or the font (the master's wins). A value such as `kana: 5` applies to that script only.
+
+- **CJK Grid**, **CJK Grid Horizontal** (columns), **CJK Grid Vertical** (rows) and **CJK Guide** (inset in percent) draw a dotted grid and a second square in Han, kana, Hangul and Bopomofo glyphs. **Design Grid** (`columns,rows`) draws a grid in any glyph. All show with the metrics.
+- **shoulderHeight** (Arabic, Hebrew, Indic and Southeast Asian glyphs) and **smallCapHeight** (small caps) take the x-height line's place.
+- **Master Background Color** and **Master Stroke Color** (each with a **Dark** version) colour the canvas, and the master's outlines behind another master's.
+- **Preview Ascender** and **Preview Descender** set the room a line has in the preview; **EditView Line Height** sets the line spacing of a text tab, in font units. **Instance Preview**, on an instance, lists the glyphs **All instances** shows for it.
+- **Default Layer Width** is the width of new glyphs; a suffixed glyph still copies its base glyph's.
+- **Ignore custom GlyphData file** skips a GlyphData file next to the font. **Write lastChange** and **Write DisplayStrings** set to `0` leave those out of a saved `.glyphs` file, and **Use Line Breaks** keeps feature code's line breaks in it.
+
 ## Names and notes
 
 Font settings › **General** holds the names that go into the exported font's name table: designer and designer URL, manufacturer and manufacturer URL, copyright, vendor ID, license and license URL, trademark, description and sample text. Leave a field empty to leave it out of the export. The family name stays at the top of Font settings.

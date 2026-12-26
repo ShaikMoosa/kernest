@@ -441,3 +441,46 @@ fn a_glyph_wide_metrics_key_with_a_colour_layer_saves_in_place() {
     assert_eq!(saved.warning, None);
     assert!(saved.text.contains("keep me"));
 }
+
+#[test]
+fn parameters_choose_what_the_file_keeps() {
+    let text = file();
+    let (_dir, _path, kept, mut font) = open(&text);
+    let set = |font: &mut kernest_core::Font, name: &str, value: &str| {
+        font.info
+            .custom_parameters
+            .push(kernest_core::CustomParameter {
+                name: name.into(),
+                value: value.into(),
+                disabled: false,
+            })
+    };
+    font.glyphs[0].last_change = Some("2026-12-26T00:00:00Z".into());
+    font.features = "feature liga {\nsub f i by f_i;\n} liga;\n".into();
+    let saved = kept.save(&font).unwrap();
+    assert!(saved.text.contains("lastChange = "), "{}", saved.text);
+    assert!(saved.text.contains("sub f i by f_i;"));
+
+    set(&mut font, "Write DisplayStrings", "0");
+    set(&mut font, "Write lastChange", "0");
+    set(&mut font, "Use Line Breaks", "1");
+    let saved = kept.save(&font).unwrap();
+    assert_eq!(saved.warning, None);
+    assert!(!saved.text.contains("DisplayStrings = "));
+    assert!(!saved.text.contains("lastChange = "));
+    assert!(saved.text.contains("keep me"));
+    // The feature's lines are written as lines, not as escapes.
+    assert!(!glyphs_source(&font).contains("\\n"));
+}
+
+#[test]
+fn an_instances_preview_glyphs_are_read() {
+    let text = glyphs_source(&sample_font()).replace(
+        ".formatVersion = 3;\n",
+        ".formatVersion = 3;\ninstances = (\n{\ncustomParameters = (\n{\nname = \"Instance Preview\";\nvalue = (\nH,\nO\n);\n}\n);\nname = Display;\n}\n);\n",
+    );
+    let (_dir, path, _kept, _font) = open(&text);
+    let font = import(&path).unwrap().font;
+    let params = &font.instances[0].custom_parameters;
+    assert_eq!(params[0].name, "Instance Preview");
+}

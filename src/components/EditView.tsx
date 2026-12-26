@@ -7,6 +7,7 @@ import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
 import { timing } from "../lib/hoiTiming";
 import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type SmartAxis, type TextItem } from "../lib/backend";
+import { gridLines } from "../lib/displayGrid";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
 import { SmartDialog, type SmartDialogMode, type SmartSettings } from "./SmartDialog";
@@ -3142,9 +3143,15 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
 
   if (!layer) return <div className="editor"><div className="editor-loading k-caption muted">Loading {glyph}…</div></div>;
 
-  const { ascender, capHeight, xHeight, descender } = layer.metrics;
+  const { ascender, capHeight, descender } = layer.metrics;
+  // `shoulderHeight` and `smallCapHeight` stand in for the x-height where they apply.
+  const display = layer.display ?? {};
+  const xLine: [string, number] = display.smallCapHeight !== undefined ? [t("Small cap height"), display.smallCapHeight]
+    : display.shoulderHeight !== undefined ? [t("Shoulder height"), display.shoulderHeight]
+    : [t("x-height"), layer.metrics.xHeight];
+  const xHeight = xLine[1];
   const zoneLines = [0, xHeight, capHeight, ascender, descender, ...namedLines.map(([, y]) => y)];
-  const lines: [string, number][] = [[t("Ascender"), ascender], [t("Cap height"), capHeight], [t("x-height"), xHeight], [t("Baseline"), 0], [t("Descender"), descender], ...namedLines.map(([name, y]): [string, number] => [name, y])];
+  const lines: [string, number][] = [[t("Ascender"), ascender], [t("Cap height"), capHeight], xLine, [t("Baseline"), 0], [t("Descender"), descender], ...namedLines.map(([name, y]): [string, number] => [name, y])];
   const x0 = toScreen(0, 0).x, x1 = toScreen(layer.width, 0).x;
   // Stroked paths are drawn as their stroke outlines (from the engine) plus a thin
   // centre line; every other path is filled as usual.
@@ -3156,6 +3163,12 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const masterFill = (key: string) => {
     const m = paletteInfo?.masters.find((x) => x.id === key);
     return (dark ? m?.colorDark : undefined) ?? m?.color;
+  };
+  const masterBackground = (dark ? display.backgroundDark : undefined) ?? display.background;
+  const grids = gridLines(display, layer.width, ascender, descender);
+  const masterStroke = (key: string) => {
+    const m = paletteInfo?.masters.find((x) => x.id === key);
+    return (dark ? m?.strokeDark : undefined) ?? m?.stroke;
   };
   const masterOverlays = (() => {
     const order = (key: string) => paletteInfo?.masters.findIndex((x) => x.id === key) ?? -1;
@@ -3735,6 +3748,13 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             }
             setSelection(pathNodeKeys(paths, pi));
           }}>
+          {/* "Master Background Color" */}
+          {masterBackground && <rect x={0} y={0} width={size.w} height={size.h} fill={masterBackground} pointerEvents="none" />}
+          {/* CJK and Design grids, and the CJK guide squares. */}
+          {showMetrics && ([["grid-line", grids.grid], ["grid-guide", grids.guides]] as const).map(([kind, list]) => list.map(([x1, y1, x2, y2], i) => {
+            const a = toScreen(x1, y1), b = toScreen(x2, y2);
+            return <line key={`${kind}${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={kind} pointerEvents="none" />;
+          }))}
           {/* Metric lines */}
           {showMetrics && lines.map(([label, y]) => {
             const sy = toScreen(0, y).y;
@@ -4109,7 +4129,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           {[...masterOverlays.above, ...masterOverlays.rest].map((o) => {
             const at = toScreen(0, 0);
             const fill = (o as { fill?: string }).fill;
-            return <path key={`${fill ? "c" : "o"}-${o.key}`} className={fill ? "master-fill is-above" : "layer-overlay"} d={o.d} style={{ fill }}
+            return <path key={`${fill ? "c" : "o"}-${o.key}`} className={fill ? "master-fill is-above" : "layer-overlay"} d={o.d} style={{ fill, stroke: fill ? undefined : masterStroke(o.key) }}
               transform={`translate(${at.x} ${at.y}) scale(${view.s} ${-view.s})`} />;
           })}
           {compat && (showCompatibility || showAllMasters) && !editingBackground && (

@@ -79,7 +79,10 @@ pub async fn import_font(
     .await
     .map_err(|e| format!("Import stopped unexpectedly: {e}"))??;
     // Custom glyph data next to the source file applies, as in Glyphs (SMO-57).
-    crate::commands::load_custom_glyph_data(source.parent());
+    crate::commands::load_custom_glyph_data(kernest_core::displayparams::glyph_data_dir(
+        &imported.font,
+        source.parent(),
+    ));
     let view = replace_dirty(&state, imported.font)?;
     Ok(ImportView {
         view,
@@ -120,7 +123,10 @@ pub async fn open_glyphs(
     })
     .await
     .map_err(|e| format!("Opening stopped unexpectedly: {e}"))??;
-    crate::commands::load_custom_glyph_data(source.parent());
+    crate::commands::load_custom_glyph_data(kernest_core::displayparams::glyph_data_dir(
+        &imported.font,
+        source.parent(),
+    ));
     let in_place = kept.is_some() || ufo.is_some();
     let view = if let Some(ufo) = ufo {
         // Saving keeps the groups Kernest doesn't edit where they are.

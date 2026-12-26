@@ -301,6 +301,7 @@ pub fn add_glyphs(font: &Font, glyphs: &[NewGlyph]) -> R<Added> {
             let width = base
                 .and_then(|b| b.layer(&m.id))
                 .map(|l| l.width)
+                .or_else(|| crate::displayparams::default_layer_width(font, m, &g))
                 .unwrap_or(
                     if ng
                         .codepoint

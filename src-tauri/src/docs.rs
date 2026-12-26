@@ -344,8 +344,10 @@ pub(crate) fn activated(app: &AppHandle, label: &str, changed: bool) {
         let state = docs.of(label);
         let guard = lock(&state);
         guard.ok().and_then(|g| {
-            g.as_ref()
-                .and_then(|d| d.path.as_deref()?.parent().map(Path::to_path_buf))
+            g.as_ref().and_then(|d| {
+                kernest_core::displayparams::glyph_data_dir(&d.font, d.path.as_deref()?.parent())
+                    .map(Path::to_path_buf)
+            })
         })
     };
     load_custom_glyph_data(folder.as_deref());

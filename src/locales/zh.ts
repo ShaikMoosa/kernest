@@ -860,6 +860,8 @@ export const zh: Dict = {
   "Hints": "微调",
   "No hints yet. Add stems in Font settings for automatic hints, or add hints here.": "还没有微调。可在字体设置中添加主干以自动生成微调，或在此手动添加。",
   "This glyph is never autohinted. Add hints here.": "此字形从不自动微调。请在此添加微调。",
+  "Small cap height": "小型大写字母高度",
+  "Shoulder height": "肩高",
   "Horizontal": "水平",
   "Which edge this ghost hint marks": "此幽灵微调标记的是哪条边",
   "Top": "顶部",

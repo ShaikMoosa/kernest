@@ -94,6 +94,12 @@ fn mapping_entry(tag: &str, map: &[(f64, f64)]) -> String {
 /// A plist string atom, quoted and escaped when it isn't a bare word, or when it
 /// would read back as a number (a layer named "1").
 fn q(s: &str) -> String {
+    quoted(s, false)
+}
+
+/// `s` as a property list string; `line_breaks` keeps its newlines as they are
+/// (`Use Line Breaks`) instead of escaping them.
+fn quoted(s: &str, line_breaks: bool) -> String {
     let number = s.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '.')
         && s.parse::<f64>().is_ok();
     let bare = !s.is_empty()
@@ -108,6 +114,7 @@ fn q(s: &str) -> String {
         match c {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
+            '\n' if line_breaks => out.push('\n'),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
@@ -996,7 +1003,8 @@ fn glyph(font: &Font, g: &Glyph) -> String {
     if let Some(k) = &g.bottom_group {
         let _ = writeln!(s, "kernBottom = {};", q(k));
     }
-    if let Some(d) = &g.last_change {
+    let dated = kernest_core::displayparams::flag(font, "Write lastChange") != Some(false);
+    if let Some(d) = g.last_change.as_ref().filter(|_| dated) {
         let _ = writeln!(
             s,
             "lastChange = {};",
@@ -1212,7 +1220,7 @@ fn split_prefix(text: &str) -> (Vec<Snippet>, Vec<Snippet>) {
     (classes, prefixes)
 }
 
-fn features(code: &str) -> String {
+fn features(code: &str, line_breaks: bool) -> String {
     let (rest, blocks) = split_features(code);
     let (classes, prefixes) = split_prefix(&rest);
     let mut s = String::new();
@@ -1226,7 +1234,7 @@ fn features(code: &str) -> String {
                 let automatic = if x.automatic { "automatic = 1;\n" } else { "" };
                 format!(
                     "{{\n{automatic}code = {};\nname = {};\n}}",
-                    q(&x.code),
+                    quoted(&x.code, line_breaks),
                     q(&x.name)
                 )
             })
@@ -1236,7 +1244,13 @@ fn features(code: &str) -> String {
     if !blocks.is_empty() {
         let feats: Vec<String> = blocks
             .iter()
-            .map(|(tag, body)| format!("{{\ncode = {};\ntag = {};\n}}", q(body), q(tag)))
+            .map(|(tag, body)| {
+                format!(
+                    "{{\ncode = {};\ntag = {};\n}}",
+                    quoted(body, line_breaks),
+                    q(tag)
+                )
+            })
             .collect();
         let _ = writeln!(s, "features = (\n{}\n);", feats.join(",\n"));
     }
@@ -1848,7 +1862,8 @@ fn glyphs_source_text(font: &Font) -> String {
         write_kerning(&mut s, font, table, key, prefixes);
     }
 
-    let feat = features(&font.features);
+    let line_breaks = kernest_core::displayparams::flag(font, "Use Line Breaks") == Some(true);
+    let feat = features(&font.features, line_breaks);
     s.push_str(&feat);
 
     let glyphs: Vec<String> = font.glyphs.iter().map(|g| glyph(font, g)).collect();

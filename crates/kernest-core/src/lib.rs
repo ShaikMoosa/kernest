@@ -25,6 +25,7 @@ pub mod curves;
 pub mod customdata;
 pub mod decompose;
 pub mod designspace;
+pub mod displayparams;
 pub mod edit;
 pub mod error;
 pub mod exportparams;

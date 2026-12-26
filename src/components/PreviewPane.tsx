@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { attachCursive, cursiveReach } from "../lib/cursive";
 import { backend, type FontInfo, type Location, type TextLayout } from "../lib/backend";
+import { instancePreviewText } from "../lib/displayGrid";
 import { t } from "../lib/i18n";
 import { visualOrder } from "../lib/bidi";
 import { PREVIEW_BLURS, PREVIEW_SIZES, clampPreviewHeight, loadPreviewHeight, loadPreviewSettings, placeLine, savePreviewHeight, savePreviewSettings, type PreviewPlace, type PreviewSettings } from "../lib/previewPane";
@@ -172,7 +173,7 @@ export function PreviewPane({ current, text, masterId, version, onTextChange, on
         <div style={{ transform: settings.flip ? "scaleX(-1)" : undefined, filter: settings.blur ? `blur(${settings.blur}px)` : undefined }}>
           {settings.allInstances && (info?.instances.length ?? 0) > 0
             ? info?.instances.filter((i) => !hidden.has(i.name)).map((i, n) => (
-              <PreviewLine key={`${n}:${i.name}`} label={i.name} text={shownText} master={masterId} location={i.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} center={settings.center ? current : undefined} />
+              <PreviewLine key={`${n}:${i.name}`} label={i.name} text={instancePreviewText(i.customParameters) ?? shownText} master={masterId} location={i.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} center={settings.center ? current : undefined} />
             ))
             : <PreviewLine text={shownText} master={target.master} location={target.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} center={settings.center ? current : undefined} />}
         </div>
@@ -208,8 +209,9 @@ function PreviewLine({ label, text, master, location, version, size, onOpenGlyph
   }, [text, master, at, version]);
 
   const sc = size / 1000;
-  const asc = layout?.metrics.ascender ?? 800;
-  const desc = layout?.metrics.descender ?? -200;
+  // "Preview Ascender" and "Preview Descender" set the room a line gets.
+  const asc = layout?.previewAscender ?? layout?.metrics.ascender ?? 800;
+  const desc = layout?.previewDescender ?? layout?.metrics.descender ?? -200;
   const drawn = useMemo(() => {
     if (!layout) return { paths: [] as { key: string; d: string; x: number; y: number; name: string }[], width: 0, rise: 0, drop: 0 };
     const paths: { key: string; d: string; x: number; y: number; name: string }[] = [];
