@@ -10,6 +10,7 @@
 import { ar } from "../locales/ar";
 import { es } from "../locales/es";
 import { zh } from "../locales/zh";
+import { startLanguage } from "./startLanguage";
 
 export type Lang = "en" | "es" | "ar" | "zh";
 
@@ -31,17 +32,13 @@ let current: Lang = "en";
 
 /** The saved language, or Windows' language if Kernest has it, or English. */
 export function loadLanguage(): Lang {
+  let saved: string | null = null;
   try {
-    const saved = localStorage.getItem(KEY);
-    if (saved === "en" || saved === "es" || saved === "ar" || saved === "zh") return saved;
+    saved = localStorage.getItem(KEY);
   } catch {
     // Use the system language.
   }
-  const sys = (navigator.language || "en").toLowerCase();
-  // Only Simplified Chinese is translated; Traditional Chinese systems stay in English.
-  if (/^zh(-(cn|sg|hans.*))?$/.test(sys)) return "zh";
-  const short = sys.slice(0, 2);
-  return short === "es" || short === "ar" ? short : "en";
+  return startLanguage(saved, navigator.language || "en");
 }
 
 export function language(): Lang {
