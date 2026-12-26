@@ -9,8 +9,10 @@
  */
 import { ar } from "../locales/ar";
 import { es } from "../locales/es";
+import { zh } from "../locales/zh";
+import { startLanguage } from "./startLanguage";
 
-export type Lang = "en" | "es" | "ar";
+export type Lang = "en" | "es" | "ar" | "zh";
 
 /** A translation: text, or one text per plural category. */
 export type Entry = string | Partial<Record<Intl.LDMLPluralRule, string>>;
@@ -20,23 +22,23 @@ export const LANGUAGES: { id: Lang; name: string }[] = [
   { id: "en", name: "English" },
   { id: "es", name: "Español" },
   { id: "ar", name: "العربية" },
+  { id: "zh", name: "简体中文" },
 ];
 
-const DICTS: Record<Exclude<Lang, "en">, Dict> = { es, ar };
+const DICTS: Record<Exclude<Lang, "en">, Dict> = { es, ar, zh };
 const KEY = "kernest.language";
 
 let current: Lang = "en";
 
 /** The saved language, or Windows' language if Kernest has it, or English. */
 export function loadLanguage(): Lang {
+  let saved: string | null = null;
   try {
-    const saved = localStorage.getItem(KEY);
-    if (saved === "en" || saved === "es" || saved === "ar") return saved;
+    saved = localStorage.getItem(KEY);
   } catch {
     // Use the system language.
   }
-  const sys = (navigator.language || "en").slice(0, 2).toLowerCase();
-  return sys === "es" || sys === "ar" ? sys : "en";
+  return startLanguage(saved, navigator.language || "en");
 }
 
 export function language(): Lang {

@@ -1160,11 +1160,11 @@ code — is in [docs/PYTHON_API.md](PYTHON_API.md).
 In a window narrower than 1200 pixels the side panels are closed. Open them over the canvas with the **Left panel** and **Right panel** buttons in the top bar; Escape closes them.
 
 - **Theme:** View › Theme follows Windows (System), or is always Light or Dark.
-- **Language:** View › Language switches the interface between English, Español and العربية (Arabic) straight away, with no restart. The first time, Kernest uses Windows' language if it has it.
+- **Language:** View › Language switches the interface between English, Español, العربية (Arabic) and 简体中文 (Simplified Chinese) straight away, with no restart. The first time, Kernest uses Windows' language if it has it. Windows set to Traditional Chinese starts in English.
   - In Arabic the interface reads right to left. The glyph canvas, text previews, coordinates and glyph names stay left to right.
   - Messages from the font engine, such as export problems, are translated too.
   - The Handbook is in English.
-- The installer can also be run in English, Spanish or Arabic.
+- The installer can also be run in English, Spanish, Arabic or Simplified Chinese.
 
 ### Appearance
 

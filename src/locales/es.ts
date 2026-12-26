@@ -188,7 +188,7 @@ export const es: Dict = {
   "Save the report outside the font source package.": "Guarda el informe fuera del paquete de origen de la fuente.",
   "Could not save the report: {e}": "No se pudo guardar el informe: {e}",
   "Choose System, Light or Dark for the theme.": "Elige Sistema, Claro u Oscuro para el tema.",
-  "Choose English, Spanish or Arabic.": "Elige inglés, español o árabe.",
+  "Choose English, Spanish, Arabic or Chinese.": "Elige inglés, español, árabe o chino.",
   "Choose Small, Medium or Large for the handles.": "Elige Pequeño, Mediano o Grande para los manejadores.",
   "Use a six-digit hex colour, such as #5b4bff.": "Usa un color hexadecimal de seis dígitos, como #5b4bff.",
   "The getting-started settings are invalid.": "Los ajustes de primeros pasos no son válidos.",

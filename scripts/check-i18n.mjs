@@ -1,5 +1,5 @@
-// Checks the translations: every UI string passed to t() / tn() has a Spanish and an
-// Arabic translation with the same {placeholders}, and no translation is left over.
+// Checks the translations: every UI string passed to t() / tn() has a Spanish, Arabic and
+// Chinese translation with the same {placeholders}, and no translation is left over.
 // Also lists English text in components that isn't passed through t() (so it would
 // never be translated). Run: npm run check:i18n
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -55,7 +55,7 @@ async function loadDict(name) {
   return Object.values(await import(url))[0];
 }
 
-for (const lang of ["es", "ar"]) {
+for (const lang of ["es", "ar", "zh"]) {
   const dict = await loadDict(lang);
   for (const [k, f] of keys) {
     const e = dict[k];
@@ -88,5 +88,5 @@ for (const f of sources.filter((f) => f.endsWith(".tsx"))) {
   });
 }
 
-console.log(problems ? `\n${problems} problem(s); ${keys.size} strings.` : `Translations complete: ${keys.size} strings in Spanish and Arabic.`);
+console.log(problems ? `\n${problems} problem(s); ${keys.size} strings.` : `Translations complete: ${keys.size} strings in Spanish, Arabic and Chinese.`);
 process.exit(problems ? 1 : 0);

@@ -34,7 +34,7 @@
 - **Export:** static and variable fonts as TTF, OTF (CFF and CFF2) and WOFF2, colour fonts (COLRv1, sbix, SVG), TrueType autohinting and PostScript hints, generated OpenType features with a features editor.
 - **Open your sources:** import Glyphs (`.glyphs`, `.glyphspackage`), UFO, designspace and compiled fonts; export UFO and save as `.glyphs`.
 - **Automate:** Python scripting, filter and reporter plug-ins, and a command line.
-- **Made for Windows:** dark theme, ARM64 builds, Explorer integration, and an interface in English, Spanish and Arabic.
+- **Made for Windows:** dark theme, ARM64 builds, Explorer integration, and an interface in English, Spanish, Arabic and Simplified Chinese.
 
 See the [Handbook](docs/HANDBOOK.md) for how to use each feature.
 
@@ -160,7 +160,7 @@ Kernest 1.0 is complete: every milestone above has shipped.
 
 #### Next: one release per phase
 
-The rest of the plan, in order. Each phase is built, tested, checked in the app, translated into Spanish and Arabic, then released.
+The rest of the plan, in order. Each phase is built, tested, checked in the app, translated into Spanish, Arabic and Chinese, then released.
 
 | Phase | Release | What it adds | Status |
 |---|---|---|---|

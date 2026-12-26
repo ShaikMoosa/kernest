@@ -54,7 +54,7 @@
         "installMode": "both",
         "installerIcon": "icons/icon.ico",
         "installerHooks": "windows/hooks.nsh",
-        "languages": ["English", "Spanish", "Arabic"],
+        "languages": ["English", "Spanish", "Arabic", "SimpChinese"],
         "displayLanguageSelector": true
       }
     }

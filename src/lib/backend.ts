@@ -2087,7 +2087,7 @@ export type Milestone = "created" | "drawn" | "spaced" | "kerned" | "instance" |
 export type CanvasElement = "cornerNode" | "smoothNode" | "zones" | "stroke" | "background" | "otherLayers" | "canvas" | "kerningNegative" | "kerningPositive";
 export interface Appearance {
   theme: "system" | "light" | "dark" | null;
-  language: "en" | "es" | "ar" | null;
+  language: "en" | "es" | "ar" | "zh" | null;
   handleSize: "small" | "medium" | "large";
   textWidth: number;
   /** Text tabs follow the direction of their text's first letter. */

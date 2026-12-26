@@ -74,9 +74,9 @@ impl Appearance {
         if self
             .language
             .as_ref()
-            .is_some_and(|s| !["en", "es", "ar"].contains(&s.as_str()))
+            .is_some_and(|s| !["en", "es", "ar", "zh"].contains(&s.as_str()))
         {
-            return Err("Choose English, Spanish or Arabic.".into());
+            return Err("Choose English, Spanish, Arabic or Chinese.".into());
         }
         if !["small", "medium", "large"].contains(&self.handle_size.as_str()) {
             return Err("Choose Small, Medium or Large for the handles.".into());
