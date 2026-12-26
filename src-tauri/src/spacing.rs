@@ -71,6 +71,9 @@ pub enum TextItem {
 pub struct TextLayout {
     lines: Vec<Vec<TextItem>>,
     metrics: Metrics,
+    /// The master's preview bounds and line height, when custom parameters set them.
+    #[serde(flatten)]
+    display: kernest_core::displayparams::TextDisplay,
     /// The default colour palette, for drawing colour glyphs.
     palette: Vec<String>,
     status: DocStatus,
@@ -353,6 +356,7 @@ fn layout(
     Ok(TextLayout {
         lines,
         metrics,
+        display: kernest_core::displayparams::text_display(font, master),
         palette: crate::commands::css_palette(font),
         status: status(doc),
     })

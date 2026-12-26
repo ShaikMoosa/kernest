@@ -1724,6 +1724,8 @@ export const es: Dict = {
   "{n} hints": { one: "{n} hint", other: "{n} hints" },
   "No hints yet. Add stems in Font settings for automatic hints, or add hints here.": "Aún no hay hints. Añade tallos en Ajustes de la fuente para obtener hints automáticos, o añade hints aquí.",
   "This glyph is never autohinted. Add hints here.": "Este glifo nunca recibe hints automáticos. Añade hints aquí.",
+  "Small cap height": "Altura de versalitas",
+  "Shoulder height": "Altura de hombro",
   "Automatic: {n} hints from the master's stems.": {
     one: "Automático: {n} hint de los tallos del máster.",
     other: "Automático: {n} hints de los tallos del máster.",

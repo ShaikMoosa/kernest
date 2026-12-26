@@ -701,6 +701,11 @@ pub struct PaletteMaster {
     color: Option<kernest_core::color::Color>,
     #[serde(skip_serializing_if = "Option::is_none")]
     color_dark: Option<kernest_core::color::Color>,
+    /// "Master Stroke Color", for this master's outlines behind another's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stroke: Option<kernest_core::color::Color>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stroke_dark: Option<kernest_core::color::Color>,
 }
 
 fn palette_view(doc: &Document) -> PaletteInfo {
@@ -710,6 +715,8 @@ fn palette_view(doc: &Document) -> PaletteInfo {
             .masters
             .iter()
             .map(|m| PaletteMaster {
+                stroke: kernest_core::displayparams::stroke_colors(f, m).0,
+                stroke_dark: kernest_core::displayparams::stroke_colors(f, m).1,
                 id: m.id.clone(),
                 name: m.name.clone(),
                 stems: m.stems.clone(),

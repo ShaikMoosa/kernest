@@ -110,16 +110,21 @@ fn load(path: &Path) -> Result<(Font, PathBuf, Vec<String>), String> {
         .unwrap_or(&path)
         .to_path_buf();
     load_custom_glyph_data(source.parent());
-    if source
+    let (font, warnings) = if source
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("kernest"))
     {
         let font = kernest_core::package::open(&source).map_err(|e| e.to_string())?;
-        Ok((font, source, vec![]))
+        (font, vec![])
     } else {
         let imported = kernest_import::import(&source)?;
-        Ok((imported.font, source, imported.warnings))
+        (imported.font, imported.warnings)
+    };
+    // `Ignore custom GlyphData file`: only the user's own data applies.
+    if kernest_core::displayparams::glyph_data_dir(&font, source.parent()).is_none() {
+        load_custom_glyph_data(None);
     }
+    Ok((font, source, warnings))
 }
 
 /// For a `.glyphsproject` (SMO-67): the project's export folder when `--out` isn't

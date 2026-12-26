@@ -150,7 +150,7 @@ impl InPlace {
         let Some(original) = original else {
             return Ok(Saved {
                 names_warning: None,
-                text: self.converted(&new)?,
+                text: self.converted(&new, font)?,
                 warning: Some(format!(
                     "Saving as Glyphs {} rewrites the file: of the data Kernest doesn't edit, only saved tabs and the userData of the font, masters, instances, glyphs and layers are kept.",
                     version
@@ -163,7 +163,7 @@ impl InPlace {
                 std::mem::take(&mut lost).join("; ")
             )
         });
-        match self.merged(&original, version, &new) {
+        match self.merged(&original, version, &new, font) {
             Ok((text, renamed)) => Ok(Saved {
                 text,
                 warning,
@@ -186,12 +186,13 @@ impl InPlace {
 
     /// `new`, a file in the other format version, with the file's master ids and
     /// the data both versions hold the same way.
-    fn converted(&self, new: &str) -> Result<String, String> {
+    fn converted(&self, new: &str, font: &Font) -> Result<String, String> {
         let original = Value::parse(&self.original)?;
         let mut out = Value::parse(new)?;
         self.file_ids(&mut out);
         keep(&mut out, &original, &["DisplayStrings"]);
         keep_user_data(&mut out, &original);
+        drop_unwanted(&mut out, font);
         for list in ["fontMaster", "instances", "glyphs"] {
             keep_in_list(&mut out, &original, list, |item, was| {
                 keep_user_data(item, was);
@@ -237,6 +238,7 @@ impl InPlace {
         original: &Value,
         version: u8,
         new: &str,
+        font: &Font,
     ) -> Result<(String, Vec<String>), String> {
         let mut base = Value::parse(&glyphs_source_as(&self.opened, version)?)?;
         let mut now = Value::parse(new)?;
@@ -256,6 +258,7 @@ impl InPlace {
                 glyphs4::has_palettes_parameter(&base) && !glyphs4::has_palettes_parameter(&now);
             glyphs4::keep_palettes(&mut merged, removed);
         }
+        drop_unwanted(&mut merged, font);
         let mut text = String::new();
         merged.write(&mut text);
         if self.original.ends_with('\n') {
@@ -523,6 +526,36 @@ fn keep_user_data(into: &mut Value, from: &Value) {
         entries.push(("userData".to_string(), Value::built(Kind::Dict(data))));
         into.rebuild();
     }
+}
+
+/// Takes out what `Write DisplayStrings` and `Write lastChange` say not to write,
+/// which carrying data over from the file would otherwise keep.
+fn drop_unwanted(file: &mut Value, font: &Font) {
+    let off = |name| kernest_core::displayparams::flag(font, name) == Some(false);
+    let (tabs, dates) = (off("Write DisplayStrings"), off("Write lastChange"));
+    if !tabs && !dates {
+        return;
+    }
+    let Kind::Dict(top) = &mut file.kind else {
+        return;
+    };
+    if tabs {
+        top.retain(|(k, _)| k != "DisplayStrings");
+    }
+    if dates {
+        for (_, list) in top.iter_mut().filter(|(k, _)| k == "glyphs") {
+            if let Kind::Array(glyphs) = &mut list.kind {
+                for g in glyphs {
+                    if let Kind::Dict(d) = &mut g.kind {
+                        d.retain(|(k, _)| k != "lastChange");
+                        g.rebuild();
+                    }
+                }
+            }
+            list.rebuild();
+        }
+    }
+    file.rebuild();
 }
 
 /// Sets `keys` of the dictionary `into` to what `from` holds for them.

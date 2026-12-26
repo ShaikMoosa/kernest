@@ -550,6 +550,8 @@ pub struct LayerView {
     pub(crate) glyph_locked: bool,
     /// The glyph is never autohinted.
     no_autohint: bool,
+    /// Grids, guides, colours and extra metrics that custom parameters ask for.
+    display: kernest_core::displayparams::GlyphDisplay,
     /// This master's colour layers, bottom to top, and the default palette.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     color_layers: Vec<ColorLayerView>,
@@ -880,6 +882,7 @@ pub(crate) fn layer_view_font(
         can_fix_interpolation: kernest_core::interpolation_quality::fixable(font, glyph),
         glyph_locked: g.locked,
         no_autohint: g.no_autohint,
+        display: kernest_core::displayparams::glyph_display(font, master, g),
         color_layers: color_views(font, g, &layer.master_id),
         palette: css_palette_at(font, &layer.master_id),
         paint: layer.color.as_ref().map(|c| c.paint.clone()),
@@ -1103,7 +1106,10 @@ pub(crate) fn replace_dirty(state: &AppState, font: Font) -> CmdResult<FontView>
 }
 
 pub(crate) fn replace(state: &AppState, doc: Document) -> CmdResult<FontView> {
-    load_custom_glyph_data(doc.path.as_deref().and_then(Path::parent));
+    load_custom_glyph_data(kernest_core::displayparams::glyph_data_dir(
+        &doc.font,
+        doc.path.as_deref().and_then(Path::parent),
+    ));
     let mut guard = lock(state)?;
     let v = font_view_of(&doc, None)?;
     *guard = Some(doc);
@@ -1133,10 +1139,11 @@ pub fn reload_glyph_data(state: Doc) -> CmdResult<Vec<kernest_core::customdata::
     let dir = {
         let guard = lock(&state)?;
         guard.as_ref().and_then(|d| {
-            d.path
-                .as_deref()
-                .and_then(Path::parent)
-                .map(Path::to_path_buf)
+            kernest_core::displayparams::glyph_data_dir(
+                &d.font,
+                d.path.as_deref().and_then(Path::parent),
+            )
+            .map(Path::to_path_buf)
         })
     };
     load_custom_glyph_data(dir.as_deref());

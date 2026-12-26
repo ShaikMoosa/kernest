@@ -491,7 +491,8 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
   const minLen = textWidth * scale;
   const asc = metrics?.ascender ?? 800;
   const desc = metrics?.descender ?? -200;
-  const lineH = (asc - desc) * 1.25;
+  // "EditView Line Height", else a quarter more than the font's height.
+  const lineH = layout?.lineHeight ?? (asc - desc) * 1.25;
   const geom = useMemo(() => {
     // Right-to-left glyphs join by their entry and exit anchors.
     const joined = (layout?.lines ?? []).map((line) => (vertical ? null : attachCursive(line.map((it) => (it.type === "glyph" ? it : null)))));

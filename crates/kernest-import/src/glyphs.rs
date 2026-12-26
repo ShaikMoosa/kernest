@@ -1778,6 +1778,8 @@ fn read_instance_swaps(root: &glyphs_reader::Plist, font: &mut Font, warnings: &
             .filter(|p| {
                 kernest_core::os2params::NAMES.contains(&p.name.as_str())
                     || kernest_core::exportparams::handles(&p.name)
+                    // What the preview sets for this instance.
+                    || p.name == "Instance Preview"
             })
             .collect();
         target.name_properties =
