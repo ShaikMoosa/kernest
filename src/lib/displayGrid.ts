@@ -28,3 +28,11 @@ export function instancePreviewText(params: { name: string; value: string; disab
   const names = value?.split(/[\s,()"]+/).filter(Boolean);
   return names?.length ? `${names.map((n) => `/${n}`).join("")} ` : null;
 }
+
+/** The line drawn, snapped and aligned to as the x-height: the small cap or
+ *  shoulder height where the glyph has one. */
+export function xLineFor(display: { smallCapHeight?: number; shoulderHeight?: number } | undefined, xHeight: number): { kind: "xHeight" | "smallCap" | "shoulder"; y: number } {
+  if (display?.smallCapHeight !== undefined) return { kind: "smallCap", y: display.smallCapHeight };
+  if (display?.shoulderHeight !== undefined) return { kind: "shoulder", y: display.shoulderHeight };
+  return { kind: "xHeight", y: xHeight };
+}

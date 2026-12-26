@@ -7,7 +7,7 @@ import { useSimpleMode } from "../lib/mode";
 import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
 import { timing } from "../lib/hoiTiming";
 import { backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type SmartAxis, type TextItem } from "../lib/backend";
-import { gridLines } from "../lib/displayGrid";
+import { gridLines, xLineFor } from "../lib/displayGrid";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
 import { SmartDialog, type SmartDialogMode, type SmartSettings } from "./SmartDialog";
@@ -1479,7 +1479,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const b = picked ? imageBounds(picked, shownPart(picked, imageData!.width, imageData!.height)) : contentBounds();
     // Past the nine box points: a height of the font, or the point the tools turn about.
     const metrics = latest.current.layer?.metrics;
-    const heights = metrics ? [0, metrics.xHeight / 2, metrics.xHeight, metrics.capHeight / 2, metrics.capHeight] : [];
+    const mid = xLineFor(latest.current.layer?.display, metrics?.xHeight ?? 0).y;
+    const heights = metrics ? [0, mid / 2, mid, metrics.capHeight / 2, metrics.capHeight] : [];
     const o = !b ? { x: 0, y: 0 } : v.from === null ? originPoint(b, v.origin) : v.from === 14 ? spinAt ?? originPoint(b, 4) : { x: (b.minX + b.maxX) / 2, y: heights[v.from - 9] ?? 0 };
     const r = (v.rot * Math.PI) / 180;
     const scale = [v.sx / 100, 0, 0, v.sy / 100, 0, 0];
@@ -1525,7 +1526,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const snapTargets = (exclude: Set<string>): { xs: number[]; ys: number[] } => {
     const l = latest.current.layer;
     const xs: number[] = l ? [0, l.width, l.width / 2] : [0];
-    const ys: number[] = l ? [0, l.metrics.xHeight, l.metrics.capHeight, l.metrics.ascender, l.metrics.descender] : [0];
+    const ys: number[] = l ? [0, xLineFor(l.display, l.metrics.xHeight).y, l.metrics.capHeight, l.metrics.ascender, l.metrics.descender] : [0];
     if (snapToBackground && showBackground && !latest.current.editingBackground) {
       for (const p of l?.background?.paths ?? []) {
         for (const n of p.nodes) {
@@ -1549,6 +1550,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const horizontal = op === "left" || op === "h-center" || op === "right";
     const vertical = op === "top" || op === "v-center" || op === "bottom";
     if (horizontal && alignTo === "width") return op === "left" ? 0 : op === "right" ? l.width : l.width / 2;
+    if (vertical && alignTo === "xHeight") return xLineFor(l.display, l.metrics.xHeight).y;
     if (vertical && alignTo !== "selection" && alignTo !== "width") return alignTo === "baseline" ? 0 : l.metrics[alignTo];
     return undefined;
   };
@@ -3146,10 +3148,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const { ascender, capHeight, descender } = layer.metrics;
   // `shoulderHeight` and `smallCapHeight` stand in for the x-height where they apply.
   const display = layer.display ?? {};
-  const xLine: [string, number] = display.smallCapHeight !== undefined ? [t("Small cap height"), display.smallCapHeight]
-    : display.shoulderHeight !== undefined ? [t("Shoulder height"), display.shoulderHeight]
-    : [t("x-height"), layer.metrics.xHeight];
-  const xHeight = xLine[1];
+  const stand = xLineFor(display, layer.metrics.xHeight);
+  const xLineNames = { xHeight: t("x-height"), smallCap: t("Small cap height"), shoulder: t("Shoulder height") };
+  const xHeight = stand.y;
+  const xLine: [string, number] = [xLineNames[stand.kind], xHeight];
   const zoneLines = [0, xHeight, capHeight, ascender, descender, ...namedLines.map(([, y]) => y)];
   const lines: [string, number][] = [[t("Ascender"), ascender], [t("Cap height"), capHeight], xLine, [t("Baseline"), 0], [t("Descender"), descender], ...namedLines.map(([name, y]): [string, number] => [name, y])];
   const x0 = toScreen(0, 0).x, x1 = toScreen(layer.width, 0).x;
