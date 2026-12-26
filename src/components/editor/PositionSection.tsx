@@ -190,7 +190,7 @@ export function PositionSection({
         )}
         {(oneComp.smartAxes ?? []).map((a) => (
           <SmartProperty key={a.name} axis={a} value={oneComp.smart?.[a.name] ?? a.min} onInvalid={onError}
-            onCommit={(v) => setComponentSmart([...compSel][0], { ...(oneComp.smart ?? {}), [a.name]: v })} />
+            onCommit={(v) => setComponentSmart([...compSel][0], { ...oneComp.smart, [a.name]: v })} />
         ))}
       </>
     ) : oneAnchor ? (

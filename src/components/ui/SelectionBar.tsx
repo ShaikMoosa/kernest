@@ -23,7 +23,7 @@ export function SelectionBar({ label, actions }: { label: string; actions: BarAc
     buttons[(at + step + buttons.length) % buttons.length].focus();
   };
   return (
-    <div className="ui-selection-bar" role="toolbar" aria-label={label} onKeyDown={onKey}>
+    <div className="ui-selection-bar" role="toolbar" aria-label={label} tabIndex={-1} onKeyDown={onKey}>
       {actions.map((a) => (
         <Fragment key={a.id}>
           {a.separatorBefore && <span className="ui-selection-sep" aria-hidden="true" />}

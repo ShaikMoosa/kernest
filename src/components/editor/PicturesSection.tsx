@@ -55,7 +55,7 @@ export function PicturesSection({
                     className={`picture-row${sel === q ? " is-selected" : ""}`}
                     onClick={() => setShownPicture(sel === q ? null : key(q))}>
                     <span className="k-body">{q.kind === "svg" ? t("SVG drawing") : t("Bitmap {n} px", { n: q.ppem })}</span>
-                    <span className="k-caption muted" title={q.file}>{q.dataUrl ? q.path.split(/[\/]/).pop() : t("Not found")}</span>
+                    <span className="k-caption muted" title={q.file}>{q.dataUrl ? q.path.split(/[\\/]/).pop() : t("Not found")}</span>
                   </li>
                 ))}
               </ul>
