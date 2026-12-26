@@ -187,6 +187,10 @@ export interface ColorLayerView {
 export interface KernestLink {
   path: string;
   glyphs: string[];
+  /** Glyphs asked for by their exported name, such as uni01F4. */
+  productions: string[];
+  /** The master to show them in, by name. */
+  layer: string | null;
   /** The file isn't there: say so instead of opening it. */
   missing: boolean;
 }
@@ -1328,6 +1332,8 @@ export interface FeatureSnippet {
   code: string;
   /** The FeatureSnippets file it came from; "" for Kernest's own. */
   source: string;
+  /** The heading it is listed under. */
+  group?: string;
   /** Why that file couldn't be read; the entry then has no code. */
   error?: string | null;
 }
@@ -1485,6 +1491,7 @@ export interface Backend {
   setFeatureOrder(order: string[]): Promise<FeaturesView>;
   /** Kernest's snippets plus FeatureSnippets*.json/.plist files in the Kernest data folder. */
   featureSnippets(): Promise<FeatureSnippet[]>;
+  showSnippetFolder(): Promise<void>;
   /** Warnings for export-specific feature code parameters against the font's code; empty when all apply. */
   checkFeatureParameters(parameters: CustomParameter[]): Promise<string[]>;
   /** Warnings for an export's glyph processing (renames, patterns, filters); empty when all apply. */
@@ -1861,6 +1868,7 @@ export interface Backend {
   setOnboarding(onboarding: Onboarding): Promise<Settings>;
   recordMilestone(milestone: Milestone): Promise<Settings>;
   setUpdateCheck(enabled: boolean): Promise<Settings>;
+  setUpdateBeta(beta: boolean): Promise<Settings>;
   /** force: check now (Help › Check for Updates…), even when automatic checks are off. */
   checkUpdates(force?: boolean): Promise<UpdateInfo>;
   /** Downloads the setup program for `version`, checks its checksum, runs it and quits. */
@@ -1884,6 +1892,19 @@ export interface Backend {
   runFilterPlugin(opts: RunFilterPluginOptions): Promise<ScriptResult>;
   /** A reporter's drawing instructions for one glyph, without changing the font. */
   reporterDraw(name: string, glyph: string, masterId: string): Promise<DrawItem[]>;
+  /** What a palette plug-in prints for a glyph; nothing it changes is kept. */
+  palettePreview(name: string, glyph: string, masterId: string, params: PluginParams): Promise<ScriptResult>;
+  /** What a package (a plug-in's folder or zip) holds, to ask before installing. */
+  inspectPlugin(path: string): Promise<PackageInfo>;
+  installPlugin(path: string, replace: boolean): Promise<void>;
+  removePlugin(name: string): Promise<void>;
+  /** Removes a script installed from a catalogue. */
+  removeScript(name: string): Promise<void>;
+  /** Reads the plug-in catalogues from the network. */
+  fetchCatalogue(): Promise<Catalogue>;
+  installFromCatalogue(entry: CatalogueEntry): Promise<void>;
+  setRepositories(repositories: string[]): Promise<Settings>;
+  openTemplatesFolder(): Promise<void>;
   openScriptsFolder(): Promise<void>;
   openPluginsFolder(): Promise<void>;
   /** Subscribes to streamed script output; resolves to an unsubscribe function. */
@@ -2126,6 +2147,7 @@ export interface Appearance {
 export interface UserSettings {
   /** Imported glyph names stay as they are; off gives `uni0041` and the like standard names. */
   keepImportedNames: boolean;
+  disableAlignmentOnImport: boolean;
   /** Minutes between automatic backups of a font with changes; 0 is never. */
   backupMinutes: number;
   /** Backups kept per font. */
@@ -2133,7 +2155,7 @@ export interface UserSettings {
   crashSeen?: string | null;
 }
 
-export const DEFAULT_USER: UserSettings = { keepImportedNames: true, backupMinutes: 5, keepBackups: 10 };
+export const DEFAULT_USER: UserSettings = { keepImportedNames: true, disableAlignmentOnImport: false, backupMinutes: 5, keepBackups: 10 };
 export interface Onboarding {
   welcomeDone: boolean;
   experience: "beginner" | "experienced" | null;
@@ -2156,7 +2178,7 @@ export function initialSettings(): Settings {
     pluginEnabled: {}, shortcuts: {}, pythonPath: null,
     appearance: { theme: null, language: null, handleSize: "medium", textWidth: 16000, autoDirection: true, snapDistance: 6, colors: { light: {}, dark: {} } },
     onboarding: { welcomeDone: false, experience: null, tourEnabled: false, tourStep: 0, completed: [] },
-    updates: { enabled: false, lastChecked: null, latestVersion: null, error: null },
+    updates: { enabled: false, beta: false, lastChecked: null, latestVersion: null, error: null },
     user: { ...DEFAULT_USER },
   };
 }
@@ -2164,13 +2186,15 @@ export function initialSettings(): Settings {
 export interface Settings {
   /** Plug-in name → enabled; a name absent here is enabled. */
   pluginEnabled: Record<string, boolean>;
+  /** Plug-in repositories added to Kernest's own. */
+  repositories?: string[];
   /** Action id → shortcut text; empty means the default. */
   shortcuts: Record<string, string>;
   /** Overrides the bundled Python when set. */
   pythonPath: string | null;
   appearance: Appearance;
   onboarding: Onboarding;
-  updates: { enabled: boolean; lastChecked: number | null; latestVersion: string | null; error: string | null };
+  updates: { enabled: boolean; beta: boolean; lastChecked: number | null; latestVersion: string | null; error: string | null };
   /** Missing in older settings files: the defaults. */
   user?: UserSettings;
 }
@@ -2199,7 +2223,38 @@ export interface PluginParam {
   max?: number;
 }
 
+export type PluginParams = Record<string, number | string | boolean>;
+
+export interface PackageInfo {
+  manifest: { name: string; type: string; version: string; description: string };
+  installedVersion?: string | null;
+}
+
+export interface CatalogueEntry {
+  name: string;
+  /** `plugin`, `script` or `module`. */
+  kind: string;
+  type: string;
+  version: string;
+  description: string;
+  homepage: string;
+  minKernest: string;
+  url: string;
+  sha256: string;
+  repository: string;
+  installedVersion?: string | null;
+}
+
+export interface Catalogue {
+  entries: CatalogueEntry[];
+  problems: string[];
+}
+
 export interface PluginInfo {
+  /** A file-format plug-in's extension, and what it can do with it. */
+  extension?: string;
+  imports?: boolean;
+  exports?: boolean;
   name: string;
   type: string;
   entry: string;
@@ -2251,10 +2306,14 @@ export interface RunScriptOptions {
 
 export interface RunFilterPluginOptions {
   name: string;
-  params: Record<string, number | string | boolean>;
+  params: PluginParams;
   current?: string;
   masterId?: string;
   glyphs?: string[];
+  /** False keeps the font as it is (a file-format export). */
+  apply?: boolean;
+  /** Also writes what it prints to the log file. */
+  log?: boolean;
 }
 
 const tauriBackend: Backend = {
@@ -2293,6 +2352,7 @@ const tauriBackend: Backend = {
   updateFeatures: () => invoke("update_features"),
   setFeatureOrder: (order) => invoke("set_feature_order", { order }),
   featureSnippets: () => invoke("feature_snippets"),
+  showSnippetFolder: () => invoke("show_snippet_folder"),
   checkFeatureParameters: (parameters) => invoke("check_feature_parameters", { parameters }),
   checkGlyphProcessing: (renameGlyphs, removeGlyphs, processing) => invoke("check_glyph_processing", { renameGlyphs, removeGlyphs, processing }),
   previewFeatureImport: (path) => invoke("preview_feature_import", { path }),
@@ -2520,6 +2580,7 @@ const tauriBackend: Backend = {
   setOnboarding: (onboarding) => invoke("set_onboarding", { onboarding }),
   recordMilestone: (milestone) => invoke("record_milestone", { milestone }),
   setUpdateCheck: (enabled) => invoke("set_update_check", { enabled }),
+  setUpdateBeta: (beta) => invoke("set_update_beta", { beta }),
   checkUpdates: (force) => invoke("check_updates", { force }),
   installUpdate: (version) => invoke("install_update", { version }),
   tidyKerning: (masterId, allMasters, compress, direction) => invoke("tidy_kerning", { masterId, allMasters, compress, direction }),
@@ -2532,7 +2593,16 @@ const tauriBackend: Backend = {
   listPlugins: () => invoke("list_plugins"),
   runScript: (opts) => invoke("run_script", { code: opts.code ?? null, path: opts.path ?? null, current: opts.current ?? null, masterId: opts.masterId ?? null, glyphs: opts.glyphs ?? [], log: opts.log ?? false }),
   cancelScript: () => invoke("cancel_script"),
-  runFilterPlugin: (opts) => invoke("run_filter_plugin", { name: opts.name, params: opts.params, current: opts.current ?? null, masterId: opts.masterId ?? null, glyphs: opts.glyphs ?? [] }),
+  runFilterPlugin: (opts) => invoke("run_filter_plugin", { name: opts.name, params: opts.params, current: opts.current ?? null, masterId: opts.masterId ?? null, glyphs: opts.glyphs ?? [], apply: opts.apply ?? true, log: opts.log ?? false }),
+  palettePreview: (name, glyph, masterId, params) => invoke("palette_preview", { name, glyph, masterId, params }),
+  inspectPlugin: (path) => invoke("inspect_plugin", { path }),
+  installPlugin: (path, replace) => invoke("install_plugin", { path, replace }),
+  removePlugin: (name) => invoke("remove_plugin", { name }),
+  removeScript: (name) => invoke("remove_script", { name }),
+  fetchCatalogue: () => invoke("fetch_catalogue"),
+  installFromCatalogue: (entry) => invoke("install_from_catalogue", { entry }),
+  setRepositories: (repositories) => invoke("set_repositories", { repositories }),
+  openTemplatesFolder: () => invoke("open_templates_folder"),
   reporterDraw: (name, glyph, masterId) => invoke("reporter_draw", { name, glyph, masterId }),
   openScriptsFolder: () => invoke("open_scripts_folder"),
   openPluginsFolder: () => invoke("open_plugins_folder"),
@@ -3003,6 +3073,7 @@ const mockBackend: Backend = {
   async setFeatureOrder() {
     throw "The Features editor needs the desktop app (npm run tauri dev).";
   },
+  async showSnippetFolder() {},
   async featureSnippets() {
     return [];
   },
@@ -3914,6 +3985,10 @@ const mockBackend: Backend = {
     if (!mockSettings.onboarding.completed.includes(milestone)) mockSettings.onboarding.completed.push(milestone);
     return mockSettingsView();
   },
+  async setUpdateBeta(beta) {
+    mockSettings.updates.beta = beta;
+    return mockSettingsView();
+  },
   async setUpdateCheck(enabled) {
     mockSettings.updates.enabled = enabled;
     return mockSettingsView();
@@ -3964,6 +4039,24 @@ const mockBackend: Backend = {
   async reporterDraw() {
     return [];
   },
+  async palettePreview() {
+    return { ok: true, output: [], applied: false, revision: 0, draw: [] };
+  },
+  async inspectPlugin(): Promise<PackageInfo> {
+    throw "Installing plug-ins needs the desktop app (npm run tauri dev).";
+  },
+  async installPlugin() {},
+  async removePlugin() {},
+  async removeScript() {},
+  async fetchCatalogue() {
+    return { entries: [], problems: [] };
+  },
+  async installFromCatalogue() {},
+  async setRepositories(repositories: string[]) {
+    mockSettings.repositories = repositories;
+    return mockSettingsView();
+  },
+  async openTemplatesFolder() {},
   async openScriptsFolder() {
     throw "Opening folders needs the desktop app (npm run tauri dev).";
   },

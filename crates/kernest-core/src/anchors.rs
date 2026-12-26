@@ -1206,6 +1206,19 @@ pub fn add_component_to_all(font: &Font, glyph: &str, base: &str) -> R<Font> {
     align_dependents(&out, glyph)
 }
 
+/// Turns automatic alignment off for the whole font and each of its components, so
+/// they stay where they are (Settings › Files and backups, for imported files).
+pub fn disable_automatic_alignment(font: &mut Font) {
+    font.info.disables_automatic_alignment = true;
+    for layer in font.glyphs.iter_mut().flat_map(|g| &mut g.layers) {
+        for shape in &mut layer.shapes {
+            if let Shape::Component { align, .. } = shape {
+                *align = false;
+            }
+        }
+    }
+}
+
 /// A master, intermediate or alternate layer: not a colour, smart or backup layer.
 fn draws_the_glyph(l: &Layer) -> bool {
     l.color.is_none()

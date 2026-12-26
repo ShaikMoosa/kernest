@@ -53,6 +53,7 @@ pub(crate) fn options(
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn export_font(
+    app: tauri::AppHandle,
     state: Doc,
     variable: bool,
     statics: bool,
@@ -88,13 +89,16 @@ pub async fn export_font(
     };
     let font = kernest_core::presets::select_instances(&font, &instances.unwrap_or_default())?;
     opts.assets_dir = assets_dir;
-    tauri::async_runtime::spawn_blocking(move || export(&font, &opts))
-        .await
-        .map_err(|e| format!("Export stopped unexpectedly: {e}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::plugins::with_plugin_filters(&app, &font, || export(&font, &opts))
+    })
+    .await
+    .map_err(|e| format!("Export stopped unexpectedly: {e}"))?
 }
 
 #[tauri::command]
 pub async fn export_preset(
+    app: tauri::AppHandle,
     state: Doc,
     name: String,
     out_dir: Option<String>,
@@ -118,7 +122,9 @@ pub async fn export_preset(
         (doc.font.clone(), source_dir)
     };
     tauri::async_runtime::spawn_blocking(move || {
-        kernest_export::export_preset(&font, &name, &source_dir, out.as_deref())
+        crate::plugins::with_plugin_filters(&app, &font, || {
+            kernest_export::export_preset(&font, &name, &source_dir, out.as_deref())
+        })
     })
     .await
     .map_err(|e| format!("Export stopped unexpectedly: {e}"))?

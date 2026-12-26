@@ -17,6 +17,7 @@ mod launch;
 mod layers;
 mod modules;
 mod picture;
+mod plugins;
 mod preferences;
 mod preview;
 mod project;
@@ -176,6 +177,7 @@ fn main() {
             features::update_features,
             features::set_feature_order,
             features::feature_snippets,
+            features::show_snippet_folder,
             features::check_feature_parameters,
             features::preview_feature_import,
             features::import_features,
@@ -187,6 +189,7 @@ fn main() {
             project::project_set_source,
             project::project_revert,
             project::project_set_instances,
+            project::project_set_variable_fonts,
             project::project_set_export_folder,
             project::project_save,
             project::project_close,
@@ -325,6 +328,7 @@ fn main() {
             settings::set_onboarding,
             settings::record_milestone,
             settings::set_update_check,
+            settings::set_update_beta,
             updates::check_updates,
             updates::install_update,
             settings::set_plugin_enabled,
@@ -337,8 +341,17 @@ fn main() {
             script::cancel_script,
             script::run_filter_plugin,
             script::reporter_draw,
+            script::palette_preview,
             script::open_scripts_folder,
             script::open_plugins_folder,
+            script::open_templates_folder,
+            plugins::inspect_plugin,
+            plugins::install_plugin,
+            plugins::remove_plugin,
+            plugins::remove_script,
+            plugins::fetch_catalogue,
+            plugins::install_from_catalogue,
+            plugins::set_repositories,
             script::python_info,
             modules::list_python_modules,
             modules::install_python_module,

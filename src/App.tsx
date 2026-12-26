@@ -3,16 +3,17 @@ import { ConfirmHost } from "./components/ConfirmHost";
 import { askChoices, askUser } from "./lib/confirm";
 import { PanelToggles } from "./components/PanelToggles";
 import { setSimpleMode, useSimpleMode } from "./lib/mode";
-import { open as pickFile } from "@tauri-apps/plugin-dialog";
+import { open as pickFile, save as pickSaveFile } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
 import { sendSampleCommand } from "./lib/sampleCommands";
 import { defaultPreviewText } from "./lib/previewPane";
-import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
+import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
 import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource} from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
+import { menuActions, withShortcuts, type MenuAction } from "./lib/menuActions";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut, scriptActionId } from "./lib/shortcuts";
 import { logScripts, quietScripts } from "./lib/scriptConsole";
 import { loadTheme, saveTheme, type ThemePref } from "./lib/theme";
@@ -51,6 +52,7 @@ import { SaveAsDialog } from "./components/SaveAsDialog";
 import { AboutDialog } from "./components/AboutDialog";
 import { ScriptDialog } from "./components/ScriptDialog";
 import { PluginFilterDialog } from "./components/PluginFilterDialog";
+import { PluginManagerDialog } from "./components/PluginManagerDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { CompareDialog, type CompareValue, CompareMastersDialog } from "./components/CompareDialog";
 import { ProjectDialog } from "./components/ProjectDialog";
@@ -186,6 +188,9 @@ export default function App() {
   const [scriptRunning, setScriptRunning] = useState(false);
   const [scriptError, setScriptError] = useState<string | null>(null);
   const [pluginFilter, setPluginFilter] = useState<PluginInfo | null>(null);
+  const [pluginManager, setPluginManager] = useState(false);
+  const palettePlugins = useMemo(() => plugins.filter((p) => p.type === "palette" && p.enabled), [plugins]);
+  const pluginToolNames = useMemo(() => plugins.filter((p) => p.type === "tool" && p.enabled).map((p) => p.name), [plugins]);
   const [enabledReporters, setEnabledReporters] = useState<string[]>(loadReporters);
   const lastScript = useRef<string | null>(loadLastScript());
   const scriptBusy = useRef(false);
@@ -483,6 +488,8 @@ export default function App() {
   const [dropping, setDropping] = useState(false);
   const openAnyRef = useRef(openAny);
   openAnyRef.current = openAny;
+  /** Installs a dropped plug-in package; false when the path isn't one. Set further down. */
+  const installDroppedRef = useRef<(path: string) => Promise<boolean>>(async () => false);
   // SMO-58: pictures dropped on the Font View become glyphs' images instead.
   const [imageDropTarget, setImageDropTarget] = useState<string | null>(null);
   const imageDropRef = useRef<{ enabled: boolean; place: (paths: string[], target: string | null) => void }>({ enabled: false, place: () => {} });
@@ -534,7 +541,12 @@ export default function App() {
         setImageDropTarget(null);
         if (images) imageDropRef.current.place(p.paths, glyphAt(p.position));
         else if (vectors) vectorDropRef.current.drop(p.paths, target(p.position));
-        else if (p.paths[0]) openAnyRef.current(p.paths[0]);
+        else if (p.paths[0]) {
+          // A plug-in's folder, plugin.json or zip installs it; anything else opens.
+          const path = p.paths[0];
+          if (/\.(glyphs|glyphspackage|ufo|kernest|designspace|glyphsproject|ttf|otf|woff2?|fea)$/i.test(path)) openAnyRef.current(path);
+          else installDroppedRef.current(path).then((handled) => { if (!handled) openAnyRef.current(path); }, fail);
+        }
       }
     });
     return () => {
@@ -711,22 +723,37 @@ export default function App() {
     }
     // Unsaved changes are asked about first: Cancel leaves everything as it is.
     if (!here && !(await confirmDiscard())) return;
-    let view: Pick<FontView, "glyphs"> | undefined;
+    let view: Pick<FontView, "glyphs" | "masters"> | undefined;
     if (here) view = font;
     else if (opens) view = await openPath(file, true);
     else if (kind === "source" || kind === "compiled") view = await importPath(link.path, true);
     else if (isProjectPath(link.path)) await openProjectAt(link.path);
     // No font loaded (Cancel, a file that can't be read, a project): no tabs.
-    if (!view || !link.glyphs.length) return;
+    if (!view || !(link.glyphs.length || link.productions.length || link.layer)) return;
+    if (link.layer) {
+      const wanted = link.layer.toLowerCase();
+      const master = view.masters.find((m) => m.name.toLowerCase() === wanted || m.id === link.layer);
+      if (master) await backend.fontView(master.id).then(show, fail);
+      else setToast({ kind: "info", text: t("The font has no master named {name}.", { name: link.layer }) });
+    }
     const names = new Set(view.glyphs.map((g) => g.name));
-    link.glyphs.filter((g) => names.has(g)).forEach((g) => openGlyph(g));
+    const found = link.glyphs.filter((g) => names.has(g));
     const missing = link.glyphs.filter((g) => !names.has(g));
+    for (const wanted of link.productions) {
+      // Its production name, its own name, or the code point a uniXXXX name stands for.
+      const code = /^uni([0-9A-F]{4})$/.exec(wanted)?.[1];
+      const g = view.glyphs.find((x) => x.productionName === wanted) ?? view.glyphs.find((x) => x.name === wanted)
+        ?? (code ? view.glyphs.find((x) => x.unicodes.includes(code)) : undefined);
+      if (g) found.push(g.name);
+      else missing.push(wanted);
+    }
+    found.forEach((g) => openGlyph(g));
     if (missing.length) setToast({ kind: "info", text: t("The font has no glyph named {names}.", { names: missing.join(", ") }) });
   });
   // kernest:// links, at launch and from a second launch.
   useEffect(() => {
     if (!isTauri) return;
-    backend.takeLaunchLinks().then((links) => { if (links[0]) openLink(links[0]); }, () => {});
+    backend.takeLaunchLinks().then(async (links) => { for (const link of links) await openLink(link); }, () => {});
     const off = getCurrentWindow().listen<KernestLink>("open-link", (e) => { openLink(e.payload); });
     return () => { off.then((f) => f()); };
   }, []);
@@ -1246,6 +1273,83 @@ export default function App() {
     });
   }, []);
 
+  /** A general or file-format plug-in, with what it prints in the console. */
+  const runPluginCommand = async (p: PluginInfo, params: PluginParams, apply: boolean) => {
+    if (!font || scriptBusy.current) return;
+    scriptBusy.current = true;
+    setScriptRunning(true);
+    setScriptOutput([]);
+    setScriptError(null);
+    setScriptDialog({ mode: "script", name: p.name });
+    try {
+      const r = await backend.runFilterPlugin({ name: p.name, params, apply, current: currentGlyph, masterId: font.masterId, glyphs: glyphTargets, log: logScripts() });
+      if (r.error) setScriptError(translateMessage(r.error));
+      if (r.applied) onStructureChanged((await backend.fontView(font.masterId)).status);
+      openTexts(r.tabs);
+    } catch (e) {
+      setScriptError(translateMessage(errorMessage(e)));
+    } finally {
+      scriptBusy.current = false;
+      setScriptRunning(false);
+    }
+  };
+
+  /** File › Import or Export through a file-format plug-in. */
+  const pluginFile = async (p: PluginInfo, action: "import" | "export") => {
+    if (!isTauri || !p.extension) return;
+    const filters = [{ name: p.name, extensions: [p.extension] }];
+    const path = action === "import"
+      ? await pickFile({ multiple: false, filters })
+      : await pickSaveFile({ filters, defaultPath: `${font?.familyName ?? "font"}.${p.extension}` });
+    if (typeof path === "string") await runPluginCommand(p, { action, path }, action === "import");
+  };
+
+  /** A palette's Apply or a tool's click: one undo step, what it prints as a note. */
+  const runPluginOnGlyph = async (name: string, params: PluginParams, glyph: string, masterId: string) => {
+    if (!font) return;
+    try {
+      const r = await backend.runFilterPlugin({ name, params, current: glyph, masterId, glyphs: [glyph], log: logScripts() });
+      if (r.error) return fail(translateMessage(r.error));
+      if (r.applied) await onStructureChanged((await backend.fontView(font.masterId)).status);
+      const text = r.output.map((l) => l.text).join(" ").trim();
+      if (text) setToast({ kind: "info", text });
+    } catch (e) {
+      fail(translateMessage(errorMessage(e)));
+    }
+  };
+
+  /** Asks about a dropped package, then installs it. False when it isn't one. */
+  const installDropped = async (path: string) => {
+    let info;
+    try {
+      info = await backend.inspectPlugin(path);
+    } catch (e) {
+      if (!/\.zip$|plugin\.json$/i.test(path)) return false;
+      fail(translateMessage(errorMessage(e)));
+      return true;
+    }
+    const { name, version } = info.manifest;
+    const replace = info.installedVersion != null;
+    const ok = await askUser({
+      title: replace ? t("Replace {name}?", { name }) : t("Install {name}?", { name }),
+      message: (replace ? `${t("Version {old} is installed; this is version {new}.", { old: info.installedVersion ?? "", new: version })} ` : "")
+        + t("A plug-in can run any code on your computer. Install only what you trust."),
+      okLabel: t("Install"),
+      danger: true,
+    });
+    if (ok) {
+      try {
+        await backend.installPlugin(path, replace);
+        setPlugins(await backend.listPlugins());
+        setToast({ kind: "info", text: t("Installed {name}.", { name }) });
+      } catch (e) {
+        fail(translateMessage(errorMessage(e)));
+      }
+    }
+    return true;
+  };
+  useEffect(() => { installDroppedRef.current = installDropped; });
+
   /** A filter plug-in runs over the chosen glyphs as one undo step; errors stay in the dialog. */
   const applyPluginFilter = async (plugin: PluginInfo, params: Record<string, number | string | boolean>, glyphs: string[]) => {
     if (!font) return;
@@ -1633,6 +1737,9 @@ export default function App() {
     "duplicate": () => sendEditCommand("duplicate"),
   }), [showNewFont, open, importSource, save, saveAs, active, closeTabRemembered, closeFont, openInfo, undoRedo, newTextTab, openKerning, showAddGlyphs, removeGlyphs, glyphTargets, setAnchors, repeatFilter, toggleMetrics, toggleAnchors, toggleGuides, toggleBackground, toggleBoundingBox, toggleCompatibility, showSidebar, toggleSidebar, openMacro, togglePreview, openPreviewWindow]);
 
+  /** The menu items that can be given shortcuts, as of the last render. */
+  const menuActionsRef = useRef<MenuAction[]>([]);
+
   // Windows shortcuts (Ctrl, not Cmd), honouring any rebinding stored in settings.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1670,6 +1777,18 @@ export default function App() {
         if (script) {
           e.preventDefault();
           runScriptPath(script.path, script.name);
+          return;
+        }
+      }
+      // Shortcuts given to menu items.
+      if (!inField) {
+        const item = menuActionsRef.current.find((x) => {
+          const s = parseShortcut(settings.shortcuts[x.id] ?? "");
+          return s && matchShortcut(e, s);
+        });
+        if (item?.run) {
+          e.preventDefault();
+          item.run();
           return;
         }
       }
@@ -1714,6 +1833,9 @@ export default function App() {
   };
   const pluginFilters = plugins.filter((p) => p.type === "filter" && p.enabled);
   const reporterPlugins = plugins.filter((p) => p.type === "reporter" && p.enabled);
+  const enabledOf = (type: string) => plugins.filter((p) => p.type === type && p.enabled);
+  const generalPlugins = enabledOf("general");
+
 
   // ---------- Menu bar extras (S46, S47) ----------
   const fontViewCommand = (cmd: string) => window.dispatchEvent(new CustomEvent("kernest:fontview", { detail: cmd }));
@@ -1825,6 +1947,10 @@ export default function App() {
         { label: t("Import Metrics…"), onSelect: font ? importMetrics : undefined },
         { label: t("Export Metrics…"), onSelect: font ? exportMetrics : undefined },
         { label: t("Import Features…"), onSelect: font ? importFeatures : undefined },
+        ...enabledOf("fileformat").flatMap((p) => [
+          ...(p.imports ? [{ label: t("Import with {name}…", { name: p.name }), onSelect: font ? () => { pluginFile(p, "import").catch(fail); } : undefined }] : []),
+          ...(p.exports ? [{ label: t("Export with {name}…", { name: p.name }), onSelect: font ? () => { pluginFile(p, "export").catch(fail); } : undefined }] : []),
+        ]),
         { label: t("Save"), shortcut: shortcutText("save"), onSelect: font ? save : undefined, separatorBefore: true },
         { label: t("Save As…"), shortcut: shortcutText("save-as"), onSelect: font ? saveAs : undefined },
         { label: t("Save As .glyphs…"), onSelect: font ? saveAsGlyphs : undefined },
@@ -1977,6 +2103,10 @@ export default function App() {
       { label: t("Show Alignment Zones"), onSelect: toggleZones, checked: showZones },
       { label: t("Show Sidebar"), onSelect: toggleSidebar, checked: showSidebar },
       { label: t("Show Preview"), shortcut: shortcutText("show-preview"), onSelect: togglePreview, checked: showPreview },
+      ...(reporterPlugins.length ? [{
+        label: t("Reporters"),
+        submenu: reporterPlugins.map((p) => ({ label: p.name, checked: enabledReporters.includes(p.name), onSelect: () => toggleReporter(p.name) })),
+      }] : []),
       { label: t("Theme"), separatorBefore: true, submenu: [
         { label: t("Theme: System"), onSelect: () => setTheme("system"), checked: theme === "system" },
         { label: t("Theme: Light"), onSelect: () => setTheme("light"), checked: theme === "light" },
@@ -1994,7 +2124,7 @@ export default function App() {
         { label: t("Text Preview"), onSelect: font && isTauri ? openTextPreview : undefined },
         { label: t("Glyph Info…"), onSelect: font ? () => setGlyphInfoOpen(true) : undefined },
         { label: t("Macro Panel"), shortcut: shortcutText("macro-panel"), onSelect: openMacro },
-        { label: t("Plugin Manager"), onSelect: () => openSettingsAt("plugins"), separatorBefore: true },
+        { label: t("Plugin Manager"), onSelect: () => setPluginManager(true), separatorBefore: true },
         { label: t("Settings…"), shortcut: shortcutText("settings"), onSelect: () => openSettingsAt() },
       ],
     },
@@ -2007,6 +2137,7 @@ export default function App() {
         { label: t("Reload Scripts"), onSelect: reloadScripts, separatorBefore: true },
         { label: t("Open Scripts Folder"), onSelect: openScriptsFolder },
         ...buildScriptMenu(scripts, settings.shortcuts, requestScript),
+        ...generalPlugins.map((p, i) => ({ label: p.name, separatorBefore: i === 0, onSelect: font ? () => { runPluginCommand(p, {}, true); } : undefined })),
         ...(reporterPlugins.length ? [{
           label: t("Reporters"),
           separatorBefore: true,
@@ -2030,6 +2161,8 @@ export default function App() {
       ],
     },
   ];
+  const actions = menuActions(menus, new Set(scripts.map((x) => x.name)));
+  useEffect(() => { menuActionsRef.current = actions; });
 
   const title = font ? `${font.path ? fileName(font.path.replace(/[\\/]+$/, "")) : font.familyName}${status.dirty ? ` • ${t("Edited")}` : ""} — Kernest` : "Kernest";
 
@@ -2041,7 +2174,7 @@ export default function App() {
 
   return (
     <div className={`app${viewClasses}`}>
-      <TitleBar title={title} menus={menus} onSearch={() => setMenuSearch(true)} />
+      <TitleBar title={title} menus={withShortcuts(menus, settings.shortcuts)} onSearch={() => setMenuSearch(true)} />
       {updateInfo?.available && updateInfo.latestVersion !== dismissedUpdate && (settings.updates.enabled || manualUpdateCheck) && (
         <div className="update-notice" role="status">
           <svg className="update-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor" /></svg>
@@ -2148,7 +2281,7 @@ export default function App() {
                   editor={(line) => {
                     const glyph = line.placed.name;
                     return (
-                      <EditView masterCount={font.masters.length} glyph={glyph} masterId={layerOf[glyph] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [glyph]: key === font.masterId ? undefined : key }))} version={versions[glyph] ?? 0} active={active === id} around={line.placed.around} startView={line.startView} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} showHints={showHints} showInfo={showInfo} fillPreview={fillPreview} showBackgroundNodes={showBackgroundNodes} snapToBackground={snapToBackground} onAssignBackground={assignBackgrounds} onClearBackgrounds={clearBackgrounds} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones, backgroundNodes: toggleBackgroundNodes, snapBackground: toggleSnapToBackground })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters}
+                      <EditView masterCount={font.masters.length} glyph={glyph} masterId={layerOf[glyph] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [glyph]: key === font.masterId ? undefined : key }))} version={versions[glyph] ?? 0} active={active === id} around={line.placed.around} startView={line.startView} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} showHints={showHints} showInfo={showInfo} fillPreview={fillPreview} showBackgroundNodes={showBackgroundNodes} snapToBackground={snapToBackground} onAssignBackground={assignBackgrounds} onClearBackgrounds={clearBackgrounds} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones, backgroundNodes: toggleBackgroundNodes, snapBackground: toggleSnapToBackground })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters} palettes={palettePlugins} pluginTools={pluginToolNames} onPluginRun={runPluginOnGlyph}
                         onAligned={(text) => setToast({ kind: "info", text, action: { label: t("Undo"), run: () => { undoRedo(false); } } })}
                         glyphSection={glyphSection(glyph)}
                         showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[glyph]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [glyph]: text }))}
@@ -2323,6 +2456,18 @@ export default function App() {
           onShortcuts={() => { setScriptDialog(null); openSettingsAt("shortcuts"); }}
         />
       )}
+      {pluginManager && (
+        <PluginManagerDialog
+          plugins={plugins}
+          scripts={scripts}
+          repositories={settings.repositories ?? []}
+          onChanged={() => { reloadPlugins(); reloadScripts(); }}
+          onSetEnabled={setPluginEnabled}
+          onSetRepositories={async (list) => { setSettings(await backend.setRepositories(list)); }}
+          onOpenPluginsFolder={openPluginsFolder}
+          onClose={() => setPluginManager(false)}
+        />
+      )}
       {pluginFilter && font && (
         <PluginFilterDialog
           plugin={pluginFilter}
@@ -2331,7 +2476,7 @@ export default function App() {
           onApply={applyPluginFilter}
         />
       )}
-      {menuSearch && <MenuSearch menus={menus} onClose={() => setMenuSearch(false)} />}
+      {menuSearch && <MenuSearch menus={withShortcuts(menus, settings.shortcuts)} onClose={() => setMenuSearch(false)} />}
       {tabMenu && <ContextMenu x={tabMenu.x} y={tabMenu.y} label={t("Tab")} onClose={closeTabMenu} items={[
         { label: t("Close Tab"), shortcut: shortcutText("close"), onSelect: () => closeTabRemembered(tabMenu.id) },
         { label: t("Close Other Tabs"), onSelect: tabs.length > 1 ? () => { for (const other of tabs) if (other !== tabMenu.id) closeTabRemembered(other); setActive(tabMenu.id); } : undefined },
@@ -2351,6 +2496,7 @@ export default function App() {
           onAppearance={changeAppearance}
           onUser={changeUser}
           onToggleUpdates={toggleUpdates}
+          onToggleBeta={async (beta) => { setSettings(await backend.setUpdateBeta(beta)); }}
           onCheckUpdates={checkForUpdates}
           plugins={plugins}
           scripts={scripts}
@@ -2358,6 +2504,7 @@ export default function App() {
           onSetPluginEnabled={setPluginEnabled}
           onSetShortcut={setShortcut}
           onResetShortcuts={resetShortcuts}
+          menuActions={actions}
           onSetPythonPath={setPythonPath}
           onOpenPluginsFolder={openPluginsFolder}
           onReloadPlugins={reloadPlugins}

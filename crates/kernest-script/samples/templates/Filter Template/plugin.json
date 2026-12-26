@@ -1,0 +1,16 @@
+{
+  "name": "Filter Template",
+  "type": "filter",
+  "entry": "filter.py",
+  "version": "1.0",
+  "minKernest": "2.25",
+  "description": "Starting point for a filter: changes the selected glyphs.",
+  "parameters": [
+    {
+      "name": "amount",
+      "label": "Amount",
+      "type": "number",
+      "default": 10
+    }
+  ]
+}

@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { pluginType } from "./PluginManagerDialog";
+import { Fragment, useEffect, useState } from "react";
 import { backend, errorMessage, type Appearance, type PluginInfo, type PythonInfo, type ScriptEntry, type Settings, type UpdateInfo, type UserSettings as User } from "../lib/backend";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { UserSettings } from "./UserSettings";
 import { UpdateSettings } from "./UpdateSettings";
 import type { ThemePref } from "../lib/theme";
 import { SHORTCUT_ACTIONS, effectiveShortcut, scriptActionId, shortcutFromEvent } from "../lib/shortcuts";
+import { NO_SHORTCUT, type MenuAction } from "../lib/menuActions";
 import { quietScripts, setQuietScripts } from "../lib/scriptConsole";
 import { PresetPicker } from "./PresetPicker";
 import { CloseIcon, SearchIcon } from "./Icons";
@@ -24,6 +26,7 @@ interface Props {
   onUser: (next: User) => Promise<void>;
   onToggleUpdates: (enabled: boolean) => Promise<void>;
   onCheckUpdates: () => Promise<void>;
+  onToggleBeta: (beta: boolean) => Promise<void>;
   plugins: PluginInfo[];
   /** The Scripts folder, so each script can have a shortcut. */
   scripts: ScriptEntry[];
@@ -31,6 +34,8 @@ interface Props {
   onSetPluginEnabled: (name: string, enabled: boolean) => void;
   onSetShortcut: (action: string, shortcut: string) => void;
   onResetShortcuts: () => void;
+  /** Every menu item, so each can have a shortcut (SMO-503). */
+  menuActions: MenuAction[];
   onSetPythonPath: (path: string | null) => void;
   onOpenPluginsFolder: () => void;
   onReloadPlugins: () => void;
@@ -40,13 +45,11 @@ interface Props {
 
 export type Tab = "appearance" | "user" | "updates" | "samples" | "glyphdata" | "plugins" | "shortcuts" | "python";
 
-const TYPE_LABEL: Record<string, string> = { filter: "Filter", reporter: "Reporter", general: "General" };
-
 /** S44 · Settings: plug-ins, keyboard shortcuts and the Python runtime. */
-export function SettingsDialog({ settings, theme, language, updateInfo, onAppearance, onUser, onToggleUpdates, onCheckUpdates, plugins, scripts, onClose, onSetPluginEnabled, onSetShortcut, onResetShortcuts, onSetPythonPath, onOpenPluginsFolder, onReloadPlugins, onGlyphDataReloaded, initialTab }: Props) {
+export function SettingsDialog({ settings, theme, language, updateInfo, onAppearance, onUser, onToggleUpdates, onToggleBeta, onCheckUpdates, plugins, scripts, onClose, onSetPluginEnabled, onSetShortcut, onResetShortcuts, menuActions, onSetPythonPath, onOpenPluginsFolder, onReloadPlugins, onGlyphDataReloaded, initialTab }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab ?? "appearance");
   const [shortcutQuery, setShortcutQuery] = useState("");
-  const [onlyCustom, setOnlyCustom] = useState(false);
+  const [filter, setFilter] = useState<"all" | "custom" | "menu" | "command">("all");
   const [recording, setRecording] = useState<string | null>(null);
   const [quiet, setQuiet] = useState(quietScripts);
   const [python, setPython] = useState<PythonInfo | null>(null);
@@ -78,6 +81,34 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
     backend.pythonInfo().then((info) => { if (!cancelled) { setPython(info); setPythonError(null); } }, (e) => { if (!cancelled) setPythonError(errorMessage(e)); });
     return () => { cancelled = true; };
   }, [settings.pythonPath]);
+
+  /** The shortcut list: menu by menu, then scripts, then commands no menu holds. */
+  const shortcutRows = () => {
+    const shown = (text: string | undefined) => (text && text !== NO_SHORTCUT ? text : "");
+    const commands = SHORTCUT_ACTIONS.map((a) => ({
+      id: a.id,
+      label: t(a.label),
+      group: a.scope === "text" ? t("Text tabs") : t("Commands"),
+      kind: "command",
+      current: shown(effectiveShortcut(a, settings.shortcuts)),
+    }));
+    const items = menuActions.map((a) => ({ id: a.id, label: a.label, group: a.group, kind: "menu", current: shown(settings.shortcuts[a.id]) }));
+    const own = scripts.map((s) => {
+      const id = scriptActionId(s);
+      return { id, label: s.name, group: t("Scripts"), kind: "command", current: shown(settings.shortcuts[id]) };
+    });
+    // The app's own commands get the keys first, then scripts, then menu items.
+    const order = [...commands, ...own, ...items];
+    const q = shortcutQuery.trim().toLowerCase();
+    return order
+      .map((a, i) => ({ ...a, taken: a.current ? order.slice(0, i).find((x) => x.current === a.current)?.label : undefined }))
+      .filter((a) => {
+        if (filter === "custom" && settings.shortcuts[a.id] === undefined) return false;
+        if (filter === "menu" && a.kind !== "menu") return false;
+        if (filter === "command" && a.kind !== "command") return false;
+        return !q || a.label.toLowerCase().includes(q) || a.current.toLowerCase().includes(q) || a.group.toLowerCase().includes(q);
+      });
+  };
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "appearance", label: t("Appearance") },
@@ -111,7 +142,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
           {!["appearance", "user", "updates"].includes(tab) && <h3 className="settings-title">{tabs.find((tb) => tb.id === tab)?.label}</h3>}
           {tab === "appearance" && <AppearanceSettings appearance={settings.appearance} theme={theme} language={language} onChange={onAppearance} />}
           {tab === "user" && <UserSettings user={settings.user} onChange={onUser} />}
-          {tab === "updates" && <UpdateSettings enabled={settings.updates.enabled} info={updateInfo} onToggle={onToggleUpdates} onCheck={onCheckUpdates} />}
+          {tab === "updates" && <UpdateSettings enabled={settings.updates.enabled} info={updateInfo} onToggle={onToggleUpdates} beta={settings.updates.beta} onBeta={onToggleBeta} onCheck={onCheckUpdates} />}
           {tab === "samples" && <SampleStringsSettings />}
           {tab === "glyphdata" && <GlyphDataSettings onReloaded={onGlyphDataReloaded} />}
           {tab === "plugins" && (
@@ -131,7 +162,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
                       <span className="k-label">{p.name}</span>
                     </label>
                     <span className="settings-meta k-caption muted">
-                      {t(TYPE_LABEL[p.type] ?? p.type)}{p.version ? ` · ${p.version}` : ""}
+                      {pluginType(p.type)}{p.version ? ` · ${p.version}` : ""}
                     </span>
                     {p.description && <span className="settings-desc k-caption muted">{p.description}</span>}
                   </li>
@@ -144,8 +175,9 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
             <>
               <div className="settings-row">
                 <div className="segmented" role="group" aria-label={t("Show")}>
-                  <button type="button" className={`segment${!onlyCustom ? " is-selected" : ""}`} aria-pressed={!onlyCustom} onClick={() => setOnlyCustom(false)}>{t("All")}</button>
-                  <button type="button" className={`segment${onlyCustom ? " is-selected" : ""}`} aria-pressed={onlyCustom} onClick={() => setOnlyCustom(true)}>{t("Customized")}</button>
+                  {([["all", t("All")], ["custom", t("Customized")], ["menu", t("Menu")], ["command", t("Commands")]] as const).map(([id, label]) => (
+                    <button key={id} type="button" className={`segment${filter === id ? " is-selected" : ""}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
+                  ))}
                 </div>
                 <label className="search shortcut-search">
                   <SearchIcon size={14} />
@@ -156,38 +188,27 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
               </div>
               <p className="k-caption muted">{t("Click Change, then press the keys. Escape cancels.")}</p>
               <ul className="settings-list shortcut-list">
-                {[
-                  ...SHORTCUT_ACTIONS.map((a) => ({ id: a.id, label: t(a.label), current: effectiveShortcut(a, settings.shortcuts), taken: undefined })),
-                  ...scripts.map((s, i) => {
-                    const id = scriptActionId(s);
-                    const current = settings.shortcuts[id] ?? "";
-                    // The app's own action gets the keys first, then the script listed first.
-                    const own = current ? SHORTCUT_ACTIONS.find((a) => effectiveShortcut(a, settings.shortcuts) === current) : undefined;
-                    const taken = own ? t(own.label) : current ? scripts.slice(0, i).find((x) => settings.shortcuts[scriptActionId(x)] === current)?.name : undefined;
-                    return { id, label: `${t("Script")}: ${s.name}`, current, taken };
-                  }),
-                ].filter((a) => {
-                  if (onlyCustom && settings.shortcuts[a.id] === undefined) return false;
-                  const q = shortcutQuery.trim().toLowerCase();
-                  return !q || a.label.toLowerCase().includes(q) || a.current.toLowerCase().includes(q);
-                }).map((a) => {
-                  const current = a.current;
+                {shortcutRows().map((a, i, all) => {
                   const overridden = settings.shortcuts[a.id] !== undefined;
                   return (
-                    <li key={a.id} className="settings-item shortcut-item">
-                      <span className="k-label">{a.label}</span>
-                      {a.taken && <span className="k-caption muted">{t("Already used by {action}, which comes first.", { action: a.taken })}</span>}
-                      <span className="spacer" />
-                      {recording === a.id ? (
-                        <span className="shortcut-recording k-label">{t("Press keys…")}</span>
-                      ) : (
-                        <kbd className="shortcut-keys">{current || "—"}</kbd>
-                      )}
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRecording(recording === a.id ? null : a.id)}>
-                        {recording === a.id ? t("Cancel") : t("Change")}
-                      </button>
-                      {overridden && <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSetShortcut(a.id, "")}>{t("Reset")}</button>}
-                    </li>
+                    <Fragment key={a.id}>
+                      {all[i - 1]?.group !== a.group && <li className="shortcut-group k-caption muted">{a.group}</li>}
+                      <li className="settings-item shortcut-item">
+                        <span className="k-label">{a.label}</span>
+                        {a.taken && <span className="k-caption muted">{t("Already used by {action}, which comes first.", { action: a.taken })}</span>}
+                        <span className="spacer" />
+                        {recording === a.id ? (
+                          <span className="shortcut-recording k-label">{t("Press keys…")}</span>
+                        ) : (
+                          <kbd className="shortcut-keys">{a.current || "—"}</kbd>
+                        )}
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRecording(recording === a.id ? null : a.id)}>
+                          {recording === a.id ? t("Cancel") : t("Change")}
+                        </button>
+                        {a.current && <button type="button" className="icon-btn" aria-label={t("Remove the shortcut of {action}", { action: a.label })} title={t("Remove shortcut")} onClick={() => onSetShortcut(a.id, NO_SHORTCUT)}><CloseIcon /></button>}
+                        {overridden && <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSetShortcut(a.id, "")}>{t("Reset")}</button>}
+                      </li>
+                    </Fragment>
                   );
                 })}
               </ul>

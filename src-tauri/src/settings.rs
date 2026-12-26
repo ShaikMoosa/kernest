@@ -36,6 +36,8 @@ pub struct Settings {
     pub onboarding: crate::preferences::Onboarding,
     pub updates: crate::preferences::UpdateSettings,
     pub user: crate::preferences::UserSettings,
+    /// Plug-in repositories added to Kernest's own catalogue (SMO-74).
+    pub repositories: Vec<String>,
 }
 
 impl Settings {
@@ -189,6 +191,18 @@ pub fn set_onboarding(
 pub fn record_milestone(state: State<SettingsState>, milestone: String) -> CmdResult<Settings> {
     change(&state, |s| {
         s.onboarding.completed.insert(milestone);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn set_update_beta(state: State<SettingsState>, beta: bool) -> CmdResult<Settings> {
+    change(&state, |s| {
+        s.updates.beta = beta;
+        // The last answer was for the other channel: ask again.
+        s.updates.last_checked = None;
+        s.updates.latest_version = None;
+        s.updates.latest_notes = None;
         Ok(())
     })
 }

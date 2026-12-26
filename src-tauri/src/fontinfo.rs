@@ -1088,6 +1088,7 @@ pub fn parse_name_records(text: String) -> CmdResult<Vec<kernest_core::NameRecor
 /// filters that can't be read. Empty when everything applies.
 #[tauri::command]
 pub fn check_glyph_processing(
+    app: tauri::AppHandle,
     state: Doc,
     rename_glyphs: Vec<[String; 2]>,
     remove_glyphs: Vec<String>,
@@ -1095,12 +1096,9 @@ pub fn check_glyph_processing(
 ) -> CmdResult<Vec<String>> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    Ok(kernest_core::processing::check(
-        &doc.font,
-        &rename_glyphs,
-        &remove_glyphs,
-        &processing,
-    ))
+    Ok(crate::plugins::with_plugin_filters(&app, &doc.font, || {
+        kernest_core::processing::check(&doc.font, &rename_glyphs, &remove_glyphs, &processing)
+    }))
 }
 
 #[tauri::command]

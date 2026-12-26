@@ -440,6 +440,33 @@ impl ExportFilter {
     }
 }
 
+/// A filter Kernest doesn't have itself, run by whoever exports (a filter plug-in,
+/// SMO-476). Given the filter's text and the layers: `None` when it isn't a filter
+/// it knows either. Called with no layers to ask only that.
+pub type ExternalFilter = Box<dyn Fn(&str, &mut [(String, Layer)]) -> Option<Result<(), String>>>;
+
+thread_local! {
+    static EXTERNAL: std::cell::RefCell<Option<ExternalFilter>> = std::cell::RefCell::new(None);
+}
+
+/// Runs `work` with `filter` standing by for Filter and PreFilter parameters on this
+/// thread.
+pub fn with_external_filters<T>(filter: ExternalFilter, work: impl FnOnce() -> T) -> T {
+    struct Clear;
+    impl Drop for Clear {
+        fn drop(&mut self) {
+            EXTERNAL.with(|e| e.borrow_mut().take());
+        }
+    }
+    EXTERNAL.with(|e| *e.borrow_mut() = Some(filter));
+    let _clear = Clear;
+    work()
+}
+
+fn external(text: &str, layers: &mut [(String, Layer)]) -> Option<Result<(), String>> {
+    EXTERNAL.with(|e| e.borrow().as_ref().and_then(|f| f(text, layers)))
+}
+
 /// Runs filter strings on an instance's layers, in order. A filter that can't be
 /// read is skipped with a warning naming it (`param` is "Filter" or "PreFilter").
 pub fn run_filters(
@@ -457,7 +484,11 @@ pub fn run_filters(
                     }
                 }
             }
-            Err(e) => warnings.push(format!("{param}: {e} It was skipped.")),
+            Err(e) => match external(text, layers) {
+                Some(Ok(())) => {}
+                Some(Err(why)) => warnings.push(format!("{param}: {why} It was skipped.")),
+                None => warnings.push(format!("{param}: {e} It was skipped.")),
+            },
         }
     }
 }
@@ -476,7 +507,7 @@ pub fn check(
     };
     for (param, list) in [("PreFilter", &p.pre_filters), ("Filter", &p.filters)] {
         for text in list.iter().filter(|t| !t.trim().is_empty()) {
-            if let Err(e) = parse_filter(text) {
+            if let (Err(e), None) = (parse_filter(text), external(text, &mut [])) {
                 out.push(format!("{param}: {e} It was skipped."));
             }
         }
@@ -672,6 +703,31 @@ mod tests {
         };
         let (out, _) = prepare(&f, &[], &[], &all).unwrap();
         assert!(with_components.iter().all(|n| no_comp(&out, n)));
+    }
+
+    #[test]
+    fn a_filter_kernest_lacks_goes_to_whoever_can_run_it() {
+        let mut layer = sample_font().glyphs[0].layers[0].clone();
+        layer.width = 500.0;
+        let mut layers = vec![("A".to_string(), layer)];
+        let filters = ["Wider;by=5".to_string(), "Nothing".to_string()];
+        let mut warnings = Vec::new();
+        let wider: ExternalFilter = Box::new(|text, layers| {
+            text.starts_with("Wider").then(|| {
+                for (_, l) in layers.iter_mut() {
+                    l.width += 5.0;
+                }
+                Ok(())
+            })
+        });
+        with_external_filters(wider, || {
+            run_filters(&mut layers, &filters, "Filter", &mut warnings)
+        });
+        assert_eq!(layers[0].1.width, 505.0);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        // Once done, nothing stands by.
+        run_filters(&mut layers, &filters[..1], "Filter", &mut warnings);
+        assert_eq!((layers[0].1.width, warnings.len()), (505.0, 2));
     }
 
     #[test]

@@ -71,10 +71,18 @@ function lookup(en: string): Entry | undefined {
   return current === "en" ? undefined : DICTS[current][en];
 }
 
+const reverse = new Map<string, string>();
+
+/** The English of a translated label, so ids built from labels hold in any language. */
+export function english(label: string): string {
+  return current === "en" ? label : (reverse.get(label) ?? label);
+}
+
 /** Translates `en`, filling in `{name}` placeholders from `vars`. */
 export function t(en: string, vars?: Record<string, string | number>): string {
   const e = lookup(en);
   const text = typeof e === "string" ? e : (e?.other ?? en);
+  if (text !== en && !vars) reverse.set(text, en);
   return fill(text, vars);
 }
 

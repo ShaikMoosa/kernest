@@ -36,13 +36,23 @@ pub struct LaunchLinks(pub Mutex<HashMap<String, Vec<Link>>>);
 pub struct Link {
     pub path: String,
     pub glyphs: Vec<String>,
+    /// Glyphs asked for by their exported name, such as `uni01F4`.
+    pub productions: Vec<String>,
+    /// The master to show them in, by name.
+    pub layer: Option<String>,
     pub missing: bool,
 }
 
 /// Reads a `kernest://` link: `kernest://show/<path>?glyphs=a,b` or
 /// `kernest://open/<path>` (percent-encoded parts are decoded; `/` or `\` in the path
-/// both work). `None` for anything else.
-pub fn parse_link(arg: &str) -> Option<Link> {
+/// both work). The query may add `glyph=` or `glyphs=`, `production=`, `layer=` and
+/// more `path=` parts; `kernest://show/?path=…` needs no path before the query.
+/// One link per font; empty for anything else.
+pub fn parse_links(arg: &str) -> Vec<Link> {
+    parse(arg).unwrap_or_default()
+}
+
+fn parse(arg: &str) -> Option<Vec<Link>> {
     let rest = arg
         .get(..10)
         .filter(|p| p.eq_ignore_ascii_case("kernest://"))?;
@@ -53,25 +63,41 @@ pub fn parse_link(arg: &str) -> Option<Link> {
     }
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
     // Some browsers add a slash at the end of a link.
-    let path = decode(path.trim_end_matches('/'));
-    if path.is_empty() {
-        return None;
-    }
-    let glyphs = query
-        .split('&')
-        .filter_map(|kv| kv.split_once('='))
-        .filter(|(k, _)| k.eq_ignore_ascii_case("glyphs"))
-        // Glyph names hold no commas, so an encoded one (%2C) separates names too.
-        .flat_map(|(_, v)| decode(v).split(',').map(str::to_string).collect::<Vec<_>>())
-        .map(|g| g.trim().to_string())
-        .filter(|g| !g.is_empty())
-        .collect();
-    let missing = !Path::new(&path).exists();
-    Some(Link {
-        path,
-        glyphs,
-        missing,
-    })
+    let values = |names: &[&str]| -> Vec<String> {
+        query
+            .split('&')
+            .filter_map(|kv| kv.split_once('='))
+            .filter(|(k, _)| names.iter().any(|n| k.eq_ignore_ascii_case(n)))
+            .map(|(_, v)| decode(v))
+            .collect()
+    };
+    // Glyph names hold no commas, so an encoded one (%2C) separates names too.
+    let names = |keys: &[&str]| -> Vec<String> {
+        values(keys)
+            .iter()
+            .flat_map(|v| v.split(','))
+            .map(|g| g.trim().to_string())
+            .filter(|g| !g.is_empty())
+            .collect()
+    };
+    let glyphs = names(&["glyph", "glyphs"]);
+    let productions = names(&["production"]);
+    let layer = values(&["layer"]).into_iter().find(|l| !l.is_empty());
+    let mut paths = vec![decode(path.trim_end_matches('/'))];
+    paths.extend(values(&["path"]));
+    Some(
+        paths
+            .into_iter()
+            .filter(|p| !p.is_empty())
+            .map(|path| Link {
+                missing: !Path::new(&path).exists(),
+                path,
+                glyphs: glyphs.clone(),
+                productions: productions.clone(),
+                layer: layer.clone(),
+            })
+            .collect(),
+    )
 }
 
 /// Percent-decoding (UTF-8); `+` stays a plus, as in paths. Works on the bytes, so
@@ -99,7 +125,7 @@ fn decode(s: &str) -> String {
 pub fn links_from_args(args: impl IntoIterator<Item = String>) -> Vec<Link> {
     args.into_iter()
         .skip(1)
-        .filter_map(|a| parse_link(&a))
+        .flat_map(|a| parse_links(&a))
         .collect()
 }
 
@@ -155,6 +181,24 @@ pub fn on_second_instance(app: &AppHandle, argv: Vec<String>) {
 mod tests {
     use super::*;
 
+    fn parse_link(arg: &str) -> Option<Link> {
+        parse_links(arg).into_iter().next()
+    }
+
+    #[test]
+    fn links_take_several_paths_a_production_name_and_a_layer() {
+        let links = parse_links(
+            "kernest://show/?path=C:/a.glyphs&path=C:/b.ufo&glyph=A&production=uni01F4&layer=Bold%20Italic",
+        );
+        assert_eq!(
+            links.iter().map(|l| l.path.as_str()).collect::<Vec<_>>(),
+            ["C:/a.glyphs", "C:/b.ufo"]
+        );
+        assert_eq!(links[1].glyphs, ["A"]);
+        assert_eq!(links[1].productions, ["uni01F4"]);
+        assert_eq!(links[1].layer.as_deref(), Some("Bold Italic"));
+    }
+
     /// SMO-75: `kernest://` links, as Windows passes them.
     #[test]
     fn kernest_links_name_a_font_and_its_glyphs() {
@@ -173,6 +217,8 @@ mod tests {
             Link {
                 path: fwd.clone(),
                 glyphs: vec!["a".into(), "b".into()],
+                productions: Vec::new(),
+                layer: None,
                 missing: false
             }
         );

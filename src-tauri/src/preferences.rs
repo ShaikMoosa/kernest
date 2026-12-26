@@ -135,6 +135,8 @@ pub struct UserSettings {
     /// Imported glyph names stay as they are; off renames `uni0041` and the like to
     /// standard names.
     pub keep_imported_names: bool,
+    /// Imported fonts come in with automatic alignment of components off.
+    pub disable_alignment_on_import: bool,
     /// Minutes between automatic backups of a font with changes; 0 turns them off.
     pub backup_minutes: u32,
     /// Backups kept per font; older ones are deleted.
@@ -147,6 +149,7 @@ impl Default for UserSettings {
     fn default() -> Self {
         Self {
             keep_imported_names: true,
+            disable_alignment_on_import: false,
             backup_minutes: 5,
             keep_backups: 10,
             crash_seen: None,
@@ -170,6 +173,8 @@ impl UserSettings {
 #[serde(rename_all = "camelCase", default)]
 pub struct UpdateSettings {
     pub enabled: bool,
+    /// Pre-release versions are offered too.
+    pub beta: bool,
     pub last_checked: Option<u64>,
     pub latest_version: Option<String>,
     /// The first lines of the latest release's notes.

@@ -1,6 +1,6 @@
 // SMO-67 · List edits in the Project window (no app calls, so Node tests can load it).
 
-import type { Instance } from "./backend";
+import type { CustomParameter, Instance } from "./backend";
 
 /** The part of an axis a new instance needs. */
 export interface AxisDefault {
@@ -28,6 +28,17 @@ export function newInstance(list: Instance[], axes: AxisDefault[]): Instance {
 }
 
 /** The list with one item moved by `by` places (clamped). */
+/** The instance's "Export Folder" custom parameter. */
+export function exportFolderOf(parameters: CustomParameter[] | undefined): string {
+  return parameters?.find((p) => p.name === "Export Folder" && !p.disabled)?.value ?? "";
+}
+
+/** The custom parameters with "Export Folder" set to `folder`; empty removes it. */
+export function withExportFolder(parameters: CustomParameter[] | undefined, folder: string): CustomParameter[] {
+  const rest = (parameters ?? []).filter((p) => p.name !== "Export Folder");
+  return folder.trim() ? [...rest, { name: "Export Folder", value: folder }] : rest;
+}
+
 export function moveItem<T>(list: T[], index: number, by: number): T[] {
   const to = Math.max(0, Math.min(list.length - 1, index + by));
   if (to === index) return list;

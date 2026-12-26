@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
-use kernest_core::{Font, Instance};
+use kernest_core::{Font, Instance, VariableFontSetting};
 use kernest_export::{export, ExportOptions, ExportReport};
 use serde::Serialize;
 use tauri::State;
@@ -44,8 +44,7 @@ pub struct ProjectView {
     family_name: String,
     axes: Vec<AxisView>,
     instances: Vec<Instance>,
-    /// Variable font settings are kept and exported but not edited here.
-    variable_fonts: Vec<String>,
+    variable_fonts: Vec<VariableFontSetting>,
     dirty: bool,
     notes: Vec<String>,
 }
@@ -83,12 +82,7 @@ fn view(p: &Project) -> ProjectView {
             })
             .collect(),
         instances: p.font.instances.clone(),
-        variable_fonts: p
-            .font
-            .variable_fonts
-            .iter()
-            .map(|v| v.name.clone())
-            .collect(),
+        variable_fonts: p.font.variable_fonts.clone(),
         dirty: p.dirty,
         notes: p.notes.clone(),
     }
@@ -198,6 +192,25 @@ pub fn set_instances(p: &mut Project, instances: Vec<Instance>) -> CmdResult<()>
     Ok(())
 }
 
+pub fn set_variable_fonts(p: &mut Project, fonts: Vec<VariableFontSetting>) -> CmdResult<()> {
+    let mut files = std::collections::HashSet::new();
+    for v in &fonts {
+        let file = v.file_name.trim();
+        if v.name.trim().is_empty() || file.is_empty() {
+            return Err("Every variable font needs a name and a file name.".into());
+        }
+        if file.contains(['/', '\\', ':']) || file.contains("..") {
+            return Err(format!("\"{file}\" isn't a file name."));
+        }
+        if !files.insert(file.to_lowercase()) {
+            return Err(format!("Two variable fonts use the file name \"{file}\"."));
+        }
+    }
+    p.font.variable_fonts = fonts;
+    p.dirty = true;
+    Ok(())
+}
+
 pub fn save(p: &mut Project, path: Option<&Path>) -> CmdResult<()> {
     let target = match path {
         Some(t) => t.to_path_buf(),
@@ -247,6 +260,17 @@ pub fn project_revert(state: State<ProjectState>) -> CmdResult<ProjectView> {
 }
 
 #[tauri::command]
+pub fn project_set_variable_fonts(
+    state: State<ProjectState>,
+    fonts: Vec<VariableFontSetting>,
+) -> CmdResult<ProjectView> {
+    let mut g = lock(&state)?;
+    let p = current(&mut g)?;
+    set_variable_fonts(p, fonts)?;
+    Ok(view(p))
+}
+
+#[tauri::command]
 pub fn project_set_instances(
     state: State<ProjectState>,
     instances: Vec<Instance>,
@@ -291,6 +315,7 @@ pub fn project_close(state: State<ProjectState>) -> CmdResult<()> {
 /// its export folder. Like Glyphs, the project must be saved and its font found.
 #[tauri::command]
 pub async fn project_export(
+    app: tauri::AppHandle,
     state: State<'_, ProjectState>,
     ttf: bool,
     otf: bool,
@@ -324,24 +349,26 @@ pub async fn project_export(
     }
     std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        export(
-            &font,
-            &ExportOptions {
-                variable,
-                statics: ttf || otf || woff2,
-                ttf: ttf || (variable && !otf && !woff2),
-                otf,
-                woff2,
-                woff: false,
-                remove_overlaps: true,
-                apply_metrics_keys: true,
-                autohint: false,
-                production_names: false,
-                afm: false,
-                out_dir,
-                assets_dir,
-            },
-        )
+        crate::plugins::with_plugin_filters(&app, &font, || {
+            export(
+                &font,
+                &ExportOptions {
+                    variable,
+                    statics: ttf || otf || woff2,
+                    ttf: ttf || (variable && !otf && !woff2),
+                    otf,
+                    woff2,
+                    woff: false,
+                    remove_overlaps: true,
+                    apply_metrics_keys: true,
+                    autohint: false,
+                    production_names: false,
+                    afm: false,
+                    out_dir,
+                    assets_dir,
+                },
+            )
+        })
     })
     .await
     .map_err(|e| format!("Export stopped unexpectedly: {e}"))?

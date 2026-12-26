@@ -1,0 +1,11 @@
+{
+  "name": "File Format Template",
+  "type": "fileformat",
+  "entry": "format.py",
+  "version": "1.0",
+  "minKernest": "2.25",
+  "description": "Starting point for a file format: imports and exports a file of its own.",
+  "extension": "widths",
+  "imports": true,
+  "exports": true
+}
