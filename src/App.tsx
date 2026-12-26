@@ -44,6 +44,7 @@ import { WorkspaceBar } from "./components/WorkspaceBar";
 import { HistoryActions } from "./components/HistoryActions";
 import { SearchPalette, type SettingsPlace } from "./components/SearchPalette";
 import { glyphToDraw, workspaceOf, type Workspace } from "./lib/workspaces";
+import { infoGroups, settingsTabs } from "./lib/settingsPages";
 import { ExportDialog } from "./components/ExportDialog";
 import { UfoExportDialog } from "./components/UfoExportDialog";
 import { FilterDialog } from "./components/FilterDialog";
@@ -1668,6 +1669,9 @@ export default function App() {
   }, [font, undoGlyph]);
 
   const openInfo = useCallback(() => openTab("info"), [openTab]);
+  // Font settings at one of its pages, from a workspace or from search.
+  const [infoAsked, setInfoAsked] = useState(0);
+  const openInfoAt = (group: string) => { setInfoGroup(group); setInfoAsked((n) => n + 1); openInfo(); };
   // The tab last drawn in, which Draw goes back to.
   const lastDrawn = useRef<string | null>(null);
   useEffect(() => { if (active !== null && activeGlyph) lastDrawn.current = active; }, [active, activeGlyph]);
@@ -1680,7 +1684,8 @@ export default function App() {
     if (text) setActive(text); else newTextTab();
   };
   const openWorkspace = (to: Workspace) => {
-    if (to === workspaceOf(active, !!activeGlyph, infoGroup)) return;
+    // Masters and Font are asked for again even when in front: that drops a typed filter.
+    if (to !== "masters" && to !== "font" && to === workspaceOf(active, !!activeGlyph, infoGroup)) return;
     if (to === "glyphs") setActive(null);
     else if (to === "space") openTextWorkspace();
     else if (to === "draw") {
@@ -1690,9 +1695,8 @@ export default function App() {
       const glyph = glyphToDraw(picked, font?.glyphs.map((g) => g.name) ?? []);
       if (drawing && !(glyph && picked.includes(glyph))) setActive(drawing); else if (glyph) openGlyph(glyph);
     } else {
-      if (to === "masters") setInfoGroup("masters");
-      else if (infoGroup === "masters") setInfoGroup("general");
-      openInfo();
+      const fontPage = infoGroup === "masters" ? "general" : infoGroup;
+      openInfoAt(to === "masters" ? "masters" : fontPage);
     }
   };
 
@@ -1902,10 +1906,8 @@ export default function App() {
   const openSettingsAt = (tab?: SettingsTab) => { setSettingsTab(tab); setSettingsOpen(true); };
   // The settings pages search can open: the app's own, and the font's when one is open.
   const searchPlaces = (): SettingsPlace[] => [
-    ...([["appearance", t("Appearance")], ["user", t("Files and backups")], ["updates", t("Updates")], ["samples", t("Sample strings")], ["glyphdata", t("Glyph data")], ["plugins", t("Plug-ins")], ["shortcuts", t("Keyboard shortcuts")], ["python", t("Python")]] as const)
-      .map(([tab, label]) => ({ path: t("Settings"), label, onSelect: () => openSettingsAt(tab) })),
-    ...(font ? [["general", t("General")], ["axes", t("Axes")], ["masters", t("Weights (masters)")], ["exports", t("Styles (instances)")], ["features", t("OpenType features")], ["params", t("Custom parameters")], ["other", t("Other")], ["notes", t("Notes")]]
-      .map(([id, label]) => ({ path: t("Font settings"), label, onSelect: () => { setInfoGroup(id); openInfo(); } })) : []),
+    ...settingsTabs().map(({ id, label }) => ({ path: t("Settings"), label, onSelect: () => openSettingsAt(id) })),
+    ...(font ? infoGroups().map(({ id, label }) => ({ path: t("Font settings"), label, onSelect: () => openInfoAt(id) })) : []),
   ];
   const checkUpdatesNow = async () => {
     try {
@@ -2174,7 +2176,7 @@ export default function App() {
           {tabs.map((id) => (
             <div key={id} className="tab-panel" hidden={active !== id}>
               {id === "info" ? (
-                <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} />
+                <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} />
               ) : id === "kerning" ? (
                 <KerningView masterId={font.masterId} masterName={font.masters.find((m) => m.id === font.masterId)?.name ?? ""} version={docVersion} onChanged={s => { onCommitted(s); recordMilestone("kerned"); }} onError={fail} fontSelection={fontSelection} onOpenText={newTextTab} focus={kerningFocus} />
               ) : (

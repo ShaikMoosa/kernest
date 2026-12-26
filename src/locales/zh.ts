@@ -1580,6 +1580,7 @@ export const zh: Dict = {
   "Master: {master}": "主控：{master}",
   "Not saved yet": "尚未保存",
   "Saved": "已保存",
+  "Every glyph lives in the Glyphs workspace. Open a glyph to work on its outline.": "所有字形都在“字形”工作区中。打开一个字形即可编辑其轮廓。",
   "Search commands, glyphs, settings and help…": "搜索命令、字形、设置和帮助…",
   "Nothing matches “{query}”": "没有与“{query}”匹配的内容",
   "make bolder thicker weight": "加粗 变粗 字重",

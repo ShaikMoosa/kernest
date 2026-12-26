@@ -780,6 +780,7 @@ export const es: Dict = {
   "Master: {master}": "Máster: {master}",
   "Not saved yet": "Aún sin guardar",
   "Saved": "Guardada",
+  "Every glyph lives in the Glyphs workspace. Open a glyph to work on its outline.": "Todos los glifos están en el espacio de trabajo Glifos. Abre un glifo para trabajar en su contorno.",
   "Search commands, glyphs, settings and help…": "Busca comandos, glifos, ajustes y ayuda…",
   "Nothing matches “{query}”": "Nada coincide con “{query}”",
   "make bolder thicker weight": "hacer negrita más grueso peso",

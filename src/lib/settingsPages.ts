@@ -1,0 +1,27 @@
+// The pages of the two settings screens, listed once: each screen shows them and search finds them.
+
+import { t } from "./i18n";
+
+/** The tabs of the Settings dialog. */
+export const settingsTabs = () => [
+  { id: "appearance", label: t("Appearance") },
+  { id: "user", label: t("Files and backups") },
+  { id: "updates", label: t("Updates") },
+  { id: "samples", label: t("Sample strings") },
+  { id: "glyphdata", label: t("Glyph data") },
+  { id: "plugins", label: t("Plug-ins") },
+  { id: "shortcuts", label: t("Keyboard shortcuts") },
+  { id: "python", label: t("Python") },
+] as const;
+
+/** The sections of Font settings. */
+export const infoGroups = () => [
+  { id: "general", label: t("General") },
+  { id: "axes", label: t("Axes") },
+  { id: "masters", label: t("Weights (masters)") },
+  { id: "exports", label: t("Styles (instances)") },
+  { id: "features", label: t("OpenType features") },
+  { id: "params", label: t("Custom parameters") },
+  { id: "other", label: t("Other") },
+  { id: "notes", label: t("Notes") },
+] as const;

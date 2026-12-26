@@ -876,6 +876,7 @@ export const ar: Dict = {
   "Master: {master}": "النسخة الرئيسية: {master}",
   "Not saved yet": "لم يُحفظ بعد",
   "Saved": "محفوظ",
+  "Every glyph lives in the Glyphs workspace. Open a glyph to work on its outline.": "كل الحروف موجودة في مساحة عمل الحروف. افتح حرفًا للعمل على مخططه.",
   "Search commands, glyphs, settings and help…": "ابحث في الأوامر والحروف والإعدادات والمساعدة…",
   "Nothing matches “{query}”": "لا شيء يطابق “{query}”",
   "make bolder thicker weight": "اجعل أعرض أثقل سماكة وزن",

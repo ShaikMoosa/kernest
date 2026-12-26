@@ -21,9 +21,10 @@ export function HistoryActions({ status, hasFile, undoShortcut, redoShortcut, on
   const named = (label: string, shortcut?: string) => (shortcut ? `${label} (${shortcut})` : label);
   const undo = undoLabel(false, status.undo);
   const redo = undoLabel(true, status.redo);
+  const unchanged = hasFile ? t("Saved") : t("Not saved yet");
   return (
     <>
-      <span className="save-state k-caption muted">{status.dirty ? t("Edited") : hasFile ? t("Saved") : t("Not saved yet")}</span>
+      <span className="save-state k-caption muted">{status.dirty ? t("Edited") : unchanged}</span>
       <button type="button" className="icon-btn" aria-label={undo} title={named(undo, undoShortcut)} disabled={!status.canUndo} onClick={onUndo}>{arrow("M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3")}</button>
       <button type="button" className="icon-btn" aria-label={redo} title={named(redo, redoShortcut)} disabled={!status.canRedo} onClick={onRedo}>{arrow("M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3")}</button>
     </>

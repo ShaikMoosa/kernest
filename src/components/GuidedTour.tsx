@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { CloseIcon } from "./Icons";
 import { errorMessage, type Milestone, type Onboarding } from "../lib/backend";
 import { t } from "../lib/i18n";
+import { useNewLayout } from "../lib/mode";
 
 const STEPS = [
   { title: "Double-click a glyph to start drawing", text: "Every glyph lives in the Glyphs tab. Open a glyph to work on its outline.", target: '.tab-panel:not([hidden]) .glyph-cell[title^="n —"], .tab-panel:not([hidden]) .glyph-cell', view: "Glyphs" },
@@ -37,6 +38,8 @@ const focusOnOpen = (el: HTMLButtonElement | null) => el?.focus();
 export function GuidedTour({ onboarding, onChange, onNavigate, editing }: { onboarding: Onboarding; onChange: (next: Onboarding) => Promise<void>; onNavigate: (step: number) => void; editing: boolean }) {
   const current = onboarding.tourStep;
   const step = STEPS[current];
+  // The new layout has no Glyphs tab for the first step to name.
+  const newLayout = useNewLayout();
   const [open, setOpen] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
   const [busy, setBusy] = useState(false);
@@ -102,7 +105,7 @@ export function GuidedTour({ onboarding, onChange, onNavigate, editing }: { onbo
             <section className="tour-step" aria-labelledby="tour-title">
               <p className="k-caption muted">{t("Step {step} of 6 · {view}", { step: current + 1, view: t(step.view) })}</p>
               <h3 id="tour-title" className="k-body-strong">{t(step.title)}</h3>
-              <p className="k-body">{t(step.text)}</p>
+              <p className="k-body">{newLayout && current === 0 ? t("Every glyph lives in the Glyphs workspace. Open a glyph to work on its outline.") : t(step.text)}</p>
               {error && <p role="alert" className="notice notice-danger">{error}</p>}
               <div className="row">
                 <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={finish}>{t("End tour")}</button>

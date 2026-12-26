@@ -27,6 +27,7 @@ const TEXT_TOKENS: [string, string][] = [
   ["vendorID", "The four-letter vendor ID"],
 ];
 import { t, tn, translateMessage } from "../lib/i18n";
+import { infoGroups } from "../lib/settingsPages";
 
 const AXIS_PRESETS: Axis[] = [
   { name: "Weight", tag: "wght", min: 100, default: 400, max: 900 },
@@ -559,6 +560,8 @@ interface Props {
   /** The page shown; the app keeps it, so the workspace bar can open one. */
   group: string;
   onGroup: (group: string) => void;
+  /** Goes up when a page is asked for from outside, which drops a typed filter. */
+  asked: number;
   version: number;
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
@@ -892,11 +895,14 @@ function TtSettings({ params, masters, onSave }: { params: CustomParameter[]; ma
   );
 }
 
-export function FontInfoView({ version, group, onGroup: setGroup, onChanged, onError, onGenerateInstances }: Props) {
+export function FontInfoView({ version, group, onGroup: setGroup, asked, onChanged, onError, onGenerateInstances }: Props) {
   const simple = useSimpleMode();
   const [picked, setPicked] = useState(0);
   const [info, setInfo] = useState<FontInfo | null>(null);
   const [settingsFilter, setSettingsFilter] = useState("");
+  // Adjusted while rendering, so the page asked for never shows filtered first.
+  const [answered, setAnswered] = useState(asked);
+  if (asked !== answered) { setAnswered(asked); setSettingsFilter(""); }
   const [notesPreview, setNotesPreview] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   // Filter settings: every section whose labels or values mention the text, across all groups.
@@ -997,6 +1003,13 @@ export function FontInfoView({ version, group, onGroup: setGroup, onChanged, onE
     }
   };
 
+  const counts: Partial<Record<string, number>> = {
+    axes: info.axes.length,
+    masters: info.masters.length,
+    exports: info.instances.length + info.variableFonts.length,
+    params: info.customParameters.length,
+  };
+
   return (
     <FieldError.Provider value={onError}>
     <div className="fontinfo">
@@ -1006,16 +1019,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, onChanged, onE
           <SearchIcon />
           <input placeholder={t("Filter settings")} value={settingsFilter} onChange={(e) => setSettingsFilter(e.target.value)} aria-label={t("Filter settings")} />
         </label>
-        {([
-          ["general", t("General"), null],
-          ["axes", t("Axes"), info.axes.length],
-          ["masters", t("Weights (masters)"), info.masters.length],
-          ["exports", t("Styles (instances)"), info.instances.length + info.variableFonts.length],
-          ["features", t("OpenType features"), null],
-          ["params", t("Custom parameters"), info.customParameters.length],
-          ["other", t("Other"), null],
-          ["notes", t("Notes"), null],
-        ] as const).filter(([id, , count]) => !(simple && id === "params" && !count)).map(([id, label, count]) => (
+        {infoGroups().map(({ id, label }) => ({ id, label, count: counts[id] })).filter(({ id, count }) => !(simple && id === "params" && !count)).map(({ id, label, count }) => (
           <button key={id} type="button" className={`list-item${group === id && !settingsFilter.trim() ? " is-selected" : ""}`} aria-current={group === id ? "page" : undefined}
             onClick={() => { setGroup(id); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}>
             <span>{label}</span>

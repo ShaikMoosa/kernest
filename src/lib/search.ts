@@ -15,9 +15,11 @@ export function matchingGlyphs<T extends SearchGlyph>(glyphs: T[], query: string
   const lower = q.toLowerCase();
   const code = /^(u\+)?[0-9a-f]{4,6}$/i.test(q) ? lower.replace(/^u\+/, "") : null;
   // An exact name or character first, so "A" leads with A rather than with "Aacute".
-  const rank = (g: T) => (g.name === q || g.character === q || (code !== null && g.unicode?.toLowerCase() === code) ? 0
-    : g.name.toLowerCase() === lower ? 1
-    : g.name.toLowerCase().startsWith(lower) ? 2 : 3);
+  const rank = (g: T) => {
+    if (g.name === q || g.character === q || (code !== null && g.unicode?.toLowerCase() === code)) return 0;
+    if (g.name.toLowerCase() === lower) return 1;
+    return g.name.toLowerCase().startsWith(lower) ? 2 : 3;
+  };
   return glyphs
     .filter((g) => g.character === q || (code !== null && g.unicode?.toLowerCase() === code) || g.name.toLowerCase().includes(lower))
     .sort((a, b) => rank(a) - rank(b));
@@ -63,7 +65,7 @@ export function search<C extends Searchable, S extends Searchable, G extends Sea
 ): Found<C, S, G, H> {
   if (!query.trim()) return { commands: all.commands.slice(0, 40), settings: [], glyphs: [], help: [] };
   return {
-    commands: matching(all.commands, query).slice(0, 20),
+    commands: matching(all.commands, query).slice(0, 40),
     settings: matching(all.settings, query).slice(0, 6),
     glyphs: matchingGlyphs(all.glyphs, query).slice(0, 8),
     help: matching(all.help, query).slice(0, 6),
