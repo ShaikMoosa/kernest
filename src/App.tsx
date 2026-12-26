@@ -488,6 +488,8 @@ export default function App() {
   const [dropping, setDropping] = useState(false);
   const openAnyRef = useRef(openAny);
   openAnyRef.current = openAny;
+  /** Installs a dropped plug-in package; false when the path isn't one. Set further down. */
+  const installDroppedRef = useRef<(path: string) => Promise<boolean>>(async () => false);
   // SMO-58: pictures dropped on the Font View become glyphs' images instead.
   const [imageDropTarget, setImageDropTarget] = useState<string | null>(null);
   const imageDropRef = useRef<{ enabled: boolean; place: (paths: string[], target: string | null) => void }>({ enabled: false, place: () => {} });
@@ -1346,7 +1348,6 @@ export default function App() {
     }
     return true;
   };
-  const installDroppedRef = useRef(installDropped);
   useEffect(() => { installDroppedRef.current = installDropped; });
 
   /** A filter plug-in runs over the chosen glyphs as one undo step; errors stay in the dialog. */
