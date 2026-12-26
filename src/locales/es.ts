@@ -3193,6 +3193,8 @@ export const es: Dict = {
   "Simple Mode": "Modo sencillo",
   "Interface size": "Tamaño de la interfaz",
   "Simple mode (hide advanced tools)": "Modo sencillo (ocultar herramientas avanzadas)",
+  "New layout (preview)": "Diseño nuevo (vista previa)",
+  "Nothing changes yet. The new screens arrive in later versions.": "Todavía no cambia nada. Las pantallas nuevas llegarán en próximas versiones.",
   "Left panel": "Panel izquierdo",
   "Right panel": "Panel derecho",
   "Clear filters": "Quitar filtros",

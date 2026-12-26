@@ -10,6 +10,8 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "check:i18n": "node scripts/check-i18n.mjs",
+    "test:ui:build": "tauri build --debug --no-bundle --config src-tauri/tauri.uitest.conf.json",
+    "test:ui": "node --test \"ui-tests/*.test.mjs\"",
     "preview": "vite preview",
     "tauri": "tauri"
   },
@@ -26,6 +28,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
   }

@@ -1,9 +1,11 @@
 // Simple mode (SMO-515): expert controls stay out of the way until they're asked for,
 // or until the font already uses them.
+// New layout (SMO-532): the redesigned screens, off until asked for (docs/redesign-plan.md).
 
 import { useSyncExternalStore } from "react";
 
 const KEY = "kernest.simpleMode";
+const LAYOUT_KEY = "kernest.newLayout";
 const listeners = new Set<() => void>();
 
 export function simpleMode(): boolean {
@@ -15,6 +17,21 @@ export function setSimpleMode(on: boolean): void {
   listeners.forEach((l) => l());
 }
 
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+
 export function useSimpleMode(): boolean {
-  return useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, simpleMode);
+  return useSyncExternalStore(subscribe, simpleMode);
+}
+
+export function newLayout(): boolean {
+  try { return localStorage.getItem(LAYOUT_KEY) === "1"; } catch { return false; }
+}
+
+export function setNewLayout(on: boolean): void {
+  try { localStorage.setItem(LAYOUT_KEY, on ? "1" : "0"); } catch { /* a preference only */ }
+  listeners.forEach((l) => l());
+}
+
+export function useNewLayout(): boolean {
+  return useSyncExternalStore(subscribe, newLayout);
 }

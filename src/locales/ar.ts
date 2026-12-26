@@ -3392,6 +3392,8 @@ export const ar: Dict = {
   "Simple Mode": "الوضع البسيط",
   "Interface size": "حجم الواجهة",
   "Simple mode (hide advanced tools)": "الوضع البسيط (إخفاء الأدوات المتقدمة)",
+  "New layout (preview)": "التخطيط الجديد (معاينة)",
+  "Nothing changes yet. The new screens arrive in later versions.": "لا يتغير شيء بعد. ستصل الشاشات الجديدة في إصدارات لاحقة.",
   "Left panel": "اللوحة اليسرى",
   "Right panel": "اللوحة اليمنى",
   "Clear filters": "مسح المرشحات",

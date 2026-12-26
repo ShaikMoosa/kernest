@@ -370,6 +370,8 @@ export const zh: Dict = {
   "Handle size": "手柄大小",
   "Interface size": "界面大小",
   "Simple mode (hide advanced tools)": "简单模式（隐藏高级工具）",
+  "New layout (preview)": "新布局（预览）",
+  "Nothing changes yet. The new screens arrive in later versions.": "目前还没有任何变化。新界面将在后续版本中推出。",
   "Switch a text tab to right to left when its text starts with Arabic or Hebrew letters, and back to left to right for other letters": "当文本以阿拉伯或希伯来字母开头时，把文本标签页切换为从右到左；其他字母则切回从左到右",
   "Text tabs follow the writing direction of their text": "文本标签页跟随其文本的书写方向",
   "Views": "视图",

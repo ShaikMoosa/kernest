@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { setSimpleMode, useSimpleMode } from "../lib/mode";
+import { setNewLayout, setSimpleMode, useNewLayout, useSimpleMode } from "../lib/mode";
 import { applyUiScale, loadUiScale, UI_SCALES } from "../lib/uiScale";
 import { errorMessage, type Appearance } from "../lib/backend";
 import { COLOR_FIELDS, defaultCanvasColor } from "../lib/appearance";
@@ -18,6 +18,7 @@ export function AppearanceSettings({ appearance, theme, language, onChange }: { 
   const [error, setError] = useState<string | null>(null);
   const [scale, setScale] = useState(loadUiScale);
   const simple = useSimpleMode();
+  const layout = useNewLayout();
   useEffect(() => setWidth(String(appearance.textWidth)), [appearance.textWidth]);
   const save = async (next: Appearance) => {
     try { await onChange(next); setError(null); }
@@ -39,6 +40,7 @@ export function AppearanceSettings({ appearance, theme, language, onChange }: { 
       <label className="field"><span className="k-caption muted">{t("Interface size")}</span><select aria-label={t("Interface size")} value={scale} onChange={e => { const n = Number(e.target.value); setScale(n); applyUiScale(n); }}>{UI_SCALES.map(n => <option key={n} value={n}>{n}%</option>)}</select></label>
     </div>
     <label className="check-row"><input type="checkbox" checked={simple} onChange={e => setSimpleMode(e.target.checked)} /><span className="k-body">{t("Simple mode (hide advanced tools)")}</span></label>
+    <label className="check-row" title={t("Nothing changes yet. The new screens arrive in later versions.")}><input type="checkbox" checked={layout} onChange={e => setNewLayout(e.target.checked)} /><span className="k-body">{t("New layout (preview)")}</span></label>
     <label className="check-row" title={t("Switch a text tab to right to left when its text starts with Arabic or Hebrew letters, and back to left to right for other letters")}><input type="checkbox" checked={appearance.autoDirection} onChange={e => save({ ...appearance, autoDirection: e.target.checked })} /><span className="k-body">{t("Text tabs follow the writing direction of their text")}</span></label>
     <h4 className="k-label">{t("Views")}</h4>
     <label className="check-row"><input type="checkbox" checked={appearance.cellUnicode !== false} onChange={e => save({ ...appearance, cellUnicode: e.target.checked })} /><span className="k-body">{t("Show Unicode values in glyph cells")}</span></label>

@@ -6,6 +6,7 @@ import { TextPreviewWindow } from "./TextPreviewWindow";
 import { isPreviewWindow, isTextPreviewWindow } from "./lib/previewEvents";
 import "./styles/tokens.css";
 import "./styles/app.css";
+import "./styles/ui.css";
 import { applyTheme, loadTheme } from "./lib/theme";
 import { applyLanguage, loadLanguage } from "./lib/i18n";
 import { applyUiScale, loadUiScale } from "./lib/uiScale";
