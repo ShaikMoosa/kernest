@@ -102,6 +102,9 @@ fn kill(child: &mut Child) {
     let _ = child.wait();
 }
 
+/// How many printed lines a run's outcome holds; all of them are still streamed.
+const KEPT_LINES: usize = 500;
+
 /// Runs a request to completion, streaming each output line through `on_output`.
 /// Returns the outcome (changed font, draw items, error). The cancel token lets
 /// another thread stop the run; a timeout kills the child as well.
@@ -167,7 +170,14 @@ pub fn run(
                     continue;
                 }
                 match protocol::parse_message(&line)? {
-                    Message::Output { stream, text } => on_output(OutputLine { stream, text }),
+                    Message::Output { stream, text } => {
+                        let line = OutputLine { stream, text };
+                        // Kept for callers that show it afterwards (palettes and tools).
+                        if outcome.output.len() < KEPT_LINES {
+                            outcome.output.push(line.clone());
+                        }
+                        on_output(line);
+                    }
                     Message::Result {
                         ok,
                         font,
@@ -247,6 +257,19 @@ mod tests {
             999.0
         );
         assert_ne!(changed, font);
+    }
+
+    #[test]
+    fn what_a_run_prints_is_in_its_outcome() {
+        let Some(cfg) = config() else {
+            eprintln!("skipping: no Python");
+            return;
+        };
+        let mut req = Request::new(Kind::Macro, sample_font(), Selection::default());
+        req.code = Some("print('one')\nfor i in range(600): print(i)".into());
+        let out = run_blocking(&cfg, &req).expect("run");
+        assert_eq!(out.output.len(), KEPT_LINES);
+        assert_eq!(out.output[0].text, "one");
     }
 
     #[test]

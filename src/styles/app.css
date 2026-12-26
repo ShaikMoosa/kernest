@@ -2047,6 +2047,7 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 .plugin-manager-list li.is-selected { background: var(--k-bg-selected); border-radius: 6px; }
 .plugin-manager-row { flex: 1; display: flex; gap: var(--k-space-8); align-items: baseline; text-align: start; background: none; border: 0; color: inherit; font: inherit; padding: var(--k-space-8); cursor: pointer; }
 .plugin-manager-detail { display: flex; flex-direction: column; gap: var(--k-space-8); align-items: flex-start; }
-.plugin-manager-repos { resize: vertical; }
+.plugin-manager-repos { resize: vertical; height: 4.5rem; min-height: 4.5rem; flex: none; }
 .plugin-palette-text { display: block; white-space: pre-wrap; margin-block: var(--k-space-4); }
 .plugin-palette form { display: flex; flex-direction: column; gap: var(--k-space-4); align-items: flex-start; }
+.edit-toolbar .tool-label { white-space: nowrap; }
