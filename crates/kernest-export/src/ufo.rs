@@ -759,6 +759,19 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
             v_stems = v;
         }
     }
+    if font
+        .info
+        .custom_parameters
+        .iter()
+        .filter(|p| !p.disabled && p.name == "Grid Spacing")
+        .filter_map(|p| p.value.trim().trim_matches('"').parse::<f64>().ok())
+        .any(|v| v < 1.0)
+    {
+        ufo.lib.insert(
+            "com.kernest.fineCoordinates".into(),
+            plist::Value::Boolean(true),
+        );
+    }
     if ps.is_some_and(|p| p.flex) {
         ufo.lib
             .insert("com.kernest.flex".into(), plist::Value::Boolean(true));

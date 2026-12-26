@@ -413,6 +413,7 @@ mod tests {
         // Give H a second master layer with the same node counts.
         let bold = f.masters[0].clone();
         f.masters.push(crate::model::Master {
+            linked: None,
             id: "m02".into(),
             name: "Bold".into(),
             location: Default::default(),

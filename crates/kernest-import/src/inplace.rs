@@ -51,6 +51,8 @@ impl InPlace {
     /// Keeps `text`, which was read as `font`. `None` for files that can't be saved
     /// in place: other format versions and anything Kernest can't pair up.
     pub fn new(text: String, font: &Font) -> Option<InPlace> {
+        // What is linked from other files isn't part of this one.
+        let font = &*kernest_core::linked::unlinked(font);
         let root = Value::parse(&text).ok()?;
         // Glyphs 2 files don't say their version.
         let version: u8 = match root.get(".formatVersion") {
@@ -130,6 +132,8 @@ impl InPlace {
 
     /// The file's text for `font`.
     pub fn save(&self, font: &Font) -> Result<Saved, String> {
+        // What is linked from other files isn't part of this one.
+        let font = &*kernest_core::linked::unlinked(font);
         let version = version_of(font);
         let new = glyphs_source_as(font, version)?;
         // Formats 3 and 4 hold nearly the same: the file is rewritten in the other
@@ -207,6 +211,8 @@ impl InPlace {
 
     /// Records that `text` was written for `font`.
     pub fn saved(&mut self, text: String, font: &Font) {
+        // What is linked from other files isn't part of this one.
+        let font = &*kernest_core::linked::unlinked(font);
         // The ids in the new file are the ones it was merged with.
         for m in &font.masters {
             if !self.masters.iter().any(|(k, _)| *k == m.id) {

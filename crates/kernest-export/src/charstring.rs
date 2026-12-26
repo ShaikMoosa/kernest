@@ -80,6 +80,9 @@ impl Format {
 /// first moveto (CFF only; CFF2 charstrings carry no stem hints).
 pub(crate) struct GlyphOps {
     pub ops: Ops,
+    /// How many steps of an operand make one font unit: 1, or 100 for the fine
+    /// coordinates of `Grid Spacing` below 1 (CFF only).
+    pub scale: i32,
     pub width: Option<i32>,
     pub hints: Vec<u8>,
     /// Hint replacement: encoded `hintmask`s, each placed before the operation at
@@ -95,12 +98,23 @@ fn stack_cost(args: &[Operand], regions: usize) -> usize {
         + 1
 }
 
+/// One operand of an outline: an integer, else the 16.16 fixed-point number.
+fn number(v: i32, scale: i32, out: &mut Vec<u8>) {
+    if v % scale == 0 {
+        int(v / scale, out);
+    } else {
+        let fixed = (f64::from(v) * 65536.0 / f64::from(scale)).round() as i32;
+        out.push(255);
+        out.extend(fixed.to_be_bytes());
+    }
+}
+
 /// Writes operands, grouping neighbouring varying ones into one `blend`.
-fn write_args(args: &[Operand], out: &mut Vec<u8>) {
+fn write_args(args: &[Operand], scale: i32, out: &mut Vec<u8>) {
     let mut i = 0;
     while i < args.len() {
         if !varies(&args[i]) {
-            int(args[i][0], out);
+            number(args[i][0], scale, out);
             i += 1;
             continue;
         }
@@ -109,11 +123,11 @@ fn write_args(args: &[Operand], out: &mut Vec<u8>) {
             .unwrap_or(args.len());
         let run = &args[i..j];
         for a in run {
-            int(a[0], out);
+            number(a[0], scale, out);
         }
         for a in run {
             for d in &a[1..] {
-                int(*d, out);
+                number(*d, scale, out);
             }
         }
         int(run.len() as i32, out);
@@ -209,20 +223,26 @@ fn opcode(start: Kind) -> u8 {
 
 /// Encodes a contour's segments (everything after its moveto), specialised and
 /// merged, within the stack limit.
-fn encode_body(segs: &[(u8, Vec<Operand>)], format: Format, regions: usize, out: &mut Vec<u8>) {
+fn encode_body(
+    segs: &[(u8, Vec<Operand>)],
+    format: Format,
+    regions: usize,
+    scale: i32,
+    out: &mut Vec<u8>,
+) {
     let limit = format.max_stack();
     // Current run: (start kind, number of segments, operands).
     let mut run: Option<(Kind, usize, Vec<Operand>)> = None;
     let flush = |run: &mut Option<(Kind, usize, Vec<Operand>)>, out: &mut Vec<u8>| {
         if let Some((k, _, args)) = run.take() {
-            write_args(&args, out);
+            write_args(&args, scale, out);
             out.push(opcode(k));
         }
     };
     for (op, a) in segs {
         if *op == FLEX {
             flush(&mut run, out);
-            write_args(a, out);
+            write_args(a, scale, out);
             push_op(FLEX, out);
             continue;
         }
@@ -250,7 +270,7 @@ fn encode_body(segs: &[(u8, Vec<Operand>)], format: Format, regions: usize, out:
     flush(&mut run, out);
 }
 
-fn encode_moveto(args: &[Operand], out: &mut Vec<u8>) {
+fn encode_moveto(args: &[Operand], scale: i32, out: &mut Vec<u8>) {
     let (op, a): (u8, Vec<Operand>) = if zero(&args[0]) {
         (VMOVETO, vec![args[1].clone()])
     } else if zero(&args[1]) {
@@ -258,7 +278,7 @@ fn encode_moveto(args: &[Operand], out: &mut Vec<u8>) {
     } else {
         (RMOVETO, args.to_vec())
     };
-    write_args(&a, out);
+    write_args(&a, scale, out);
     out.push(op);
 }
 
@@ -289,9 +309,9 @@ fn pieces(g: &GlyphOps, format: Format, regions: usize, optimize: bool) -> Piece
             mv.extend(m);
         }
         if optimize {
-            encode_moveto(args, &mut mv);
+            encode_moveto(args, g.scale, &mut mv);
         } else {
-            write_args(args, &mut mv);
+            write_args(args, g.scale, &mut mv);
             mv.push(RMOVETO);
         }
         // The body in runs, split where the hints change.
@@ -304,10 +324,10 @@ fn pieces(g: &GlyphOps, format: Format, regions: usize, optimize: bool) -> Piece
                 shared = false;
             }
             if optimize {
-                encode_body(&g.ops[from..to], format, regions, &mut body);
+                encode_body(&g.ops[from..to], format, regions, g.scale, &mut body);
             } else {
                 for (op, a) in &g.ops[from..to] {
-                    write_args(a, &mut body);
+                    write_args(a, g.scale, &mut body);
                     push_op(*op, &mut body);
                 }
             }
@@ -423,6 +443,7 @@ mod tests {
         // A rectangle drawn with axis-aligned lines: one hlineto with alternating
         // h/v arguments instead of three rlinetos.
         let g = GlyphOps {
+            scale: 1,
             ops: vec![
                 (RMOVETO, vec![o(10), o(0)]),
                 (RLINETO, vec![o(100), o(0)]),
@@ -438,6 +459,7 @@ mod tests {
         assert_eq!(cs[0], vec![149, HMOVETO, 239, 189, 39, HLINETO, ENDCHAR]);
         // A curve starting horizontally and ending vertically: hvcurveto.
         let g = GlyphOps {
+            scale: 1,
             ops: vec![
                 (RMOVETO, vec![o(0), o(0)]),
                 (RRCURVETO, vec![o(30), o(0), o(20), o(20), o(0), o(30)]),
@@ -461,6 +483,7 @@ mod tests {
             (RLINETO, vec![o(-61), o(17)]),
         ];
         let glyph = |dx: i32| GlyphOps {
+            scale: 1,
             ops: std::iter::once((RMOVETO, vec![o(dx), o(5)]))
                 .chain(body.clone())
                 .collect(),
@@ -484,6 +507,7 @@ mod tests {
     fn cff2_blends_varying_operands() {
         // One region; the second operand varies by 7.
         let g = GlyphOps {
+            scale: 1,
             ops: vec![(RMOVETO, vec![vec![5, 0], vec![9, 7]])],
             width: None,
             hints: Vec::new(),

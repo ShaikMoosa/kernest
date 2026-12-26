@@ -247,6 +247,7 @@ pub(crate) fn build_cff2_with(
             at += args.len();
         }
         glyphs.push(GlyphOps {
+            scale: 1,
             ops,
             width: None,
             hints: Vec::new(),

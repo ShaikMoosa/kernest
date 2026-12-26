@@ -333,6 +333,7 @@ mod tests {
         });
         f.masters[0].location.insert("wght".into(), 100.0);
         let mut bold = Master {
+            linked: None,
             id: "m02".into(),
             name: "Bold".into(),
             location: BTreeMap::from([("wght".into(), 900.0)]),

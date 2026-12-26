@@ -98,6 +98,9 @@ pub(crate) fn doc_mut<'a>(
 
 /// Editing commands call this first: a locked glyph refuses every edit.
 pub(crate) fn ensure_glyph_unlocked(font: &Font, glyph: &str) -> CmdResult<()> {
+    if let Some(why) = kernest_core::linked::refusal(font, Some(glyph), None) {
+        return Err(why);
+    }
     match font.glyph(glyph) {
         Some(g) if g.locked => Err("This glyph is locked. Unlock it to edit.".into()),
         Some(_) => Ok(()),
@@ -360,6 +363,9 @@ pub struct FontView {
     /// Saved smart and list filters for the Font View sidebar.
     filters: Vec<kernest_core::smartfilter::Filter>,
     status: DocStatus,
+    /// What `Import Font` and `Import Master` couldn't load when a package opened.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    link_warnings: Vec<String>,
 }
 
 /// A node as the editor sees it.
@@ -710,6 +716,7 @@ fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> 
         })
         .collect();
     Ok(FontView {
+        link_warnings: Vec::new(),
         family_name: font.info.family_name.clone(),
         path: doc.path.as_ref().map(|p| p.display().to_string()),
         units_per_em: font.info.units_per_em,
@@ -1203,8 +1210,10 @@ pub fn open_font(state: Doc, path: String) -> CmdResult<FontView> {
             dir.pop();
         }
     }
-    let font = package::open(&dir).map_err(|e| e.to_string())?;
-    replace(&state, Document::new(font, Some(dir)))
+    let (font, link_warnings) = kernest_import::open_package(&dir)?;
+    let mut view = replace(&state, Document::new(font, Some(dir)))?;
+    view.link_warnings = link_warnings;
+    Ok(view)
 }
 
 /// What saving would lose or overwrite, to ask about first. Empty unless the open
@@ -2416,6 +2425,9 @@ pub fn set_path_locked(
 /// Locks or unlocks a whole glyph: a locked glyph refuses every edit and is skipped
 /// by filters and Update Metrics. One undoable step.
 fn set_glyph_locked_in(doc: &mut Document, glyph: &str, locked: bool) -> CmdResult<DocStatus> {
+    if let Some(why) = kernest_core::linked::refusal(&doc.font, Some(glyph), None) {
+        return Err(why);
+    }
     let mut next = doc.font.clone();
     next.glyph_mut(glyph)
         .ok_or_else(|| format!("No glyph named \"{glyph}\""))?
@@ -3737,6 +3749,7 @@ mod path_edit_tests {
         let mut f = sample::sample_font();
         let bold = f.masters[0].clone();
         f.masters.push(Master {
+            linked: None,
             id: "m02".into(),
             name: "Bold".into(),
             location: Default::default(),

@@ -302,7 +302,7 @@ fn write_glyphs_source(
 }
 
 fn write_ufo(open: &Open, target: &Path, master: &str) -> CmdResult<(Font, Kept)> {
-    let font = open.font.clone();
+    let font = kernest_core::linked::unlinked(&open.font).into_owned();
     let same = open.path.as_deref() == Some(target);
     // A font that was opened from a UFO keeps its version and extra files.
     if let (Some(source), Some(from)) = (&open.ufo, &open.path) {

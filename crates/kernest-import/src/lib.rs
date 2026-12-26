@@ -15,6 +15,7 @@ mod glyphs_package;
 mod glyphs_stroke;
 mod glyphs_write;
 mod inplace;
+mod linked;
 mod metrics;
 mod plist;
 mod project;
@@ -98,7 +99,12 @@ pub fn import_face(path: &Path, face: u32) -> Result<Imported, String> {
         return Err(format!("\"{}\" doesn't exist.", path.display()));
     }
     let mut imported = match ext.as_str() {
-        "glyphs" | "glyphspackage" => glyphs::import(path)?,
+        "glyphs" | "glyphspackage" => {
+            let mut imported = glyphs::import(path)?;
+            // Before `finish`, which drops kerning with glyphs that aren't there.
+            linked::link(&mut imported.font, path, &mut imported.warnings);
+            imported
+        }
         "ufo" => ufo::import_ufo(path)?,
         "designspace" => ufo::import_designspace(path)?,
         "otf" | "ttf" | "ttc" | "pfb" | "woff2" => compiled::import_compiled_face(path, face)?,
@@ -119,6 +125,15 @@ pub fn import_face(path: &Path, face: u32) -> Result<Imported, String> {
         .validate()
         .map_err(|e| format!("the imported font is not valid: {e}"))?;
     Ok(imported)
+}
+
+/// Opens a `.kernest` package and what its parameters link, with what couldn't be
+/// linked.
+pub fn open_package(dir: &Path) -> Result<(kernest_core::Font, Vec<String>), String> {
+    let mut font = kernest_core::package::open(dir).map_err(|e| e.to_string())?;
+    let mut warnings = Vec::new();
+    linked::link(&mut font, dir, &mut warnings);
+    Ok((font, warnings))
 }
 
 /// Master ids in Kernest are short and stable: m01, m02, …

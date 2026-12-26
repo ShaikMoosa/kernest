@@ -653,7 +653,7 @@ fn kernest_dir(path: &Path) -> Option<PathBuf> {
 /// importer reads.
 pub(crate) fn load_source_font(path: &Path) -> CmdResult<Font> {
     if let Some(dir) = kernest_dir(path) {
-        return kernest_core::package::open(&dir).map_err(|e| e.to_string());
+        return Ok(kernest_import::open_package(&dir)?.0);
     }
     let src = resolve(path);
     Ok(import(&src)?.font)

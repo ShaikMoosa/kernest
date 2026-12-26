@@ -600,6 +600,7 @@ fn build(
         .map(|(k, &i)| {
             let (alignment_zones, stems) = zones_and_stems(&sources[i].2.font_info);
             Master {
+                linked: None,
                 id: master_id(k),
                 name: sources[i].0.clone(),
                 location: sources[i].1.clone(),

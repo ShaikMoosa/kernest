@@ -81,6 +81,7 @@ pub fn duplicate(font: &Font, names: &[String]) -> Result<(Font, Vec<String>), S
         copy.unicodes.clear();
         copy.production_name = None;
         copy.locked = false;
+        copy.linked = None;
         added.push(copy.name.clone());
         f.glyphs.insert(i + 1, copy);
     }
@@ -200,6 +201,7 @@ fn add(f: &mut Font, clip: &Glyph) {
     g.unicodes
         .retain(|u| !f.glyphs.iter().any(|x| x.unicodes.contains(u)));
     g.locked = false;
+    g.linked = None;
     let first = g.layers.iter().find(|l| l.is_master()).cloned();
     if let Some(first) = first {
         for m in &f.masters {

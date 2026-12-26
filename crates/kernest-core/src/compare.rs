@@ -875,6 +875,7 @@ mod tests {
         let current = sample_font();
         let mut other = sample_font();
         other.masters.push(crate::model::Master {
+            linked: None,
             id: "m02".into(),
             name: "Bold".into(),
             location: Default::default(),

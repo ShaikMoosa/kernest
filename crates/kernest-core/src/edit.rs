@@ -623,6 +623,9 @@ impl History {
         if after.key() != master_id {
             return Err(Error::Invalid("layer master does not match".into()));
         }
+        if let Some(why) = crate::linked::refusal(font, Some(glyph), Some(master_id)) {
+            return Err(Error::Linked(why));
+        }
         let mut after = after;
         let linked = !crate::linkmetrics::links(font).is_empty();
         let slot = font
@@ -722,6 +725,9 @@ impl History {
     ) -> Result<bool> {
         if font.master(master_id).is_none() {
             return Err(Error::Invalid(format!("no master with id \"{master_id}\"")));
+        }
+        if let Some(why) = crate::linked::refusal(font, None, Some(master_id)) {
+            return Err(Error::Linked(why));
         }
         if !crate::linkmetrics::links(font).is_empty() {
             let mut next = font.clone();

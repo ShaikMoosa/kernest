@@ -174,6 +174,8 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T> {
 /// Writes `font` to the package folder at `dir`, creating it if needed.
 /// Glyph files for glyphs that no longer exist are removed.
 pub fn save(font: &Font, dir: &Path) -> Result<()> {
+    // What is linked from other files stays in them.
+    let font = &*crate::linked::unlinked(font);
     font.validate()?;
     let glyph_dir = dir.join("glyphs");
     fs::create_dir_all(&glyph_dir).at(&glyph_dir)?;

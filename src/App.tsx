@@ -352,6 +352,7 @@ export default function App() {
       const view = await backend.openFont(path);
       loadDocument(view);
       setRecents(rememberRecent(view.path ?? path, view.familyName));
+      if (view.linkWarnings?.length) setImportNotes({ source: path, familyName: view.familyName, warnings: view.linkWarnings, inPlace: true });
       return view;
     } catch (e) {
       fail(e);

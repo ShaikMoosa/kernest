@@ -175,6 +175,7 @@ fn build(font: &FontRef) -> Result<Imported, String> {
         .iter()
         .enumerate()
         .map(|(i, p)| Master {
+            linked: None,
             id: master_id(i),
             name: p.name.clone(),
             location: p.location.clone(),

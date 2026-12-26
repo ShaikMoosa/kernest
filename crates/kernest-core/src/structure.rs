@@ -674,6 +674,7 @@ pub fn add_master(
         f.info.dimensions.insert(id.clone(), notes);
     }
     f.masters.push(crate::model::Master {
+        linked: None,
         id: id.clone(),
         name: name.into(),
         location,
@@ -897,6 +898,7 @@ pub fn add_master_from(
         f.info.dimensions.insert(id.clone(), notes.clone());
     }
     f.masters.push(Master {
+        linked: None,
         id,
         name: name.into(),
         location,
