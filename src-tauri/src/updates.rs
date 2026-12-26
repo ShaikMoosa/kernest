@@ -81,17 +81,49 @@ fn release_version(bytes: &[u8]) -> Result<String, String> {
     release_info(bytes).map(|(v, _)| v)
 }
 
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    draft: bool,
+    prerelease: bool,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    body: Option<String>,
+}
+
+fn version_of(release: &Release) -> Option<semver::Version> {
+    let tag = &release.tag_name;
+    semver::Version::parse(tag.strip_prefix('v').unwrap_or(tag)).ok()
+}
+
+/// The newest of a list of releases, pre-releases included.
+fn beta_info(bytes: &[u8]) -> Result<(String, Option<String>), String> {
+    let releases: Vec<Release> = serde_json::from_slice(bytes)
+        .map_err(|_| "The release service returned an invalid response.")?;
+    let (version, release) = releases
+        .iter()
+        .filter(|r| !r.draft)
+        .filter_map(|r| Some((version_of(r)?, r)))
+        .max_by(|a, b| a.0.cmp(&b.0))
+        .ok_or("The release service returned no releases.")?;
+    Ok((version.to_string(), notes_of(release)))
+}
+
+fn notes_of(release: &Release) -> Option<String> {
+    // "Kernest 2.10 \u{2014} sbix bitmaps and feature tokens": after the dash is what's new.
+    let title = release
+        .name
+        .as_deref()
+        .and_then(|n| {
+            n.split_once('\u{2014}')
+                .map(|(_, rest)| rest.trim().to_string())
+        })
+        .filter(|t| !t.is_empty());
+    title.or_else(|| release.body.as_deref().and_then(notes_summary))
+}
+
 fn release_info(bytes: &[u8]) -> Result<(String, Option<String>), String> {
-    #[derive(Deserialize)]
-    struct Release {
-        tag_name: String,
-        draft: bool,
-        prerelease: bool,
-        #[serde(default)]
-        name: Option<String>,
-        #[serde(default)]
-        body: Option<String>,
-    }
     let release: Release = serde_json::from_slice(bytes)
         .map_err(|_| "The release service returned an invalid response.")?;
     let version = semver::Version::parse(
@@ -104,20 +136,10 @@ fn release_info(bytes: &[u8]) -> Result<(String, Option<String>), String> {
     if release.draft || release.prerelease || !version.pre.is_empty() {
         return Err("The release service did not return a stable release.".into());
     }
-    // "Kernest 2.10 \u{2014} sbix bitmaps and feature tokens": after the dash is what's new.
-    let title = release
-        .name
-        .as_deref()
-        .and_then(|n| {
-            n.split_once('\u{2014}')
-                .map(|(_, rest)| rest.trim().to_string())
-        })
-        .filter(|t| !t.is_empty());
-    let notes = title.or_else(|| release.body.as_deref().and_then(notes_summary));
-    Ok((version.to_string(), notes))
+    Ok((version.to_string(), notes_of(&release)))
 }
 
-fn fetch_release() -> Result<(String, Option<String>), String> {
+fn fetch_release(beta: bool) -> Result<(String, Option<String>), String> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
@@ -125,7 +147,11 @@ fn fetch_release() -> Result<(String, Option<String>), String> {
         .build()
         .map_err(|e| format!("Could not check for updates: {e}"))?;
     let response = client
-        .get("https://api.github.com/repos/ShaikMoosa/kernest/releases/latest")
+        .get(if beta {
+            "https://api.github.com/repos/ShaikMoosa/kernest/releases?per_page=10"
+        } else {
+            "https://api.github.com/repos/ShaikMoosa/kernest/releases/latest"
+        })
         .header("Accept", "application/vnd.github+json")
         .send()
         .and_then(|r| r.error_for_status())
@@ -138,7 +164,11 @@ fn fetch_release() -> Result<(String, Option<String>), String> {
     if bytes.len() > 1048576 {
         return Err("The release service returned an oversized response.".into());
     }
-    release_info(&bytes)
+    if beta {
+        beta_info(&bytes)
+    } else {
+        release_info(&bytes)
+    }
 }
 
 /// Checks for a newer release at most once a day while automatic checks are on;
@@ -165,7 +195,8 @@ pub async fn check_updates(
     if !request {
         return Ok(info(&settings.updates));
     }
-    let result = tauri::async_runtime::spawn_blocking(fetch_release)
+    let beta = settings.updates.beta;
+    let result = tauri::async_runtime::spawn_blocking(move || fetch_release(beta))
         .await
         .map_err(|e| format!("Could not check for updates: {e}"))?;
     let settings = settings::change(&state, |s| {
@@ -311,6 +342,15 @@ mod tests {
             notes_summary("## Masks\n\n- **Masks:** tick Mask on a path.\n").as_deref(),
             Some("Masks: tick Mask on a path.")
         );
+    }
+
+    #[test]
+    fn the_beta_channel_takes_the_newest_release_of_either_kind() {
+        let list = br#"[{"tag_name":"v2.5.0","draft":false,"prerelease":false},
+            {"tag_name":"v2.6.0-beta.1","draft":false,"prerelease":true},
+            {"tag_name":"v3.0.0","draft":true,"prerelease":false}]"#;
+        assert_eq!(beta_info(list).unwrap().0, "2.6.0-beta.1");
+        assert!(beta_info(b"[]").is_err());
     }
 
     #[test]

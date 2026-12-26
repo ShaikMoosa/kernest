@@ -44,6 +44,11 @@ export function UserSettings({ user, onChange }: { user?: User; onChange: (next:
       <span className="k-body">{t("Keep glyph names from imported files")}</span>
       <span className="k-caption muted">{t("Off: glyphs named by their code point, such as uni0041, get standard names (A); the old name becomes the production name.")}</span>
     </label>
+    <label className="check-row check-row-wrap">
+      <input type="checkbox" checked={current.disableAlignmentOnImport} onChange={(e) => save({ ...current, disableAlignmentOnImport: e.target.checked })} />
+      <span className="k-body">{t("Turn off automatic alignment for imported files")}</span>
+      <span className="k-caption muted">{t("Components stay exactly where the file put them.")}</span>
+    </label>
     <h4 className="k-label">{t("Automatic backups")}</h4>
     <p className="k-caption muted">{t("While a font has unsaved changes, Kernest writes a backup copy to the Backups folder. Open a backup like any .kernest font.")}</p>
     <div className="appearance-top">

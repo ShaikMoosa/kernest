@@ -1,7 +1,7 @@
 // SMO-67 · Glyphs projects (.glyphsproject): the Project window's calls to the app.
 
 import { invoke } from "@tauri-apps/api/core";
-import { isTauri, type ExportReport, type Instance } from "./backend";
+import { isTauri, type ExportReport, type Instance, type VariableFontSetting } from "./backend";
 
 export interface ProjectAxis {
   tag: string;
@@ -20,8 +20,7 @@ export interface ProjectView {
   familyName: string;
   axes: ProjectAxis[];
   instances: Instance[];
-  /** Variable font settings: kept and exported, not edited here. */
-  variableFonts: string[];
+  variableFonts: VariableFontSetting[];
   dirty: boolean;
   notes: string[];
 }
@@ -42,6 +41,7 @@ export const project = {
   setSource: (source: string) => call<ProjectView>("project_set_source", { source }),
   revert: () => call<ProjectView>("project_revert"),
   setInstances: (instances: Instance[]) => call<ProjectView>("project_set_instances", { instances }),
+  setVariableFonts: (fonts: VariableFontSetting[]) => call<ProjectView>("project_set_variable_fonts", { fonts }),
   setExportFolder: (folder: string | null) => call<ProjectView>("project_set_export_folder", { folder }),
   save: (path?: string) => call<ProjectView>("project_save", { path: path ?? null }),
   close: () => call<void>("project_close"),

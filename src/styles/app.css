@@ -2031,3 +2031,8 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 .tt-point-no { font: 500 11px var(--k-font-ui); fill: var(--k-text-secondary); }
 .tt-hints .tt-triple .tt-mark { stroke-dasharray: 3 2; }
 .annot-palette.tt-panel { left: auto; inset-inline-start: var(--k-space-12); inset-inline-end: 314px; transform: none; margin-inline: auto; width: fit-content; max-width: calc(100% - 326px); justify-content: center; }
+
+.shortcut-group { padding-block: var(--k-space-8) var(--k-space-4); text-transform: uppercase; }
+.fea-snippet-group { padding: var(--k-space-8) var(--k-space-8) var(--k-space-4); text-transform: uppercase; }
+.project-variable-item { display: flex; flex-direction: column; gap: var(--k-space-4); margin-block-end: var(--k-space-8); }
+.project-variable-item .text-input { min-width: 0; flex: 1; }

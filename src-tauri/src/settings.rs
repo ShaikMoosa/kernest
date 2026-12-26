@@ -194,6 +194,18 @@ pub fn record_milestone(state: State<SettingsState>, milestone: String) -> CmdRe
 }
 
 #[tauri::command]
+pub fn set_update_beta(state: State<SettingsState>, beta: bool) -> CmdResult<Settings> {
+    change(&state, |s| {
+        s.updates.beta = beta;
+        // The last answer was for the other channel: ask again.
+        s.updates.last_checked = None;
+        s.updates.latest_version = None;
+        s.updates.latest_notes = None;
+        Ok(())
+    })
+}
+
+#[tauri::command]
 pub fn set_update_check(state: State<SettingsState>, enabled: bool) -> CmdResult<Settings> {
     change(&state, |s| {
         s.updates.enabled = enabled;

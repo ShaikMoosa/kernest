@@ -65,19 +65,18 @@ pub async fn import_font(
     path: String,
     face: Option<u32>,
 ) -> CmdResult<ImportView> {
-    let keep_names = settings
-        .0
-        .lock()
-        .map_err(|_| "Internal error: settings lock poisoned")?
-        .user
-        .keep_imported_names;
+    let user = crate::script::settings_of(&settings)?.user;
+    let keep_names = user.keep_imported_names;
     let source = resolve(Path::new(path.trim()));
     let src = source.clone();
-    let imported = tauri::async_runtime::spawn_blocking(move || {
+    let mut imported = tauri::async_runtime::spawn_blocking(move || {
         import_with_names(&src, face.unwrap_or(0), keep_names)
     })
     .await
     .map_err(|e| format!("Import stopped unexpectedly: {e}"))??;
+    if user.disable_alignment_on_import {
+        kernest_core::anchors::disable_automatic_alignment(&mut imported.font);
+    }
     // Custom glyph data next to the source file applies, as in Glyphs (SMO-57).
     crate::commands::load_custom_glyph_data(kernest_core::displayparams::glyph_data_dir(
         &imported.font,
@@ -100,16 +99,15 @@ pub async fn open_glyphs(
     settings: State<'_, crate::settings::SettingsState>,
     path: String,
 ) -> CmdResult<ImportView> {
-    let keep_names = settings
-        .0
-        .lock()
-        .map_err(|_| "Internal error: settings lock poisoned")?
-        .user
-        .keep_imported_names;
+    let user = crate::script::settings_of(&settings)?.user;
+    let keep_names = user.keep_imported_names;
     let source = resolve(Path::new(path.trim()));
     let file = source.clone();
     let (mut imported, kept, ufo) = tauri::async_runtime::spawn_blocking(move || {
         let mut imported = import(&file)?;
+        if user.disable_alignment_on_import {
+            kernest_core::anchors::disable_automatic_alignment(&mut imported.font);
+        }
         let ufo = kernest_import::UfoInPlace::open(&file, &imported.font);
         let kept = match ufo {
             Some(_) => None,

@@ -13,6 +13,7 @@ import { defaultPreviewText } from "./lib/previewPane";
 import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UndoStep, type UserSettings } from "./lib/backend";
 import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource} from "./lib/desktop";
 import { TitleBar, type Menu, type MenuItem } from "./components/TitleBar";
+import { menuActions, withShortcuts, type MenuAction } from "./lib/menuActions";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut, scriptActionId } from "./lib/shortcuts";
 import { logScripts, quietScripts } from "./lib/scriptConsole";
 import { loadTheme, saveTheme, type ThemePref } from "./lib/theme";
@@ -711,22 +712,37 @@ export default function App() {
     }
     // Unsaved changes are asked about first: Cancel leaves everything as it is.
     if (!here && !(await confirmDiscard())) return;
-    let view: Pick<FontView, "glyphs"> | undefined;
+    let view: Pick<FontView, "glyphs" | "masters"> | undefined;
     if (here) view = font;
     else if (opens) view = await openPath(file, true);
     else if (kind === "source" || kind === "compiled") view = await importPath(link.path, true);
     else if (isProjectPath(link.path)) await openProjectAt(link.path);
     // No font loaded (Cancel, a file that can't be read, a project): no tabs.
-    if (!view || !link.glyphs.length) return;
+    if (!view || !(link.glyphs.length || link.productions.length || link.layer)) return;
+    if (link.layer) {
+      const wanted = link.layer.toLowerCase();
+      const master = view.masters.find((m) => m.name.toLowerCase() === wanted || m.id === link.layer);
+      if (master) await backend.fontView(master.id).then(show, fail);
+      else setToast({ kind: "info", text: t("The font has no master named {name}.", { name: link.layer }) });
+    }
     const names = new Set(view.glyphs.map((g) => g.name));
-    link.glyphs.filter((g) => names.has(g)).forEach((g) => openGlyph(g));
+    const found = link.glyphs.filter((g) => names.has(g));
     const missing = link.glyphs.filter((g) => !names.has(g));
+    for (const wanted of link.productions) {
+      // Its production name, its own name, or the code point a uniXXXX name stands for.
+      const code = /^uni([0-9A-F]{4})$/.exec(wanted)?.[1];
+      const g = view.glyphs.find((x) => x.productionName === wanted) ?? view.glyphs.find((x) => x.name === wanted)
+        ?? (code ? view.glyphs.find((x) => x.unicodes.includes(code)) : undefined);
+      if (g) found.push(g.name);
+      else missing.push(wanted);
+    }
+    found.forEach((g) => openGlyph(g));
     if (missing.length) setToast({ kind: "info", text: t("The font has no glyph named {names}.", { names: missing.join(", ") }) });
   });
   // kernest:// links, at launch and from a second launch.
   useEffect(() => {
     if (!isTauri) return;
-    backend.takeLaunchLinks().then((links) => { if (links[0]) openLink(links[0]); }, () => {});
+    backend.takeLaunchLinks().then(async (links) => { for (const link of links) await openLink(link); }, () => {});
     const off = getCurrentWindow().listen<KernestLink>("open-link", (e) => { openLink(e.payload); });
     return () => { off.then((f) => f()); };
   }, []);
@@ -1633,6 +1649,9 @@ export default function App() {
     "duplicate": () => sendEditCommand("duplicate"),
   }), [showNewFont, open, importSource, save, saveAs, active, closeTabRemembered, closeFont, openInfo, undoRedo, newTextTab, openKerning, showAddGlyphs, removeGlyphs, glyphTargets, setAnchors, repeatFilter, toggleMetrics, toggleAnchors, toggleGuides, toggleBackground, toggleBoundingBox, toggleCompatibility, showSidebar, toggleSidebar, openMacro, togglePreview, openPreviewWindow]);
 
+  /** The menu items that can be given shortcuts, as of the last render. */
+  const menuActionsRef = useRef<MenuAction[]>([]);
+
   // Windows shortcuts (Ctrl, not Cmd), honouring any rebinding stored in settings.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1670,6 +1689,18 @@ export default function App() {
         if (script) {
           e.preventDefault();
           runScriptPath(script.path, script.name);
+          return;
+        }
+      }
+      // Shortcuts given to menu items.
+      if (!inField) {
+        const item = menuActionsRef.current.find((x) => {
+          const s = parseShortcut(settings.shortcuts[x.id] ?? "");
+          return s && matchShortcut(e, s);
+        });
+        if (item?.run) {
+          e.preventDefault();
+          item.run();
           return;
         }
       }
@@ -2030,6 +2061,7 @@ export default function App() {
       ],
     },
   ];
+  menuActionsRef.current = menuActions(menus, new Set(scripts.map((x) => x.name)));
 
   const title = font ? `${font.path ? fileName(font.path.replace(/[\\/]+$/, "")) : font.familyName}${status.dirty ? ` • ${t("Edited")}` : ""} — Kernest` : "Kernest";
 
@@ -2041,7 +2073,7 @@ export default function App() {
 
   return (
     <div className={`app${viewClasses}`}>
-      <TitleBar title={title} menus={menus} onSearch={() => setMenuSearch(true)} />
+      <TitleBar title={title} menus={withShortcuts(menus, settings.shortcuts)} onSearch={() => setMenuSearch(true)} />
       {updateInfo?.available && updateInfo.latestVersion !== dismissedUpdate && (settings.updates.enabled || manualUpdateCheck) && (
         <div className="update-notice" role="status">
           <svg className="update-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor" /></svg>
@@ -2331,7 +2363,7 @@ export default function App() {
           onApply={applyPluginFilter}
         />
       )}
-      {menuSearch && <MenuSearch menus={menus} onClose={() => setMenuSearch(false)} />}
+      {menuSearch && <MenuSearch menus={withShortcuts(menus, settings.shortcuts)} onClose={() => setMenuSearch(false)} />}
       {tabMenu && <ContextMenu x={tabMenu.x} y={tabMenu.y} label={t("Tab")} onClose={closeTabMenu} items={[
         { label: t("Close Tab"), shortcut: shortcutText("close"), onSelect: () => closeTabRemembered(tabMenu.id) },
         { label: t("Close Other Tabs"), onSelect: tabs.length > 1 ? () => { for (const other of tabs) if (other !== tabMenu.id) closeTabRemembered(other); setActive(tabMenu.id); } : undefined },
@@ -2351,6 +2383,7 @@ export default function App() {
           onAppearance={changeAppearance}
           onUser={changeUser}
           onToggleUpdates={toggleUpdates}
+          onToggleBeta={async (beta) => { setSettings(await backend.setUpdateBeta(beta)); }}
           onCheckUpdates={checkForUpdates}
           plugins={plugins}
           scripts={scripts}
@@ -2358,6 +2391,7 @@ export default function App() {
           onSetPluginEnabled={setPluginEnabled}
           onSetShortcut={setShortcut}
           onResetShortcuts={resetShortcuts}
+          menuActions={menuActionsRef.current}
           onSetPythonPath={setPythonPath}
           onOpenPluginsFolder={openPluginsFolder}
           onReloadPlugins={reloadPlugins}

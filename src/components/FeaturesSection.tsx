@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { backend, type DocStatus, type FeatureSnippet, type FeaturesView } from "../lib/backend";
 import { featureOutline, insertSnippet, moveItem } from "../lib/featureList";
 import { t, translateMessage } from "../lib/i18n";
@@ -160,14 +160,18 @@ export function FeaturesSection({ version, onChanged, onError }: Props) {
           <button type="button" className="btn btn-secondary btn-sm" aria-haspopup="menu" aria-expanded={snippets !== null} onClick={openSnippets}>{t("Snippets")} ▾</button>
           {snippets && (
             <div className="menu fea-snippet-menu" role="menu" tabIndex={-1} ref={menuRef} onKeyDown={menuKey}>
-              {snippets.map((sn, i) => (
-                <button key={i} type="button" role="menuitem" className="menu-item" disabled={!!sn.error}
-                  title={sn.error ? translateMessage(sn.error) : sn.code}
-                  onClick={() => insert(sn.code)}>
-                  <span>{sn.source ? sn.title : translateMessage(sn.title)}</span>
-                  {sn.source && <span className="menu-shortcut">{sn.error ? t("Can't read") : sn.source}</span>}
-                </button>
+              {[...snippets].sort((a, b) => (a.group ?? "").localeCompare(b.group ?? "")).map((sn, i, all) => (
+                <Fragment key={i}>
+                  {sn.group && all[i - 1]?.group !== sn.group && <div className="k-caption muted fea-snippet-group" role="presentation">{sn.group}</div>}
+                  <button type="button" role="menuitem" className="menu-item" disabled={!!sn.error}
+                    title={sn.error ? translateMessage(sn.error) : sn.code}
+                    onClick={() => insert(sn.code)}>
+                    <span>{sn.source ? sn.title : translateMessage(sn.title)}</span>
+                    {sn.source && <span className="menu-shortcut">{sn.error ? t("Can't read") : sn.source}</span>}
+                  </button>
+                </Fragment>
               ))}
+              <button type="button" role="menuitem" className="menu-item" onClick={() => { setSnippets(null); backend.showSnippetFolder().catch(onError); }}>{t("Show snippet folder")}</button>
             </div>
           )}
         </div>

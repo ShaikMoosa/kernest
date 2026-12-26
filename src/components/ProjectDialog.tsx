@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { errorMessage, isTauri, type Instance } from "../lib/backend";
 import { project, type ProjectFormats, type ProjectView } from "../lib/project";
-import { duplicateInstance, moveItem, newInstance } from "../lib/projectList";
+import { duplicateInstance, exportFolderOf, moveItem, newInstance, withExportFolder } from "../lib/projectList";
+import { VariableFontList } from "./VariableFontList";
 import { CloseIcon, FolderIcon } from "./Icons";
 import { t, tn, translateMessage } from "../lib/i18n";
 
@@ -45,6 +46,7 @@ export function ProjectDialog({ view, onChange, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  const [dragged, setDragged] = useState<number | null>(null);
 
   useEffect(() => {
     setDraft(view.instances);
@@ -162,14 +164,19 @@ export function ProjectDialog({ view, onChange, onClose }: Props) {
                   <label key={key} className="check-row"><input type="checkbox" checked={formats[key]} disabled={busy || (key === "variable" && view.axes.length === 0)} onChange={(e) => setFormats({ ...formats, [key]: e.target.checked })} /> <span className="k-body">{label}</span></label>
                 ))}
               </fieldset>
-              {view.variableFonts.length > 0 && <p className="k-caption muted">{t("Variable font settings: {names}", { names: view.variableFonts.join(", ") })}</p>}
+              {view.axes.length > 0 && <VariableFontList fonts={view.variableFonts} axes={view.axes} family={view.familyName} busy={busy}
+                onChange={(fonts) => run(() => project.setVariableFonts(fonts))} />}
             </div>
           ) : (
             <div className="project-instances">
               <div className="project-list">
                 <ul aria-label={t("Instances")}>
                   {draft.map((inst, i) => (
-                    <li key={`${inst.familyName ?? ""}-${inst.name}-${i}`}>
+                    <li key={`${inst.familyName ?? ""}-${inst.name}-${i}`} draggable={!busy}
+                      onDragStart={(e) => { e.dataTransfer.setData("text/plain", inst.name); e.dataTransfer.effectAllowed = "move"; setDragged(i); }}
+                      onDragEnd={() => setDragged(null)}
+                      onDragOver={(e) => { if (dragged !== null) e.preventDefault(); }}
+                      onDrop={(e) => { e.preventDefault(); if (dragged !== null && dragged !== i) commit(moveItem(draft, dragged, i - dragged), i); setDragged(null); }}>
                       <button type="button" className={`project-item${i === selected ? " is-selected" : ""}${inst.export === false ? " muted" : ""}`} aria-pressed={i === selected} onClick={() => setSelected(i)}>
                         <span className="k-body">{inst.name}</span>
                         {inst.familyName && <span className="k-caption muted">{inst.familyName}</span>}
@@ -204,6 +211,8 @@ export function ProjectDialog({ view, onChange, onClose }: Props) {
                     onChange={(e) => { const v = classValue(e.target.value); if (v !== null) edit({ weightClass: v }, false); }} onBlur={() => commit(draft)} /></label>
                   <label className="field"><span className="k-caption muted">{t("Width class")}</span><input className="text-input" type="number" min={1} max={9} value={current.widthClass ?? ""} placeholder={t("Automatic")} disabled={busy}
                     onChange={(e) => { const v = classValue(e.target.value); if (v !== null) edit({ widthClass: v }, false); }} onBlur={() => commit(draft)} /></label>
+                  <label className="field"><span className="k-caption muted">{t("Export Folder")}</span><input className="text-input" value={exportFolderOf(current.customParameters)} placeholder={t("A folder inside the export destination")} disabled={busy}
+                    onChange={(e) => edit({ customParameters: withExportFolder(current.customParameters, e.target.value) }, false)} onBlur={() => commit(draft)} /></label>
                   <p className="k-caption muted">{t("Other instance settings (naming, custom parameters, glyph changes) are kept as they are; edit them in the font's Font settings › Exports and use the font's instances again.")}</p>
                 </div>
               ) : <div className="project-editor" />}

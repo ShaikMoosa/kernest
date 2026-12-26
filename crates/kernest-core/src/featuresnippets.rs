@@ -12,6 +12,8 @@ use serde::Serialize;
 pub struct Snippet {
     pub title: String,
     pub code: String,
+    /// The heading it is listed under; empty for none.
+    pub group: String,
 }
 
 /// The snippets Kernest ships, available without any file.
@@ -58,6 +60,7 @@ pub fn builtin() -> Vec<Snippet> {
     .map(|(title, code)| Snippet {
         title: title.to_string(),
         code: code.to_string(),
+        group: String::new(),
     })
     .collect()
 }
@@ -89,53 +92,47 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Vec<Snippet>, String> {
     Ok(snippets)
 }
 
+/// A list of entries, or a dictionary of title to code. An entry may name its
+/// `group`; in a dictionary, a dictionary inside it is a group of that name.
 fn from_json(value: &serde_json::Value) -> Option<Vec<Snippet>> {
+    let entry = |title: &str, code: &str, group: &str| Snippet {
+        title: title.to_string(),
+        code: code.to_string(),
+        group: group.to_string(),
+    };
     match value {
         serde_json::Value::Array(items) => items
             .iter()
             .map(|item| {
-                Some(Snippet {
-                    title: item.get("title")?.as_str()?.to_string(),
-                    code: item.get("code")?.as_str()?.to_string(),
-                })
+                let group = item.get("group").and_then(|g| g.as_str()).unwrap_or("");
+                Some(entry(
+                    item.get("title")?.as_str()?,
+                    item.get("code")?.as_str()?,
+                    group,
+                ))
             })
             .collect(),
-        serde_json::Value::Object(map) => map
-            .iter()
-            .map(|(title, code)| {
-                Some(Snippet {
-                    title: title.clone(),
-                    code: code.as_str()?.to_string(),
-                })
-            })
-            .collect(),
+        serde_json::Value::Object(map) => {
+            let mut out = Vec::new();
+            for (title, value) in map {
+                match value {
+                    serde_json::Value::String(code) => out.push(entry(title, code, "")),
+                    serde_json::Value::Object(group) => {
+                        for (name, code) in group {
+                            out.push(entry(name, code.as_str()?, title));
+                        }
+                    }
+                    _ => return None,
+                }
+            }
+            Some(out)
+        }
         _ => None,
     }
 }
 
 fn from_plist(value: &plist::Value) -> Option<Vec<Snippet>> {
-    match value {
-        plist::Value::Array(items) => items
-            .iter()
-            .map(|item| {
-                let d = item.as_dictionary()?;
-                Some(Snippet {
-                    title: d.get("title")?.as_string()?.to_string(),
-                    code: d.get("code")?.as_string()?.to_string(),
-                })
-            })
-            .collect(),
-        plist::Value::Dictionary(d) => d
-            .iter()
-            .map(|(title, code)| {
-                Some(Snippet {
-                    title: title.clone(),
-                    code: code.as_string()?.to_string(),
-                })
-            })
-            .collect(),
-        _ => None,
-    }
+    from_json(&serde_json::to_value(value).ok()?)
 }
 
 #[cfg(test)]
@@ -156,9 +153,15 @@ mod tests {
             s,
             vec![Snippet {
                 title: "Alt a".into(),
-                code: "sub a by a.alt;".into()
+                code: "sub a by a.alt;".into(),
+                group: String::new(),
             }]
         );
+        let grouped = br#"{"Sets":{"One":"a"},"Two":"b"}"#;
+        let mut s = parse("FeatureSnippets.json", grouped).unwrap();
+        s.sort_by(|a, b| a.title.cmp(&b.title));
+        let pairs: Vec<_> = s.iter().map(|x| (&x.group[..], &x.title[..])).collect();
+        assert_eq!(pairs, [("Sets", "One"), ("", "Two")]);
     }
 
     #[test]

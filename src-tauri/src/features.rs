@@ -160,6 +160,8 @@ pub struct SnippetView {
     code: String,
     /// The file it came from; empty for Kernest's own.
     source: String,
+    /// The heading it is listed under.
+    group: String,
     /// Why the file couldn't be read; the entry then has no code.
     error: Option<String>,
 }
@@ -171,11 +173,23 @@ pub fn feature_snippets() -> Vec<SnippetView> {
     snippet_views(&crate::settings::kernest_dir())
 }
 
+/// Opens the folder that `FeatureSnippets*` files are read from.
+#[tauri::command]
+pub fn show_snippet_folder(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let dir = crate::settings::kernest_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create the folder: {e}"))?;
+    app.opener()
+        .open_path(dir.to_string_lossy().to_string(), None::<&str>)
+        .map_err(|e| format!("Could not open the folder: {e}"))
+}
+
 fn snippet_views(dir: &std::path::Path) -> Vec<SnippetView> {
     let own = |s: Snippet, source: &str| SnippetView {
         title: s.title,
         code: s.code,
         source: source.to_string(),
+        group: s.group,
         error: None,
     };
     let mut out: Vec<SnippetView> = featuresnippets::builtin()
@@ -200,6 +214,7 @@ fn snippet_views(dir: &std::path::Path) -> Vec<SnippetView> {
                 title: name.clone(),
                 code: String::new(),
                 source: name,
+                group: String::new(),
                 error: Some(message),
             }),
         }

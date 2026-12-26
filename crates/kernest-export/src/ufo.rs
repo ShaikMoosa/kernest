@@ -518,7 +518,8 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     info.x_height = Some(src.metrics.x_height);
     info.italic_angle = Some(-src.metrics.italic_angle);
     // Text tokens such as {{{year}}} are filled in for this font (SMO-75).
-    let tokens = kernest_core::tokens::TokenValues::for_export(font, family, src.style_name);
+    let tokens = kernest_core::tokens::TokenValues::for_export(font, family, src.style_name)
+        .at(&src.location);
     let fill = |v: &Option<String>| {
         v.as_deref()
             .map(|t| kernest_core::tokens::expand(t, &tokens))
@@ -573,13 +574,14 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     // Naming overrides (Glyphs naming parameters) and name table entries.
     if let Some(n) = inst.map(|i| &i.names) {
         if let Some(v) = &n.postscript_font_name {
-            info.postscript_font_name = Some(v.clone());
+            info.postscript_font_name = Some(kernest_core::tokens::expand(v, &tokens));
         }
         if let Some(v) = &n.compatible_full_name {
-            info.open_type_name_compatible_full_name = Some(v.clone());
+            info.open_type_name_compatible_full_name =
+                Some(kernest_core::tokens::expand(v, &tokens));
         }
         if let Some(v) = &n.style_map_family_name {
-            info.style_map_family_name = Some(v.clone());
+            info.style_map_family_name = Some(kernest_core::tokens::expand(v, &tokens));
         }
     }
     let records = name_records(font, inst);
@@ -963,6 +965,10 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
             ufo.features.push('\n');
         }
         ufo.features.push_str(&code);
+    }
+    // Feature names and the like may hold text tokens (SMO-503).
+    if ufo.features.contains("{{{") {
+        ufo.features = kernest_core::tokens::expand(&ufo.features, &tokens);
     }
     add_vertical_metrics(src, &mut ufo);
     Ok(ufo)

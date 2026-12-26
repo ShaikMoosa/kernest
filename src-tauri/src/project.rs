@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
-use kernest_core::{Font, Instance};
+use kernest_core::{Font, Instance, VariableFontSetting};
 use kernest_export::{export, ExportOptions, ExportReport};
 use serde::Serialize;
 use tauri::State;
@@ -44,8 +44,7 @@ pub struct ProjectView {
     family_name: String,
     axes: Vec<AxisView>,
     instances: Vec<Instance>,
-    /// Variable font settings are kept and exported but not edited here.
-    variable_fonts: Vec<String>,
+    variable_fonts: Vec<VariableFontSetting>,
     dirty: bool,
     notes: Vec<String>,
 }
@@ -83,12 +82,7 @@ fn view(p: &Project) -> ProjectView {
             })
             .collect(),
         instances: p.font.instances.clone(),
-        variable_fonts: p
-            .font
-            .variable_fonts
-            .iter()
-            .map(|v| v.name.clone())
-            .collect(),
+        variable_fonts: p.font.variable_fonts.clone(),
         dirty: p.dirty,
         notes: p.notes.clone(),
     }
@@ -198,6 +192,25 @@ pub fn set_instances(p: &mut Project, instances: Vec<Instance>) -> CmdResult<()>
     Ok(())
 }
 
+pub fn set_variable_fonts(p: &mut Project, fonts: Vec<VariableFontSetting>) -> CmdResult<()> {
+    let mut files = std::collections::HashSet::new();
+    for v in &fonts {
+        let file = v.file_name.trim();
+        if v.name.trim().is_empty() || file.is_empty() {
+            return Err("Every variable font needs a name and a file name.".into());
+        }
+        if file.contains(['/', '\\', ':']) || file.contains("..") {
+            return Err(format!("\"{file}\" isn't a file name."));
+        }
+        if !files.insert(file.to_lowercase()) {
+            return Err(format!("Two variable fonts use the file name \"{file}\"."));
+        }
+    }
+    p.font.variable_fonts = fonts;
+    p.dirty = true;
+    Ok(())
+}
+
 pub fn save(p: &mut Project, path: Option<&Path>) -> CmdResult<()> {
     let target = match path {
         Some(t) => t.to_path_buf(),
@@ -243,6 +256,17 @@ pub fn project_revert(state: State<ProjectState>) -> CmdResult<ProjectView> {
     let mut g = lock(&state)?;
     let p = current(&mut g)?;
     revert(p)?;
+    Ok(view(p))
+}
+
+#[tauri::command]
+pub fn project_set_variable_fonts(
+    state: State<ProjectState>,
+    fonts: Vec<VariableFontSetting>,
+) -> CmdResult<ProjectView> {
+    let mut g = lock(&state)?;
+    let p = current(&mut g)?;
+    set_variable_fonts(p, fonts)?;
     Ok(view(p))
 }
 
