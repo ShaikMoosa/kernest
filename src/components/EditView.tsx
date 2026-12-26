@@ -1,32 +1,24 @@
 import { askUser } from "../lib/confirm";
 import { corners, cropTo, imageBounds, resize, rotate, shownPart, toImage, transformImage } from "../lib/imageTransform";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { componentMatrix, componentParts, endNear, featureT, insertOnSegment, joinEnds, mirrorHandle, nearestT, nudgeProportional, openAt } from "../lib/pathGestures";
+import { endNear, featureT, insertOnSegment, joinEnds, mirrorHandle, nearestT, nudgeProportional, openAt } from "../lib/pathGestures";
 import { TextGlyphList } from "./TextGlyphList";
 import { useSimpleMode } from "../lib/mode";
-import { boxPoint, boxValue, showHandle } from "../lib/smartBox";
-import { timing } from "../lib/hoiTiming";
-import { type PluginInfo, type PluginParams, backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type ComponentEdit, type ComponentView, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type SmartAxis, type TextItem } from "../lib/backend";
+import { boxValue, showHandle } from "../lib/smartBox";
+import { type PluginInfo, type PluginParams, backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type TextItem } from "../lib/backend";
 import { gridLines, xLineFor } from "../lib/displayGrid";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
 import { SmartDialog, type SmartDialogMode, type SmartSettings } from "./SmartDialog";
-import {
-  clonePaths, deleteSelection, ellipsePath, handleOwner, isOn, moveSelection, mulAffine, nodeKey, ORIGIN_LABELS, originPoint, parseKey, pathsToSvg, rectPath, svgBounds,
-  type Bounds, type EditNode, type EditPath, penPoints, pointAt, type PenPoint, type StrokeCap,
-} from "../lib/outline";
-import { AddIcon, CloseIcon, SearchIcon } from "./Icons";
+import { clonePaths, deleteSelection, ellipsePath, isOn, moveSelection, mulAffine, nodeKey, originPoint, parseKey, pathsToSvg, rectPath, svgBounds, type Bounds, type EditPath, penPoints } from "../lib/outline";
 import { LeftRail } from "./LeftRail";
 import { pickImage, pickPng, pickSvgDrawing } from "../lib/desktop";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { t, tn, translateMessage } from "../lib/i18n";
 import { poleName } from "../lib/poleName";
 import { magneticSnap } from "../lib/snap";
-import { handleInfo, referencePoint, scaleSelection, selectedBounds, selectionCounts, setHandleLength, setHandleOffset, twoPointDistance } from "../lib/infoMeasure";
-import { classifyHeight, zoneRange, type ZoneMark } from "../lib/zones";
+import { scaleSelection, selectedBounds, selectionCounts } from "../lib/infoMeasure";
 import { combineSelection, extendLasso, insidePolygon, isLassoClick, selectModeFor, type LassoPt, type SelectMode } from "../lib/lasso";
-import { ColorGlyph } from "./ColorGlyph";
-import { GradientKnobs } from "./GradientKnobs";
 import { canMake, canTriple, clearTriple, hasHint, hintsFor, indexOfHint, makeDelta, makeHints, makeTriple, MARKER_ON_NODE, pickNode, removeHint, reverseHint } from "../lib/ttHints";
 import { TtPanel, type TtChoice } from "./TtPanel";
 import { PaintDialog } from "./PaintDialog";
@@ -36,166 +28,49 @@ import { guideAngle, guideShows } from "../lib/guides";
 import { defaultPreviewText } from "../lib/previewPane";
 import { ContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./TitleBar";
-import { HANDLES, gaps, handlePoint, resizeFor, rotatePoint, turnBy } from "../lib/shapeBox";
+import { HANDLES, handlePoint, resizeFor, rotatePoint, turnBy } from "../lib/shapeBox";
 import { PluginPalettes } from "./PluginPalettes";
 import { EditToolbar, TOOLS, ViewControls, toolKey, toolName, type Tool } from "./EditToolbar";
 import { loadPreset, subscribePreset } from "../lib/preset";
-import { formatDistance, guideSegment, rulerAngle } from "../lib/measureLine";
-import { MeasureLabels } from "./MeasureLabels";
+import { guideSegment } from "../lib/measureLine";
 import { CanvasScrollBars } from "./CanvasScrollBars";
 import { boundsOf } from "../lib/scrollBars";
-import { ARROW_LENGTH, annotationExtent, annotationHandle, dragHandle, moveAnnotations, noteBox, removeAnnotations, segmentDistance } from "../lib/annotations";
-import { inflectionPoints, zoomToRect, zoomView } from "../lib/editTools";
+import { annotationExtent, annotationHandle, dragHandle, moveAnnotations, noteBox, removeAnnotations, segmentDistance } from "../lib/annotations";
+import { zoomToRect, zoomView } from "../lib/editTools";
 import { deleteKeepingShape, deleteSegments, wholePaths, withCopies } from "../lib/eraseNodes";
 import { fitStroke } from "../lib/pencil";
-import { currentTension, fitCurves, presetKey, selectionSpan, stemMatches, tensionPresets, type FitAction } from "../lib/fitTension";
+import { currentTension, fitCurves, presetKey, tensionPresets, type FitAction } from "../lib/fitTension";
 import { useFitRange } from "../lib/fitRange";
-import { FitCurveControls } from "./FitCurveControls";
-import { DimensionsNotepad } from "./DimensionsNotepad";
 import { allNodeKeys, clickNode, hitSegment, invertNodeSelection, keepSelectionOnSwitch, lineToCurve, movePointsOnly, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, penInHandle, segmentKeys, stepPoint, toggleSmooth, wheelPan, type Segment } from "../lib/editTools";
-import { MasterOverlay } from "./MasterOverlay";
 import { ShapeOrderDialog } from "./ShapeOrderDialog";
 import { labelName } from "../lib/colorLabels";
 import { getVisibleOrder, neighbourGlyph } from "../lib/visibleOrder";
-import { glyphText, glyphUnder, spacingControls, type LineGlyph } from "../lib/lineEdit";
+import { glyphText, spacingControls, type LineGlyph } from "../lib/lineEdit";
 import { MetricField } from "./MetricField";
-import { PsHintLayer } from "./PsHintLayer";
-import { PsHintPanel } from "./PsHintPanel";
-import { linkHints, unlinked } from "../lib/psHints";
-
-type AnnotSub = "select" | Annotation["kind"];
-interface Pt { x: number; y: number }
-interface View { s: number; ox: number; oy: number }
-/** A component as drawn: the server's outline plus a live offset while dragging. */
-interface Comp extends ComponentView { dx: number; dy: number }
-type GuideScope = "local" | "global";
-interface GuideRef { scope: GuideScope; index: number }
-
-const SELECT_SHAPE_KEY = "kernest.selectShape";
-/** Height the floating tool bar takes at the bottom of the canvas, with its margin (px). */
-const TOOLBAR_SPACE = 88;
-function storedSelectShape(): "rect" | "lasso" {
-  try { return localStorage.getItem(SELECT_SHAPE_KEY) === "lasso" ? "lasso" : "rect"; } catch { return "rect"; }
-}
-
-/** The Transform panel's align and distribute buttons: operation, label, icon. */
-const ALIGN_BUTTONS: [AlignOp, string, React.ReactNode][] = [
-  ["left", "Align left", <><path d="M4 3v18" /><rect x="7" y="6" width="11" height="4" rx="1" /><rect x="7" y="14" width="7" height="4" rx="1" /></>],
-  ["h-center", "Align centres horizontally", <><path d="M12 3v18" /><rect x="5" y="6" width="14" height="4" rx="1" /><rect x="8" y="14" width="8" height="4" rx="1" /></>],
-  ["right", "Align right", <><path d="M20 3v18" /><rect x="6" y="6" width="11" height="4" rx="1" /><rect x="10" y="14" width="7" height="4" rx="1" /></>],
-  ["top", "Align top", <><path d="M3 4h18" /><rect x="6" y="7" width="4" height="11" rx="1" /><rect x="14" y="7" width="4" height="7" rx="1" /></>],
-  ["v-center", "Align middles vertically", <><path d="M3 12h18" /><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="8" width="4" height="8" rx="1" /></>],
-  ["bottom", "Align bottom", <><path d="M3 20h18" /><rect x="6" y="6" width="4" height="11" rx="1" /><rect x="14" y="10" width="4" height="7" rx="1" /></>],
-  ["distribute-h", "Distribute horizontally (equal gaps)", <><path d="M3 4v16M21 4v16" /><rect x="6" y="8" width="3" height="8" rx="1" /><rect x="15" y="8" width="3" height="8" rx="1" /><rect x="10.5" y="8" width="3" height="8" rx="1" /></>],
-  ["distribute-v", "Distribute vertically (equal gaps)", <><path d="M4 3h16M4 21h16" /><rect x="8" y="6" width="8" height="3" rx="1" /><rect x="8" y="10.5" width="8" height="3" rx="1" /><rect x="8" y="15" width="8" height="3" rx="1" /></>],
-];
-
-/** The Transform panel's boolean buttons: operation, label, icon (two overlapping squares). */
-const BOOLEAN_BUTTONS: ["union" | "subtract" | "intersect", string, React.ReactNode][] = [
-  ["union", "Union: merge the selected paths (all paths when none is selected)", <path d="M4 4h10v6h6v10H10v-6H4z" fill="currentColor" fillOpacity="0.35" />],
-  ["subtract", "Subtract: take the selected paths away from the others (the frontmost when none is selected)", <><path d="M4 4h10v6h-4v4H4z" fill="currentColor" fillOpacity="0.35" /><rect x="10" y="10" width="10" height="10" strokeDasharray="2 2" /></>],
-  ["intersect", "Intersect: keep where the selected paths overlap the others", <><rect x="4" y="4" width="10" height="10" strokeDasharray="2 2" /><rect x="10" y="10" width="10" height="10" strokeDasharray="2 2" /><rect x="10" y="10" width="4" height="4" fill="currentColor" fillOpacity="0.6" /></>],
-];
-
-const HIT = 7; // px
-const EDGE = 10; // px strip at the canvas border: dragging from it pulls out a new guide
-
-/** Commands sent from the app menus to the active Edit View. */
-export type EditCommand = "add-component" | "cut" | "copy" | "paste" | "correct-direction" | "add-extremes" | "add-inflections" | "remove-overlap" | "to-cubic" | "to-quadratic"
-  | "edit-background" | "to-background" | "add-to-background" | "swap-background" | "clear-background"
-  | "open-corner" | "reconnect-nodes" | "connect-nodes" | "close-open-paths" | "make-node-first" | "reverse-contours" | "tidy-up" | "round-coordinates"
-  | "harmonize" | "super-smooth" | "align-selection" | "component-from-selection" | "union" | "subtract" | "intersect" | "focus-path" | "clear-focus"
-  | "select-all" | "deselect-all" | "invert-selection" | "zoom-in" | "zoom-out" | "zoom-fit" | "zoom-actual" | "zoom-selection" | "duplicate" | "delete" | "delete-open" | "shape-order" | "copy-svg";
+import { linkHints } from "../lib/psHints";
+import { AnnotSub, Pt, View, Comp, GuideScope, GuideRef, SELECT_SHAPE_KEY, TOOLBAR_SPACE, storedSelectShape, ALIGN_BUTTONS, HIT, EDGE, EditCommand, clipboard, ownClip, writeClipboard, toEdit, movedByHand, fromView, middle, pixelCells, selectionLabel, hoiAt, hint } from "./editor/shared";
+import { ComponentPicker } from "./editor/parts";
+import { ComponentFromSelectionDialog } from "./editor/ComponentFromSelectionDialog";
+import { PostScriptHintsSection } from "./editor/PostScriptHintsSection";
+import { PicturesSection } from "./editor/PicturesSection";
+import { DimensionsSection } from "./editor/DimensionsSection";
+import { FitCurveSection } from "./editor/FitCurveSection";
+import { TransformSection } from "./editor/TransformSection";
+import { PartsSection } from "./editor/PartsSection";
+import { StrokeSection } from "./editor/StrokeSection";
+import { AnchorsSection } from "./editor/AnchorsSection";
+import { SpacingSection } from "./editor/SpacingSection";
+import { CombineSection } from "./editor/CombineSection";
+import { AlignSection } from "./editor/AlignSection";
+import { PositionSection } from "./editor/PositionSection";
+import { PixelGlyphDialog } from "./editor/PixelGlyphDialog";
+import { CurvesBar } from "./editor/CurvesBar";
+import { AnnotateBar } from "./editor/AnnotateBar";
+import { EditorCanvas } from "./editor/EditorCanvas";
+import { ShapesPanel } from "./editor/ShapesPanel";
+import { LayersPanel } from "./editor/LayersPanel";
+export type { EditCommand } from "./editor/shared";
 export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new CustomEvent("kernest:edit", { detail: name }));
-
-// Clipboard shared by all Edit View tabs; also mirrored to the system clipboard as JSON.
-const CLIP_MARK = "kernest-clipboard/1";
-let clipboard: { paths: EditPath[]; components: ComponentEdit[] } | null = null;
-
-/** Kernest's own copy, when that is what the clipboard text holds. */
-function ownClip(text: string): NonNullable<typeof clipboard> | null {
-  try {
-    const data = JSON.parse(text);
-    if (data?.format === CLIP_MARK && Array.isArray(data.paths) && Array.isArray(data.components)) return data;
-  } catch {
-    // Not our data.
-  }
-  return null;
-}
-
-function writeClipboard(data: NonNullable<typeof clipboard>) {
-  clipboard = data;
-  navigator.clipboard?.writeText(JSON.stringify({ format: CLIP_MARK, ...data })).catch(() => {});
-}
-
-const toEdit = (c: Comp): ComponentEdit => {
-  const t = [...c.transform];
-  t[4] += c.dx;
-  t[5] += c.dy;
-  return { base: c.base, transform: t, smart: c.smart, align: c.align, anchor: c.anchor, locked: c.locked };
-};
-// A figure (`one`, `twosuperior`, `zero.numr`) can move up or down and stay aligned:
-// alignment only places it sideways (SMO-496).
-const FIGURE = /^(zero|one|two|three|four|five|six|seven|eight|nine)(superior|inferior)?(\.|$)/;
-const movedByHand = (c: Comp, dx: number, dy: number): Comp => ({ ...c, dx: c.dx + dx, dy: c.dy + dy, align: c.align && dx === 0 && FIGURE.test(c.base) });
-const fromView = (cs: ComponentView[]): Comp[] => cs.map((c) => ({ ...c, dx: 0, dy: 0 }));
-const middle = (b: { minX: number; maxX: number; minY: number; maxY: number } | null) => (b ? { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 } : null);
-
-/** Picker for Glyph › Add Component, also used to list the glyphs that use this one. */
-function ComponentPicker({ names, exclude, onPick, onCancel, title, offerAllMasters }: { names: string[]; exclude: string; onPick: (name: string, allMasters: boolean) => void; onCancel: () => void; title?: string; offerAllMasters?: boolean }) {
-  const [q, setQ] = useState("");
-  const [allMasters, setAllMasters] = useState(false);
-  const [index, setIndex] = useState(0);
-  const shown = useMemo(() => {
-    const raw = q.trim();
-    const s = raw.toLowerCase();
-    // Exact name first (case-sensitive, then not), then prefix matches, then other matches; stable within groups.
-    const rank = (n: string) => (n === raw ? 0 : n.toLowerCase() === s ? 1 : n.toLowerCase().startsWith(s) ? 2 : 3);
-    return names
-      .filter((n) => n !== exclude && (!s || n.toLowerCase().includes(s)))
-      .map((n, i) => [n, rank(n), i] as const)
-      .sort((a, b) => a[1] - b[1] || a[2] - b[2])
-      .map(([n]) => n)
-      .slice(0, 200);
-  }, [names, exclude, q]);
-  useEffect(() => setIndex(0), [q]);
-  return (
-    <div className="scrim" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
-      <div className="dialog dialog-sm" role="dialog" aria-modal="true" aria-labelledby="add-comp-title">
-        <header className="dialog-header">
-          <h2 id="add-comp-title" className="k-subtitle">{title ?? t("Add Component")}</h2>
-          <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onCancel}><CloseIcon /></button>
-        </header>
-        <div className="dialog-body">
-          <label className="search">
-            <SearchIcon />
-            <input autoFocus placeholder={t("Glyph name")} value={q} onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown") { setIndex((i) => Math.min(i + 1, shown.length - 1)); e.preventDefault(); }
-                else if (e.key === "ArrowUp") { setIndex((i) => Math.max(i - 1, 0)); e.preventDefault(); }
-                else if (e.key === "Enter" && shown[index]) onPick(shown[index], allMasters);
-                else if (e.key === "Escape") onCancel();
-              }} />
-          </label>
-          <ul className="picker-list" role="listbox" aria-label={t("Glyphs")}>
-            {shown.map((n, i) => (
-              <li key={n} role="option" aria-selected={i === index}>
-                <button className={`list-item${i === index ? " is-selected" : ""}`} onClick={() => onPick(n, allMasters)} onMouseEnter={() => setIndex(i)}><bdi>{n}</bdi></button>
-              </li>
-            ))}
-            {shown.length === 0 && <li className="k-caption muted">{t("No glyph matches “{query}”.", { query: q })}</li>}
-          </ul>
-          {offerAllMasters && (
-            <label className="check-row">
-              <input type="checkbox" checked={allMasters} onChange={(e) => setAllMasters(e.target.checked)} />
-              <span className="k-caption">{t("Add to all masters")}</span>
-            </label>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 interface Props {
   glyph: string;
@@ -297,47 +172,6 @@ interface Props {
   startView?: View;
   onView?: (view: View) => void;
 }
-
-/** S05 · Edit View — draw and edit one glyph layer. */
-/** Why a component is drawn as a placeholder (SMO-88): the backend says so, and a
- * base missing from the glyph list counts too while the layer catches up. */
-function placeholderOf(c: ComponentView, glyphNames: Set<string>): ComponentView["placeholder"] {
-  return c.placeholder ?? (glyphNames.has(c.base) ? undefined : "missing");
-}
-
-/** SMO-72 part 4 · The pixels of a hinted outline (pixel units, y down): on where
- * the outline covers at least half of the pixel, as the Pixel preview panel draws
- * them. */
-function pixelCells(preview: TtPreview): { cells: [number, number][]; left: number; right: number; top: number; bottom: number } | null {
-  const left = -4, right = Math.ceil(preview.advance) + 4;
-  const top = -Math.ceil(preview.ppem * 1.5), bottom = Math.ceil(preview.ppem * 0.6);
-  const canvas = document.createElement("canvas");
-  canvas.width = right - left;
-  canvas.height = bottom - top;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  ctx.translate(-left, -top);
-  ctx.fill(new Path2D(preview.hinted));
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-  const cells: [number, number][] = [];
-  for (let y = 0; y < canvas.height; y++) {
-    for (let x = 0; x < canvas.width; x++) {
-      if (data[(y * canvas.width + x) * 4 + 3] >= 128) cells.push([x + left, y + top]);
-    }
-  }
-  return { cells, left, right, top, bottom };
-}
-
-/** An anchor's shape says where it sits: a diamond exactly on a metric line, a square
- * in an alignment zone, a circle anywhere else. */
-function AnchorMark({ at, shape, className }: { at: { x: number; y: number }; shape: ZoneMark; className: string }) {
-  if (shape === "line") return <rect x={-4.5} y={-4.5} width={9} height={9} transform={`translate(${at.x} ${at.y}) rotate(45)`} className={className} />;
-  if (shape === "zone") return <rect x={at.x - 4.5} y={at.y - 4.5} width={9} height={9} className={className} />;
-  return <circle cx={at.x} cy={at.y} r={5} className={className} />;
-}
-
-/** Puts the keyboard on a menu's first entry as it opens (a stable ref, so only then). */
-const focusFirstItem = (menu: HTMLDivElement | null) => menu?.querySelector("button")?.focus();
 
 export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, onView }: Props) {
   const master = masterKey ?? masterId;
@@ -3452,200 +3286,61 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         {onOpenGlyph && active && (
           <TextGlyphList heading={t("Glyphs")} masterId={master} version={version} current={glyph} title={(name) => t("Open {glyph}", { glyph: name })} onPick={(g) => onOpenGlyph(g.name)} />
         )}
-        <section className="left-section layers-panel" aria-label={t("Layers")}>
-          <div className="left-head">
-            <button type="button" className="transform-head left-toggle" aria-expanded={layersOpen} onClick={() => setLayersOpen((o) => !o)}>
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-              {t("Layers")}
-            </button>
-            <button type="button" ref={addLayerButton} className="icon-btn" aria-haspopup="menu" aria-expanded={addingLayer} aria-label={t("New layer")} title={t("New layer")} onClick={() => setAddingLayer((o) => !o)}><AddIcon size={14} /></button>
-            {addingLayer && <>
-              <span className="tool-menu-scrim" onPointerDown={() => setAddingLayer(false)} />
-              <div className="ctx-menu layer-menu" role="menu" tabIndex={-1} ref={focusFirstItem} aria-label={t("New layer")}
-                onClick={() => { setAddingLayer(false); setLayersOpen(true); }}
-                onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAddingLayer(false); addLayerButton.current?.focus(); } }}>
-                <button type="button" role="menuitem" onClick={addBackup} title={t("Save a copy of this master's drawing as a backup layer. Backups aren't exported.")}>{t("+ Backup")}</button>
-                {(!simple || layerList.some((l) => l.kind === "brace")) && <button type="button" role="menuitem" onClick={() => openLayerDialog("brace", false)} title={t("Add an intermediate (brace) layer")}>{t("+ Intermediate")}</button>}
-                {(!simple || layerList.some((l) => l.kind === "bracket")) && <button type="button" role="menuitem" onClick={() => openLayerDialog("bracket", false)} title={t("Add an alternate design (bracket layers)")}>{t("+ Alternate")}</button>}
-                {(!simple || layerList.some((l) => l.kind === "color")) && <button type="button" role="menuitem" onClick={addColorLayer} title={t("Add a colour layer (colour fonts): a drawing filled with a palette colour or gradient")}>{t("+ Colour")}</button>}
-                {(!simple || /^_(smart|part)\./.test(glyph) || layerList.some((l) => l.kind === "smart")) && <button type="button" role="menuitem" onClick={() => setSmartDialog({ kind: "axes", axes: layer?.smartAxes ?? [], poles: layerList.filter((l) => l.kind === "smart" && l.masterId === master).map((l) => ({ key: l.key, label: l.label, pole: l.pole ?? {} })) })} title={t("Make this a smart glyph: components of it get their own axes")}>{t("Smart…")}</button>}
-                {(layer?.smartAxes?.length ?? 0) > 0 && (
-                  <button type="button" role="menuitem" onClick={() => setSmartDialog({ kind: "pole", axes: layer?.smartAxes ?? [] })} title={t("Add the shape at another position on the smart axes")}>{t("+ Pole")}</button>
-                )}
-              </div>
-            </>}
-          </div>
-          {layersOpen && (
-            <div className="layers-body">
-              <ul className="layer-list" aria-label={t("Layer")}>
-                {layerList
-                  .filter((l) => !onlyMaster || (l.kind === "master" ? l.key === master : l.kind === "brace" || l.masterId === master))
-                  .filter((l) => !hideBackups || l.kind !== "backup" || l.key === masterId)
-                  .map((l) => {
-                    const current = l.key === masterId;
-                    // Another master's layers are listed (and can be drawn over) but open from there.
-                    const elsewhere = l.kind !== "master" && l.kind !== "brace" && l.masterId !== master;
-                    const switchable = (l.kind !== "master" || l.key === master) && !elsewhere;
-                    return (
-                      <li key={l.key} className={`layer-item${markedLayers.has(l.key) ? " is-marked" : ""}`}>
-                        <button type="button" className={`layer-eye${seen.has(l.key) ? " is-on" : ""}`} disabled={current} data-current={current || undefined} aria-pressed={seen.has(l.key)} aria-label={t("Show {name} over the canvas", { name: l.kind === "smart" ? poleName(l.label) : l.label })} title={t("Show {name} over the canvas", { name: l.kind === "smart" ? poleName(l.label) : l.label })}
-                          onClick={() => setSeen((old) => {
-                            const next = new Set(old);
-                            const keys = markedLayers.has(l.key) ? [...markedLayers] : [l.key];
-                            const on = !old.has(l.key);
-                            for (const k of keys) if (on) next.add(k); else next.delete(k);
-                            return next;
-                          })}>{current ? "●" : seen.has(l.key) ? "◉" : "○"}</button>
-                        <button type="button" draggable={l.kind !== "master"}
-                        onDragStart={(e) => { draggedLayer.current = l.key; e.dataTransfer.setData("text/plain", l.key); }}
-                        onDragOver={(e) => { if (draggedLayer.current) e.preventDefault(); }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          const from = layerList.find((x) => x.key === draggedLayer.current);
-                          draggedLayer.current = null;
-                          if (!from || from.key === l.key) return;
-                          // A backup dropped on its master's row becomes the master's drawing.
-                          const task = l.kind === "master" && from.kind === "backup" && l.key === from.masterId
-                            ? backend.useBackupLayer(glyph, from.key)
-                            : backend.reorderLayer(glyph, from.key, l.key);
-                          task.then((status) => { onCommitted(status); setLayersVersion((n) => n + 1); }, onError);
-                        }} aria-pressed={current} disabled={!switchable} className={`layer-row${current ? " is-selected" : ""}`}
-                          title={switchable ? undefined : t("Switch masters with the Master list at the top of the window")}
-                          onClick={(e) => {
-                            if (e.ctrlKey) { setMarkedLayers((old) => { const next = new Set(old); if (!next.delete(l.key)) next.add(l.key); return next; }); return; }
-                            setMarkedLayers(new Set());
-                            onPickLayer?.(l.key);
-                          }}>
-                          {l.labelColor && <span className="color-swatch" style={{ background: `rgb(${l.labelColor[0]} ${l.labelColor[1]} ${l.labelColor[2]} / ${(l.labelColor[3] / 255).toFixed(3)})` }} title={t("Layer colour")}><span className="sr-only">{t("Layer colour")}</span></span>}
-                          <span className="layer-name">{l.kind === "brace" ? `{${l.label}}` : l.kind === "color" ? t("Colour {n}", { n: l.label }) : l.kind === "smart" ? poleName(l.label) : l.label}</span>
-                          {elsewhere && <span className="k-caption muted">{l.masterName}</span>}
-                          <span className="k-caption muted">{l.kind === "master" ? t("master") : l.kind === "brace" ? t("intermediate") : l.kind === "bracket" ? t("alternate") : l.kind === "smart" ? t("smart pole") : l.kind === "color" ? t("colour") : t("backup")}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-              </ul>
-              {markedLayers.size > 0 && layerList.some((l) => markedLayers.has(l.key) && l.kind === "backup") && (
-                <button type="button" className="btn btn-danger btn-sm" onClick={async () => {
-                  try {
-                    for (const l of layerList) if (markedLayers.has(l.key) && l.kind === "backup") onCommitted(await backend.removeLayer(glyph, l.key));
-                    setMarkedLayers(new Set());
-                    setLayersVersion((n) => n + 1);
-                  } catch (e) {
-                    onError(e);
-                  }
-                }}>{t("Remove marked backups")}</button>
-              )}
-              <div className="layer-filters">
-                <label className="check-row"><input type="checkbox" checked={onlyMaster} onChange={(e) => setOnlyMaster(e.target.checked)} /><span className="k-caption">{t("Only this master")}</span></label>
-                {layerList.some((l) => l.kind === "backup") && <label className="check-row"><input type="checkbox" checked={hideBackups} onChange={(e) => setHideBackups(e.target.checked)} /><span className="k-caption">{t("Hide backups")}</span></label>}
-              </div>
-              {currentLayer?.kind === "backup" && (
-                <label className="info-field">
-                  <span className="k-caption muted">{t("Backup name")}</span>
-                  <input key={currentLayer.key + currentLayer.label} className="metric-input anchor-name-input" defaultValue={currentLayer.label}
-                    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-                    onBlur={async (e) => {
-                      const name = e.target.value.trim();
-                      if (!name || name === currentLayer.label) { e.target.value = currentLayer.label; return; }
-                      try {
-                        onCommitted(await backend.renameBackupLayer(glyph, currentLayer.key, name));
-                        setLayersVersion((n) => n + 1);
-                      } catch (err) {
-                        onError(err);
-                      }
-                    }} />
-                </label>
-              )}
-              <div className="layer-actions">
-                {currentLayer && currentLayer.kind !== "master" && (
-                  <>
-                    {(currentLayer.kind === "brace" || currentLayer.kind === "bracket") && (
-                      <button className="btn btn-secondary btn-sm" onClick={() => openLayerDialog(currentLayer.kind as "brace" | "bracket", true)}>{currentLayer.kind === "brace" ? t("Move…") : t("Ranges…")}</button>
-                    )}
-                    {currentLayer.kind === "backup" && (
-                      <button className="btn btn-secondary btn-sm" onClick={useBackup} title={t("Make this the master's drawing; the current master drawing is kept as this backup")}>{t("Use as master")}</button>
-                    )}
-                    {currentLayer.kind === "color" && (
-                      <>
-                        <button className="btn btn-secondary btn-sm" onClick={() => setPainting(true)} title={t("Choose this layer's colour or gradient")}>{t("Paint…")}</button>
-                        <button className="btn btn-secondary btn-sm" onClick={() => moveColorLayer(false)} title={t("Move this colour layer down (drawn earlier)")} aria-label={t("Move down")}>↓</button>
-                        <button className="btn btn-secondary btn-sm" onClick={() => moveColorLayer(true)} title={t("Move this colour layer up (drawn later, on top)")} aria-label={t("Move up")}>↑</button>
-                      </>
-                    )}
-                    <button className="btn btn-secondary btn-sm" onClick={removeCurrentLayer} title={currentLayer.kind === "bracket" ? t("Removes this alternate from every master") : currentLayer.kind === "smart" ? t("Removes this pole") : currentLayer.kind === "color" ? t("Removes this colour layer from every master") : currentLayer.kind === "backup" ? t("Removes this backup") : t("Removes this intermediate layer")}>{t("Remove")}</button>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-        </section>
-        <section className="left-section shapes-panel" aria-label={t("Shapes")}>
-          <button type="button" className="transform-head left-toggle" aria-expanded={shapesOpen} onClick={() => setShapesOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Shapes")}
-            <span className="k-caption muted">{paths.length + comps.length}</span>
-          </button>
-          {shapesOpen && (() => {
-            const disabled = editingBackground || layer.glyphLocked;
-            // The layer's shapes in drawing order: paths and components interleaved as stored.
-            const order = layer.shapeOrder ?? [...paths.map((_, i) => ({ kind: "path" as const, index: i })), ...comps.map((_, i) => ({ kind: "component" as const, index: i }))];
-            const move = (from: number, to: number) => {
-              if (to < 0 || to >= order.length) return;
-              const ids = order.map((_, i) => i);
-              const [x] = ids.splice(from, 1);
-              ids.splice(to, 0, x);
-              strokeCall(() => backend.reorderShapes(glyph, masterId, ids, orderAll));
-            };
-            return (
-              <div className="shapes-body">
-                <p className="k-caption muted stroke-note">{t("Top draws first. A mask cuts every shape above it in this list.")}</p>
-                <ol className="shape-list">
-                  {order.map((s, i) => {
-                    const p = s.kind === "path" ? paths[s.index] : null;
-                    const label = s.kind === "path" ? t("Path {n}", { n: s.index + 1 }) : comps[s.index]?.base ?? "";
-                    return (
-                      <li key={i} className={`shape-row${(s.kind === "path" && (strokePath === s.index || wholePaths(paths, selection, 0)?.includes(s.index))) || (s.kind === "component" && compSel.has(s.index)) ? " is-selected" : ""}`}>
-                        <button type="button" draggable={!disabled}
-                        onDragStart={(e) => { draggedShape.current = i; e.dataTransfer.setData("text/plain", String(i)); }}
-                        onDragOver={(e) => { if (draggedShape.current !== null) e.preventDefault(); }}
-                        onDrop={(e) => { e.preventDefault(); const from = draggedShape.current; draggedShape.current = null; if (from !== null && from !== i) move(from, i); }} className="shape-name k-body" onClick={(e) => {
-                          // Ctrl adds to the selection on the canvas.
-                          if (s.kind === "path") {
-                            const keys = pathNodeKeys(paths, s.index);
-                            setSelection(e.ctrlKey ? new Set([...selection, ...keys]) : keys);
-                            if (!e.ctrlKey) setCompSel(new Set());
-                          } else {
-                            setCompSel(e.ctrlKey ? new Set([...compSel, s.index]) : new Set([s.index]));
-                            if (!e.ctrlKey) setSelection(new Set());
-                          }
-                        }}>{label}</button>
-                        {p?.mask && <span className="pill pill-group">{t("mask")}</span>}
-                        {p?.stroke && <span className="pill pill-group">{t("stroke")}</span>}
-                        {p?.locked && <span className="k-caption muted">🔒</span>}
-                        <span className="spacer" />
-                        <button type="button" className="icon-btn" disabled={disabled || i === 0} aria-label={t("Move up")} title={t("Move up")} onClick={() => move(i, i - 1)}>↑</button>
-                        <button type="button" className="icon-btn" disabled={disabled || i === order.length - 1} aria-label={t("Move down")} title={t("Move down")} onClick={() => move(i, i + 1)}>↓</button>
-                      </li>
-                    );
-                  })}
-                </ol>
-                <label className="check-row" title={t("Reorder the shapes the same way in every master")}>
-                  <input type="checkbox" checked={orderAll} onChange={(e) => setOrderAll(e.target.checked)} />
-                  <span className="k-body">{t("All masters")}</span>
-                </label>
-                {strokePath !== null && strokeTarget && (
-                  <label className="check-row" title={t("Subtracts this path from the shapes above it in the list")}>
-                    <input type="checkbox" checked={!!strokeTarget.mask} disabled={disabled || !strokeTarget.closed}
-                      onChange={(e) => strokeCall(() => backend.setPathMask(glyph, masterId, strokePath, e.target.checked))} />
-                    <span className="k-body">{t("Mask")}</span>
-                    <span className="k-caption muted">{t("Subtracts this path from the shapes above it in the list")}</span>
-                  </label>
-                )}
-              </div>
-            );
-          })()}
-        </section>
+        <LayersPanel
+          layersOpen={layersOpen}
+          setLayersOpen={setLayersOpen}
+          addLayerButton={addLayerButton}
+          addingLayer={addingLayer}
+          setAddingLayer={setAddingLayer}
+          addBackup={addBackup}
+          simple={simple}
+          layerList={layerList}
+          openLayerDialog={openLayerDialog}
+          addColorLayer={addColorLayer}
+          glyph={glyph}
+          setSmartDialog={setSmartDialog}
+          layer={layer}
+          master={master}
+          onlyMaster={onlyMaster}
+          hideBackups={hideBackups}
+          masterId={masterId}
+          markedLayers={markedLayers}
+          seen={seen}
+          setSeen={setSeen}
+          draggedLayer={draggedLayer}
+          onCommitted={onCommitted}
+          setLayersVersion={setLayersVersion}
+          onError={onError}
+          setMarkedLayers={setMarkedLayers}
+          onPickLayer={onPickLayer}
+          setOnlyMaster={setOnlyMaster}
+          setHideBackups={setHideBackups}
+          currentLayer={currentLayer}
+          useBackup={useBackup}
+          setPainting={setPainting}
+          moveColorLayer={moveColorLayer}
+          removeCurrentLayer={removeCurrentLayer}
+        />
+        <ShapesPanel
+          shapesOpen={shapesOpen}
+          setShapesOpen={setShapesOpen}
+          paths={paths}
+          comps={comps}
+          editingBackground={editingBackground}
+          layer={layer}
+          strokeCall={strokeCall}
+          glyph={glyph}
+          masterId={masterId}
+          orderAll={orderAll}
+          strokePath={strokePath}
+          selection={selection}
+          compSel={compSel}
+          draggedShape={draggedShape}
+          setSelection={setSelection}
+          setCompSel={setCompSel}
+          setOrderAll={setOrderAll}
+          strokeTarget={strokeTarget}
+        />
         {shapeWindow && <ShapeOrderDialog glyph={glyph} masterId={masterId} onReorder={reorderLayer} onClose={() => setShapeWindow(false)} />}
         {onHelp && <button type="button" className="btn btn-link edit-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>}
         </aside></>
@@ -3669,714 +3364,160 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSizing(null)}>{t("Cancel")}</button>
           </form>
         )}
-        <svg ref={svgRef} className={`canvas${layer.glyphLocked ? " is-locked" : ""}`} width={size.w} height={size.h} style={{ cursor: cursorStyle }}
-          onPointerDown={(e) => { setHoverPath(null); onPointerDown(e); }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={() => { setCursor(null); setHoverPath(null); setHover({ guide: "", handle: -1 }); }}
-          onContextMenu={(e) => {
-            if (activeTool !== "select") return;
-            e.preventDefault();
-            const sp = local(e);
-            const w = toWorld(sp.x, sp.y);
-            const wp = round(w);
-            const hit = layer.glyphLocked ? null : hitNode(sp);
-            if (hit && !selection.has(hit)) {
-              setSelection(new Set([hit]));
-              setCompSel(new Set());
-              setAnchorSel(new Set());
-            }
-            // Right-clicking inside a shape that isn't selected picks it first.
-            const inside = hit || layer.glyphLocked || editingBackground ? null : hitFill(w);
-            if (inside !== null) {
-              const keys = pathNodeKeys(paths, inside);
-              if (![...keys].every((k) => selection.has(k))) {
-                setSelection(keys);
-                setCompSel(new Set());
-                setAnchorSel(new Set());
-                setBoxFor(keys);
-              }
-            }
-            // An extra node under the pointer (shown, not on a node): Add Corner Component (SMO-62).
-            const extra = layer.glyphLocked || editingBackground || hit || !showExtraNodes ? null
-              : (layer.extraNodes ?? []).find((n) => { const q = toScreen(n.x, n.y); return Math.hypot(q.x - sp.x, q.y - sp.y) <= HIT; }) ?? null;
-            const path = layer.glyphLocked || editingBackground || extra ? null : hit ? parseKey(hit)[0] : hitPath(w);
-            // A component under the pointer (and no node or path): Lock/Unlock Component (SMO-62).
-            const comp = layer.glyphLocked || editingBackground || hit || extra || path !== null ? null : hitComponent(w);
-            setCtxMenu({ x: e.clientX, y: e.clientY, wx: wp.x, wy: wp.y, node: hit ? parseKey(hit) : null, path: path ?? inside, comp, extra });
-          }}
-          onDoubleClick={(e) => {
-            // Double-clicking a note puts the cursor in its text.
-            if (tool === "annotate") {
-              if ((layer.annotations ?? [])[hitAnnotation(local(e)) ?? -1]?.kind === "text") document.querySelector<HTMLTextAreaElement>(".tab-panel:not([hidden]) .annot-text-input")?.focus();
-              return;
-            }
-            if (tool !== "select") return;
-            const sp = local(e);
-            // Another glyph of the line, when nothing of this one is under the pointer.
-            if (onPickAround && !hitNode(sp) && !hitAnchor(sp) && hitFill(toWorld(sp.x, sp.y)) === null) {
-              const other = glyphUnder(around, toWorld(sp.x, sp.y), layer.width, layer.metrics);
-              if (other) { onPickAround(other); return; }
-            }
-            // A picked shape opens to its points: the handles go and nodes can be picked.
-            if (boxFor === selection && hitFill(toWorld(sp.x, sp.y)) !== null) {
-              setSelection(new Set());
-              setBoxFor(null);
-              return;
-            }
-            const ah = hitAnchor(sp);
-            if (ah) {
-              setAnchorSel(new Set([ah]));
-              setTimeout(() => wrapRef.current?.closest(".editor")?.querySelector<HTMLInputElement>(".anchor-name-input")?.select(), 60);
-              return;
-            }
-            const gh = hitGuide(sp);
-            if (gh) {
-              setGuideSel(gh);
-              setSelection(new Set());
-              setCompSel(new Set());
-              setAnchorSel(new Set());
-              const g = (gh.scope === "local" ? localGuides : globalGuides)[gh.index];
-              const knob = toScreen(g.x, g.y);
-              if (!g.locked && !g.angleLocked && Math.hypot(knob.x - sp.x, knob.y - sp.y) <= HIT) updateGuide(gh, { angle: (g.angle + 90) % 180 });
-              return;
-            }
-            const hit = hitNode(sp);
-            if (!hit) {
-              // Double-clicking the outline selects its whole path (SMO-91).
-              const seg = showNodes ? hitSegment(paths, toWorld(sp.x, sp.y), (HIT * nodeScale) / view.s) : null;
-              if (seg) { setSelection(pathNodeKeys(paths, seg.pi)); return; }
-              // Double-clicking a component opens its base glyph (Handbook 9.1.5).
-              const c = editingBackground ? null : hitComponent(toWorld(sp.x, sp.y));
-              if (c !== null && comps[c] && onOpenGlyph) onOpenGlyph(comps[c].base);
-              return;
-            }
-            const [pi, ni] = parseKey(hit);
-            if (e.shiftKey && isOn(paths[pi].nodes[ni]) && !layer.glyphLocked) {
-              // Shift+double-click: the node becomes super-smooth, or back to smooth.
-              setSelection(new Set([hit]));
-              runPathEdit("super-smooth", { nodes: [[pi, ni]] });
-              return;
-            }
-            if (isOn(paths[pi].nodes[ni]) && !layer.glyphLocked && !paths[pi].locked) {
-              // Double-clicking a node switches it between smooth and corner (SMO-91).
-              const next = toggleSmooth(paths, new Set([hit]));
-              setSelection(new Set([hit]));
-              if (next) { setPaths(next); commit(next); }
-              return;
-            }
-            setSelection(pathNodeKeys(paths, pi));
-          }}>
-          {/* "Master Background Color" */}
-          {masterBackground && <rect x={0} y={0} width={size.w} height={size.h} fill={masterBackground} pointerEvents="none" />}
-          {/* CJK and Design grids, and the CJK guide squares. */}
-          {showMetrics && ([["grid-line", grids.grid], ["grid-guide", grids.guides]] as const).map(([kind, list]) => list.map(([x1, y1, x2, y2], i) => {
-            const a = toScreen(x1, y1), b = toScreen(x2, y2);
-            return <line key={`${kind}${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={kind} pointerEvents="none" />;
-          }))}
-          {/* Metric lines */}
-          {showMetrics && lines.map(([label, y]) => {
-            const sy = toScreen(0, y).y;
-            return (
-              <g key={`${label}:${y}`}>
-                <line x1={0} x2={size.w} y1={sy} y2={sy} className={y === 0 ? "metric-line baseline" : "metric-line"} />
-                {metricNames && <text x={16} y={sy - 4} className="metric-label">{label} {`\u2066${Math.round(y)}\u2069`}</text>}
-              </g>
-            );
-          })}
-          {showMetrics && (() => {
-            // The sidebearings cross the advance's ends at half the x-height (SMO-467).
-            const lean = Math.tan(((layer.metrics.italicAngle ?? 0) * Math.PI) / 180);
-            const top = toScreen(0, ascender).y, bottom = toScreen(0, descender).y;
-            const at = (y: number) => lean * (y - layer.metrics.xHeight / 2) * view.s;
-            return <polygon className="advance-box" points={`${x0 + at(ascender)},${top} ${x1 + at(ascender)},${top} ${x1 + at(descender)},${bottom} ${x0 + at(descender)},${bottom}`} />;
-          })()}
-          {/* Alignment zones: faint bands across the canvas. */}
-          {showZones && !editingBackground && (layer.zones ?? []).filter((z) => z.size !== 0).map((z, i) => {
-            const [lo, hi] = zoneRange(z);
-            const top = toScreen(0, hi).y, bottom = toScreen(0, lo).y;
-            return <rect key={`z${i}`} x={0} y={top} width={size.w} height={Math.max(1, bottom - top)} className="zone-band" pointerEvents="none" />;
-          })}
-          {/* Hint bands: manual hints, or the automatic ones from the master's stems. */}
-          {showHints && !editingBackground && (layer.hints.length ? layer.hints : layer.autoHints).map((h, i) => {
-            const auto = layer.hints.length === 0;
-            const top = toScreen(0, ascender).y, bot = toScreen(0, descender).y;
-            if (h.horizontal) {
-              const y = toScreen(0, h.position).y;
-              return h.width === 0
-                ? <line key={`hint${i}`} x1={x0} x2={x1} y1={y} y2={y} className={`hint-ghost${auto ? " is-auto" : ""}`} pointerEvents="none" />
-                : <rect key={`hint${i}`} x={x0} y={y - h.width * view.s} width={Math.max(0, x1 - x0)} height={h.width * view.s} className={`hint-band${auto ? " is-auto" : ""}`} pointerEvents="none" />;
-            }
-            const x = toScreen(h.position, 0).x;
-            return h.width === 0
-              ? <line key={`hint${i}`} x1={x} x2={x} y1={top} y2={bot} className={`hint-ghost is-vertical${auto ? " is-auto" : ""}`} pointerEvents="none" />
-              : <rect key={`hint${i}`} x={x} y={top} width={h.width * view.s} height={bot - top} className={`hint-band is-vertical${auto ? " is-auto" : ""}`} pointerEvents="none" />;
-          })}
-          {/* Placed image (a scan to trace): never exports; shown for empty glyphs too. */}
-          {layer.image && (showImage || (paths.length === 0 && comps.length === 0)) && (() => {
-            const im = imgEdit ?? layer.image;
-            const off = imgDrag ?? { dx: 0, dy: 0 };
-            const ok = imageData?.dataUrl && imageData.width > 0;
-            if (!ok) {
-              const a = toScreen(im.x + off.dx, im.y + off.dy + 400), b = toScreen(im.x + off.dx + 400, im.y + off.dy);
-              return (
-                <g pointerEvents="none">
-                  <rect x={a.x} y={a.y} width={b.x - a.x} height={b.y - a.y} className="image-missing" />
-                  <text x={a.x + 12} y={a.y + 24} className="image-missing-label">{t("Image not found")}</text>
-                  <text x={a.x + 12} y={a.y + 42} className="image-missing-file">{im.path}</text>
-                </g>
-              );
-            }
-            const w = imageData!.width, h = imageData!.height;
-            const crop = im.crop ?? [0, 0, w, h];
-            const clipId = `imgclip-${glyph.replace(/[^A-Za-z0-9_-]/g, "_")}`;
-            return (
-              <g transform={world} pointerEvents="none">
-                <g transform={`translate(${im.x + off.dx} ${im.y + off.dy}) rotate(${im.angle ?? 0}) scale(${im.scaleX} ${-im.scaleY})`}>
-                  <clipPath id={clipId}><rect x={crop[0]} y={-(crop[1] + crop[3])} width={crop[2]} height={crop[3]} /></clipPath>
-                  <image href={imageData!.dataUrl!} x={0} y={-h} width={w} height={h} clipPath={`url(#${clipId})`} preserveAspectRatio="none" className={`layer-image${im.locked ? " is-locked" : ""}`} />
-                  <rect x={crop[0]} y={-(crop[1] + crop[3])} width={crop[2]} height={crop[3]} className={`layer-image-frame${imgSel ? " is-selected" : ""}`} vectorEffect="non-scaling-stroke" />
-                </g>
-              </g>
-            );
-          })()}
-          {/* Handles of a selected image: corners resize or crop, just outside them turns. */}
-          {(() => {
-            const sel = handleImage();
-            if (!sel) return null;
-            const off = imgDrag ?? { dx: 0, dy: 0 };
-            const im = imgEdit ?? sel;
-            const at = corners(im, shownPart(im, imageData!.width, imageData!.height)).map((c) => toScreen(c.x + off.dx, c.y + off.dy));
-            const mid = { x: (at[0].x + at[2].x) / 2, y: (at[0].y + at[2].y) / 2 };
-            // The corner drawn furthest up and left holds the file's name.
-            const top = at.reduce((best, c) => (c.x + c.y < best.x + best.y ? c : best));
-            const name = <text key="name" x={top.x + 12} y={top.y + 22} className="image-name">{sel.path.split(/[\\/]/).pop()}</text>;
-            return [name, ...at.map((c, i) => (
-              <g key={`imgh${i}`}>
-                <circle cx={c.x + Math.sign(c.x - mid.x) * 12} cy={c.y + Math.sign(c.y - mid.y) * 12} r={9} className="image-turn" />
-                <rect x={c.x - 5} y={c.y - 5} width={10} height={10} className={`image-handle${imgCropping ? " is-crop" : ""}`} style={{ cursor: (c.x - mid.x) * (c.y - mid.y) > 0 ? "nwse-resize" : "nesw-resize" }} />
-              </g>
-            ))];
-          })()}
-          {/* sbix bitmap or SVG drawing (S63), when one is chosen in its panel. */}
-          {shownPicture !== null && (() => {
-            const p = pictures.find((q) => (shownPicture === 0 ? q.kind === "svg" : q.ppem === shownPicture));
-            if (!p?.dataUrl || p.width <= 0) return null;
-            return (
-              <g transform={world} pointerEvents="none">
-                <g transform={`translate(${p.x} ${p.y}) scale(1 -1)`}>
-                  <image href={p.dataUrl} x={0} y={-p.height} width={p.width} height={p.height} preserveAspectRatio="none" className={`glyph-picture${p.kind === "bitmap" ? " is-bitmap" : ""}`} />
-                  <rect x={0} y={-p.height} width={p.width} height={p.height} className="glyph-picture-frame" vectorEffect="non-scaling-stroke" />
-                </g>
-              </g>
-            );
-          })()}
-          {/* Background: a reference drawing behind the outline; never exports. */}
-          {showBackground && !editingBackground && layer.background && (
-            <g transform={world} pointerEvents="none">
-              <path d={layer.background.componentSvg} className="background-fill" />
-              <path d={pathsToSvg(layer.background.paths)} className="background-fill" fillRule="nonzero" />
-            </g>
-          )}
-          {showBackground && showBackgroundNodes && !editingBackground && layer.background?.paths.map((p, pi) => p.nodes.map((n, ni) => {
-            const q = toScreen(n.x, n.y);
-            return <circle key={`bn${pi}:${ni}`} cx={q.x} cy={q.y} r={2.5 * nodeScale} className={`background-node${n.kind === "offcurve" ? " is-off" : ""}`} pointerEvents="none" />;
-          }))}
-          {/* The rest of the line of text */}
-          <g transform={world} pointerEvents="none">
-            {around.map((g) => <path key={`${g.line}:${g.index}`} d={g.svg} transform={`translate(${g.x} ${g.y})`} className="context-glyph" />)}
-            {controls && neighbours && [neighbours.left, neighbours.right].map((g, i) => (
-              g.type === "glyph" && <path key={i} d={g.svg} transform={`translate(${i === 0 ? -g.width : layer.width} 0)`} className="context-glyph" />
-            ))}
-          </g>
-          {showMetrics && around.map((g) => {
-            const at = toScreen(g.x + g.width / 2, g.y + layer.metrics.descender);
-            const sides = [g.lsb, g.width, g.rsb].map((v) => (v === null ? "–" : Math.round(v))).join(" · ");
-            return <g key={`m${g.line}:${g.index}`} className="context-metrics"><text x={at.x} y={at.y + 14} textAnchor="middle">{sides}</text></g>;
-          })}
-          {/* Glyph */}
-          <g transform={world}>
-            {/* While editing the background, the outline is the tinted reference. */}
-            {editingBackground && <path d={pathsToSvg(layer.paths) + layer.componentSvg} className="background-fill" fillRule="nonzero" pointerEvents="none" />}
-            {comps.map((c, i) => (
-              <g key={`c${i}`} transform={`translate(${c.dx} ${c.dy})`}>
-                <path d={c.svg} data-comp={i} className={`component-fill${compSel.has(i) ? " is-selected" : ""}${layer.engineAll ? " is-masked-away" : ""}`} />
-              </g>
-            ))}
-            {/* Smart handles: drag along the axis' line to set its value. */}
-            {comps.map((c, ci) => (c.handles ?? []).filter((h) => showHandle(h, compSel.has(ci), showBoundingBox)).map((h) => {
-              const dragging = smartDrag && smartDrag.ci === ci && smartDrag.h.axis === h.axis ? smartDrag : null;
-              const tt = dragging && h.max !== h.min ? (dragging.value - h.min) / (h.max - h.min) : null;
-              const boxAt = h.edge ? boxPoint(h, dragging?.value ?? h.value) : null;
-              const x = (boxAt ? boxAt[0] : tt === null ? h.at[0] : h.atMin[0] + tt * (h.atMax[0] - h.atMin[0])) + c.dx;
-              const y = (boxAt ? boxAt[1] : tt === null ? h.at[1] : h.atMin[1] + tt * (h.atMax[1] - h.atMin[1])) + c.dy;
-              const r = 6 / view.s;
-              // Box handles (Width, Height) are squares on the edge; anchor handles diamonds.
-              const shape = h.edge ? `M${x - r} ${y - r}H${x + r}V${y + r}H${x - r}Z` : `M${x} ${y - r}L${x + r} ${y}L${x} ${y + r}L${x - r} ${y}Z`;
-              return (
-                <g key={`sh${ci}:${h.axis}`} className={`smart-handle${h.edge ? " is-box" : ""}`}>
-                  {dragging && <line x1={h.atMin[0] + c.dx} y1={h.atMin[1] + c.dy} x2={h.atMax[0] + c.dx} y2={h.atMax[1] + c.dy} className="smart-track" strokeWidth={1 / view.s} />}
-                  <path d={shape} className="smart-diamond">
-                    <title>{t("{axis}: {value} (drag to change)", { axis: h.axis, value: Math.round((dragging?.value ?? h.value) * 10) / 10 })}</title>
-                  </path>
-                </g>
-              );
-            }))}
-            {/* Placeholders (SMO-88): a dashed box where a component on a missing, empty
-                or circular base would sit. */}
-            {comps.map((c, i) => {
-              const kind = placeholderOf(c, glyphNames);
-              if (!kind) return null;
-              const tip = kind === "missing" ? t("Missing glyph: {name}", { name: c.base })
-                : kind === "empty" ? t("Empty glyph: {name}. Draw it, or remove the component.", { name: c.base })
-                : t("Circular component: {name} contains this glyph. It is left out of exports.", { name: c.base });
-              return (
-                <rect key={`cm${i}`} x={c.transform[4] + c.dx} y={c.transform[5] + c.dy} width={500} height={layer.metrics.capHeight} className={`component-missing is-${kind}`}>
-                  <title>{tip}</title>
-                </rect>
-              );
-            })}
-            {/* Colour masters below this one (layered colour fonts, "Master Color"). */}
-            {masterOverlays.below.map((o) => <path key={o.key} className="master-fill" d={o.d} style={{ fill: o.fill }} />)}
-            {focusPath !== null && paths[focusPath] ? <>
-              <path d={pathsToSvg(paths.filter((p, i) => i !== focusPath && !p.stroke && !enginePaths.has(i)))} className="glyph-fill is-dimmed" fillRule="nonzero" pointerEvents="none" />
-              {!paths[focusPath].stroke && !enginePaths.has(focusPath) && <path d={pathsToSvg([paths[focusPath]])} className="glyph-fill" fillRule="nonzero" />}
-            </> : <path d={outline} className="glyph-fill" fillRule="nonzero" style={{ fill: masterFill(masterId) }} />}
-            {layer.engineAll && <path d={pathsToSvg(paths.filter((p) => !p.mask && !p.stroke))} className="glyph-fill is-masked-away" fillRule="nonzero" pointerEvents="none" />}
-            {layer.strokeSvg && <path d={layer.strokeSvg} className="glyph-fill" fillRule="nonzero" pointerEvents="none" />}
-            {/* Fill Preview: the glyph in the text colour while the Hand or Zoom tool is out. */}
-            {fillPreview && (activeTool === "hand" || activeTool === "zoom") && (
-              <path d={pathsToSvg(paths.filter((p, i) => p.closed && !p.mask && !p.stroke && !enginePaths.has(i))) + comps.map((c) => c.svg).join("") + (layer.strokeSvg ?? "")} className="fill-preview" fillRule="nonzero" pointerEvents="none" />
-            )}
-            {/* Inflections (SMO-46): a small hollow diamond where a curve changes its bend. */}
-            {showInflections && !editingBackground && inflectionPoints(paths).map((q, i) => {
-              const r = 5 / view.s;
-              return (
-                <path key={`infl${i}`} d={`M${q.x} ${q.y - r}L${q.x + r} ${q.y}L${q.x} ${q.y + r}L${q.x - r} ${q.y}Z`} className="inflection-mark" strokeWidth={1.4 / view.s}>
-                  <title>{t("Inflection: the curve changes the direction it bends here")}</title>
-                </path>
-              );
-            })}
-            {paths.some((p) => p.mask) && <path d={pathsToSvg(paths.filter((p) => p.mask))} className="mask-outline" fill="none" strokeWidth={1.5 / view.s} pointerEvents="none" />}
-            {showExtraNodes && !editingBackground && (layer.extraNodes ?? []).map((n, i) => (
-              <circle key={`xn${i}`} cx={n.x} cy={n.y} r={4.5 / view.s} className="extra-node" strokeWidth={1.5 / view.s} pointerEvents="none">
-                <title>{t("Extra node: right-click to add a corner component")}</title>
-              </circle>
-            ))}
-            {(layer.parts ?? []).map((pt, i) => {
-              const nd = pt.crossing
-                ? (layer.extraNodes ?? []).find((n) => n.path === pt.path && n.node === pt.node && n.path2 === pt.crossing![0] && n.node2 === pt.crossing![1])
-                : paths[pt.path]?.nodes[pt.node];
-              if (!nd) return null;
-              const r = 7 / view.s;
-              return <rect key={`part${i}`} x={nd.x - r} y={nd.y - r} width={2 * r} height={2 * r} className={`part-marker is-${pt.kind}`} strokeWidth={1.5 / view.s} pointerEvents="none"><title>{pt.glyph}</title></rect>;
-            })}
-            {strokedCentres && <path d={strokedCentres} className="stroke-centre" fill="none" strokeWidth={1.5 / view.s} pointerEvents="none" />}
-            {!editingBackground && strokeTarget && !strokeTarget.stroke?.brush && pens.map((q) => {
-              const c = pointAt(strokeTarget, q.at);
-              if (!c) return null;
-              // Above the node it may share, so both stay clickable.
-              const r = 5 / view.s;
-              const y = c.y + (Number.isInteger(q.at) ? 12 / view.s : 0);
-              return (
-                <path key={`pen${q.at}`} d={`M${c.x} ${y - r}L${c.x + r} ${y}L${c.x} ${y + r}L${c.x - r} ${y}Z`} className={`pen-marker${q.at === penAt ? " is-selected" : ""}`}
-                  strokeWidth={1.5 / view.s} onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); setPenSel(q.at); } }}>
-                  <title>{t("Pen point at {n}", { n: Math.round((q.at + 1) * 100) / 100 })}</title>
-                </path>
-              );
-            })}
-            {/* Invisible strokes: the right-click target for lock and focus; locked paths turn red on hover. */}
-            {!editingBackground && paths.map((p, pi) => (
-              <path key={`ph${pi}`} d={pathsToSvg([p])} data-path={pi} className={`path-hit${p.locked ? " is-locked" : ""}`} fill="none" strokeWidth={(HIT + 3) / view.s} pointerEvents="stroke" />
-            ))}
-            {preview && <path d={pathsToSvg([preview])} className="preview-outline" />}
-            {hoverPath !== null && paths[hoverPath] && <path d={pathsToSvg([paths[hoverPath]])} className="hover-outline" pointerEvents="none" />}
-            {alignGhost && <path d={pathsToSvg(alignGhost.paths) + alignGhost.componentSvg} className="preview-outline" pointerEvents="none" />}
-          </g>
-          {/* Colour layers, over the glyph's fill, under its points */}
-          {(layer?.colorLayers?.length ?? 0) > 0 && (
-            <g transform={`translate(${view.ox} ${view.oy}) scale(${view.s} ${view.s})`} pointerEvents="none">
-              <ColorGlyph layers={(layer?.colorLayers ?? []).map((l) => (knobPaint && l.key === masterId ? { ...l, paint: knobPaint } : l))} palette={layer?.palette ?? []}
-                opacity={currentLayer?.kind === "color" ? 0.55 : 0.35} highlight={currentLayer?.kind === "color" ? masterId : undefined} />
-            </g>
-          )}
-          {/* Alt+hover: the space between the selection and the shape under the pointer. */}
-          {altDown && activeTool === "select" && hoverPath !== null && selection.size > 0 && (() => {
-            if ([...selection].some((k) => parseKey(k)[0] === hoverPath)) return null;
-            const a = selectedBounds(paths, selection);
-            const b = paths[hoverPath] ? selectedBounds(paths, pathNodeKeys(paths, hoverPath)) : null;
-            if (!a || !b) return null;
-            return (
-              <g className="gap-lines" pointerEvents="none">
-                {gaps(a, b).map((g, i) => {
-                  const from = toScreen(g.from.x, g.from.y), to = toScreen(g.to.x, g.to.y);
-                  return (
-                    <g key={i}>
-                      <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
-                      <text x={(from.x + to.x) / 2 + 4} y={(from.y + to.y) / 2 - 4}>{Math.round(g.length)}</text>
-                    </g>
-                  );
-                })}
-              </g>
-            );
-          })()}
-          {/* Component labels */}
-          {comps.map((c, i) => {
-            const at = toScreen(c.transform[4] + c.dx, c.transform[5] + c.dy);
-            const kind = placeholderOf(c, glyphNames);
-            const broken = kind === "missing" || kind === "circular";
-            const note = kind === "missing" ? t("missing") : kind === "empty" ? t("empty") : kind === "circular" ? t("circular") : "";
-            const label = compSel.has(i) || kind ? <text x={at.x + (c.locked ? 18 : 4)} y={at.y + 14} className={`component-label${broken ? " is-missing" : ""}`}>{kind ? `${c.base} · ${note}` : c.base}</text> : null;
-            // Locked components (SMO-62) carry a small lock at their origin.
-            const lock = c.locked ? (
-              <g transform={`translate(${at.x + 3} ${at.y + 3}) scale(0.5)`} className="component-lock" aria-label={t("Locked component")}>
-                <title>{t("Locked component: right-click it to unlock")}</title>
-                <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
-              </g>
-            ) : null;
-            return label || lock ? <g key={`cl${i}`}>{lock}{label}</g> : null;
-          })}
-          {/* Handles and nodes */}
-          {showNodes && <>
-            {paths.map((p, pi) => p.nodes.map((n, ni) => {
-              if (isOn(n)) return null;
-              const owner = handleOwner(p, ni);
-              if (owner < 0) return null;
-              const a = toScreen(n.x, n.y), b = toScreen(p.nodes[owner].x, p.nodes[owner].y);
-              return <line key={`h${pi}:${ni}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="handle-line" opacity={focusPath !== null && pi !== focusPath ? 0.3 : undefined} />;
-            }))}
-            {pendingOut && lastPen && (() => {
-              const a = toScreen(lastPen.x, lastPen.y), b = toScreen(pendingOut.x, pendingOut.y);
-              return <g><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="handle-line" /><circle cx={b.x} cy={b.y} r={3 * nodeScale} className="node-off" /></g>;
-            })()}
-            {showZones && !editingBackground && paths.map((p, pi) => p.nodes.map((n, ni) => {
-              if (!isOn(n)) return null;
-              const mark = classifyHeight(n.y, zoneLines, layer.zones ?? []);
-              return mark ? <ZoneHighlight key={`zh${pi}:${ni}`} mark={mark} at={toScreen(n.x, n.y)} scale={nodeScale} /> : null;
-            }))}
-            {paths.map((p, pi) => p.nodes.map((n, ni) => {
-              const at = toScreen(n.x, n.y);
-              // The start node gets an arrow toward the next node: the path's direction.
-              let dir: number | undefined;
-              if (ni === 0 && p.nodes.length > 1) {
-                const b = toScreen(p.nodes[1].x, p.nodes[1].y);
-                if (b.x !== at.x || b.y !== at.y) dir = Math.atan2(b.y - at.y, b.x - at.x);
-              }
-              return <NodeMark key={`n${pi}:${ni}`} n={n} at={at} scale={nodeScale} selected={selection.has(nodeKey(pi, ni))} first={ni === 0} dir={dir} duplicate={dupNodes.has(nodeKey(pi, ni))} dim={focusPath !== null && pi !== focusPath} />;
-            }))}
-          </>}
-          {/* Mark cloud: the marks that attach to the selected anchor, faintly, on it. */}
-          {cloudAnchor && cloud.length > 0 && (
-            <g className="mark-cloud" pointerEvents="none" aria-hidden="true">
-              {cloud.map((m) => (
-                // The mark's outline is in its own units; its anchor lands on this one.
-                <path key={m.glyph} d={m.svg} transform={`translate(${view.ox} ${view.oy}) scale(${view.s} ${-view.s}) translate(${m.dx} ${m.dy})`}><title>{m.glyph}</title></path>
-              ))}
-            </g>
-          )}
-          {/* Anchors: diamonds with their names, over the points. */}
-          {showAnchors && anchors.map((a) => {
-            const p = toScreen(a.x, a.y);
-            const sel = anchorSel.has(a.name);
-            return (
-              <g key={`a:${a.name}`} pointerEvents="none">
-                <AnchorMark at={p} shape={classifyHeight(a.y, zoneLines, layer.zones ?? [], 0)} className={`anchor-mark${sel ? " is-selected" : ""}`} />
-                <text x={p.x + 8} y={p.y - 7} className="anchor-label">{a.name}</text>
-              </g>
-            );
-          })}
-          {/* Background anchors: shown while editing the background, but not editable there. */}
-          {editingBackground && (layer.background?.anchors ?? []).map((a) => {
-            const p = toScreen(a.x, a.y);
-            return (
-              <g key={`ba:${a.name}`} pointerEvents="none">
-                <AnchorMark at={p} shape={classifyHeight(a.y, zoneLines, layer.zones ?? [], 0)} className="background-anchor" />
-                <text x={p.x + 8} y={p.y - 7} className="anchor-label">{a.name}</text>
-              </g>
-            );
-          })}
-          {/* Guides: global (master-wide) in red, local in purple; the draft follows the cursor. */}
-          {showGuides && [
-            ...globalGuides.map((g, index) => ({ g, scope: "global" as const, index })),
-            ...localGuides.map((g, index) => ({ g, scope: "local" as const, index })),
-            ...(guideDraft ? [{ g: guideDraft, scope: "local" as const, index: -1 }] : []),
-          ].filter(({ g, scope }) => scope !== "global" || guideShows(g.glyphs, glyph)).map(({ g, scope, index }) => {
-            const p = toScreen(g.x, g.y);
-            const a = (g.angle * Math.PI) / 180;
-            const dx = Math.cos(a), dy = -Math.sin(a);
-            const L = size.w + size.h;
-            const sel = guideSel?.scope === scope && guideSel.index === index;
-            const snapped = snapGuide?.scope === scope && snapGuide.index === index;
-            const cls = `guide${scope === "global" ? " is-global" : ""}${sel ? " is-selected" : ""}${snapped ? " is-snapped" : ""}${g.locked ? " is-locked" : ""}${index === -1 ? " guide-draft" : ""}${hover.guide === `${scope}:${index}` ? " is-hover" : ""}`;
-            return (
-              <g key={`${scope}:${index}`} className={cls} pointerEvents="none">
-                <line x1={p.x - dx * L} y1={p.y - dy * L} x2={p.x + dx * L} y2={p.y + dy * L} className="guide-line" />
-                <circle cx={p.x} cy={p.y} r={4} className="guide-handle" />
-                {(sel || g.name || g.locked) && (
-                  <text x={p.x + 8} y={p.y - 8} className="guide-label">
-                    {g.name || `${Math.round(g.angle * 10) / 10}°`}{scope === "global" ? ` · ${t("global")}` : ""}
-                  </text>
-                )}
-                {g.locked && (
-                  <g className="guide-lock" transform={`translate(${p.x - 24} ${p.y - 18}) scale(0.55)`}>
-                    <rect x="5" y="11" width="14" height="9" rx="2" />
-                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                  </g>
-                )}
-                {index >= 0 && guideMeasures[`${scope}:${index}`] && (() => {
-                  // Measurement guide: square crossings and the distance between each pair.
-                  const m = guideMeasures[`${scope}:${index}`];
-                  return (
-                    <g className="guide-measure">
-                      {m.hits.map((h, i) => {
-                        const q = toScreen(h.x, h.y);
-                        return <rect key={`gh${i}`} x={q.x - 3} y={q.y - 3} width={6} height={6} className="measure-hit" />;
-                      })}
-                      {m.distances.map((d, i) => {
-                        const h0 = m.hits[i], h1 = m.hits[i + 1];
-                        if (!h0 || !h1) return null;
-                        const q = toScreen((h0.x + h1.x) / 2, (h0.y + h1.y) / 2);
-                        return <text key={`gd${i}`} x={q.x + 6} y={q.y - 6} className="measure-label">{formatDistance(d)}</text>;
-                      })}
-                    </g>
-                  );
-                })()}
-              </g>
-            );
-          })}
-          {/* Bounding box of the drawing (control points included). */}
-          {[...masterOverlays.above, ...masterOverlays.rest].map((o) => {
-            const at = toScreen(0, 0);
-            const fill = (o as { fill?: string }).fill;
-            return <path key={`${fill ? "c" : "o"}-${o.key}`} className={fill ? "master-fill is-above" : "layer-overlay"} d={o.d} style={{ fill, stroke: fill ? undefined : masterStroke(o.key) }}
-              transform={`translate(${at.x} ${at.y}) scale(${view.s} ${-view.s})`} />;
-          })}
-          {compat && (showCompatibility || showAllMasters) && !editingBackground && (
-            <MasterOverlay data={compat} mode={showCompatibility ? "compat" : "all"} current={masterId} toScreen={toScreen} onPickLayer={onPickLayer}
-              onSwapShapes={layer.glyphLocked ? undefined : swapShapes} onSetStart={layer.glyphLocked ? undefined : setStartNode} />
-          )}
-          {showBoundingBox && (() => {
-            let b: Bounds | null = svgBounds(outline);
-            for (const c of comps) {
-              const cb = svgBounds(c.svg);
-              if (!cb) continue;
-              const nb = { minX: cb.minX + c.dx, minY: cb.minY + c.dy, maxX: cb.maxX + c.dx, maxY: cb.maxY + c.dy };
-              b = b === null ? nb : { minX: Math.min(b.minX, nb.minX), minY: Math.min(b.minY, nb.minY), maxX: Math.max(b.maxX, nb.maxX), maxY: Math.max(b.maxY, nb.maxY) };
-            }
-            if (!b) return null;
-            const bb = b as Bounds;
-            const p0 = toScreen(bb.minX, bb.maxY), p1 = toScreen(bb.maxX, bb.minY);
-            return <rect x={p0.x} y={p0.y} width={Math.max(0, p1.x - p0.x)} height={Math.max(0, p1.y - p0.y)} className="bbox-line" pointerEvents="none" />;
-          })()}
-          {/* Reporter plug-ins: drawing instructions over the canvas, in font units. */}
-          {reporterItems.length > 0 && (
-            <g pointerEvents="none">
-              {reporterItems.map((it, i) => {
-                if (it.kind === "line") {
-                  const a = toScreen(it.x0, it.y0), b = toScreen(it.x1, it.y1);
-                  return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={it.color ?? "#3dd68c"} strokeWidth={it.width ?? 1.5} />;
-                }
-                if (it.kind === "path") {
-                  return <path key={i} d={it.d} transform={world} stroke={it.color ?? "#3dd68c"} fill={it.fill ?? "none"} strokeWidth={1.5 / view.s} />;
-                }
-                const p = toScreen(it.x, it.y);
-                return <text key={i} x={p.x} y={p.y} fontSize={(it.size ?? 24) * view.s} fill={it.color ?? "#3dd68c"} className="reporter-text">{it.text}</text>;
-              })}
-            </g>
-          )}
-          {activeTool === "measure" && <MeasureLabels paths={paths} anchors={anchors} italicAngle={layer.metrics.italicAngle ?? 0} toScreen={toScreen} />}
-          {/* Measure: the dragged line, square crossings, distances and the angle. */}
-          {measureLine && (tool === "measure" || rulerDown) && (() => {
-            const a = toScreen(measureLine.p0.x, measureLine.p0.y), b = toScreen(measureLine.p1.x, measureLine.p1.y);
-            const hits = measurement?.hits ?? [];
-            const fallbackAngle = Math.atan2(measureLine.p1.y - measureLine.p0.y, measureLine.p1.x - measureLine.p0.x) * 180 / Math.PI;
-            return (
-              <g pointerEvents="none">
-                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="measure-line" />
-                {hits.map((h, i) => {
-                  const p = toScreen(h.x, h.y);
-                  return <rect key={`mh${i}`} x={p.x - 3.5} y={p.y - 3.5} width={7} height={7} className="measure-hit" />;
-                })}
-                {(measurement?.distances ?? []).map((dist, i) => {
-                  const h0 = hits[i], h1 = hits[i + 1];
-                  if (!h0 || !h1) return null;
-                  const m = toScreen((h0.x + h1.x) / 2, (h0.y + h1.y) / 2);
-                  return <text key={`md${i}`} x={m.x + 8} y={m.y - 8} className="measure-label">{Math.round(dist * 10) / 10}</text>;
-                })}
-                <text x={b.x + 8} y={b.y + 14} className="measure-label">{rulerAngle(measurement ? measurement.angle : fallbackAngle).toFixed(1)}°</text>
-              </g>
-            );
-          })()}
-          {showAnnotations && (layer.annotations ?? []).map((stored, i) => {
-            const a = annShape?.index === i ? annShape.a : stored;
-            const picked = annSel.includes(i);
-            const off = annDrag && picked ? annDrag : { dx: 0, dy: 0 };
-            const p = toScreen(a.x + off.dx, a.y + off.dy);
-            const sel = activeTool === "annotate" && picked;
-            const cls = `annotation is-${a.kind}${sel ? " is-selected" : ""}`;
-            if (a.kind === "text") {
-              const box = noteBox(a, view.s, t("Note"));
-              return (
-                <g key={`an${i}`} className={cls} pointerEvents="none">
-                  <rect x={p.x} y={p.y} width={box.w} height={box.h} rx={4} />
-                  <text x={p.x + 8} y={p.y + 18}>{box.lines.map((l, k) => <tspan key={k} x={p.x + 8} dy={k ? 16 : 0}>{l}</tspan>)}</text>
-                </g>
-              );
-            }
-            if (a.kind === "arrow") {
-              const r = ((a.angle ?? 0) * Math.PI) / 180;
-              const dx = Math.cos(r), dy = -Math.sin(r);
-              const tail = { x: p.x - dx * ARROW_LENGTH, y: p.y - dy * ARROW_LENGTH };
-              const head = (s: number) => ({ x: p.x - dx * 14 + -dy * 7 * s, y: p.y - dy * 14 + dx * 7 * s });
-              const h1 = head(1), h2 = head(-1);
-              return (
-                <g key={`an${i}`} className={cls} pointerEvents="none">
-                  <line x1={tail.x} y1={tail.y} x2={p.x} y2={p.y} />
-                  <path d={`M${h1.x} ${h1.y}L${p.x} ${p.y}L${h2.x} ${h2.y}`} fill="none" />
-                </g>
-              );
-            }
-            if (a.kind === "circle") {
-              return <circle key={`an${i}`} className={cls} cx={p.x} cy={p.y} r={((a.size || 120) / 2) * view.s} fill="none" pointerEvents="none" />;
-            }
-            return (
-              <g key={`an${i}`} className={cls} pointerEvents="none">
-                <line x1={p.x - 9} y1={p.y} x2={p.x + 9} y2={p.y} />
-                {a.kind === "plus" && <line x1={p.x} y1={p.y - 9} x2={p.x} y2={p.y + 9} />}
-              </g>
-            );
-          })}
-          {activeTool === "annotate" && showAnnotations && annSel.length === 1 && !annDrag && (() => {
-            const a = annShape?.index === annSel[0] ? annShape.a : (layer.annotations ?? [])[annSel[0]];
-            const knob = a && annotationHandle(a, toScreen(a.x, a.y), view.s, t("Note"));
-            return knob ? <circle cx={knob.x} cy={knob.y} r={5} className="annotation-handle" /> : null;
-          })()}
-          {activeTool === "hoi" && hoi && hoiKnobs().map((k) => {
-            const sel = hoiSel?.pi === k.pi && hoiSel.ni === k.ni;
-            const cur = toScreen(k.p0[0], k.p0[1]);
-            const dia = (p: Pt, cls: string) => <path className={cls} d={`M${p.x} ${p.y - 5}L${p.x + 5} ${p.y}L${p.x} ${p.y + 5}L${p.x - 5} ${p.y}Z`} />;
-            let line = "";
-            if (k.p1) {
-              for (let i = 0; i <= 24; i++) {
-                const q = hoiAt(k.kind, k.p0, k.p1, i / 24), s = toScreen(q[0], q[1]);
-                line += `${i ? "L" : "M"}${s.x} ${s.y}`;
-              }
-            }
-            const mid = toScreen(k.mid[0], k.mid[1]);
-            return (
-              <g key={`hoi${k.pi}:${k.ni}`} className={`hoi${sel ? " is-selected" : ""}${k.kind ? " is-curved" : ""}`} pointerEvents="none">
-                {line && <path className="hoi-line" d={line} fill="none" />}
-                {k.down && dia(toScreen(k.down[0], k.down[1]), "hoi-down")}
-                {k.p1 && dia(toScreen(k.p1[0], k.p1[1]), "hoi-up")}
-                {dia(cur, "hoi-here")}
-                {k.p1 && <circle className="hoi-knob" cx={mid.x} cy={mid.y} r={4} />}
-              </g>
-            );
-          })}
-          {activeTool === "tt" && (() => {
-            // SMO-72: the hints of the chosen direction, and the picked nodes.
-            const at = (r?: NodeRef | null) => {
-              const n = r ? paths[r[0]]?.nodes[r[1]] : undefined;
-              return n ? toScreen(n.x, n.y) : null;
-            };
-            const marks: Record<string, string> = { anchor: "A", stem: "S", align: "F", interpolate: "G", diagonal: "D", delta: "Δ" };
-            return (
-              <g className="tt-hints" pointerEvents="none">
-                {ttPreview && ttCells && (() => {
-                  // Pixels (y down, baseline at 0) to the screen: one pixel is
-                  // upem / ppem font units.
-                  const o = toScreen(0, 0);
-                  const k = (ttPreview.unitsPerEm / ttPreview.ppem) * view.s;
-                  const { cells, left, right, top, bottom } = ttCells;
-                  const cols = Array.from({ length: right - left + 1 }, (_, i) => left + i);
-                  const rows = Array.from({ length: bottom - top + 1 }, (_, i) => top + i);
-                  return (
-                    <g className="tt-ppem" transform={`translate(${o.x} ${o.y}) scale(${k})`}>
-                      {cells.map(([x, y]) => <rect key={`${x},${y}`} className="tt-px" x={x} y={y} width={1} height={1} />)}
-                      {cols.map((x) => <line key={`c${x}`} className="tt-grid" x1={x} y1={top} x2={x} y2={bottom} vectorEffect="non-scaling-stroke" />)}
-                      {rows.map((y) => <line key={`r${y}`} className={`tt-grid${y === 0 ? " tt-baseline" : ""}`} x1={left} y1={y} x2={right} y2={y} vectorEffect="non-scaling-stroke" />)}
-                      {ttShow.hinted && <path className="tt-ppem-outline" d={ttPreview.hinted} vectorEffect="non-scaling-stroke" />}
-                    </g>
-                  );
-                })()}
-                {hintsFor(layer.ttHints ?? [], ttAxis === "y").map(({ hint, index }) => {
-                  const o = at(hint.origin), tg = at(hint.target), a = at(hint.other1), b = at(hint.other2);
-                  const mp = ttMarkerAt(hint);
-                  if (!o || !mp) return null;
-                  return (
-                    <g key={`tt${index}`} className={`tt-hint tt-${hint.kind}${hint.triple ? " tt-triple" : ""}${ttSel === index || ttAlso.some((x) => indexOfHint(layer.ttHints ?? [], x) === index) ? " is-selected" : ""}`}>
-                      {tg && <line x1={o.x} y1={o.y} x2={tg.x} y2={tg.y} className={hint.kind === "align" ? "tt-line tt-dashed" : "tt-line"} />}
-                      {a && <line x1={a.x} y1={a.y} x2={o.x} y2={o.y} className="tt-line tt-dotted" />}
-                      {b && hint.kind === "interpolate" && <line x1={b.x} y1={b.y} x2={o.x} y2={o.y} className="tt-line tt-dotted" />}
-                      {a && b && hint.kind === "diagonal" && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="tt-line" />}
-                      <circle cx={mp.x} cy={mp.y} r={8} className="tt-mark" />
-                      <text x={mp.x} y={mp.y + 3.5} className="tt-mark-text" textAnchor="middle">{marks[hint.kind]}</text>
-                    </g>
-                  );
-                })}
-                {ttPoints.map(([pi, ni, n]) => {
-                  const p = at([pi, ni]);
-                  return p && <text key={`pt${pi}:${ni}`} x={p.x - 6} y={p.y + 14} textAnchor="end" className="tt-point-no">{n}</text>;
-                })}
-                {ttPicked.map((r, i) => {
-                  const p = at(r);
-                  return p && (
-                    <g key={`ttp${r[0]}:${r[1]}`}>
-                      <circle cx={p.x} cy={p.y} r={9} className="tt-pick" />
-                      <text x={p.x + 11} y={p.y - 9} className="tt-pick-no">{i + 1}</text>
-                    </g>
-                  );
-                })}
-              </g>
-            );
-          })()}
-          {smartDrag && (() => {
-            const c = comps[smartDrag.ci];
-            const { h } = smartDrag;
-            const tt = h.max !== h.min ? (smartDrag.value - h.min) / (h.max - h.min) : 0;
-            const [hx, hy] = h.edge ? boxPoint(h, smartDrag.value) : [h.atMin[0] + tt * (h.atMax[0] - h.atMin[0]), h.atMin[1] + tt * (h.atMax[1] - h.atMin[1])];
-            const p = toScreen(hx + (c?.dx ?? 0), hy + (c?.dy ?? 0));
-            return <text x={p.x + 10} y={p.y - 10} className="smart-label">{`${h.axis} ${smartDrag.value}`}</text>;
-          })()}
-          {pixelDraft && layer.grid && pixelDraft.cells.map(([x, y]) => {
-            const size = layer.grid!.spacing;
-            const a = toScreen(x, y + size), b = toScreen(x + size, y);
-            return <rect key={`px${x}:${y}`} x={a.x} y={a.y} width={b.x - a.x} height={b.y - a.y} className={`pixel-draft${pixelDraft.on ? "" : " is-erase"}`} pointerEvents="none" />;
-          })}
-          {knifeLine && (() => {
-            const a = toScreen(knifeLine.p0.x, knifeLine.p0.y), b = toScreen(knifeLine.p1.x, knifeLine.p1.y);
-            return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="knife-line" pointerEvents="none" />;
-          })()}
-          {snapLine?.x !== undefined && <line x1={toScreen(snapLine.x, 0).x} x2={toScreen(snapLine.x, 0).x} y1={0} y2={size.h} className="snap-line" pointerEvents="none" />}
-          {snapLine?.y !== undefined && <line x1={0} x2={size.w} y1={toScreen(0, snapLine.y).y} y2={toScreen(0, snapLine.y).y} className="snap-line" pointerEvents="none" />}
-          {/* A picked shape's handles and size (SMO-510). */}
-          {activeTool === "select" && boxFor === selection && (() => {
-            const b = selectedBounds(paths, selection);
-            if (!b) return null;
-            const top = toScreen(b.minX, b.maxY), low = toScreen(b.maxX, b.minY);
-            return (
-              <g className="shape-box" pointerEvents="none">
-                <rect x={top.x} y={top.y} width={low.x - top.x} height={low.y - top.y} />
-                {HANDLES.map((_, i) => {
-                  const at = toScreen(handlePoint(b, i).x, handlePoint(b, i).y);
-                  return <rect key={i} className={`shape-handle${hover.handle === i ? " is-hover" : ""}`} x={at.x - 4} y={at.y - 4} width={8} height={8} />;
-                })}
-                <text x={(top.x + low.x) / 2} y={low.y + 18} textAnchor="middle">{Math.round(b.maxX - b.minX)} × {Math.round(b.maxY - b.minY)}</text>
-              </g>
-            );
-          })()}
-          {(activeTool === "rotate" || activeTool === "scale") && spinAt && (() => {
-            const p = toScreen(spinAt.x, spinAt.y);
-            return <path className="spin-origin" d={`M${p.x - 7} ${p.y}h14M${p.x} ${p.y - 7}v14`} />;
-          })()}
-          {pencilPts && pencilPts.length > 1 && <polyline className="pencil-stroke" points={pencilPts.map((p) => `${p.x},${p.y}`).join(" ")} pointerEvents="none" />}
-          {lassoPts && lassoPts.length > 1 && <polygon className="marquee" points={lassoPts.map((p) => `${p.x},${p.y}`).join(" ")} pointerEvents="none" />}
-          {marquee && <rect className="marquee" x={Math.min(marquee.x0, marquee.x1)} y={Math.min(marquee.y0, marquee.y1)} width={Math.abs(marquee.x1 - marquee.x0)} height={Math.abs(marquee.y1 - marquee.y0)} />}
-          {activeTool === "select" && currentLayer?.kind === "color" && layer?.paint && !layer.glyphLocked && (
-            <GradientKnobs key={masterId} paint={layer.paint} toScreen={toScreen} toWorld={toWorld} onPreview={setKnobPaint} onCommit={dragPaint} />
-          )}
-          {showHints && !editingBackground && tool !== "tt" && layer.hints.length > 0 && (
-            <PsHintLayer hints={layer.hints} paths={paths} selected={selHints} onSelect={pickHints} onChange={setHints}
-              toScreen={toScreen} toWorld={toWorld} left={x0} right={x1} disabled={!!layer.glyphLocked} active={active} />
-          )}
-        </svg>
+        <EditorCanvas
+          svgRef={svgRef}
+          layer={layer}
+          size={size}
+          cursorStyle={cursorStyle}
+          setHoverPath={setHoverPath}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          setCursor={setCursor}
+          setHover={setHover}
+          activeTool={activeTool}
+          local={local}
+          toWorld={toWorld}
+          round={round}
+          hitNode={hitNode}
+          selection={selection}
+          setSelection={setSelection}
+          setCompSel={setCompSel}
+          setAnchorSel={setAnchorSel}
+          editingBackground={editingBackground}
+          hitFill={hitFill}
+          paths={paths}
+          setBoxFor={setBoxFor}
+          showExtraNodes={showExtraNodes}
+          toScreen={toScreen}
+          hitPath={hitPath}
+          hitComponent={hitComponent}
+          setCtxMenu={setCtxMenu}
+          tool={tool}
+          hitAnnotation={hitAnnotation}
+          onPickAround={onPickAround}
+          hitAnchor={hitAnchor}
+          around={around}
+          boxFor={boxFor}
+          wrapRef={wrapRef}
+          hitGuide={hitGuide}
+          setGuideSel={setGuideSel}
+          localGuides={localGuides}
+          globalGuides={globalGuides}
+          updateGuide={updateGuide}
+          showNodes={showNodes}
+          nodeScale={nodeScale}
+          view={view}
+          comps={comps}
+          onOpenGlyph={onOpenGlyph}
+          runPathEdit={runPathEdit}
+          setPaths={setPaths}
+          commit={commit}
+          masterBackground={masterBackground}
+          showMetrics={showMetrics}
+          grids={grids}
+          lines={lines}
+          metricNames={metricNames}
+          ascender={ascender}
+          descender={descender}
+          x0={x0}
+          x1={x1}
+          showZones={showZones}
+          showHints={showHints}
+          showImage={showImage}
+          imgEdit={imgEdit}
+          imgDrag={imgDrag}
+          imageData={imageData}
+          glyph={glyph}
+          world={world}
+          imgSel={imgSel}
+          handleImage={handleImage}
+          imgCropping={imgCropping}
+          shownPicture={shownPicture}
+          pictures={pictures}
+          showBackground={showBackground}
+          showBackgroundNodes={showBackgroundNodes}
+          controls={controls}
+          neighbours={neighbours}
+          compSel={compSel}
+          showBoundingBox={showBoundingBox}
+          smartDrag={smartDrag}
+          glyphNames={glyphNames}
+          masterOverlays={masterOverlays}
+          focusPath={focusPath}
+          enginePaths={enginePaths}
+          outline={outline}
+          masterFill={masterFill}
+          masterId={masterId}
+          fillPreview={fillPreview}
+          showInflections={showInflections}
+          strokedCentres={strokedCentres}
+          strokeTarget={strokeTarget}
+          pens={pens}
+          penAt={penAt}
+          setPenSel={setPenSel}
+          preview={preview}
+          hoverPath={hoverPath}
+          alignGhost={alignGhost}
+          knobPaint={knobPaint}
+          currentLayer={currentLayer}
+          altDown={altDown}
+          pendingOut={pendingOut}
+          lastPen={lastPen}
+          zoneLines={zoneLines}
+          dupNodes={dupNodes}
+          cloudAnchor={cloudAnchor}
+          cloud={cloud}
+          showAnchors={showAnchors}
+          anchors={anchors}
+          anchorSel={anchorSel}
+          showGuides={showGuides}
+          guideDraft={guideDraft}
+          guideSel={guideSel}
+          snapGuide={snapGuide}
+          hover={hover}
+          guideMeasures={guideMeasures}
+          masterStroke={masterStroke}
+          compat={compat}
+          showCompatibility={showCompatibility}
+          showAllMasters={showAllMasters}
+          onPickLayer={onPickLayer}
+          swapShapes={swapShapes}
+          setStartNode={setStartNode}
+          reporterItems={reporterItems}
+          measureLine={measureLine}
+          rulerDown={rulerDown}
+          measurement={measurement}
+          showAnnotations={showAnnotations}
+          annShape={annShape}
+          annSel={annSel}
+          annDrag={annDrag}
+          hoi={hoi}
+          hoiKnobs={hoiKnobs}
+          hoiSel={hoiSel}
+          ttPreview={ttPreview}
+          ttCells={ttCells}
+          ttShow={ttShow}
+          ttAxis={ttAxis}
+          ttMarkerAt={ttMarkerAt}
+          ttSel={ttSel}
+          ttAlso={ttAlso}
+          ttPoints={ttPoints}
+          ttPicked={ttPicked}
+          pixelDraft={pixelDraft}
+          knifeLine={knifeLine}
+          snapLine={snapLine}
+          spinAt={spinAt}
+          pencilPts={pencilPts}
+          lassoPts={lassoPts}
+          marquee={marquee}
+          setKnobPaint={setKnobPaint}
+          dragPaint={dragPaint}
+          selHints={selHints}
+          pickHints={pickHints}
+          setHints={setHints}
+          active={active}
+        />
         <CanvasScrollBars width={size.w} height={size.h}
           box={boundsOf([
             // The glyph with a margin, and whatever was placed or drawn outside it.
@@ -4393,24 +3534,19 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           const put = (patch: Partial<Annotation>) => saveAnnotations(list.map((x, i) => (i === one ? { ...x, ...patch } : x)));
           const tools: [AnnotSub, string, string][] = [["select", "↖", t("Select annotations")], ["text", "T", t("Text note")], ["arrow", "↗", t("Arrow")], ["circle", "○", t("Circle")], ["plus", "+", t("Plus: make thicker")], ["minus", "−", t("Minus: make thinner")]];
           return (
-            <div className="annot-palette" role="toolbar" aria-label={t("Annotate")}>
-              <span className="k-caption muted">{t("Annotate")}</span>
-              {tools.map(([id, glyphChar, label]) => (
-                <button key={id} type="button" className={`icon-btn${annSub === id ? " is-active" : ""}`} aria-pressed={annSub === id} title={label} aria-label={label} onClick={() => setAnnSub(id)}>{glyphChar}</button>
-              ))}
-              {annSel.length > 0 && <>
-                <span className="toolbar-sep" />
-                {annSel.length > 1 && <span className="k-caption muted">{tn(annSel.length, "{n} selected", "{n} selected")}</span>}
-                {sel?.kind === "text" && (
-                  <textarea className="metric-input annot-text-input" rows={2} defaultValue={sel.text ?? ""} key={`${one}:${sel.text}`} aria-label={t("Note")} placeholder={t("Note")}
-                    onBlur={(e) => { const v = e.currentTarget.value; if (v !== (sel.text ?? "")) put({ text: v }); }} />
-                )}
-                {sel?.kind === "arrow" && <MetricField onInvalid={onError} label={t("Angle °")} value={sel.angle ?? 0} onCommit={(v) => put({ angle: v })} />}
-                {(sel?.kind === "circle" || sel?.kind === "text") && <MetricField onInvalid={onError} label={sel.kind === "circle" ? t("Diameter") : t("Width")} value={sel.size || (sel.kind === "circle" ? 120 : 200)} onCommit={(v) => put({ size: Math.max(1, v) })} />}
-                <button type="button" className="icon-btn" aria-label={t("Delete annotation")} title={t("Delete annotation")}
-                  onClick={() => { saveAnnotations(removeAnnotations(list, annSel)); setAnnSel([]); }}><CloseIcon size={14} /></button>
-              </>}
-            </div>
+            <AnnotateBar
+              tools={tools}
+              annSub={annSub}
+              setAnnSub={setAnnSub}
+              annSel={annSel}
+              sel={sel}
+              one={one}
+              put={put}
+              onError={onError}
+              saveAnnotations={saveAnnotations}
+              list={list}
+              setAnnSel={setAnnSel}
+            />
           );
         })()}
         {activeTool === "tt" && (() => {
@@ -4483,72 +3619,28 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             else put({ type: "rotation", center: midOf(p0, p1), turn: "auto" });
           };
           return (
-            <div className="annot-palette hoi-panel" role="toolbar" aria-label={t("Interpolation curves")}>
-              <span className="k-caption muted">{t("Interpolation curves")}</span>
-              {hoi.axes.length > 1 && (
-                <select className="metric-input" aria-label={t("Axis")} value={hoi.axis} onChange={(e) => { setHoiAxis(e.target.value); setHoiSel(null); }}>
-                  {hoi.axes.map((a) => <option key={a} value={a}>{a}</option>)}
-                </select>
-              )}
-              {hoi.axes.length === 0 && <span className="k-caption">{t("Interpolation curves need two masters on an axis.")}</span>}
-              {hoi.axes.length > 0 && !hoi.upName && <span className="k-caption">{t("No master further up this axis: curves go on the lower master.")}</span>}
-              {hoi.upName && !hoi.up && <span className="k-caption">{t("{name} isn't compatible with this master.", { name: hoi.upName })}</span>}
-              {hoi.upName && hoi.up && !k && <span className="k-caption muted">{t("To {name}: pick a node.", { name: hoi.upName })}</span>}
-              {k?.p1 && <>
-                <span className="toolbar-sep" />
-                <select className="metric-input" aria-label={t("Curve type")} value={type} onChange={(e) => choose(e.target.value)}>
-                  <option value="linear">{t("Linear")}</option>
-                  <option value="through">{t("Intermediate point")}</option>
-                  <option value="handles">{t("Handles")}</option>
-                  <option value="rotation">{t("Rotation")}</option>
-                </select>
-                <svg className="hoi-timing" viewBox="0 0 100 100" preserveAspectRatio="none">
-                  <title>{t("Interpolation timing: how far the node has travelled at each step to the next master. Steep parts move faster.")}</title>
-                  <polyline points={timing((s) => hoiAt(kind, k.p0, k.p1!, s)).map((v, i, all) => `${(i / (all.length - 1)) * 100},${100 - v * 100}`).join(" ")} />
-                </svg>
-                {kind?.type === "through" && <>
-                  <MetricField onInvalid={onError} label="X" value={kind.x} onCommit={(v) => put({ ...kind, x: v })} />
-                  <MetricField onInvalid={onError} label="Y" value={kind.y} onCommit={(v) => put({ ...kind, y: v })} />
-                </>}
-                {kind?.type === "handles" && <>
-                  <MetricField onInvalid={onError} label={t("Handle 1 X")} value={kind.a[0]} onCommit={(v) => put({ ...kind, a: [v, kind.a[1]] })} />
-                  <MetricField onInvalid={onError} label={t("Handle 1 Y")} value={kind.a[1]} onCommit={(v) => put({ ...kind, a: [kind.a[0], v] })} />
-                  <MetricField onInvalid={onError} label={t("Handle 2 X")} value={kind.b[0]} onCommit={(v) => put({ ...kind, b: [v, kind.b[1]] })} />
-                  <MetricField onInvalid={onError} label={t("Handle 2 Y")} value={kind.b[1]} onCommit={(v) => put({ ...kind, b: [kind.b[0], v] })} />
-                </>}
-                {kind?.type === "rotation" && <>
-                  <MetricField onInvalid={onError} label={t("Center X")} value={kind.center[0]} onCommit={(v) => put({ ...kind, center: [v, kind.center[1]] })} />
-                  <MetricField onInvalid={onError} label={t("Center Y")} value={kind.center[1]} onCommit={(v) => put({ ...kind, center: [kind.center[0], v] })} />
-                  <button type="button" className="btn btn-secondary btn-sm" title={t("Put the centre halfway between the two masters' positions")} onClick={() => put({ ...kind, center: midOf(k.p0, k.p1!) })}>{t("Center")}</button>
-                  <select className="metric-input" aria-label={t("Direction")} value={kind.turn ?? "auto"} onChange={(e) => put({ ...kind, turn: e.target.value as "auto" | "clockwise" | "counterclockwise" })}>
-                    <option value="auto">{t("Auto")}</option>
-                    <option value="clockwise">{t("Clockwise")}</option>
-                    <option value="counterclockwise">{t("Counterclockwise")}</option>
-                  </select>
-                </>}
-              </>}
-            </div>
+            <CurvesBar
+              hoi={hoi}
+              setHoiAxis={setHoiAxis}
+              setHoiSel={setHoiSel}
+              k={k}
+              type={type}
+              choose={choose}
+              kind={kind}
+              onError={onError}
+              put={put}
+              midOf={midOf}
+            />
           );
         })()}
         {askPixelGlyph && (
-          <div className="scrim" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && setAskPixelGlyph(false)}>
-            <div className="dialog dialog-sm" role="dialog" aria-modal="true" aria-labelledby="pixel-glyph-title">
-              <header className="dialog-header">
-                <h2 id="pixel-glyph-title" className="k-subtitle">{t("No glyph named “pixel”")}</h2>
-              </header>
-              <div className="dialog-body">
-                <p className="k-body">{t("The pixel tool draws components of the “pixel” glyph. Create a {n} × {n} square?", { n: layer.grid?.spacing ?? 0 })}</p>
-              </div>
-              <footer className="dialog-footer">
-                <span className="spacer" />
-                <button type="button" className="btn btn-secondary" onClick={() => setAskPixelGlyph(false)}>{t("Cancel")}</button>
-                <button type="button" className="btn btn-primary" autoFocus onClick={() => {
-                  setAskPixelGlyph(false);
-                  backend.addPixelGlyph(layer.grid?.spacing ?? 50).then((st) => (onStructureChanged ?? onCommitted)(st), onError);
-                }}>{t("Add")}</button>
-              </footer>
-            </div>
-          </div>
+          <PixelGlyphDialog
+            setAskPixelGlyph={setAskPixelGlyph}
+            layer={layer}
+            onStructureChanged={onStructureChanged}
+            onCommitted={onCommitted}
+            onError={onError}
+          />
         )}
         {ctxMenu && <ContextMenu x={ctxMenu.x} y={ctxMenu.y} label={t("Glyph editor")} items={() => contextItems(ctxMenu)} onClose={closeCtxMenu} />}
         {editingBackground && (
@@ -4610,667 +3702,183 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           <span className="k-caption muted">{hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
         </header>
         {hasSelection && (
-          <section className="inspector-section" aria-label={t("Position and size")}>
-            <h3 className="inspector-title">{t("Position and size")}</h3>
-            <div className="inspector-fields">
-          {selGuide && guideSel ? (
-            <>
-              <div className="info-title">
-                <span className="k-body-strong">{t("Guide")}</span>
-                <span className="k-caption muted">{guideSel.scope === "local" ? t("local · layer {name}", { name: currentLayer?.kind === "smart" ? poleName(currentLayer.label) : currentLayer?.label ?? master }) : t("global · every glyph")}</span>
-              </div>
-              <MetricField onInvalid={onError} label="X" value={selGuide.x} onCommit={(v) => updateGuide(guideSel, { x: v })} />
-              <MetricField onInvalid={onError} label="Y" value={selGuide.y} onCommit={(v) => updateGuide(guideSel, { y: v })} />
-              <MetricField onInvalid={onError} decimals label={t("Angle")} disabled={selGuide.angleLocked} value={selGuide.angle} onCommit={(v) => updateGuide(guideSel, { angle: v })} />
-              <label className="check-row"><input type="checkbox" checked={!!selGuide.angleLocked} onChange={(e) => updateGuide(guideSel, { angleLocked: e.target.checked || undefined })} /><span className="k-caption">{t("Lock angle")}</span></label>
-              {guideSel.scope === "local" ? (
-                <label className="info-field" title={t("The guide keeps its distance to this side when the sidebearings or width change")}>
-                  <span className="k-caption muted">{t("Moves with")}</span>
-                  <select className="select" aria-label={t("Moves with")} value={selGuide.follows ?? ""} onChange={(e) => updateGuide(guideSel, { follows: (e.target.value || undefined) as Guide["follows"] })}>
-                    <option value="">{t("Nothing")}</option>
-                    <option value="left">{t("Left sidebearing")}</option>
-                    <option value="right">{t("Right sidebearing")}</option>
-                    <option value="both">{t("Both sidebearings")}</option>
-                  </select>
-                </label>
-              ) : (
-                <label className="info-field" title={t("Glyph names separated by spaces; * stands for any text")}>
-                  <span className="k-caption muted">{t("Only in glyphs")}</span>
-                  <input key={`${guideSel.index}:${selGuide.glyphs ?? ""}`} className="metric-input anchor-name-input" aria-label={t("Only in glyphs")} defaultValue={selGuide.glyphs ?? ""} placeholder={t("All glyphs")}
-                    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-                    onBlur={(e) => { const v = e.target.value.trim(); if (v !== (selGuide.glyphs ?? "")) updateGuide(guideSel, { glyphs: v || undefined }); }} />
-                </label>
-              )}
-              <button type="button" className={`align-toggle${selGuide.locked ? " is-manual" : " is-auto"}`} aria-pressed={selGuide.locked ?? false}
-                title={selGuide.locked ? t("Locked: this guide can't be moved. Click to unlock.") : t("Unlocked: this guide can be dragged. Click to lock.")}
-                onClick={() => updateGuide(guideSel, { locked: !selGuide.locked })}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <rect x="5" y="11" width="14" height="9" rx="2" />
-                  {selGuide.locked ? <path d="M8 11V7a4 4 0 0 1 8 0v4" /> : <path d="M8 11V7a4 4 0 0 1 7.5-2" />}
-                </svg>
-              </button>
-              <button type="button" className={`btn btn-secondary btn-sm${selGuide.showMeasurement ? " is-on" : ""}`} aria-pressed={selGuide.showMeasurement ?? false}
-                title={t("Measurement guide: show the distances where this guide crosses the outline")}
-                onClick={() => updateGuide(guideSel, { showMeasurement: !selGuide.showMeasurement })}>{t("Measure")}</button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchGuideScope(guideSel)}
-                title={guideSel.scope === "local" ? t("Draw this guide in every glyph of this master") : t("Draw this guide only in this layer")}>
-                {guideSel.scope === "local" ? t("Make global") : t("Make local")}
-              </button>
-              <GuideNameField name={selGuide.name ?? ""} onRename={(n) => updateGuide(guideSel, { name: n || undefined })} />
-            </>
-          ) : oneNode && one ? (
-            <>
-              <MetricField onInvalid={onError} label="X" value={oneNode.x} onCommit={(v) => { const next = moveSelection(paths, selection, v - oneNode.x, 0); setPaths(next); commit(next); }} />
-              <MetricField onInvalid={onError} label="Y" value={oneNode.y} onCommit={(v) => { const next = moveSelection(paths, selection, 0, v - oneNode.y); setPaths(next); commit(next); }} />
-              {(() => {
-                // A handle: its offset and length from its node (SMO-92).
-                const h = paths[one[0]] ? handleInfo(paths[one[0]], one[1]) : null;
-                if (!h) return null;
-                const put = (next: typeof paths) => { setPaths(next); commit(next); };
-                return (
-                  <>
-                    <MetricField onInvalid={onError} label="ΔX" title={t("The handle's offset from its node")} value={h.dx} onCommit={(v) => put(setHandleOffset(paths, one[0], one[1], v, h.dy))} />
-                    <MetricField onInvalid={onError} label="ΔY" title={t("The handle's offset from its node")} value={h.dy} onCommit={(v) => put(setHandleOffset(paths, one[0], one[1], h.dx, v))} />
-                    <MetricField onInvalid={onError} label={t("Length")} title={t("How long the handle is. A length you type keeps its direction.")} decimals value={h.length} onCommit={(v) => put(setHandleLength(paths, one[0], one[1], v))} />
-                  </>
-                );
-              })()}
-            </>
-          ) : oneComp ? (
-            <>
-              {onOpenGlyph ? (
-                <button type="button" className="info-comp info-comp-link k-label" title={t("Open “{name}” (or double-click the component)", { name: oneComp.base })}
-                  onClick={() => onOpenGlyph(oneComp.base)}>◇ {oneComp.base} ↗</button>
-              ) : <span className="info-comp k-label" title={t("Selected component")}>◇ {oneComp.base}</span>}
-              <button type="button" className={`align-toggle${oneComp.align ? " is-auto" : " is-manual"}`} aria-pressed={oneComp.align} disabled={oneComp.locked}
-                title={oneComp.locked ? t("Locked component: right-click it to unlock") : oneComp.align ? t("Placed by its anchors. Click to place it by hand.") : t("Placed by hand. Click to place it by its anchors.")}
-                onClick={() => setComponentAlign([...compSel], !oneComp.align)}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <rect x="5" y="11" width="14" height="9" rx="2" />
-                  {oneComp.align ? <path d="M8 11V7a4 4 0 0 1 8 0v4" /> : <path d="M8 11V7a4 4 0 0 1 7.5-2" />}
-                </svg>
-              </button>
-              <MetricField onInvalid={onError} label="X" disabled={oneComp.locked} value={oneComp.transform[4] + oneComp.dx} onCommit={(v) => moveComp([...compSel][0], v - (oneComp.transform[4] + oneComp.dx), 0)} />
-              <MetricField onInvalid={onError} label="Y" disabled={oneComp.locked} value={oneComp.transform[5] + oneComp.dy} onCommit={(v) => moveComp([...compSel][0], 0, v - (oneComp.transform[5] + oneComp.dy))} />
-              {(() => {
-                const parts = componentParts(oneComp.transform);
-                const set = (patch: Partial<typeof parts>) => {
-                  const i = [...compSel][0];
-                  const next = comps.map((c, j) => (j === i ? { ...c, transform: componentMatrix({ ...parts, ...patch }, [c.transform[4], c.transform[5]]), align: false } : c));
-                  setComps(next);
-                  commit(paths, next);
-                };
-                return <>
-                  <label className="info-field">
-                    <span className="k-caption muted">{t("Base glyph")}</span>
-                    <button type="button" className="btn btn-secondary btn-sm" disabled={oneComp.locked} title={t("Change the base glyph")} onClick={() => setReplacing([...compSel][0])}><bdi>{oneComp.base}</bdi></button>
-                  </label>
-                  <MetricField onInvalid={onError} decimals label={t("Scale X %")} disabled={oneComp.locked} value={parts.sx} onCommit={(v) => set({ sx: v })} />
-                  <MetricField onInvalid={onError} decimals label={t("Scale Y %")} disabled={oneComp.locked} value={parts.sy} onCommit={(v) => set({ sy: v })} />
-                  <MetricField onInvalid={onError} decimals label={t("Rotate °")} disabled={oneComp.locked} value={parts.rotation} onCommit={(v) => set({ rotation: v })} />
-                  <MetricField onInvalid={onError} decimals label={t("Skew X °")} disabled={oneComp.locked} value={parts.slant} onCommit={(v) => set({ slant: v })} />
-                </>;
-              })()}
-              {((oneComp.anchorChoices?.length ?? 0) > 0 || oneComp.anchor) && (
-                <label className="info-field" title={t("The anchor this component attaches to: its plain one, or an alternate such as top_viet for stacked Vietnamese marks. Applies in every master.")}>
-                  <span className="k-caption muted">{t("Anchor")}</span>
-                  <select className="select component-anchor" aria-label={t("Anchor")} value={oneComp.anchor ?? ""}
-                    onChange={(e) => setComponentAnchor([...compSel][0], e.target.value === "" ? null : e.target.value)}>
-                    <option value="">{t("Default")}</option>
-                    {[...new Set([...(oneComp.anchorChoices ?? []), ...(oneComp.anchor ? [oneComp.anchor] : [])])].map((n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                </label>
-              )}
-              {(oneComp.smartAxes ?? []).map((a) => (
-                <SmartProperty key={a.name} axis={a} value={oneComp.smart?.[a.name] ?? a.min} onInvalid={onError}
-                  onCommit={(v) => setComponentSmart([...compSel][0], { ...(oneComp.smart ?? {}), [a.name]: v })} />
-              ))}
-            </>
-          ) : oneAnchor ? (
-            <>
-              <AnchorNameField name={oneAnchor.name} onRename={(n) => renameAnchorTo(oneAnchor.name, n)} />
-              {oneAnchor.name.startsWith("*") && oneAnchor.name.length > 1 && (
-                <AnchorContextField name={oneAnchor.name} context={layer.anchorContexts?.[oneAnchor.name] ?? ""} onCommit={(c) => setAnchorContext(oneAnchor.name, c)} />
-              )}
-              <MetricField onInvalid={onError} label="X" value={oneAnchor.x} onCommit={(v) => moveAnchorsBy([{ name: oneAnchor.name, dx: v - oneAnchor.x, dy: 0 }])} />
-              <MetricField onInvalid={onError} label="Y" value={oneAnchor.y} onCommit={(v) => moveAnchorsBy([{ name: oneAnchor.name, dx: 0, dy: v - oneAnchor.y }])} />
-            </>
-          ) : selection.size >= 2 && compSel.size === 0 && anchorSel.size === 0 && !selGuide ? (() => {
-            // Several points (SMO-92): X and Y of a chosen point of their box, and the
-            // distance when there are two.
-            const b = selectedBounds(paths, selection);
-            if (!b) return <span className="k-caption muted info-count">{selectionLabel(selection.size, 0, 0)}</span>;
-            const ref = referencePoint(b, tf.origin);
-            const move = (dx: number, dy: number) => { const next = moveSelection(paths, selection, dx, dy); setPaths(next); commit(next); };
-            const d = twoPointDistance(paths, selection);
-            const fmt = (v: number) => String(Math.round(v * 10) / 10);
-            return (
-              <>
-                <fieldset className="origin-picker info-origin" aria-label={t("X and Y refer to this point of the selection")} title={t("X and Y refer to this point of the selection")}>
-                  {ORIGIN_LABELS.map((label, i) => (
-                    <button key={label} type="button" aria-pressed={tf.origin === i} className={`origin-dot${tf.origin === i ? " is-active" : ""}`}
-                      title={t(label)} aria-label={t(label)} onClick={() => setTf({ ...tf, origin: i })} />
-                  ))}
-                </fieldset>
-                <MetricField onInvalid={onError} label="X" decimals value={ref.x} onCommit={(v) => move(v - ref.x, 0)} />
-                <MetricField onInvalid={onError} label="Y" decimals value={ref.y} onCommit={(v) => move(0, v - ref.y)} />
-                {/* Width and height of the selection (SMO-44): typing a size scales from the reference point. */}
-                <MetricField onInvalid={onError} label="W" title={t("Width of the selection. Typing a size scales it from the point picked in the grid.")} decimals value={b.maxX - b.minX} disabled={b.maxX - b.minX < 1e-9}
-                  onCommit={(v) => { const next = scaleSelection(paths, selection, v / (b.maxX - b.minX), 1, ref); setPaths(next); commit(next); }} />
-                <MetricField onInvalid={onError} label="H" title={t("Height of the selection. Typing a size scales it from the point picked in the grid.")} decimals value={b.maxY - b.minY} disabled={b.maxY - b.minY < 1e-9}
-                  onCommit={(v) => { const next = scaleSelection(paths, selection, 1, v / (b.maxY - b.minY), ref); setPaths(next); commit(next); }} />
-                <span className="info-measure">
-                  <span className="k-caption muted">{countLabel(selectionCounts(paths, selection))}</span>
-                  {d && <>
-                    <span className="info-measure-value" title={t("Distance between the two selected points")}>⟷ {fmt(d.distance)}</span>
-                    <span className="k-caption muted">ΔX {fmt(d.dx)} · ΔY {fmt(d.dy)}</span>
-                    {!!layer.metrics.italicAngle && <span className="k-caption muted">{t("Across the slant: {v}", { v: fmt(d.dx - Math.tan((layer.metrics.italicAngle * Math.PI) / 180) * d.dy) })}</span>}
-                  </>}
-                </span>
-              </>
-            );
-          })() : null}
-            </div>
-          </section>
+          <PositionSection
+            selGuide={selGuide}
+            guideSel={guideSel}
+            currentLayer={currentLayer}
+            master={master}
+            onError={onError}
+            updateGuide={updateGuide}
+            switchGuideScope={switchGuideScope}
+            oneNode={oneNode}
+            one={one}
+            paths={paths}
+            selection={selection}
+            setPaths={setPaths}
+            commit={commit}
+            oneComp={oneComp}
+            onOpenGlyph={onOpenGlyph}
+            setComponentAlign={setComponentAlign}
+            compSel={compSel}
+            moveComp={moveComp}
+            comps={comps}
+            setComps={setComps}
+            setReplacing={setReplacing}
+            setComponentAnchor={setComponentAnchor}
+            setComponentSmart={setComponentSmart}
+            oneAnchor={oneAnchor}
+            renameAnchorTo={renameAnchorTo}
+            layer={layer}
+            setAnchorContext={setAnchorContext}
+            moveAnchorsBy={moveAnchorsBy}
+            anchorSel={anchorSel}
+            tf={tf}
+            setTf={setTf}
+          />
         )}
         </>}
         {(selection.size > 0 || compSel.size > 0 || anchorSel.size > 0) && !editingBackground && (
-          <section className="inspector-section" aria-label={t("Align")}>
-            <h3 className="inspector-title">{t("Align")}</h3>
-            {([["Align", 0, 6], ["Distribute", 6, 8]] as const).map(([group, from, to]) => (
-              <fieldset key={group} className="inspector-buttons" aria-label={t(group)}>
-                {group === "Distribute" && <span className="k-caption muted">{t(group)}</span>}
-                {ALIGN_BUTTONS.slice(from, to).map(([op, label, icon]) => (
-                  <button key={op} type="button" className="icon-btn align-btn" title={t(label)} aria-label={t(label)} disabled={!!layer.glyphLocked}
-                    onClick={() => runAlign(op)} onPointerEnter={() => showAlignGhost(op)} onPointerLeave={() => showAlignGhost(null)}
-                    onFocus={() => showAlignGhost(op)} onBlur={() => showAlignGhost(null)}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">{icon}</svg>
-                  </button>
-                ))}
-              </fieldset>
-            ))}
-                <label className="align-to" title={t("Align to the selection's box, the glyph's width (left, centre, right) or a metric line (top, middle, bottom)")}>
-                  <span className="k-caption muted">{t("to")}</span>
-                  <select className="select" value={alignTo} aria-label={t("Align to")} onChange={(e) => setAlignTo(e.target.value as typeof alignTo)}>
-                    <option value="selection">{t("Selection")}</option>
-                    <option value="width">{t("Glyph width")}</option>
-                    <option value="baseline">{t("Baseline")}</option>
-                    <option value="xHeight">{t("x-height")}</option>
-                    <option value="capHeight">{t("Cap height")}</option>
-                    <option value="ascender">{t("Ascender")}</option>
-                    <option value="descender">{t("Descender")}</option>
-                  </select>
-                </label>
-          </section>
+          <AlignSection
+            layer={layer}
+            runAlign={runAlign}
+            showAlignGhost={showAlignGhost}
+            alignTo={alignTo}
+            setAlignTo={setAlignTo}
+          />
         )}
         {selection.size > 0 && !editingBackground && (
-          <section className="inspector-section" aria-label={t("Combine")}>
-            <h3 className="inspector-title">{t("Combine")}</h3>
-            <div className="inspector-combine">
-              {BOOLEAN_BUTTONS.map(([op, label, icon]) => (
-                <button key={op} type="button" className="btn btn-secondary combine-btn" title={t(label)}
-                  disabled={!!layer.glyphLocked || paths.filter((p) => p.closed && !p.locked).length < (op === "union" ? 1 : 2)}
-                  onClick={() => runCommand(op)}>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">{icon}</svg>
-                  <span>{op === "union" ? t("Join shapes") : op === "subtract" ? t("Cut out") : t("Overlap")}</span>
-                </button>
-              ))}
-            </div>
-          </section>
+          <CombineSection
+            layer={layer}
+            paths={paths}
+            runCommand={runCommand}
+          />
         )}
-        <section className="inspector-section" aria-label={t("Spacing")}>
-          <h3 className="inspector-title">{t("Spacing")}</h3>
-          <div className="inspector-fields">
-          <MetricField onInvalid={onError} label={t("Left")} value={layer.lsb} disabled={layer.lsb === null || editingBackground} onCommit={(v) => setMetric("lsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.left} stale={layer.metricsOutOfSync?.includes("lsb")} onSync={syncMetrics} onKey={(k) => setMetricsKey("lsb", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
-          <MetricField onInvalid={onError} label={t("Width")} value={layer.width} onCommit={(v) => setMetric("width", v)} metricKey={layer.metricsKeys?.width} stale={layer.metricsOutOfSync?.includes("width")} onSync={syncMetrics} onKey={(k) => setMetricsKey("width", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
-          <MetricField onInvalid={onError} label={t("Right")} value={layer.rsb} disabled={layer.rsb === null || editingBackground} onCommit={(v) => setMetric("rsb", v)} metricKey={editingBackground ? undefined : layer.metricsKeys?.right} stale={layer.metricsOutOfSync?.includes("rsb")} onSync={syncMetrics} onKey={(k) => setMetricsKey("rsb", k)} autoFrom={editingBackground ? undefined : layer.autoMetrics} />
-          </div>
-        </section>
+        <SpacingSection
+          onError={onError}
+          layer={layer}
+          editingBackground={editingBackground}
+          setMetric={setMetric}
+          syncMetrics={syncMetrics}
+          setMetricsKey={setMetricsKey}
+        />
         {!hasSelection && glyphSection}
         {!hasSelection && !editingBackground && (
-          <section className="inspector-section" aria-label={t("Anchors")}>
-            <div className="row">
-              <h3 className="inspector-title">{t("Anchors")}</h3>
-              <span className="spacer" />
-              <button type="button" className="icon-btn" aria-label={t("Add Anchor")} title={t("Add Anchor")} disabled={layer.glyphLocked}
-                onClick={() => addAnchorAt(layer.width / 2, anchors.some((a) => a.name === "top") ? 0 : layer.metrics.capHeight)}>+</button>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={layer.glyphLocked} title={t("Replace the anchors with the ones suggested for this glyph, in every master")} onClick={resetAnchors}>{t("Reset")}</button>
-            </div>
-            {anchors.length === 0 ? <p className="k-caption muted">{t("No anchors. Right-click the canvas to add one.")}</p> : (
-              <div className="inspector-chips">
-                {anchors.map((a) => <button key={a.name} type="button" className="btn btn-secondary btn-sm" onClick={() => setAnchorSel(new Set([a.name]))}>{a.name}</button>)}
-              </div>
-            )}
-          </section>
+          <AnchorsSection
+            layer={layer}
+            addAnchorAt={addAnchorAt}
+            anchors={anchors}
+            resetAnchors={resetAnchors}
+            setAnchorSel={setAnchorSel}
+          />
         )}
         {strokePath !== null && strokeTarget && (!simple || !!strokeTarget.stroke) && (
-        <div className="transform-panel stroke-panel">
-          <button type="button" className="transform-head" aria-expanded={strokeOpen} onClick={() => setStrokeOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Stroke")}
-          </button>
-          {strokeOpen && (() => {
-            const disabled = editingBackground || layer.glyphLocked;
-            if (strokePath === null || !strokeTarget) {
-              return <p className="k-caption muted stroke-note">{t("Select a path to draw it with a pen instead of filling it.")}</p>;
-            }
-            const s = strokeTarget.stroke;
-            if (!s) {
-              return (
-                <div className="transform-body">
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
-                    onClick={() => strokeCall(() => backend.setPathStroke(glyph, masterId, strokePath, { width: 40, position: 0, join: "round", startCap: "butt", endCap: "butt" }))}>{t("Stroke this path")}</button>
-                </div>
-              );
-            }
-            const put = (patch: Partial<typeof s>) => strokeCall(() => backend.setPathStroke(glyph, masterId, strokePath, { ...s, ...patch }));
-            const seg = <K extends string>(value: K, options: [K, string][], onPick: (v: K) => void, label: string) => (
-              <fieldset className="segmented stroke-seg" aria-label={label}>
-                {options.map(([v, text]) => (
-                  <button key={v} type="button" aria-pressed={value === v} disabled={disabled}
-                    className={`segment${value === v ? " is-selected" : ""}`} onClick={() => onPick(v)}>{text}</button>
-                ))}
-              </fieldset>
-            );
-            const pos = s.position ?? 0;
-            const caps: [StrokeCap, string][] = [["butt", t("Flat")], ["round", t("Round")], ["square", t("Square")], ["roundInset", t("Round inset")],
-              ["align", t("Aligned to axis")], ["alignX", t("Aligned level")], ["alignY", t("Aligned upright")]];
-            const capSelect = (value: StrokeCap, label: string, onPick: (v: StrokeCap) => void) => (
-              <select className="select" value={value} disabled={disabled} aria-label={label} onChange={(e) => onPick(e.target.value as StrokeCap)}>
-                {caps.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-              </select>
-            );
-            const nodes = strokeTarget.nodes.filter(isOn).length;
-            const lastAt = strokeTarget.closed ? nodes : nodes - 1;
-            const free = (at: number) => at >= 0 && (strokeTarget.closed ? at < lastAt : at <= lastAt) && !pens.some((q) => q.at === at);
-            // Where Add pen point puts one: the selected node, else along a segment.
-            const spot = (penNode !== null ? [penNode, penNode + 0.5, penNode - 0.5] : []).concat(Array.from({ length: nodes }, (_, i) => i + 0.5)).find(free);
-            const setPoint = (from: number | null, point: PenPoint | null) => {
-              // Picked only once it's there: a refused place keeps the point's fields up.
-              strokeCall(async () => {
-                const layer = await backend.setPenPoint(glyph, masterId, strokePath, from, point);
-                setPenSel(point?.at ?? null);
-                return layer;
-              });
-            };
-            return (
-              <div className="transform-body stroke-body">
-                <label className="info-field">
-                  <span className="k-caption muted">{t("Brush")}</span>
-                  <select className="select" value={s.brush ?? ""} disabled={disabled} aria-label={t("Brush")}
-                    title={t("A brush glyph (named _brush.something, with start and end anchors) drawn along the path instead of a pen")}
-                    onChange={(e) => put({ brush: e.target.value || undefined })}>
-                    <option value="">{t("Pen (no brush)")}</option>
-                    {glyphs.filter((g) => g.name.startsWith("_brush")).map((g) => <option key={g.name} value={g.name}>{g.name}</option>)}
-                  </select>
-                </label>
-                {!s.brush && <>
-                <MetricField onInvalid={onError} decimals label={t("Width")} value={s.width} disabled={disabled} onCommit={(v) => put({ width: v })} />
-                <MetricField onInvalid={onError} decimals label={t("Height")} value={s.height ?? s.width} disabled={disabled}
-                  title={t("How thick level strokes are; the width is how thick upright ones are")} onCommit={(v) => put({ height: v })} />
-                {s.height !== undefined && (
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => put({ height: undefined })}>{t("Height same as width")}</button>
-                )}
-                <span className="k-caption muted">{t("Position")}</span>
-                {seg(pos <= -100 ? "l" : pos >= 100 ? "r" : pos === 0 ? "c" : "x", [["l", t("Left")], ["c", t("Centre")], ["r", t("Right")]], (v) => put({ position: v === "l" ? -100 : v === "r" ? 100 : 0 }), t("Position"))}
-                <MetricField onInvalid={onError} decimals label={t("Position (−100 to 100)")} value={pos} disabled={disabled} onCommit={(v) => put({ position: v })} />
-                <span className="k-caption muted">{t("Join")}</span>
-                {seg(s.join ?? "round", [["miter", t("Miter")], ["round", t("Round")], ["bevel", t("Bevel")]], (v) => put({ join: v }), t("Join"))}
-                {!strokeTarget.closed && <>
-                  <span className="k-caption muted">{t("Start cap")}</span>
-                  {capSelect(s.startCap ?? "butt", t("Start cap"), (v) => put({ startCap: v }))}
-                  <span className="k-caption muted">{t("End cap")}</span>
-                  {capSelect(s.endCap ?? "butt", t("End cap"), (v) => put({ endCap: v }))}
-                </>}
-                {strokeTarget.closed && (
-                  <label className="check-row">
-                    <input type="checkbox" checked={!!s.fill} disabled={disabled} onChange={(e) => put({ fill: e.target.checked })} />
-                    <span className="k-body">{t("Fill (closed paths)")}</span>
-                  </label>
-                )}
-                <div className="pen-points">
-                  <span className="k-caption muted">{t("Pen points")}</span>
-                  <div className="pen-list">
-                    {pens.map((q) => (
-                      <button key={q.at} type="button" className={`btn btn-secondary btn-sm${q.at === penAt ? " is-selected" : ""}`} aria-pressed={q.at === penAt}
-                        title={t("Pen point at {n}", { n: Math.round((q.at + 1) * 100) / 100 })} onClick={() => setPenSel(q.at)}>{Math.round((q.at + 1) * 100) / 100}</button>
-                    ))}
-                    <button type="button" className="btn btn-secondary btn-sm" disabled={disabled || spot === undefined}
-                      onClick={() => spot !== undefined && setPoint(null, { at: spot, width: s.width })}>{t("Add pen point")}</button>
-                  </div>
-                  {penPoint && (() => {
-                    const q = penPoint;
-                    const change = (patch: Partial<PenPoint>) => setPoint(q.at, { ...q, ...patch });
-                    const field = (label: string, value: number, key: keyof PenPoint) => (
-                      <MetricField key={`${q.at}-${key}`} onInvalid={onError} decimals label={label} value={value} disabled={disabled} onCommit={(v) => change({ [key]: v })} />
-                    );
-                    return (
-                      <div className="pen-point">
-                        <MetricField key={`${q.at}-at`} onInvalid={onError} decimals label={t("Place on path")} value={q.at + 1} disabled={disabled}
-                          title={t("Counted in nodes: 2 is the second node, 2.5 halfway to the third")} onCommit={(v) => change({ at: Math.round((v - 1) * 1000) / 1000 })} />
-                        {field(t("Pen width"), q.width ?? s.width, "width")}
-                        {field(t("Pen height"), q.height ?? s.height ?? q.width ?? s.width, "height")}
-                        {field(t("Angle"), q.angle ?? 0, "angle")}
-                        {field(t("Position (−100 to 100)"), q.position ?? pos, "position")}
-                        {field(t("Progression in"), q.progressionIn ?? 0, "progressionIn")}
-                        {field(t("Progression out"), q.progressionOut ?? 0, "progressionOut")}
-                        <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => setPoint(q.at, null)}>{t("Remove pen point")}</button>
-                      </div>
-                    );
-                  })()}
-                  {!pens.length && <p className="k-caption muted stroke-note">{t("Pen points change the pen along the path: on a node or anywhere between two.")}</p>}
-                </div>
-                </>}
-                <div className="hints-add">
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
-                    title={t("Turn every stroked path of this glyph into outlines, in all masters")}
-                    onClick={() => strokeCall(() => backend.expandStrokes(glyph, masterId))}>{t("Expand Outline")}</button>
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
-                    onClick={() => strokeCall(() => backend.setPathStroke(glyph, masterId, strokePath, null))}>{t("Remove stroke")}</button>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
+        <StrokeSection
+          strokeOpen={strokeOpen}
+          setStrokeOpen={setStrokeOpen}
+          editingBackground={editingBackground}
+          layer={layer}
+          strokePath={strokePath}
+          strokeTarget={strokeTarget}
+          strokeCall={strokeCall}
+          glyph={glyph}
+          masterId={masterId}
+          pens={pens}
+          penNode={penNode}
+          setPenSel={setPenSel}
+          glyphs={glyphs}
+          onError={onError}
+          penAt={penAt}
+          penPoint={penPoint}
+        />
         )}
         {(layer.parts ?? []).length > 0 && (
-        <div className="transform-panel parts-panel">
-          <button type="button" className="transform-head" aria-expanded={partsOpen} onClick={() => setPartsOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Corner components")}
-            <span className="k-caption muted">{(layer.parts ?? []).length}</span>
-          </button>
-          {partsOpen && (
-            <div className="transform-body stroke-body">
-              {(layer.parts ?? []).map((pt, i) => {
-                const disabled = editingBackground || layer.glyphLocked;
-                const put = (patch: Partial<PathPart>) => strokeCall(() => backend.setPathPart(glyph, masterId, i, { ...pt, ...patch }));
-                const prefix = pt.kind === "corner" ? "_corner" : pt.kind === "cap" ? "_cap" : "_segment";
-                const scale = pt.scale ?? [1, 1];
-                return (
-                  <div key={i} className="part-row">
-                    <div className="part-head">
-                      <span className="k-caption muted">{pt.kind === "corner" ? t("Corner") : pt.kind === "cap" ? t("Cap") : t("Segment")} · {pt.crossing ? t("extra node") : t("node {n}", { n: pt.node + 1 })}</span>
-                      <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: pt.glyph })} title={t("Remove")} disabled={disabled}
-                        onClick={() => strokeCall(() => backend.setPathPart(glyph, masterId, i, null))}><CloseIcon size={14} /></button>
-                    </div>
-                    <select className="select" value={pt.glyph} disabled={disabled} aria-label={t("Glyph")} onChange={(e) => put({ glyph: e.target.value })}>
-                      {[...new Set([pt.glyph, ...glyphs.map((g) => g.name).filter((n) => n.startsWith(prefix))])].map((n) => <option key={n} value={n}>{n}</option>)}
-                    </select>
-                    <div className="part-scale">
-                      <MetricField onInvalid={onError} decimals label={t("Width %")} value={Math.abs(scale[0]) * 100} disabled={disabled} onCommit={(v) => put({ scale: [Math.sign(scale[0] || 1) * v / 100, scale[1]] })} />
-                      <MetricField onInvalid={onError} decimals label={t("Height %")} value={scale[1] * 100} disabled={disabled} onCommit={(v) => put({ scale: [scale[0], v / 100] })} />
-                    </div>
-                    {pt.kind === "corner" && (
-                      <fieldset className="segmented stroke-seg" aria-label={t("Alignment")}>
-                        {([["out", "◁", t("Align to the outgoing stroke")], ["in", "▷", t("Align to the incoming stroke")], ["middle", "◁▷", t("Align halfway between the strokes")]] as const).map(([v, label, title]) => (
-                          <button key={v} type="button" aria-pressed={(pt.align ?? "out") === v} title={title} aria-label={title} disabled={disabled}
-                            className={`segment${(pt.align ?? "out") === v ? " is-selected" : ""}`} onClick={() => put({ align: v })}>{label}</button>
-                        ))}
-                        <button type="button" className="segment" title={t("Flip the corner")} aria-label={t("Flip the corner")} disabled={disabled}
-                          onClick={() => put({ scale: [-scale[0], scale[1]] })}>⇋</button>
-                      </fieldset>
-                    )}
-                    {pt.kind === "cap" && (
-                      <label className="check-row">
-                        <input type="checkbox" checked={!!pt.fit} disabled={disabled} onChange={(e) => put({ fit: e.target.checked })} />
-                        <span className="k-body">{t("Fit to stroke width")}</span>
-                      </label>
-                    )}
-                  </div>
-                );
-              })}
-              <div className="hints-add">
-                <button type="button" className="btn btn-secondary btn-sm" disabled={editingBackground || layer.glyphLocked}
-                  title={t("Turn every corner, cap and segment component of this glyph into outline, in all masters")}
-                  onClick={() => strokeCall(() => backend.decomposeParts(glyph, masterId))}>{t("Decompose")}</button>
-              </div>
-            </div>
-          )}
-        </div>
+        <PartsSection
+          partsOpen={partsOpen}
+          setPartsOpen={setPartsOpen}
+          layer={layer}
+          editingBackground={editingBackground}
+          strokeCall={strokeCall}
+          glyph={glyph}
+          masterId={masterId}
+          glyphs={glyphs}
+          onError={onError}
+        />
         )}
         <PluginPalettes plugins={palettes} glyph={glyph} masterId={masterId} version={version} active={active} onApply={(name, params, g, m) => onPluginRun?.(name, params, g, m) ?? Promise.resolve()} />
         <details className="inspector-advanced" open={advancedOpen} onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}>
           <summary className="k-body-strong">{t("Advanced")}</summary>
         <VariationPreview glyph={glyph} masterId={master} version={version} />
-        <div className="transform-panel">
-          <button type="button" className="transform-head" aria-expanded={transformOpen} onClick={() => setTransformOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Transform")}
-          </button>
-          {transformOpen && (
-            <div className="transform-body">
-              <MetricField onInvalid={onError} decimals label={t("Scale X %")} value={tf.sx} onCommit={(v) => applyTransform({ sx: v })} />
-              <MetricField onInvalid={onError} decimals label={t("Scale Y %")} value={tf.sy} onCommit={(v) => applyTransform({ sy: v })} />
-              <MetricField onInvalid={onError} decimals label={t("Rotate °")} value={tf.rot} onCommit={(v) => applyTransform({ rot: v })} />
-              <MetricField onInvalid={onError} decimals label={t("Skew X °")} value={tf.kx} onCommit={(v) => applyTransform({ kx: v })} />
-              <MetricField onInvalid={onError} decimals label={t("Skew Y °")} value={tf.ky} onCommit={(v) => applyTransform({ ky: v })} />
-              <button type="button" className="align-toggle is-manual"
-                title={t("Mirror horizontally (flip left to right)")} aria-label={t("Mirror horizontally")}
-                onClick={() => applyTransform({ mh: true })}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 3v18" strokeDasharray="2 2" /><path d="M8 8l-4 4 4 4" /><path d="M16 8l4 4-4 4" /></svg>
-              </button>
-              <button type="button" className="align-toggle is-manual"
-                title={t("Mirror vertically (flip top to bottom)")} aria-label={t("Mirror vertically")}
-                onClick={() => applyTransform({ mv: true })}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 12h18" strokeDasharray="2 2" /><path d="M8 8l4-4 4 4" /><path d="M8 16l4 4 4-4" /></svg>
-              </button>
-              <fieldset className="origin-picker" aria-label={t("Transform origin")}>
-                {ORIGIN_LABELS.map((label, i) => (
-                  <button key={label} type="button" aria-pressed={tf.from === null && tf.origin === i} className={`origin-dot${tf.from === null && tf.origin === i ? " is-active" : ""}`}
-                    title={t(label)} aria-label={t(label)} onClick={() => setTf({ ...tf, origin: i, from: null })} />
-                ))}
-              </fieldset>
-              <label className="info-field">
-                <span className="k-caption muted">{t("Or from")}</span>
-                <select className="select" aria-label={t("Transform from")} value={tf.from ?? ""} onChange={(e) => setTf({ ...tf, from: e.target.value === "" ? null : Number(e.target.value) })}>
-                  <option value="">{t("The box point above")}</option>
-                  <option value="9">{t("Baseline")}</option>
-                  <option value="10">{t("Half x-height")}</option>
-                  <option value="11">{t("x-height")}</option>
-                  <option value="12">{t("Half cap height")}</option>
-                  <option value="13">{t("Cap height")}</option>
-                  <option value="14">{t("The tool's centre")}</option>
-                </select>
-              </label>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={!lastTf} title={t("Apply the last scale, rotation or slant the other way")}
-                onClick={() => lastTf && applyTransform({ sx: 10000 / (lastTf.sx || 100), sy: 10000 / (lastTf.sy || 100), rot: -(lastTf.rot ?? 0), kx: -(lastTf.kx ?? 0), ky: -(lastTf.ky ?? 0) })}>{t("Reverse")}</button>
-              <label className="check-row" title={t("Apply the transform to this layer in every master")}>
-                <input type="checkbox" checked={tf.allMasters} disabled={editingBackground} onChange={(e) => setTf({ ...tf, allMasters: e.target.checked })} />
-                <span className="k-body">{t("All masters")}</span>
-              </label>
-            </div>
-          )}
-        </div>
-        <div className="transform-panel fit-curve-panel">
-          <button type="button" className="transform-head" aria-expanded={fitOpen} onClick={() => setFitOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Fit Curve")}
-          </button>
-          {fitOpen && (() => {
-            const now = currentTension(paths, selection);
-            let status = t("Select curve segments to set how full they are.");
-            if (now) status = now.mixed ? t("Selection: mixed, about {n}%", { n: now.percent }) : t("Selection: {n}%", { n: now.percent });
-            return (
-              <FitCurveControls range={fitRange} fromFont={!!paletteInfo?.fitRange} disabled={layer.glyphLocked || !now}
-                selected={now && !now.mixed ? now.percent : null} onApply={applyFit}>
-                <output className="k-caption muted fit-curve-status">{status}</output>
-              </FitCurveControls>
-            );
-          })()}
-        </div>
-        <div className="transform-panel dimensions-panel">
-          <button type="button" className="transform-head" aria-expanded={dimensionsOpen} onClick={() => setDimensionsOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Dimensions")}
-          </button>
-          {dimensionsOpen && (() => {
-            const span = selectionSpan(paths, selection);
-            if (!paletteInfo) return <p className="k-caption muted stroke-note">{t("Loading…")}</p>;
-            const script = glyphs.find((g) => g.name === glyph)?.script?.toLowerCase() || "latin";
-            const notesMaster = paletteInfo.masters.find((m) => m.id === master);
-            const anyStems = paletteInfo.masters.some((m) => m.stems.length > 0);
-            return (
-              <div className="dimensions-body">
-                {notesMaster && (
-                  <DimensionsNotepad dimensions={paletteInfo.dimensions} masterId={notesMaster.id} masterName={notesMaster.name} script={script}
-                    onSet={(masterId, name, value) => {
-                      backend.setDimension(masterId, script, name, value).then((info) => { setPaletteInfo(info); onCommitted(info.status); }, onError);
-                    }} />
-                )}
-                {anyStems && (
-                  <>
-                    <p className="k-caption">{t("Master stems")}</p>
-                    <table className="dimensions-table">
-                      <tbody>
-                        {paletteInfo.masters.map((m) => (
-                          <tr key={m.id} className={m.id === master ? "is-current" : undefined}>
-                            <th scope="row" className="k-caption">{m.name}</th>
-                            <td>
-                              {m.stems.map((st, i) => {
-                                const match = m.id === master && stemMatches(st, span);
-                                return (
-                                  <span key={i} className={`pill stem-pill${match ? " is-match" : ""}`}
-                                    title={`${st.name} · ${st.horizontal ? t("horizontal") : t("vertical")}${match ? ` · ${t("matches the selection")}` : ""}`}>
-                                    {st.horizontal ? "H" : "V"} {st.value}{match ? " ✓" : ""}
-                                  </span>
-                                );
-                              })}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </>
-                )}
-                <output className="k-caption muted">
-                  {span ? t("Selection: ↔ {dx} · ↕ {dy}", { dx: Math.round(span.dx * 10) / 10, dy: Math.round(span.dy * 10) / 10 }) : t("Select two nodes to compare their distance with the stems.")}
-                </output>
-              </div>
-            );
-          })()}
-        </div>
+        <TransformSection
+          transformOpen={transformOpen}
+          setTransformOpen={setTransformOpen}
+          onError={onError}
+          tf={tf}
+          applyTransform={applyTransform}
+          setTf={setTf}
+          lastTf={lastTf}
+          editingBackground={editingBackground}
+        />
+        <FitCurveSection
+          fitOpen={fitOpen}
+          setFitOpen={setFitOpen}
+          paths={paths}
+          selection={selection}
+          fitRange={fitRange}
+          paletteInfo={paletteInfo}
+          layer={layer}
+          applyFit={applyFit}
+        />
+        <DimensionsSection
+          dimensionsOpen={dimensionsOpen}
+          setDimensionsOpen={setDimensionsOpen}
+          paths={paths}
+          selection={selection}
+          paletteInfo={paletteInfo}
+          glyphs={glyphs}
+          glyph={glyph}
+          master={master}
+          setPaletteInfo={setPaletteInfo}
+          onCommitted={onCommitted}
+          onError={onError}
+        />
         {!(imgSel && layer.image) && imagePanels}
         {(!simple || pictures.length > 0) && (
-        <div className="transform-panel pictures-panel">
-          <button type="button" className="transform-head" aria-expanded={picturesOpen} onClick={() => setPicturesOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Bitmaps and SVG")}
-            {pictures.length > 0 && <span className="k-caption muted">{pictures.length}</span>}
-          </button>
-          {picturesOpen && (() => {
-            const disabled = layer.glyphLocked;
-            const sel = pictures.find((q) => (shownPicture === 0 ? q.kind === "svg" : q.ppem === shownPicture)) ?? null;
-            const key = (q: GlyphPicture) => (q.kind === "svg" ? 0 : q.ppem);
-            return (
-              <div className="transform-body stroke-body">
-                <p className="k-caption muted stroke-note">{t("Colour pictures for apps that show sbix bitmaps or SVG glyphs. The outline stays the fallback everywhere else.")}</p>
-                {pictures.length > 0 && (
-                  <ul className="picture-list" role="listbox" aria-label={t("Bitmaps and SVG")}>
-                    {pictures.map((q) => (
-                      <li key={q.kind + q.ppem} role="option" aria-selected={sel === q}
-                        className={`picture-row${sel === q ? " is-selected" : ""}`}
-                        onClick={() => setShownPicture(sel === q ? null : key(q))}>
-                        <span className="k-body">{q.kind === "svg" ? t("SVG drawing") : t("Bitmap {n} px", { n: q.ppem })}</span>
-                        <span className="k-caption muted" title={q.file}>{q.dataUrl ? q.path.split(/[\/]/).pop() : t("Not found")}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {sel && (
-                  <>
-                    {!sel.dataUrl && <p className="notice notice-warning k-caption">{t("Image not found: {file}", { file: sel.file })}</p>}
-                    <div className="part-scale">
-                      {sel.kind === "bitmap" && (
-                        <MetricField onInvalid={onError} label={t("Pixel size")} title={t("The bitmap's iColor size: a smaller size shows the picture larger.")} value={sel.ppem} disabled={disabled}
-                          onCommit={(v) => {
-                            const to = Math.max(1, Math.min(2048, Math.round(v)));
-                            // A refused size leaves the selection where it was.
-                            pictureCall(async () => {
-                              const next = await backend.resizeGlyphBitmap(glyph, sel.ppem, to);
-                              setShownPicture(to);
-                              return next;
-                            });
-                          }} />
-                      )}
-                      <MetricField onInvalid={onError} label="X" value={sel.x} disabled={disabled} onCommit={(v) => pictureCall(() => backend.placeGlyphPicture(glyph, key(sel), v, sel.y))} />
-                      <MetricField onInvalid={onError} label="Y" value={sel.y} disabled={disabled} onCommit={(v) => pictureCall(() => backend.placeGlyphPicture(glyph, key(sel), sel.x, v))} />
-                      {sel.kind === "svg" && (
-                        <MetricField onInvalid={onError} label={t("H")} value={sel.height} disabled={disabled || sel.height <= 0}
-                          onCommit={(v) => { if (v > 0 && sel.height > 0) pictureCall(() => backend.placeGlyphPicture(glyph, 0, sel.x, sel.y, (sel.scale * v) / sel.height)); }} />
-                      )}
-                    </div>
-                    <div className="hints-add">
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={!sel.dataUrl} onClick={() => revealItemInDir(sel.file).catch(onError)}>{t("Reveal")}</button>
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={disabled}
-                        onClick={() => { pictureCall(() => backend.removeGlyphPicture(glyph, key(sel))); setShownPicture(null); }}>{t("Remove")}</button>
-                    </div>
-                  </>
-                )}
-                <div className="hints-add picture-add">
-                  <label className="k-caption muted" htmlFor="picture-ppem">{t("Pixel size")}</label>
-                  <input id="picture-ppem" className="metric-input" type="number" min={1} max={2048} value={newPpem}
-                    onChange={(e) => setNewPpem(Math.max(1, Math.min(2048, Math.round(Number(e.target.value) || 0))))} />
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => { addBitmap().catch(onError); }}>{t("Add Bitmap…")}</button>
-                </div>
-                <div className="hints-add">
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => { addSvgDrawing().catch(onError); }}>{pictures.some((q) => q.kind === "svg") ? t("Replace SVG…") : t("Add SVG…")}</button>
-                </div>
-                <p className="k-caption muted">{t("Export switches live in Font settings › Custom Parameters: Export sbix Table, SBIX to SVG and Color Layers to SVG.")}</p>
-              </div>
-            );
-          })()}
-        </div>
+        <PicturesSection
+          picturesOpen={picturesOpen}
+          setPicturesOpen={setPicturesOpen}
+          pictures={pictures}
+          layer={layer}
+          shownPicture={shownPicture}
+          setShownPicture={setShownPicture}
+          onError={onError}
+          pictureCall={pictureCall}
+          glyph={glyph}
+          newPpem={newPpem}
+          setNewPpem={setNewPpem}
+          addBitmap={addBitmap}
+          addSvgDrawing={addSvgDrawing}
+        />
         )}
         {(!simple || layer.hints.length > 0) && (
-        <div className="transform-panel hints-panel">
-          <button type="button" className="transform-head" aria-expanded={hintsOpen} onClick={() => setHintsOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Hints")}
-            {layer.hints.length > 0 && <span className="k-caption muted">{tn(layer.hints.length, "{n} hint", "{n} hints")}</span>}
-          </button>
-          {hintsOpen && (
-            <div className="transform-body hints-body">
-              {layer.hints.length === 0 && (
-                <p className="k-caption muted hints-note">
-                  {layer.autoHints.length > 0
-                    ? tn(layer.autoHints.length, "Automatic: {n} hint from the master's stems.", "Automatic: {n} hints from the master's stems.")
-                    : layer.noAutohint ? t("This glyph is never autohinted. Add hints here.")
-                    : t("No hints yet. Add stems in Font settings for automatic hints, or add hints here.")}
-                </p>
-              )}
-              {layer.hints.map((h, i) => {
-                // Typed numbers part a hint from its nodes.
-                const patch = (p: Partial<Hint>) => setHints(layer.hints.map((x, j) => (j === i ? unlinked({ ...x, ...p }) : x)));
-                const disabled = editingBackground || layer.glyphLocked;
-                return (
-                  <div key={i} className={`hint-row${selHints.includes(i) ? " is-selected" : ""}`} onFocusCapture={() => pickHints([i])}>
-                    <select className="select" value={h.horizontal ? "h" : "v"} aria-label={t("Hint direction")} disabled={disabled}
-                      onChange={(e) => patch({ horizontal: e.target.value === "h" })}>
-                      <option value="h">{t("Horizontal")}</option>
-                      <option value="v">{t("Vertical")}</option>
-                    </select>
-                    <MetricField onInvalid={onError} label={t("Position")} value={h.position} disabled={disabled} onCommit={(v) => patch({ position: v })} />
-                    <MetricField onInvalid={onError} label={t("Width")} value={h.width} disabled={disabled} onCommit={(v) => patch({ width: v, ...(v !== 0 ? { ghostTop: undefined } : {}) })} />
-                    {h.width === 0 && (
-                      <button type="button" className="align-toggle is-manual" disabled={disabled}
-                        title={t("Which edge this ghost hint marks")}
-                        onClick={() => patch({ ghostTop: !h.ghostTop })}>
-                        {h.horizontal ? (h.ghostTop ? t("Top") : t("Bottom")) : (h.ghostTop ? t("Right") : t("Left"))}
-                      </button>
-                    )}
-                    <button type="button" className="icon-btn" aria-label={t("Remove hint")} title={t("Remove hint")} disabled={disabled}
-                      onClick={() => setHints(layer.hints.filter((_, j) => j !== i))}><CloseIcon size={14} /></button>
-                  </div>
-                );
-              })}
-              <PsHintPanel layer={layer} paths={paths} picked={[...selection].map(parseKey)} selected={selHints} onSelect={pickHints} onChange={setHints}
-                middle={{ horizontal: (ascender + descender) / 2, vertical: layer.width / 2 }} disabled={editingBackground || !!layer.glyphLocked}
-                version={version} open={hintsOpen} onNoAutohint={setNoAutohint} onAutohint={autohint} onFontChanged={(info) => (onStructureChanged ?? onCommitted)(info.status)} onError={onError} />
-              <p className="k-caption muted hints-note">{t("Manual hints replace the automatic ones for this glyph. A width of 0 makes a ghost hint.")}</p>
-            </div>
-          )}
-        </div>
+        <PostScriptHintsSection
+          hintsOpen={hintsOpen}
+          setHintsOpen={setHintsOpen}
+          layer={layer}
+          setHints={setHints}
+          editingBackground={editingBackground}
+          selHints={selHints}
+          pickHints={pickHints}
+          onError={onError}
+          paths={paths}
+          selection={selection}
+          ascender={ascender}
+          descender={descender}
+          version={version}
+          setNoAutohint={setNoAutohint}
+          autohint={autohint}
+          onStructureChanged={onStructureChanged}
+          onCommitted={onCommitted}
+        />
         )}
         <PixelPreviewPanel glyph={glyph} unicode={layer.unicode} master={master} version={version} active={active} />
         </details>
@@ -5306,265 +3914,21 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           onCancel={() => setPainting(false)} onSave={savePaint} />
       )}
       {compFromSel && (
-        <div className="scrim" role="presentation">
-          <form className="dialog component-from-selection" role="dialog" aria-modal="true" aria-labelledby="cfs-title"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const name = compFromSel.name.trim();
-              setCompFromSel({ ...compFromSel, busy: true, error: null });
-              chain.current = chain.current.then(async () => {
-                try {
-                  const l = await backend.componentFromSelection(glyph, masterId, currentSelection(), name);
-                  accept(l);
-                  setSelection(new Set());
-                  setCompSel(new Set());
-                  setCompFromSel(null);
-                  onStructureChanged?.(l.status);
-                } catch (err) {
-                  setCompFromSel((c) => c && { ...c, busy: false, error: translateMessage(errorMessage(err)) });
-                }
-              });
-            }}>
-            <header className="dialog-header">
-              <h2 id="cfs-title" className="k-subtitle">{t("Component from Selection")} · <bdi>{glyph}</bdi></h2>
-              <button type="button" className="icon-btn" aria-label={t("Close")} onClick={() => setCompFromSel(null)}><CloseIcon /></button>
-            </header>
-            <div className="dialog-body">
-              <p className="k-caption muted">{t("The selected paths and components become a new glyph, and a component of it takes their place in every master. Start the name with _ to keep the new glyph out of exported fonts.")}</p>
-              <label className="field">
-                <span className="k-label">{t("New glyph name")}</span>
-                <input className="text-input" autoFocus value={compFromSel.name} aria-invalid={!!compFromSel.error}
-                  onChange={(e) => setCompFromSel({ ...compFromSel, name: e.target.value, error: null })} />
-              </label>
-              {compFromSel.error && <p className="k-caption field-error" role="alert">{compFromSel.error}</p>}
-            </div>
-            <footer className="dialog-footer">
-              <button type="button" className="btn btn-secondary" onClick={() => setCompFromSel(null)}>{t("Cancel")}</button>
-              <button type="submit" className="btn btn-primary" disabled={compFromSel.busy || !compFromSel.name.trim()}>{t("Create")}</button>
-            </footer>
-          </form>
-        </div>
+        <ComponentFromSelectionDialog
+          compFromSel={compFromSel}
+          setCompFromSel={setCompFromSel}
+          chain={chain}
+          glyph={glyph}
+          masterId={masterId}
+          currentSelection={currentSelection}
+          accept={accept}
+          setSelection={setSelection}
+          setCompSel={setCompSel}
+          onStructureChanged={onStructureChanged}
+        />
       )}
       {smartDialog && <SmartDialog glyph={glyph} mode={smartDialog} onCancel={() => setSmartDialog(null)} onSave={saveSmartDialog} />}
       {layerDialog && <LayerDialog glyph={glyph} axes={layerDialog.axes} mode={layerDialog.mode} onCancel={() => setLayerDialog(null)} onSave={saveLayerDialog} />}
     </div>
-  );
-}
-
-/** A smart component's value for one property: a checkbox for an on/off (0–1)
- * property, otherwise a number, which may pass the ends, and a slider between them. */
-function SmartProperty({ axis, value, onCommit, onInvalid }: { axis: SmartAxis; value: number; onCommit: (v: number) => void; onInvalid: (message: string) => void }) {
-  const [drag, setDrag] = useState<number | null>(null);
-  // A new value from the font ends the drag, during render rather than in an effect.
-  const [seen, setSeen] = useState(value);
-  if (seen !== value) {
-    setSeen(value);
-    setDrag(null);
-  }
-  if (axis.min === 0 && axis.max === 1) {
-    return (
-      <label className="check-row smart-check">
-        <input type="checkbox" checked={value >= 0.5} onChange={(e) => onCommit(e.target.checked ? 1 : 0)} />
-        <span className="k-caption">{axis.name}</span>
-      </label>
-    );
-  }
-  const release = () => {
-    if (drag !== null && drag !== value) onCommit(drag);
-  };
-  return (
-    <div className="smart-property">
-      <MetricField decimals onInvalid={onInvalid} label={axis.name} value={drag ?? value} onCommit={onCommit} />
-      <input type="range" aria-label={axis.name} min={axis.min} max={axis.max} step={(axis.max - axis.min) / 100} value={drag ?? value}
-        onChange={(e) => setDrag(Number(e.target.value))} onPointerUp={release} onKeyUp={release} onBlur={release} />
-    </div>
-  );
-}
-
-/** The selected guide's name, editable in place; empty clears it. */
-function GuideNameField({ name, onRename }: { name: string; onRename: (n: string) => void }) {
-  const [text, setText] = useState(name);
-  useEffect(() => setText(name), [name]);
-  const commit = (raw: string) => {
-    const s = raw.trim();
-    if (s !== name) onRename(s);
-    else setText(name);
-  };
-  return (
-    <label className="info-field">
-      <span className="k-caption muted">{t("Name")}</span>
-      <input
-        className="metric-input anchor-name-input"
-        value={text}
-        aria-label={t("Guide name")}
-        placeholder={t("Unnamed")}
-        spellCheck={false}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={(e) => commit(e.currentTarget.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") { setText(name); (e.target as HTMLInputElement).value = name; (e.target as HTMLInputElement).blur(); }
-        }}
-      />
-    </label>
-  );
-}
-
-/** SMO-44 · "5 nodes · 2 paths" (and handles when only handles are selected). */
-function countLabel(c: { nodes: number; handles: number; paths: number }): string {
-  const parts: string[] = [];
-  if (c.nodes) parts.push(tn(c.nodes, "{n} node", "{n} nodes"));
-  if (c.handles && !c.nodes) parts.push(tn(c.handles, "{n} handle", "{n} handles"));
-  if (c.paths) parts.push(tn(c.paths, "{n} path", "{n} paths"));
-  return parts.join(" · ");
-}
-
-function selectionLabel(points: number, components: number, anchors: number): string {
-  const parts: string[] = [];
-  if (points) parts.push(tn(points, "{n} point", "{n} points"));
-  if (components) parts.push(tn(components, "{n} component", "{n} components"));
-  if (anchors) parts.push(tn(anchors, "{n} anchor", "{n} anchors"));
-  if (parts.length > 1) return t("Selected: {list}", { list: parts.join(" · ") });
-  if (points) return tn(points, "{n} point selected", "{n} points selected");
-  if (components) return tn(components, "{n} component selected", "{n} components selected");
-  if (anchors) return tn(anchors, "{n} anchor selected", "{n} anchors selected");
-  return t("No selection");
-}
-
-/** A contextual anchor's context, such as "f *": where marks attach to it instead. */
-function AnchorContextField({ name, context, onCommit }: { name: string; context: string; onCommit: (c: string) => void }) {
-  const [text, setText] = useState(context);
-  useEffect(() => setText(context), [context]);
-  return (
-    <label className="info-field anchor-context" title={t("Where marks attach to {name} instead of {plain}: glyph names around *, which stands for this glyph, such as “f *”. Separate several contexts with ;", { name, plain: name.slice(1) })}>
-      <span className="k-caption muted">{t("Context")}</span>
-      <input className="metric-input anchor-context-input" value={text} placeholder="f *" aria-label={t("Context of {name}", { name })}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => { if (text.trim() !== context) onCommit(text); }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") { setText(context); (e.target as HTMLInputElement).blur(); }
-        }} />
-    </label>
-  );
-}
-
-/** The selected anchor's name, editable in place. */
-function AnchorNameField({ name, onRename }: { name: string; onRename: (n: string) => void }) {
-  const [text, setText] = useState(name);
-  useEffect(() => setText(name), [name]);
-  const commit = (raw: string) => {
-    const s = raw.trim();
-    if (s && s !== name) onRename(s);
-    else setText(name);
-  };
-  return (
-    <label className="info-field">
-      <span className="k-caption muted">{t("Anchor")}</span>
-      <input
-        className="metric-input anchor-name-input"
-        value={text}
-        aria-label={t("Anchor name")}
-        spellCheck={false}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={(e) => commit(e.currentTarget.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") { setText(name); (e.target as HTMLInputElement).value = name; (e.target as HTMLInputElement).blur(); }
-        }}
-      />
-    </label>
-  );
-}
-
-/** Where a node is at time `t` on its interpolation curve (mirrors Rust `HoiKind::at`). */
-function hoiAt(kind: HoiKind | null, p0: [number, number], p1: [number, number], t: number): [number, number] {
-  const lerp = (a: number, b: number) => a + (b - a) * t;
-  if (!kind) return [lerp(p0[0], p1[0]), lerp(p0[1], p1[1])];
-  const m = 1 - t;
-  if (kind.type === "through") {
-    const c = [2 * kind.x - (p0[0] + p1[0]) / 2, 2 * kind.y - (p0[1] + p1[1]) / 2];
-    return [m * m * p0[0] + 2 * m * t * c[0] + t * t * p1[0], m * m * p0[1] + 2 * m * t * c[1] + t * t * p1[1]];
-  }
-  if (kind.type === "handles") {
-    const f = (a: number, b: number, c: number, d: number) => m * m * m * a + 3 * m * m * t * b + 3 * m * t * t * c + t * t * t * d;
-    return [f(p0[0], kind.a[0], kind.b[0], p1[0]), f(p0[1], kind.a[1], kind.b[1], p1[1])];
-  }
-  const [cx, cy] = kind.center;
-  const r0 = Math.hypot(p0[0] - cx, p0[1] - cy), r1 = Math.hypot(p1[0] - cx, p1[1] - cy);
-  if (r0 < 1e-9 || r1 < 1e-9) return [lerp(p0[0], p1[0]), lerp(p0[1], p1[1])];
-  const a0 = Math.atan2(p0[1] - cy, p0[0] - cx), a1 = Math.atan2(p1[1] - cy, p1[0] - cx);
-  const tau = Math.PI * 2;
-  let d = (((a1 - a0) % tau) + tau) % tau;
-  if (kind.turn === "clockwise" || ((kind.turn ?? "auto") === "auto" && d > Math.PI)) d -= tau;
-  const a = a0 + d * t, r = lerp(r0, r1);
-  return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-}
-
-function hint(tool: Tool, lasso = false): string {
-  switch (tool) {
-    case "select": return lasso
-      ? t("Draw around nodes to select them · Shift adds, Ctrl removes · Alt+drag for a rectangle · drag to move · Shift+V switches")
-      : t("Click or drag to select · Shift adds, Ctrl removes · Alt+drag for a lasso · drag to move · arrows nudge (Shift ×10) · Enter smooth/corner · Delete removes");
-    case "pen": return t("Click for corners, drag for curves · click the first point to close · Esc ends the path");
-    case "pencil": return t("Draw freehand to make a path · end near the start to close it · Esc cancels");
-    case "rect": return t("Drag to draw a rectangle · Shift for a square");
-    case "pixel": return t("Click a grid cell to add or remove a pixel · drag to paint");
-    case "annotate": return t("Pick a mark in the palette and click to place it · select to move or delete");
-    case "hoi": return t("Drag a node's midpoint knob to curve its way to the next master · click a node to choose the curve type");
-    case "tt": return t("Click a node, Shift+click more, then press A, S, F, G or E · click a hint to select it · Delete removes it");
-    case "ellipse": return t("Drag to draw an ellipse · Shift for a circle");
-    case "knife": return t("Drag a line across the outline to cut paths · Esc cancels");
-    case "measure": return t("Drag a line across the outline to measure distances and angles · Esc clears");
-    case "hand": return t("Drag to pan · Ctrl+wheel zooms");
-    case "rotate": return t("Click to set the centre · drag to rotate the selection · Shift turns in 15° steps");
-    case "scale": return t("Click to set the centre · drag to scale the selection · Shift keeps proportions");
-    case "zoom": return t("Click to zoom in · Alt+click zooms out · drag a rectangle to fill the view with it");
-  }
-}
-
-/** The mark behind a node on a metric line (diamond), in an alignment zone (ring) or
- *  just outside one (warning triangle): shapes as well as colours tell them apart. */
-function ZoneHighlight({ mark, at, scale }: { mark: Exclude<ZoneMark, null>; at: Pt; scale: number }) {
-  const r = 8 * scale;
-  const label = mark === "line" ? t("On a metric line") : mark === "zone" ? t("In an alignment zone") : t("Just outside an alignment zone or metric line");
-  return (
-    <g className={`zone-mark zone-${mark}`} pointerEvents="none">
-      <title>{label}</title>
-      {mark === "line" && <path d={`M${at.x} ${at.y - r}L${at.x + r} ${at.y}L${at.x} ${at.y + r}L${at.x - r} ${at.y}Z`} />}
-      {mark === "zone" && <circle cx={at.x} cy={at.y} r={r} />}
-      {mark === "near" && <>
-        <path d={`M${at.x + r} ${at.y - r * 2.2}L${at.x + r * 2} ${at.y - r * 0.6}L${at.x} ${at.y - r * 0.6}Z`} />
-        <path d={`M${at.x + r} ${at.y - r * 1.75}V${at.y - r * 1.15}`} className="zone-bang" />
-      </>}
-    </g>
-  );
-}
-
-/** A five-pointed star around `at`: the super-smooth node marker. */
-function starPath(at: Pt, outer: number, inner: number): string {
-  const pts: string[] = [];
-  for (let i = 0; i < 10; i++) {
-    const r = i % 2 ? inner : outer, a = -Math.PI / 2 + (i * Math.PI) / 5;
-    pts.push(`${(at.x + Math.cos(a) * r).toFixed(2)} ${(at.y + Math.sin(a) * r).toFixed(2)}`);
-  }
-  return `M${pts.join("L")}Z`;
-}
-
-function NodeMark({ n, at, scale, selected, first, dir, duplicate, dim }: { n: EditNode; at: Pt; scale: number; selected: boolean; first: boolean; dir?: number; duplicate?: boolean; dim?: boolean }) {
-  const cls = selected ? " is-selected" : "";
-  const mark = !isOn(n) ? <circle cx={at.x} cy={at.y} r={3 * scale} className={`node-off${cls}`} />
-    : n.g2 ? <path d={starPath(at, 6.5 * scale, 2.9 * scale)} className={`node-smooth node-g2${cls}${first ? " is-first" : ""}`} />
-    : n.smooth ? <circle cx={at.x} cy={at.y} r={4.5 * scale} className={`node-smooth${cls}${first ? " is-first" : ""}`} />
-    : <rect x={at.x - 4 * scale} y={at.y - 4 * scale} width={8 * scale} height={8 * scale} className={`node-corner${cls}${first ? " is-first" : ""}`} />;
-  return (
-    <g opacity={dim ? 0.3 : undefined}>
-      {mark}
-      {dir !== undefined && (
-        <path d="M0 -3.2L7 0L0 3.2Z" className="node-start-arrow"
-          transform={`translate(${at.x + Math.cos(dir) * 11 * scale} ${at.y + Math.sin(dir) * 11 * scale}) rotate(${(dir * 180) / Math.PI})`} />
-      )}
-      {duplicate && <circle cx={at.x} cy={at.y} r={7.5 * scale} className="node-duplicate" />}
-    </g>
   );
 }
