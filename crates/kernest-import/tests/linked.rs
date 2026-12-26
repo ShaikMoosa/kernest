@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use kernest_core::{CustomParameter, Font};
-use kernest_import::{glyphs_source_as, import, open_package};
+use kernest_import::{glyphs_source_as, import, open_package, InPlace};
 
 fn font(master: &str, glyphs: &[&str]) -> Font {
     let mut f = kernest_core::sample::sample_font();
@@ -55,6 +55,11 @@ fn glyphs_and_masters_are_linked_and_never_saved() {
     assert!(o.linked.is_some() && o.locked);
     assert_eq!(o.layers.len(), 2);
     assert!(opened.warnings.iter().any(|w| w.contains("missing.glyphs")));
+
+    // The file still saves in place, without what it links.
+    let kept = InPlace::open(&main, &f).expect("saves in place");
+    let in_place = kept.save(&f).unwrap().text;
+    assert!(!in_place.contains("glyphname = O;") && !in_place.contains("name = Bold;"));
 
     // Neither the source nor a package keeps the linked parts; both link them again.
     let saved = glyphs_source_as(&f, 3).unwrap();
