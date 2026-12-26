@@ -1,4 +1,4 @@
-import type { Axis } from "./backend";
+import type { Axis, Location } from "./backend";
 
 // User ↔ design coordinate maths for an axis map (avar), mirroring kernest-core's
 // designspace so editor readouts match the exported font. min/default/max are user
@@ -27,6 +27,16 @@ export function userToDesign(axis: Axis, v: number): number {
 export function designToUser(axis: Axis, v: number): number {
   const inverted: Point[] = (axis.map ?? []).map(([u, d]) => [d, u]);
   return mapValue(inverted, v);
+}
+
+/** A slider position (user values) as the design location that is drawn, on every axis. */
+export function locationToDesign(axes: Axis[], user: Location): Location {
+  return Object.fromEntries(axes.map((a) => [a.tag, userToDesign(a, user[a.tag] ?? a.default)]));
+}
+
+/** A design location (an instance's) as slider positions, for the axes it names. */
+export function locationToUser(axes: Axis[], design: Location): Location {
+  return Object.fromEntries(axes.filter((a) => design[a.tag] !== undefined).map((a) => [a.tag, designToUser(a, design[a.tag])]));
 }
 
 /** The axis extremes in design coordinates: min/default/max through the map.

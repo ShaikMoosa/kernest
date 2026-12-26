@@ -1916,6 +1916,7 @@ export const ar: Dict = {
     zero: "{n} تلميح", one: "تلميح واحد", two: "تلميحان", few: "{n} تلميحات", many: "{n} تلميحًا", other: "{n} تلميح",
   },
   "No hints yet. Add stems in Font settings for automatic hints, or add hints here.": "لا توجد تلميحات بعد. أضف سيقانًا في إعدادات الخط للحصول على تلميحات تلقائية، أو أضف تلميحات هنا.",
+  "This glyph is never autohinted. Add hints here.": "لا يُلمَّح هذا الحرف تلقائيًا أبدًا. أضف تلميحات هنا.",
   "Automatic: {n} hints from the master's stems.": {
     zero: "تلقائي: {n} تلميح من سيقان النسخة الرئيسية.",
     one: "تلقائي: تلميح واحد من سيقان النسخة الرئيسية.",

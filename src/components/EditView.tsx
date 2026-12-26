@@ -5197,6 +5197,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                 <p className="k-caption muted hints-note">
                   {layer.autoHints.length > 0
                     ? tn(layer.autoHints.length, "Automatic: {n} hint from the master's stems.", "Automatic: {n} hints from the master's stems.")
+                    : layer.noAutohint ? t("This glyph is never autohinted. Add hints here.")
                     : t("No hints yet. Add stems in Font settings for automatic hints, or add hints here.")}
                 </p>
               )}

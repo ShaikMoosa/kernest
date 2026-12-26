@@ -859,6 +859,7 @@ export const zh: Dict = {
   "Export switches live in Font settings › Custom Parameters: Export sbix Table, SBIX to SVG and Color Layers to SVG.": "导出开关在“字体设置 › 自定义参数”里：Export sbix Table、SBIX to SVG、Color Layers to SVG。",
   "Hints": "微调",
   "No hints yet. Add stems in Font settings for automatic hints, or add hints here.": "还没有微调。可在字体设置中添加主干以自动生成微调，或在此手动添加。",
+  "This glyph is never autohinted. Add hints here.": "此字形从不自动微调。请在此添加微调。",
   "Horizontal": "水平",
   "Which edge this ghost hint marks": "此幽灵微调标记的是哪条边",
   "Top": "顶部",

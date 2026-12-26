@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { attachCursive, cursiveReach } from "../lib/cursive";
 import { backend, type DocStatus, type FeaturesView, type FontInfo, type KernDirection, type KernMode, type Location, type MetricName, type Milestone, type ShapedView, type TextDirection, type TextItem, type TextLayout } from "../lib/backend";
 import { t } from "../lib/i18n";
+import { locationToDesign } from "../lib/axisMap";
 import { ColorGlyph } from "./ColorGlyph";
 import { TextGlyphList } from "./TextGlyphList";
 import { LeftRail } from "./LeftRail";
@@ -327,7 +328,8 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
   const [custom, setCustom] = useState<Location>({});
   useEffect(() => { backend.fontInfo().then(setInfo, () => setInfo(null)); }, [version]);
   const location: Location | undefined = useMemo(() => {
-    if (preview === "custom") return custom;
+    // The sliders hold user values; drawing takes design coordinates.
+    if (preview === "custom") return info ? locationToDesign(info.axes, custom) : undefined;
     if (preview.startsWith("i:")) return info?.instances.find((i) => i.name === preview.slice(2))?.location;
     return undefined;
   }, [preview, custom, info]);
