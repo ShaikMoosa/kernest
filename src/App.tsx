@@ -42,6 +42,7 @@ import { KerningView } from "./components/KerningView";
 import { FontInfoView } from "./components/FontInfoView";
 import { WorkspaceBar } from "./components/WorkspaceBar";
 import { HistoryActions } from "./components/HistoryActions";
+import { SearchPalette, type SettingsPlace } from "./components/SearchPalette";
 import { glyphToDraw, workspaceOf, type Workspace } from "./lib/workspaces";
 import { ExportDialog } from "./components/ExportDialog";
 import { UfoExportDialog } from "./components/UfoExportDialog";
@@ -1670,6 +1671,8 @@ export default function App() {
   // The tab last drawn in, which Draw goes back to.
   const lastDrawn = useRef<string | null>(null);
   useEffect(() => { if (active !== null && activeGlyph) lastDrawn.current = active; }, [active, activeGlyph]);
+  // The new layout's colours and narrow-window panels hang off this (SMO-533).
+  useEffect(() => { document.documentElement.dataset.layout = newLayout ? "new" : ""; }, [newLayout]);
   // Beside the workspaces the tabs have less room: keep the one in front in sight.
   useEffect(() => { if (newLayout) document.querySelector(".doc-tabs .is-selected")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [newLayout, active]);
   const openTextWorkspace = () => {
@@ -1897,6 +1900,13 @@ export default function App() {
     await w.setFullscreen(!(await w.isFullscreen()));
   };
   const openSettingsAt = (tab?: SettingsTab) => { setSettingsTab(tab); setSettingsOpen(true); };
+  // The settings pages search can open: the app's own, and the font's when one is open.
+  const searchPlaces = (): SettingsPlace[] => [
+    ...([["appearance", t("Appearance")], ["user", t("Files and backups")], ["updates", t("Updates")], ["samples", t("Sample strings")], ["glyphdata", t("Glyph data")], ["plugins", t("Plug-ins")], ["shortcuts", t("Keyboard shortcuts")], ["python", t("Python")]] as const)
+      .map(([tab, label]) => ({ path: t("Settings"), label, onSelect: () => openSettingsAt(tab) })),
+    ...(font ? [["general", t("General")], ["axes", t("Axes")], ["masters", t("Weights (masters)")], ["exports", t("Styles (instances)")], ["features", t("OpenType features")], ["params", t("Custom parameters")], ["other", t("Other")], ["notes", t("Notes")]]
+      .map(([id, label]) => ({ path: t("Font settings"), label, onSelect: () => { setInfoGroup(id); openInfo(); } })) : []),
+  ];
   const checkUpdatesNow = async () => {
     try {
       const info = await backend.checkUpdates(true);
@@ -2132,7 +2142,10 @@ export default function App() {
             )}
             {newLayout && <HistoryActions status={status} hasFile={!!font.path} undoShortcut={shortcutText("undo")} redoShortcut={shortcutText("redo")} onUndo={() => { undoRedo(false); }} onRedo={() => { undoRedo(true); }} />}
             {/* Drawing has the preview strip; elsewhere the new layout's button opens the preview window. */}
-            {(activeGlyph || newLayout) && <button className="btn btn-secondary" aria-pressed={activeGlyph ? showPreview : undefined} title={activeGlyph ? undefined : t("Preview Window")} onClick={activeGlyph ? togglePreview : openPreviewWindow}>{t("Preview")}</button>}
+            {(activeGlyph || newLayout) && <button className="btn btn-secondary" aria-pressed={activeGlyph ? showPreview : undefined} title={activeGlyph ? undefined : t("Preview Window")} onClick={activeGlyph ? togglePreview : openPreviewWindow} aria-label={newLayout ? t("Preview") : undefined}>
+              {newLayout && <svg className="preview-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></svg>}
+              <span className="preview-label">{t("Preview")}</span>
+            </button>}
             {/* In the new layout, Space and Font stand in for these two. */}
             {!newLayout && <button className="btn btn-secondary" title={t("Text (Ctrl+T)")} onClick={openTextWorkspace}>{t("Text")}</button>}
             {!newLayout && <button className="btn btn-secondary" onClick={openInfo} title={t("Font settings (Ctrl+I)")}>{t("Font settings")}</button>}
@@ -2367,7 +2380,9 @@ export default function App() {
           onApply={applyPluginFilter}
         />
       )}
-      {menuSearch && <MenuSearch menus={withShortcuts(menus, settings.shortcuts)} onClose={() => setMenuSearch(false)} />}
+      {menuSearch && !newLayout && <MenuSearch menus={withShortcuts(menus, settings.shortcuts)} onClose={() => setMenuSearch(false)} />}
+      {menuSearch && newLayout && <SearchPalette menus={withShortcuts(menus, settings.shortcuts)} glyphs={font?.glyphs ?? []} settings={searchPlaces()}
+        onGlyph={openGlyph} onHandbook={(anchor) => { openExternal(`${HANDBOOK_URL}#${anchor}`).catch(fail); }} onClose={() => setMenuSearch(false)} />}
       {tabMenu && <ContextMenu x={tabMenu.x} y={tabMenu.y} label={t("Tab")} onClose={closeTabMenu} items={[
         { label: t("Close Tab"), shortcut: shortcutText("close"), onSelect: () => closeTabRemembered(tabMenu.id) },
         { label: t("Close Other Tabs"), onSelect: tabs.length > 1 ? () => { for (const other of tabs) if (other !== tabMenu.id) closeTabRemembered(other); setActive(tabMenu.id); } : undefined },

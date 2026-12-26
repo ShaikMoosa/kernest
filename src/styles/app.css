@@ -2067,3 +2067,20 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 [dir="rtl"] .history-icon { transform: scaleX(-1); }
 /* The window title also says "Edited", so the words make room first. */
 @media (max-width: 1200px) { .save-state { display: none; } }
+.search-palette { width: min(680px, calc(100vw - 32px)); }
+.search-group { padding: var(--k-space-8) var(--k-space-8) var(--k-space-4); font-weight: 600; }
+.has-workspaces .preview-icon { display: none; }
+/* Small windows in the new layout (SMO-533): the panels float as cards over the canvas,
+   and the top bar's buttons lose their labels. */
+@media (max-width: 1199px) {
+  .has-workspaces { grid-template-columns: minmax(150px, 1fr) auto max-content; }
+  .has-workspaces .tour-chip-name, .has-workspaces .preview-label { display: none; }
+  .has-workspaces .preview-icon { display: block; }
+  .has-workspaces .workspace-bar .segment { padding-inline: var(--k-space-8); }
+  /* Over the drawing canvas only: the Space tab's toolbar needs the full width beside its panels. */
+  [data-layout="new"] .editor-columns > :is(.left-rail, .edit-sidebar) { position: absolute; top: var(--k-space-12); z-index: 30; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg, 12px); box-shadow: var(--k-shadow-xl); }
+  [data-layout="new"] .editor-columns > .left-rail { inset-inline-start: var(--k-space-12); padding-block: var(--k-space-8); }
+  /* Clear of the toolbar and zoom at the foot of the canvas. */
+  [data-layout="new"] .editor-columns > .edit-sidebar { inset-inline-end: var(--k-space-12); max-height: calc(100% - 140px); overflow: auto; }
+  [data-layout="new"][data-drawer-start="open"] .editor-columns > .edit-left { inset-inline-start: 72px; }
+}

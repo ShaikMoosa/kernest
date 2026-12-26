@@ -780,6 +780,13 @@ export const es: Dict = {
   "Master: {master}": "Máster: {master}",
   "Not saved yet": "Aún sin guardar",
   "Saved": "Guardada",
+  "Search commands, glyphs, settings and help…": "Busca comandos, glifos, ajustes y ayuda…",
+  "Nothing matches “{query}”": "Nada coincide con “{query}”",
+  "make bolder thicker weight": "hacer negrita más grueso peso",
+  "merge join shapes": "fusionar unir formas",
+  "scale rotate slant mirror": "escalar girar inclinar reflejar",
+  "soften": "suavizar",
+  "The new screens arrive in steps. So far: the top bar, search, dark colours and small windows.": "Las pantallas nuevas llegan por pasos. Por ahora: la nueva barra superior, la búsqueda, los colores oscuros y las ventanas pequeñas.",
   "{n} glyphs selected": { one: "{n} glifo seleccionado", other: "{n} glifos seleccionados" },
 
   // ---------- Kerning window ----------
@@ -3195,7 +3202,6 @@ export const es: Dict = {
   "Interface size": "Tamaño de la interfaz",
   "Simple mode (hide advanced tools)": "Modo sencillo (ocultar herramientas avanzadas)",
   "New layout (preview)": "Diseño nuevo (vista previa)",
-  "The new screens arrive in steps. So far: the five workspaces in the top bar.": "Las pantallas nuevas llegan por etapas. Por ahora: los cinco espacios de trabajo en la barra superior.",
   "Workspace": "Espacio de trabajo",
   "Space|workspace": "Espaciar",
   "Left panel": "Panel izquierdo",

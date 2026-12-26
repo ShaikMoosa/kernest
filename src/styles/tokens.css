@@ -245,3 +245,43 @@
 .k-caption { font: 400 12px/16px var(--k-font-ui); }
 .k-overline { font: 600 12px/16px var(--k-font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
 .k-code { font: 400 12px/18px var(--k-font-code); }
+
+/* The new layout's dark colours: canvas, panels and fields a clear step apart (SMO-533). */
+@media (prefers-color-scheme: dark) {
+  :root[data-layout="new"]:not([data-theme="light"]) {
+    --k-bg-app: #17191f;
+    --k-bg-surface: #1e2128;
+    --k-bg-subtle: #2a2e37;
+    --k-bg-hover: #323743;
+    --k-bg-selected: #312c66;
+    --k-bg-inverse: #3a3f4b;
+    --k-text-primary: #f1f5f9;
+    --k-text-secondary: #b4bdcb;
+    --k-text-muted: #94a0b3;
+    --k-text-accent: #b9b2ff;
+    --k-border-default: #30343e;
+    --k-border-strong: #4a5060;
+    --k-accent-subtle: #312c66;
+    --k-editor-canvas: #17191f;
+    --k-editor-glyph-fill: #3a3f4b;
+    --k-editor-metric-line: #363c49;
+  }
+}
+:root[data-layout="new"][data-theme="dark"] {
+  --k-bg-app: #17191f;
+  --k-bg-surface: #1e2128;
+  --k-bg-subtle: #2a2e37;
+  --k-bg-hover: #323743;
+  --k-bg-selected: #312c66;
+  --k-bg-inverse: #3a3f4b;
+  --k-text-primary: #f1f5f9;
+  --k-text-secondary: #b4bdcb;
+  --k-text-muted: #94a0b3;
+  --k-text-accent: #b9b2ff;
+  --k-border-default: #30343e;
+  --k-border-strong: #4a5060;
+  --k-accent-subtle: #312c66;
+  --k-editor-canvas: #17191f;
+  --k-editor-glyph-fill: #3a3f4b;
+  --k-editor-metric-line: #363c49;
+}

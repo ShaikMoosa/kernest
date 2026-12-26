@@ -83,7 +83,7 @@ export function GuidedTour({ onboarding, onChange, onNavigate, editing }: { onbo
   const count = onboarding.completed.length;
   return <>
     <button type="button" className="tour-chip" aria-haspopup="dialog" aria-expanded={open} title={t(step.title)} onClick={() => setOpen(true)}>
-      {t("Getting started")} · {t("{n} of 6", { n: count })}
+      <span className="tour-chip-name">{t("Getting started")} · </span>{t("{n} of 6", { n: count })}
     </button>
     {box && <div className="tour-layer" aria-hidden="true"><div className="tour-focus" style={{ left: box.left - 4, top: box.top - 4, width: box.width + 8, height: box.height + 8 }} /></div>}
     {open && createPortal(
