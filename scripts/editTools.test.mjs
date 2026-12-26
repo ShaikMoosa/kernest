@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  allNodeKeys, clickNode, invertNodeSelection, keepSelectionOnSwitch, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, toggleSmooth, wheelPan,
+  allNodeKeys, clickNode, invertNodeSelection, keepSelectionOnSwitch, levelHandles, nudgeStep, panTo, pathNodeKeys, penDown, penDrag, toggleSmooth, wheelPan,
 } from "../src/lib/editTools.ts";
 import { moveSelection, pathsToSvg } from "../src/lib/outline.ts";
 
@@ -253,4 +253,19 @@ test("an S-curve shows one inflection; bulges and lines none", () => {
   assert.deepEqual(inflectionPoints([s]), [{ x: 50, y: 100 }]);
   const bulge = { closed: false, nodes: [on(0, 0), off(0, 200), off(200, 200), on(200, 0, "curve")] };
   assert.deepEqual(inflectionPoints([bulge, sq]), []);
+});
+
+test("level handles keeps a smooth node's handle in line with the straight segment beside it", () => {
+  const path = { closed: false, nodes: [on(0, 0), on(100, 100, "line", true), off(130, 130), off(170, 130), on(200, 100, "curve")] };
+  assert.equal(levelHandles([path], new Set(["0:1"])), null);
+});
+
+test("level handles turns a smooth node's two handles onto one axis", () => {
+  const n = (x, y, kind = "offcurve", smooth = false) => ({ x, y, kind, smooth });
+  const path = { closed: false, nodes: [n(0, 0, "line"), n(0, 50), n(60, 108), n(100, 100, "curve", true), n(130, 94), n(200, 40), n(200, 0, "curve")] };
+  const [out] = levelHandles([path], new Set(["0:3"]));
+  assert.deepEqual([out.nodes[2].y, out.nodes[4].y], [100, 100]);
+  assert.deepEqual([out.nodes[2].x, out.nodes[4].x], [59, 131], "lengths kept");
+  assert.equal(levelHandles([out], new Set(["0:3"])), null, "already level");
+  assert.equal(levelHandles([path], new Set(["0:0"])), null, "no handles");
 });

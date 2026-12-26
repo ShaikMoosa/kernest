@@ -23,6 +23,7 @@ pub fn add_pixel_glyph(font: &Font, size: f64) -> R<Font> {
     for m in &f.masters {
         let mut l = Layer::new(m.id.clone(), size);
         l.shapes.push(Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 Node::new(0.0, 0.0, NodeKind::Line),

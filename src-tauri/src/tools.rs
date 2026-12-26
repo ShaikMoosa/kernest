@@ -758,6 +758,7 @@ mod tests {
             .layer_mut("m01")
             .unwrap()
             .shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,

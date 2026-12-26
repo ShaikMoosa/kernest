@@ -4063,6 +4063,7 @@ pub(crate) mod tests {
         for l in g.layers.iter_mut() {
             let x = if l.master_id == "m01" { 100.0 } else { top_x };
             l.shapes = vec![Shape::Path(Path {
+                name: String::new(),
                 closed: true,
                 nodes: vec![
                     Node::new(0.0, 0.0, NodeKind::Line),
@@ -4524,6 +4525,7 @@ pub(crate) mod tests {
 
     fn rect_path(x0: f64, y0: f64, x1: f64, y1: f64) -> kernest_core::Path {
         kernest_core::Path {
+            name: String::new(),
             closed: true,
             nodes: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
                 .into_iter()
@@ -6051,6 +6053,7 @@ pub(crate) mod tests {
         let mut l = Layer::new(&mid, 600.0);
         for x in [100.0, 200.0] {
             l.shapes.push(Shape::Path(kernest_core::Path {
+                name: String::new(),
                 closed: true,
                 nodes: [(x, 0.0), (x, 200.0), (x + 200.0, 200.0), (x + 200.0, 0.0)]
                     .iter()
@@ -6451,6 +6454,7 @@ pub(crate) mod tests {
         for id in &ids {
             let mark = |x0: f64, x1: f64| {
                 Shape::Path(kernest_core::Path {
+                    name: String::new(),
                     locked: false,
                     stroke: None,
                     mask: false,
@@ -6661,6 +6665,7 @@ pub(crate) mod tests {
         let mut f = sample_font();
         let line = |points: &[(f64, f64)]| {
             Shape::Path(Path {
+                name: String::new(),
                 closed: true,
                 locked: false,
                 stroke: None,
@@ -6705,6 +6710,7 @@ pub(crate) mod tests {
             .map(|(x, y, k)| Node::new(x, y, k))
             .collect();
             Shape::Path(Path {
+                name: String::new(),
                 closed: true,
                 locked: false,
                 stroke: None,
@@ -7205,6 +7211,7 @@ pub(crate) mod tests {
                 (600.0, 200.0, NodeKind::Line),
             ];
             Shape::Path(Path {
+                name: String::new(),
                 closed: true,
                 locked: false,
                 stroke: None,
@@ -7252,6 +7259,7 @@ pub(crate) mod tests {
         let mut f = sample_font();
         let nodes = [(10.25, 0.0), (300.5, 0.0), (300.5, 500.75), (10.25, 500.75)];
         f.glyph_mut("H").unwrap().layers[0].shapes = vec![Shape::Path(Path {
+            name: String::new(),
             closed: true,
             locked: false,
             stroke: None,
@@ -7351,6 +7359,7 @@ pub(crate) mod tests {
         use kernest_core::{Hint, Node, Path};
         let square = |x: f64, y: f64, w: f64| {
             Shape::Path(Path {
+                name: String::new(),
                 closed: true,
                 locked: false,
                 stroke: None,
@@ -7535,6 +7544,7 @@ pub(crate) mod tests {
         let mut f = smart::set_smart_axes(&f, "_stem", axes).unwrap();
         let rect = |h: f64| {
             Shape::Path(kernest_core::Path {
+                name: String::new(),
                 locked: false,
                 stroke: None,
                 mask: false,
@@ -8098,6 +8108,7 @@ pub(crate) mod tests {
         {
             if l.shapes.is_empty() {
                 l.shapes = vec![Shape::Path(kernest_core::Path {
+                    name: String::new(),
                     locked: false,
                     stroke: None,
                     mask: false,
@@ -8656,6 +8667,7 @@ pub(crate) mod tests {
         .font;
         let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
             Shape::Path(kernest_core::Path {
+                name: String::new(),
                 locked: false,
                 stroke: None,
                 mask: false,
@@ -8784,6 +8796,7 @@ pub(crate) mod tests {
         l.width = 600.0;
         let stem = |x: f64| {
             Shape::Path(kernest_core::Path {
+                name: String::new(),
                 locked: false,
                 stroke: None,
                 mask: false,
@@ -8850,6 +8863,7 @@ pub(crate) mod tests {
         for (n, x0, x1) in [("uni0628", 50.0, 550.0), ("uni0627", 200.0, 300.0)] {
             let l = f.glyph_mut(n).unwrap().layer_mut("m01").unwrap();
             l.shapes = vec![Shape::Path(kernest_core::Path {
+                name: String::new(),
                 locked: false,
                 stroke: None,
                 mask: false,

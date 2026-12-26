@@ -297,6 +297,49 @@ export function toggleSmooth(paths: EditPath[], selection: ReadonlySet<string>):
 }
 
 /**
+ * Level handles: turns the handles of the selected on-curve nodes flat or upright,
+ * whichever is nearer, keeping their lengths. A smooth node's two handles share one
+ * direction. Returns null when nothing changes.
+ */
+export function levelHandles(paths: EditPath[], selection: ReadonlySet<string>): EditPath[] | null {
+  const next = clonePaths(paths);
+  let changed = false;
+  for (const k of selection) {
+    const [pi, ni] = k.split(":").map(Number);
+    const path = next[pi];
+    const node = path?.nodes[ni];
+    if (!node || !isOn(node) || path.locked) continue;
+    const count = path.nodes.length;
+    const handles = [-1, 1].flatMap((d) => {
+      const i = path.closed ? (ni + d + count) % count : ni + d;
+      const h = path.nodes[i];
+      return h && !isOn(h) ? [{ h, dx: h.x - node.x, dy: h.y - node.y }] : [];
+    });
+    if (!handles.length) continue;
+    // A smooth point's one handle beside a straight segment stays in line with it:
+    // turning it would put a kink in the point.
+    if (node.smooth && handles.length === 1 && [-1, 1].some((d) => {
+      const beside = path.nodes[path.closed ? (ni + d + count) % count : ni + d];
+      return !!beside && isOn(beside);
+    })) continue;
+    const longest = handles.reduce((a, b) => (Math.hypot(b.dx, b.dy) > Math.hypot(a.dx, a.dy) ? b : a));
+    for (const one of handles) {
+      const lead = node.smooth ? longest : one;
+      const flat = Math.abs(lead.dx) >= Math.abs(lead.dy);
+      const length = Math.hypot(one.dx, one.dy);
+      // A handle square to the axis points away from the other one.
+      const sign = Math.sign(flat ? one.dx : one.dy) || -Math.sign(flat ? lead.dx : lead.dy);
+      const x = flat ? Math.round(node.x + sign * length) : node.x;
+      const y = flat ? node.y : Math.round(node.y + sign * length);
+      if (x !== one.h.x || y !== one.h.y) changed = true;
+      one.h.x = x;
+      one.h.y = y;
+    }
+  }
+  return changed ? next : null;
+}
+
+/**
  * Edit › Keep Layer Selection in Sync (Handbook 10.8.2): whether the selection may stay
  * when switching to another layer of the glyph. Only when it's on and the two layers
  * have the same paths with the same number of points, so each selected point means

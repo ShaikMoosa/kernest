@@ -214,6 +214,7 @@ mod tests {
         let mut smooth = n(300.0, 0.0, Curve);
         smooth.smooth = true;
         Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 n(0.0, 400.0, Curve),

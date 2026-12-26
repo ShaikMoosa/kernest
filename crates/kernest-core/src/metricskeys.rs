@@ -575,6 +575,7 @@ mod tests {
         let l = &mut f.glyph_mut(name).unwrap().layers[0];
         l.width = 500.0;
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,

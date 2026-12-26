@@ -891,6 +891,7 @@ pub(crate) fn shapes_from(elems: &[PathElement]) -> Vec<Shape> {
             return;
         }
         shapes.push(Shape::Path(KPath {
+            name: String::new(),
             closed: true,
             nodes: std::mem::take(nodes),
             locked: false,

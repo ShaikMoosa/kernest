@@ -140,6 +140,47 @@ pub fn set_mask(
     Ok(f)
 }
 
+/// Names the `path`-th path, in every master. An empty name removes it.
+pub fn set_name(
+    font: &Font,
+    glyph: &str,
+    key: &str,
+    path: usize,
+    name: &str,
+) -> Result<Font, String> {
+    let name: String = name.trim().chars().take(100).collect();
+    let mut f = font.clone();
+    let g = f
+        .glyph_mut(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
+    if g.layer(key).is_none() {
+        return Err("That layer doesn't exist.".into());
+    }
+    let mut found = false;
+    for l in g
+        .layers
+        .iter_mut()
+        .filter(|l| l.color.is_none() && l.backup.is_none())
+    {
+        if let Some(p) = l
+            .shapes
+            .iter_mut()
+            .filter_map(|s| match s {
+                Shape::Path(p) => Some(p),
+                _ => None,
+            })
+            .nth(path)
+        {
+            p.name.clone_from(&name);
+            found |= l.key() == key;
+        }
+    }
+    if !found {
+        return Err("No path at that position.".into());
+    }
+    Ok(f)
+}
+
 /// Shape Order: puts the layer's shapes in `order` (old indices, each once). With
 /// `all_layers`, the same reordering is applied to every compatible layer of the
 /// glyph (the masters, intermediate and alternate layers with as many shapes).
@@ -215,6 +256,7 @@ mod tests {
 
     fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Shape {
         Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 Node::new(x0, y0, NodeKind::Line),

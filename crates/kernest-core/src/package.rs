@@ -80,11 +80,12 @@ const KERNING_FILES: [(KernDirection, &str); 3] = [
 /// name in other languages; version 44 adds stroke heights, pen points between nodes and
 /// the inset and axis-aligned stroke caps; version 45 adds the Dimensions notepad; version 46
 /// adds the TrueType instructions kept on glyphs from a compiled font; version 47 adds
-/// strokes on colour layers.
+/// strokes on colour layers; version 48 adds node-linked PostScript hints and glyphs
+/// never autohinted; version 49 adds shape names.
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 48;
+pub const FORMAT_VERSION: u32 = 49;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -410,6 +411,15 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
             })
         })
     });
+    // Named shapes (SMO-534).
+    let has_v49 = font.glyphs.iter().any(|g| {
+        g.layers.iter().any(|l| {
+            l.shapes
+                .iter()
+                .chain(l.background.iter().flat_map(|b| &b.shapes))
+                .any(|s| matches!(s, crate::model::Shape::Path(p) if !p.name.is_empty()))
+        })
+    });
     // Node-linked PostScript hints and glyphs set never to be autohinted (SMO-497).
     let has_v48 = font.glyphs.iter().any(|g| {
         g.no_autohint
@@ -486,7 +496,9 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v48 {
+        format_version: if has_v49 {
+            49
+        } else if has_v48 {
             48
         } else if has_color_stroke {
             47
@@ -980,6 +992,7 @@ mod tests {
         });
         layer.background = Some(Background {
             shapes: vec![Shape::Path(Path {
+                name: String::new(),
                 locked: false,
                 stroke: None,
                 mask: false,
@@ -1418,6 +1431,31 @@ mod tests {
         let fj = fs::read_to_string(path.join("font.json")).unwrap();
         assert!(fj.contains("\"formatVersion\": 1"), "{fj}");
         assert!(!fj.contains("\"map\""), "{fj}");
+    }
+
+    #[test]
+    fn shape_names_round_trip_at_version_49() {
+        let dir = tempfile::tempdir().unwrap();
+        let font = sample_font();
+        let master = font.masters[0].id.clone();
+        let named = crate::masking::set_name(&font, "o", &master, 0, "  Bowl ").unwrap();
+        save(&named, dir.path()).unwrap();
+        let saved: serde_json::Value = read_json(&dir.path().join("font.json")).unwrap();
+        assert_eq!(saved["formatVersion"], 49);
+        let opened = open(dir.path()).unwrap();
+        assert_eq!(opened, named);
+        let crate::model::Shape::Path(p) =
+            &opened.glyph("o").unwrap().layer(&master).unwrap().shapes[0]
+        else {
+            panic!("expected a path");
+        };
+        assert_eq!(p.name, "Bowl");
+        // Removing the name saves the font as older versions read it.
+        let plain = crate::masking::set_name(&named, "o", &master, 0, "").unwrap();
+        assert_eq!(plain, font);
+        save(&plain, dir.path()).unwrap();
+        let saved: serde_json::Value = read_json(&dir.path().join("font.json")).unwrap();
+        assert_eq!(saved["formatVersion"], 1);
     }
 
     #[test]

@@ -139,6 +139,7 @@ fn push_flat(
     for s in shapes {
         match s {
             Shape::Path(p) => out.push(Shape::Path(Path {
+                name: p.name.clone(),
                 locked: false,
                 stroke: p.stroke.clone(),
                 mask: p.mask,
@@ -228,6 +229,7 @@ fn push_decomposed(
     for s in shapes {
         match s {
             Shape::Path(p) => out.push(Shape::Path(Path {
+                name: p.name.clone(),
                 locked: false,
                 stroke: p.stroke.clone(),
                 mask: p.mask,
@@ -769,6 +771,7 @@ mod tests {
 
     fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Shape {
         Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,

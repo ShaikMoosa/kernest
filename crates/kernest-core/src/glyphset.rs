@@ -518,6 +518,7 @@ fn flatten(
     for s in &layer.shapes {
         match s {
             Shape::Path(p) => out.push(Shape::Path(Path {
+                name: p.name.clone(),
                 locked: false,
                 stroke: None,
                 mask: false,

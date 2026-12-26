@@ -573,6 +573,7 @@ mod tests {
         let (mut f, bold) = two_masters();
         // Two identical squares, far apart; swap them in Bold.
         let sq = |x: f64| Path {
+            name: String::new(),
             closed: true,
             locked: false,
             stroke: None,
@@ -617,6 +618,7 @@ mod tests {
             let mut smooth = Node::new(200.0, 0.0, NodeKind::Curve);
             smooth.smooth = true;
             Path {
+                name: String::new(),
                 closed: false,
                 locked: false,
                 stroke: None,

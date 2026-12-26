@@ -504,6 +504,25 @@ The inspector on the right follows what you select.
 - **Stroke** and **Corner components** appear when they apply.
 - **Advanced** holds the variation preview, Transform, Fit Curve, Dimensions, Image, Bitmaps and SVG, Hints and Pixel preview.
 
+With **New layout (preview)** switched on in Settings, the panel is one list of sections that fold to their title: **Position and size** (with Align and Distribute), **Combine**, Transform, Fit Curve, Dimensions, Stroke and Corner components, **Spacing**, **Glyph**, **Anchors**, Image and **Font tech** (bitmaps, SVG, hints and pixel preview). There is no **Advanced** section. Glyph and Anchors stay reachable while something is selected, a folded Spacing still shows its numbers, and Kernest remembers which of these sections you folded.
+
+The new layout also puts the zoom and **View** buttons at the end of the tool bar, with the status line at the top of the canvas, and shows a bar above what you select with the Move tool:
+
+- **Whole shapes:** Join, Cut out, Mask (one shape), Flip and Make part.
+- **Points:** Corner, Smooth, **Level handles** (turns the handles of the selected points flat or upright, whichever is nearer, keeping their lengths), Break here, Close path and Delete.
+- **Components:** Swap, Edit part, Flip, Make separate and Show uses.
+
+**⋯** opens the right-click menu. The bar steps aside while you drag.
+
+In the new layout the left panel has three tabs: **Layers** (layers and shapes), **Glyphs** (the glyph list; Ctrl+F brings it up) and **Parts**, a list of the glyphs whose names start with "_" and the marks. Click a part to open it, or **+** to add it to the glyph as a component. Corners, caps, segments and brushes have no **+**, because they go on a path.
+
+In the new layout:
+
+- **Points.** With some of a shape's points selected, the panel has **Point** (Corner or Smooth, X and Y, the handle lengths, Match both handles, Make first point), **Curve** (Fit Curve, Smoother for super-smooth, Even out for Harmonize, Straighten), **Corners**, **Path** (Clean up, Fix direction, Points at extremes, Reverse, Open here, Join ends, Round to units, Remove overlap) and **Measure**, which gives the thickness at one point and compares it with letters that share its stems and arches.
+- **+ Add** (Shift+A), at the end of the tools, lists everything you can add: shapes, parts, colour, effects, helpers and versions. Type to search, also by the menu's own names; Enter takes the first match.
+- **Shape names.** With one whole shape selected, name it in the panel, such as Crossbar, or double-click it (or press F2) in the Shapes list. The name is the same in every master. A font with a named shape is saved in file format 49, which older versions of Kernest can't open; remove the names to save it as before. Join, Cut out and Remove overlap give each new outline the name of the shape most of its points came from. Names are not written to UFO or Glyphs files.
+- **View** has three presets. **Clean** leaves the filled letter and its neighbours, **Drawing** adds points, lines, guides, anchors, notes, background and picture, and **Everything** switches all of them on. Each single switch is still there.
+
 Values apply when you press Enter or leave the field. **View › Show Sidebar**, or **Side panels** in the View button at the bottom right, hides both side panels; Kernest remembers the choice. That button also switches what the canvas shows, with zoom beside it.
 
 **Picking whole shapes.** Click inside a shape to select it; it gets handles. Drag a handle to resize (Shift keeps the proportions, Alt resizes from the centre), or drag just outside a corner to rotate (Shift turns in 15° steps). Double-click inside the shape to go back to its points. Hold Alt over another shape to see the distances to it.

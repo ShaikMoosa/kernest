@@ -461,6 +461,7 @@ mod tests {
         let mut g = kernest_core::Glyph::new("A", Vec::new());
         let mut layer = Layer::new("m01", 300.0);
         let rect = Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,

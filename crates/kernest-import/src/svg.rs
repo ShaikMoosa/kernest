@@ -395,6 +395,7 @@ fn contour_path(c: &Contour, s: f64, dx: f64, dy: f64) -> Option<KPath> {
     }
     set_smooth(&mut nodes);
     Some(KPath {
+        name: String::new(),
         locked: false,
         stroke: None,
         mask: false,
@@ -427,6 +428,7 @@ fn stroke_path(c: &Contour, closed: bool, width: f64, s: f64, dx: f64, dy: f64) 
     }
     set_smooth(&mut nodes);
     Some(KPath {
+        name: String::new(),
         locked: false,
         stroke: Some(kernest_core::stroke::PathStroke {
             width,

@@ -1422,6 +1422,7 @@ mod tests_support {
         let id = f.masters[0].id.clone();
         let l = f.glyph_mut("l").unwrap().layer_mut(&id).unwrap();
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes: nodes
                 .iter()
@@ -1831,6 +1832,7 @@ mod tests {
             .iter()
             .map(|&y| {
                 Shape::Path(kernest_core::Path {
+                    name: String::new(),
                     closed: true,
                     nodes: bar(y)
                         .into_iter()

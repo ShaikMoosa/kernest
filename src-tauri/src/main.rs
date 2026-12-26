@@ -233,6 +233,7 @@ fn main() {
             commands::add_pixel_glyph,
             commands::set_pixels,
             commands::set_path_mask,
+            commands::set_path_name,
             commands::hoi_view,
             commands::glyphs_using,
             commands::master_compatibility,

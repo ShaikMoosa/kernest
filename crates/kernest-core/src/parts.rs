@@ -242,6 +242,7 @@ impl WPath {
 
     fn reverse_direction(&mut self) {
         let mut p = Path {
+            name: String::new(),
             closed: self.closed,
             nodes: Vec::new(),
             locked: false,
@@ -575,6 +576,7 @@ fn place_on_crossings(
         }
     }
     let template = Path {
+        name: String::new(),
         closed: true,
         nodes: Vec::new(),
         locked: false,
@@ -1325,6 +1327,7 @@ fn insert_corner(
         .into_iter()
         .map(|o| {
             let mut p = Path {
+                name: String::new(),
                 closed: o.closed,
                 nodes: Vec::new(),
                 locked: false,
@@ -1602,6 +1605,7 @@ mod tests {
     fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Path {
         // Counter-clockwise, as outer contours run.
         Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 Node::new(x0, y0, NodeKind::Line),
@@ -1648,6 +1652,7 @@ mod tests {
             &mut f,
             "_cap.point",
             Path {
+                name: String::new(),
                 closed: false,
                 nodes: vec![
                     Node::new(0.0, 0.0, NodeKind::Line),
@@ -1686,6 +1691,7 @@ mod tests {
             &mut f,
             "_segment.notch",
             Path {
+                name: String::new(),
                 closed: false,
                 nodes: vec![
                     Node::new(0.0, 0.0, NodeKind::Line),
@@ -1728,6 +1734,7 @@ mod tests {
             f,
             "_corner.cut",
             Path {
+                name: String::new(),
                 closed: false,
                 nodes: vec![
                     Node::new(0.0, 20.0, NodeKind::Line),
@@ -1771,6 +1778,7 @@ mod tests {
         let k = 60.0 * 0.5523;
         let (cv, off) = (NodeKind::Curve, NodeKind::OffCurve);
         let circle = Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 Node::new(190.0, 500.0, cv),
@@ -1895,6 +1903,7 @@ mod tests {
             &mut f,
             "_corner.cut",
             Path {
+                name: String::new(),
                 closed: false,
                 nodes: vec![
                     Node::new(0.0, 20.0, NodeKind::Line),
@@ -1950,6 +1959,7 @@ mod tests {
 
     fn open_path(points: &[(f64, f64)]) -> Path {
         Path {
+            name: String::new(),
             closed: false,
             nodes: points
                 .iter()

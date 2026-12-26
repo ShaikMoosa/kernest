@@ -427,6 +427,9 @@ pub struct PathDto {
     /// Whether the path is a mask (subtracted from the shapes below it).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) mask: bool,
+    /// What the designer calls this shape (kept through edits).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) name: String,
 }
 
 #[derive(Serialize)]
@@ -926,6 +929,7 @@ fn outline_views(
                 locked: p.locked,
                 stroke: p.stroke.clone(),
                 mask: p.mask,
+                name: p.name.clone(),
                 nodes: p
                     .nodes
                     .iter()
@@ -1007,6 +1011,7 @@ pub(crate) fn to_path(p: &PathDto) -> CmdResult<KPath> {
         }
     }
     Ok(KPath {
+        name: p.name.clone(),
         locked: p.locked,
         stroke: p.stroke.clone(),
         mask: p.mask,
@@ -2055,6 +2060,22 @@ pub fn set_path_mask(
     let doc = doc_mut(&mut guard)?;
     stroke_edit(doc, &glyph, &master_id, |f| {
         kernest_core::masking::set_mask(f, &glyph, &master_id, path, mask)
+    })
+}
+
+/// Names the `path`-th path, such as "Crossbar", in every master.
+#[tauri::command]
+pub fn set_path_name(
+    state: Doc,
+    glyph: String,
+    master_id: String,
+    path: usize,
+    name: String,
+) -> CmdResult<LayerView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    stroke_edit(doc, &glyph, &master_id, |f| {
+        kernest_core::masking::set_name(f, &glyph, &master_id, path, &name)
     })
 }
 
@@ -3475,6 +3496,7 @@ mod tests {
     fn path_validation() {
         use NodeKindDto::*;
         let ok = PathDto {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -3487,6 +3509,7 @@ mod tests {
         };
         assert!(to_path(&ok).is_ok());
         let only_off = PathDto {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -3495,6 +3518,7 @@ mod tests {
         };
         assert!(to_path(&only_off).is_err());
         let open_off = PathDto {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -3503,6 +3527,7 @@ mod tests {
         };
         assert!(to_path(&open_off).is_err());
         let three = PathDto {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -3517,6 +3542,7 @@ mod tests {
         };
         assert!(to_path(&three).is_err());
         let cubic = PathDto {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -3530,6 +3556,7 @@ mod tests {
         };
         assert!(to_path(&cubic).is_ok());
         let nan = PathDto {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,

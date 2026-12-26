@@ -14,7 +14,7 @@ use kurbo::{BezPath, Shape as _};
 use linesweeper::{binary_op, BinaryOp, FillRule};
 
 use crate::model::{Layer, Path, Shape};
-use crate::overlap::{from_bez, to_bez};
+use crate::overlap::{from_bez, inherit_names, to_bez};
 use crate::pathops::correct_direction;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,7 +145,13 @@ pub fn apply(layer: &mut Layer, op: Op, picked: Option<&[usize]>) -> Result<bool
             return Ok(false);
         }
     }
-    let out: Vec<Path> = contours.iter().filter_map(|b| from_bez(b, true)).collect();
+    let mut out: Vec<Path> = contours.iter().filter_map(|b| from_bez(b, true)).collect();
+    // What Subtract takes away names nothing.
+    if op == Op::Intersect {
+        inherit_names(&[a.as_slice(), b.as_slice()].concat(), &mut out);
+    } else {
+        inherit_names(&a, &mut out);
+    }
 
     // Every path that took part is replaced by the result, placed where the first of
     // them was.
@@ -179,6 +185,7 @@ mod tests {
 
     fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Shape {
         Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 Node::new(x0, y0, NodeKind::Line),
@@ -209,6 +216,7 @@ mod tests {
             nodes.push(Node::new(h2.0, h2.1, NodeKind::OffCurve));
         }
         Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes,
             locked: false,
@@ -327,6 +335,35 @@ mod tests {
         assert!(l.shapes.contains(&far));
         assert_eq!(paths(&l).len(), 2);
         assert!((area(&l) - 10000.0 - 2500.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn combined_shapes_keep_the_names_they_came_from() {
+        let named = |name: &str, x0, y0, x1, y1| {
+            let Shape::Path(mut p) = rect(x0, y0, x1, y1) else {
+                unreachable!()
+            };
+            p.name = name.into();
+            Shape::Path(p)
+        };
+        let names = |l: &Layer| paths(l).iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+        let parts = vec![
+            named("Stem", 0.0, 0.0, 200.0, 700.0),
+            named("Bar", 100.0, 300.0, 500.0, 400.0),
+            named("Dot", 800.0, 0.0, 900.0, 100.0),
+        ];
+        // Join: one outline, named after the shape that gave it the most points,
+        // and a shape elsewhere keeps its own name.
+        let mut l = Layer::new("m01", 600.0);
+        l.shapes = parts.clone();
+        assert!(apply(&mut l, Op::Union, None).unwrap());
+        assert_eq!(names(&l), ["Stem", "Dot"]);
+        // Cut out: what was taken away names nothing.
+        let mut l = Layer::new("m01", 600.0);
+        l.shapes = parts;
+        assert!(apply(&mut l, Op::Subtract, Some(&[1])).unwrap());
+        assert!(!names(&l).contains(&"Bar".to_string()), "{:?}", names(&l));
+        assert!(names(&l).contains(&"Stem".to_string()), "{:?}", names(&l));
     }
 
     #[test]

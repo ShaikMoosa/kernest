@@ -212,6 +212,7 @@ mod tests {
     fn rect_layer() -> Layer {
         let mut l = Layer::new("m01", 600.0);
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
