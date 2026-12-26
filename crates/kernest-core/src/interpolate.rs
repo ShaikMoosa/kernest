@@ -535,6 +535,7 @@ pub fn add_master_at(font: &Font, location: &Location, name: &str) -> Result<Fon
     }
     let dflt = default_master(font);
     f.masters.push(Master {
+        linked: None,
         id,
         name: name.into(),
         location: location.clone(),
@@ -621,6 +622,7 @@ mod tests {
         });
         f.masters[0].location = BTreeMap::from([("wght".into(), 400.0)]);
         f.masters.push(Master {
+            linked: None,
             id: "m02".into(),
             name: "Bold".into(),
             location: BTreeMap::from([("wght".into(), 700.0)]),

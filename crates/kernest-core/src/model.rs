@@ -810,6 +810,9 @@ pub struct Master {
     /// .glyphs. A glyph drawn as the icon is the "Master Icon Glyph Name" parameter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_name: Option<String>,
+    /// The file it is linked from by a custom parameter; never saved.
+    #[serde(skip)]
+    pub linked: Option<String>,
 }
 
 /// OpenType vertical metrics for one master. Values left unset are worked out by the
@@ -1055,6 +1058,9 @@ pub struct Glyph {
     /// into an export whose outline for this glyph is still the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tt_code: Option<String>,
+    /// The file it is linked from by a custom parameter; never saved.
+    #[serde(skip)]
+    pub linked: Option<String>,
 }
 
 /// A PNG picture of a glyph at one pixel size (an sbix strike). Like a layer image,
@@ -1128,6 +1134,7 @@ fn is_true(b: &bool) -> bool {
 impl Glyph {
     pub fn new(name: impl Into<String>, unicodes: Vec<Codepoint>) -> Self {
         Self {
+            linked: None,
             no_autohint: false,
             name: name.into(),
             unicodes,
@@ -1947,6 +1954,7 @@ impl Font {
     /// A new, empty single-master font with the given glyph set.
     pub fn new(family_name: impl Into<String>, codepoints: impl IntoIterator<Item = u32>) -> Self {
         let master = Master {
+            linked: None,
             id: "m01".into(),
             name: "Regular".into(),
             location: BTreeMap::new(),

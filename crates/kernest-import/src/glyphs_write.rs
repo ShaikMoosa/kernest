@@ -1387,6 +1387,8 @@ pub fn glyphs_source(font: &Font) -> String {
 }
 
 fn glyphs_source_text(font: &Font) -> String {
+    // What is linked from other files stays in them.
+    let font = &*kernest_core::linked::unlinked(font);
     let info = &font.info;
     let mut s = String::from("{\n.appVersion = \"3260\";\n.formatVersion = 3;\n");
 
@@ -1593,8 +1595,10 @@ fn glyphs_source_text(font: &Font) -> String {
         ));
     }
     // Parameters kept from the source, unless Kernest writes that one itself above.
+    // Only what Kernest wrote counts: a source may repeat a parameter (`Import Font`).
+    let written = params.len();
     for p in &info.custom_parameters {
-        let ours = params
+        let ours = params[..written]
             .iter()
             .any(|e| e.contains(&format!("name = {};", q(&p.name))));
         let property = name_property(p, &info.name_properties).is_some();
@@ -1809,9 +1813,10 @@ fn glyphs_source_text(font: &Font) -> String {
                 ));
             }
             // The master's own parameters (OS/2 ones and those Kernest only keeps).
+            let written = mp.len();
             for p in &m.custom_parameters {
                 if p.name.trim().is_empty()
-                    || mp
+                    || mp[..written]
                         .iter()
                         .any(|e| e.contains(&format!("name = {};", q(&p.name))))
                 {

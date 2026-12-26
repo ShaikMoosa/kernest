@@ -7245,6 +7245,49 @@ pub(crate) mod tests {
         );
     }
 
+    /// SMO-502: `Grid Spacing` below 1 keeps CFF coordinates to hundredths.
+    #[test]
+    fn grid_spacing_below_one_keeps_fractions_in_cff() {
+        use kernest_core::{CustomParameter, Node, NodeKind, Path};
+        let mut f = sample_font();
+        let nodes = [(10.25, 0.0), (300.5, 0.0), (300.5, 500.75), (10.25, 500.75)];
+        f.glyph_mut("H").unwrap().layers[0].shapes = vec![Shape::Path(Path {
+            closed: true,
+            locked: false,
+            stroke: None,
+            mask: false,
+            nodes: nodes
+                .iter()
+                .map(|&(x, y)| Node::new(x, y, NodeKind::Line))
+                .collect(),
+        })];
+        // The H's charstring. The reader rounds bounds to whole units, so look for
+        // the 16.16 operands themselves.
+        let h = |f: &Font| {
+            use write_fonts::read::ps::cff::CffFontRef;
+            let (_, table, order) = otf_cff(f);
+            let gid = order.iter().position(|g| g == "H").unwrap();
+            let cff = CffFontRef::new_cff(&table, 0, None).unwrap();
+            cff.charstrings().get(gid).unwrap().to_vec()
+        };
+        let has = |b: &[u8], v: f64| {
+            let mut want = vec![255];
+            want.extend(((v * 65536.0) as i32).to_be_bytes());
+            b.windows(5).any(|w| w == want)
+        };
+        assert!(!has(&h(&f), 10.25));
+        f.info.custom_parameters.push(CustomParameter {
+            name: "Grid Spacing".into(),
+            value: "0.1".into(),
+            disabled: false,
+        });
+        let fine = h(&f);
+        // The first point, then the width and height of the rectangle.
+        for v in [10.25, 290.25, 500.75] {
+            assert!(has(&fine, v), "{v} in {fine:?}");
+        }
+    }
+
     /// SMO-497: overlapping manual stems are swapped with `hintmask` without
     /// changing the drawing; "never autohint" and "Export PostScript Hints" leave
     /// glyphs without stems.

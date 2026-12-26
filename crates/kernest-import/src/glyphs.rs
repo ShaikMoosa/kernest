@@ -192,6 +192,7 @@ fn import_v3(path: &Path) -> Result<Imported, String> {
         .iter()
         .enumerate()
         .map(|(i, m)| Master {
+            linked: None,
             id: master_id(i),
             name: m.name.clone(),
             location: location(&m.axes_values),

@@ -881,6 +881,8 @@ Custom parameters, as in Glyphs, on a master or the font (the master's wins). A 
 - **Preview Ascender** and **Preview Descender** set the room a line has in the preview; **EditView Line Height** sets the line spacing of a text tab, in font units. **Instance Preview**, on an instance, lists the glyphs **All instances** shows for it.
 - **Default Layer Width** is the width of new glyphs; a suffixed glyph still copies its base glyph's.
 - **Ignore custom GlyphData file** skips a GlyphData file next to the font. **Write lastChange** and **Write DisplayStrings** set to `0` leave those out of a saved `.glyphs` file, and **Use Line Breaks** keeps feature code's line breaks in it.
+- **Import Font** (`{Path = "other.glyphs";}` or a plain path) adds the glyphs of another file that this font doesn't have. **Import Master** (`{Master = "Bold"; Path = "other.glyphs";}`) adds a master, with its layers and kerning. Both are read when the font opens, from a path next to it; what they bring is exported but not saved into this font, and is edited in its own file. A linked file's own links aren't followed.
+- **Grid Spacing** below `1` keeps coordinates to hundredths of a unit in exported CFF (`.otf`) fonts.
 
 ## Names and notes
 

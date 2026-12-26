@@ -176,14 +176,14 @@ pub(crate) fn op(code: u8, out: &mut Vec<u8>) {
 /// 8.3): their outer ends level (or plumb), the joint between them an extreme of
 /// that direction (its handles level with it) no more than 20 units off the line
 /// through the ends, and lying between them.
-fn is_flex(p: &[(i32, i32); 7]) -> bool {
+fn is_flex(p: &[(i32, i32); 7], scale: i32) -> bool {
     let check = |along: fn((i32, i32)) -> i32, across: fn((i32, i32)) -> i32| {
         let depth = (across(p[3]) - across(p[0])).abs();
         let (a0, a3, a6) = (along(p[0]), along(p[3]), along(p[6]));
         across(p[0]) == across(p[6])
             && across(p[2]) == across(p[3])
             && across(p[4]) == across(p[3])
-            && (1..=20).contains(&depth)
+            && (scale..=20 * scale).contains(&depth)
             && ((a0 < a3 && a3 < a6) || (a0 > a3 && a3 > a6))
     };
     check(|q| q.0, |q| q.1) || check(|q| q.1, |q| q.0)
@@ -192,7 +192,8 @@ fn is_flex(p: &[(i32, i32); 7]) -> bool {
 /// Flex depth: the size (in 1/100 device pixel) below which the flex is drawn flat.
 const FLEX_DEPTH: i32 = 50;
 
-fn glyph_ops(contours: &[Contour], flex: bool) -> (Ops, Option<[i32; 4]>) {
+/// Operands are in steps of `1 / scale` font units; the bounds are whole units.
+fn glyph_ops(contours: &[Contour], flex: bool, scale: i32) -> (Ops, Option<[i32; 4]>) {
     let mut ops: Ops = Vec::new();
     let mut bounds: Option<[i32; 4]> = None;
     let mut grow = |x: i32, y: i32| {
@@ -202,7 +203,8 @@ fn glyph_ops(contours: &[Contour], flex: bool) -> (Ops, Option<[i32; 4]>) {
         b[2] = b[2].max(x);
         b[3] = b[3].max(y);
     };
-    let r = |p: Pt| (p.0.round() as i32, p.1.round() as i32);
+    let s = f64::from(scale);
+    let r = |p: Pt| ((p.0 * s).round() as i32, (p.1 * s).round() as i32);
     let (mut px, mut py) = (0, 0);
     for c in contours {
         let (sx, sy) = r(c.start);
@@ -229,7 +231,7 @@ fn glyph_ops(contours: &[Contour], flex: bool) -> (Ops, Option<[i32; 4]>) {
                     // Two shallow curves in a row may become one flex (SMO-71).
                     if let (true, Some(Seg::Cubic(c2, d2, p2))) = (flex, c.segs.get(i)) {
                         let pts = [(px, py), r(*a), r(*b), r(*p), r(*c2), r(*d2), r(*p2)];
-                        if is_flex(&pts) {
+                        if is_flex(&pts, scale) {
                             let mut args = Vec::with_capacity(13);
                             for &(x, y) in &pts[1..] {
                                 args.push(vec![x - px]);
@@ -237,7 +239,7 @@ fn glyph_ops(contours: &[Contour], flex: bool) -> (Ops, Option<[i32; 4]>) {
                                 grow(x, y);
                                 (px, py) = (x, y);
                             }
-                            args.push(vec![FLEX_DEPTH]);
+                            args.push(vec![FLEX_DEPTH * scale]);
                             ops.push((charstring::FLEX, args));
                             i += 1;
                             continue;
@@ -256,7 +258,16 @@ fn glyph_ops(contours: &[Contour], flex: bool) -> (Ops, Option<[i32; 4]>) {
             }
         }
     }
-    (ops, bounds)
+    let whole = |b: [i32; 4]| {
+        let up = |v: i32| v.div_euclid(scale) + i32::from(v.rem_euclid(scale) != 0);
+        [
+            b[0].div_euclid(scale),
+            b[1].div_euclid(scale),
+            up(b[2]),
+            up(b[3]),
+        ]
+    };
+    (ops, bounds.map(whole))
 }
 
 /// The CFF string id (SID) of each standard string, such as "A" or "exclam".
@@ -467,6 +478,13 @@ pub(crate) fn build_cff_noted(
         .get("com.kernest.flex")
         .and_then(|v| v.as_boolean())
         .unwrap_or(false);
+    // `Grid Spacing` below 1 keeps coordinates to hundredths of a unit.
+    let fine = ufo
+        .lib
+        .get("com.kernest.fineCoordinates")
+        .and_then(|v| v.as_boolean())
+        .unwrap_or(false);
+    let scale = if fine { 100 } else { 1 };
     for (gid, name) in order.iter().enumerate() {
         let source = to_source.get(name).unwrap_or(name);
         let g = ufo
@@ -474,7 +492,7 @@ pub(crate) fn build_cff_noted(
             .ok_or_else(|| format!("glyph \"{source}\" is missing from the source"))?;
         let mut cs = Vec::new();
         contours(ufo, g, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], 0, &mut cs);
-        let (ops, b) = glyph_ops(&cs, flex);
+        let (ops, b) = glyph_ops(&cs, flex, scale);
         if let Some(b) = b {
             let bb = bbox.get_or_insert(b);
             *bb = [
@@ -485,12 +503,20 @@ pub(crate) fn build_cff_noted(
             ];
         }
         let w = widths[gid];
-        let (hints, masks) = hint_map
+        // Stems are whole units, so they are placed on the outline rounded to them.
+        let whole = fine.then(|| glyph_ops(&cs, flex, 1).0);
+        let hinted = whole.as_ref().unwrap_or(&ops);
+        let (hints, mut masks) = hint_map
             .get(source)
-            .map(|h| crate::cffhint::hint_glyph(h, &ops))
+            .map(|h| crate::cffhint::hint_glyph(h, hinted))
             .unwrap_or_default();
+        // Hint replacement points at operations: drop it if they differ.
+        if hinted.len() != ops.len() {
+            masks.clear();
+        }
         glyphs.push(GlyphOps {
             ops,
+            scale,
             width: (w != default_width).then_some(w - nominal_width),
             hints,
             masks,

@@ -114,8 +114,7 @@ fn load(path: &Path) -> Result<(Font, PathBuf, Vec<String>), String> {
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("kernest"))
     {
-        let font = kernest_core::package::open(&source).map_err(|e| e.to_string())?;
-        (font, vec![])
+        kernest_import::open_package(&source)?
     } else {
         let imported = kernest_import::import(&source)?;
         (imported.font, imported.warnings)

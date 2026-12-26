@@ -20,6 +20,10 @@ pub enum Error {
     #[error("{0} was created with a newer version of Kernest (format version {1}); this version reads up to {2}")]
     NewerFormat(PathBuf, u32, u32),
 
+    /// An edit of something linked from another file.
+    #[error("{0}")]
+    Linked(String),
+
     #[error("invalid font: {0}")]
     Invalid(String),
 }

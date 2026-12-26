@@ -123,6 +123,7 @@ pub(crate) fn import(data: &[u8]) -> Result<Imported, String> {
         info,
         axes: Vec::new(),
         masters: vec![Master {
+            linked: None,
             id: master,
             name: font.weight().unwrap_or("Regular").to_string(),
             location: Default::default(),

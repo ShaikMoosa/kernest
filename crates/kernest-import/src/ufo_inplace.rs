@@ -860,6 +860,7 @@ impl UfoInPlace {
     /// Keeps the UFO at `path`, which was read as `font`. `None` for UFOs that can't
     /// be saved in place: version 1, and anything that doesn't read cleanly.
     pub fn open(path: &Path, font: &Font) -> Option<UfoInPlace> {
+        let font = &*kernest_core::linked::unlinked(font);
         if !path.is_dir() || font.masters.len() != 1 {
             return None;
         }
@@ -960,6 +961,7 @@ impl UfoInPlace {
     }
 
     pub fn save(&mut self, path: &Path, font: &Font) -> Result<(), String> {
+        let font = &*kernest_core::linked::unlinked(font);
         let (written, gone) = self.changes(font)?;
         let changes: Vec<Change> = written
             .iter()

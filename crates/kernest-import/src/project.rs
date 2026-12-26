@@ -191,11 +191,8 @@ pub fn open_source(source: &Path) -> Result<Imported, String> {
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("kernest"));
     if is_kernest {
-        let font = kernest_core::package::open(source).map_err(|e| e.to_string())?;
-        return Ok(Imported {
-            font,
-            warnings: Vec::new(),
-        });
+        let (font, warnings) = crate::open_package(source)?;
+        return Ok(Imported { font, warnings });
     }
     let ext = source
         .extension()

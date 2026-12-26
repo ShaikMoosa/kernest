@@ -365,6 +365,7 @@ mod tests {
         });
         f.masters[0].location = BTreeMap::from([("wght".into(), 400.0)]);
         f.masters.push(Master {
+            linked: None,
             id: "m02".into(),
             name: "Bold".into(),
             location: BTreeMap::from([("wght".into(), 700.0)]),

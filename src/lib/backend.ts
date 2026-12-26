@@ -192,6 +192,8 @@ export interface KernestLink {
 }
 
 export interface FontView {
+  /** Linked files a `.kernest` font couldn't load. */
+  linkWarnings?: string[];
   familyName: string;
   path: string | null;
   unitsPerEm: number;

@@ -52,6 +52,7 @@ pub mod interpolation_quality;
 pub mod kerning;
 pub mod layered;
 pub mod layers;
+pub mod linked;
 pub mod linkmetrics;
 pub mod masking;
 pub mod measure;
