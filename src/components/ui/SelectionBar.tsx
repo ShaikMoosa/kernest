@@ -3,7 +3,13 @@ import { Fragment, useState, type KeyboardEvent } from "react";
 export interface BarAction {
   id: string;
   label: string;
-  onSelect: () => void;
+  /** Said instead of a label that is only a symbol, such as "⋯". */
+  name?: string;
+  onSelect: (button: HTMLElement) => void;
+  /** Opens a menu. */
+  menu?: boolean;
+  /** For a choice that is on or off. */
+  pressed?: boolean;
   disabled?: boolean;
   /** Draws a divider before this action. */
   separatorBefore?: boolean;
@@ -31,7 +37,7 @@ export function SelectionBar({ label, actions }: { label: string; actions: BarAc
       {actions.map((a) => (
         <Fragment key={a.id}>
           {a.separatorBefore && <span className="ui-selection-sep" aria-hidden="true" />}
-          <button type="button" tabIndex={a.id === stop ? 0 : -1} onFocus={() => setLast(a.id)} disabled={a.disabled} onClick={a.onSelect}>{a.label}</button>
+          <button type="button" tabIndex={a.id === stop ? 0 : -1} onFocus={() => setLast(a.id)} disabled={a.disabled} title={a.name} aria-label={a.name} aria-haspopup={a.menu ? "menu" : undefined} aria-pressed={a.pressed} onClick={(e) => a.onSelect(e.currentTarget)}>{a.label}</button>
         </Fragment>
       ))}
     </div>

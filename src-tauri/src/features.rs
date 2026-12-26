@@ -652,6 +652,7 @@ mod tests {
             let l = f.glyph_mut("acutecomb").unwrap().layer_mut("m01").unwrap();
             l.width = 0.0;
             l.shapes = vec![Shape::Path(Path {
+                name: String::new(),
                 closed: true,
                 nodes: [(-40.0, 720.0), (40.0, 720.0), (0.0, 800.0)]
                     .into_iter()

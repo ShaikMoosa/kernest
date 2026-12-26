@@ -2852,6 +2852,7 @@ fn shape_v3(d: &glyphs_reader::Plist) -> Option<Shape> {
         })
         .collect();
     Some(Shape::Path(KPath {
+        name: String::new(),
         locked: false,
         stroke: crate::glyphs_stroke::read(d),
         mask: false,
@@ -2888,6 +2889,7 @@ fn shapes_v2(d: &glyphs_reader::Plist) -> Vec<Shape> {
             })
             .collect();
         out.push(Shape::Path(KPath {
+            name: String::new(),
             locked: false,
             stroke: crate::glyphs_stroke::read(p),
             mask: false,
@@ -3574,6 +3576,7 @@ fn layer(id: &str, l: &glyphs_reader::Layer) -> Layer {
                     })
                     .collect();
                 out.shapes.push(Shape::Path(KPath {
+                    name: String::new(),
                     locked: false,
                     stroke: None,
                     mask: false,

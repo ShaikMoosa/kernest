@@ -4,6 +4,7 @@ import { t } from "../../lib/i18n";
 import { wholePaths } from "../../lib/eraseNodes";
 import { pathNodeKeys } from "../../lib/editTools";
 import { Comp } from "../editor/shared";
+import { useState } from "react";
 
 interface Props {
   shapesOpen: boolean;
@@ -24,6 +25,8 @@ interface Props {
   setCompSel: React.Dispatch<React.SetStateAction<Set<number>>>;
   setOrderAll: React.Dispatch<React.SetStateAction<boolean>>;
   strokeTarget: EditPath | undefined;
+  /** Given in the new layout: double-click or F2 on a path renames it. */
+  onRename?: (path: number, name: string) => void;
 }
 
 export function ShapesPanel({
@@ -45,7 +48,9 @@ export function ShapesPanel({
   setCompSel,
   setOrderAll,
   strokeTarget,
+  onRename,
 }: Props) {
+  const [renaming, setRenaming] = useState<number | null>(null);
   return (
     <section className="left-section shapes-panel" aria-label={t("Shapes")}>
       <button type="button" className="transform-head left-toggle" aria-expanded={shapesOpen} onClick={() => setShapesOpen((o) => !o)}>
@@ -70,10 +75,21 @@ export function ShapesPanel({
             <ol className="shape-list">
               {order.map((s, i) => {
                 const p = s.kind === "path" ? paths[s.index] : null;
-                const label = s.kind === "path" ? t("Path {n}", { n: s.index + 1 }) : comps[s.index]?.base ?? "";
+                const label = s.kind === "path" ? p?.name || t("Path {n}", { n: s.index + 1 }) : comps[s.index]?.base ?? "";
+                const canRename = !!onRename && !disabled && s.kind === "path";
                 return (
                   <li key={i} className={`shape-row${(s.kind === "path" && (strokePath === s.index || wholePaths(paths, selection, 0)?.includes(s.index))) || (s.kind === "component" && compSel.has(s.index)) ? " is-selected" : ""}`}>
-                    <button type="button" draggable={!disabled}
+                    {renaming === i && canRename ? (
+                      <input className="text-input shape-rename" autoFocus defaultValue={p?.name ?? ""} placeholder={label} maxLength={100} aria-label={t("Shape name")}
+                        onBlur={(e) => { setRenaming(null); const next = e.currentTarget.value.trim(); if (next !== (p?.name ?? "")) onRename?.(s.index, next); }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") e.currentTarget.value = p?.name ?? "";
+                          if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); e.currentTarget.blur(); }
+                        }} />
+                    ) : (
+                    <button type="button" draggable={!disabled} title={canRename ? t("Double-click or press F2 to rename") : undefined}
+                    onDoubleClick={() => { if (canRename) setRenaming(i); }}
+                    onKeyDown={(e) => { if (e.key === "F2" && canRename) { e.preventDefault(); e.stopPropagation(); setRenaming(i); } }}
                     onDragStart={(e) => { draggedShape.current = i; e.dataTransfer.setData("text/plain", String(i)); }}
                     onDragOver={(e) => { if (draggedShape.current !== null) e.preventDefault(); }}
                     onDrop={(e) => { e.preventDefault(); const from = draggedShape.current; draggedShape.current = null; if (from !== null && from !== i) move(from, i); }} className="shape-name k-body" onClick={(e) => {
@@ -86,7 +102,8 @@ export function ShapesPanel({
                         setCompSel(e.ctrlKey ? new Set([...compSel, s.index]) : new Set([s.index]));
                         if (!e.ctrlKey) setSelection(new Set());
                       }
-                    }}>{label}</button>
+                    }}><bdi>{label}</bdi></button>
+                    )}
                     {p?.mask && <span className="pill pill-group">{t("mask")}</span>}
                     {p?.stroke && <span className="pill pill-group">{t("stroke")}</span>}
                     {p?.locked && <span className="k-caption muted">🔒</span>}

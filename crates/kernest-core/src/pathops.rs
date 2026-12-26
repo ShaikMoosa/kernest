@@ -110,6 +110,7 @@ pub fn reverse(p: &Path) -> Path {
         let mut nodes = p.nodes.clone();
         nodes.reverse();
         return Path {
+            name: p.name.clone(),
             locked: p.locked,
             stroke: p.stroke.clone(),
             mask: p.mask,
@@ -182,6 +183,7 @@ pub fn reverse(p: &Path) -> Path {
         s
     });
     Path {
+        name: p.name.clone(),
         locked: p.locked,
         stroke,
         mask: p.mask,
@@ -831,6 +833,7 @@ fn knife_path(p: &Path, line: Line) -> Option<Vec<Path>> {
             arc[0].kind = NodeKind::Line;
             arc[0].smooth = false;
             out.push(Path {
+                name: p.name.clone(),
                 locked: false,
                 stroke: None,
                 mask: false,
@@ -854,6 +857,7 @@ fn knife_path(p: &Path, line: Line) -> Option<Vec<Path>> {
             piece[0].kind = NodeKind::Line;
             piece[0].smooth = false;
             out.push(Path {
+                name: p.name.clone(),
                 locked: false,
                 stroke: None,
                 mask: false,
@@ -1257,6 +1261,7 @@ mod tests {
             pts.reverse();
         }
         Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1304,6 +1309,7 @@ mod tests {
         // Listed: right counter, right outline, open stroke, left outline.
         let mut l = Layer::new("m01", 1000.0);
         let open = Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1367,6 +1373,7 @@ mod tests {
     fn reversing_keeps_curve_segments() {
         // A closed path: line, then a curve back to the start.
         let p = Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1399,6 +1406,7 @@ mod tests {
         // A cubic from (0,0) to (200,0) bulging up to y=0.75h at t=0.5.
         let mut l = Layer::new("m01", 300.0);
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1436,6 +1444,7 @@ mod tests {
         // A TrueType-style bump: two handles with an implied on-curve point between them.
         let mut l = Layer::new("m01", 300.0);
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1453,6 +1462,7 @@ mod tests {
 
         let mut l = Layer::new("m01", 300.0);
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1604,6 +1614,7 @@ mod tests {
     fn knife_splits_an_open_path_into_open_pieces() {
         let mut l = Layer::new("m01", 300.0);
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1656,6 +1667,7 @@ mod tests {
         let mut l = Layer::new("m01", 300.0);
         let open = |pts: &[(f64, f64)]| {
             Shape::Path(Path {
+                name: String::new(),
                 locked: false,
                 stroke: None,
                 mask: false,
@@ -1681,6 +1693,7 @@ mod tests {
     fn connect_nodes_on_one_path_closes_it() {
         let mut l = Layer::new("m01", 300.0);
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1701,6 +1714,7 @@ mod tests {
         let mut l = Layer::new("m01", 300.0);
         let tri = |locked: bool, closed: bool| {
             Shape::Path(Path {
+                name: String::new(),
                 locked,
                 stroke: None,
                 mask: false,
@@ -1748,6 +1762,7 @@ mod tests {
     fn tidy_up_removes_duplicates_collinear_and_dead_handles() {
         let mut l = Layer::new("m01", 300.0);
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1770,6 +1785,7 @@ mod tests {
         // handles flattens to a line. Three changes in total.
         let mut l = Layer::new("m01", 300.0);
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1794,6 +1810,7 @@ mod tests {
         // must survive tidy_up untouched — and count as no change.
         let mut l = Layer::new("m01", 300.0);
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1816,6 +1833,7 @@ mod tests {
     fn round_coordinates_rounds_nodes_and_anchors_but_not_locked_paths() {
         let mut l = Layer::new("m01", 300.0);
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1851,6 +1869,7 @@ mod tests {
     fn s_curve() -> Layer {
         let mut l = Layer::new("m01", 300.0);
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1928,6 +1947,7 @@ mod tests {
         // Quadratics never change the direction they bend.
         let mut l = Layer::new("m01", 300.0);
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -1942,6 +1962,7 @@ mod tests {
         // A handle sitting on its node (zero length) doesn't make one either.
         let mut l = Layer::new("m01", 300.0);
         l.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,

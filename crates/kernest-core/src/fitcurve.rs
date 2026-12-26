@@ -135,6 +135,7 @@ mod tests {
         };
         let mut layer = Layer::new("m".to_string(), 500.0);
         layer.shapes.push(Shape::Path(Path {
+            name: String::new(),
             closed: false,
             nodes: vec![
                 node(100.0, 0.0, NodeKind::Line),

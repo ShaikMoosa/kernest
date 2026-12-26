@@ -3073,6 +3073,7 @@ fn glyphs_round_trip_keeps_corner_components_live() {
     for m in src.masters.clone() {
         let mut l = kernest_core::Layer::new(m.id.clone(), 0.0);
         l.shapes.push(Shape::Path(kernest_core::Path {
+            name: String::new(),
             closed: false,
             nodes: vec![
                 kernest_core::Node::new(0.0, 20.0, NodeKind::Line),
@@ -3516,6 +3517,7 @@ fn glyphs_round_trip_keeps_corners_on_extra_nodes() {
     use kernest_core::{Glyph, Layer, Node, Path};
     let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
         Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
                 .into_iter()
@@ -3532,6 +3534,7 @@ fn glyphs_round_trip_keeps_corners_on_extra_nodes() {
     corner.export = false;
     let mut cl = Layer::new(&m, 0.0);
     cl.shapes.push(Shape::Path(Path {
+        name: String::new(),
         closed: false,
         nodes: vec![
             Node::new(0.0, 20.0, NodeKind::Line),

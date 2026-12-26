@@ -9,6 +9,7 @@ use crate::model::{Background, Codepoint, Font, Layer, Node, NodeKind, Path, Sha
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Shape {
     // Counter-clockwise outer contour (PostScript direction).
     Shape::Path(Path {
+        name: String::new(),
         locked: false,
         stroke: None,
         mask: false,
@@ -54,6 +55,7 @@ fn ellipse(cx: f64, cy: f64, rx: f64, ry: f64, clockwise: bool) -> Shape {
     // A closed path conventionally ends on its start point's incoming segment.
     nodes.rotate_left(1);
     Shape::Path(Path {
+        name: String::new(),
         locked: false,
         stroke: None,
         mask: false,
@@ -64,6 +66,7 @@ fn ellipse(cx: f64, cy: f64, rx: f64, ry: f64, clockwise: bool) -> Shape {
 
 fn polygon(points: &[(f64, f64)]) -> Shape {
     Shape::Path(Path {
+        name: String::new(),
         locked: false,
         stroke: None,
         mask: false,

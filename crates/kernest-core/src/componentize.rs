@@ -155,6 +155,7 @@ mod tests {
 
     fn rect(x: f64, w: f64) -> Shape {
         Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 Node::new(x, 0.0, NodeKind::Line),

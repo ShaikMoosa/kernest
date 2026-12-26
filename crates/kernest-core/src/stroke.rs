@@ -1377,6 +1377,7 @@ mod tests {
 
     fn line(x0: f64, y0: f64, x1: f64, y1: f64) -> Path {
         Path {
+            name: String::new(),
             closed: false,
             nodes: vec![
                 Node::new(x0, y0, NodeKind::Line),
@@ -1480,6 +1481,7 @@ mod tests {
     #[test]
     fn closed_paths_make_a_ring_or_a_filled_shape() {
         let sq = Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 Node::new(0.0, 0.0, NodeKind::Line),
@@ -1534,6 +1536,7 @@ mod tests {
     #[test]
     fn structure_does_not_depend_on_width() {
         let curve = |w: f64| Path {
+            name: String::new(),
             closed: false,
             nodes: vec![
                 Node::new(0.0, 0.0, NodeKind::Line),
@@ -1780,6 +1783,7 @@ mod tests {
         let mut brush = crate::model::Glyph::new("_brush.bar", vec![]);
         let mut l = Layer::new("m01", 100.0);
         l.shapes.push(Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 Node::new(0.0, -10.0, NodeKind::Line),

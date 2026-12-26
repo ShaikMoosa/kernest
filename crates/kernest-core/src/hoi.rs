@@ -355,6 +355,7 @@ mod tests {
         // One node of H moves 200 to the right in the bold master.
         let g = f.glyph_mut("H").unwrap();
         g.layers[0].shapes = vec![Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 Node::new(0.0, 0.0, NodeKind::Line),

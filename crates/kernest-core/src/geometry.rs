@@ -288,6 +288,7 @@ mod tests {
         let node = |x, y| Node::new(x, y, NodeKind::Line);
         layer.width = 300.0;
         layer.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,

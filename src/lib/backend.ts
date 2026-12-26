@@ -1773,6 +1773,7 @@ export interface Backend {
   addPixelGlyph(size: number): Promise<DocStatus>;
   addPathPart(glyph: string, masterId: string, part: PathPart): Promise<LayerView>;
   setPathMask(glyph: string, masterId: string, path: number, mask: boolean): Promise<LayerView>;
+  setPathName(glyph: string, masterId: string, path: number, name: string): Promise<LayerView>;
   hoiView(glyph: string, masterId: string, axis: string): Promise<HoiView>;
   /** The glyphs that use `glyph` as a component, directly or nested, in font order. */
   glyphsUsing(glyph: string): Promise<GlyphUse[]>;
@@ -2518,6 +2519,7 @@ const tauriBackend: Backend = {
   addPixelGlyph: (size) => invoke("add_pixel_glyph", { size }),
   addPathPart: (glyph, masterId, part) => invoke("add_path_part", { glyph, masterId, part }),
   setPathMask: (glyph, masterId, path, mask) => invoke("set_path_mask", { glyph, masterId, path, mask }),
+  setPathName: (glyph, masterId, path, name) => invoke("set_path_name", { glyph, masterId, path, name }),
   hoiView: (glyph, masterId, axis) => invoke("hoi_view", { glyph, masterId, axis }),
   glyphsUsing: (glyph) => invoke("glyphs_using", { glyph }),
   masterCompatibility: (glyph, masterId) => invoke("master_compatibility", { glyph, masterId }),
@@ -3656,6 +3658,9 @@ const mockBackend: Backend = {
   },
   async setPathMask() {
     throw "Masks need the desktop app (npm run tauri dev).";
+  },
+  async setPathName() {
+    throw "Shape names need the desktop app (npm run tauri dev).";
   },
   async reorderShapes() {
     throw "Masks need the desktop app (npm run tauri dev).";

@@ -113,6 +113,7 @@ pub(crate) fn from_bez(b: &BezPath, closed: bool) -> Option<Path> {
     }
     mark_smooth(&mut nodes, closed);
     Some(Path {
+        name: String::new(),
         locked: false,
         stroke: None,
         mask: false,
@@ -164,6 +165,43 @@ fn mark_smooth(nodes: &mut [Node], closed: bool) {
 
 fn area(b: &BezPath) -> f64 {
     b.area()
+}
+
+/// Gives merged outlines the names of the paths they came from (SMO-534). Each
+/// result takes after the source it shares the most points with, and each source is
+/// used once, so a shape swallowed by another loses its name.
+pub(crate) fn inherit_names(sources: &[&Path], results: &mut [Path]) {
+    let points = |p: &Path| {
+        p.nodes
+            .iter()
+            .filter(|n| n.kind != NodeKind::OffCurve)
+            .map(|n| (n.x, n.y))
+            .collect::<Vec<_>>()
+    };
+    let mut shared: Vec<(usize, usize, usize)> = Vec::new(); // (points, result, source)
+    for (r, result) in results.iter().enumerate() {
+        let mine = points(result);
+        for (s, source) in sources.iter().enumerate() {
+            let theirs = points(source);
+            let n = mine
+                .iter()
+                .filter(|a| theirs.iter().any(|b| (a.0 - b.0).hypot(a.1 - b.1) < 1.0))
+                .count();
+            if n > 0 {
+                shared.push((n, r, s));
+            }
+        }
+    }
+    // Most points first; ties keep the order of the results and sources.
+    shared.sort_by_key(|&(n, r, s)| (std::cmp::Reverse(n), r, s));
+    let (mut taken_r, mut taken_s) = (Vec::new(), Vec::new());
+    for (_, r, s) in shared {
+        if !taken_r.contains(&r) && !taken_s.contains(&s) {
+            results[r].name.clone_from(&sources[s].name);
+            taken_r.push(r);
+            taken_s.push(s);
+        }
+    }
 }
 
 /// Removes overlaps between the closed paths of a layer. Open paths and components are
@@ -231,7 +269,15 @@ pub fn remove_overlaps(layer: &mut Layer) -> bool {
         if out.len() == c.len() && (before - after).abs() <= tolerance {
             continue;
         }
-        let paths: Vec<Path> = out.iter().filter_map(|b| from_bez(b, true)).collect();
+        let mut paths: Vec<Path> = out.iter().filter_map(|b| from_bez(b, true)).collect();
+        let sources: Vec<&Path> = c
+            .iter()
+            .filter_map(|&k| match &layer.shapes[closed[k].0] {
+                Shape::Path(p) => Some(p),
+                _ => None,
+            })
+            .collect();
+        inherit_names(&sources, &mut paths);
         replace.push((c.iter().map(|&k| closed[k].0).collect(), paths));
     }
     if replace.is_empty() {
@@ -259,6 +305,7 @@ mod tests {
 
     fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Shape {
         Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,
@@ -337,6 +384,7 @@ mod tests {
             let k = 0.5523 * 100.0;
             let n = |x: f64, y: f64, kind| Node::new(cx + x, 300.0 + y, kind);
             Shape::Path(Path {
+                name: String::new(),
                 locked: false,
                 stroke: None,
                 mask: false,

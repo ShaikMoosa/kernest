@@ -1747,6 +1747,9 @@ pub struct Path {
     /// A mask: this path is subtracted from every shape below it (non-destructive).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mask: bool,
+    /// What the designer calls this shape, such as "Crossbar". Empty for none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
 }
 
 /// A point on an outline. Serialised compactly as `"x y kind [smooth [g2]]"`,

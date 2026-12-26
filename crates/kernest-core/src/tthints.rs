@@ -551,6 +551,7 @@ mod tests {
         let layer = {
             let mut l = crate::Layer::new("m", 500.0);
             l.shapes = vec![crate::Shape::Path(crate::Path {
+                name: String::new(),
                 closed: true,
                 nodes: vec![crate::Node::new(0.0, 0.0, crate::NodeKind::Line)],
                 locked: false,
@@ -571,6 +572,7 @@ mod tests {
 
     fn square(x: f64) -> Shape {
         Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 Node::new(x, 0.0, NodeKind::Line),
@@ -689,6 +691,7 @@ mod tests {
         let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
             let node = |x, y| crate::Node::new(x, y, crate::NodeKind::Line);
             Shape::Path(crate::Path {
+                name: String::new(),
                 closed: true,
                 nodes: vec![node(x0, y0), node(x1, y0), node(x1, y1), node(x0, y1)],
                 locked: false,

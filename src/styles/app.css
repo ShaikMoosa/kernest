@@ -2087,3 +2087,70 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 }
 .search-palette .menu-search-item { width: 100%; border: 0; font: inherit; text-align: start; }
 .search-palette .menu-search-item:not(.is-active) { background: none; color: inherit; }
+/* The new layout's Draw panel (SMO-534): the fold's line is the section's title. */
+.edit-sidebar > .ui-section { flex: none; }
+.edit-sidebar .ui-section-body > .inspector-section { padding: 0; border: 0; }
+.edit-sidebar .ui-section-body > .inspector-section:first-child .inspector-title { display: none; }
+.edit-sidebar .ui-section-body > .transform-panel { margin-inline: calc(-1 * var(--k-space-12)); }
+.edit-sidebar .ui-section-body > .transform-panel + .transform-panel { border-top: 1px solid var(--k-border-default); }
+[data-layout="new"] .edit-sidebar .ui-section-body > .transform-panel > .transform-head, [data-layout="new"] .edit-sidebar > .transform-panel > .transform-head, [data-layout="new"] .edit-sidebar > .image-section > .transform-head { text-transform: none; letter-spacing: normal; font: 600 13px/18px var(--k-font-ui); color: var(--k-text-primary); }
+/* The new layout's tool bar ends with the zoom and View (SMO-534). No transform, so
+   the click-away sheets of its menus cover the window. */
+:root[data-layout="new"] .edit-toolbar { left: var(--k-space-8); right: var(--k-space-8); transform: none; width: fit-content; max-width: calc(100% - 2 * var(--k-space-8)); margin-inline: auto; flex-wrap: wrap; justify-content: center; align-items: center; }
+.toolbar-sep { width: 1px; height: 28px; margin-inline: var(--k-space-6); background: var(--k-border-default); }
+:root[data-layout="new"] .edit-toolbar .view-controls { position: relative; inset: auto; }
+/* Its status line sits at the top, clear of the longer bar. */
+:root[data-layout="new"] .canvas-status { top: var(--k-space-8); bottom: auto; flex-direction: row; gap: var(--k-space-12); max-width: calc(100% - 2 * var(--k-space-12)); overflow: hidden; }
+:root[data-layout="new"] .canvas-status .toolbar-hint { margin: 0; }
+:root[data-layout="new"] .status-first { max-width: calc(100cqw - 2 * var(--k-space-12)); }
+:root[data-layout="new"] .canvas-badge { top: 52px; }
+.draw-selection-bar { position: absolute; z-index: 5; width: max-content; }
+.draw-selection-bar .ui-selection-bar { max-width: calc(100cqw - 16px); flex-wrap: wrap; }
+/* Narrow windows: the status line clears the card of buttons at the side. */
+@media (max-width: 1199px) { :root[data-layout="new"] .canvas-status { left: 72px; right: 72px; max-width: none; } }
+:root[data-layout="new"] .edit-sidebar .inspector-combine { flex-wrap: wrap; }
+/* The left panel's tabs (SMO-534). */
+.left-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--k-space-8); }
+.left-tabs > .ui-segmented { flex: none; display: flex; }
+.left-tabs > .ui-segmented .segment { flex: 1; }
+.left-tab { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--k-space-8); overflow: hidden auto; margin-inline: calc(-1 * var(--k-space-8)); padding-inline: var(--k-space-8); }
+.left-tab[hidden] { display: none; }
+.left-tab > section { flex: none; }
+.edit-left .left-tab.is-glyphs .text-glyphs { flex: 1; min-height: 0; }
+.parts-empty { margin: 0; padding: var(--k-space-8) var(--k-space-4); }
+.parts-list { list-style: none; margin: 0; padding: 0; }
+.parts-list li { display: flex; align-items: center; gap: var(--k-space-4); }
+.parts-list .list-item { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The new layout's + button and menu (SMO-534). */
+.tool.tool-add { color: var(--k-accent-default); }
+.add-menu { position: fixed; z-index: 1001; inset: auto 0 96px; margin-inline: auto; padding: 0; width: min(660px, calc(100vw - 32px)); max-height: min(520px, calc(100vh - 140px)); display: flex; flex-direction: column; color: var(--k-text-primary); background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-xl); box-shadow: var(--k-shadow-xl); }
+.add-menu-search { flex: none; border: 0; border-bottom: 1px solid var(--k-border-default); background: none; color: inherit; padding: var(--k-space-12) var(--k-space-16); font: 400 14px/20px var(--k-font-ui); }
+.add-menu-groups { overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--k-space-8); padding: var(--k-space-8); }
+.add-menu h3 { margin: 0; padding: var(--k-space-4) var(--k-space-8); font: 600 12px/16px var(--k-font-ui); color: var(--k-text-muted); }
+.add-menu section button { display: flex; align-items: center; gap: var(--k-space-8); width: 100%; min-height: 30px; padding: 0 var(--k-space-8); border: 0; border-radius: var(--k-radius-md); background: none; color: inherit; font: 400 13px/18px var(--k-font-ui); text-align: start; }
+.add-menu section button span { flex: 1; }
+.add-menu section button:hover:not(:disabled), .add-menu section button:focus-visible { background: var(--k-accent-subtle); }
+.add-menu section button:disabled { opacity: 0.45; }
+.add-menu kbd { font: 400 11px/16px var(--k-font-ui); color: var(--k-text-muted); }
+/* The point panel's rows of commands. */
+.point-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--k-space-6); }
+.point-grid .btn { height: auto; min-height: var(--k-control-md); white-space: normal; line-height: 16px; }
+.point-measure { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-8); margin: 0; }
+.point-measure span:first-child { flex: 1; }
+/* The View popover with presets. */
+.view-popover.is-wide { width: min(560px, calc(100cqw - 32px)); max-height: min(70vh, 520px); }
+.view-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
+.view-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--k-space-12); margin-block: var(--k-space-8); }
+.view-groups fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.view-groups legend { padding: 0; font: 600 12px/16px var(--k-font-ui); color: var(--k-text-muted); }
+.view-others { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); border-top: 1px solid var(--k-border-default); padding-top: var(--k-space-8); }
+/* The View popover reaches past the floating side panels of a narrow window. */
+:root[data-layout="new"] .canvas-wrap:has(.view-popover) { z-index: 31; }
+/* In the Point section, X and Y need no heading of their own. */
+.edit-sidebar .ui-section-body > .ui-segmented + .inspector-section > .inspector-title { display: none; }
+/* The master legend starts below the status line. */
+:root[data-layout="new"] .master-legend-wrap { transform: translateY(28px); }
+/* Naming a shape. */
+.shape-name-field { flex: none; display: flex; flex-direction: column; gap: var(--k-space-4); padding: var(--k-space-8) var(--k-space-16); }
+.shape-name-field .text-input { flex: none; height: var(--k-control-md); }
+.shape-rename { flex: 1; min-width: 0; }

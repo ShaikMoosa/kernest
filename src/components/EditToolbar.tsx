@@ -4,6 +4,8 @@ import { useSimpleMode } from "../lib/mode";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { keyText, presetToolKey, type Preset } from "../lib/preset";
 import { t } from "../lib/i18n";
+import { isPresetOn, matchingPreset } from "../lib/viewPresets";
+import { Segmented } from "./ui/Segmented";
 
 export type Tool = "select" | "pen" | "pencil" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "tt" | "hand" | "measure" | "zoom" | "rotate" | "scale";
 export type SelectShape = "rect" | "lasso";
@@ -69,9 +71,11 @@ interface ToolbarProps {
   pluginTools?: string[];
   pluginTool?: string | null;
   onPluginTool?: (name: string) => void;
+  /** The new layout keeps the zoom and View buttons on the same bar. */
+  extra?: ReactNode;
 }
 
-export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, onText, hasTtHints, hasCurves, pluginTools = [], pluginTool, onPluginTool }: ToolbarProps) {
+export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, onText, hasTtHints, hasCurves, pluginTools = [], pluginTool, onPluginTool, extra }: ToolbarProps) {
   const [open, setOpen] = useState<string | null>(null);
   const simple = useSimpleMode();
   const lasso = selectShape === "lasso";
@@ -138,11 +142,24 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
           </Fragment>
         );
       })}
+      {extra && <><span className="toolbar-sep" aria-hidden="true" />{extra}</>}
     </div>
   );
 }
 
+/** A Show switch in the new layout's View popover. */
+export interface ViewItem {
+  id: string;
+  group: "letter" | "helpers" | "behind" | "other";
+  label: string;
+  on: boolean;
+  toggle: () => void;
+}
+
 interface ViewProps {
+  onSelectionZoom?: () => void;
+  /** With these, the popover is grouped and has the three presets (SMO-534). */
+  presets?: ViewItem[];
   toggles: { id: ViewToggle; label: string; on: boolean }[];
   onToggle?: (id: ViewToggle) => void;
   showSidebar: boolean;
@@ -155,7 +172,7 @@ interface ViewProps {
   onActualSize: () => void;
 }
 
-export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, showPreview, onTogglePreview, zoom, onZoom, onFit, onActualSize }: ViewProps) {
+export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, showPreview, onTogglePreview, zoom, onZoom, onFit, onActualSize, onSelectionZoom, presets }: ViewProps) {
   const [open, setOpen] = useState(false);
   // Esc closes the popover before the canvas sees it and drops the selection.
   useEffect(() => {
@@ -190,6 +207,29 @@ export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, 
       <button type="button" className="btn btn-secondary btn-sm" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{t("View")} ▾</button>
       {open && <>
         <span className="tool-menu-scrim" onPointerDown={() => setOpen(false)} />
+        {presets ? (
+        <dialog open className="view-popover is-wide" aria-label={t("View")}>
+          <div className="view-head">
+            <span className="k-body-strong">{t("What to show")}</span>
+            <Segmented label={t("View preset")} value={matchingPreset(presets.filter((i) => i.group !== "other")) ?? ""}
+              onChange={(preset) => { for (const i of presets) if (preset && i.group !== "other" && i.on !== isPresetOn(preset, i.id)) i.toggle(); }}
+              options={[{ value: "clean", label: t("Clean") }, { value: "drawing", label: t("Drawing") }, { value: "everything", label: t("Everything") }]} />
+          </div>
+          <div className="view-groups">
+            {([["letter", t("Letter")], ["helpers", t("Helpers")], ["behind", t("Behind")]] as const).map(([group, title]) => (
+              <fieldset key={group}><legend>{title}</legend>{presets.filter((i) => i.group === group).map((i) => check(i.label, i.on, i.toggle))}</fieldset>
+            ))}
+          </div>
+          <div className="view-others">
+            {presets.filter((i) => i.group === "other").map((i) => check(i.label, i.on, i.toggle))}
+          </div>
+          <div className="row">
+            <button type="button" className="btn btn-secondary btn-sm" title={t("Fit glyph (Ctrl+0)")} onClick={onFit}>{t("Glyph")}</button>
+            {onSelectionZoom && <button type="button" className="btn btn-secondary btn-sm" onClick={onSelectionZoom}>{t("Selection")}</button>}
+            <button type="button" className="btn btn-secondary btn-sm" title={t("Actual Size")} onClick={onActualSize}>100%</button>
+          </div>
+        </dialog>
+        ) : (
         <dialog open className="view-popover" aria-label={t("View")}>
           <span className="k-body-strong">{t("Show")}</span>
           {onToggle && toggles.map((x) => check(x.label, x.on, () => onToggle(x.id)))}
@@ -200,6 +240,7 @@ export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, 
             <button type="button" className="btn btn-secondary btn-sm" onClick={onActualSize}>{t("Actual Size")}</button>
           </div>
         </dialog>
+        )}
       </>}
     </div>
   );

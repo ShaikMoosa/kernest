@@ -656,6 +656,7 @@ mod tests {
 
     fn path(points: &[(f64, f64)]) -> Shape {
         Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes: points
                 .iter()
@@ -776,6 +777,7 @@ mod tests {
                 Node::new(300.0 - k * rx, cy - ry, NodeKind::OffCurve),
             ];
             Shape::Path(Path {
+                name: String::new(),
                 closed: true,
                 nodes,
                 locked: false,

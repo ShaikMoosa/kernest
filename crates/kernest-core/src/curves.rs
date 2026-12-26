@@ -352,6 +352,7 @@ mod tests {
     fn layer(nodes: &[(f64, f64, NodeKind)]) -> Layer {
         let mut l = Layer::new("m01", 500.0);
         l.shapes.push(Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes: nodes.iter().map(|&(x, y, k)| Node::new(x, y, k)).collect(),
             locked: false,

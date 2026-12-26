@@ -1,0 +1,16 @@
+import { t } from "../../lib/i18n";
+
+/** The name field of one whole shape (SMO-534). Enter or leaving it saves, Esc puts the old name back. */
+export function ShapeName({ name, placeholder, disabled, onRename }: { name: string; placeholder: string; disabled: boolean; onRename: (name: string) => void }) {
+  return (
+    <label className="shape-name-field">
+      <span className="k-caption muted">{t("Shape name")}</span>
+      <input className="text-input" key={name} defaultValue={name} placeholder={placeholder} maxLength={100} disabled={disabled}
+        onBlur={(e) => { if (e.currentTarget.value.trim() !== name) onRename(e.currentTarget.value.trim()); }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") e.currentTarget.value = name;
+          if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); e.currentTarget.blur(); }
+        }} />
+    </label>
+  );
+}

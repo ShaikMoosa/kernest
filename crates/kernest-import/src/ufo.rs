@@ -853,6 +853,7 @@ fn layer(id: &str, g: &norad::Glyph, skipped: &mut usize) -> Layer {
             })
             .collect();
         l.shapes.push(Shape::Path(KPath {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,

@@ -410,6 +410,7 @@ mod tests {
 
     fn rect(x: f64, y: f64, w: f64, h: f64) -> Path {
         Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 Node::new(x, y, NodeKind::Line),

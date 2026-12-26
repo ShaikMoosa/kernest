@@ -690,6 +690,7 @@ mod tests {
             .unwrap()
             .shapes
             .push(Shape::Path(Path {
+                name: String::new(),
                 locked: false,
                 stroke: None,
                 mask: false,

@@ -34,6 +34,7 @@ import { RenameDialog } from "./components/RenameDialog";
 import { FeatureLinesDialog } from "./components/FeatureLinesDialog";
 import { FontViewScreen } from "./components/FontViewScreen";
 import { EditView, sendEditCommand } from "./components/EditView";
+import type { ViewItem } from "./components/EditToolbar";
 import { AddIcon, CloseIcon } from "./components/Icons";
 import { TextView } from "./components/TextView";
 import { LineTab } from "./components/LineTab";
@@ -774,7 +775,14 @@ export default function App() {
     if (step !== 5) setExporting(false);
     if (step === 0) setActive(null);
     if (step === 1) {
-      const glyph = font.glyphs.find(g => g.name === "n") ?? font.glyphs.find(g => g.name !== "space");
+      // Stay on a letter still waiting to be drawn, else go to an empty A or V
+      // (the sample font has shapes to trace behind them).
+      const named = (name: string | null) => font.glyphs.find(g => g.name === name);
+      const open = named(activeGlyph);
+      const empty = (g: (typeof font.glyphs)[number]) => g.lsb === null;
+      const glyph = (open && (empty(open) || open.name === "A" || open.name === "V") ? open : undefined)
+        ?? [named("A"), named("V")].find(g => g && empty(g))
+        ?? open ?? named("n") ?? font.glyphs.find(g => g.name !== "space");
       if (glyph) openGlyph(glyph.name);
       else setToast({ kind: "info", text: t("Add a glyph before starting to draw.") });
     }
@@ -782,7 +790,7 @@ export default function App() {
     if (step === 3) openKerning();
     if (step === 4) openTab("info");
     if (step === 5) setExporting(true);
-  }, [font, tabs, openGlyph, newTextTab, openKerning, openTab]);
+  }, [font, tabs, activeGlyph, openGlyph, newTextTab, openKerning, openTab]);
 
   const closeTab = useCallback((name: string) => {
     setTabs((t) => {
@@ -2068,6 +2076,35 @@ export default function App() {
     settings.appearance.lightText ? " light-text" : "",
   ].join("");
 
+  /** The Show switches of the new layout's View popover, as its design groups them. */
+  const viewItems = (): ViewItem[] => {
+    const item = (group: ViewItem["group"], id: string, label: string, on: boolean, toggle: () => void): ViewItem => ({ group, id, label, on, toggle });
+    return [
+      item("letter", "nodes", t("Points"), showNodes, toggleNodes),
+      item("letter", "extraNodes", t("Extra points"), showExtraNodes, toggleExtraNodes),
+      item("letter", "inflections", t("Curve bends"), showInflections, toggleInflections),
+      item("letter", "fill", t("Filled in"), fillPreview, toggleFillPreview),
+      item("letter", "boundingBox", t("Bounding box"), showBoundingBox, toggleBoundingBox),
+      item("letter", "info", t("Info"), showInfo, toggleInfo),
+      item("helpers", "metrics", t("Lines and heights"), showMetrics, toggleMetrics),
+      item("helpers", "guides", t("Guides"), showGuides, toggleGuides),
+      item("helpers", "anchors", t("Anchors"), showAnchors, toggleAnchors),
+      item("helpers", "markCloud", t("Accents in place"), showMarkCloud, toggleMarkCloud),
+      item("helpers", "annotations", t("Notes"), showAnnotations, toggleAnnotations),
+      item("helpers", "zones", t("Alignment zones"), showZones, toggleZones),
+      item("helpers", "hints", t("Hints"), showHints, toggleHints),
+      item("behind", "background", t("Background"), showBackground, toggleBackground),
+      item("behind", "backgroundNodes", t("Background points"), showBackgroundNodes, toggleBackgroundNodes),
+      item("behind", "image", t("Picture"), showImage, toggleImage),
+      item("behind", "allMasters", t("Other masters"), showAllMasters, toggleAllMasters),
+      item("behind", "compatibility", t("Master mismatch"), showCompatibility, toggleCompatibility),
+      item("other", "snapBackground", t("Snap to background"), snapToBackground, toggleSnapToBackground),
+      item("other", "selectionSync", t("Same layer in all tabs"), keepSelectionSync, toggleSelectionSync),
+      item("other", "sidebar", t("Side panels"), showSidebar, toggleSidebar),
+      item("other", "preview", t("Preview strip"), showPreview, togglePreview),
+    ];
+  };
+
   return (
     <div className={`app${viewClasses}`}>
       <TitleBar title={title} menus={withShortcuts(menus, settings.shortcuts)} onSearch={() => setMenuSearch(true)} />
@@ -2191,7 +2228,8 @@ export default function App() {
                         onAligned={(text) => setToast({ kind: "info", text, action: { label: t("Undo"), run: () => { undoRedo(false); } } })}
                         glyphSection={glyphSection(glyph)}
                         showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[glyph]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [glyph]: text }))}
-                        onOpenPreviewWindow={isTauri ? openPreviewWindow : undefined} onOpenGlyph={openGlyph} onHelp={() => openSettingsAt("shortcuts")} />
+                        onOpenPreviewWindow={isTauri ? openPreviewWindow : undefined} onOpenGlyph={openGlyph} onHelp={() => openSettingsAt("shortcuts")}
+                        onFilter={setFilterDialog} onImportSvg={importSvgFiles} viewItems={viewItems()} />
                     );
                   }} />
               )}

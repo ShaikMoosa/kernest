@@ -201,6 +201,7 @@ mod tests {
         let mut l = Layer::new("m01", 600.0);
         let rect = |x0: f64| {
             Shape::Path(Path {
+                name: String::new(),
                 locked: false,
                 stroke: None,
                 mask: false,
@@ -376,6 +377,7 @@ mod tests {
     fn updated_replaces_contents_and_empty_removes() {
         let f = sample_font();
         let rect = Shape::Path(Path {
+            name: String::new(),
             locked: false,
             stroke: None,
             mask: false,

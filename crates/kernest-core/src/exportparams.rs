@@ -810,6 +810,7 @@ mod tests {
         // A closed path whose last curve wraps round to the first point.
         let mut layer = Layer::new("m01", 500.0);
         layer.shapes.push(Shape::Path(crate::model::Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 c(0.0, 0.0),

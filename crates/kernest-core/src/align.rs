@@ -460,6 +460,7 @@ mod tests {
 
     fn rect(x: f64, y: f64, w: f64, h: f64) -> Shape {
         Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 Node::new(x, y, NodeKind::Line),
@@ -605,6 +606,7 @@ mod tests {
         let font = crate::sample::sample_font();
         let mut layer = Layer::new("m01", 600.0);
         layer.shapes = vec![Shape::Path(Path {
+            name: String::new(),
             closed: false,
             nodes: vec![
                 Node::new(0.0, 0.0, NodeKind::Line),

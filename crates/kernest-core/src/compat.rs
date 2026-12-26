@@ -341,6 +341,7 @@ mod tests {
 
     fn triangle(top_x: f64) -> Shape {
         Shape::Path(Path {
+            name: String::new(),
             closed: true,
             nodes: vec![
                 Node::new(0.0, 0.0, NodeKind::Line),
