@@ -779,6 +779,7 @@ export const es: Dict = {
   "Clear search & filters": "Borrar búsqueda y filtros",
   "Master: {master}": "Máster: {master}",
   "Not saved yet": "Aún sin guardar",
+  "Saved": "Guardada",
   "{n} glyphs selected": { one: "{n} glifo seleccionado", other: "{n} glifos seleccionados" },
 
   // ---------- Kerning window ----------

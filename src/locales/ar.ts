@@ -875,6 +875,7 @@ export const ar: Dict = {
   "Clear search & filters": "مسح البحث وعوامل التصفية",
   "Master: {master}": "النسخة الرئيسية: {master}",
   "Not saved yet": "لم يُحفظ بعد",
+  "Saved": "محفوظ",
   "{n} glyphs selected": {
     zero: "تم تحديد {n} حرف", one: "تم تحديد حرف واحد", two: "تم تحديد حرفين", few: "تم تحديد {n} أحرف", many: "تم تحديد {n} حرفًا", other: "تم تحديد {n} حرف",
   },

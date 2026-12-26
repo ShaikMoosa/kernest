@@ -41,6 +41,7 @@ import { glyphText } from "./lib/lineEdit";
 import { KerningView } from "./components/KerningView";
 import { FontInfoView } from "./components/FontInfoView";
 import { WorkspaceBar } from "./components/WorkspaceBar";
+import { HistoryActions } from "./components/HistoryActions";
 import { glyphToDraw, workspaceOf, type Workspace } from "./lib/workspaces";
 import { ExportDialog } from "./components/ExportDialog";
 import { UfoExportDialog } from "./components/UfoExportDialog";
@@ -2129,7 +2130,9 @@ export default function App() {
                 )}
               </div>
             )}
-            {activeGlyph && <button className="btn btn-secondary" aria-pressed={showPreview} onClick={togglePreview}>{t("Preview")}</button>}
+            {newLayout && <HistoryActions status={status} hasFile={!!font.path} undoShortcut={shortcutText("undo")} redoShortcut={shortcutText("redo")} onUndo={() => { undoRedo(false); }} onRedo={() => { undoRedo(true); }} />}
+            {/* Drawing has the preview strip; elsewhere the new layout's button opens the preview window. */}
+            {(activeGlyph || newLayout) && <button className="btn btn-secondary" aria-pressed={activeGlyph ? showPreview : undefined} title={activeGlyph ? undefined : t("Preview Window")} onClick={activeGlyph ? togglePreview : openPreviewWindow}>{t("Preview")}</button>}
             {/* In the new layout, Space and Font stand in for these two. */}
             {!newLayout && <button className="btn btn-secondary" title={t("Text (Ctrl+T)")} onClick={openTextWorkspace}>{t("Text")}</button>}
             {!newLayout && <button className="btn btn-secondary" onClick={openInfo} title={t("Font settings (Ctrl+I)")}>{t("Font settings")}</button>}

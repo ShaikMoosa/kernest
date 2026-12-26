@@ -2062,3 +2062,8 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 
 .has-workspaces .doc-tabs { scrollbar-width: none; }
 .has-workspaces .doc-tab { flex: none; } /* many tabs scroll instead of overlapping */
+.has-workspaces .icon-btn:disabled { opacity: 0.4; cursor: default; }
+.save-state { white-space: nowrap; }
+[dir="rtl"] .history-icon { transform: scaleX(-1); }
+/* The window title also says "Edited", so the words make room first. */
+@media (max-width: 1200px) { .save-state { display: none; } }

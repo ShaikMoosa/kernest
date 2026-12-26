@@ -1580,6 +1580,7 @@ export const zh: Dict = {
   "{selected} selected · {shown} shown · {total} total · {drawn} drawn": "已选 {selected} · 显示 {shown} · 共 {total} · 已绘制 {drawn}",
   "Master: {master}": "主控：{master}",
   "Not saved yet": "尚未保存",
+  "Saved": "已保存",
   "{n} glyphs selected": "已选 {n} 个字形",
   "{n} glyphs missing": "缺失 {n} 个字形",
   "another open font": "另一个已打开的字体",
