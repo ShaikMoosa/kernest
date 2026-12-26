@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { SelectionBar, type BarAction } from "../ui/SelectionBar";
 import { ContextMenu } from "../ContextMenu";
 import type { MenuItem } from "../TitleBar";
@@ -31,14 +31,16 @@ interface Props {
 
 /** Where the bar goes: above the selection, else below it, and always inside the canvas. */
 function Float({ box, size, label, actions }: { box: { left: number; right: number; top: number; bottom: number }; size: { w: number; h: number }; label: string; actions: BarAction[] }) {
-  const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  // The bar's width, which its buttons decide, to centre it on the selection.
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const observer = new ResizeObserver(() => setWidth(el.offsetWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   // Out of the way while something is dragged on the canvas.
   const [dragging, setDragging] = useState(false);
-  useLayoutEffect(() => {
-    const w = ref.current?.offsetWidth;
-    if (w && w !== width) setWidth(w);
-  });
   useEffect(() => {
     const down = (e: PointerEvent) => { if ((e.target as Element | null)?.closest?.("svg.canvas")) setDragging(true); };
     const up = () => setDragging(false);

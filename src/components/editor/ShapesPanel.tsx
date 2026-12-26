@@ -6,6 +6,9 @@ import { pathNodeKeys } from "../../lib/editTools";
 import { Comp } from "../editor/shared";
 import { useState } from "react";
 
+/** Puts the keyboard in the rename field as it opens (a stable ref). */
+const focusOnOpen = (el: HTMLInputElement | null) => el?.focus();
+
 interface Props {
   shapesOpen: boolean;
   setShapesOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -80,7 +83,7 @@ export function ShapesPanel({
                 return (
                   <li key={i} className={`shape-row${(s.kind === "path" && (strokePath === s.index || wholePaths(paths, selection, 0)?.includes(s.index))) || (s.kind === "component" && compSel.has(s.index)) ? " is-selected" : ""}`}>
                     {renaming === i && canRename ? (
-                      <input className="text-input shape-rename" autoFocus defaultValue={p?.name ?? ""} placeholder={label} maxLength={100} aria-label={t("Shape name")}
+                      <input className="text-input shape-rename" ref={focusOnOpen} defaultValue={p?.name ?? ""} placeholder={label} maxLength={100} aria-label={t("Shape name")}
                         onBlur={(e) => { setRenaming(null); const next = e.currentTarget.value.trim(); if (next !== (p?.name ?? "")) onRename?.(s.index, next); }}
                         onKeyDown={(e) => {
                           if (e.key === "Escape") e.currentTarget.value = p?.name ?? "";

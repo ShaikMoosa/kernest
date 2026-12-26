@@ -790,7 +790,7 @@ export default function App() {
     if (step === 3) openKerning();
     if (step === 4) openTab("info");
     if (step === 5) setExporting(true);
-  }, [font, tabs, activeGlyph, openGlyph, newTextTab, openKerning, openTab]);
+  }, [font, tabs, activeGlyph, openGlyph, newTextTab, openKerning, openTab, setToast]);
 
   const closeTab = useCallback((name: string) => {
     setTabs((t) => {
