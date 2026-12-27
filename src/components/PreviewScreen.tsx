@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { backend, type FeaturesView, type FontInfo, type Location } from "../lib/backend";
 import { instancePreviewText } from "../lib/displayGrid";
 import { t } from "../lib/i18n";
+import { useFace } from "../lib/useFace";
 import { PREVIEW_BLURS, PREVIEW_SIZES } from "../lib/previewPane";
 import { TEXT_KEY, WATERFALL, loadLongText, loadScreenSettings, saveLongText, saveScreenSettings, type PreviewDirection, type PreviewLayout, type ScreenSettings } from "../lib/previewScreen";
 import type { PreviewSource } from "../lib/previewEvents";
@@ -14,34 +15,6 @@ import { Segmented } from "./ui/Segmented";
 import { Switch } from "./ui/Switch";
 
 const featureName = (tag: string) => ({ liga: t("Ligatures"), smcp: t("Small capitals"), salt: t("Alternates") })[tag] ?? tag;
-
-/** The font as it would export, loaded as a web font so the web view shapes it. */
-function useFace(masterId: string, location: Location | undefined, version: number, on: boolean, onError: (e: string) => void) {
-  const [family, setFamily] = useState("");
-  const face = useRef<FontFace | null>(null);
-  const at = JSON.stringify(location ?? null);
-  useEffect(() => {
-    if (!on || !masterId) return;
-    let live = true;
-    const id = setTimeout(() => {
-      const name = `kernest-screen-${crypto.randomUUID()}`;
-      backend.previewFontBytes(masterId, JSON.parse(at) ?? undefined)
-        .then((bytes) => new FontFace(name, bytes).load())
-        .then((loaded) => {
-          if (!live) return;
-          if (face.current) document.fonts.delete(face.current);
-          document.fonts.add(loaded);
-          face.current = loaded;
-          setFamily(name);
-          onError("");
-        })
-        .catch((e) => { if (live) onError(String(e)); });
-    }, 250);
-    return () => { live = false; clearTimeout(id); };
-  }, [masterId, at, version, on, onError]);
-  useEffect(() => () => { if (face.current) document.fonts.delete(face.current); }, []);
-  return family;
-}
 
 interface Target { key: string; label?: string; masterId: string; location?: Location; text?: string }
 

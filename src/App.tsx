@@ -2000,7 +2000,8 @@ export default function App() {
   // The settings pages search can open: the app's own, and the font's when one is open.
   const searchPlaces = (): SettingsPlace[] => [
     ...settingsTabs().map(({ id, label }) => ({ path: t("Settings"), label, onSelect: () => openSettingsAt(id) })),
-    ...(font ? infoGroups().map(({ id, label }) => ({ path: t("Font settings"), label, onSelect: () => openInfoAt(id) })) : []),
+    // The new name, with the old one still findable.
+    ...(font ? infoGroups(newLayout).map(({ id, label }) => ({ path: t("Font settings"), label, oldNames: newLayout && id === "general" ? [t("General")] : [], onSelect: () => openInfoAt(id) })) : []),
   ];
   const checkUpdatesNow = async () => {
     try {

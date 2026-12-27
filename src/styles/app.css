@@ -679,6 +679,21 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .fi-nav { width: 220px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: var(--k-space-12); border-inline-end: 1px solid var(--k-border-default); background: var(--k-bg-surface); overflow: auto; }
 .fi-nav .k-overline { margin: var(--k-space-12) var(--k-space-8) var(--k-space-4); }
 .fi-filter { margin-bottom: var(--k-space-4); }
+/* The new layout's Details page (SMO-537). */
+.fd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--k-space-16); align-items: start; flex: none; }
+.fd-grid .info-field > .text-field, .fd-grid .info-field > .metric-input { max-width: 100%; }
+.fontinfo-scroll:not([data-show="general"]):not([data-show="all"]) .fd-grid { display: none; }
+/* Details also shows the notes, as the design does. */
+.fontinfo.is-new .fontinfo-scroll[data-show="general"] [data-group="notes"] { display: flex; }
+/* The cards are a grid of their own, so the page takes the whole width. */
+.fontinfo.is-new .fontinfo-scroll > :is(.fd-grid, [data-group]) { grid-column: 1 / -1; }
+.fd-aside { width: 260px; flex: none; overflow: auto; display: flex; flex-direction: column; gap: var(--k-space-12); padding: var(--k-space-16); border-inline-start: 1px solid var(--k-border-default); background: var(--k-bg-surface); }
+.fd-aside h2 { margin: 0; }
+.fd-menu, .fd-missing { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--k-space-4); }
+.fd-menu li { padding: var(--k-space-8) var(--k-space-12); border-radius: var(--k-radius-md); font-size: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fd-menu li.is-selected { background: var(--k-bg-subtle); }
+.fd-missing span { display: inline-block; width: 18px; border-radius: var(--k-radius-md); text-align: center; background: var(--k-status-warning-subtle); color: var(--k-text-warning); font-weight: 600; }
+@media (max-width: 1100px) { .fd-aside { display: none; } }
 .fi-group-wrap { display: contents; }
 .fi-group-wrap[hidden] { display: none; }
 .fontinfo-scroll[data-show="general"] [data-group]:not([data-group="general"]) { display: none; }
@@ -690,6 +705,8 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .fontinfo-scroll[data-show="other"] [data-group]:not([data-group="other"]) { display: none; }
 .fontinfo-scroll[data-show="notes"] [data-group]:not([data-group="notes"]) { display: none; }
 .fi-section { background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-xl); padding: var(--k-space-16) var(--k-space-20); display: flex; flex-direction: column; gap: var(--k-space-12); }
+/* The settings filter hides sections; `display: flex` above would win without this. */
+.fi-section[hidden] { display: none; }
 .fi-head { display: flex; align-items: center; gap: var(--k-space-8); }
 /* Chinese text can break between any two characters, so short labels need this. */
 .fi-head h2, .text-preview-size { white-space: nowrap; }

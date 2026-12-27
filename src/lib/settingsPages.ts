@@ -14,9 +14,9 @@ export const settingsTabs = () => [
   { id: "python", label: t("Python") },
 ] as const;
 
-/** The sections of Font settings. */
-export const infoGroups = () => [
-  { id: "general", label: t("General") },
+/** The sections of Font settings; the new layout calls the first one Details. */
+export const infoGroups = (newLayout = false) => [
+  { id: "general", label: newLayout ? t("Details") : t("General") },
   { id: "axes", label: t("Axes") },
   { id: "masters", label: t("Weights (masters)") },
   { id: "exports", label: t("Styles (instances)") },
