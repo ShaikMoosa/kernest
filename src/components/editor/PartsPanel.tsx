@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ContextMenu } from "../ContextMenu";
 import type { MenuItem } from "../TitleBar";
 import { backend, type DocStatus, type PartGroup, type PartView } from "../../lib/backend";
+import { focusOnMount } from "../../lib/focusOnMount";
 import { t } from "../../lib/i18n";
 
 /** What a dragged part is called on the drag. */
@@ -86,7 +87,7 @@ export function PartsPanel({ masterId, version, current, locked, onOpen, onPlace
             {adding?.group === group && (
               <form className="parts-new" onSubmit={(e) => { e.preventDefault(); create(); }}>
                 {/* The field appears because its button was pressed, so it takes the focus. */}
-                <input className="text-input" ref={(el) => el?.focus()} value={adding.name} aria-label={t("Name of the new part")}
+                <input className="text-input" ref={focusOnMount} value={adding.name} aria-label={t("Name of the new part")}
                   onChange={(e) => setAdding({ group, name: e.target.value })} onKeyDown={(e) => { if (e.key === "Escape") setAdding(null); }} />
                 <button type="submit" className="btn btn-secondary btn-sm">{t("Create")}</button>
               </form>

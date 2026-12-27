@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CloseIcon } from "../Icons";
 import { backend, errorMessage, type GlyphSummary } from "../../lib/backend";
+import { focusOnMount } from "../../lib/focusOnMount";
 import { t, tn } from "../../lib/i18n";
 
 /** The most glyphs listed at once; typing narrows a large font down. */
@@ -56,7 +57,7 @@ export function CopyColoursDialog({ glyph, masterId, onCancel, onCopy }: Props) 
           <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onCancel}><CloseIcon /></button>
         </header>
         <div className="dialog-body">
-          <input ref={(el) => el?.focus()} className="text-input" value={query} placeholder={t("Name, character or category")} aria-label={t("Name, character or category")} onChange={(e) => setQuery(e.target.value)} />
+          <input ref={focusOnMount} className="text-input" value={query} placeholder={t("Name, character or category")} aria-label={t("Name, character or category")} onChange={(e) => setQuery(e.target.value)} />
           <div className="row">
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setChosen(new Set([...chosen, ...found.map((g) => g.name)]))}>{t("Select all found")}</button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={!chosen.size} onClick={() => setChosen(new Set())}>{t("Clear")}</button>

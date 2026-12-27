@@ -200,6 +200,8 @@ interface Props {
   onView?: (view: View) => void;
 }
 
+const NONE_HIDDEN: ReadonlySet<string> = new Set();
+
 export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, onView, viewItems, onFilter, onImportSvg, effects }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
@@ -322,7 +324,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   }, [glyph, masterId, onCommitted, onError]);
 
   // Colour layers hidden from the canvas, by key. It changes only what is shown.
-  const [hiddenColours, setHiddenColours] = useState<ReadonlySet<string>>(new Set());
+  const [hiddenByGlyph, setHiddenByGlyph] = useState<Record<string, ReadonlySet<string>>>({});
+  const hiddenColours = hiddenByGlyph[glyph];
   const [copyingColours, setCopyingColours] = useState(false);
   /** Runs a change to the colour layers, then shows the result. */
   const colourCall = useCallback(async (call: () => Promise<{ key: string; status: DocStatus }>, pick = false) => {
@@ -512,7 +515,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const [ttPpemText, setTtPpemText] = useState("");
   const [techOpen, setTechOpen] = useState(false);
   /** The Small sizes view: opened from the panel, or by taking the hint tool. */
-  const tech = newLayout && (techOpen || tool === "tt");
+  const tech = newLayout && !trying && (techOpen || tool === "tt");
   const ttPpem = /^\d{1,3}$/.test(ttPpemText.trim()) && Number(ttPpemText) >= 1 && Number(ttPpemText) <= 255 ? Number(ttPpemText) : 0;
   const [ttPreview, setTtPreview] = useState<TtPreview | null>(null);
   const [ttPreviewError, setTtPreviewError] = useState<string | null>(null);
@@ -632,9 +635,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   // ---------- Stretching parts (SMO-538) ----------
   // Kept as a glyph name, so another glyph never opens in this view.
   const [stretchingGlyph, setStretchingGlyph] = useState<string | null>(null);
-  const stretching = stretchingGlyph === glyph;
+  const stretching = !trying && stretchingGlyph === glyph;
   const stretch = useSmartStretch(stretching, glyph, master, version * 100000 + layerRev, onError);
   const openStretch = () => {
+    effects?.onCancel();
     setSelection(new Set());
     setCompSel(new Set());
     setAnchorSel(new Set());
@@ -3447,8 +3451,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   );
   const layerPanels = (<>
         {newLayout && layer && (
-          <ColourLayers layer={layer} current={masterId} hidden={hiddenColours} locked={!!layer.glyphLocked} onPick={(key) => onPickLayer?.(key)} onAdd={addColorLayer}
-            onHide={(key) => setHiddenColours((old) => { const next = new Set(old); if (!next.delete(key)) next.add(key); return next; })}
+          <ColourLayers layer={layer} current={masterId} hidden={hiddenColours ?? NONE_HIDDEN} locked={!!layer.glyphLocked} onPick={(key) => onPickLayer?.(key)} onAdd={addColorLayer}
+            onHide={(key) => setHiddenByGlyph((all) => { const next = new Set(all[glyph]); if (!next.delete(key)) next.add(key); return { ...all, [glyph]: next }; })}
             onDrag={(key, onto) => { colourCall(() => backend.dragColorLayer(glyph, key, onto)); }} />
         )}
         <LayersPanel
@@ -3584,6 +3588,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   };
   const hintMode: HintMode = layer?.noAutohint ? "off" : tool === "tt" || (layer?.ttHints?.length ?? 0) > 0 ? "hand" : "auto";
   const openTech = () => {
+    effects?.onCancel();
+    setImgSel(false);
     setTechOpen(true);
     setTtPpemText((v) => v || "16");
     if (layer?.ttHints?.length) setTool("tt");
@@ -3594,7 +3600,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       <span className="k-caption muted">{t("hints, bitmaps, SVG")}</span>
     </button>
   );
-  const picture: PictureActions | null = newLayout && imgSel && layer.image && !editingBackground && !hasSelection ? {
+  const picture: PictureActions | null = newLayout && imgSel && tool !== "tt" && layer.image && !editingBackground && !hasSelection ? {
     layer, image: imgEdit ?? layer.image,
     width: imageData?.width ?? 0, height: imageData?.height ?? 0,
     file: imageData?.file ?? layer.image.path, found: !!imageData?.dataUrl,
@@ -4240,6 +4246,23 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         {newLayout && stretching ? (
           <SmartStretchPanel glyph={glyph} stretch={stretch} locked={!!layer.glyphLocked} onAxes={setAxes} onAddProperty={addProperty} onOpenGlyph={onOpenGlyph}
             onExpert={() => setSmartDialog({ kind: "axes", axes: layer.smartAxes ?? [], poles: layerList.filter((l) => l.kind === "smart" && l.masterId === master).map((l) => ({ key: l.key, label: l.label, pole: l.pole ?? {} })) })} />
+        ) : trying && effects ? (<>
+          <header className="inspector-head">
+            <h2 className="k-title">{t("Effects")}</h2>
+            <span className="k-caption muted">{t("on {glyph}", { glyph })}</span>
+          </header>
+          <div className="inspector-section"><EffectCards effects={effects} /></div>
+          <EffectSettings key={trying} effects={effects} name={trying} glyph={glyph} masterId={masterId} version={version * 100000 + layerRev}
+            baseD={pathsToSvg(layer.paths) + layer.componentSvg} selectedPaths={[...new Set([...selection].map((k) => parseKey(k)[0]))]}
+            locked={!!layer.glyphLocked} onPreview={setEffectPreview} />
+          {strokeSections}
+          {!editingBackground && <Fold id="combine" title={t("Combine")}>{combineSection}</Fold>}
+          {techEntry}
+        </>) : picture ? (
+          <PicturePanel actions={picture} onNote={(kind) => { setTool("annotate"); setAnnSub(kind); }}>
+            {backgroundPanel}
+            {techEntry}
+          </PicturePanel>
         ) : tech ? (
           <TechPanel glyph={glyph} locked={!!layer.glyphLocked} mode={hintMode}
             onMode={(mode) => { setNoAutohint(mode === "off"); setTool(mode === "hand" ? "tt" : "select"); setTechOpen(true); }}
@@ -4267,23 +4290,6 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
               </section>
             </Fold>
           </TechPanel>
-        ) : trying && effects ? (<>
-          <header className="inspector-head">
-            <h2 className="k-title">{t("Effects")}</h2>
-            <span className="k-caption muted">{t("on {glyph}", { glyph })}</span>
-          </header>
-          <div className="inspector-section"><EffectCards effects={effects} /></div>
-          <EffectSettings key={trying} effects={effects} name={trying} glyph={glyph} masterId={masterId} version={version * 100000 + layerRev}
-            baseD={pathsToSvg(layer.paths) + layer.componentSvg} selectedPaths={[...new Set([...selection].map((k) => parseKey(k)[0]))]}
-            locked={!!layer.glyphLocked} onPreview={setEffectPreview} />
-          {strokeSections}
-          {!editingBackground && <Fold id="combine" title={t("Combine")}>{combineSection}</Fold>}
-          {techEntry}
-        </>) : picture ? (
-          <PicturePanel actions={picture} onNote={(kind) => { setTool("annotate"); setAnnSub(kind); }}>
-            {backgroundPanel}
-            {techEntry}
-          </PicturePanel>
         ) : newLayout ? (<>
         {showInfo && <><header className="inspector-head">
           <h2 className="k-title"><bdi>{colourPaint ? t("Colour {n}", { n: colourNumber }) : namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>

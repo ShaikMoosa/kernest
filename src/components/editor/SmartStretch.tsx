@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PanelSection } from "../ui/PanelSection";
 import { ContextMenu } from "../ContextMenu";
 import { backend, type SmartAxis, type SmartStretchView } from "../../lib/backend";
+import { focusOnMount } from "../../lib/focusOnMount";
 import { t, tn } from "../../lib/i18n";
 
 /** How many values "Test it" steps through. */
@@ -202,7 +203,7 @@ export function SmartStretchPanel({ glyph, stretch, locked, onAxes, onAddPropert
         <section key={a.name} className="stretch-property" aria-label={a.name}>
           <div className="stretch-property-head">
             {renaming?.was === a.name ? (
-              <input className="text-input" ref={(el) => el?.focus()} value={renaming.name} aria-label={t("Property name")}
+              <input className="text-input" ref={focusOnMount} value={renaming.name} aria-label={t("Property name")}
                 onChange={(e) => setRenaming({ was: a.name, name: e.target.value })} onBlur={rename}
                 onKeyDown={(e) => { if (e.key === "Enter") rename(); if (e.key === "Escape") setRenaming(null); }} />
             ) : (

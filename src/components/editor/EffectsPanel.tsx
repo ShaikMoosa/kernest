@@ -93,6 +93,8 @@ export function EffectSettings({ effects, name, glyph, masterId, version, baseD,
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // A search, menu or dialog that is open takes Esc first.
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], dialog[open]:not(.tour-panel)')) return;
       e.stopPropagation();
       cancel.current();
     };
