@@ -39,6 +39,8 @@ interface Props {
   setPainting: React.Dispatch<React.SetStateAction<boolean>>;
   moveColorLayer: (up: boolean) => Promise<void>;
   removeCurrentLayer: () => Promise<void>;
+  /** The new layout lists colour layers on their own, above. */
+  colourElsewhere?: boolean;
 }
 
 export function LayersPanel({
@@ -75,6 +77,7 @@ export function LayersPanel({
   setPainting,
   moveColorLayer,
   removeCurrentLayer,
+  colourElsewhere,
 }: Props) {
   return (
     <section className="left-section layers-panel" aria-label={t("Layers")}>
@@ -105,6 +108,7 @@ export function LayersPanel({
           <ul className="layer-list" aria-label={t("Layer")}>
             {layerList
               .filter((l) => !onlyMaster || (l.kind === "master" ? l.key === master : l.kind === "brace" || l.masterId === master))
+              .filter((l) => !colourElsewhere || l.kind !== "color")
               .filter((l) => !hideBackups || l.kind !== "backup" || l.key === masterId)
               .map((l) => {
                 const current = l.key === masterId;

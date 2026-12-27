@@ -291,6 +291,25 @@ pub fn stroke_outline(font: &Font, layer: &Layer, stroke: &ColorStroke) -> Layer
     crate::stroke::expand_layer(font, &pens)
 }
 
+impl Paint {
+    /// Scales a gradient's points across, for a glyph of another width.
+    fn scale_across(&mut self, by: f64) {
+        match self {
+            Paint::Solid { .. } => {}
+            Paint::Linear { start, end, .. } => {
+                start[0] = (start[0] * by).round();
+                end[0] = (end[0] * by).round();
+            }
+            Paint::Radial { center, focus, .. } => {
+                center[0] = (center[0] * by).round();
+                if let Some(f) = focus {
+                    f[0] = (f[0] * by).round();
+                }
+            }
+        }
+    }
+}
+
 impl Glyph {
     /// This master's colour layers, bottom to top.
     pub fn color_layers<'a>(&'a self, master_id: &'a str) -> impl Iterator<Item = &'a Layer> + 'a {
@@ -606,6 +625,29 @@ pub fn move_color_layer(font: &Font, glyph: &str, key: &str, up: bool) -> R<Font
     Ok(f)
 }
 
+/// Moves a colour layer to where `onto` is in the stack, in every master.
+pub fn drag_color_layer(font: &Font, glyph: &str, key: &str, onto: &str) -> R<Font> {
+    let g = font
+        .glyph(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
+    let (master, from) = position(g, key)?;
+    let (other, to) = position(g, onto)?;
+    if master != other {
+        return Err("A layer can only move among its own master's layers.".into());
+    }
+    let mut f = font.clone();
+    for i in 0..from.abs_diff(to) {
+        let at = if to > from { from + i } else { from - i };
+        let moving = f
+            .glyph(glyph)
+            .and_then(|g| g.color_layers(&master).nth(at))
+            .map(|l| l.key().to_string())
+            .expect("layer exists");
+        f = move_color_layer(&f, glyph, &moving, to > from)?;
+    }
+    Ok(f)
+}
+
 /// Removes a colour layer from every master.
 pub fn remove_color_layer(font: &Font, glyph: &str, key: &str) -> R<Font> {
     let mut f = font.clone();
@@ -617,6 +659,92 @@ pub fn remove_color_layer(font: &Font, glyph: &str, key: &str) -> R<Font> {
     let g = f.glyph_mut(glyph).expect("glyph exists");
     g.layers.retain(|l| !keys.iter().any(|k| k == l.key()));
     Ok(f)
+}
+
+/// Puts a copy of a colour layer, drawing and colour, just above it in every master.
+/// Returns the copy's key in `key`'s master.
+pub fn duplicate_color_layer(font: &Font, glyph: &str, key: &str) -> R<(Font, String)> {
+    let mut f = font.clone();
+    let g = f
+        .glyph(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
+    let (master, i) = position(g, key)?;
+    let keys = same_position(font, g, i);
+    let g = f.glyph_mut(glyph).expect("glyph exists");
+    let mut copy_key = None;
+    for k in keys {
+        let at = g
+            .layers
+            .iter()
+            .position(|l| l.key() == k)
+            .expect("layer exists");
+        let mut copy = g.layers[at].clone();
+        copy.id = Some(g.new_layer_id(&copy.master_id));
+        if copy.master_id == master {
+            copy_key = copy.id.clone();
+        }
+        g.layers.insert(at + 1, copy);
+    }
+    let copy_key = copy_key.ok_or("That isn't a colour layer.")?;
+    Ok((f, copy_key))
+}
+
+/// Gives each of `targets` the colours of `glyph`: its colour layers, from the bottom
+/// up, get the paint and stroke of `glyph`'s layer at the same height. Layers a target
+/// doesn't have yet start as a copy of its outline, and its extra ones are left alone.
+/// Gradient points are scaled across by the two widths. Locked glyphs are skipped.
+/// Returns the number of glyphs changed.
+pub fn copy_colors(font: &Font, glyph: &str, targets: &[String]) -> R<(Font, usize)> {
+    let source = font
+        .glyph(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
+    if !source.is_color() {
+        return Err(format!("\"{glyph}\" has no colour layers."));
+    }
+    let mut f = font.clone();
+    let mut changed = 0;
+    let masters: Vec<String> = font.masters.iter().map(|m| m.id.clone()).collect();
+    for name in targets {
+        if name == glyph {
+            continue;
+        }
+        let Some(g) = f.glyph_mut(name) else { continue };
+        if g.locked {
+            continue;
+        }
+        let before = g.layers.clone();
+        for m in &masters {
+            let Some(width) = g.layer(m).map(|l| l.width) else {
+                continue;
+            };
+            let from_width = source.layer(m).map_or(width, |l| l.width);
+            let scale = if from_width > 0.0 {
+                width / from_width
+            } else {
+                1.0
+            };
+            let have: Vec<String> = g.color_layers(m).map(|l| l.key().to_string()).collect();
+            for (i, from) in source.color_layers(m).enumerate() {
+                let mut color = from.color.clone().expect("a colour layer");
+                color.paint.scale_across(scale);
+                match have.get(i) {
+                    Some(k) => g.layer_mut(k).expect("layer exists").color = Some(color),
+                    None => {
+                        let master = g.layer(m).expect("layer exists");
+                        let mut l = Layer::new(m, width);
+                        l.shapes = master.shapes.clone();
+                        l.id = Some(g.new_layer_id(m));
+                        l.color = Some(color);
+                        g.layers.push(l);
+                    }
+                }
+            }
+        }
+        if g.layers != before {
+            changed += 1;
+        }
+    }
+    Ok((f, changed))
 }
 
 /// The name of the glyph that holds colour layer `i` of `glyph` in exported fonts.
@@ -1002,6 +1130,65 @@ mod more_tests {
     use crate::sample::sample_font;
     use crate::structure;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn duplicating_and_copying_colours() {
+        let palette = vec![vec![
+            Color::parse("#e63946").unwrap(),
+            Color::parse("#2a9d8f").unwrap(),
+        ]];
+        let f = set_palettes(&sample_font(), palette).unwrap();
+        let (f, key) = add_color_layer(&f, "O", "m01").unwrap();
+        let width = f.glyph("O").unwrap().layer("m01").unwrap().width;
+        let paint = Paint::Linear {
+            start: [0.0, 0.0],
+            end: [width, 700.0],
+            stops: vec![
+                ColorStop {
+                    offset: 0.0,
+                    color: 0,
+                    alpha: 1.0,
+                },
+                ColorStop {
+                    offset: 1.0,
+                    color: 1,
+                    alpha: 1.0,
+                },
+            ],
+        };
+        let f = set_paint(&f, "O", &key, paint.clone()).unwrap();
+        let (f, copy) = duplicate_color_layer(&f, "O", &key).unwrap();
+        assert_ne!(copy, key);
+        // The copy starts above the original; dragged onto it, they change places.
+        let order = |f: &Font| -> Vec<String> {
+            let o = f.glyph("O").unwrap();
+            o.color_layers("m01").map(|l| l.key().to_string()).collect()
+        };
+        assert_eq!(order(&f), [key.clone(), copy.clone()]);
+        let dragged = drag_color_layer(&f, "O", &copy, &key).unwrap();
+        assert_eq!(order(&dragged), [copy.clone(), key.clone()]);
+        let o = f.glyph("O").unwrap();
+        for m in &f.masters {
+            let layers: Vec<_> = o.color_layers(&m.id).collect();
+            assert_eq!(layers.len(), 2);
+            assert_eq!(layers[0].shapes, layers[1].shapes);
+            assert_eq!(layers[1].color.as_ref().unwrap().paint, paint);
+        }
+
+        let (f, n) = copy_colors(&f, "O", &["n".into(), "O".into(), "nothing".into()]).unwrap();
+        assert_eq!(n, 1);
+        let target = f.glyph("n").unwrap();
+        let master = target.layer("m01").unwrap();
+        let layers: Vec<_> = target.color_layers("m01").collect();
+        assert_eq!(layers.len(), 2);
+        assert_eq!(layers[0].shapes, master.shapes, "its own outline");
+        match &layers[0].color.as_ref().unwrap().paint {
+            Paint::Linear { end, .. } => assert_eq!(*end, [master.width, 700.0]),
+            other => panic!("{other:?}"),
+        }
+        // Again changes nothing.
+        assert_eq!(copy_colors(&f, "O", &["n".into()]).unwrap().1, 0);
+    }
 
     #[test]
     fn saved_and_read_back() {

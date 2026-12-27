@@ -122,6 +122,10 @@ interface Props {
   hoverPath: number | null;
   alignGhost: LayerView | null;
   knobPaint: Paint | null;
+  /** Colour layers not to draw, by key. */
+  hiddenColours?: ReadonlySet<string>;
+  /** Draws the colours as they will look, with nothing faded. */
+  fullColour?: boolean;
   currentLayer: LayerInfo | undefined;
   altDown: boolean;
   pendingOut: Pt | null;
@@ -277,6 +281,8 @@ export function EditorCanvas({
   hoverPath,
   alignGhost,
   knobPaint,
+  hiddenColours,
+  fullColour,
   currentLayer,
   altDown,
   pendingOut,
@@ -660,8 +666,8 @@ export function EditorCanvas({
       {/* Colour layers, over the glyph's fill, under its points */}
       {(layer?.colorLayers?.length ?? 0) > 0 && (
         <g transform={`translate(${view.ox} ${view.oy}) scale(${view.s} ${view.s})`} pointerEvents="none">
-          <ColorGlyph layers={(layer?.colorLayers ?? []).map((l) => (knobPaint && l.key === masterId ? { ...l, paint: knobPaint } : l))} palette={layer?.palette ?? []}
-            opacity={currentLayer?.kind === "color" ? 0.55 : 0.35} highlight={currentLayer?.kind === "color" ? masterId : undefined} />
+          <ColorGlyph layers={(layer?.colorLayers ?? []).filter((l) => !hiddenColours?.has(l.key)).map((l) => (knobPaint && l.key === masterId ? { ...l, paint: knobPaint } : l))} palette={layer?.palette ?? []}
+            opacity={fullColour ? 1 : currentLayer?.kind === "color" ? 0.55 : 0.35} highlight={!fullColour && currentLayer?.kind === "color" ? masterId : undefined} />
         </g>
       )}
       {/* Alt+hover: the space between the selection and the shape under the pointer. */}

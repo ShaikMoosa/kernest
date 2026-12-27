@@ -1578,6 +1578,12 @@ export interface Backend {
   setColorPaint(glyph: string, key: string, paint: Paint): Promise<{ key: string; status: DocStatus }>;
   /** Sets a colour layer's paint in one master only. */
   setMasterPaint(glyph: string, key: string, masterId: string, paint: Paint): Promise<{ key: string; status: DocStatus }>;
+  /** Puts a copy of a colour layer just above it, in every master. */
+  duplicateColorLayer(glyph: string, key: string): Promise<{ key: string; status: DocStatus }>;
+  /** Moves a colour layer to where another is in the stack. */
+  dragColorLayer(glyph: string, key: string, onto: string): Promise<{ key: string; status: DocStatus }>;
+  /** Gives other glyphs this glyph's colours; answers with how many changed. */
+  copyColors(glyph: string, targets: string[]): Promise<{ changed: number; status: DocStatus }>;
   /** Reads one master's paint and effective palette for a colour layer. */
   masterColorPaint(glyph: string, key: string, masterId: string): Promise<{ paint: Paint; stroke: ColorStroke | null; palette: string[] }>;
   /** Sets a colour layer's paint and stroke, in every master (`null`) or in one. */
@@ -2419,6 +2425,9 @@ const tauriBackend: Backend = {
   componentBases: (names) => invoke("component_bases", { names }),
   setGlyphClipboard: (text) => invoke("set_glyph_clipboard", { text }),
   glyphClipboard: () => invoke("glyph_clipboard"),
+  duplicateColorLayer: (glyph, key) => invoke("duplicate_color_layer", { glyph, key }),
+  copyColors: (glyph, targets) => invoke("copy_colors", { glyph, targets }),
+  dragColorLayer: (glyph, key, onto) => invoke("drag_color_layer", { glyph, key, onto }),
   moveColorLayer: (glyph, key, up) => invoke("move_color_layer", { glyph, key, up }),
   setAxes: (axes) => invoke("set_axes", { axes }),
   addMaster: (copyFrom, name, location) => invoke("add_master", { copyFrom, name, location }),
@@ -3739,6 +3748,15 @@ const mockBackend: Backend = {
     throw "Colour fonts need the desktop app (npm run tauri dev).";
   },
   async setColorStyle() {
+    throw "Colour fonts need the desktop app (npm run tauri dev).";
+  },
+  async duplicateColorLayer() {
+    throw "Colour fonts need the desktop app (npm run tauri dev).";
+  },
+  async dragColorLayer() {
+    throw "Colour fonts need the desktop app (npm run tauri dev).";
+  },
+  async copyColors() {
     throw "Colour fonts need the desktop app (npm run tauri dev).";
   },
   async masterColorPaint() {

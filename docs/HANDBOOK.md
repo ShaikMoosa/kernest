@@ -1049,6 +1049,14 @@ Kernest makes colour fonts in the **COLRv1** format: glyphs built from coloured 
    - **Stroke:** type a width to draw a line along the layer's paths, over the fill, in its own palette colour and opacity. **Left (inside)**, **Centred** and **Right (outside)** say which side of the path the line lies on; left and right follow the path's direction, so on an outline drawn the PostScript way left is inside. For a line only, set the fill's opacity to 0. Open paths can be stroked too.
 4. **On the canvas:** with the select tool, the colour layer you're editing shows knobs for its gradient. Drag the two ends of a linear gradient, or a radial gradient's centre and radius. A layer that looks the same in every master changes in all of them; one whose masters already differ changes in the current master only.
 
+With **New layout (preview)** switched on, colour is edited without opening **Paint…**:
+
+- The **Layers** tab lists the colour layers, top of the stack first, each with its picture. Click one to draw it, drag it to another place in the stack, or hide it from the canvas with the dot. **+ Colour layer** adds one; the first colour layer of a glyph comes from the **+** menu.
+- The right panel has **Fill** (Solid, Linear or Radial, the colour stops, the colour's value and **Fade**), **Font palette**, **Stroke**, **How it looks** (a short word on a light and a dark ground) and **Use on more glyphs**. With several masters, **Changes go to** picks **This master** or **All masters**.
+- Changing a colour's value changes the palette colour, so every glyph using it follows.
+- The bar over the canvas has **Solid**, **Gradient**, **Text colour**, **Copy colours to…** and **Duplicate layer**, which puts a copy of the layer just above it in every master.
+- **Copy colours to…** gives other glyphs the same paint and stroke, layer by layer from the bottom up. Layers a glyph doesn't have yet start as a copy of its own outline, extra layers are left alone, locked glyphs are skipped, and gradient points are scaled to each glyph's width. It is one undo step.
+
 By default a colour layer's paint is the same in every master. In the **Paint…** dialog the **Master** list lets you give one master its own paint — gradient points, stops and opacities — while the others keep theirs; **All masters** sets every master at once. Colour layers must match point for point across masters, like the outlines, and they interpolate in variable fonts.
 
 For colour that changes between masters, Font settings › **Per-master colours** gives a master its own palette: tick the master, then edit its colours. On export Kernest stacks the masters' colours as cross-fading layers, so a variable font shows each master's palette exactly at its location and blends between them.

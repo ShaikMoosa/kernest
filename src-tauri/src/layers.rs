@@ -332,6 +332,56 @@ pub fn set_color_style(
     })
 }
 
+/// Puts a copy of a colour layer just above it, in every master.
+#[tauri::command]
+pub fn duplicate_color_layer(state: Doc, glyph: String, key: String) -> CmdResult<LayerAdded> {
+    apply(&state, &glyph, |f| {
+        color::duplicate_color_layer(f, &glyph, &key)
+    })
+}
+
+/// Moves a colour layer to where another is in the stack (in every master).
+#[tauri::command]
+pub fn drag_color_layer(
+    state: Doc,
+    glyph: String,
+    key: String,
+    onto: String,
+) -> CmdResult<LayerAdded> {
+    apply(&state, &glyph, |f| {
+        Ok((
+            color::drag_color_layer(f, &glyph, &key, &onto)?,
+            key.clone(),
+        ))
+    })
+}
+
+/// Gives other glyphs this glyph's colours, as one undo step.
+#[tauri::command]
+pub fn copy_colors(state: Doc, glyph: String, targets: Vec<String>) -> CmdResult<ColorsCopied> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let (next, changed) = color::copy_colors(&doc.font, &glyph, &targets)?;
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(ColorsCopied {
+        changed,
+        status: status(doc),
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColorsCopied {
+    changed: usize,
+    status: DocStatus,
+}
+
 /// A colour layer's paint in one master, with that master's effective palette.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

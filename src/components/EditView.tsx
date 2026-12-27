@@ -11,7 +11,13 @@ import { ShapeName } from "./editor/ShapeName";
 import { wholeShapes } from "../lib/pointTools";
 import { LeftTabs, PartsList } from "./editor/LeftTabs";
 import { DrawSelectionBar } from "./editor/DrawSelectionBar";
+import { ColourPanel } from "./editor/ColourPanel";
+import { ColourLayers } from "./editor/ColourLayers";
+import { CopyColoursDialog } from "./editor/CopyColoursDialog";
+import { SelectionBar, type BarAction } from "./ui/SelectionBar";
 import { boxValue, showHandle } from "../lib/smartBox";
+import { switchPaint, textColoured } from "../lib/paint";
+import { TEXT_COLOR } from "./ColorGlyph";
 import { type FilterName, type PluginInfo, type PluginParams, backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type TextItem } from "../lib/backend";
 import { gridLines, xLineFor } from "../lib/displayGrid";
 import { VariationPreview } from "./VariationPreview";
@@ -305,6 +311,22 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     backend.glyphLayer(glyph, masterId).then(setLayer, onError);
   }, [glyph, masterId, onCommitted, onError]);
 
+  // Colour layers hidden from the canvas, by key. It changes only what is shown.
+  const [hiddenColours, setHiddenColours] = useState<ReadonlySet<string>>(new Set());
+  const [copyingColours, setCopyingColours] = useState(false);
+  /** Runs a change to the colour layers, then shows the result. */
+  const colourCall = useCallback(async (call: () => Promise<{ key: string; status: DocStatus }>, pick = false) => {
+    try {
+      const r = await call();
+      onCommitted(r.status);
+      setLayersVersion((n) => n + 1);
+      if (pick) onPickLayer?.(r.key);
+      backend.glyphLayer(glyph, masterId).then(setLayer, onError);
+    } catch (e) {
+      onError(e);
+    }
+  }, [glyph, masterId, onCommitted, onPickLayer, onError]);
+
   const fixInterpolation = useCallback(async () => {
     try {
       const r = await backend.fixInterpolation(glyph);
@@ -357,7 +379,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     try {
       // Masters that already differ keep their own colour.
       const r = layer?.paintVaries
-        ? await backend.setMasterPaint(glyph, masterId, layer.masterId, paint)
+        ? await backend.setMasterPaint(glyph, masterId, master, paint)
         : await backend.setColorPaint(glyph, masterId, paint);
       onCommitted(r.status);
       setLayersVersion((n) => n + 1);
@@ -365,7 +387,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     } catch (e) {
       onError(e);
     }
-  }, [glyph, masterId, layer, onCommitted, onError]);
+  }, [glyph, masterId, master, layer, onCommitted, onError]);
   // Counts this tab's own edits, so the preview pane redraws after each one.
   const [layerRev, setLayerRev] = useState(0);
   useEffect(() => setLayerRev((r) => r + 1), [layer]);
@@ -3311,7 +3333,13 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         )}
   </>);
   const layerPanels = (<>
+        {newLayout && layer && (
+          <ColourLayers layer={layer} current={masterId} hidden={hiddenColours} locked={!!layer.glyphLocked} onPick={(key) => onPickLayer?.(key)} onAdd={addColorLayer}
+            onHide={(key) => setHiddenColours((old) => { const next = new Set(old); if (!next.delete(key)) next.add(key); return next; })}
+            onDrag={(key, onto) => { colourCall(() => backend.dragColorLayer(glyph, key, onto)); }} />
+        )}
         <LayersPanel
+          colourElsewhere={newLayout && !!layer?.colorLayers?.length}
           layersOpen={layersOpen}
           setLayersOpen={setLayersOpen}
           addLayerButton={addLayerButton}
@@ -3632,6 +3660,19 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const pointMode = newLayout && selection.size > 0 && !compSel.size && !anchorSel.size && !editingBackground && !wholeShapes(paths, selection);
   /** The one whole shape that is picked, which the new layout's panel names (SMO-534). */
   const namedPath = newLayout && strokePath !== null && !pointMode && !compSel.size && !anchorSel.size && !editingBackground && !selGuide && wholeShapes(paths, selection) ? strokePath : null;
+  const colourPaint = newLayout && currentLayer?.kind === "color" && !hasSelection && !editingBackground ? layer.paint : undefined;
+  const colourNumber = (layer.colorLayers?.findIndex((l) => l.key === masterId) ?? -1) + 1;
+  const colourActions = (paint: Paint): BarAction[] => {
+    const fill = (type: Paint["type"]) => { if (type !== paint.type) savePaint(switchPaint(paint, type, layer.width, layer.metrics.capHeight, layer.palette?.length ?? 0), layer.stroke ?? null, layer.paintVaries ? master : "all").catch(onError); };
+    const locked = !!layer.glyphLocked;
+    return [
+      { id: "solid", label: t("Solid"), pressed: paint.type === "solid", disabled: locked, onSelect: () => fill("solid") },
+      { id: "gradient", label: t("Gradient"), pressed: paint.type !== "solid", disabled: locked, onSelect: () => { if (paint.type === "solid") fill("linear"); } },
+      { id: "text", label: t("Text colour"), pressed: paint.type === "solid" && textColoured(paint), disabled: locked, onSelect: () => { savePaint({ type: "solid", color: TEXT_COLOR, alpha: 1 }, layer.stroke ?? null, layer.paintVaries ? master : "all").catch(onError); } },
+      { id: "copy", label: t("Copy colours to…"), separatorBefore: true, onSelect: () => setCopyingColours(true) },
+      { id: "duplicate", label: t("Duplicate layer"), disabled: locked, onSelect: () => { colourCall(() => backend.duplicateColorLayer(glyph, masterId), true); } },
+    ];
+  };
   const spacingSummary = [layer.lsb, layer.width, layer.rsb].map((n) => (n === null ? "–" : Math.round(n))).join(" · ");
   return (
     <div className="editor">
@@ -3762,6 +3803,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           hoverPath={hoverPath}
           alignGhost={alignGhost}
           knobPaint={knobPaint}
+          hiddenColours={hiddenColours}
+          fullColour={!!colourPaint}
           currentLayer={currentLayer}
           altDown={altDown}
           pendingOut={pendingOut}
@@ -3829,6 +3872,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             ...(showAnnotations ? (layer.annotations ?? []).flatMap((a) => annotationExtent(a, toScreen(a.x, a.y), view.s, t("Note"))) : []),
           ])}
           onScroll={(dx, dy) => setView((v) => ({ ...v, ox: v.ox + dx, oy: v.oy + dy }))} />
+        {active && colourPaint && !painting && (
+          <div className="colour-bar"><SelectionBar label={t("Colour layer")} actions={colourActions(colourPaint)} /></div>
+        )}
         {newLayout && active && activeTool === "select" && !pluginTool && !layer.glyphLocked && !editingBackground && !ctxMenu && !selGuide && !anchorSel.size && (
           <DrawSelectionBar paths={paths} selection={selection} comps={comps} compSel={compSel} view={view} size={size} runCommand={runCommand}
             onPaths={(next, deselect) => { setPaths(next); commit(next); if (deselect) setSelection(new Set()); }}
@@ -4010,10 +4056,14 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         {newLayout ? (<>
         {imgSel && layer.image && imagePanels}
         {showInfo && <><header className="inspector-head">
-          <h2 className="k-title"><bdi>{namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>
-          <span className="k-caption muted">{namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
+          <h2 className="k-title"><bdi>{colourPaint ? t("Colour {n}", { n: colourNumber }) : namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>
+          <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
         </header>
         </>}
+        {colourPaint && (
+          <ColourPanel key={masterId} layer={layer} paint={colourPaint} glyph={glyph} masterId={master} glyphNames={glyphNames} masterCount={masterCount ?? 1} version={version} locked={!!layer.glyphLocked}
+            onSave={savePaint} onPalette={(s) => { onStructureChanged?.(s); backend.glyphLayer(glyph, masterId).then(setLayer, onError); }} onCopy={() => setCopyingColours(true)} onError={onError} />
+        )}
         {namedPath !== null && <ShapeName key={namedPath} name={paths[namedPath].name ?? ""} placeholder={t("Path {n}", { n: namedPath + 1 })} disabled={!!layer.glyphLocked} onRename={(name) => renamePath(namedPath, name)} />}
         {pointMode && (
           <PointPanel paths={paths} selection={selection} locked={!!layer.glyphLocked} glyph={glyph} masterId={masterId} glyphNames={glyphNames}
@@ -4096,6 +4146,13 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           onLoadMaster={(mid) => backend.masterColorPaint(glyph, masterId, mid)}
           onCancel={() => setPainting(false)} onSave={savePaint} />
       )}
+      {copyingColours && <CopyColoursDialog glyph={glyph} masterId={master} onCancel={() => setCopyingColours(false)}
+        onCopy={async (targets) => {
+          const r = await backend.copyColors(glyph, targets);
+          setCopyingColours(false);
+          onStructureChanged?.(r.status);
+          onWarning?.(tn(r.changed, "Colours copied to {n} glyph.", "Colours copied to {n} glyphs."));
+        }} />}
       {compFromSel && (
         <ComponentFromSelectionDialog
           compFromSel={compFromSel}
