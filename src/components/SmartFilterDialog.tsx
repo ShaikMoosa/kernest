@@ -83,12 +83,15 @@ function defaultRule(type: RuleType): FilterRule {
 
 const emptyGroup = (): FilterRuleGroup => ({ all: true, rules: [defaultRule("category")], groups: [] });
 
+/** A saved group comes back without its empty lists (the Rust side leaves them out). */
+const filled = (g: FilterRuleGroup): FilterRuleGroup => ({ ...g, rules: g.rules ?? [], groups: (g.groups ?? []).map(filled) });
+
 /** S35 · Smart filter rule builder with a live match count, and list-filter renaming. */
 export function SmartFilterDialog({ initial, folders, onCancel, onSave }: Props) {
   const isList = initial?.kind === "list";
   const [name, setName] = useState(initial?.name ?? "");
   const [folder, setFolder] = useState(initial?.folder ?? "");
-  const [group, setGroup] = useState<FilterRuleGroup>(initial?.rules ?? emptyGroup());
+  const [group, setGroup] = useState<FilterRuleGroup>(() => (initial?.rules ? filled(initial.rules) : emptyGroup()));
   const [count, setCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
