@@ -42,6 +42,23 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
   await step("open the sample font", async () => {
     await page.getByRole("button", { name: /Explore a sample font/ }).click();
     await page.getByRole("button", { name: /Continue/ }).click();
+  });
+
+  // A saved filter comes back without its empty lists; editing it once blanked the window.
+  await step("edit a saved smart filter", async () => {
+    await page.getByRole("button", { name: "New Filter…" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Filter name").fill("Caps");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Edit filter Caps" }).click();
+    await dialog.getByRole("button", { name: "Add Group" }).waitFor({ timeout: 10_000 });
+    assert.deepEqual(app.errors, [], "the dialog opened without a script error");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    // Back to All, so every glyph is in the grid again.
+    await page.getByRole("button", { name: /^Caps/ }).click();
+  });
+
+  await step("open a glyph", async () => {
     await page.locator('[data-glyph="n"]').dblclick();
     await page.locator("svg.canvas").waitFor();
     masterId = (await app.invoke("font_view", { masterId: null })).masterId;
