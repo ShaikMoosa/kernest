@@ -277,8 +277,11 @@ export default function App() {
   }, []);
 
   const [organise, setOrganise] = useState<{ tab: "rename" | "paste"; seq: number } | null>(null);
+  // Masters › Edit: glyphs are drawn with their masters beside each other (SMO-539).
+  const [sideBySide, setSideBySide] = useState(false);
   const loadDocument = useCallback((view: FontView) => {
     show(view);
+    setSideBySide(false);
     setOrganise(null);
     setTabs([]);
     setActive(null);
@@ -1779,10 +1782,12 @@ export default function App() {
   const openWorkspace = (to: Workspace) => {
     // Masters and Font are asked for again even when in front: that drops a typed filter.
     // Space from Preview goes back to Words: Preview has no switch of its own.
-    if (to !== "masters" && to !== "font" && to === workspaceOf(active, !!activeGlyph, infoGroup) && !(to === "space" && active === "preview")) return;
+    if (to !== "masters" && to !== "font" && to === workspaceOf(active, !!activeGlyph, infoGroup, sideBySide) && !(to === "space" && active === "preview")) return;
     if (to === "glyphs") setActive(null);
     else if (to === "space") openTextWorkspace();
-    else if (to === "draw") {
+    else if (to === "draw" || (to === "masters" && (font?.masters.length ?? 0) > 1)) {
+      // A font with one master has nothing to compare: its Masters page adds more.
+      setSideBySide(to === "masters");
       const drawing = [lastDrawn.current, ...tabs].find((id) => id && tabs.includes(id) && editingRef.current[id]);
       // From the grid, a selected glyph wins over going back to the last one drawn.
       const picked = active === null ? fontSelection : [];
@@ -2244,7 +2249,7 @@ export default function App() {
               ))}
               <button className="icon-btn" title={t("New Text Tab (Ctrl+T)")} aria-label={t("New Text Tab")} onClick={newTextTab}><AddIcon size={14} /></button>
             </div>
-            {newLayout && <WorkspaceBar current={workspaceOf(active, !!activeGlyph, infoGroup)} onOpen={openWorkspace} />}
+            {newLayout && <WorkspaceBar current={workspaceOf(active, !!activeGlyph, infoGroup, sideBySide)} onOpen={openWorkspace} />}
             <div className="commandbar-end">
             <span className="spacer" />
             <PanelToggles />
@@ -2333,7 +2338,7 @@ export default function App() {
                   editor={(line) => {
                     const glyph = line.placed.name;
                     return (
-                      <EditView masterCount={font.masters.length} glyph={glyph} masterId={layerOf[glyph] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [glyph]: key === font.masterId ? undefined : key }))} version={versions[glyph] ?? 0} active={active === id} around={line.placed.around} startView={line.startView} startTool={line.startTool} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} showHints={showHints} showInfo={showInfo} fillPreview={fillPreview} showBackgroundNodes={showBackgroundNodes} snapToBackground={snapToBackground} onAssignBackground={assignBackgrounds} onClearBackgrounds={clearBackgrounds} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones, backgroundNodes: toggleBackgroundNodes, snapBackground: toggleSnapToBackground })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters} palettes={palettePlugins} pluginTools={pluginToolNames} onPluginRun={runPluginOnGlyph}
+                      <EditView sideBySide={newLayout && sideBySide ? { onSettings: () => openInfoAt("masters") } : undefined} masterCount={font.masters.length} glyph={glyph} masterId={layerOf[glyph] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [glyph]: key === font.masterId ? undefined : key }))} version={versions[glyph] ?? 0} active={active === id} around={line.placed.around} startView={line.startView} startTool={line.startTool} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} showHints={showHints} showInfo={showInfo} fillPreview={fillPreview} showBackgroundNodes={showBackgroundNodes} snapToBackground={snapToBackground} onAssignBackground={assignBackgrounds} onClearBackgrounds={clearBackgrounds} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones, backgroundNodes: toggleBackgroundNodes, snapBackground: toggleSnapToBackground })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters} palettes={palettePlugins} pluginTools={pluginToolNames} onPluginRun={runPluginOnGlyph}
                         onAligned={(text) => setToast({ kind: "info", text, action: { label: t("Undo"), run: () => { undoRedo(false); } } })}
                         glyphSection={glyphSection(glyph)}
                         showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[glyph]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [glyph]: text }))}

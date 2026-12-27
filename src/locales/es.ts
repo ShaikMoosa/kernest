@@ -4219,6 +4219,8 @@ export const es: Dict = {
   "Tokens and conditions": "Tokens y condiciones",
   "No setting in this font matches “{query}”.": "Ningún ajuste de esta fuente coincide con «{query}».",
   "Show the page": "Mostrar la página",
+  "Width {n}": "Anchura {n}",
+  "Master settings": "Ajustes de másteres",
   "Rename and organise": "Renombrar y organizar",
   "Organise": "Organizar",
   "Order": "Orden",

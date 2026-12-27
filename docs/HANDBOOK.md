@@ -773,6 +773,8 @@ The buttons along the bottom of the Kerning window tidy the pairs of the current
 
 ## Masters, axes and instances
 
+With **New layout (preview)** switched on, **Masters** in the top bar shows the glyph in its masters side by side, when the font has two or more. The master with the coloured border is the one you edit; click another to edit that one. They zoom and pan together, and up to three are shown at once, around the one you're editing. A side master with more than 300 points shows its outline without them. **Master settings** opens the page where masters and axes are set up, and **Draw** goes back to one large canvas.
+
 In **Font Info**:
 
 - The globe beside a name field holds that name in other languages; export writes them into the font's name table.

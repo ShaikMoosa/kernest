@@ -4055,6 +4055,8 @@ export const zh: Dict = {
   "Tokens and conditions": "令牌和条件",
   "No setting in this font matches “{query}”.": "此字体中没有匹配“{query}”的设置。",
   "Show the page": "显示页面",
+  "Width {n}": "宽度 {n}",
+  "Master settings": "主控设置",
   "Rename and organise": "重命名与整理",
   "Organise": "整理",
   "Order": "顺序",

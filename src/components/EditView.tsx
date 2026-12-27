@@ -17,6 +17,8 @@ import { PictureBar, PicturePanel, type PictureActions } from "./editor/PictureP
 import { HandHints, TechPanel, TechSamples, type HintMode } from "./editor/TechPanel";
 import { SmartStretchCards, SmartStretchPanel, SmartStretchSummary, useSmartStretch } from "./editor/SmartStretch";
 import { DrawSelectionBar } from "./editor/DrawSelectionBar";
+import { MasterPanes, useColumnMasters } from "./editor/MasterPanes";
+import { masterColumns } from "../lib/masterColumns";
 import { ColourPanel } from "./editor/ColourPanel";
 import { ColourLayers } from "./editor/ColourLayers";
 import { CopyColoursDialog } from "./editor/CopyColoursDialog";
@@ -94,6 +96,8 @@ export type { EditCommand } from "./editor/shared";
 export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new CustomEvent("kernest:edit", { detail: name }));
 
 interface Props {
+  /** Masters › Edit: the masters in columns, and the way to their settings. */
+  sideBySide?: { onSettings: () => void };
   glyph: string;
   masterId: string;
   /** Bumped by the app when the layer changed elsewhere (undo/redo). */
@@ -203,7 +207,7 @@ interface Props {
 
 const NONE_HIDDEN: ReadonlySet<string> = new Set();
 
-export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects }: Props) {
+export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -1566,6 +1570,23 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
 
   /** The view the last fit made, to tell whether the person has zoomed or panned since. */
   const autoView = useRef<View | null>(null);
+  const columnMasters = useColumnMasters(!!sideBySide, version);
+  // A layer that isn't a master, such as a colour layer, takes its own master's column.
+  const otherLayer = currentLayer && currentLayer.kind !== "master" ? currentLayer : undefined;
+  const columns = masterColumns(columnMasters, columnMasters.findIndex((m) => m.id === (otherLayer?.masterId ?? masterId)));
+  const split = !!sideBySide && columns.shown.length > 1;
+  const cols = split ? columns.shown.length : 1;
+  const col = split ? columns.col : 0;
+  /** The columns as `fit`, the zoom commands and the wheel read them. */
+  const splitAt = useRef({ cols: 1, col: 0 });
+  /** The part of the canvas being drawn in: all of it, or the edited master's column. */
+  const drawingArea = useCallback(() => {
+    const m = measured.current;
+    if (!m) return null;
+    const w = m.w / splitAt.current.cols;
+    const x = splitAt.current.col * w;
+    return { x, w, h: m.h, cx: x + w / 2 };
+  }, []);
   const fit = useCallback(() => {
     const l = latest.current.layer;
     const m = measured.current;
@@ -1575,10 +1596,28 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const free = Math.max(m.h - TOOLBAR_SPACE, 100);
     const h = (ascender - descender) * 1.15;
     const w = Math.max(l.width, 200) * 1.6;
-    const s = Math.min(free / h, m.w / w);
-    autoView.current = { s, ox: m.w / 2 - (l.width * s) / 2, oy: free / 2 + ((ascender + descender) / 2) * s };
+    // Side by side, the glyph fits and centres in the column being edited.
+    const colW = m.w / splitAt.current.cols;
+    const s = Math.min(free / h, colW / w);
+    autoView.current = { s, ox: splitAt.current.col * colW + colW / 2 - (l.width * s) / 2, oy: free / 2 + ((ascender + descender) / 2) * s };
     setView(autoView.current);
   }, []);
+
+  useEffect(() => {
+    const was = splitAt.current;
+    splitAt.current = { cols, col };
+    if (!fitted.current || !measured.current) return;
+    if (was.cols !== cols) fit();
+    else if (was.col !== col) {
+      // Another master is edited: the view moves with it to its column.
+      const by = ((col - was.col) * measured.current.w) / cols;
+      setView((v) => {
+        const next = { ...v, ox: v.ox + by };
+        if (v === autoView.current) autoView.current = next;
+        return next;
+      });
+    }
+  }, [cols, col, fit]);
 
   // Fits on opening, and again when the canvas changes size while still as fitted.
   const fittedSize = useRef(size);
@@ -1629,15 +1668,23 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const el = svgRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      // The canvas, or a master's column over it: nothing else in here zooms.
+      const over = (e.target as Element).closest(".canvas, .master-pane");
+      if (!over) return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
+      const column = over.getAttribute("data-col");
+      // Zooming over another master holds the same spot of the glyph still.
+      const shift = column === null ? 0 : ((splitAt.current.col - Number(column)) * r.width) / splitAt.current.cols;
       // A trackpad pinch arrives as Ctrl + wheel in small steps, so it gets a stronger factor.
       const step = e.ctrlKey && Math.abs(e.deltaY) < 50 ? 1.01 : 1.0015;
-      if (e.ctrlKey || e.altKey) zoomAt(Math.pow(step, -e.deltaY), e.clientX - r.left, e.clientY - r.top);
+      if (e.ctrlKey || e.altKey) zoomAt(Math.pow(step, -e.deltaY), e.clientX - r.left + shift, e.clientY - r.top);
       else setView((v) => wheelPan(v, e));
     };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    const around = el.parentElement;
+    if (!around) return;
+    around.addEventListener("wheel", onWheel, { passive: false });
+    return () => around.removeEventListener("wheel", onWheel);
   }, [zoomAt, loaded]);
 
   // ---------- Hit testing ----------
@@ -2399,7 +2446,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     if (d.mode === "zoom") {
       setMarquee(null);
       const sp = local(e);
-      const fitted = zoomToRect(view, d.startScreen, sp, size.w, size.h);
+      const a = drawingArea();
+      const fitted = a && zoomToRect(view, d.startScreen, sp, a.w, a.h);
+      if (fitted) fitted.ox += a.x;
       setView(fitted ?? zoomView(view, e.altKey ? 0.5 : 2, d.startScreen));
       return;
     }
@@ -2687,15 +2736,15 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
     if (name === "zoom-in" || name === "zoom-out") {
-      const m = measured.current;
-      if (m) zoomAt(name === "zoom-in" ? 1.25 : 0.8, m.w / 2, m.h / 2);
+      const a = drawingArea();
+      if (a) zoomAt(name === "zoom-in" ? 1.25 : 0.8, a.cx, a.h / 2);
       return;
     }
     if (name === "zoom-fit") return fit();
     if (name === "zoom-actual") {
       const l = latest.current.layer;
-      const m = measured.current;
-      if (l && m) setView({ s: 1, ox: m.w / 2 - l.width / 2, oy: m.h / 2 + (l.metrics.ascender + l.metrics.descender) / 2 });
+      const a = drawingArea();
+      if (l && a) setView({ s: 1, ox: a.cx - l.width / 2, oy: a.h / 2 + (l.metrics.ascender + l.metrics.descender) / 2 });
       return;
     }
     if (name === "shape-order") return setShapeWindow(true);
@@ -2774,7 +2823,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
     if (name === "zoom-selection") {
-      const m = measured.current;
+      const a = drawingArea();
       const { paths, comps, selection, compSel } = latest.current;
       let box = selection.size ? selectedBounds(paths, selection) : null;
       for (const i of compSel) {
@@ -2784,9 +2833,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         box = box ? { minX: Math.min(box.minX, moved.minX), minY: Math.min(box.minY, moved.minY), maxX: Math.max(box.maxX, moved.maxX), maxY: Math.max(box.maxY, moved.maxY) } : moved;
       }
       if (!box) return fit();
-      if (!m) return;
-      const scale = Math.min(8, m.w / (Math.max(box.maxX - box.minX, 40) * 1.4), m.h / (Math.max(box.maxY - box.minY, 40) * 1.4));
-      setView({ s: scale, ox: m.w / 2 - ((box.minX + box.maxX) / 2) * scale, oy: m.h / 2 + ((box.minY + box.maxY) / 2) * scale });
+      if (!a) return;
+      const scale = Math.min(8, a.w / (Math.max(box.maxX - box.minX, 40) * 1.4), a.h / (Math.max(box.maxY - box.minY, 40) * 1.4));
+      setView({ s: scale, ox: a.cx - ((box.minX + box.maxX) / 2) * scale, oy: a.h / 2 + ((box.minY + box.maxY) / 2) * scale });
       return;
     }
     const { pathIdx, data } = selectedContent();
@@ -2845,7 +2894,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       setCompSel(new Set(clip.components.map((_, i) => comps.length + i)));
       commit(nextPaths, nextComps);
     }
-  }, [commit, selectedContent, accept, glyph, masterId, onError, onWarning, toggleBackground, currentSelection, runPathEdit, zoomAt, fit, tool, pasteOutlines]);
+  }, [commit, selectedContent, accept, glyph, masterId, onError, onWarning, toggleBackground, currentSelection, runPathEdit, zoomAt, fit, drawingArea, tool, pasteOutlines]);
 
   useEffect(() => {
     if (!active) return;
@@ -2906,8 +2955,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           setCompSel(new Set(comps.map((_, i) => i)));
           if (showAnchors && !latest.current.editingBackground) setAnchorSel(new Set(anchors.map((a) => a.name)));
         } else if (k === "0") fit();
-        else if (k === "=" || k === "+") zoomAt(1.25, size.w / 2, size.h / 2);
-        else if (k === "-") zoomAt(0.8, size.w / 2, size.h / 2);
+        else if (k === "=" || k === "+") zoomAt(1.25, drawingArea()?.cx ?? size.w / 2, size.h / 2);
+        else if (k === "-") zoomAt(0.8, drawingArea()?.cx ?? size.w / 2, size.h / 2);
         else if (k === "c" && !e.shiftKey) runCommand("copy");
         else if (k === "x" && !e.shiftKey) runCommand("cut");
         else if (k === "v" && !e.shiftKey) runCommand("paste");
@@ -3090,7 +3139,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool, onTextMode, applyFit, fitRange.min, fitRange.max, newLayout]);
+  }, [active, picking, commit, fit, zoomAt, drawingArea, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool, onTextMode, applyFit, fitRange.min, fitRange.max, newLayout]);
 
   const glyphNames = useMemo(() => new Set(glyphs.map((g) => g.name)), [glyphs]);
 
@@ -3614,7 +3663,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const addGroups = (): AddGroup[] => {
     const locked = layer.glyphLocked ? t("This glyph is locked. Unlock it to edit.") : undefined;
     const outline = locked ?? (editingBackground ? t("Leave the background first (Ctrl+B).") : undefined);
-    const mid = { x: Math.round((size.w / 2 - view.ox) / view.s), y: Math.round((view.oy - size.h / 2) / view.s) };
+    const mid = { x: Math.round((((col + 0.5) * size.w) / cols - view.ox) / view.s), y: Math.round((view.oy - size.h / 2) / view.s) };
     const node = selection.size === 1 ? parseKey([...selection][0]) : null;
     const needsNode = outline ?? (node && isOn(paths[node[0]].nodes[node[1]]) ? undefined : t("Select one point first."));
     const pick = (next: Tool) => { setTool(next); setPluginTool(null); pen.current = { path: null, pendingOut: null }; };
@@ -3668,7 +3717,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     <ViewControls
       toggles={([["nodes", "Nodes", showNodes], ["metrics", "Metrics", showMetrics], ["metricNames", "Metric names", metricNames], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground], ["neighbours", "Neighbouring letters", neighboursOn]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
       onToggle={(id) => (id === "metricNames" ? toggleMetricNames() : id === "neighbours" ? toggleNeighbours() : onToggleView?.(id))} showSidebar={showSidebar} onToggleSidebar={onToggleSidebar} showPreview={showPreview} onTogglePreview={onTogglePreview}
-      zoom={view.s} onZoom={(f) => { const m = measured.current; if (m) zoomAt(f, m.w / 2, m.h / 2); }} onFit={fit} onActualSize={() => runCommand("zoom-actual")}
+      zoom={view.s} onZoom={(f) => { const a = drawingArea(); if (a) zoomAt(f, a.cx, a.h / 2); }} onFit={fit} onActualSize={() => runCommand("zoom-actual")}
           onSelectionZoom={() => runCommand("zoom-selection")}
           presets={newLayout && viewItems ? [...viewItems,
             { id: "metricNames", group: "helpers" as const, label: t("Metric names"), on: metricNames, toggle: toggleMetricNames },
@@ -3907,7 +3956,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         {onHelp && <button type="button" className="btn btn-link edit-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>}
         </aside></>
       )}
-      <div className="canvas-wrap" ref={wrapRef}
+      <div className={`canvas-wrap${split ? " is-split" : ""}`} ref={wrapRef}
         onDragOver={(e) => { if (e.dataTransfer.types.includes(PART_DRAG)) e.preventDefault(); }}
         onDrop={(e) => {
           const raw = e.dataTransfer.getData(PART_DRAG);
@@ -4091,6 +4140,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           setHints={setHints}
           active={active}
         />
+        {split && sideBySide && (
+          <MasterPanes glyph={glyph} shown={columns.shown} col={col} layerName={otherLayer?.label} width={size.w / cols} view={view} edited={layer} nodeScale={nodeScale} showNodes={showNodes}
+            onPick={onPickLayer} onSettings={sideBySide.onSettings} />
+        )}
         <CanvasScrollBars width={size.w} height={size.h}
           box={boundsOf([
             // The glyph with a margin, and whatever was placed or drawn outside it.
