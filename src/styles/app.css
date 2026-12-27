@@ -150,6 +150,25 @@ button { cursor: default; }
   background: var(--k-bg-surface); border-inline-end: 1px solid var(--k-border-default); min-height: 0; overflow: auto;
 }
 .sidebar-heading { margin-top: var(--k-space-8); padding: 0 var(--k-space-4); }
+/* The new layout's filter builder, over the top of the list it filters (SMO-535). */
+.filter-beside { position: relative; grid-row: 1; grid-column: 2; align-self: start; justify-self: start; z-index: 5; box-sizing: border-box; width: min(500px, calc(100% - 24px)); max-height: calc(100% - 72px); overflow: auto; margin: 64px var(--k-space-12) 0; padding: var(--k-space-16); border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); color: var(--k-text-primary); box-shadow: var(--k-shadow-xl); }
+/* The columns are named so that the panel shares the list's cell and pushes nothing aside. */
+.fontview:has(> .filter-beside) > .grid-area { grid-column: 2; }
+.fontview:has(> .filter-beside) > .glyph-props { grid-column: 3; }
+.filter-beside form, .filter-beside .filter-group { display: flex; flex-direction: column; gap: var(--k-space-8); }
+.filter-beside-head { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
+.filter-beside-head h2 { margin: 0; }
+.filter-beside .filter-group .row { display: flex; align-items: center; gap: var(--k-space-8); flex-wrap: wrap; }
+.filter-beside .filter-group .filter-group { padding-inline-start: var(--k-space-12); border-inline-start: 2px solid var(--k-border-default); }
+.filter-beside .ui-segmented { flex: 1; display: flex; min-width: max-content; }
+.filter-beside .filter-rule-row .select { flex: 1; min-width: 0; }
+.filter-rule-test { flex: 0 0 56px; }
+.filter-beside-names { display: flex; gap: var(--k-space-8); }
+.filter-beside-names .field { flex: 1; min-width: 0; }
+.filter-beside-names .text-input { flex: none; width: 100%; height: var(--k-control-md); }
+.filter-beside footer { display: flex; justify-content: flex-end; gap: var(--k-space-8); }
+.list-state { display: inline-block; padding: 0 var(--k-space-6); border-radius: var(--k-radius-sm); background: var(--k-bg-hover); color: var(--k-text-secondary); font-size: 11px; line-height: 18px; }
+.list-state.is-drawn { background: var(--k-status-success-subtle); color: var(--k-text-success); }
 /* The new layout's right panel (SMO-535). */
 .glyph-panel { display: flex; flex-direction: column; }
 .glyph-panel-scope { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--k-space-8); margin-top: var(--k-space-12); }

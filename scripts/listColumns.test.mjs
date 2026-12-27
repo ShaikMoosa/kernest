@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { COLUMNS, charText, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, moveColumn } from "../src/lib/listColumns.ts";
+import { COLUMNS, charText, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, moveColumn, parseNewPrefs } from "../src/lib/listColumns.ts";
 
 const glyph = (name, extra = {}) => ({
   name, unicode: null, unicodes: [], character: null, category: "Letter", subcategory: "", script: "Latin",
@@ -128,3 +128,9 @@ test("a dragged column lands where it was dropped, and the choice is kept", () =
   assert.deepEqual(names(), visibleColumns(parsePrefs(JSON.stringify(prefs))).map((c) => c.key));
   assert.deepEqual(visibleColumns(parsePrefs(JSON.stringify({ order: ["nope", "tags"] }))).map((c) => c.key).slice(0, 3), ["glyph", "tags", "name"]);
 });
+
+// SMO-535: the new layout has its own starting columns, and keeps what the user changes.
+const keys = (p) => visibleColumns(p).map((c) => c.key);
+assert.deepEqual(keys(parseNewPrefs(null)), ["glyph", "name", "unicode", "width", "lsb", "rsb", "groups", "state", "export"]);
+assert.ok(keys(parseNewPrefs(JSON.stringify(toggleColumn(parseNewPrefs(null), "tags")))).includes("tags"));
+assert.ok(!keys(parsePrefs(null)).includes("groups"));
