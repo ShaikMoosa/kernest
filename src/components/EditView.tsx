@@ -18,6 +18,7 @@ import { HandHints, TechPanel, TechSamples, type HintMode } from "./editor/TechP
 import { SmartStretchCards, SmartStretchPanel, SmartStretchSummary, useSmartStretch } from "./editor/SmartStretch";
 import { DrawSelectionBar } from "./editor/DrawSelectionBar";
 import { MasterPanes, useColumnMasters } from "./editor/MasterPanes";
+import { BetweenMasters } from "./editor/BetweenMasters";
 import { masterColumns } from "../lib/masterColumns";
 import { ColourPanel } from "./editor/ColourPanel";
 import { ColourLayers } from "./editor/ColourLayers";
@@ -97,7 +98,7 @@ export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new C
 
 interface Props {
   /** Masters › Edit: the masters in columns, and the way to their settings. */
-  sideBySide?: { onSettings: () => void };
+  sideBySide?: { onSettings: () => void; onStyleSaved: (name: string) => void };
   glyph: string;
   masterId: string;
   /** Bumped by the app when the layer changed elsewhere (undo/redo). */
@@ -4421,6 +4422,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         </aside>
       )}
       </div>
+      {split && sideBySide && (
+        <BetweenMasters glyph={glyph} names={glyphNames} masterId={master} version={version} edited={layer} onSaved={sideBySide.onStyleSaved} onError={onError} />
+      )}
       {showPreview && (
         <PreviewDock current={glyph} text={previewText ?? defaultPreviewText(glyph)} masterId={master} version={version * 100000 + layerRev}
           onTextChange={onPreviewText} onOpenGlyph={onOpenGlyph} onOpenWindow={onOpenPreviewWindow} onClose={onTogglePreview} />
