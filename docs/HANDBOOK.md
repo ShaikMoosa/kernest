@@ -98,6 +98,10 @@ The **Glyphs** tab shows every glyph as a cell. Switch between **Grid** and **Li
   - tick glyph sets to add whole ranges at once;
   - glyphs already in the font are skipped;
   - new glyphs get a layer in every master, and a suffixed glyph such as `a.sc` starts with the width of `a`.
+- **Add glyphs with the new layout** (Settings › **New layout (preview)**): Add Glyphs…, **Glyph Info…** and **Create Composites…** open one screen.
+  - On the left, pick **By language**, **By set** or **By character**. The box above takes names, characters and code points; under **By character** it searches the glyph database, and you tick the glyphs you want.
+  - On the right you see every glyph that would be added. Click one to leave it out, and point at it to read its name, code point, category, script and parts.
+  - **Build é from e and acute** makes accented glyphs from their parts. **Keep existing outlines** leaves drawn glyphs alone; turn it off to rebuild the composites you typed.
 - **Export or not:** with glyphs selected, untick **Export this glyph** in the panel on the left to leave them out of compiled fonts, for example parts used only as components. The Glyphs tab then shows "not exported". Glyphs you add whose names start with an underscore, such as `_part.shoulder` or `_corner.serif`, start out not exported.
 - **Remove glyphs** (Glyph › Remove Glyph, Ctrl+Delete): removes the selected glyphs, or the glyph whose tab is open.
   - Components that use a removed glyph are turned into outlines in the other glyphs, so nothing changes shape.

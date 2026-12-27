@@ -27,6 +27,7 @@ import { NewFontDialog } from "./components/NewFontDialog";
 import { WelcomeDialog, type StartAction } from "./components/WelcomeDialog";
 import { GuidedTour } from "./components/GuidedTour";
 import { AddGlyphsDialog } from "./components/AddGlyphsDialog";
+import { AddGlyphsScreen, type AddGlyphsRequest } from "./components/AddGlyphsScreen";
 import { CompositesDialog } from "./components/CompositesDialog";
 import { PasteSpecialDialog } from "./components/PasteSpecialDialog";
 import { GlyphInfoDialog } from "./components/GlyphInfoDialog";
@@ -1488,6 +1489,39 @@ export default function App() {
     setToast({ kind: "info", text: r.built.length ? `${tn(r.built.length, "Built {n} composite", "Built {n} composites")}${skipped}` : t("Nothing built: no recipes, missing parts, or the glyphs already have outlines.") });
   }, [onStructureChanged]);
 
+  /** The new layout's Add glyphs screen stands in for Add Glyphs, Glyph Info and Create Composites (SMO-535). */
+  const closeAddScreen = useCallback(() => {
+    setAddGlyphSets(null);
+    setComposites(null);
+    setGlyphInfoOpen(false);
+  }, []);
+  const addFromScreen = async (request: AddGlyphsRequest) => {
+    let added: string[] = [];
+    let skipped = 0;
+    let built = 0;
+    let s: DocStatus | null = null;
+    if (request.add) {
+      const r = await backend.addGlyphs(request.text, request.sets, request.replace, request.without);
+      added = r.added;
+      skipped = r.skipped.length;
+      s = r.status;
+    }
+    // Two runs: replacing outlines is only for the glyphs that were already there.
+    for (const [names, replace] of [[request.buildAdded ? added : [], false], [request.buildExisting, request.replace]] as const) {
+      if (names.length === 0) continue;
+      const c = await backend.createComposites(names, replace);
+      built += c.built.length;
+      s = c.status;
+    }
+    closeAddScreen();
+    if (s) onStructureChanged(s);
+    const addedNote = added.length ? tn(added.length, "Added {n} glyph", "Added {n} glyphs") : "";
+    const skippedNote = skipped ? tn(skipped, "{n} already in the font", "{n} already in the font") : "";
+    const builtNote = built ? tn(built, "Built {n} composite", "Built {n} composites") : "";
+    const parts = [addedNote, builtNote, skippedNote].filter(Boolean);
+    setToast({ kind: "info", text: parts.join(" · ") || t("Nothing built: no recipes, missing parts, or the glyphs already have outlines.") });
+  };
+
   // Font View hands these to its menus and palette; they aren't hook dependencies,
   // so they're plain functions (React Compiler can't keep a manual memo here).
   /** Font View › Batch: one edit over the whole selection, in a single undo step. */
@@ -2368,7 +2402,16 @@ export default function App() {
           }}
         />
       )}
-      {addGlyphSets && (
+      {newLayout && (addGlyphSets || composites || glyphInfoOpen) && (
+        <AddGlyphsScreen
+          key={glyphInfoOpen ? "info" : composites ? "composites" : "add"}
+          tab={glyphInfoOpen ? "character" : "set"}
+          text={composites?.initial}
+          onCancel={closeAddScreen}
+          onAdd={addFromScreen}
+        />
+      )}
+      {!newLayout && addGlyphSets && (
         <AddGlyphsDialog
           sets={addGlyphSets}
           onCancel={() => setAddGlyphSets(null)}
@@ -2393,7 +2436,7 @@ export default function App() {
           }}
         />
       )}
-      {composites && (
+      {!newLayout && composites && (
         <CompositesDialog initial={composites.initial} onCancel={() => setComposites(null)} onCreate={createComposites} />
       )}
       {renameOpen && font && (
@@ -2484,7 +2527,7 @@ export default function App() {
       {compare && (
         <CompareDialog report={compare} currentFamily={font?.familyName ?? ""} onClose={() => setCompare(null)} onOpenGlyph={openGlyph} onUse={useCompared} />
       )}
-      {glyphInfoOpen && <GlyphInfoDialog onClose={() => setGlyphInfoOpen(false)} onAdd={(c) => backend.addGlyphs(c, []).then((r) => onStructureChanged(r.status), fail)} />}
+      {!newLayout && glyphInfoOpen && <GlyphInfoDialog onClose={() => setGlyphInfoOpen(false)} onAdd={(c) => backend.addGlyphs(c, []).then((r) => onStructureChanged(r.status), fail)} />}
       {projectView && <ProjectDialog view={projectView} onChange={setProjectView} onClose={() => { closeProject().catch(fail); }} />}
       {pickMasters && font && (
         <CompareMastersDialog masters={font.masters} onCompare={(a, b) => { compareMasters(a, b).catch(() => {}); }} onClose={() => setPickMasters(false)} />

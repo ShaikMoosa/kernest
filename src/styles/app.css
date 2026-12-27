@@ -2322,3 +2322,38 @@ button.stretch-face { cursor: pointer; }
 .tech-samples { position: absolute; z-index: 4; inset-block-start: 40px; inset-inline-end: 24px; width: 200px; max-height: calc(100% - 140px); overflow: auto; display: flex; flex-direction: column; gap: 8px; }
 .tech-sample { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; overflow: hidden; background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: 8px; }
 .tech-sample canvas { color: var(--k-text-primary); }
+
+/* SMO-535: the Add glyphs screen fills the window below the two top bars. */
+.add-scrim { display: block; background: transparent; }
+.add-screen { position: absolute; inset: 84px 0 0; width: 100%; height: calc(100% - 84px); max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--k-bg-app); color: var(--k-text-primary); }
+.add-screen form { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: 100%; }
+.add-screen .dialog-footer { grid-column: 1 / -1; background: var(--k-bg-surface); }
+.add-screen p { margin: 0; }
+.add-browse { display: flex; flex-direction: column; gap: var(--k-space-8); padding: var(--k-space-16); background: var(--k-bg-surface); border-inline-end: 1px solid var(--k-border-default); min-height: 0; }
+.add-browse h2 { margin: 0; }
+.add-browse > .text-input { flex: none; height: var(--k-control-lg); }
+.add-browse .ui-segmented { display: flex; flex: none; }
+.add-browse .ui-segmented .segment { flex: 1; }
+.add-list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow: auto; }
+.add-list li { border-bottom: 1px solid var(--k-border-default); }
+.add-list label { display: flex; align-items: center; gap: var(--k-space-8); min-height: 40px; padding: 0 var(--k-space-4); }
+.add-list label.is-selected { background: var(--k-bg-selected); }
+.add-list .add-count { min-width: 72px; text-align: end; }
+.add-list .add-row { display: flex; align-items: center; gap: var(--k-space-8); padding: 0 var(--k-space-4); }
+.add-list .add-row.is-selected { background: var(--k-bg-selected); }
+.add-row button { flex: 1; display: flex; align-items: center; gap: var(--k-space-8); min-height: 40px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.add-char { width: 24px; text-align: center; font-size: 16px; }
+.add-preview { display: flex; flex-direction: column; gap: var(--k-space-12); padding: var(--k-space-20) var(--k-space-24); overflow: auto; min-height: 0; }
+.add-preview header { display: flex; justify-content: space-between; align-items: start; gap: var(--k-space-12); }
+.add-badge { padding: 2px var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-status-success-subtle); color: var(--k-text-success); white-space: nowrap; }
+.add-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); grid-auto-rows: max-content; align-content: start; gap: var(--k-space-8); flex: 1; min-height: 148px; overflow: auto; }
+.add-tile { height: 68px; min-width: 0; overflow: hidden; display: grid; place-items: center; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); background: var(--k-bg-surface); color: var(--k-text-primary); font-size: 24px; }
+.add-tile:hover { background: var(--k-bg-hover); }
+.add-tile[aria-pressed="false"] { opacity: 0.4; text-decoration: line-through; border-style: dashed; }
+.add-tile small { font-size: 10px; overflow-wrap: anywhere; }
+.add-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--k-space-16); }
+.add-cards .switch-row { height: auto; min-height: var(--k-control-lg); gap: var(--k-space-12); }
+.add-cards .switch-row small { display: block; }
+.add-about { display: flex; align-items: center; gap: var(--k-space-16); }
+.add-about-face { font-size: 40px; line-height: 1.2; min-width: 56px; text-align: center; }
+.add-about-face small { font-size: 12px; }

@@ -1,14 +1,18 @@
 //! Commands for adding and removing glyphs (undoable as one font-wide change each).
 
-use kernest_core::glyphdata::{codepoints_for, name_for};
-use kernest_core::glyphset::{
-    add_glyphs as add, missing_glyphs as missing, parse_glyph_list, valid_name, NewGlyph,
+use kernest_core::anchors::composite_parts;
+use kernest_core::edit::component_creates_cycle;
+use kernest_core::glyphdata::{
+    codepoint_for_name, codepoints_for, name_for, GLYPH_SETS, LANGUAGES,
 };
-use kernest_core::model::Font;
+use kernest_core::glyphset::{
+    add_glyphs as add, missing_glyphs as missing, parse_glyph_list, valid_name, NewGlyph, Recipe,
+};
+use kernest_core::model::{Codepoint, Font, Glyph};
 use kernest_core::rename;
 use kernest_core::smartfilter::{self, Filter};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use crate::commands::{doc_mut, ensure_glyph_unlocked, lock, status, CmdResult, DocStatus};
 use crate::docs::Doc;
@@ -24,27 +28,150 @@ pub struct AddGlyphsResult {
     status: DocStatus,
 }
 
-/// Adds the glyphs typed in `text` (names, characters, U+ code points) plus every
-/// code point of the chosen glyph sets.
-#[tauri::command]
-pub fn add_glyphs(
-    state: Doc,
-    text: String,
-    glyph_sets: Vec<String>,
-    replace: Option<bool>,
-) -> CmdResult<AddGlyphsResult> {
-    let (text, recipes) = kernest_core::glyphset::split_recipes(&text)?;
+/// What `text` (names, characters, U+ code points, recipes) and the chosen glyph
+/// sets ask for. The first number counts the glyphs that were typed.
+fn wanted(text: &str, glyph_sets: &[String]) -> CmdResult<(Vec<NewGlyph>, usize, Vec<Recipe>)> {
+    let (text, recipes) = kernest_core::glyphset::split_recipes(text)?;
     let mut list = parse_glyph_list(&text)?;
+    let typed = list.len();
+    let mut names: HashSet<String> = list.iter().map(|g| g.name.clone()).collect();
     let ids: Vec<&str> = glyph_sets.iter().map(String::as_str).collect();
     for cp in codepoints_for(&ids) {
         let name = name_for(cp);
-        if !list.iter().any(|g| g.name == name) {
+        if names.insert(name.clone()) {
             list.push(NewGlyph {
                 name,
                 codepoint: Some(cp),
             });
         }
     }
+    Ok((list, typed, recipes))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowseRow {
+    name: String,
+    codepoint: Option<u32>,
+    /// Typed by hand (or a recipe), rather than part of a glyph set.
+    typed: bool,
+    /// Given as a recipe such as `A+acutecomb=Aacute`.
+    recipe: bool,
+    in_font: bool,
+    /// In the font with no outlines or components in any master.
+    empty: bool,
+    category: &'static str,
+    script: String,
+    /// What it can be built from, when every part is in the font or in this list.
+    parts: Option<Vec<String>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowseSet {
+    id: &'static str,
+    name: &'static str,
+    count: usize,
+    missing: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Browse {
+    rows: Vec<BrowseRow>,
+    sets: Vec<BrowseSet>,
+}
+
+fn browse(font: &Font, text: &str, glyph_sets: &[String]) -> CmdResult<Browse> {
+    let (mut list, mut typed, recipes) = wanted(text, glyph_sets)?;
+    for r in &recipes {
+        if !list.iter().any(|g| g.name == r.name) {
+            list.insert(
+                typed,
+                NewGlyph {
+                    name: r.name.clone(),
+                    codepoint: codepoint_for_name(&r.name),
+                },
+            );
+            typed += 1;
+        }
+    }
+    let after = add(font, &list)?.font;
+    let encoded: HashSet<u32> = font
+        .glyphs
+        .iter()
+        .flat_map(|g| g.unicodes.iter().map(|u| u.0))
+        .collect();
+    let rows = list
+        .into_iter()
+        .enumerate()
+        .map(|(i, g)| {
+            let existing = font.glyph(&g.name);
+            let parts = recipes
+                .iter()
+                .find(|r| r.name == g.name)
+                .map(|r| r.parts.clone())
+                .or_else(|| composite_parts(&after, &g.name))
+                .filter(|parts| {
+                    parts.iter().all(|p| {
+                        after.glyph(p).is_some() && !component_creates_cycle(&after, &g.name, p)
+                    })
+                });
+            let info = Glyph::new(
+                g.name.clone(),
+                g.codepoint.map(Codepoint).into_iter().collect(),
+            );
+            BrowseRow {
+                in_font: existing.is_some() || g.codepoint.is_some_and(|cp| encoded.contains(&cp)),
+                empty: existing
+                    .is_some_and(|e| !e.locked && e.layers.iter().all(|l| l.shapes.is_empty())),
+                typed: i < typed,
+                recipe: recipes.iter().any(|r| r.name == g.name),
+                category: info.category().label(),
+                script: info.script(),
+                parts,
+                codepoint: g.codepoint,
+                name: g.name,
+            }
+        })
+        .collect();
+    let sets = GLYPH_SETS
+        .iter()
+        .map(|s| {
+            let cps = codepoints_for(&[s.id]);
+            BrowseSet {
+                id: s.id,
+                name: s.name,
+                count: cps.len(),
+                missing: cps.iter().filter(|cp| !encoded.contains(cp)).count(),
+            }
+        })
+        .collect();
+    Ok(Browse { rows, sets })
+}
+
+/// The Add glyphs screen: what would be added, before adding it. Read-only.
+#[tauri::command]
+pub fn browse_glyphs(state: Doc, text: String, glyph_sets: Vec<String>) -> CmdResult<Browse> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    browse(&doc.font, &text, &glyph_sets)
+}
+
+/// Adds the glyphs typed in `text` (names, characters, U+ code points) plus every
+/// code point of the chosen glyph sets, leaving out the names in `without`.
+#[tauri::command]
+pub fn add_glyphs(
+    state: Doc,
+    text: String,
+    glyph_sets: Vec<String>,
+    replace: Option<bool>,
+    without: Option<Vec<String>>,
+) -> CmdResult<AddGlyphsResult> {
+    let (mut list, _, mut recipes) = wanted(&text, &glyph_sets)?;
+    let without: HashSet<String> = without.unwrap_or_default().into_iter().collect();
+    list.retain(|g| !without.contains(&g.name));
+    recipes.retain(|r| !without.contains(&r.name));
     if list.is_empty() && recipes.is_empty() {
         return Err("Type glyph names or characters, or choose a glyph set.".into());
     }
@@ -117,6 +244,8 @@ pub fn search_glyph_info(state: Doc, query: String) -> CmdResult<Vec<GlyphInfoRo
 #[serde(rename_all = "camelCase")]
 pub struct LanguageCoverage {
     language: &'static str,
+    /// The glyph sets that cover it.
+    sets: &'static [&'static str],
     present: usize,
     total: usize,
 }
@@ -130,6 +259,10 @@ pub fn language_coverage(state: Doc) -> CmdResult<Vec<LanguageCoverage>> {
         .into_iter()
         .map(|c| LanguageCoverage {
             language: c.language,
+            sets: LANGUAGES
+                .iter()
+                .find(|l| l.name == c.language)
+                .map_or(&[], |l| l.set_ids),
             present: c.present,
             total: c.total,
         })
@@ -648,6 +781,32 @@ mod tests {
         assert_eq!(
             crate::commands::plain(&doc.font),
             crate::commands::plain(&original)
+        );
+    }
+
+    #[test]
+    fn browse_lists_what_would_be_added() {
+        let font = sample_font();
+        let view = browse(&font, "H Aacute acutecomb", &[]).unwrap();
+        let row = |name: &str| view.rows.iter().find(|r| r.name == name).unwrap();
+        assert!(row("H").in_font && row("H").typed);
+        assert!(!row("Aacute").in_font);
+        assert_eq!(
+            row("Aacute").parts.as_deref(),
+            Some(&["A".to_string(), "acutecomb".to_string()][..])
+        );
+        // Without the accent in the font or the list, there is nothing to build from.
+        let alone = browse(&font, "Aacute", &[]).unwrap();
+        assert!(alone.rows[0].parts.is_none());
+
+        let sets = vec!["latin-basic".to_string()];
+        let view = browse(&font, "", &sets).unwrap();
+        assert!(view.rows.iter().all(|r| !r.typed));
+        let basic = view.sets.iter().find(|s| s.id == "latin-basic").unwrap();
+        assert_eq!(basic.count, view.rows.len());
+        assert_eq!(
+            basic.missing,
+            view.rows.iter().filter(|r| !r.in_font).count()
         );
     }
 

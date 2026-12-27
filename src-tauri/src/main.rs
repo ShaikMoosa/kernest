@@ -210,6 +210,7 @@ fn main() {
             import::read_metrics_source,
             import::import_metrics,
             glyphs::add_glyphs,
+            glyphs::browse_glyphs,
             glyphs::language_coverage,
             glyphs::missing_glyphs,
             glyphs::add_missing,
