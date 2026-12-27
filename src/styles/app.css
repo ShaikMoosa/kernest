@@ -140,6 +140,7 @@ button { cursor: default; }
 .doc-tab { display: flex; align-items: center; height: 30px; padding: 0 var(--k-space-12); border-radius: var(--k-radius-md); }
 .doc-tab.is-selected { background: var(--k-bg-surface); border: 1px solid var(--k-border-default); }
 .segmented { display: flex; padding: 2px; border-radius: var(--k-radius-lg); background: var(--k-bg-subtle); margin-inline-end: var(--k-space-6); }
+fieldset.segmented { border: 0; margin-block: 0; margin-inline-start: 0; }
 .segment { height: 32px; padding: 0 var(--k-space-12); border: 0; border-radius: var(--k-radius-md); background: none; color: var(--k-text-secondary); font: 500 12px/16px var(--k-font-ui); }
 .segment.is-selected { background: var(--k-bg-surface); color: var(--k-text-primary); box-shadow: var(--k-shadow-s); }
 

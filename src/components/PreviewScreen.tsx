@@ -229,7 +229,7 @@ export function PreviewScreen({ source, masterId, version: latest, glyph, paragr
               if (n >= 6 && n <= 400) update(long_ ? { paragraphSize: n } : { size: n });
             }} />
         )}
-        <datalist id="preview-sizes">{[12, 14, 18, ...PREVIEW_SIZES].map((n) => <option key={n} value={n} />)}</datalist>
+        <datalist id="preview-sizes">{[12, 14, 18, ...PREVIEW_SIZES].map((n) => <option key={n} value={n}>{n}</option>)}</datalist>
         {long_ && <button type="button" className={`btn btn-secondary btn-sm${searching ? " is-on" : ""}`} aria-pressed={searching} aria-keyshortcuts="Control+F" onClick={() => setSearching(!searching)}>{t("Find")}</button>}
         <span className="spacer" />
         <Switch label={t("Kerning")} checked={settings.kerning} disabled={!shaping} onChange={(kerning) => update({ kerning })} />
@@ -242,8 +242,8 @@ export function PreviewScreen({ source, masterId, version: latest, glyph, paragr
         {extra}
       </div>
       {long_ && searching && <FindBar text={long} onText={writeLong} area={area} />}
-      {drawnOnly.length > 0 && <p className="notice k-caption" role="status">{t("Shown as drawn: no character types {names}.", { names: drawnOnly.join(", ") })}</p>}
-      {long_ && skipped.length > 0 && <p className="notice k-caption" role="status">{t("Left out of the text: no character types {names}.", { names: skipped.join(", ") })}</p>}
+      {drawnOnly.length > 0 && <output className="notice k-caption">{t("Shown as drawn: no character types {names}.", { names: drawnOnly.join(", ") })}</output>}
+      {long_ && skipped.length > 0 && <output className="notice k-caption">{t("Left out of the text: no character types {names}.", { names: skipped.join(", ") })}</output>}
       <div className="preview-columns">
         <div className={`preview-stage${settings.dark ? " is-inverted" : ""}`}>
           {error && <p className="k-caption proof-error" role="alert">{error}</p>}

@@ -283,7 +283,7 @@ export function GroupsView({ modes, masterId, version, onChanged, onError }: Pro
             onChange={(to) => { setSide(to); setPicked(null); setLetter(null); setDrafts([]); setAdding(null); }} />
           <button type="button" className="btn btn-primary" onClick={newGroup}><AddIcon size={14} /> {t("Group")}</button>
         </header>
-        {note && <p className="notice k-caption" role="status">{note} <button type="button" className="link-btn" onClick={() => setNote(null)}>{t("Close")}</button></p>}
+        {note && <output className="notice k-caption">{note} <button type="button" className="link-btn" onClick={() => setNote(null)}>{t("Close")}</button></output>}
         {font && groups.size === 0 && <div className="empty"><p className="k-subtitle">{t("No groups on this side yet")}</p><p className="k-caption muted">{t("Pick a letter on the left and press + Group.")}</p></div>}
         <div className="group-cards">
           {[...groups].map(([name, list]) => (

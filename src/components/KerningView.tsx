@@ -470,9 +470,9 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
             <button type="button" className="btn btn-primary" aria-pressed={adding} onClick={() => setAdding(!adding)}><AddIcon size={14} /> {t("Pair")}</button>
           </header>
           {note && (
-            <p className="notice k-caption kern-note" role="status">
+            <output className="notice k-caption kern-note">
               {note} <button type="button" className="link-btn" onClick={() => setNote(null)}>{t("Close")}</button>
-            </p>
+            </output>
           )}
           <div className="kern-table-wrap pairs-table" role="presentation" tabIndex={-1} onKeyDown={tableKey}>
             <table className="kern-table" ref={tableRef}>
@@ -518,7 +518,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
                 {!total && onOpenText && <button type="button" className="btn btn-secondary" onClick={onOpenText}>{t("Open a Text Tab")}</button>}
               </div>
             )}
-            <datalist id="kern-groups">{data?.groups.map((g) => <option key={g} value={`@${g}`} />)}</datalist>
+            <datalist id="kern-groups">{data?.groups.map((g) => <option key={g} value={`@${g}`}>{`@${g}`}</option>)}</datalist>
           </div>
           <footer className="pairs-foot">
             <button type="button" className="btn btn-secondary btn-sm" aria-haspopup="menu" disabled={!total} onClick={openMenu("copy")}>{t("Copy to other masters…")}</button>

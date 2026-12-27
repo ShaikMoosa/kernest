@@ -905,13 +905,13 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
       onClick={() => setText((old) => stepSample(samples, old, step))}>{mark}</button>
   ));
   const directions = (
-    <div className="segmented dir-seg" role="radiogroup" aria-label={t("Writing direction")}>
+    <fieldset className="segmented dir-seg" aria-label={t("Writing direction")}>
       {DIRECTIONS.map((d) => (
-        <button key={d.id} role="radio" aria-checked={direction === d.id} aria-label={t(d.label)} title={`${t(d.title)} (${keysOf(d.shortcut)})`} className={`segment${direction === d.id ? " is-selected" : ""}`} onClick={() => setDirection(d.id)}>
+        <button key={d.id} type="button" aria-pressed={direction === d.id} aria-label={t(d.label)} title={`${t(d.title)} (${keysOf(d.shortcut)})`} className={`segment${direction === d.id ? " is-selected" : ""}`} onClick={() => setDirection(d.id)}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d.icon} /></svg>
         </button>
       ))}
-    </div>
+    </fieldset>
   );
   const sizeSlider = (
     <>

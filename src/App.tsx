@@ -869,10 +869,7 @@ export default function App() {
   // SMO-36: the preview window mirrors the current tab: a text tab's text, or a glyph
   // tab's preview text. Other tabs, and no font, send null so the window empties.
   // The new preview keeps the text of the tab it was opened from.
-  const lastSource = useRef<PreviewSource | null>(null);
-  const previewSource = useMemo((): PreviewSource | null => {
-    // In the new layout other tabs keep the last text too, redrawn as the font changes.
-    if (font && (active === "preview" || (newLayout && !activeGlyph && !active?.startsWith("text:")))) return lastSource.current && { ...lastSource.current, masterId: font.masterId, version: docVersion };
+  const tabSource = useMemo((): PreviewSource | null => {
     if (!font || active === null) return null;
     if (activeGlyph) {
       const g = activeGlyph;
@@ -883,15 +880,23 @@ export default function App() {
       return { text, masterId: font.masterId, version: docVersion, title: text };
     }
     return null;
-  }, [font, active, activeGlyph, previewTexts, textTitles, docVersion, versions, newLayout]);
-  if (previewSource) lastSource.current = previewSource;
+  }, [font, active, activeGlyph, previewTexts, textTitles, docVersion, versions]);
+  const [lastSource, setLastSource] = useState<PreviewSource | null>(null);
+  if (tabSource && tabSource !== lastSource) setLastSource(tabSource);
+  // In the new layout other tabs keep the last text too, redrawn as the font changes.
+  const previewSource = useMemo(() => {
+    if (font && (active === "preview" || (newLayout && !activeGlyph && !active?.startsWith("text:")))) return lastSource && { ...lastSource, masterId: font.masterId, version: docVersion };
+    return tabSource;
+  }, [font, active, activeGlyph, newLayout, lastSource, docVersion, tabSource]);
   const previewSourceRef = useRef(previewSource);
-  previewSourceRef.current = previewSource;
   // Only the font window used last drives the preview windows (SMO-465).
   const sendSource = useCallback((source: PreviewSource | null) => {
     if (isTauri) backend.isActiveDocument().then((active) => (active ? emit(PREVIEW_EVENTS.source, source) : undefined)).catch(() => {});
   }, []);
-  useEffect(() => { sendSource(previewSource); }, [previewSource, sendSource]);
+  useEffect(() => {
+    previewSourceRef.current = previewSource;
+    sendSource(previewSource);
+  }, [previewSource, sendSource]);
   // The Text Preview window reloads the font on a new number, so count every change:
   // an edit, and also another font (which resets the glyph versions).
   const fontState = useRef<PreviewFontState>({ version: 0, glyph: null });
