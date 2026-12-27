@@ -2286,7 +2286,7 @@ export default function App() {
               {id === "info" ? (
                 <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} />
               ) : id === "kerning" ? (
-                <KerningView modes={spaceModes("pairs")} masterId={font.masterId} masterName={font.masters.find((m) => m.id === font.masterId)?.name ?? ""} version={docVersion} onChanged={s => { onCommitted(s); recordMilestone("kerned"); }} onError={fail} fontSelection={fontSelection} onOpenText={newTextTab} focus={kerningFocus} />
+                <KerningView previewText={textTitles[[...tabs].reverse().find((tab) => tab.startsWith("text:")) ?? ""] ?? ""} modes={spaceModes("pairs")} masterId={font.masterId} masterName={font.masters.find((m) => m.id === font.masterId)?.name ?? ""} version={docVersion} onChanged={s => { onCommitted(s); recordMilestone("kerned"); }} onError={fail} fontSelection={fontSelection} onOpenText={newTextTab} focus={kerningFocus} />
               ) : (
                 <LineTab active={active === id} startEditing={openedFor.current[id] !== undefined} onEditing={(name) => setEditing(id, name)}
                   text={(line) => (
