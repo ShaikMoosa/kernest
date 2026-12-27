@@ -391,6 +391,16 @@ export interface PartSuggestion {
   character: string;
 }
 
+/** A stretching part at the property values asked for. */
+export interface SmartStretchView {
+  axes: SmartAxis[];
+  poles: { key: string; values: Record<string, number>; matches: boolean }[];
+  shapes: { svg: string; anchors: [number, number][] }[];
+  /** min x, min y, max x, max y over every shape; null while nothing is drawn. */
+  bounds: [number, number, number, number] | null;
+  usedIn: { name: string; character: string | null }[];
+}
+
 export interface LayerView {
   glyph: string;
   unicode: string | null;
@@ -1868,6 +1878,7 @@ export interface Backend {
   /** The marks that attach to an anchor, drawn on it (Appearance › Mark Cloud). */
   markCloud(glyph: string, masterId: string, anchor: string): Promise<CloudMark[]>;
   partPreviews(masterId: string): Promise<PartView[]>;
+  smartView(glyph: string, masterId: string, values: Record<string, number>[]): Promise<SmartStretchView>;
   /** Accented glyphs the mark could also build, next to `glyph`. */
   partSuggestions(glyph: string, mark: string): Promise<PartSuggestion[]>;
   /** `indices` count the layer's components only. */
@@ -2600,6 +2611,7 @@ const tauriBackend: Backend = {
   resetAnchors: (glyph, masterId, allMasters) => invoke("reset_anchors", { glyph, masterId, allMasters }),
   markCloud: (glyph, masterId, anchor) => invoke("mark_cloud", { glyph, masterId, anchor }),
   partPreviews: (masterId) => invoke("part_previews", { masterId }),
+  smartView: (glyph, masterId, values) => invoke("smart_view", { glyph, masterId, values }),
   partSuggestions: (glyph, mark) => invoke("part_suggestions", { glyph, mark }),
   setComponentAlign: (glyph, masterId, indices, align) => invoke("set_component_align", { glyph, masterId, indices, align }),
   setComponentAnchor: (glyph, masterId, index, anchor) => invoke("set_component_anchor", { glyph, masterId, index, anchor }),
@@ -3859,6 +3871,9 @@ const mockBackend: Backend = {
   },
   async partPreviews() {
     return [];
+  },
+  async smartView() {
+    return { axes: [], poles: [], shapes: [], bounds: null, usedIn: [] };
   },
   async partSuggestions() {
     return [];

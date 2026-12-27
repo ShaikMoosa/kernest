@@ -302,6 +302,7 @@ fn main() {
             layers::drag_color_layer,
             layers::set_smart_axes,
             layers::add_smart_pole,
+            layers::smart_view,
             commands::set_component_smart,
             anchors::add_anchor,
             anchors::move_anchors,

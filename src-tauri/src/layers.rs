@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 
 use kernest_core::color::ColorStroke;
 use kernest_core::color::{self, Paint};
-use kernest_core::{layers, smart, AxisRange, Font, SmartAxis};
+use kernest_core::model::Shape;
+use kernest_core::{geometry, layers, smart, AxisRange, Font, SmartAxis};
 use serde::Serialize;
 
 use crate::commands::{
@@ -192,6 +193,117 @@ pub fn set_smart_axes(
         Ok((next, String::new()))
     })?;
     Ok(r.status)
+}
+
+/// The smart glyph drawn at one set of property values.
+#[derive(Serialize)]
+pub struct SmartShape {
+    svg: String,
+    anchors: Vec<[f64; 2]>,
+}
+
+#[derive(Serialize)]
+pub struct SmartPoleView {
+    key: String,
+    values: BTreeMap<String, f64>,
+    /// Its points pair up with the master layer's, so the two can be mixed.
+    matches: bool,
+}
+
+#[derive(Serialize)]
+pub struct SmartUse {
+    name: String,
+    character: Option<char>,
+}
+
+/// Everything the stretch screen shows (SMO-538).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmartStretchView {
+    axes: Vec<SmartAxis>,
+    poles: Vec<SmartPoleView>,
+    /// One per entry asked for.
+    shapes: Vec<SmartShape>,
+    /// min x, min y, max x, max y over every shape, so they share a scale.
+    bounds: Option<[f64; 4]>,
+    used_in: Vec<SmartUse>,
+}
+
+fn smart_view_of(
+    font: &Font,
+    glyph: &str,
+    master_id: &str,
+    values: &[BTreeMap<String, f64>],
+) -> CmdResult<SmartStretchView> {
+    let g = font
+        .glyph(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
+    let master = g
+        .layer(master_id)
+        .ok_or_else(|| format!("There is no master \"{master_id}\"."))?;
+    let poles = g
+        .smart_layers()
+        .filter(|l| l.master_id == master_id)
+        .map(|l| SmartPoleView {
+            key: l.key().to_string(),
+            values: l.smart.clone().unwrap_or_default(),
+            matches: smart::pole_matches(master, l),
+        })
+        .collect();
+    let mut bounds: Option<[f64; 4]> = None;
+    let shapes = values
+        .iter()
+        .filter_map(|v| smart::instance(font, glyph, master_id, v))
+        .map(|layer| {
+            if let Some(r) = geometry::bounds(font, &layer) {
+                let b = bounds.get_or_insert([r.min_x, r.min_y, r.max_x, r.max_y]);
+                *b = [
+                    b[0].min(r.min_x),
+                    b[1].min(r.min_y),
+                    b[2].max(r.max_x),
+                    b[3].max(r.max_y),
+                ];
+            }
+            SmartShape {
+                svg: geometry::svg_path(font, &layer),
+                anchors: layer.anchors.iter().map(|a| [a.x, a.y]).collect(),
+            }
+        })
+        .collect();
+    let used_in = font
+        .glyphs
+        .iter()
+        .filter(|other| {
+            other.layers.iter().any(|l| {
+                l.shapes
+                    .iter()
+                    .any(|s| matches!(s, Shape::Component { base, .. } if base == glyph))
+            })
+        })
+        .map(|other| SmartUse {
+            name: other.name.clone(),
+            character: other.unicodes.first().and_then(|u| char::from_u32(u.0)),
+        })
+        .collect();
+    Ok(SmartStretchView {
+        axes: g.smart_axes.clone(),
+        poles,
+        shapes,
+        bounds,
+        used_in,
+    })
+}
+
+#[tauri::command]
+pub fn smart_view(
+    state: Doc,
+    glyph: String,
+    master_id: String,
+    values: Vec<BTreeMap<String, f64>>,
+) -> CmdResult<SmartStretchView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    smart_view_of(&doc.font, &glyph, &master_id, &values)
 }
 
 /// Adds a smart pole layer for `master_id` at `pole` (axis name → value).
@@ -415,4 +527,29 @@ pub fn move_color_layer(state: Doc, glyph: String, key: String, up: bool) -> Cmd
     apply(&state, &glyph, |f| {
         Ok((color::move_color_layer(f, &glyph, &key, up)?, key.clone()))
     })
+}
+
+#[cfg(test)]
+mod stretch_tests {
+    use super::*;
+    use kernest_core::sample::sample_font;
+
+    #[test]
+    fn the_stretch_view_lists_poles_shapes_and_uses() {
+        let axes = vec![SmartAxis {
+            name: "Height".into(),
+            min: 0.0,
+            max: 100.0,
+        }];
+        let font = smart::set_smart_axes(&sample_font(), "H", axes).unwrap();
+        let top = BTreeMap::from([("Height".to_string(), 100.0)]);
+        let (font, key) = smart::add_pole(&font, "H", "m01", &top).unwrap();
+        let view = smart_view_of(&font, "H", "m01", &[BTreeMap::new(), top]).unwrap();
+        assert_eq!(view.poles.len(), 1);
+        assert_eq!(view.poles[0].key, key);
+        assert!(view.poles[0].matches);
+        assert_eq!(view.shapes.len(), 2);
+        assert!(view.bounds.is_some());
+        assert!(view.used_in.is_empty());
+    }
 }

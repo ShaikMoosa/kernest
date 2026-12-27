@@ -12,6 +12,7 @@ import { wholeShapes } from "../lib/pointTools";
 import { LeftTabs } from "./editor/LeftTabs";
 import { goesOnPath, PART_DRAG, PartsPanel } from "./editor/PartsPanel";
 import { ComponentSection } from "./editor/ComponentSection";
+import { SmartStretchCards, SmartStretchPanel, SmartStretchSummary, useSmartStretch } from "./editor/SmartStretch";
 import { DrawSelectionBar } from "./editor/DrawSelectionBar";
 import { ColourPanel } from "./editor/ColourPanel";
 import { ColourLayers } from "./editor/ColourLayers";
@@ -20,7 +21,7 @@ import { SelectionBar, type BarAction } from "./ui/SelectionBar";
 import { boxValue, showHandle } from "../lib/smartBox";
 import { switchPaint, textColoured } from "../lib/paint";
 import { TEXT_COLOR } from "./ColorGlyph";
-import { type FilterName, type PluginInfo, type PluginParams, backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PartView, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type TextItem } from "../lib/backend";
+import { type FilterName, type PluginInfo, type PluginParams, backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PartView, type PathPart, type SmartHandle, type SmartAxis, type Axis, type BackgroundEdit, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type TextItem } from "../lib/backend";
 import { gridLines, xLineFor } from "../lib/displayGrid";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
@@ -618,6 +619,46 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     return () => { cancelled = true; };
   }, [showCompatibility, showAllMasters, glyph, masterId, version, layer]);
   // Glyphs Using… (Handbook 9.1.5): the composites built from this glyph.
+  // ---------- Stretching parts (SMO-538) ----------
+  // Kept as a glyph name, so another glyph never opens in this view.
+  const [stretchingGlyph, setStretchingGlyph] = useState<string | null>(null);
+  const stretching = stretchingGlyph === glyph;
+  const stretch = useSmartStretch(stretching, glyph, master, version * 100000 + layerRev, onError);
+  const openStretch = () => {
+    setSelection(new Set());
+    setCompSel(new Set());
+    setAnchorSel(new Set());
+    setStretchingGlyph(glyph);
+  };
+  const setAxes = async (axes: SmartAxis[], renames?: Record<string, string>) => {
+    try {
+      const s = await backend.setSmartAxes(glyph, axes, renames);
+      onCommitted(s);
+      setLayersVersion((n) => n + 1);
+      backend.glyphLayer(glyph, masterId).then((l) => { setLayer(l); setPaths(l.paths); setComps(fromView(l.components)); }, onError);
+    } catch (e) {
+      onError(e);
+    }
+  };
+  const addProperty = () => {
+    const axes = stretch.view?.axes ?? [];
+    const taken = new Set(axes.map((a) => a.name));
+    let name = [t("Height"), t("Width")].find((n) => !taken.has(n));
+    for (let i = axes.length + 1; !name; i++) if (!taken.has(t("Property {n}", { n: i }))) name = t("Property {n}", { n: i });
+    void setAxes([...axes, { name, min: 0, max: 100 }]);
+  };
+  const drawEnd = async (values: Record<string, number>) => {
+    try {
+      const r = await backend.addSmartPole(glyph, master, values);
+      onCommitted(r.status);
+      setLayersVersion((n) => n + 1);
+      setStretchingGlyph(null);
+      onPickLayer?.(r.key);
+    } catch (e) {
+      onError(e);
+    }
+  };
+
   const [users, setUsers] = useState<GlyphUse[] | null>(null);
   const [usersOf, setUsersOf] = useState(glyph);
   const showUsers = (name = glyph) => {
@@ -3392,7 +3433,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           openLayerDialog={openLayerDialog}
           addColorLayer={addColorLayer}
           glyph={glyph}
-          setSmartDialog={setSmartDialog}
+          setSmartDialog={(v) => {
+            if (newLayout && typeof v !== "function" && v?.kind === "axes") openStretch();
+            else setSmartDialog(v);
+          }}
           layer={layer}
           master={master}
           onlyMaster={onlyMaster}
@@ -3724,7 +3768,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         <aside className="edit-left" aria-label={t("Layers and shapes")}>
         {newLayout ? (
           <LeftTabs glyphs={glyphList} layers={layerPanels}
-            parts={<PartsPanel masterId={master} version={version * 100000 + layerRev} current={glyph} locked={!!layer.glyphLocked || editingBackground} onOpen={onOpenGlyph}
+            parts={stretching ? <SmartStretchSummary glyph={glyph} stretch={stretch} /> : <PartsPanel masterId={master} version={version * 100000 + layerRev} current={glyph} locked={!!layer.glyphLocked || editingBackground} onOpen={onOpenGlyph}
               onPlace={placePart} onShowUses={onOpenGlyph ? showUsers : undefined} onError={onError}
               onCreated={(s, name) => { onStructureChanged?.(s); onOpenGlyph?.(name); }} />} />
         ) : <>{glyphList}{layerPanels}</>}
@@ -4082,6 +4126,14 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             </p>
           </div>
         )}
+        {newLayout && stretching && (
+          <SmartStretchCards glyph={glyph} stretch={stretch} locked={!!layer.glyphLocked} masterKey={master}
+            onDraw={drawEnd} onAddProperty={addProperty} onDone={() => setStretchingGlyph(null)}
+            onEdit={(key) => { setStretchingGlyph(null); onPickLayer?.(key); }} />
+        )}
+        {newLayout && !stretching && currentLayer?.kind === "smart" && (
+          <button type="button" className="btn btn-secondary btn-sm stretch-back" onClick={() => { onPickLayer?.(master); openStretch(); }}>{t("Back to the stretch view")}</button>
+        )}
         {layer.glyphLocked && (
           <output className="locked-badge canvas-badge k-caption" title={t("This glyph is locked. Unlock it to edit.")}>{t("Locked")}</output>
         )}
@@ -4105,7 +4157,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       </div>
       {showSidebar && (
         <aside className="edit-sidebar" aria-label={t("Sidebar")}>
-        {newLayout ? (<>
+        {newLayout && stretching ? (
+          <SmartStretchPanel glyph={glyph} stretch={stretch} locked={!!layer.glyphLocked} onAxes={setAxes} onAddProperty={addProperty} onOpenGlyph={onOpenGlyph}
+            onExpert={() => setSmartDialog({ kind: "axes", axes: layer.smartAxes ?? [], poles: layerList.filter((l) => l.kind === "smart" && l.masterId === master).map((l) => ({ key: l.key, label: l.label, pole: l.pole ?? {} })) })} />
+        ) : newLayout ? (<>
         {imgSel && layer.image && imagePanels}
         {showInfo && <><header className="inspector-head">
           <h2 className="k-title"><bdi>{colourPaint ? t("Colour {n}", { n: colourNumber }) : namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>
@@ -4120,7 +4175,13 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           <ComponentSection glyph={glyph} version={version * 100000 + layerRev} component={oneComp}
             onSwap={() => setReplacing([...compSel][0])} onEdit={onOpenGlyph && (() => onOpenGlyph(oneComp.base))}
             onSeparate={() => decomposeSelected([...compSel])} onAnchor={(a) => setComponentAnchor([...compSel][0], a)}
+            onStretch={(values) => setComponentSmart([...compSel][0], values)}
             onBuilt={(s, n) => { onStructureChanged?.(s); onWarning?.(tn(n, "Built {n} glyph.", "Built {n} glyphs.")); }} onError={onError} />
+        )}
+        {!hasSelection && !colourPaint && (!!layer.smartAxes?.length || /^_(smart|part)\./.test(glyph)) && (
+          <div className="stretch-add">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={openStretch}>{layer.smartAxes?.length ? t("Open the stretch view") : t("Make it stretch")}</button>
+          </div>
         )}
         {namedPath !== null && <ShapeName key={namedPath} name={paths[namedPath].name ?? ""} placeholder={t("Path {n}", { n: namedPath + 1 })} disabled={!!layer.glyphLocked} onRename={(name) => renamePath(namedPath, name)} />}
         {pointMode && (

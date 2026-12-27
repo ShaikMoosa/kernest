@@ -510,6 +510,8 @@ In the new layout the **Parts** tab on the left shows the font's reusable pieces
 
 With one part selected, the right panel shows **Swap**, **Sits on** (its anchor, in every master), **Edit part** and **Make separate**. When it is an accent, **Build more from this** offers accented glyphs the font doesn't have yet and builds them in one step.
 
+**Stretching parts** in the new layout: open a part whose name starts with `_part.` or `_smart.` and choose **Make it stretch** (or **Smart…** in the layer menu of any other glyph). The canvas shows the part at both ends of a property, such as **Short** and **Tall**, and what Kernest makes **In between**. Click an end to draw it; **Draw it** adds an end that's missing, and **Back to the stretch view** returns. The right panel has a **Try it** slider with **From** and **To** for each property, **+ Property**, the glyphs that use the part, and under **Expert** the full smart settings. A selected stretching component has its sliders under **Stretch**.
+
 The new layout also puts the zoom and **View** buttons at the end of the tool bar, with the status line at the top of the canvas, and shows a bar above what you select with the Move tool:
 
 - **Whole shapes:** Join, Cut out, Mask (one shape), Flip and Make part.

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { PanelSection } from "../ui/PanelSection";
 import { backend, type DocStatus, type PartSuggestion } from "../../lib/backend";
 import type { Comp } from "./shared";
+import { SmartProperty } from "./parts";
 import { t, tn } from "../../lib/i18n";
 
 interface Props {
@@ -12,12 +13,13 @@ interface Props {
   onEdit?: () => void;
   onSeparate: () => void;
   onAnchor: (anchor: string | null) => void;
+  onStretch: (values: Record<string, number>) => void;
   onBuilt: (status: DocStatus, built: number) => void;
   onError: (e: unknown) => void;
 }
 
 /** The right panel for one selected part (SMO-538). */
-export function ComponentSection({ glyph, version, component, onSwap, onEdit, onSeparate, onAnchor, onBuilt, onError }: Props) {
+export function ComponentSection({ glyph, version, component, onSwap, onEdit, onSeparate, onAnchor, onStretch, onBuilt, onError }: Props) {
   const [found, setFound] = useState<PartSuggestion[]>([]);
   useEffect(() => {
     let live = true;
@@ -43,6 +45,14 @@ export function ComponentSection({ glyph, version, component, onSwap, onEdit, on
           <button type="button" className="btn btn-secondary btn-sm" disabled={component.locked} onClick={onSeparate}>{t("Make separate")}</button>
         </div>
       </PanelSection>
+      {!!component.smartAxes?.length && (
+        <PanelSection title={t("Stretch")}>
+          {component.smartAxes.map((a) => (
+            <SmartProperty key={a.name} axis={a} value={component.smart?.[a.name] ?? a.min} onInvalid={onError}
+              onCommit={(v) => onStretch({ ...component.smart, [a.name]: v })} />
+          ))}
+        </PanelSection>
+      )}
       {found.length > 0 && (
         <PanelSection title={t("Build more from this")}>
           <ul className="part-suggestions">
