@@ -150,6 +150,16 @@ button { cursor: default; }
   background: var(--k-bg-surface); border-inline-end: 1px solid var(--k-border-default); min-height: 0; overflow: auto;
 }
 .sidebar-heading { margin-top: var(--k-space-8); padding: 0 var(--k-space-4); }
+/* The new layout's right panel (SMO-535). */
+.glyph-panel { display: flex; flex-direction: column; }
+.glyph-panel-scope { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--k-space-8); margin-top: var(--k-space-12); }
+.glyph-panel-section { display: flex; flex-direction: column; gap: var(--k-space-8); }
+.glyph-panel .inspector-title, .glyph-panel .inspector-section .row { margin-bottom: 0; }
+.glyph-panel .metric-row .text-input, .glyph-panel .row .text-input { height: var(--k-control-md); font-family: var(--k-font-code); }
+.glyph-panel .field { min-width: 0; }
+.glyph-panel-flips .btn { flex: 1; }
+.glyph-panel .ui-section { flex: none; }
+.glyph-panel .glyph-panel-section .ui-section { padding: 0; border: 0; }
 /* The new layout's sidebar: sections ruled off edge to edge (SMO-535). */
 .side-head { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-inline: calc(-1 * var(--k-space-12)); padding: var(--k-space-8) var(--k-space-12) 0 var(--k-space-20); border-top: 1px solid var(--k-border-default); }
 [dir="rtl"] .side-head { padding: var(--k-space-8) var(--k-space-20) 0 var(--k-space-12); }
@@ -238,6 +248,8 @@ button { cursor: default; }
   position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 200; max-width: 640px;
   padding: var(--k-space-8) var(--k-space-16); border-radius: var(--k-radius-lg); box-shadow: var(--k-shadow-l);
 }
+/* Above the selected glyphs' bar, not on it (SMO-535). */
+:root:has(.glyph-bar) .toast { bottom: 96px; }
 .toast-info { background: var(--k-bg-inverse); color: var(--k-text-on-inverse); }
 .toast-danger { background: var(--k-status-danger-subtle); color: var(--k-text-danger); border: 1px solid var(--k-status-danger); }
 

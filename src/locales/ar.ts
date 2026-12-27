@@ -4152,4 +4152,12 @@ export const ar: Dict = {
   "Add a filter": "إضافة مرشح",
   "My filters": "مرشحاتي",
   "Save a search or a selection to find it again.": "احفظ بحثًا أو تحديدًا للعثور عليه مجددًا.",
+  "{name} selected": "تم تحديد {name}",
+  "Scale %": "التحجيم %",
+  "Slant °": "الميل °",
+  "Separate scales, origin and metrics": "تحجيم منفصل ونقطة الأصل والمقاييس",
+  "Details": "التفاصيل",
+  "More details": "تفاصيل أكثر",
+  "Curves": "المنحنيات",
+  "on all {n}": "على الكل ({n})",
 };

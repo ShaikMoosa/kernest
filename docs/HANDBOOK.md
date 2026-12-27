@@ -530,6 +530,8 @@ In the **Glyphs** screen of the new layout, selecting glyphs in the grid or list
 
 The left side of the new layout has **Letters** (the categories), **To do** (**Not drawn**, **Masters don't match**, which was **Incompatible**, **Spacing out of date** and, when there are any, **Interpolation warnings**), **Languages** with **Add** for more glyphs, and **My filters**, whose **+** has **New Filter…** and **Save Selection as List**.
 
+The right panel of the new layout edits one glyph or many at once: **Spacing**, **Transform** (**Scale %**, **Rotate °**, **Slant °** and **Flip**, each applied when you press Enter or leave the field; separate X and Y scales, both skews, the origin and keeping metrics are under **Separate scales, origin and metrics**), **Kerning groups** and **Details** (name, Unicode, tags, colour label and export). **Mixed** means the selected glyphs differ. With several masters, **Changes go to** picks **This master** or **All masters** for spacing, transforms and curves. **More details** holds the preview, writing direction, vertical metrics, production name, layer colour and glyph properties; **Effects** and **Curves** fold below. In the header, **⋯** is the old **Actions** menu, with **Alternates next to base**.
+
 In the new layout the left panel has three tabs: **Layers** (layers and shapes), **Glyphs** (the glyph list; Ctrl+F brings it up) and **Parts**, a list of the glyphs whose names start with "_" and the marks. Click a part to open it, or **+** to add it to the glyph as a component. Corners, caps, segments and brushes have no **+**, because they go on a path.
 
 In the new layout:

@@ -3788,4 +3788,12 @@ export const zh: Dict = {
   "Add a filter": "添加筛选",
   "My filters": "我的筛选",
   "Save a search or a selection to find it again.": "保存搜索或选择，以便下次找到。",
+  "{name} selected": "已选择 {name}",
+  "Scale %": "缩放 %",
+  "Slant °": "倾斜 °",
+  "Separate scales, origin and metrics": "分别缩放、原点和度量",
+  "Details": "详细信息",
+  "More details": "更多详细信息",
+  "Curves": "曲线",
+  "on all {n}": "作用于全部 {n} 个",
 };

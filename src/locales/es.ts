@@ -3952,4 +3952,12 @@ export const es: Dict = {
   "Add a filter": "Añadir un filtro",
   "My filters": "Mis filtros",
   "Save a search or a selection to find it again.": "Guarda una búsqueda o una selección para volver a encontrarla.",
+  "{name} selected": "{name} seleccionado",
+  "Scale %": "Escala %",
+  "Slant °": "Inclinación °",
+  "Separate scales, origin and metrics": "Escalas por separado, origen y métricas",
+  "Details": "Detalles",
+  "More details": "Más detalles",
+  "Curves": "Curvas",
+  "on all {n}": "en los {n}",
 };
