@@ -956,7 +956,7 @@ export default function App() {
     if (!font || !filterGlyph) return;
     const masterId = layerOf[filterGlyph] ?? font.masterId;
     const r = await backend.runFilter(filterGlyph, masterId, glyphs, name, params, allMasters);
-    lastFilter.current = { name, params, allMasters };
+    lastFilter.current = { name, params: { ...params, paths: undefined }, allMasters };
     localStorage.setItem("kernest.lastFilter", JSON.stringify(lastFilter.current));
     setFilterDialog(null);
     onStructureChanged(r.layer.status);
@@ -964,6 +964,15 @@ export default function App() {
     if (r.changed.length) notes.unshift(tn(r.changed.length, "Filter applied to {n} glyph.", "Filter applied to {n} glyphs."));
     if (notes.length) setToast({ kind: "info", text: notes.join(" ") });
   }, [font, filterGlyph, layerOf, onStructureChanged]);
+
+  // In the new layout a filter is tried in the glyph's right panel; leaving the
+  // glyph lets it go, so it doesn't come back as a dialog.
+  const effectsInPanel = newLayout && !!activeGlyph && showSidebar;
+  const [filterTab, setFilterTab] = useState(active);
+  if (filterTab !== active) {
+    setFilterTab(active);
+    setFilterDialog(null);
+  }
 
   /** Filter › Repeat Last Filter: the last settings over the current scope. */
   const repeatFilter = useCallback(() => {
@@ -2229,7 +2238,9 @@ export default function App() {
                         glyphSection={glyphSection(glyph)}
                         showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[glyph]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [glyph]: text }))}
                         onOpenPreviewWindow={isTauri ? openPreviewWindow : undefined} onOpenGlyph={openGlyph} onHelp={() => openSettingsAt("shortcuts")}
-                        onFilter={setFilterDialog} onImportSvg={importSvgFiles} viewItems={viewItems()} />
+                        onFilter={setFilterDialog} onImportSvg={importSvgFiles} viewItems={viewItems()}
+                        effects={{ current: filterDialog, glyphs: fontSelection, onPick: setFilterDialog, onCancel: () => setFilterDialog(null), onApply: applyFilter,
+                          onRepeat: lastFilter.current ? repeatFilter : undefined, plugins: pluginFilters.map((f) => ({ name: f.name, open: () => setPluginFilter(f) })) }} />
                     );
                   }} />
               )}
@@ -2297,7 +2308,7 @@ export default function App() {
       )}
       {exporting && font && <ExportDialog fontPath={font.path} version={docVersion} onChanged={onStructureChanged} onClose={() => setExporting(false)} onExported={() => recordMilestone("exported")} onFontInfo={() => { setExporting(false); openTab("info"); }} onGlyph={name => { setExporting(false); openGlyph(name); }} />}
       {exportingUfo && font && <UfoExportDialog fontPath={font.path} onClose={() => setExportingUfo(false)} />}
-      {filterDialog && font && filterGlyph && (
+      {filterDialog && font && filterGlyph && !effectsInPanel && (
         <FilterDialog
           name={filterDialog}
           glyph={filterGlyph}

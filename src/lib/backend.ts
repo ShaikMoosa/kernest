@@ -372,6 +372,35 @@ export interface CloudMark {
   dy: number;
 }
 
+export type PartGroup = "accents" | "blocks" | "ends" | "brushes";
+
+/** A glyph made to be reused, with its picture. */
+export interface PartView {
+  name: string;
+  group: PartGroup;
+  svg: string;
+  /** min x, min y, max x, max y; null while nothing is drawn. */
+  bounds: [number, number, number, number] | null;
+  stretches: boolean;
+  /** The anchors it attaches by, without their underscore. */
+  attaches: string[];
+}
+
+export interface PartSuggestion {
+  name: string;
+  character: string;
+}
+
+/** A stretching part at the property values asked for. */
+export interface SmartStretchView {
+  axes: SmartAxis[];
+  poles: { key: string; values: Record<string, number>; matches: boolean }[];
+  shapes: { svg: string; anchors: [number, number][] }[];
+  /** min x, min y, max x, max y over every shape; null while nothing is drawn. */
+  bounds: [number, number, number, number] | null;
+  usedIn: { name: string; character: string | null }[];
+}
+
 export interface LayerView {
   glyph: string;
   unicode: string | null;
@@ -590,6 +619,8 @@ export interface LayerImage {
   /** [x, y, width, height] in image points from the bottom-left corner. */
   crop?: [number, number, number, number] | null;
   locked?: boolean;
+  /** How far the editor fades it, in percent; 45 when absent. */
+  fade?: number;
 }
 
 /** The picture of a layer image, for drawing. */
@@ -1578,6 +1609,12 @@ export interface Backend {
   setColorPaint(glyph: string, key: string, paint: Paint): Promise<{ key: string; status: DocStatus }>;
   /** Sets a colour layer's paint in one master only. */
   setMasterPaint(glyph: string, key: string, masterId: string, paint: Paint): Promise<{ key: string; status: DocStatus }>;
+  /** Puts a copy of a colour layer just above it, in every master. */
+  duplicateColorLayer(glyph: string, key: string): Promise<{ key: string; status: DocStatus }>;
+  /** Moves a colour layer to where another is in the stack. */
+  dragColorLayer(glyph: string, key: string, onto: string): Promise<{ key: string; status: DocStatus }>;
+  /** Gives other glyphs this glyph's colours; answers with how many changed. */
+  copyColors(glyph: string, targets: string[]): Promise<{ changed: number; status: DocStatus }>;
   /** Reads one master's paint and effective palette for a colour layer. */
   masterColorPaint(glyph: string, key: string, masterId: string): Promise<{ paint: Paint; stroke: ColorStroke | null; palette: string[] }>;
   /** Sets a colour layer's paint and stroke, in every master (`null`) or in one. */
@@ -1842,6 +1879,10 @@ export interface Backend {
   resetAnchors(glyph: string, masterId: string, allMasters: boolean): Promise<LayerView>;
   /** The marks that attach to an anchor, drawn on it (Appearance › Mark Cloud). */
   markCloud(glyph: string, masterId: string, anchor: string): Promise<CloudMark[]>;
+  partPreviews(masterId: string): Promise<PartView[]>;
+  smartView(glyph: string, masterId: string, values: Record<string, number>[]): Promise<SmartStretchView>;
+  /** Accented glyphs the mark could also build, next to `glyph`. */
+  partSuggestions(glyph: string, mark: string): Promise<PartSuggestion[]>;
   /** `indices` count the layer's components only. */
   setComponentAlign(glyph: string, masterId: string, indices: number[], align: boolean): Promise<LayerView>;
   /** Which anchor a component attaches to, such as "top_viet" (null: its plain one), in every master. */
@@ -1994,6 +2035,8 @@ export type FilterName = "round-corners" | "offset-curve" | "transformations"
 /** A filter's settings; each dialog only sends its own fields. */
 export interface FilterParams {
   radius?: number;
+  /** Round Corners and Offset Curve: only these paths. */
+  paths?: number[];
   offsetX?: number;
   offsetY?: number;
   makeStroke?: boolean;
@@ -2419,6 +2462,9 @@ const tauriBackend: Backend = {
   componentBases: (names) => invoke("component_bases", { names }),
   setGlyphClipboard: (text) => invoke("set_glyph_clipboard", { text }),
   glyphClipboard: () => invoke("glyph_clipboard"),
+  duplicateColorLayer: (glyph, key) => invoke("duplicate_color_layer", { glyph, key }),
+  copyColors: (glyph, targets) => invoke("copy_colors", { glyph, targets }),
+  dragColorLayer: (glyph, key, onto) => invoke("drag_color_layer", { glyph, key, onto }),
   moveColorLayer: (glyph, key, up) => invoke("move_color_layer", { glyph, key, up }),
   setAxes: (axes) => invoke("set_axes", { axes }),
   addMaster: (copyFrom, name, location) => invoke("add_master", { copyFrom, name, location }),
@@ -2568,6 +2614,9 @@ const tauriBackend: Backend = {
   setDefaultAnchors: (glyphs) => invoke("set_default_anchors", { glyphs }),
   resetAnchors: (glyph, masterId, allMasters) => invoke("reset_anchors", { glyph, masterId, allMasters }),
   markCloud: (glyph, masterId, anchor) => invoke("mark_cloud", { glyph, masterId, anchor }),
+  partPreviews: (masterId) => invoke("part_previews", { masterId }),
+  smartView: (glyph, masterId, values) => invoke("smart_view", { glyph, masterId, values }),
+  partSuggestions: (glyph, mark) => invoke("part_suggestions", { glyph, mark }),
   setComponentAlign: (glyph, masterId, indices, align) => invoke("set_component_align", { glyph, masterId, indices, align }),
   setComponentAnchor: (glyph, masterId, index, anchor) => invoke("set_component_anchor", { glyph, masterId, index, anchor }),
   createComposites: (names, replace) => invoke("create_composites", { names, replace: replace ?? null }),
@@ -3741,6 +3790,15 @@ const mockBackend: Backend = {
   async setColorStyle() {
     throw "Colour fonts need the desktop app (npm run tauri dev).";
   },
+  async duplicateColorLayer() {
+    throw "Colour fonts need the desktop app (npm run tauri dev).";
+  },
+  async dragColorLayer() {
+    throw "Colour fonts need the desktop app (npm run tauri dev).";
+  },
+  async copyColors() {
+    throw "Colour fonts need the desktop app (npm run tauri dev).";
+  },
   async masterColorPaint() {
     throw "Colour fonts need the desktop app (npm run tauri dev).";
   },
@@ -3813,6 +3871,15 @@ const mockBackend: Backend = {
     throw "Anchors need the desktop app (npm run tauri dev).";
   },
   async markCloud() {
+    return [];
+  },
+  async partPreviews() {
+    return [];
+  },
+  async smartView() {
+    return { axes: [], poles: [], shapes: [], bounds: null, usedIn: [] };
+  },
+  async partSuggestions() {
     return [];
   },
   async resetAnchors() {

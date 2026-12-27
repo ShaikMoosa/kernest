@@ -50,6 +50,7 @@ fn full_image(path: &str) -> LayerImage {
         angle: 12.5,
         crop: Some([10.0, 0.0, 400.0, 900.0]),
         locked: true,
+        fade: None,
     }
 }
 

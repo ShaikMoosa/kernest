@@ -506,6 +506,18 @@ The inspector on the right follows what you select.
 
 With **New layout (preview)** switched on in Settings, the panel is one list of sections that fold to their title: **Position and size** (with Align and Distribute), **Combine**, Transform, Fit Curve, Dimensions, Stroke and Corner components, **Spacing**, **Glyph**, **Anchors**, Image and **Font tech** (bitmaps, SVG, hints and pixel preview). There is no **Advanced** section. Glyph and Anchors stay reachable while something is selected, a folded Spacing still shows its numbers, and Kernest remembers which of these sections you folded.
 
+In the new layout the **Parts** tab on the left shows the font's reusable pieces as pictures, in four groups: **Accents** (marks), **Building blocks** (smart parts and glyphs whose name starts with `_`), **Corners and ends** (`_corner`, `_cap`, `_segment`) and **Brushes** (`_brush`). Drag a part onto the glyph, or click it (Enter) for **Add to this glyph**, **Edit part** and **Show uses**; double-click opens it. An accent goes to its anchor; other parts land where you drop them. Corners, caps, segments and brushes go on the point you drop them on, or on the selected point. **+** creates a new part in that group.
+
+With one part selected, the right panel shows **Swap**, **Sits on** (its anchor, in every master), **Edit part** and **Make separate**. When it is an accent, **Build more from this** offers accented glyphs the font doesn't have yet and builds them in one step.
+
+**Stretching parts** in the new layout: open a part whose name starts with `_part.` or `_smart.` and choose **Make it stretch** (or **Smart…** in the layer menu of any other glyph). The canvas shows the part at both ends of a property, such as **Short** and **Tall**, and what Kernest makes **In between**. Click an end to draw it; **Draw it** adds an end that's missing, and **Back to the stretch view** returns. The right panel has a **Try it** slider with **From** and **To** for each property, **+ Property**, the glyphs that use the part, and under **Expert** the full smart settings. A selected stretching component has its sliders under **Stretch**.
+
+**Effects** in the new layout: choose a filter from the **Filter** menu or the **Effects** section of the right panel and it opens in the panel, not in a dialog. The letter shows the result, with the old shape as a dashed line, while you move the sliders. **Apply to** picks the selected paths (Round corners and Offset), this glyph, or the glyphs picked in the Glyphs screen; **Changes go to** picks this master or all masters. **Apply** changes the outline as one undo step and **Cancel** or Esc leaves it. **Repeat** runs the last filter again, and **More…** holds Transformations, Transform Metrics, Interpolate with Background and plug-in filters.
+
+**Pictures** in the new layout: click a placed picture, or its row under **Layers**, and it gets its own panel: position, size and angle, buttons that line it up with the glyph, **Fade** to make it fainter or stronger, **Lock in place**, crop, replace and remove, and the note tools. A bar above the picture has **Fit to cap height**, **Crop**, **Lock**, **Fade** and **Remove**. Under the layers, **Send shape**, **Swap**, **Edit** and **Clear** work on the background.
+
+**Small sizes** in the new layout: choose **Font tech** at the bottom of the right panel, or take the TrueType hint tool. Set **Hints** to **Automatic**, **By hand** or **Off**; by hand, pick points and use **+ Stem**, **+ Snap** or **+ More**, with the preview size, rendering and hinted samples below. The same panel holds PostScript hints, the pixel preview, the pixel tool, PNG and SVG pictures and curve compatibility. Cards beside the letter show it at 12, 16, 24 and 48 px as an export hints it. **Done** returns to drawing.
+
 The new layout also puts the zoom and **View** buttons at the end of the tool bar, with the status line at the top of the canvas, and shows a bar above what you select with the Move tool:
 
 - **Whole shapes:** Join, Cut out, Mask (one shape), Flip and Make part.
@@ -1048,6 +1060,14 @@ Kernest makes colour fonts in the **COLRv1** format: glyphs built from coloured 
    - Gradients go through two or more colour stops, each with a palette colour, a position and an opacity.
    - **Stroke:** type a width to draw a line along the layer's paths, over the fill, in its own palette colour and opacity. **Left (inside)**, **Centred** and **Right (outside)** say which side of the path the line lies on; left and right follow the path's direction, so on an outline drawn the PostScript way left is inside. For a line only, set the fill's opacity to 0. Open paths can be stroked too.
 4. **On the canvas:** with the select tool, the colour layer you're editing shows knobs for its gradient. Drag the two ends of a linear gradient, or a radial gradient's centre and radius. A layer that looks the same in every master changes in all of them; one whose masters already differ changes in the current master only.
+
+With **New layout (preview)** switched on, colour is edited without opening **Paint…**:
+
+- The **Layers** tab lists the colour layers, top of the stack first, each with its picture. Click one to draw it, drag it to another place in the stack, or hide it from the canvas with the dot. **+ Colour layer** adds one; the first colour layer of a glyph comes from the **+** menu.
+- The right panel has **Fill** (Solid, Linear or Radial, the colour stops, the colour's value and **Fade**), **Font palette**, **Stroke**, **How it looks** (a short word on a light and a dark ground) and **Use on more glyphs**. With several masters, **Changes go to** picks **This master** or **All masters**.
+- Changing a colour's value changes the palette colour, so every glyph using it follows.
+- The bar over the canvas has **Solid**, **Gradient**, **Text colour**, **Copy colours to…** and **Duplicate layer**, which puts a copy of the layer just above it in every master.
+- **Copy colours to…** gives other glyphs the same paint and stroke, layer by layer from the bottom up. Layers a glyph doesn't have yet start as a copy of its own outline, extra layers are left alone, locked glyphs are skipped, and gradient points are scaled to each glyph's width. It is one undo step.
 
 By default a colour layer's paint is the same in every master. In the **Paint…** dialog the **Master** list lets you give one master its own paint — gradient points, stops and opacities — while the others keep theirs; **All masters** sets every master at once. Colour layers must match point for point across masters, like the outlines, and they interpolate in variable fonts.
 

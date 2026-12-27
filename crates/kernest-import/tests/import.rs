@@ -3161,6 +3161,7 @@ fn glyphs_round_trip_keeps_masks_annotations_images_virtual_masters_and_swaps() 
             angle: 0.0,
             crop: Some([0.0, 0.0, 400.0, 900.0]),
             locked: true,
+            fade: None,
         });
         l.hoi = vec![kernest_core::hoi::HoiCurve {
             axis: axis_tag.clone(),

@@ -2515,6 +2515,8 @@ pub fn set_glyph_no_autohint(
 #[serde(rename_all = "camelCase", default)]
 pub struct FilterParams {
     pub radius: f64,
+    /// Round Corners and Offset Curve: only these paths; all of them when absent.
+    pub paths: Option<Vec<usize>>,
     pub offset_x: f64,
     pub offset_y: f64,
     pub make_stroke: bool,
@@ -2546,6 +2548,7 @@ impl Default for FilterParams {
     fn default() -> Self {
         Self {
             radius: 0.0,
+            paths: None,
             offset_x: 0.0,
             offset_y: 0.0,
             make_stroke: false,
@@ -2690,13 +2693,15 @@ fn apply_filter(layer: &mut Layer, glyph: &str, name: &str, params: &FilterParam
             more::transform_metrics(layer, params.width_percent, params.lsb, params.rsb)
         }
         "interpolate-background" => more::interpolate_with_background(layer, params.percent),
-        "round-corners" => filters::round_corners(layer, params.radius, None) > 0,
+        "round-corners" => {
+            filters::round_corners(layer, params.radius, params.paths.as_deref()) > 0
+        }
         "offset-curve" => filters::offset_curve(
             layer,
             params.offset_x,
             params.offset_y,
             params.make_stroke,
-            None,
+            params.paths.as_deref(),
         ),
         _ => {
             let sel = unlocked_selection(layer);
@@ -4203,6 +4208,31 @@ mod path_edit_tests {
         };
         assert!(run_filter_in(&mut doc, "H", "m01", &[], "transformations", &bad, false).is_err());
         assert!(run_filter_in(&mut doc, "nope", "m01", &[], "round-corners", &p, false).is_err());
+    }
+
+    #[test]
+    fn round_corners_can_take_only_the_chosen_paths() {
+        let mut doc = Document::new(sample::sample_font(), None);
+        let nodes = |doc: &Document| -> Vec<usize> {
+            doc.font.glyph("H").unwrap().layers[0]
+                .shapes
+                .iter()
+                .filter_map(|s| match s {
+                    Shape::Path(p) => Some(p.nodes.len()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let before = nodes(&doc);
+        let params = FilterParams {
+            radius: 10.0,
+            paths: Some(vec![1]),
+            ..Default::default()
+        };
+        run_filter_in(&mut doc, "H", "m01", &[], "round-corners", &params, true).unwrap();
+        let after = nodes(&doc);
+        assert_eq!(after[0], before[0]);
+        assert!(after[1] > before[1]);
     }
 
     #[test]

@@ -32,6 +32,11 @@ fn normalise(axes: &[SmartAxis], values: &BTreeMap<String, f64>) -> Location {
         .collect()
 }
 
+/// Whether a pole's points pair up with its master layer's, so the two can be mixed.
+pub fn pole_matches(master: &Layer, pole: &Layer) -> bool {
+    compare("pole", master, "master", pole).is_empty()
+}
+
 /// A plain copy of a layer for drawing (no layer id or position).
 fn plain(l: &Layer, master_id: &str) -> Layer {
     let mut out = l.clone();

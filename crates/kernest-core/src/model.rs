@@ -1428,6 +1428,9 @@ pub struct LayerImage {
     pub crop: Option<[f64; 4]>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    /// How far the picture is faded in the editor, in percent; `None` is the usual 45.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade: Option<f64>,
 }
 
 fn one() -> f64 {
@@ -2415,5 +2418,24 @@ mod name_record_tests {
         assert!(NameRecord::parse("0 2; x").is_err());
         assert!(NameRecord::parse("0;  ").is_err());
         assert!(NameRecord::parse("70000; x").is_err());
+    }
+}
+
+#[cfg(test)]
+mod picture_fade_tests {
+    use super::LayerImage;
+
+    #[test]
+    fn a_picture_saves_its_fade_only_when_set() {
+        let plain: LayerImage = serde_json::from_str(r#"{"path":"a.png","x":0,"y":0}"#).unwrap();
+        assert_eq!(plain.fade, None);
+        assert!(!serde_json::to_string(&plain).unwrap().contains("fade"));
+        let faded = LayerImage {
+            fade: Some(70.0),
+            ..plain
+        };
+        let back: LayerImage =
+            serde_json::from_str(&serde_json::to_string(&faded).unwrap()).unwrap();
+        assert_eq!(back, faded);
     }
 }

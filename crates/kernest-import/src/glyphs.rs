@@ -2209,6 +2209,7 @@ fn image_in(ld: &glyphs_reader::Plist) -> Option<kernest_core::LayerImage> {
         angle,
         crop,
         locked: bi.get("locked").and_then(num).is_some_and(|v| v != 0.0),
+        fade: None,
     })
 }
 

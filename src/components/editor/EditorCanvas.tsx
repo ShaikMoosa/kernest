@@ -121,7 +121,13 @@ interface Props {
   preview: EditPath | null;
   hoverPath: number | null;
   alignGhost: LayerView | null;
+  /** What an effect being tried would turn the glyph into. */
+  effectPreview?: string | null;
   knobPaint: Paint | null;
+  /** Colour layers not to draw, by key. */
+  hiddenColours?: ReadonlySet<string>;
+  /** Draws the colours as they will look, with nothing faded. */
+  fullColour?: boolean;
   currentLayer: LayerInfo | undefined;
   altDown: boolean;
   pendingOut: Pt | null;
@@ -158,6 +164,8 @@ interface Props {
   hoiKnobs: () => { pi: number; ni: number; p0: [number, number]; p1?: [number, number] | undefined; down?: [number, number] | undefined; kind: HoiKind | null; mid: [number, number]; }[];
   hoiSel: { pi: number; ni: number; } | null;
   ttPreview: TtPreview | null;
+  /** The new layout's Small sizes view shows the hinted pixels with any tool. */
+  techView?: boolean;
   ttCells: { cells: [number, number][]; left: number; right: number; top: number; bottom: number; } | null;
   ttShow: { unhinted: boolean; hinted: boolean; points: boolean; };
   ttAxis: "y" | "x";
@@ -276,7 +284,10 @@ export function EditorCanvas({
   preview,
   hoverPath,
   alignGhost,
+  effectPreview,
   knobPaint,
+  hiddenColours,
+  fullColour,
   currentLayer,
   altDown,
   pendingOut,
@@ -313,6 +324,7 @@ export function EditorCanvas({
   hoiKnobs,
   hoiSel,
   ttPreview,
+  techView,
   ttCells,
   ttShow,
   ttAxis,
@@ -498,7 +510,7 @@ export function EditorCanvas({
           <g transform={world} pointerEvents="none">
             <g transform={`translate(${im.x + off.dx} ${im.y + off.dy}) rotate(${im.angle ?? 0}) scale(${im.scaleX} ${-im.scaleY})`}>
               <clipPath id={clipId}><rect x={crop[0]} y={-(crop[1] + crop[3])} width={crop[2]} height={crop[3]} /></clipPath>
-              <image href={imageData!.dataUrl!} x={0} y={-h} width={w} height={h} clipPath={`url(#${clipId})`} preserveAspectRatio="none" className={`layer-image${im.locked ? " is-locked" : ""}`} />
+              <image href={imageData!.dataUrl!} x={0} y={-h} width={w} height={h} clipPath={`url(#${clipId})`} preserveAspectRatio="none" className={`layer-image${im.locked ? " is-locked" : ""}`} style={{ opacity: 1 - (im.fade ?? 45) / 100 }} />
               <rect x={crop[0]} y={-(crop[1] + crop[3])} width={crop[2]} height={crop[3]} className={`layer-image-frame${imgSel ? " is-selected" : ""}`} vectorEffect="non-scaling-stroke" />
             </g>
           </g>
@@ -656,12 +668,16 @@ export function EditorCanvas({
         {preview && <path d={pathsToSvg([preview])} className="preview-outline" />}
         {hoverPath !== null && paths[hoverPath] && <path d={pathsToSvg([paths[hoverPath]])} className="hover-outline" pointerEvents="none" />}
         {alignGhost && <path d={pathsToSvg(alignGhost.paths) + alignGhost.componentSvg} className="preview-outline" pointerEvents="none" />}
+        {effectPreview != null && <g pointerEvents="none">
+          <path d={effectPreview} className="effect-new" fillRule="nonzero" />
+          <path d={pathsToSvg(paths) + layer.componentSvg} className="effect-old" />
+        </g>}
       </g>
       {/* Colour layers, over the glyph's fill, under its points */}
       {(layer?.colorLayers?.length ?? 0) > 0 && (
         <g transform={`translate(${view.ox} ${view.oy}) scale(${view.s} ${view.s})`} pointerEvents="none">
-          <ColorGlyph layers={(layer?.colorLayers ?? []).map((l) => (knobPaint && l.key === masterId ? { ...l, paint: knobPaint } : l))} palette={layer?.palette ?? []}
-            opacity={currentLayer?.kind === "color" ? 0.55 : 0.35} highlight={currentLayer?.kind === "color" ? masterId : undefined} />
+          <ColorGlyph layers={(layer?.colorLayers ?? []).filter((l) => !hiddenColours?.has(l.key)).map((l) => (knobPaint && l.key === masterId ? { ...l, paint: knobPaint } : l))} palette={layer?.palette ?? []}
+            opacity={fullColour ? 1 : currentLayer?.kind === "color" ? 0.55 : 0.35} highlight={!fullColour && currentLayer?.kind === "color" ? masterId : undefined} />
         </g>
       )}
       {/* Alt+hover: the space between the selection and the shape under the pointer. */}
@@ -701,7 +717,7 @@ export function EditorCanvas({
         return label || lock ? <g key={`cl${i}`}>{lock}{label}</g> : null;
       })}
       {/* Handles and nodes */}
-      {showNodes && <>
+      {showNodes && effectPreview == null && <>
         {paths.map((p, pi) => p.nodes.map((n, ni) => {
           if (isOn(n)) return null;
           const owner = handleOwner(p, ni);
@@ -937,7 +953,7 @@ export function EditorCanvas({
           </g>
         );
       })}
-      {activeTool === "tt" && (() => {
+      {(activeTool === "tt" || techView) && (() => {
         // SMO-72: the hints of the chosen direction, and the picked nodes.
         const at = (r?: NodeRef | null) => {
           const n = r ? paths[r[0]]?.nodes[r[1]] : undefined;

@@ -1087,6 +1087,43 @@ pub fn composite_parts(font: &Font, name: &str) -> Option<Vec<String>> {
     Some(parts)
 }
 
+/// Accented glyphs that `mark` could still build: missing or empty, their base
+/// drawn in this font, and of the same letter case as `like` (the glyph the mark
+/// is already on). In code point order, at most `limit`, each with its character.
+pub fn mark_suggestions(font: &Font, mark: &str, like: &str, limit: usize) -> Vec<(String, char)> {
+    let upper = |n: &str| n.chars().next().is_some_and(char::is_uppercase);
+    let drawn = |n: &str| {
+        font.glyph(n)
+            .is_some_and(|g| g.layers.iter().any(|l| !l.shapes.is_empty()))
+    };
+    let mut out = Vec::new();
+    // Latin-1 and the Latin extensions, where one letter and one mark make a glyph.
+    for cp in (0xC0..0x250).chain(0x1E00..0x1F00) {
+        if out.len() >= limit {
+            break;
+        }
+        let (Some(name), Some(c)) = (crate::decompose::composite_name(cp), char::from_u32(cp))
+        else {
+            continue;
+        };
+        // Some fonts name it `uni00C1`.
+        let taken = font
+            .glyphs
+            .iter()
+            .any(|g| g.unicodes.iter().any(|u| u.0 == cp));
+        if upper(name) != upper(like) || drawn(name) || (taken && font.glyph(name).is_none()) {
+            continue;
+        }
+        let Some(parts) = composite_parts(font, name) else {
+            continue;
+        };
+        if parts.len() == 2 && parts[1] == mark && drawn(&parts[0]) {
+            out.push((name.to_string(), c));
+        }
+    }
+    out
+}
+
 /// The result of building composites.
 #[derive(Debug, Clone)]
 pub struct Composites {
