@@ -1712,6 +1712,9 @@ export interface Backend {
   /** Reorders the working glyphs; export follows the new order. */
   setGlyphOrder(order: string[]): Promise<FontInfo>;
   compatibility(): Promise<{ glyph: string; issues: string[] }[]>;
+  /** The glyphs whose masters don't match (Masters › "Do the masters match?"). */
+  /** With `glyph`, only that glyph is checked. */
+  mastersMatch(glyph?: string): Promise<Mismatch[]>;
   /** Compiles a variable font and/or static fonts (TrueType) into `outDir`. */
   exportFont(variable: boolean, statics: boolean, outDir: string, options?: ExportFormats, instances?: string[]): Promise<ExportReport>;
   /** Writes editable UFO sources and a designspace into `outDir`. */
@@ -2527,6 +2530,7 @@ const tauriBackend: Backend = {
   saveQualityReport: (path, report) => invoke("save_quality_report", { path, report }),
   setGlyphOrder: (order) => invoke("set_glyph_order", { order }),
   compatibility: () => invoke("compatibility"),
+  mastersMatch: (glyph) => invoke("masters_match", { glyph }),
   exportFont: (variable, statics, outDir, options, instances) => invoke("export_font", { variable, statics, outDir, ...options, instances }),
   testInstall: (instances) => invoke("test_install", { instances }),
   testUninstall: () => invoke("test_uninstall"),
@@ -2735,6 +2739,13 @@ interface Snapshot {
   paths: EditPath[];
   components: ComponentEdit[];
   hints?: Hint[];
+}
+
+/** A glyph whose masters don't match, with the first thing wrong and whether it can be repaired. */
+export interface Mismatch {
+  glyph: string;
+  message: string;
+  fixable: boolean;
 }
 
 /** One segment in the master compatibility view (Handbook 10.5.4). */
@@ -3949,6 +3960,9 @@ const mockBackend: Backend = {
   },
   async decomposeComponents() {
     throw "Building composites needs the desktop app (npm run tauri dev).";
+  },
+  async mastersMatch() {
+    return [];
   },
   async compatibility() {
     return [];
