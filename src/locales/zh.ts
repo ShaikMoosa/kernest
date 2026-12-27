@@ -4062,6 +4062,7 @@ export const zh: Dict = {
   "Drag to see any weight, live": "拖动即可实时查看任意字重",
   "Play": "播放",
   "Save as style": "保存为样式",
+  "Already a style: {name}": "已是样式：{name}",
   "Rename and organise": "重命名与整理",
   "Organise": "整理",
   "Order": "顺序",

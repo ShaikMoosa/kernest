@@ -4426,6 +4426,7 @@ export const ar: Dict = {
   "Drag to see any weight, live": "اسحب لترى أي وزن مباشرةً",
   "Play": "تشغيل",
   "Save as style": "حفظ كنمط",
+  "Already a style: {name}": "هذا نمط بالفعل: {name}",
   "Rename and organise": "إعادة التسمية والتنظيم",
   "Organise": "التنظيم",
   "Order": "الترتيب",

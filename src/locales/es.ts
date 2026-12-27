@@ -4226,6 +4226,7 @@ export const es: Dict = {
   "Drag to see any weight, live": "Arrastra para ver cualquier peso en directo",
   "Play": "Reproducir",
   "Save as style": "Guardar como estilo",
+  "Already a style: {name}": "Ya es un estilo: {name}",
   "Rename and organise": "Renombrar y organizar",
   "Organise": "Organizar",
   "Order": "Orden",

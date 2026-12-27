@@ -173,3 +173,11 @@ export function starPath(at: Pt, outer: number, inner: number): string {
   }
   return `M${pts.join("L")}Z`;
 }
+
+/**
+ * After a mouse click a button gives the keyboard back to the canvas, so Space and
+ * Enter keep their editing meaning. Pressed from the keyboard, it keeps focus.
+ */
+export function dropMouseFocus(e: { detail: number; currentTarget: HTMLElement }) {
+  if (e.detail > 0) e.currentTarget.blur();
+}

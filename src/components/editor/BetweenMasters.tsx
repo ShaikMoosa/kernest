@@ -3,6 +3,7 @@ import { backend, type Axis, type LayerView, type Location, type TextLayout } fr
 import { locationToDesign } from "../../lib/axisMap";
 import { stripText, styleName } from "../../lib/betweenMasters";
 import { t } from "../../lib/i18n";
+import { dropMouseFocus } from "./shared";
 
 /** How long each frame of Play stays on screen. */
 const FRAME_MS = 50;
@@ -13,20 +14,24 @@ const FRAMES = 60;
  * Masters › Edit, under the columns: a word at any place between the masters,
  * which can be played through and kept as a style.
  */
-export function BetweenMasters({ glyph, names, masterId, version, edited, onSaved, onError }: {
+export function BetweenMasters({ active, glyph, names, masterId, version, edited, onSaved, onError }: {
+  /** False while another tab is in front: Play stops. */
+  active: boolean;
   glyph: string;
   names: ReadonlySet<string>;
   masterId: string;
   version: number;
   /** The layer on the canvas: each change to it redraws the word. */
   edited: LayerView;
-  onSaved: (name: string) => void;
+  /** `already`: the place was a style before, so nothing was added. */
+  onSaved: (name: string, already: boolean) => void;
   onError: (e: unknown) => void;
 }) {
   const [axes, setAxes] = useState<Axis[]>([]);
   const [location, setLocation] = useState<Location>({});
   const [layout, setLayout] = useState<TextLayout | null>(null);
   const [playing, setPlaying] = useState(false);
+  if (playing && !active) setPlaying(false);
   const rising = useRef(true);
   /** Requests are numbered, so a drag shows each answer and never an older one. */
   const asked = useRef(0);
@@ -78,10 +83,10 @@ export function BetweenMasters({ glyph, names, masterId, version, edited, onSave
       const rounded = Object.fromEntries(axes.map((a) => [a.tag, Math.round(location[a.tag] ?? a.default)]));
       const at = locationToDesign(info.axes, rounded);
       const same = info.instances.find((i) => info.axes.every((a) => Math.abs((i.location[a.tag] ?? 0) - at[a.tag]) < 0.5));
-      if (same) return onSaved(same.name);
+      if (same) return onSaved(same.name, true);
       const name = styleName(rounded, info.instances.map((i) => i.name), (n) => t("Instance {n}", { n }));
       await backend.setInstances([...info.instances, { name, location: at, export: true }]);
-      onSaved(name);
+      onSaved(name, false);
     } catch (e) {
       onError(e);
     }
@@ -103,8 +108,8 @@ export function BetweenMasters({ glyph, names, masterId, version, edited, onSave
         <strong>{t("Between masters")}</strong>
         <span className="muted">{t("Drag to see any weight, live")}</span>
         <span className="spacer" />
-        <button type="button" className="btn btn-secondary btn-sm" aria-pressed={playing} onClick={() => setPlaying((p) => !p)}>{playing ? t("Stop") : `▶ ${t("Play")}`}</button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={save}>{t("Save as style")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" aria-pressed={playing} onClick={(e) => { dropMouseFocus(e); setPlaying((p) => !p); }}>{playing ? t("Stop") : `▶ ${t("Play")}`}</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={(e) => { dropMouseFocus(e); save(); }}>{t("Save as style")}</button>
       </div>
       {axes.map((a) => (
         <label key={a.tag} className="between-axis">
