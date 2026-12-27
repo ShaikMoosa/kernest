@@ -723,6 +723,24 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .fs-slider { display: grid; grid-template-columns: 1fr auto; gap: var(--k-space-4) var(--k-space-8); }
 .fs-slider input { grid-column: 1 / -1; width: 100%; margin: 0; }
 @media (max-width: 1100px) { .fs-body { grid-template-columns: minmax(0, 1fr); } }
+/* Features (SMO-537). `ff-plain` is today's section, which needs no box of its own. */
+.ff-plain { display: contents; }
+.ff-page { display: flex; flex-direction: column; gap: var(--k-space-16); flex: none; }
+.ff-page .fi-head p { margin: 0; }
+.ff-main { display: flex; flex-direction: column; gap: var(--k-space-16); min-width: 0; }
+.ff-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--k-space-12); }
+.ff-card.is-selected { border-color: var(--k-accent-default); }
+.ff-card.is-missing { border-style: dashed; }
+.ff-card p, .ff-title h3 { margin: 0; }
+.ff-title { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
+.ff-pick { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ff-tag { padding: 2px 6px; border-radius: var(--k-radius-md); background: var(--k-bg-subtle); font-size: 11px; }
+.ff-example { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ff-text { width: 100%; resize: vertical; padding: var(--k-space-8); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); background: var(--k-bg-surface); color: inherit; }
+.ff-shaped { overflow: auto; flex: none; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); }
+.ff-shaped svg { display: block; fill: currentColor; }
+.ff-order { list-style: none; margin: 0; padding: 0; }
+.fs-side > h3.k-label { margin: 0; }
 /* Heights and lines (SMO-537). */
 .fm-page { display: flex; flex-direction: column; gap: var(--k-space-16); flex: none; }
 .fontinfo-scroll:not([data-show="lines"]):not([data-show="all"]) .fm-page { display: none; }

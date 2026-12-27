@@ -394,6 +394,7 @@ interface Props {
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
   onGenerateInstances: () => void;
+  onImportFeatures: () => void;
 }
 
 /** The new layout's two lists of pages (docs/redesign-plan.md, stage 6). */
@@ -729,7 +730,7 @@ function TtSettings({ params, masters, onSave }: { params: CustomParameter[]; ma
   );
 }
 
-export function FontInfoView({ version, group, onGroup: setGroup, asked, onChanged, onError, onGenerateInstances }: Props) {
+export function FontInfoView({ version, group, onGroup: setGroup, asked, onChanged, onError, onGenerateInstances, onImportFeatures }: Props) {
   const simple = useSimpleMode();
   const newLayout = useNewLayout();
   const [picked, setPicked] = useState(0);
@@ -1719,7 +1720,8 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           )}
         </section>
 
-        <div className="fi-group-wrap" data-group="features"><FeaturesSection version={version} onChanged={onChanged} onError={onError} /></div>
+        <div className="fi-group-wrap" data-group="features"><FeaturesSection version={version} onChanged={onChanged} onError={onError}
+          cards={newLayout ? { masterId: info.masters[0]?.id ?? "", onImport: onImportFeatures } : undefined} /></div>
 
         <section className="fi-section" data-group="other" aria-labelledby="fi-order">
           <div className="fi-head">

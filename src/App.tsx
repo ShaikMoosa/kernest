@@ -2001,7 +2001,7 @@ export default function App() {
   const searchPlaces = (): SettingsPlace[] => [
     ...settingsTabs().map(({ id, label }) => ({ path: t("Settings"), label, onSelect: () => openSettingsAt(id) })),
     // The new name, with the old one still findable.
-    ...(font ? infoGroups(newLayout).map(({ id, label }) => ({ path: t("Font settings"), label, oldNames: !newLayout ? [] : id === "general" ? [t("General")] : id === "exports" ? [t("Styles (instances)")] : [], onSelect: () => openInfoAt(id) })) : []),
+    ...(font ? infoGroups(newLayout).map(({ id, label }) => ({ path: t("Font settings"), label, oldNames: !newLayout ? [] : id === "general" ? [t("General")] : id === "exports" ? [t("Styles (instances)")] : id === "features" ? [t("OpenType features")] : [], onSelect: () => openInfoAt(id) })) : []),
   ];
   const checkUpdatesNow = async () => {
     try {
@@ -2311,7 +2311,7 @@ export default function App() {
           {tabs.map((id) => (
             <div key={id} className="tab-panel" hidden={active !== id}>
               {id === "info" ? (
-                <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} />
+                <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} onImportFeatures={importFeatures} />
               ) : id === "preview" ? (
                 <PreviewScreen visible={active === id} source={previewSource} masterId={font.masterId} version={docVersion} glyph={lastGlyph} paragraph={paragraphAsked} onOpenGlyph={openGlyph}
                   onOpenWindow={isTauri ? openPreviewWindow : undefined} />

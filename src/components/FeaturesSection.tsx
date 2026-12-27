@@ -2,6 +2,9 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { backend, type DocStatus, type FeatureSnippet, type FeaturesView } from "../lib/backend";
 import { featureOutline, insertSnippet, moveItem } from "../lib/featureList";
 import { t, translateMessage } from "../lib/i18n";
+import { FeatureCards } from "./font/FeatureCards";
+import { AddIcon } from "./Icons";
+import { Segmented } from "./ui/Segmented";
 
 /** Must match the line-height of .fea-gutter and .fea-area in app.css. */
 const LINE_HEIGHT = 20;
@@ -10,6 +13,8 @@ interface Props {
   version: number;
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
+  /** The new layout's cards, with the code one switch away. */
+  cards?: { masterId: string; onImport: () => void };
 }
 
 /** The token around `at` in `text`: $name, ${expr} or $[predicate]; null if none. */
@@ -40,7 +45,8 @@ export function tokenAt(text: string, at: number): string | null {
 }
 
 /** Font Info · Features: automatic switches, generated code, and the hand-written editor. */
-export function FeaturesSection({ version, onChanged, onError }: Props) {
+export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
+  const [mode, setMode] = useState<"cards" | "code">("cards");
   const [view, setView] = useState<FeaturesView | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
   // Draft while editing, kept in a ref so a toggle landing mid-edit doesn't lose it.
@@ -146,9 +152,43 @@ export function FeaturesSection({ version, onChanged, onError }: Props) {
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(r.caret, r.caret); });
   };
 
+  const bar = cards && (
+    <div className="fi-head">
+      <div>
+        <h2 id="fi-features" className="k-subtitle">{t("Features")}</h2>
+        <p className="k-caption muted">{t("Clever things your font does while people type (OpenType features)")}</p>
+      </div>
+      <span className="spacer" />
+      <Segmented label={t("Feature view")} options={[{ value: "cards", label: t("Cards") }, { value: "code", label: t("Code") }]} value={mode} onChange={setMode} />
+      <button type="button" className="btn btn-primary btn-sm" onClick={() => { setMode("code"); if (!snippets) openSnippets(); }}>
+        <AddIcon size={14} /> {t("Feature")}
+      </button>
+    </div>
+  );
+  if (cards && mode === "cards") {
+    return (
+      <div className="ff-page">
+        {bar}
+        {view.diagnostics.length > 0 && (
+          <button type="button" className="fea-diag" onClick={() => setMode("code")}>{t("The feature code has errors. Open Code to see them.")}</button>
+        )}
+        {updated && <output className="k-caption muted">{updated}</output>}
+        <FeatureCards view={view} text={text} masterId={cards.masterId} version={version} onToggle={toggle} onReorder={reorder} onUpdate={update} onImport={cards.onImport}
+          onEdit={(tag, code) => {
+            // The block becomes hand-written code, which replaces the generated one.
+            if (!view.handwritten.includes(tag)) setDraft(`${text.trim() === "" ? "" : `${text.trimEnd()}\n\n`}${code}\n`);
+            setMode("code");
+          }} />
+        {draft !== null && <p className="k-caption muted">{t("The code has changes you haven't applied. Open Code to apply or discard them.")}</p>}
+      </div>
+    );
+  }
+
   return (
+    <div className={cards ? "ff-page" : "ff-plain"}>
+    {bar}
     <section className="fi-section" aria-labelledby="fi-features">
-      {head}
+      {!cards && head}
       <div className="fea-toolbar">
         <button type="button" className="btn btn-secondary btn-sm" onClick={update}
           title={view.pending.length > 0
@@ -313,5 +353,6 @@ export function FeaturesSection({ version, onChanged, onError }: Props) {
         </div>
       )}
     </section>
+    </div>
   );
 }

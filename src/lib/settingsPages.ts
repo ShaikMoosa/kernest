@@ -21,7 +21,7 @@ export const infoGroups = (newLayout = false) => [
   { id: "axes", label: t("Axes") },
   { id: "masters", label: t("Weights (masters)") },
   { id: "exports", label: newLayout ? t("Styles") : t("Styles (instances)") },
-  { id: "features", label: t("OpenType features") },
+  { id: "features", label: newLayout ? t("Features") : t("OpenType features") },
   { id: "params", label: t("Custom parameters") },
   { id: "other", label: t("Other") },
   { id: "notes", label: t("Notes") },
