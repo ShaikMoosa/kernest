@@ -1,0 +1,347 @@
+// The new layout's Groups screen (SMO-536): kerning groups as cards, one side at a time.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { backend, type DocStatus, type FontView, type GlyphSummary } from "../lib/backend";
+import { t, tn } from "../lib/i18n";
+import { ContextMenu } from "./ContextMenu";
+import { AddIcon, CloseIcon, SearchIcon } from "./Icons";
+import { Segmented } from "./ui/Segmented";
+import { Switch } from "./ui/Switch";
+
+type Side = "right" | "left";
+/** How many ungrouped letters are listed before the search has to narrow them. */
+const LOOSE_SHOWN = 80;
+
+const groupOf = (g: GlyphSummary, side: Side) => (side === "right" ? g.rightGroup : g.leftGroup);
+
+/** The glyphs typed into "Add": names, or else the characters of each word. */
+function typed(text: string, glyphs: GlyphSummary[]): string[] {
+  return [...new Set(text.split(/\s+/).filter(Boolean).flatMap((word) => {
+    const named = glyphs.find((g) => g.name === word);
+    return named ? [named.name] : [...word].flatMap((c) => glyphs.filter((g) => g.character === c).map((g) => g.name));
+  }))];
+}
+
+/** The glyphs whose spacing follows another's, by the glyph they follow. */
+function linked(glyphs: GlyphSummary[]) {
+  const names = new Set(glyphs.map((g) => g.name));
+  const follow = new Map<string, { followers: string[]; waiting: boolean }>();
+  for (const g of glyphs) {
+    const refs = new Set(Object.values(g.metricsKeys ?? {}).map((key) => key?.match(/^==?\|?([^-+*/@|=\d][^-+*/@|=]*)/)?.[1]?.trim()));
+    for (const ref of refs) {
+      if (!ref || !names.has(ref) || ref === g.name) continue;
+      const entry = follow.get(ref) ?? { followers: [], waiting: false };
+      entry.followers.push(g.name);
+      entry.waiting ||= !!g.metricsOutOfSync;
+      follow.set(ref, entry);
+    }
+  }
+  return [...follow];
+}
+
+function Letter({ glyph, asc, desc }: { glyph: GlyphSummary; asc: number; desc: number }) {
+  return glyph.svg
+    ? <svg viewBox={`0 ${-asc} ${Math.max(1, glyph.width)} ${asc - desc}`} aria-hidden="true"><path d={glyph.svg} transform="scale(1 -1)" /></svg>
+    : <span aria-hidden="true">{glyph.character?.trim() || glyph.name}</span>;
+}
+
+/** A text field that writes on Enter or on leaving it, and gives back the old text on Esc. */
+function Field({ label, value, disabled, onCommit }: { label: string; value: string; disabled?: boolean; onCommit: (text: string) => void }) {
+  const [text, setText] = useState(value);
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    setText(value);
+  }
+  return (
+    <input className="metric-input" aria-label={label} value={text} disabled={disabled} onChange={(e) => setText(e.target.value)}
+      onBlur={() => { if (text !== value) { onCommit(text.trim()); setText(value); } }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") setText(value);
+      }} />
+  );
+}
+
+/** Puts the keyboard in the field as it opens (a stable ref, so only then). */
+const focusField = (el: HTMLInputElement | null) => el?.focus();
+
+interface Props {
+  modes?: React.ReactNode;
+  masterId: string;
+  version: number;
+  onChanged: (status: DocStatus) => void;
+  onError: (e: unknown) => void;
+}
+
+export function GroupsView({ modes, masterId, version, onChanged, onError }: Props) {
+  const [font, setFont] = useState<FontView | null>(null);
+  const [side, setSide] = useState<Side>("right");
+  const [picked, setPicked] = useState<string | null>(null);
+  const [letter, setLetter] = useState<string | null>(null);
+  // Groups made here that have no letters yet: a group exists in the font only through them.
+  const [drafts, setDrafts] = useState<string[]>([]);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [allMasters, setAllMasters] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; group: string } | null>(null);
+  const [drag, setDrag] = useState<{ name: string; x: number; y: number } | null>(null);
+  const [edits, setEdits] = useState(0);
+  useEffect(() => {
+    let live = true;
+    backend.fontView(masterId).then((view) => { if (live) setFont(view); }, onError);
+    return () => { live = false; };
+  }, [masterId, version, edits, onError]);
+
+  const glyphs = useMemo(() => font?.glyphs ?? [], [font]);
+  const asc = font?.metrics.ascender ?? 800, desc = font?.metrics.descender ?? -200;
+  const groups = useMemo(() => {
+    const all = new Map<string, GlyphSummary[]>();
+    for (const g of glyphs) {
+      const name = groupOf(g, side);
+      if (name) all.set(name, [...(all.get(name) ?? []), g]);
+    }
+    for (const name of drafts) if (!all.has(name)) all.set(name, []);
+    return all;
+  }, [glyphs, side, drafts]);
+  const current = picked && groups.has(picked) ? picked : groups.keys().next().value ?? null;
+  const members = current ? groups.get(current)! : [];
+  // The letter the group is named after speaks for its spacing, else the first one.
+  const key = members.find((g) => g.name === current) ?? members[0];
+  const others = members.filter((g) => g !== key);
+  const metric = side === "right" ? "rsb" : "lsb";
+  const keySide = side === "right" ? "right" : "left";
+  const keptSame = !!key && others.length > 0 && others.every((g) => g.metricsKeys?.[keySide] === `=${key.name}`);
+  const loose = glyphs.filter((g) => !groupOf(g, side) && g.svg && (!query || g.name.includes(query) || g.character === query));
+  const follow = useMemo(() => linked(glyphs), [glyphs]);
+
+  const run = useCallback(async (task: () => Promise<DocStatus[]>) => {
+    try {
+      for (const status of await task()) onChanged(status);
+    } catch (e) {
+      onError(e);
+    }
+    setEdits((n) => n + 1);
+  }, [onChanged, onError]);
+
+  /** Puts glyphs in a group of this side, or with "" takes them out: one undo step. */
+  const regroup = (names: string[], group: string) => run(async () => [await backend.setGlyphsGroups(names, side === "left" ? group : null, side === "right" ? group : null)]);
+  const move = (name: string, group: string) => {
+    const glyph = glyphs.find((g) => g.name === name);
+    if (!glyph || (groupOf(glyph, side) ?? "") === group) return;
+    if (group) setPicked(group);
+    return regroup([name], group);
+  };
+  const add = (group: string, text: string) => {
+    setAdding(null);
+    const names = typed(text, glyphs);
+    if (!names.length) return text.trim() ? setNote(t("No glyph is called that.")) : undefined;
+    setPicked(group);
+    return regroup(names, group);
+  };
+  const newGroup = () => {
+    setNote(null);
+    // A picked letter without a group starts one under its own name.
+    const own = glyphs.find((g) => g.name === letter && !groupOf(g, side));
+    if (own && !groups.has(own.name)) {
+      setPicked(own.name);
+      return regroup([own.name], own.name);
+    }
+    let n = 1;
+    while (groups.has(`group${n}`)) n++;
+    setDrafts([...drafts, `group${n}`]);
+    setPicked(`group${n}`);
+  };
+  const rename = (from: string, to: string) => {
+    const name = to.replace(/^@/, "");
+    if (!name || name === from) return;
+    setPicked(name);
+    if (!groups.get(from)?.length) return setDrafts(drafts.map((d) => (d === from ? name : d)));
+    return run(async () => [await backend.renameKerningGroup(side, from, name)]);
+  };
+  const removeGroup = (name: string) => {
+    setDrafts(drafts.filter((d) => d !== name));
+    const names = (groups.get(name) ?? []).map((g) => g.name);
+    if (names.length) return regroup(names, "");
+  };
+
+  /** Writes the side's space to the letter that speaks for the group; followers then update. */
+  const space = (text: string) => {
+    const value = Number(text.replace("−", "-"));
+    if (!key || !text || !Number.isFinite(value)) return onError(t("Enter a number, such as 40 or -40."));
+    return run(async () => {
+      const masters = allMasters ? (await backend.fontInfo()).masters.map((m) => m.id) : [masterId];
+      for (const id of masters) onChanged((await backend.setMetric(key.name, id, metric, value)).status);
+      return keptSame ? [(await backend.updateMetricsFor(others.map((g) => g.name))).status] : [];
+    });
+  };
+  /** Links every other letter's side to the key letter with a metrics key, or unlinks them. */
+  const keepSame = (on: boolean) => key && run(async () => {
+    for (const g of others) {
+      if (on || g.metricsKeys?.[keySide] === `=${key.name}`) onChanged((await backend.setMetricsKey(g.name, masterId, metric, on ? `=${key.name}` : null)).status);
+    }
+    return [];
+  });
+  const updateAll = () => run(async () => {
+    const result = await backend.updateMetrics();
+    setNote(result.problems.join(" · ") || null);
+    return [result.status];
+  });
+
+  // Dragging by pointer: the desktop window keeps HTML drag and drop for files.
+  const dragged = useRef(false);
+  const startDrag = (e: React.PointerEvent, name: string) => {
+    if (e.button !== 0) return;
+    const { clientX: x0, clientY: y0 } = e;
+    dragged.current = false;
+    const moved = (ev: PointerEvent) => {
+      if (!dragged.current && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+      dragged.current = true;
+      setDrag({ name, x: ev.clientX, y: ev.clientY });
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", moved);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("keydown", escape);
+      setDrag(null);
+    };
+    const up = (ev: PointerEvent) => {
+      stop();
+      const to = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-drop]")?.dataset.drop;
+      if (dragged.current && to !== undefined) move(name, to);
+    };
+    const escape = (ev: KeyboardEvent) => { if (ev.key === "Escape") stop(); };
+    window.addEventListener("pointermove", moved);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("keydown", escape);
+  };
+
+  const tile = (g: GlyphSummary, group: string) => (
+    <button key={g.name} type="button" className={`group-tile${letter === g.name ? " is-selected" : ""}`} aria-pressed={letter === g.name} aria-label={g.name} title={g.name}
+      onPointerDown={(e) => startDrag(e, g.name)} onClick={() => { setLetter(letter === g.name ? null : g.name); if (group) setPicked(group); }}
+      onKeyDown={(e) => { if (group && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); move(g.name, ""); } }}>
+      <Letter glyph={g} asc={asc} desc={desc} />
+    </button>
+  );
+  const addField = (group: string) => (
+    <input ref={focusField} className="metric-input group-add-field" aria-label={t("Letters or glyph names")} placeholder={t("Letters or glyph names")}
+      onBlur={(e) => add(group, e.target.value)} onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") { e.currentTarget.value = ""; e.currentTarget.blur(); }
+      }} />
+  );
+  const sideName = side === "right" ? t("right side") : t("left side");
+  const widest = Math.max(1, ...members.map((g) => g.width));
+
+  return (
+    <div className="kerningview groups-screen">
+      <aside className="pairs-sidebar" aria-label={t("Without a group")} data-drop="">
+        {modes}
+        <section>
+          <h3 className="k-body-strong">{t("Without a group")}</h3>
+          <label className="search"><SearchIcon /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Find a glyph")} aria-label={t("Find a glyph")} /></label>
+          <div className="group-tiles">{loose.slice(0, LOOSE_SHOWN).map((g) => tile(g, ""))}</div>
+          {loose.length > LOOSE_SHOWN && <p className="k-caption muted">{t("{count} more: search to find them.", { count: loose.length - LOOSE_SHOWN })}</p>}
+        </section>
+        <section>
+          <h3 className="k-body-strong">{t("Linked spacing")}</h3>
+          {follow.length === 0 && <p className="k-caption muted">{t("No letter follows another's spacing yet.")}</p>}
+          {follow.map(([ref, { followers, waiting }]) => (
+            <div key={ref} className="pairs-row">
+              <bdi className="k-caption">{ref} → {followers.join(", ")}</bdi>
+              <span className={`pill ${waiting ? "pill-exception" : "pill-group"}`}>{waiting ? t("Waiting") : t("In sync")}</span>
+            </div>
+          ))}
+          {follow.length > 0 && <button type="button" className="btn btn-secondary btn-sm" onClick={updateAll}>{t("Update all")}</button>}
+        </section>
+      </aside>
+      <div className="pairs-main groups-main">
+        <header className="pairs-head">
+          <div>
+            <h2 className="k-title">{t("Groups")}</h2>
+            <p className="k-caption muted">{t("Letters with the same side share kerning and spacing")}</p>
+          </div>
+          <span className="spacer" />
+          <Segmented<Side> label={t("Which side")} value={side} options={[{ value: "right", label: t("Right sides") }, { value: "left", label: t("Left sides") }]}
+            onChange={(to) => { setSide(to); setPicked(null); setLetter(null); setDrafts([]); setAdding(null); }} />
+          <button type="button" className="btn btn-primary" onClick={newGroup}><AddIcon size={14} /> {t("Group")}</button>
+        </header>
+        {note && <p className="notice k-caption" role="status">{note} <button type="button" className="link-btn" onClick={() => setNote(null)}>{t("Close")}</button></p>}
+        {font && groups.size === 0 && <div className="empty"><p className="k-subtitle">{t("No groups on this side yet")}</p><p className="k-caption muted">{t("Pick a letter on the left and press + Group.")}</p></div>}
+        <div className="group-cards">
+          {[...groups].map(([name, list]) => (
+            <section key={name} className={`group-card${current === name ? " is-selected" : ""}`} aria-label={name} data-drop={name}>
+              <div className="pairs-row">
+                <button type="button" className="group-name" aria-pressed={current === name} onClick={() => setPicked(name)}>
+                  <span className="k-body-strong"><bdi>{name}</bdi></span>
+                  <span className="k-caption muted">{tn(list.length, "{n} letter", "{n} letters")}</span>
+                </button>
+                <button type="button" className="icon-btn" aria-label={t("More for group {name}", { name })} aria-haspopup="menu"
+                  onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setPicked(name); setMenu({ x: r.left, y: r.bottom, group: name }); }}>⋯</button>
+              </div>
+              <div className="group-tiles">
+                {list.map((g) => tile(g, name))}
+                <button type="button" className="group-tile group-tile-add" aria-label={t("Add letters to {name}", { name })} onClick={() => { setPicked(name); setAdding(name); }}>+</button>
+              </div>
+              {adding === name && addField(name)}
+            </section>
+          ))}
+        </div>
+        {groups.size > 0 && <p className="k-caption muted">{t("Drag a letter from one group to another. It takes the new group's kerning.")}</p>}
+        {menu && (
+          <ContextMenu x={menu.x} y={menu.y} label={menu.group} onClose={() => setMenu(null)} items={[
+            ...(letter && groupOf(glyphs.find((g) => g.name === letter) ?? glyphs[0], side) !== menu.group ? [{ label: t("Move {glyph} here", { glyph: letter }), onSelect: () => move(letter, menu.group) }] : []),
+            { label: t("Delete group"), onSelect: () => removeGroup(menu.group) },
+          ]} />
+        )}
+      </div>
+      <aside className="kern-side pairs-panel" aria-label={t("Group details")}>
+        {current ? (
+          <>
+            <div className="pairs-row"><h3 className="k-subtitle">{t("Group {group}", { group: current })}</h3><span className="k-caption muted">{sideName}</span></div>
+            <section className="pairs-block">
+              <h3 className="k-body-strong">{t("Letters")}</h3>
+              <div className="group-chips">
+                {members.map((g) => (
+                  <span key={g.name} className="pill pill-static">{g.name}
+                    <button type="button" className="icon-btn" aria-label={t("Remove {glyph} from the group", { glyph: g.name })} onClick={() => move(g.name, "")}><CloseIcon size={12} /></button>
+                  </span>
+                ))}
+                <button type="button" className="link-btn" onClick={() => setAdding(current)}>+ {t("Add")}</button>
+              </div>
+            </section>
+            {members.length > 0 && (
+              <section className="pairs-block">
+                <h3 className="k-body-strong">{t("Overlay")}</h3>
+                <svg className="group-overlay" viewBox={`${side === "right" ? -widest : 0} ${-asc} ${widest} ${asc - desc}`} aria-hidden="true">
+                  {members.map((g) => <path key={g.name} d={g.svg} transform={`translate(${side === "right" ? -g.width : 0} 0) scale(1 -1)`} />)}
+                </svg>
+                <p className="k-caption muted">{side === "right" ? t("Right sides laid on top of each other. They should match.") : t("Left sides laid on top of each other. They should match.")}</p>
+              </section>
+            )}
+            {key && (
+              <section className="pairs-block">
+                <h3 className="k-body-strong">{t("Space on this side")}</h3>
+                <label className="info-field">
+                  <span className="k-caption muted">{t("{side} of {glyph}", { side: side === "right" ? t("Right") : t("Left"), glyph: key.name })}</span>
+                  <Field label={t("Space on this side")} value={key[metric] === null ? "" : String(Math.round(key[metric]!))} disabled={key[metric] === null} onCommit={space} />
+                </label>
+                <Switch label={t("Keep all letters the same")} checked={keptSame} disabled={!others.length} onChange={keepSame} hint={t("The others follow {glyph} with a metrics key.", { glyph: key.name })} />
+                <div className="pairs-row">
+                  <span className="k-caption muted">{t("Changes go to")}</span>
+                  <Segmented label={t("Changes go to")} value={allMasters ? "all" : "one"} onChange={(v) => setAllMasters(v === "all")}
+                    options={[{ value: "one", label: t("This master") }, { value: "all", label: t("All masters") }]} />
+                </div>
+              </section>
+            )}
+            <section className="pairs-block">
+              <h3 className="k-body-strong">{t("Name")}</h3>
+              <Field label={t("Name")} value={current} onCommit={(to) => rename(current, to)} />
+            </section>
+          </>
+        ) : <p className="k-caption muted">{t("Groups apply to every master.")}</p>}
+      </aside>
+      {drag && <div className="group-ghost" style={{ left: drag.x, top: drag.y }}><bdi>{drag.name}</bdi></div>}
+    </div>
+  );
+}

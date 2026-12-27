@@ -8,7 +8,7 @@ export type Workspace = "glyphs" | "draw" | "space" | "masters" | "font";
  */
 export function workspaceOf(active: string | null, editing: boolean, infoGroup: string): Workspace {
   if (active === null) return "glyphs";
-  if (active === "kerning") return "space";
+  if (active === "kerning" || active === "groups") return "space";
   if (active === "info") return infoGroup === "masters" ? "masters" : "font";
   return editing ? "draw" : "space";
 }

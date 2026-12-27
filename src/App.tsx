@@ -45,6 +45,7 @@ import { KerningView } from "./components/KerningView";
 import { FontInfoView } from "./components/FontInfoView";
 import { WorkspaceBar } from "./components/WorkspaceBar";
 import { SpaceModes, type SpaceMode } from "./components/SpaceModes";
+import { GroupsView } from "./components/GroupsView";
 import { HistoryActions } from "./components/HistoryActions";
 import { SearchPalette, type SettingsPlace } from "./components/SearchPalette";
 import { glyphToDraw, workspaceOf, type Workspace } from "./lib/workspaces";
@@ -1749,7 +1750,12 @@ export default function App() {
     const text = tabs.find((id) => id.startsWith("text:") && !editingRef.current[id]);
     if (text) setActive(text); else newTextTab();
   };
-  const spaceModes = (mode: SpaceMode) => (newLayout ? <SpaceModes mode={mode} onChange={(to) => (to === "pairs" ? openKerning() : openTextWorkspace())} /> : undefined);
+  // Groups changed while spacing: the app's glyph list reads them again (SMO-536).
+  const onRegrouped = (s: DocStatus) => {
+    onCommitted(s);
+    if (font) backend.fontView(font.masterId).then(show, fail);
+  };
+  const spaceModes = (mode: SpaceMode) => (newLayout ? <SpaceModes mode={mode} onChange={(to) => (to === "pairs" ? openKerning() : to === "groups" ? openTab("groups") : openTextWorkspace())} /> : undefined);
   const openWorkspace = (to: Workspace) => {
     // Masters and Font are asked for again even when in front: that drops a typed filter.
     if (to !== "masters" && to !== "font" && to === workspaceOf(active, !!activeGlyph, infoGroup)) return;
@@ -1888,7 +1894,7 @@ export default function App() {
   // Long names would crowd the tabs off the bar.
   const masterNames = font?.masters.map((m) => m.name) ?? [];
   const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
-  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "info" ? t("Font settings")
+  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
@@ -2285,12 +2291,14 @@ export default function App() {
             <div key={id} className="tab-panel" hidden={active !== id}>
               {id === "info" ? (
                 <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} />
+              ) : id === "groups" ? (
+                <GroupsView modes={spaceModes("groups")} masterId={font.masterId} version={docVersion} onChanged={onRegrouped} onError={fail} />
               ) : id === "kerning" ? (
                 <KerningView previewText={textTitles[[...tabs].reverse().find((tab) => tab.startsWith("text:")) ?? ""] ?? ""} modes={spaceModes("pairs")} masterId={font.masterId} masterName={font.masters.find((m) => m.id === font.masterId)?.name ?? ""} version={docVersion} onChanged={s => { onCommitted(s); recordMilestone("kerned"); }} onError={fail} fontSelection={fontSelection} onOpenText={newTextTab} focus={kerningFocus} />
               ) : (
                 <LineTab active={active === id} startEditing={openedFor.current[id] !== undefined} onEditing={(name) => setEditing(id, name)}
                   text={(line) => (
-                    <TextView onOpenPairs={openKerning} onHelp={() => openSettingsAt("shortcuts")} modes={spaceModes("words")} masterId={font.masterId} version={docVersion} active={line.active} editing={line.editing} onEdit={line.onEdit} onPlaced={line.onPlaced} startText={openedText.current[id] ?? (openedFor.current[id] === undefined ? undefined : glyphText(openedFor.current[id]))} glyphs={font.glyphs} onChanged={onCommitted} onError={fail} onOpenGlyph={openGlyph} onOpenKerning={openKerningPair} shortcuts={settings.shortcuts} textWidth={settings.appearance.textWidth} autoDirection={settings.appearance.autoDirection} onMilestone={recordMilestone} onTitle={textTitleSetter(id)} />
+                    <TextView onRegrouped={onRegrouped} onOpenPairs={openKerning} onHelp={() => openSettingsAt("shortcuts")} modes={spaceModes("words")} masterId={font.masterId} version={docVersion} active={line.active} editing={line.editing} onEdit={line.onEdit} onPlaced={line.onPlaced} startText={openedText.current[id] ?? (openedFor.current[id] === undefined ? undefined : glyphText(openedFor.current[id]))} glyphs={font.glyphs} onChanged={onCommitted} onError={fail} onOpenGlyph={openGlyph} onOpenKerning={openKerningPair} shortcuts={settings.shortcuts} textWidth={settings.appearance.textWidth} autoDirection={settings.appearance.autoDirection} onMilestone={recordMilestone} onTitle={textTitleSetter(id)} />
                   )}
                   editor={(line) => {
                     const glyph = line.placed.name;

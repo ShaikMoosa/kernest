@@ -215,6 +215,8 @@ function ApplyChoice({ name, choice, checked, onPick }: { name: string; choice: 
 }
 
 interface Props {
+  /** A group changed here: the glyph list the app holds is out of date. */
+  onRegrouped?: (status: DocStatus) => void;
   /** The new layout's panel links. */
   onOpenPairs?: () => void;
   onHelp?: () => void;
@@ -257,7 +259,7 @@ function languagesIn(view: FeaturesView): string[] {
 }
 
 /** S06 · Text view for spacing and kerning. */
-export function TextView({ masterId, version, active, editing, onEdit, onPlaced, startText, glyphs = [], onChanged, onError, onOpenGlyph, onOpenKerning, textWidth = 16000, autoDirection = true, onMilestone, onTitle, shortcuts = NO_OVERRIDES, modes, onOpenPairs, onHelp }: Props) {
+export function TextView({ masterId, version, active, editing, onEdit, onPlaced, startText, glyphs = [], onChanged, onError, onOpenGlyph, onOpenKerning, textWidth = 16000, autoDirection = true, onMilestone, onTitle, shortcuts = NO_OVERRIDES, modes, onOpenPairs, onHelp, onRegrouped }: Props) {
   const preset = useSyncExternalStore(subscribePreset, loadPreset);
   const [text, setText] = useState(startText ?? FIRST_TEXT);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -529,7 +531,11 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
 
   const setMetric = (glyph: string, metric: MetricName, v: number) => run(async () => (await backend.setMetric(glyph, masterId, metric, v)).status, "spaced");
   const setVertical = (glyph: string, which: "advance" | "origin" | "tsb" | "bsb", v: number) => run(() => backend.setVerticalMetric(glyph, masterId, which, v), "spaced");
-  const setGroups = (glyph: string, l: string | null, r: string | null) => run(() => backend.setGlyphGroups(glyph, l, r));
+  const setGroups = (glyph: string, l: string | null, r: string | null) => run(async () => {
+    const status = await backend.setGlyphGroups(glyph, l, r);
+    onRegrouped?.(status);
+    return status;
+  });
   const setVerticalGroups = (glyph: string, top: string | null, bottom: string | null) => run(() => backend.setGlyphVerticalGroups(glyph, top, bottom));
 
   // ---------- Geometry ----------
