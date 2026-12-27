@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { backend, type GlyphSummary } from "../lib/backend";
 import { t } from "../lib/i18n";
+import { rowWindow } from "../lib/rowWindow";
 import { SearchIcon } from "./Icons";
 
 interface Props {
@@ -45,6 +46,29 @@ export function TextGlyphList({ masterId, version, current, onPick, title, headi
     const code = q.replace(/^u\+/, "");
     return glyphs.filter((g) => words.every((w) => g.name.toLowerCase().includes(w)) || g.character === query.trim() || g.unicode?.toLowerCase() === code);
   }, [glyphs, query]);
+  // Only the rows on screen are drawn: thousands of them slow every drag on the canvas.
+  const list = useRef<HTMLUListElement>(null);
+  const [box, setBox] = useState({ top: 0, height: 0, row: 32 });
+  const measure = useCallback(() => {
+    const el = list.current;
+    if (!el) return;
+    const row = el.querySelector<HTMLElement>("li[aria-posinset]")?.offsetHeight;
+    setBox((b) => {
+      // A list in a hidden tab measures nothing.
+      const next = { top: el.scrollTop, height: el.clientHeight, row: row || b.row };
+      return next.top === b.top && next.height === b.height && next.row === b.row ? b : next;
+    });
+  }, []);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [measure]);
+  // The first rows to arrive give the height of one.
+  useLayoutEffect(measure, [measure, shown.length]);
+  const { first, last } = rowWindow(shown.length, box.row, box.top, box.height);
   return (
     <aside className="text-glyphs" aria-label={t("Glyphs")}>
       <label className="search">
@@ -54,9 +78,10 @@ export function TextGlyphList({ masterId, version, current, onPick, title, headi
       </label>
       {heading && <h3 className="inspector-title">{heading}</h3>}
       {shown.length === 0 && glyphs.length > 0 && <div className="empty"><p className="k-caption muted">{t("No glyph is called that.")}</p><button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuery("")}>{t("Clear search")}</button></div>}
-      <ul>
-        {shown.map((g) => (
-          <li key={g.name}>
+      <ul ref={list} onScroll={measure}>
+        {first > 0 && <li aria-hidden="true" style={{ height: first * box.row }} />}
+        {shown.slice(first, last).map((g, i) => (
+          <li key={g.name} aria-posinset={first + i + 1} aria-setsize={shown.length}>
             <button type="button" className={`list-item${g.name === current ? " is-selected" : ""}`} title={title ? title(g.name) : t("Add {glyph} to the text", { glyph: g.name })} onClick={() => onPick(g)}>
               <span className="text-glyphs-char" aria-hidden="true">{g.character?.trim() || "·"}</span>
               <span className="text-glyphs-name">{g.name}</span>
@@ -64,6 +89,7 @@ export function TextGlyphList({ masterId, version, current, onPick, title, headi
             </button>
           </li>
         ))}
+        {last < shown.length && <li aria-hidden="true" style={{ height: (shown.length - last) * box.row }} />}
       </ul>
     </aside>
   );
