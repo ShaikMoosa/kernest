@@ -50,7 +50,8 @@ export function ColoursPage({ info, glyphs, onSave, cell, perMaster }: Props) {
   const hard = checked.filter(({ value, i }) => contrast(value, BACKGROUNDS[on(i)]) < READABLE);
 
   const letter = (g: GlyphSummary, palette: string[], size: number) => (
-    <svg key={g.name} width={Math.max(1, g.width) * (size / height)} height={size} viewBox={`0 ${-top} ${Math.max(1, g.width)} ${height}`} role="img" aria-label={g.name}>
+    <svg key={g.name} width={Math.max(1, g.width) * (size / height)} height={size} viewBox={`0 ${-top} ${Math.max(1, g.width)} ${height}`}>
+      <title>{g.name}</title>
       <ColorGlyph layers={g.color!} palette={palette} />
     </svg>
   );

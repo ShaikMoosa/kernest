@@ -386,6 +386,21 @@ function numberList(v: string): number[] | null {
   return nums.every(Number.isFinite) ? nums : null;
 }
 
+/** A number for each axis of a place. A component, so a caller's handler isn't read while rendering. */
+function LocationFields({ axes, loc, prefix, onChange }: { axes: Axis[]; loc: Location; prefix: string; onChange: (loc: Location) => void }) {
+  return axes.map((a) => {
+    // Locations are design-space; the fallback is the mapped design default, not the user one.
+    const design = loc[a.tag] ?? designBounds(a)[1];
+    return (
+      <label key={a.tag} className="info-field">
+        <span className="k-caption muted">{a.tag}</span>
+        <Field label={`${prefix} ${a.name}`} value={design} onCommit={(v) => onChange({ ...loc, [a.tag]: num(v) })} />
+        {hasMap(a) && <span className="k-caption muted axis-user">{t("user {value}", { value: fmtCoord(designToUser(a, design)) })}</span>}
+      </label>
+    );
+  });
+}
+
 interface Props {
   /** The page shown; the app keeps it, so the workspace bar can open one. */
   group: string;
@@ -823,18 +838,6 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFi
     await apply(() => backend.setInstances(next));
     if (drafts.current.instances === next) setInstances(null);
   };
-  const locFields = (loc: Location, onChange: (loc: Location) => void, prefix: string) =>
-    info.axes.map((a) => {
-      // Locations are design-space; the fallback is the mapped design default, not the user one.
-      const design = loc[a.tag] ?? designBounds(a)[1];
-      return (
-        <label key={a.tag} className="info-field">
-          <span className="k-caption muted">{a.tag}</span>
-          <Field label={`${prefix} ${a.name}`} value={design} onCommit={(v) => onChange({ ...loc, [a.tag]: num(v) })} />
-          {hasMap(a) && <span className="k-caption muted axis-user">{t("user {value}", { value: fmtCoord(designToUser(a, design)) })}</span>}
-        </label>
-      );
-    });
   const updateMaster = (m: MasterView, patch: Partial<{ name: string; location: Location; metrics: Metrics }>) =>
     apply(() => backend.updateMaster(m.id, patch.name ?? m.name, patch.location ?? m.location, patch.metrics ?? m.metrics));
 
@@ -978,7 +981,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFi
           </select>
         </label>
       )}
-      {locFields(it.location, (loc) => patch({ location: loc }), it.name)}
+      <LocationFields axes={info.axes} loc={it.location} onChange={(loc) => patch({ location: loc })} prefix={it.name} />
       {info.masters.length > 1 && info.axes.some((a) => {
         const at = (l: Location) => l[a.tag] ?? designBounds(a)[1];
         const span = info.masters.map((m) => at(m.location));
@@ -1369,7 +1372,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFi
                 <label className="info-field" title={t("A glyph drawn as this master's icon in the master switcher")}><span className="k-caption muted">{t("Icon glyph")}</span>
                   <Field label={t("Icon glyph of {name}", { name: m.name })} value={m.iconGlyph ?? ""} width={80} mono={false} numeric={false} onCommit={(v) => apply(() => backend.setMasterIcon(m.id, v.trim() || null))} />
                 </label>
-                {locFields(m.location, (loc) => updateMaster(m, { location: loc }), `${m.name}`)}
+                <LocationFields axes={info.axes} loc={m.location} onChange={(loc) => updateMaster(m, { location: loc })} prefix={`${m.name}`} />
                 <span className="info-sep" />
                 {(["ascender", "capHeight", "xHeight", "descender", "italicAngle"] as const).map((k) => (
                   <label key={k} className="info-field">
@@ -1540,7 +1543,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFi
                 <label className="info-field"><span className="k-caption muted">{t("Name")}</span>
                   <Field label={t("Virtual master name")} value={vm.name} width={160} mono={false} numeric={false} onCommit={(v) => put({ name: v })} />
                 </label>
-                {locFields(vm.location, (loc) => put({ location: loc }), vm.name)}
+                <LocationFields axes={info.axes} loc={vm.location} onChange={(loc) => put({ location: loc })} prefix={vm.name} />
                 <span className="spacer" />
                 <button className="icon-btn" aria-label={t("Remove {name}", { name: vm.name })} title={t("Remove virtual master")}
                   onClick={() => apply(() => backend.setVirtualMasters(info.virtualMasters.filter((_, j) => j !== i)))}><CloseIcon size={14} /></button>
@@ -1559,7 +1562,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFi
                     <option value="">{t("Nothing (empty master)")}</option>
                   </select>
                 </label>
-                {locFields(adding.location, (loc) => setAdding({ ...adding, location: loc }), t("New master"))}
+                <LocationFields axes={info.axes} loc={adding.location} onChange={(loc) => setAdding({ ...adding, location: loc })} prefix={t("New master")} />
                 <span className="spacer" />
                 <button className="btn btn-secondary btn-sm" onClick={() => setAdding(null)}>{t("Cancel")}</button>
                 <button className="btn btn-primary btn-sm" onClick={async () => { if (await apply(() => backend.addMaster(adding.copyFrom, adding.name, adding.location))) setAdding(null); }}>{t("Add")}</button>
@@ -1579,7 +1582,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFi
           <div className="fi-head">
             <h2 id="fi-instances" className="k-subtitle">{t("Styles (instances)")}</h2>
             <span className="spacer" />
-            <button className="btn btn-secondary btn-sm" disabled={curInst().length === 0}
+            <button className="btn btn-secondary btn-sm" disabled={instDraft.length === 0}
               title={t("Interpolate one master per instance and open them as a new unsaved font.")}
               onClick={onGenerateInstances}>
               {t("Generate as New Font")}

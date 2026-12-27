@@ -60,7 +60,8 @@ export function HeightsCanvas({ lines, glyphs, onCommit }: {
   const letters = glyphs.map((g, i) => ({ ...g, at: 170 + glyphs.slice(0, i).reduce((sum, before) => sum + before.width * scale + 40, 0) }));
   return (
     <div className="fm-canvas" ref={box} dir="ltr">
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={shown.map((l) => `${l.label} ${l.value}`).join(", ")}>
+      <span className="sr-only">{shown.map((l) => `${l.label} ${l.value}`).join(", ")}</span>
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true">
         {letters.map((g) => <path key={g.name} className="fm-letter" d={g.svg} transform={`translate(${g.at} ${y(0)}) scale(${scale} ${-scale})`} />)}
         {shown.map((l) => (
           <g key={l.key}>

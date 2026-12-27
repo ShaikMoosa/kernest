@@ -180,7 +180,9 @@ function TryIt({ tags, masterId, unitsPerEm, version, features }: { tags: string
       <h3 className="k-label">{t("Try it")}</h3>
       <textarea className="k-body ff-text" rows={2} value={sample} onChange={(e) => setSample(e.target.value)} aria-label={t("Type here")} />
       <div className="ff-shaped" dir="ltr">
-        <svg width={Math.max(1, width) + 8} height={height} role="img" aria-label={t("Preview of {text}", { text: sample })}>
+        {/* The drawing is the sample text above, so its name is all a screen reader needs. */}
+        <span className="sr-only">{t("Preview of {text}", { text: sample })}</span>
+        <svg width={Math.max(1, width) + 8} height={height} aria-hidden="true">
           {placed.map((g, i) => (
             <path key={i} d={g.svg} data-glyph={g.name} transform={`translate(${4 + (g.x + g.xOffset) * scale} ${ascender * scale + 4 - g.yOffset * scale}) scale(${scale} ${-scale})`} />
           ))}
