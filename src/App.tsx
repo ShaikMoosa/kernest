@@ -46,6 +46,7 @@ import { FontInfoView } from "./components/FontInfoView";
 import { WorkspaceBar } from "./components/WorkspaceBar";
 import { SpaceModes, type SpaceMode } from "./components/SpaceModes";
 import { GroupsView } from "./components/GroupsView";
+import { PreviewScreen } from "./components/PreviewScreen";
 import { HistoryActions } from "./components/HistoryActions";
 import { SearchPalette, type SettingsPlace } from "./components/SearchPalette";
 import { glyphToDraw, workspaceOf, type Workspace } from "./lib/workspaces";
@@ -778,7 +779,13 @@ export default function App() {
   }, [openTab]);
   // SMO-36: the preview pane under glyph tabs (text kept per glyph) and the preview window.
   const [previewTexts, setPreviewTexts] = useState<Record<string, string>>({});
+  // The new layout's one preview is a tab; Text Preview opens it on the long text (SMO-536).
+  const [paragraphAsked, setParagraphAsked] = useState<{ seq: number }>();
   const openTextPreview = () => {
+    if (newLayout) {
+      setParagraphAsked((p) => ({ seq: (p?.seq ?? 0) + 1 }));
+      return openTab("preview");
+    }
     if (!isTauri) return fail(t("The preview window needs the desktop app (npm run tauri dev)."));
     backend.openTextPreviewWindow().catch(fail);
   };
@@ -861,7 +868,10 @@ export default function App() {
   const [docVersion, setDocVersion] = useState(0);
   // SMO-36: the preview window mirrors the current tab: a text tab's text, or a glyph
   // tab's preview text. Other tabs, and no font, send null so the window empties.
+  // The new preview keeps the text of the tab it was opened from.
+  const lastSource = useRef<PreviewSource | null>(null);
   const previewSource = useMemo((): PreviewSource | null => {
+    if (font && active === "preview") return lastSource.current && { ...lastSource.current, masterId: font.masterId, version: docVersion };
     if (!font || active === null) return null;
     if (activeGlyph) {
       const g = activeGlyph;
@@ -873,6 +883,7 @@ export default function App() {
     }
     return null;
   }, [font, active, activeGlyph, previewTexts, textTitles, docVersion, versions]);
+  if (previewSource) lastSource.current = previewSource;
   const previewSourceRef = useRef(previewSource);
   previewSourceRef.current = previewSource;
   // Only the font window used last drives the preview windows (SMO-465).
@@ -890,6 +901,8 @@ export default function App() {
     fontState.current = { ...fontState.current, version: fontState.current.version + 1 };
     sendFontState();
   }, [docVersion, versions, font?.path, sendFontState]);
+  const [lastGlyph, setLastGlyph] = useState<string | null>(null);
+  if (activeGlyph && activeGlyph !== lastGlyph) setLastGlyph(activeGlyph);
   // /Placeholder in a sample string there stands for the glyph last edited.
   useEffect(() => {
     if (!activeGlyph) return;
@@ -1894,7 +1907,7 @@ export default function App() {
   // Long names would crowd the tabs off the bar.
   const masterNames = font?.masters.map((m) => m.name) ?? [];
   const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
-  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "info" ? t("Font settings")
+  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
@@ -2245,8 +2258,8 @@ export default function App() {
               </div>
             )}
             {newLayout && <HistoryActions status={status} hasFile={!!font.path} undoShortcut={shortcutText("undo")} redoShortcut={shortcutText("redo")} onUndo={() => { undoRedo(false); }} onRedo={() => { undoRedo(true); }} />}
-            {/* Drawing has the preview strip; elsewhere the new layout's button opens the preview window. */}
-            {(activeGlyph || newLayout) && <button className="btn btn-secondary" aria-pressed={activeGlyph ? showPreview : undefined} title={activeGlyph ? undefined : t("Preview Window")} onClick={activeGlyph ? togglePreview : openPreviewWindow} aria-label={newLayout ? t("Preview") : undefined}>
+            {/* The new layout's button opens the one preview; the strip under Draw stays in View. */}
+            {(activeGlyph || newLayout) && <button className="btn btn-secondary" aria-pressed={newLayout ? active === "preview" : showPreview} onClick={newLayout ? () => openTab("preview") : togglePreview} aria-label={newLayout ? t("Preview") : undefined}>
               {newLayout && <svg className="preview-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></svg>}
               <span className="preview-label">{t("Preview")}</span>
             </button>}
@@ -2291,6 +2304,9 @@ export default function App() {
             <div key={id} className="tab-panel" hidden={active !== id}>
               {id === "info" ? (
                 <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} />
+              ) : id === "preview" ? (
+                <PreviewScreen source={previewSource} masterId={font.masterId} version={docVersion} glyph={lastGlyph} paragraph={paragraphAsked} onOpenGlyph={openGlyph}
+                  onOpenWindow={isTauri ? openPreviewWindow : undefined} />
               ) : id === "groups" ? (
                 <GroupsView modes={spaceModes("groups")} masterId={font.masterId} version={docVersion} onChanged={onRegrouped} onError={fail} />
               ) : id === "kerning" ? (

@@ -183,7 +183,7 @@ export function PreviewPane({ current, text, masterId, version, onTextChange, on
 }
 
 /** One line of the preview at a master or a location. */
-function PreviewLine({ label, text, master, location, version, size, onOpenGlyph, emptyText, center }: {
+export function PreviewLine({ label, text, master, location, version, size, onOpenGlyph, emptyText, center }: {
   label?: string;
   text: string;
   master: string;

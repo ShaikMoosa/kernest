@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { backend, type FontInfo, type Location } from "./lib/backend";
-import { findAll, findNext, replaceAll, replaceAt } from "./lib/findReplace";
+import { FindBar } from "./components/FindBar";
 import { loadGroups, onSamplesChanged, sampleText } from "./lib/samples";
 import { PREVIEW_EVENTS, type PreviewFontState } from "./lib/previewEvents";
-import { t, tn } from "./lib/i18n";
+import { t } from "./lib/i18n";
 
 const KEY = "kernest.textPreview";
 interface Saved { text: string; size: number; vertical: boolean; rtl: boolean }
@@ -100,31 +100,6 @@ export function TextPreviewWindow() {
 
   const area = useRef<HTMLTextAreaElement>(null);
   const [searching, setSearching] = useState(false);
-  const findBox = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (searching) findBox.current?.focus(); }, [searching]);
-  const [query, setQuery] = useState("");
-  const [by, setBy] = useState("");
-  const [matchCase, setMatchCase] = useState(false);
-  const [regex, setRegex] = useState(false);
-  const options = useMemo(() => ({ matchCase, regex }), [matchCase, regex]);
-  const matches = useMemo(() => (searching ? findAll(text, query, options).length : 0), [searching, text, query, options]);
-  const select = (from: number) => {
-    const hit = findNext(text, query, options, from);
-    const el = area.current;
-    if (!hit || !el) return;
-    // Focusing after the selection is set scrolls it into view.
-    el.blur();
-    el.setSelectionRange(hit[0], hit[1]);
-    el.focus();
-  };
-  const replaceOne = () => {
-    const el = area.current;
-    if (!el) return;
-    const { selectionStart: from, selectionEnd: to } = el;
-    const hit = findNext(text, query, options, from);
-    if (!hit || hit[0] !== from || hit[1] !== to) return select(from);
-    set({ text: replaceAt(text, query, by, options, from) });
-  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "f") { e.preventDefault(); setSearching(true); }
@@ -162,19 +137,7 @@ export function TextPreviewWindow() {
         <span className="spacer" />
         {toggle(pinned, t("Keep on Top"), togglePin, t("Keep this window in front of the main window"))}
       </div>
-      {searching && (
-        <div className="toolbar">
-          <input ref={findBox} className="text-input" value={query} aria-label={t("Find")} placeholder={t("Find")} spellCheck={false}
-            onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") select(area.current?.selectionEnd ?? 0); }} />
-          <input className="text-input" value={by} aria-label={t("Replace with")} placeholder={t("Replace with")} spellCheck={false} onChange={(e) => setBy(e.target.value)} />
-          <button type="button" className="btn btn-secondary btn-sm" disabled={!matches} onClick={() => select(area.current?.selectionEnd ?? 0)}>{t("Next")}</button>
-          <button type="button" className="btn btn-secondary btn-sm" disabled={!matches} onClick={replaceOne}>{t("Replace")}</button>
-          <button type="button" className="btn btn-secondary btn-sm" disabled={!matches} onClick={() => set({ text: replaceAll(text, query, by, options) })}>{t("Replace All")}</button>
-          {toggle(matchCase, t("Match case"), () => setMatchCase(!matchCase))}
-          {toggle(regex, t("Pattern"), () => setRegex(!regex), t("Search by regular expression, such as \\s for spaces or \\d for digits"))}
-          <output className="k-caption muted">{query ? tn(matches, "{n} match", "{n} matches") : ""}</output>
-        </div>
-      )}
+      {searching && <FindBar text={text} onText={(next) => set({ text: next })} area={area} />}
       {error && <p className="k-caption proof-error" role="alert">{error}</p>}
       {!info && <p className="k-caption muted">{t("Open a font in the main window to preview text in it.")}</p>}
       <textarea ref={area} className={`proof-text${vertical ? " is-vertical" : ""}`} value={text} dir={rtl ? "rtl" : "ltr"} spellCheck={false}

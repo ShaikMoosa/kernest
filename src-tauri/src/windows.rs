@@ -25,7 +25,7 @@ pub async fn open_preview_window(app: AppHandle) -> Result<(), String> {
         WebviewUrl::App("index.html?window=preview".into()),
     )
     .title("Kernest Preview")
-    .inner_size(960.0, 280.0)
+    .inner_size(960.0, 560.0)
     .min_inner_size(360.0, 140.0)
     .build()
     .map_err(|e| e.to_string())?;

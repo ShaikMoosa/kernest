@@ -252,7 +252,7 @@ interface Props {
 const NO_OVERRIDES: Record<string, string> = {};
 
 /** The language tags the font's feature code has rules for. */
-function languagesIn(view: FeaturesView): string[] {
+export function languagesIn(view: FeaturesView): string[] {
   const code = `${view.text}\n${view.generated}`;
   const found = [...code.matchAll(/^\s*language(?:system\s+[A-Za-z0-9]{4})?\s+([A-Z0-9]{2,4})\b/gm)].map((m) => m[1]);
   return [...new Set(found)].filter((tag) => tag !== "dflt").sort();
