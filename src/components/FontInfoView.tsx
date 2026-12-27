@@ -394,6 +394,8 @@ interface Props {
   asked: number;
   /** What that page is filtered to, or "" for the whole page. */
   askedFind: string;
+  /** Said once that filter is in the box, so opening the page again starts unfiltered. */
+  onFound: (find: string) => void;
   version: number;
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
@@ -736,7 +738,7 @@ function TtSettings({ params, masters, onSave }: { params: CustomParameter[]; ma
   );
 }
 
-export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFind, onChanged, onError, onGenerateInstances, onImportFeatures, glyphs }: Props) {
+export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFind, onFound, onChanged, onError, onGenerateInstances, onImportFeatures, glyphs }: Props) {
   const simple = useSimpleMode();
   const newLayout = useNewLayout();
   const [picked, setPicked] = useState(0);
@@ -747,6 +749,8 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFi
   if (asked !== answered) { setAnswered(asked); setSettingsFilter(askedFind); }
   const [notesPreview, setNotesPreview] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const noneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (askedFind) onFound(""); }, [askedFind, onFound]);
   // Filter settings: every section whose labels or values mention the text, across all groups.
   useEffect(() => {
     const root = scrollRef.current;
@@ -762,6 +766,8 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFi
       el.hidden = !`${el.textContent ?? ""} ${values} ${names}`.toLowerCase().includes(q)
         && !(newLayout && namesPage(el.dataset.group ?? "", q));
     }
+    // A font without the thing asked for would show a blank page.
+    if (noneRef.current) noneRef.current.hidden = !q || !!root.querySelector("[data-group]:not([hidden])");
   });
   // Drafts while editing axes or instances. A ref mirrors them so commits that land
   // in the same instant (blur, then click Apply) always build on the latest draft.
@@ -1069,6 +1075,12 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFi
           </div>
         )}
 
+        {newLayout && (
+          <div ref={noneRef} className="fi-none" hidden>
+            <p className="k-body">{t("No setting in this font matches “{query}”.", { query: settingsFilter.trim() })}</p>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSettingsFilter("")}>{t("Show the page")}</button>
+          </div>
+        )}
         {newLayout ? <DetailsPage info={info} apply={apply} /> : (
           <>
             <section className="fi-section" data-group="general" aria-labelledby="fi-general">
@@ -1776,7 +1788,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFi
         </section>
 
         <div className="fi-group-wrap" data-group="features"><FeaturesSection version={version} onChanged={onChanged} onError={onError}
-          cards={newLayout ? { masterId: info.masters[0]?.id ?? "", onImport: onImportFeatures, find: settingsFilter } : undefined} /></div>
+          cards={newLayout ? { masterId: info.masters[0]?.id ?? "", unitsPerEm: info.unitsPerEm, onImport: onImportFeatures, find: settingsFilter } : undefined} /></div>
 
         <section className="fi-section" data-group={newLayout ? "order" : "other"} aria-labelledby="fi-order">
           <div className="fi-head">

@@ -12,6 +12,11 @@ const WEIGHTS: [number, string][] = [
 
 const EPS = 0.5;
 
+/** Whether two places are the same; an axis a place doesn't name sits at its default. */
+export function samePlace(axes: Axis[], a: Instance["location"], b: Instance["location"]): boolean {
+  return axes.every((x) => Math.abs((a[x.tag] ?? userToDesign(x, x.default)) - (b[x.tag] ?? userToDesign(x, x.default))) <= EPS);
+}
+
 /** The styles of the standard set that the font doesn't have yet, by place or by name. */
 export function suggestStyles(axes: Axis[], instances: Instance[]): Instance[] {
   const weight = axes.find((a) => a.tag === "wght");
@@ -25,7 +30,7 @@ export function suggestStyles(axes: Axis[], instances: Instance[]): Instance[] {
       if (value < weight.min - EPS || value > weight.max + EPS) continue;
       const name = slope === null || slope < 0.5 ? plain : plain === "Regular" ? "Italic" : `${plain} Italic`;
       const location = Object.fromEntries(axes.map((a) => [a.tag, userToDesign(a, a === weight ? value : a === italic ? slope! : a.default)]));
-      const there = instances.some((i) => axes.every((a) => Math.abs((i.location[a.tag] ?? userToDesign(a, a.default)) - location[a.tag]) <= EPS));
+      const there = instances.some((i) => samePlace(axes, i.location, location));
       if (!there && !names.has(name)) made.push({ name, location, export: true });
     }
   }

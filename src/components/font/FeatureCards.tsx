@@ -45,6 +45,7 @@ interface Props {
   /** The feature code as typed, saved or not. */
   text: string;
   masterId: string;
+  unitsPerEm: number;
   version: number;
   onToggle: (tag: string, on: boolean) => void;
   onReorder: (from: number, to: number) => void;
@@ -54,7 +55,7 @@ interface Props {
   onImport: () => void;
 }
 
-export function FeatureCards({ view, text, masterId, version, onToggle, onReorder, onEdit, onUpdate, onImport }: Props) {
+export function FeatureCards({ view, text, masterId, unitsPerEm, version, onToggle, onReorder, onEdit, onUpdate, onImport }: Props) {
   const [picked, setPicked] = useState("");
   const [dragged, setDragged] = useState<string | null>(null);
   const written = view.handwritten;
@@ -111,7 +112,7 @@ export function FeatureCards({ view, text, masterId, version, onToggle, onReorde
       </div>
 
       <aside className="fi-section fs-side" aria-label={t("Try it")}>
-        <TryIt tags={["kern", ...cards.filter((c) => c !== "kern" && on(c))]} masterId={masterId} version={version} features={view} />
+        <TryIt tags={["kern", ...cards.filter((c) => c !== "kern" && on(c))]} masterId={masterId} unitsPerEm={unitsPerEm} version={version} features={view} />
 
         {view.available.length > 0 && (
           <>
@@ -152,7 +153,7 @@ export function FeatureCards({ view, text, masterId, version, onToggle, onReorde
 }
 
 /** A line of the designer's own text, shaped with the features switched here. */
-function TryIt({ tags, masterId, version, features }: { tags: string[]; masterId: string; version: number; features: FeaturesView }) {
+function TryIt({ tags, masterId, unitsPerEm, version, features }: { tags: string[]; masterId: string; unitsPerEm: number; version: number; features: FeaturesView }) {
   const [sample, setSample] = useState("Hnoon fi");
   // Only what differs from the shaper's own choice, so the preview starts as apps show it.
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
@@ -167,7 +168,7 @@ function TryIt({ tags, masterId, version, features }: { tags: string[]; masterId
     return () => { live = false; clearTimeout(id); };
   }, [sample, masterId, settings, version, features]);
 
-  const scale = 48 / 1000;
+  const scale = 48 / unitsPerEm;
   const glyphs = shaped?.lines[0] ?? [];
   const ascender = shaped?.metrics.ascender ?? 800;
   const height = (ascender - (shaped?.metrics.descender ?? -200)) * scale + 8;

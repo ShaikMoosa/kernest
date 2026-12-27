@@ -4217,6 +4217,8 @@ export const es: Dict = {
   "{n} stems": { one: "{n} asta", other: "{n} astas" },
   "Export STAT table": "Exportar la tabla STAT",
   "Tokens and conditions": "Tokens y condiciones",
+  "No setting in this font matches “{query}”.": "Ningún ajuste de esta fuente coincide con «{query}».",
+  "Show the page": "Mostrar la página",
   "Rename and organise": "Renombrar y organizar",
   "Organise": "Organizar",
   "Order": "Orden",

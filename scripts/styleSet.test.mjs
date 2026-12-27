@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { styleValue, suggestStyles } from "../src/lib/styleSet.ts";
+import { samePlace, styleValue, suggestStyles } from "../src/lib/styleSet.ts";
 
 const weight = { tag: "wght", name: "Weight", min: 300, default: 400, max: 700 };
 const italic = { tag: "ital", name: "Italic", min: 0, default: 0, max: 1 };
@@ -20,6 +20,11 @@ test("adds italics with an italic axis, in design space", () => {
   assert.equal(made.length, 10);
   assert.deepEqual(made[6], { name: "Italic", location: { wght: 40, ital: 1 }, export: true });
   assert.equal(styleValue([mapped, italic], made[6], "wght"), 400);
+});
+
+test("a place that doesn't name an axis is at its default", () => {
+  assert.ok(samePlace([weight], {}, { wght: 400 }));
+  assert.ok(!samePlace([weight], {}, { wght: 700 }));
 });
 
 test("suggests nothing without a weight axis", () => {

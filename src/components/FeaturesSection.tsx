@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { backend, type DocStatus, type FeatureSnippet, type FeaturesView } from "../lib/backend";
 import { featureOutline, insertSnippet, moveItem } from "../lib/featureList";
 import { t, translateMessage } from "../lib/i18n";
-import { FeatureCards } from "./font/FeatureCards";
+import { FeatureCards, featureBlock } from "./font/FeatureCards";
 import { AddIcon } from "./Icons";
 import { Segmented } from "./ui/Segmented";
 
@@ -14,7 +14,7 @@ interface Props {
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
   /** The new layout's cards, with the code one switch away. */
-  cards?: { masterId: string; onImport: () => void; find: string };
+  cards?: { masterId: string; unitsPerEm: number; onImport: () => void; find: string };
 }
 
 /** The token around `at` in `text`: $name, ${expr} or $[predicate]; null if none. */
@@ -47,6 +47,8 @@ export function tokenAt(text: string, at: number): string | null {
 /** Font Info · Features: automatic switches, generated code, and the hand-written editor. */
 export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
   const [mode, setMode] = useState<"cards" | "code">("cards");
+  // The search during which Cards was chosen again, so it stays.
+  const [keptCards, setKeptCards] = useState("");
   const [view, setView] = useState<FeaturesView | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
   // Draft while editing, kept in a ref so a toggle landing mid-edit doesn't lose it.
@@ -154,7 +156,7 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
 
   // Find a setting reaches the code view too: typing something only it holds shows it.
   const find = cards?.find.trim().toLowerCase();
-  const inCode = !!find && [t("Snippets"), t("Update"), t("Automatic features, in the order they are written. Drag to reorder, or Alt+arrow keys."), t("Tokens and conditions (Alt+click a token to see what it stands for)"), t("Generated code"), view.generated, text]
+  const inCode = !!find && find.length >= 3 && find !== keptCards && [t("Snippets"), t("Update"), t("Automatic features, in the order they are written. Drag to reorder, or Alt+arrow keys."), t("Tokens and conditions (Alt+click a token to see what it stands for)"), t("Generated code"), view.generated, text]
     .join(" ").toLowerCase().includes(find);
   const shownMode = inCode ? "code" : mode;
 
@@ -165,7 +167,7 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
         <p className="k-caption muted">{t("Clever things your font does while people type (OpenType features)")}</p>
       </div>
       <span className="spacer" />
-      <Segmented label={t("Feature view")} options={[{ value: "cards", label: t("Cards") }, { value: "code", label: t("Code") }]} value={shownMode} onChange={setMode} />
+      <Segmented label={t("Feature view")} options={[{ value: "cards", label: t("Cards") }, { value: "code", label: t("Code") }]} value={shownMode} onChange={(next) => { setMode(next); setKeptCards(next === "cards" ? find ?? "" : ""); }} />
       <button type="button" className="btn btn-primary btn-sm" onClick={() => { setMode("code"); if (!snippets) openSnippets(); }}>
         <AddIcon size={14} /> {t("Feature")}
       </button>
@@ -179,10 +181,11 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
           <button type="button" className="fea-diag" onClick={() => setMode("code")}>{t("The feature code has errors. Open Code to see them.")}</button>
         )}
         {updated && <output className="k-caption muted">{updated}</output>}
-        <FeatureCards view={view} text={text} masterId={cards.masterId} version={version} onToggle={toggle} onReorder={reorder} onUpdate={update} onImport={cards.onImport}
+        <FeatureCards view={view} text={text} masterId={cards.masterId} unitsPerEm={cards.unitsPerEm} version={version} onToggle={toggle} onReorder={reorder} onUpdate={update} onImport={cards.onImport}
           onEdit={(tag, code) => {
             // The block becomes hand-written code, which replaces the generated one.
-            if (!view.handwritten.includes(tag)) setDraft(`${text.trim() === "" ? "" : `${text.trimEnd()}\n\n`}${code}\n`);
+            // An unapplied edit may hold the block already.
+            if (!view.handwritten.includes(tag) && featureBlock(text, tag) === "") setDraft(`${text.trim() === "" ? "" : `${text.trimEnd()}\n\n`}${code}\n`);
             setMode("code");
           }} />
         {draft !== null && <p className="k-caption muted">{t("The code has changes you haven't applied. Open Code to apply or discard them.")}</p>}

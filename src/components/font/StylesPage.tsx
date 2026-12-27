@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { FontInfo, Instance } from "../../lib/backend";
 import { designToUser, userToDesign } from "../../lib/axisMap";
 import { t, tn } from "../../lib/i18n";
-import { styleValue, suggestStyles } from "../../lib/styleSet";
+import { samePlace, styleValue, suggestStyles } from "../../lib/styleSet";
 import { AddIcon, CloseIcon } from "../Icons";
 import { PreviewLine } from "../PreviewPane";
 import { Switch } from "../ui/Switch";
@@ -28,6 +28,8 @@ interface Props {
 export function StylesPage({ info, list, picked, onPick, onChange, version, onAsMaster, onGenerate, onAxes, expert }: Props) {
   const dragged = useRef<number | null>(null);
   const at = Math.min(picked, list.length - 1);
+  // Goes up when styles change places, so the side panel starts afresh. A rename keeps it.
+  const [moves, setMoves] = useState(0);
   const style = list[at];
   const axes = info.axes;
   const master = info.masters[0]?.id ?? "";
@@ -38,17 +40,18 @@ export function StylesPage({ info, list, picked, onPick, onChange, version, onAs
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
     onPick(to);
+    setMoves((n) => n + 1);
     onChange(next);
   };
-  const same = (a: Instance["location"], b: Instance["location"]) => axes.every((x) => Math.abs((a[x.tag] ?? 0) - (b[x.tag] ?? 0)) < 0.5);
+  const same = (a: Instance["location"], b: Instance["location"]) => samePlace(axes, a, b);
   const forMasters = info.masters.filter((m) => !list.some((i) => same(i.location, m.location))).map((m) => ({ name: m.name, location: { ...m.location }, export: true }));
   const noAxis = t("Add an axis first");
 
   return (
-    <section className="fs-page" data-group="exports" aria-labelledby="fs-title">
+    <section className="fs-page" data-group="exports" aria-labelledby="fi-instances">
       <div className="fi-head">
         <div>
-          <h2 id="fs-title" className="k-subtitle">{t("Styles")}</h2>
+          <h2 id="fi-instances" className="k-subtitle">{t("Styles")}</h2>
           <p className="k-caption muted">{t("The fonts people will choose from (instances)")}</p>
         </div>
         <span className="spacer" />
@@ -118,7 +121,7 @@ export function StylesPage({ info, list, picked, onPick, onChange, version, onAs
               </div>
             )}
           </div>
-          <StyleSide key={`${at}:${style.name}`} info={info} list={list} at={at} version={version} onChange={onChange} onAsMaster={onAsMaster} onPick={onPick} expert={expert(style, at)} />
+          <StyleSide key={`${at}:${list.length}:${moves}`} info={info} list={list} at={at} version={version} onChange={onChange} onAsMaster={onAsMaster} onPick={onPick} expert={expert(style, at)} />
         </div>
       )}
     </section>
@@ -138,7 +141,7 @@ function StyleSide({ info, list, at, version, onChange, onAsMaster, onPick, expe
   const [moving, setMoving] = useState<Instance["location"] | null>(null);
   const location = moving ?? style.location;
   // A second master in one place would break interpolation.
-  const drawn = info.masters.some((m) => info.axes.every((a) => Math.abs((m.location[a.tag] ?? 0) - (style.location[a.tag] ?? 0)) < 0.5));
+  const drawn = info.masters.some((m) => samePlace(info.axes, m.location, style.location));
   const settle = () => { if (moving) { patch({ location: moving }); setMoving(null); } };
   return (
     <aside className="fi-section fs-side" aria-label={style.name}>

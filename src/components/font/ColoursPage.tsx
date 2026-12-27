@@ -140,7 +140,7 @@ export function ColoursPage({ info, glyphs, onSave, cell, perMaster }: Props) {
             <h3 className="k-subtitle">{t("Colour {n}", { n: c + 1 })}</h3>
             <p className="k-caption muted">{t("Palette {n}", { n: p + 1 })}</p>
             {cell(palettes[p][c], t("Colour {n}", { n: c + 1 }), (v) => set(p, c, v))}
-            <Opacity key={`${p}:${c}:${palettes[p][c]}`} value={palettes[p][c]} onCommit={(v) => set(p, c, v)} />
+            <Opacity key={`${p}:${c}`} value={palettes[p][c]} onCommit={(v) => set(p, c, v)} />
             <h4 className="k-label">{t("Used by")}</h4>
             {used(c).length === 0 ? <p className="k-caption muted">{t("No letters use this colour.")}</p> : (
               <div className="fc-used" dir="ltr" style={{ background: BACKGROUNDS[on(p)], color: BACKGROUNDS[on(p) === "light" ? "dark" : "light"] }}>{used(c).slice(0, 12).map((g) => letter(g, palettes[p], 36))}</div>
@@ -160,6 +160,9 @@ export function ColoursPage({ info, glyphs, onSave, cell, perMaster }: Props) {
 function Opacity({ value, onCommit }: { value: string; onCommit: (v: string) => unknown }) {
   const saved = Math.round(rgba(value)[3] * 100);
   const [percent, setPercent] = useState(saved);
+  // A save or an undo moves the slider without rebuilding it, which would drop the keyboard focus.
+  const [seen, setSeen] = useState(saved);
+  if (seen !== saved) { setSeen(saved); setPercent(saved); }
   const settle = () => { if (percent !== saved) onCommit(value.slice(0, 7) + Math.round(percent * 2.55).toString(16).padStart(2, "0")); };
   return (
     <label className="fs-slider">

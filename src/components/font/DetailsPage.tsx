@@ -56,10 +56,10 @@ export function DetailsPage({ info, apply }: { info: FontInfo; apply: Apply }) {
   );
 }
 
-/** Beside the page: the name as a font menu shows it, and what is still missing. */
 /** A font that can't be built yet just shows the name in the app's own type. */
 const ignore = () => {};
 
+/** Beside the page: the name as a font menu shows it, and what is still missing. */
 export function DetailsAside({ info, version, onError }: { info: FontInfo; version: number; onError: (e: unknown) => void }) {
   const [undrawn, setUndrawn] = useState(0);
   // Letters of the name still to draw would show as blanks.

@@ -725,6 +725,8 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .fs-slider input { grid-column: 1 / -1; width: 100%; margin: 0; }
 @media (max-width: 1100px) { .fs-body { grid-template-columns: minmax(0, 1fr); } }
 /* Features (SMO-537). `ff-plain` is today's section, which needs no box of its own. */
+.fi-none:not([hidden]) { display: flex; flex-direction: column; align-items: start; gap: var(--k-space-8); }
+.fi-none p { margin: 0; }
 .ff-plain { display: contents; }
 .ff-page { display: flex; flex-direction: column; gap: var(--k-space-16); flex: none; }
 .ff-page .fi-head p { margin: 0; }

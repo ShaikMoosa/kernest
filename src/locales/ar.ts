@@ -4417,6 +4417,8 @@ export const ar: Dict = {
   "{n} stems": { zero: "لا سيقان", one: "ساق واحدة", two: "ساقان", few: "{n} سيقان", many: "{n} ساقًا", other: "{n} ساق" },
   "Export STAT table": "تصدير جدول STAT",
   "Tokens and conditions": "الرموز والشروط",
+  "No setting in this font matches “{query}”.": "لا يوجد في هذا الخط إعداد يطابق «{query}».",
+  "Show the page": "إظهار الصفحة",
   "Rename and organise": "إعادة التسمية والتنظيم",
   "Organise": "التنظيم",
   "Order": "الترتيب",
