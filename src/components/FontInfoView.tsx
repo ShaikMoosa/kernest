@@ -2,7 +2,7 @@ import { Fragment, useCallback, useContext, useEffect, useRef, useState } from "
 import { askUser } from "../lib/confirm";
 import { useNewLayout, useSimpleMode } from "../lib/mode";
 import { HeightsDrawing } from "./HeightsDrawing";
-import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VirtualMaster, type NamedMetric, type Zone, type TtDeltas, type TtStem, type TtZone } from "../lib/backend";
+import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type GlyphSummary, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VirtualMaster, type NamedMetric, type Zone, type TtDeltas, type TtStem, type TtZone } from "../lib/backend";
 import { designBounds, designToUser, hasMap, userToDesign } from "../lib/axisMap";
 import { hasLabels, statStyleName } from "../lib/statName";
 import { pickMasterSource } from "../lib/desktop";
@@ -15,6 +15,7 @@ import { pickFontSource } from "../lib/fontSources";
 import { CidSection } from "./CidSection";
 import { DetailsAside, DetailsPage } from "./font/DetailsPage";
 import { StylesPage } from "./font/StylesPage";
+import { ColoursPage } from "./font/ColoursPage";
 import { MetricsPage } from "./font/MetricsPage";
 import { DateField, FamilyNameFields, Field, NameField, TokensHelp, UpmFields, VersionField } from "./font/fields";
 import { FieldError, LINE_SPACING, num } from "../lib/fontFields";
@@ -395,11 +396,13 @@ interface Props {
   onError: (e: unknown) => void;
   onGenerateInstances: () => void;
   onImportFeatures: () => void;
+  /** The font's glyphs in the shown master, for the colour samples. */
+  glyphs: GlyphSummary[];
 }
 
 /** The new layout's two lists of pages (docs/redesign-plan.md, stage 6). */
 const navGroups = () => [
-  { label: t("About"), ids: ["general", "lines", "features", "exports", "notes"] },
+  { label: t("About"), ids: ["general", "lines", "features", "exports", "colours", "notes"] },
   { label: t("For experts"), ids: ["axes", "masters", "params", "other"] },
 ];
 
@@ -730,7 +733,7 @@ function TtSettings({ params, masters, onSave }: { params: CustomParameter[]; ma
   );
 }
 
-export function FontInfoView({ version, group, onGroup: setGroup, asked, onChanged, onError, onGenerateInstances, onImportFeatures }: Props) {
+export function FontInfoView({ version, group, onGroup: setGroup, asked, onChanged, onError, onGenerateInstances, onImportFeatures, glyphs }: Props) {
   const simple = useSimpleMode();
   const newLayout = useNewLayout();
   const [picked, setPicked] = useState(0);
@@ -860,6 +863,45 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
     return ids ? ids.flatMap((id) => all.filter((p) => p.id === id)) : all;
   };
 
+  const perMaster = info.palettes.length > 0 && info.masters.length > 1 && (
+    <div className="fi-master-palettes">
+      <h3 className="k-label">{t("Per-master colours")}</h3>
+      <p className="k-caption muted">{t("Give a master its own palette to make colour vary between masters in a variable font.")}</p>
+      {info.masters.map((m) => {
+        const override = info.masterPalettes[m.id];
+        return (
+          <div key={m.id} className="fi-master-palette">
+            <label className="check-row">
+              <input type="checkbox" checked={!!override}
+                onChange={(e) => apply(() => backend.setMasterPalettes(m.id, e.target.checked ? info.palettes.map((p) => [...p]) : null))} />
+              <span className="k-body">{m.name}</span>
+            </label>
+            {override && (
+              <table className="fi-table">
+                <thead><tr>
+                  <th>{t("Colour")}</th>
+                  {override.map((_, p) => <th key={p}>{t("Palette {n}", { n: p + 1 })}</th>)}
+                </tr></thead>
+                <tbody>
+                  {override[0].map((_, c) => (
+                    <tr key={c}>
+                      <td className="k-caption muted">{c + 1}</td>
+                      {override.map((pal, p) => (
+                        <td key={p}>
+                          <ColorCell value={pal[c]} label={t("{master}, palette {p}, colour {c}", { master: m.name, p: p + 1, c: c + 1 })}
+                            onCommit={(v) => apply(() => backend.setMasterPalettes(m.id, override.map((q, j) => (j === p ? q.map((x, k) => (k === c ? v : x)) : q))))} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
   // One style's settings; the new Styles page asks for the less common ones only.
   const changeInstances = newLayout ? commitInstances : setInstances;
   const instanceEditor = (it: Instance, i: number, full: boolean) => {
@@ -2021,6 +2063,10 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           </label>
         </section>
 
+        {newLayout ? (
+          <ColoursPage info={info} glyphs={glyphs} onSave={(palettes) => apply(() => backend.setPalettes(palettes))} perMaster={perMaster}
+            cell={(value, label, onCommit) => <ColorCell value={value} label={label} onCommit={onCommit} />} />
+        ) : (
         <section className="fi-section" data-group="other" aria-labelledby="fi-palettes">
           <div className="fi-head">
             <h2 id="fi-palettes" className="k-subtitle">{t("Colour palettes")}</h2>
@@ -2073,46 +2119,9 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
               </tbody>
             </table>
           )}
-          {info.palettes.length > 0 && info.masters.length > 1 && (
-            <div className="fi-master-palettes">
-              <h3 className="k-label">{t("Per-master colours")}</h3>
-              <p className="k-caption muted">{t("Give a master its own palette to make colour vary between masters in a variable font.")}</p>
-              {info.masters.map((m) => {
-                const override = info.masterPalettes[m.id];
-                return (
-                  <div key={m.id} className="fi-master-palette">
-                    <label className="check-row">
-                      <input type="checkbox" checked={!!override}
-                        onChange={(e) => apply(() => backend.setMasterPalettes(m.id, e.target.checked ? info.palettes.map((p) => [...p]) : null))} />
-                      <span className="k-body">{m.name}</span>
-                    </label>
-                    {override && (
-                      <table className="fi-table">
-                        <thead><tr>
-                          <th>{t("Colour")}</th>
-                          {override.map((_, p) => <th key={p}>{t("Palette {n}", { n: p + 1 })}</th>)}
-                        </tr></thead>
-                        <tbody>
-                          {override[0].map((_, c) => (
-                            <tr key={c}>
-                              <td className="k-caption muted">{c + 1}</td>
-                              {override.map((pal, p) => (
-                                <td key={p}>
-                                  <ColorCell value={pal[c]} label={t("{master}, palette {p}, colour {c}", { master: m.name, p: p + 1, c: c + 1 })}
-                                    onCommit={(v) => apply(() => backend.setMasterPalettes(m.id, override.map((q, j) => (j === p ? q.map((x, k) => (k === c ? v : x)) : q))))} />
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          {perMaster}
         </section>
+        )}
       </div>
       {newLayout && page === "general" && !settingsFilter.trim() && <DetailsAside info={info} version={version} onError={onError} />}
     </div>
