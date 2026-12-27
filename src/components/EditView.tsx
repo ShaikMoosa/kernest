@@ -12,6 +12,7 @@ import { wholeShapes } from "../lib/pointTools";
 import { LeftTabs } from "./editor/LeftTabs";
 import { goesOnPath, PART_DRAG, PartsPanel } from "./editor/PartsPanel";
 import { ComponentSection } from "./editor/ComponentSection";
+import { EffectCards, EffectSettings, type EffectsHost } from "./editor/EffectsPanel";
 import { SmartStretchCards, SmartStretchPanel, SmartStretchSummary, useSmartStretch } from "./editor/SmartStretch";
 import { DrawSelectionBar } from "./editor/DrawSelectionBar";
 import { ColourPanel } from "./editor/ColourPanel";
@@ -176,6 +177,8 @@ interface Props {
   /** Every Show switch the app keeps, for the new layout's View popover. */
   viewItems?: ViewItem[];
   onFilter?: (name: FilterName) => void;
+  /** Filters in the right panel instead of a dialog, in the new layout. */
+  effects?: EffectsHost;
   onImportSvg?: () => void;
   /** The pane's text, kept by the app per glyph tab. */
   previewText?: string;
@@ -195,7 +198,7 @@ interface Props {
   onView?: (view: View) => void;
 }
 
-export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, onView, viewItems, onFilter, onImportSvg }: Props) {
+export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, onView, viewItems, onFilter, onImportSvg, effects }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -251,6 +254,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   // Simple mode keeps an expert control only where the glyph already uses it.
   const simple = useSimpleMode();
   const newLayout = useNewLayout();
+  const [effectPreview, setEffectPreview] = useState<string | null>(null);
+  const trying = newLayout && active ? effects?.current ?? null : null;
   // Component from Selection: the name being typed and any problem with it.
   // The last scale, rotation or slant typed, so it can be taken back with a button.
   const [lastTf, setLastTf] = useState<{ sx?: number; sy?: number; rot?: number; kx?: number; ky?: number } | null>(null);
@@ -3803,6 +3808,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           </form>
         )}
         <EditorCanvas
+          effectPreview={trying ? effectPreview : null}
           svgRef={svgRef}
           layer={layer}
           size={size}
@@ -3970,7 +3976,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         {active && colourPaint && !painting && (
           <div className="colour-bar"><SelectionBar label={t("Colour layer")} actions={colourActions(colourPaint)} /></div>
         )}
-        {newLayout && active && activeTool === "select" && !pluginTool && !layer.glyphLocked && !editingBackground && !ctxMenu && !selGuide && !anchorSel.size && (
+        {newLayout && !trying && active && activeTool === "select" && !pluginTool && !layer.glyphLocked && !editingBackground && !ctxMenu && !selGuide && !anchorSel.size && (
           <DrawSelectionBar paths={paths} selection={selection} comps={comps} compSel={compSel} view={view} size={size} runCommand={runCommand}
             onPaths={(next, deselect) => { setPaths(next); commit(next); if (deselect) setSelection(new Set()); }}
             onFlip={applyTransform}
@@ -4126,6 +4132,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             </p>
           </div>
         )}
+        {trying && <>
+          <p className="effect-mode k-caption muted">{t("{glyph} · trying an effect", { glyph })}</p>
+          {effectPreview != null && <p className="effect-badge k-caption">{t("Preview · dashed line is the old shape")}</p>}
+        </>}
         {newLayout && stretching && (
           <SmartStretchCards glyph={glyph} stretch={stretch} locked={!!layer.glyphLocked} masterKey={master}
             onDraw={drawEnd} onAddProperty={addProperty} onDone={() => setStretchingGlyph(null)}
@@ -4160,7 +4170,19 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         {newLayout && stretching ? (
           <SmartStretchPanel glyph={glyph} stretch={stretch} locked={!!layer.glyphLocked} onAxes={setAxes} onAddProperty={addProperty} onOpenGlyph={onOpenGlyph}
             onExpert={() => setSmartDialog({ kind: "axes", axes: layer.smartAxes ?? [], poles: layerList.filter((l) => l.kind === "smart" && l.masterId === master).map((l) => ({ key: l.key, label: l.label, pole: l.pole ?? {} })) })} />
-        ) : newLayout ? (<>
+        ) : trying && effects ? (<>
+          <header className="inspector-head">
+            <h2 className="k-title">{t("Effects")}</h2>
+            <span className="k-caption muted">{t("on {glyph}", { glyph })}</span>
+          </header>
+          <div className="inspector-section"><EffectCards effects={effects} /></div>
+          <EffectSettings key={trying} effects={effects} name={trying} glyph={glyph} masterId={masterId} version={version * 100000 + layerRev}
+            baseD={pathsToSvg(layer.paths) + layer.componentSvg} selectedPaths={[...new Set([...selection].map((k) => parseKey(k)[0]))]}
+            locked={!!layer.glyphLocked} onPreview={setEffectPreview} />
+          {strokeSections}
+          {!editingBackground && <Fold id="combine" title={t("Combine")}>{combineSection}</Fold>}
+          <Fold id="tech" title={t("Font tech")} summary={t("hints, bitmaps, SVG")} defaultOpen={false}>{techSections}</Fold>
+        </>) : newLayout ? (<>
         {imgSel && layer.image && imagePanels}
         {showInfo && <><header className="inspector-head">
           <h2 className="k-title"><bdi>{colourPaint ? t("Colour {n}", { n: colourNumber }) : namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>
@@ -4197,6 +4219,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           </Fold>
         )}
         {picked && !editingBackground && selection.size > 0 && <Fold id="combine" title={t("Combine")}>{combineSection}</Fold>}
+        {effects && !hasSelection && !editingBackground && <Fold id="effects" title={t("Effects")}><EffectCards effects={effects} /></Fold>}
         {transformSection}
         {!pointMode && fitSection}
         {dimensionsSection}

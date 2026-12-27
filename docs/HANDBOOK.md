@@ -512,6 +512,8 @@ With one part selected, the right panel shows **Swap**, **Sits on** (its anchor,
 
 **Stretching parts** in the new layout: open a part whose name starts with `_part.` or `_smart.` and choose **Make it stretch** (or **Smart…** in the layer menu of any other glyph). The canvas shows the part at both ends of a property, such as **Short** and **Tall**, and what Kernest makes **In between**. Click an end to draw it; **Draw it** adds an end that's missing, and **Back to the stretch view** returns. The right panel has a **Try it** slider with **From** and **To** for each property, **+ Property**, the glyphs that use the part, and under **Expert** the full smart settings. A selected stretching component has its sliders under **Stretch**.
 
+**Effects** in the new layout: choose a filter from the **Filter** menu or the **Effects** section of the right panel and it opens in the panel, not in a dialog. The letter shows the result, with the old shape as a dashed line, while you move the sliders. **Apply to** picks the selected paths (Round corners and Offset), this glyph, or the glyphs picked in the Glyphs screen; **Changes go to** picks this master or all masters. **Apply** changes the outline as one undo step and **Cancel** or Esc leaves it. **Repeat** runs the last filter again, and **More…** holds Transformations, Transform Metrics, Interpolate with Background and plug-in filters.
+
 The new layout also puts the zoom and **View** buttons at the end of the tool bar, with the status line at the top of the canvas, and shows a bar above what you select with the Move tool:
 
 - **Whole shapes:** Join, Cut out, Mask (one shape), Flip and Make part.

@@ -2229,3 +2229,23 @@ button.stretch-face { cursor: pointer; }
 .stretch-summary { list-style: none; margin: 0; padding: 0; }
 .stretch-summary .list-item { width: 100%; display: flex; justify-content: space-between; }
 .stretch-back { position: absolute; z-index: 5; inset-block-start: 40px; inset-inline-start: 50%; translate: -50% 0; }
+
+/* Draw: effects (SMO-538) */
+.effect-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.effect-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 11px; text-align: start; background: none; color: inherit; border: 1px solid var(--k-border-default); border-radius: 8px; cursor: pointer; }
+.effect-card:hover:not(:disabled) { background: var(--k-bg-hover); }
+.effect-card.is-active { border: 2px solid var(--k-accent-default); padding: 7px 10px; background: var(--k-bg-selected); }
+.effect-card:disabled { opacity: 0.5; cursor: default; }
+.effect-settings { display: flex; flex-direction: column; gap: 10px; }
+.effect-settings p { margin: 0; }
+.effect-field { display: grid; grid-template-columns: 1fr 64px; align-items: center; gap: 4px 8px; }
+.effect-field input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--k-accent-default); }
+.effect-number { text-align: end; min-width: 0; width: 100%; }
+.effect-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.effect-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.effect-mode { position: absolute; inset-block-start: 10px; inset-inline-start: 14px; margin: 0; pointer-events: none; }
+.effect-badge { position: absolute; inset-block-start: 36px; left: 50%; transform: translateX(-50%); margin: 0; padding: 3px 12px; border-radius: 6px; background: var(--k-bg-selected); color: var(--k-accent-default); white-space: nowrap; pointer-events: none; }
+.effect-new { fill: var(--k-accent-default); fill-opacity: 0.16; stroke: var(--k-accent-default); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.effect-old { fill: none; stroke: var(--k-accent-default); stroke-opacity: 0.6; stroke-width: 1px; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.canvas-wrap:has(.effect-mode) :is(.glyph-fill, .component-fill) { opacity: 0; }
+.canvas-wrap:has(.effect-mode) .canvas-status { visibility: hidden; }

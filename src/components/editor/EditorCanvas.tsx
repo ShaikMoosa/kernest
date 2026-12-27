@@ -121,6 +121,8 @@ interface Props {
   preview: EditPath | null;
   hoverPath: number | null;
   alignGhost: LayerView | null;
+  /** What an effect being tried would turn the glyph into. */
+  effectPreview?: string | null;
   knobPaint: Paint | null;
   /** Colour layers not to draw, by key. */
   hiddenColours?: ReadonlySet<string>;
@@ -280,6 +282,7 @@ export function EditorCanvas({
   preview,
   hoverPath,
   alignGhost,
+  effectPreview,
   knobPaint,
   hiddenColours,
   fullColour,
@@ -662,6 +665,10 @@ export function EditorCanvas({
         {preview && <path d={pathsToSvg([preview])} className="preview-outline" />}
         {hoverPath !== null && paths[hoverPath] && <path d={pathsToSvg([paths[hoverPath]])} className="hover-outline" pointerEvents="none" />}
         {alignGhost && <path d={pathsToSvg(alignGhost.paths) + alignGhost.componentSvg} className="preview-outline" pointerEvents="none" />}
+        {effectPreview != null && <g pointerEvents="none">
+          <path d={effectPreview} className="effect-new" fillRule="nonzero" />
+          <path d={pathsToSvg(paths) + layer.componentSvg} className="effect-old" />
+        </g>}
       </g>
       {/* Colour layers, over the glyph's fill, under its points */}
       {(layer?.colorLayers?.length ?? 0) > 0 && (
@@ -707,7 +714,7 @@ export function EditorCanvas({
         return label || lock ? <g key={`cl${i}`}>{lock}{label}</g> : null;
       })}
       {/* Handles and nodes */}
-      {showNodes && <>
+      {showNodes && effectPreview == null && <>
         {paths.map((p, pi) => p.nodes.map((n, ni) => {
           if (isOn(n)) return null;
           const owner = handleOwner(p, ni);

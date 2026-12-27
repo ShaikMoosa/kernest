@@ -2033,6 +2033,8 @@ export type FilterName = "round-corners" | "offset-curve" | "transformations"
 /** A filter's settings; each dialog only sends its own fields. */
 export interface FilterParams {
   radius?: number;
+  /** Round Corners and Offset Curve: only these paths. */
+  paths?: number[];
   offsetX?: number;
   offsetY?: number;
   makeStroke?: boolean;
