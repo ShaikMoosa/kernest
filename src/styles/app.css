@@ -150,6 +150,41 @@ button { cursor: default; }
   background: var(--k-bg-surface); border-inline-end: 1px solid var(--k-border-default); min-height: 0; overflow: auto;
 }
 .sidebar-heading { margin-top: var(--k-space-8); padding: 0 var(--k-space-4); }
+/* The new layout's filter builder, over the top of the list it filters (SMO-535). */
+.filter-beside { position: relative; grid-row: 1; grid-column: 2; align-self: start; justify-self: start; z-index: 5; box-sizing: border-box; width: min(500px, calc(100% - 24px)); max-height: calc(100% - 72px); overflow: auto; margin: 64px var(--k-space-12) 0; padding: var(--k-space-16); border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); color: var(--k-text-primary); box-shadow: var(--k-shadow-xl); }
+/* The columns are named so that the panel shares the list's cell and pushes nothing aside. */
+.fontview:has(> .filter-beside) > .grid-area { grid-column: 2; }
+.fontview:has(> .filter-beside) > .glyph-props { grid-column: 3; }
+.filter-beside form, .filter-beside .filter-group { display: flex; flex-direction: column; gap: var(--k-space-8); }
+.filter-beside-head { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
+.filter-beside-head h2 { margin: 0; }
+.filter-beside .filter-group .row { display: flex; align-items: center; gap: var(--k-space-8); flex-wrap: wrap; }
+.filter-beside .filter-group .filter-group { padding-inline-start: var(--k-space-12); border-inline-start: 2px solid var(--k-border-default); }
+.filter-beside .ui-segmented { flex: 1; display: flex; min-width: max-content; }
+.filter-beside .filter-rule-row .select { flex: 1; min-width: 0; }
+.filter-rule-test { flex: 0 0 56px; }
+.filter-beside-names { display: flex; gap: var(--k-space-8); }
+.filter-beside-names .field { flex: 1; min-width: 0; }
+.filter-beside-names .text-input { flex: none; width: 100%; height: var(--k-control-md); }
+.filter-beside footer { display: flex; justify-content: flex-end; gap: var(--k-space-8); }
+.list-state { display: inline-block; padding: 0 var(--k-space-6); border-radius: var(--k-radius-sm); background: var(--k-bg-hover); color: var(--k-text-secondary); font-size: 11px; line-height: 18px; }
+.list-state.is-drawn { background: var(--k-status-success-subtle); color: var(--k-text-success); }
+/* The new layout's right panel (SMO-535). */
+.glyph-panel { display: flex; flex-direction: column; }
+.glyph-panel-scope { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--k-space-8); margin-top: var(--k-space-12); }
+.glyph-panel-section { display: flex; flex-direction: column; gap: var(--k-space-8); }
+.glyph-panel .inspector-title, .glyph-panel .inspector-section .row { margin-bottom: 0; }
+.glyph-panel .metric-row .text-input, .glyph-panel .row .text-input { height: var(--k-control-md); font-family: var(--k-font-code); }
+.glyph-panel .field { min-width: 0; }
+.glyph-panel-flips .btn { flex: 1; }
+.glyph-panel .ui-section { flex: none; }
+.glyph-panel .glyph-panel-section .ui-section { padding: 0; border: 0; }
+/* The new layout's sidebar: sections ruled off edge to edge (SMO-535). */
+.side-head { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-inline: calc(-1 * var(--k-space-12)); padding: var(--k-space-8) var(--k-space-12) 0 var(--k-space-20); border-top: 1px solid var(--k-border-default); }
+[dir="rtl"] .side-head { padding: var(--k-space-8) var(--k-space-20) 0 var(--k-space-12); }
+.side-head h3 { margin: 0; }
+.sidebar.is-ruled .list { flex: none; }
+.side-hint { margin: 0; padding: 0 var(--k-space-8); }
 .list { list-style: none; margin: 0; padding: 0; }
 .list-item {
   display: flex; align-items: center; width: 100%; height: 30px; padding: 0 var(--k-space-8); border: 0;
@@ -189,6 +224,12 @@ button { cursor: default; }
   border-radius: var(--k-radius-md); background: var(--k-bg-surface); font: 400 12px/1 var(--k-font-code);
 }
 .grid-area { grid-row: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+/* The selected glyphs' actions, over the foot of the grid or list (SMO-535). */
+.grid-area:has(> .glyph-bar) { position: relative; }
+.glyph-bar { position: absolute; bottom: var(--k-space-16); inset-inline: var(--k-space-12); z-index: 3; display: flex; justify-content: center; pointer-events: none; }
+.glyph-bar .ui-selection-bar { pointer-events: auto; flex-wrap: wrap; justify-content: center; }
+/* Room to scroll the last row clear of the bar. */
+.grid-area:has(> .glyph-bar) > .glyph-grid, .grid-area:has(> .glyph-bar) .glyph-list-body { padding-bottom: 72px; }
 .grid-header { display: flex; align-items: center; gap: var(--k-space-8); padding: var(--k-space-16) var(--k-space-20) var(--k-space-8); }
 .glyph-grid {
   flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--k-cell-size, 84px), 1fr)); gap: var(--k-space-8);
@@ -226,6 +267,8 @@ button { cursor: default; }
   position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 200; max-width: 640px;
   padding: var(--k-space-8) var(--k-space-16); border-radius: var(--k-radius-lg); box-shadow: var(--k-shadow-l);
 }
+/* Above the selected glyphs' bar, not on it (SMO-535). */
+:root:has(.glyph-bar) .toast { bottom: 96px; }
 .toast-info { background: var(--k-bg-inverse); color: var(--k-text-on-inverse); }
 .toast-danger { background: var(--k-status-danger-subtle); color: var(--k-text-danger); border: 1px solid var(--k-status-danger); }
 
@@ -478,7 +521,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 }
 .batch-item:hover:not(:disabled) { background: var(--k-bg-hover); }
 .batch-item:disabled { color: var(--k-text-muted); cursor: default; }
-.batch-separator { height: 1px; margin: var(--k-space-4) 0; background: var(--k-border-default); }
+.batch-separator { height: 1px; border: 0; margin: var(--k-space-4) 0; background: var(--k-border-default); }
 .batch-heading { padding: var(--k-space-6) var(--k-space-8) var(--k-space-2); margin: 0; }
 .batch-check { display: flex; align-items: center; gap: var(--k-space-6); }
 .batch-checkmark { display: inline-flex; justify-content: center; align-items: center; width: 14px; height: 14px; border: 1px solid var(--k-border-strong); border-radius: 3px; font-size: 12px; }
@@ -1894,6 +1937,10 @@ output.notice { display: block; }
 .search { min-height: 34px; }
 .search input { align-self: stretch; }
 .search-regex { min-width: 32px; min-height: 32px; }
+/* The new layout's hint is longer: narrower switches leave room for all of it (SMO-535). */
+.sidebar.is-ruled .search { gap: 2px; padding-inline-end: 2px; }
+.sidebar.is-ruled .search input { padding: 0; text-overflow: ellipsis; }
+.sidebar.is-ruled .search-regex { min-width: 24px; padding: 0 2px; }
 .tab-close { flex: none; width: 32px; height: 32px; margin-inline-end: calc(-1 * var(--k-space-4)); }
 .doc-tab:has(.tab-close) { min-width: 80px; justify-content: space-between; }
 .transform-head, summary { min-height: 32px; }
@@ -2275,3 +2322,64 @@ button.stretch-face { cursor: pointer; }
 .tech-samples { position: absolute; z-index: 4; inset-block-start: 40px; inset-inline-end: 24px; width: 200px; max-height: calc(100% - 140px); overflow: auto; display: flex; flex-direction: column; gap: 8px; }
 .tech-sample { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; overflow: hidden; background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: 8px; }
 .tech-sample canvas { color: var(--k-text-primary); }
+
+/* SMO-535: the Add glyphs screen fills the window below the two top bars. */
+.add-scrim { display: block; background: transparent; }
+.add-screen { position: absolute; inset: 84px 0 0; width: 100%; height: calc(100% - 84px); max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--k-bg-app); color: var(--k-text-primary); }
+.add-screen form { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: 100%; }
+.add-screen .dialog-footer { grid-column: 1 / -1; background: var(--k-bg-surface); }
+.add-screen p { margin: 0; }
+.add-browse { display: flex; flex-direction: column; gap: var(--k-space-8); padding: var(--k-space-16); background: var(--k-bg-surface); border-inline-end: 1px solid var(--k-border-default); min-height: 0; }
+.add-browse h2 { margin: 0; }
+.add-browse > .text-input { flex: none; height: var(--k-control-lg); }
+.add-browse .ui-segmented { display: flex; flex: none; }
+.add-browse .ui-segmented .segment { flex: 1; }
+.add-list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow: auto; }
+.add-list li { border-bottom: 1px solid var(--k-border-default); }
+.add-list label { display: flex; align-items: center; gap: var(--k-space-8); min-height: 40px; padding: 0 var(--k-space-4); }
+.add-list label.is-selected { background: var(--k-bg-selected); }
+.add-list .add-count { min-width: 72px; text-align: end; }
+.add-list .add-row { display: flex; align-items: center; gap: var(--k-space-8); padding: 0 var(--k-space-4); }
+.add-list .add-row.is-selected { background: var(--k-bg-selected); }
+.add-row button { flex: 1; display: flex; align-items: center; gap: var(--k-space-8); min-height: 40px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.add-char { width: 24px; text-align: center; font-size: 16px; }
+.add-preview { display: flex; flex-direction: column; gap: var(--k-space-12); padding: var(--k-space-20) var(--k-space-24); overflow: auto; min-height: 0; }
+.add-preview header { display: flex; justify-content: space-between; align-items: start; gap: var(--k-space-12); }
+.add-badge { padding: 2px var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-status-success-subtle); color: var(--k-text-success); white-space: nowrap; }
+.add-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); grid-auto-rows: max-content; align-content: start; gap: var(--k-space-8); flex: 1; min-height: 148px; overflow: auto; }
+.add-tile { height: 68px; min-width: 0; overflow: hidden; display: grid; place-items: center; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); background: var(--k-bg-surface); color: var(--k-text-primary); font-size: 24px; }
+.add-tile:hover { background: var(--k-bg-hover); }
+.add-tile[aria-pressed="false"] { opacity: 0.4; text-decoration: line-through; border-style: dashed; }
+.add-tile small { font-size: 10px; overflow-wrap: anywhere; }
+.add-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--k-space-16); }
+.add-cards .switch-row { height: auto; min-height: var(--k-control-lg); gap: var(--k-space-12); }
+.add-cards .switch-row small { display: block; }
+.add-about { display: flex; align-items: center; gap: var(--k-space-16); }
+.add-about-face { font-size: 40px; line-height: 1.2; min-width: 56px; text-align: center; }
+.add-about-face small { font-size: 12px; }
+/* SMO-535: Rename and organise, where the grid is. */
+.organise { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.organise-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--k-space-16); padding: var(--k-space-20) var(--k-space-24); }
+.organise-body > * { flex: none; }
+.organise p, .organise h2 { margin: 0; }
+.organise-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--k-space-12); }
+.organise .ui-card { display: flex; flex-direction: column; gap: var(--k-space-12); }
+.organise .ui-segmented { display: flex; flex-wrap: wrap; }
+.organise .ui-card > .ui-segmented .segment { flex: 1; }
+.organise-fields { display: flex; flex-wrap: wrap; gap: var(--k-space-8); }
+.organise-fields label { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: var(--k-space-4); }
+.organise-fields .text-input { flex: none; height: var(--k-control-lg); }
+.organise .switch-row { height: auto; min-height: var(--k-control-lg); gap: var(--k-space-12); }
+.organise .switch-row small { display: block; }
+.organise-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); }
+.organise-table th, .organise-table td { text-align: start; padding: var(--k-space-8) var(--k-space-12); border-bottom: 1px solid var(--k-border-default); }
+.organise-table tbody tr:last-child td { border-bottom: 0; }
+.organise-new { color: var(--k-accent-default); }
+.list-state.is-bad { background: var(--k-status-danger-subtle); color: var(--k-status-danger); }
+.organise-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--k-space-16); }
+.organise-first { display: flex; flex-wrap: wrap; gap: var(--k-space-8); }
+.organise-chip { padding: 2px var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-hover); }
+.organise-order { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--k-space-4); }
+.organise-order button { border: 0; color: inherit; font: inherit; cursor: grab; }
+.organise-text { min-height: 240px; resize: vertical; padding: var(--k-space-8); }
+.organise-bring { display: flex; flex-wrap: wrap; gap: var(--k-space-4) var(--k-space-16); border: 0; margin: 0; padding: 0; }

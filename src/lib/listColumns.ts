@@ -8,7 +8,7 @@ import type { GlyphSummary } from "./backend";
 export type ColumnKey =
   | "glyph" | "name" | "id" | "char" | "components" | "colorLabel" | "unicode" | "category" | "subcategory" | "script"
   | "lsb" | "rsb" | "width" | "lsbKey" | "rsbKey" | "widthKey"
-  | "leftGroup" | "rightGroup" | "export" | "note" | "lastChange" | "tags";
+  | "leftGroup" | "rightGroup" | "groups" | "state" | "export" | "note" | "lastChange" | "tags";
 
 export type ColumnEdit = "number" | "text" | "tags" | "name" | "unicodes" | "key" | "note";
 
@@ -43,6 +43,8 @@ export const COLUMNS: Column[] = [
   { key: "widthKey", label: "Width key", width: 80, edit: "key", shown: false },
   { key: "leftGroup", label: "Left group", width: 96, edit: "text", shown: true },
   { key: "rightGroup", label: "Right group", width: 96, edit: "text", shown: true },
+  { key: "groups", label: "Groups", width: 110, shown: false },
+  { key: "state", label: "State", width: 90, shown: false },
   { key: "export", label: "Export", width: 56, shown: true },
   { key: "note", label: "Note", width: 160, edit: "note", shown: false },
   { key: "lastChange", label: "Last change", width: 140, shown: false },
@@ -60,6 +62,19 @@ export interface ColumnPrefs {
 export const MIN_WIDTH = 40;
 export const MAX_WIDTH = 600;
 const clampWidth = (w: number) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(w)));
+
+/** The new layout's columns (SMO-535); every other column is a right-click away. */
+export const NEW_LAYOUT_PREFS: ColumnPrefs = {
+  shown: { colorLabel: false, category: false, subcategory: false, script: false, leftGroup: false, rightGroup: false, tags: false, groups: true, state: true },
+  widths: { name: 200, unicode: 90, width: 80, lsb: 70, rsb: 70 },
+  order: ["glyph", "name", "unicode", "width", "lsb", "rsb", "groups", "state", "export"],
+};
+
+/** The new layout's stored preferences over its own defaults. */
+export function parseNewPrefs(raw: string | null): ColumnPrefs {
+  const kept = parsePrefs(raw);
+  return { shown: { ...NEW_LAYOUT_PREFS.shown, ...kept.shown }, widths: { ...NEW_LAYOUT_PREFS.widths, ...kept.widths }, order: kept.order ?? NEW_LAYOUT_PREFS.order };
+}
 
 /** Reads stored preferences, dropping anything unknown or malformed. */
 export function parsePrefs(raw: string | null): ColumnPrefs {
@@ -149,6 +164,8 @@ export function sortValue(g: GlyphSummary, key: ColumnKey): string | number | nu
     case "unicode": return g.unicode;
     case "leftGroup": return g.leftGroup;
     case "rightGroup": return g.rightGroup;
+    case "groups": return g.leftGroup ?? g.rightGroup;
+    case "state": return g.svg ? 1 : 0;
     case "lsbKey": return g.metricsKeys?.left ?? null;
     case "rsbKey": return g.metricsKeys?.right ?? null;
     case "widthKey": return g.metricsKeys?.width ?? null;

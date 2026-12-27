@@ -1,3 +1,4 @@
+import { moveBefore } from "../lib/organise";
 import { alternatesNextToBase } from "../lib/alternates";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GlyphPropertiesFields, ColorLabelPicker } from "./GlyphPropertiesFields";
@@ -10,6 +11,10 @@ import { CellImage } from "./CellImage";
 import { GlyphListView, type DragHandlers, type ListEdit } from "./GlyphListView";
 import { SmartFilterDialog } from "./SmartFilterDialog";
 import { BatchMenu } from "./BatchMenu";
+import { GlyphSelectionBar } from "./GlyphSelectionBar";
+import { GlyphPanel } from "./GlyphPanel";
+import type { EffectsHost } from "./editor/EffectsPanel";
+import { useNewLayout } from "../lib/mode";
 import { FontPalette } from "./FontPalette";
 import { useFitRange } from "../lib/fitRange";
 import { fitOperation, presetKey, tensionPresets } from "../lib/fitTension";
@@ -31,10 +36,14 @@ export interface GlyphActions {
   remove: (names: string[]) => void;
   toggleLocked: (names: string[]) => void;
   copyNames: (names: string[], format: NameFormat) => void;
+  /** One line of these glyphs, edited in place. */
+  editTogether: (names: string[]) => void;
+  /** The same line, to type in. */
+  typeWith: (names: string[]) => void;
 }
 
 /** Sidebar entries that are always valid picks, whatever glyphs the font has. */
-const SPECIAL_CATEGORIES = ["All", "Incompatible", "Interpolation warnings"];
+const SPECIAL_CATEGORIES = ["All", "Not drawn", "Incompatible", "Interpolation warnings", "Spacing out of date"];
 
 const CATEGORY_ORDER = ["Uppercase", "Lowercase", "Letter", "Number", "Punctuation", "Symbol", "Separator", "Mark", "Other"];
 
@@ -47,6 +56,12 @@ function searchErrorMessage(code: "invalid" | "unsafe" | "tooLong"): string {
 
 /** Rows drawn above and below the visible part of the grid. */
 const GRID_OVERSCAN = 3;
+
+/** A sidebar heading. The new layout rules it off and can put a button beside it. */
+function SideHeading({ ruled, action, children }: { ruled: boolean; action?: React.ReactNode; children: string }) {
+  if (!ruled) return <p className="k-overline muted sidebar-heading">{children}</p>;
+  return <div className="side-head"><h3 className="k-body-strong">{children}</h3>{action}</div>;
+}
 
 /** S03 · The glyph grid, drawing only the rows in view (large fonts have thousands
  *  of glyphs). Rows above and below are stood in for by two spacers. */
@@ -163,7 +178,7 @@ function GlyphCell({ glyph, font, selected, onSelect, onOpen, drag, dragging, dr
 }
 
 /** S03 · Font View — grid of glyphs with category sidebar and glyph info. */
-export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyphs, onSetExport, onSetFilters, onSetTags, onSetProductionName, onSetUnicodes, onSetGroups, onRenameGlyphs, onBatch, onReorder, onSetMetric, onRenameGlyph, onAddMissing, onAddNamed, onSetDirection, onSetVertical, onSetGlyphProperty, onSetColorLabel, onSetNote, onSetMetricsKey, onBatchTransform, onBatchMetrics, imageDropTarget, glyphActions, showImage = true }: { showImage?: boolean; font: FontView; onOpenGlyph: (name: string) => void; onSelectionChange?: (names: string[]) => void; onAddGlyphs?: () => void; onSetExport?: (names: string[], exportGlyph: boolean) => void; onSetFilters?: (filters: GlyphFilter[]) => Promise<void>; onSetTags?: (glyph: string, tags: string[]) => Promise<void>; onSetProductionName?: (glyph: string, name: string) => Promise<void>; onSetUnicodes?: (glyph: string, text: string) => Promise<void>; onSetGroups?: (glyph: string, left: string | null, right: string | null) => Promise<void>; onRenameGlyphs?: () => void; onBatch?: (operation: string, allMasters?: boolean) => void; onReorder?: (order: string[]) => void; onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>; onRenameGlyph?: (glyph: string, name: string) => void; onAddMissing?: (language: string) => Promise<void>; onAddNamed?: (name: string) => void; onSetDirection?: (glyph: string, direction: string) => Promise<void>; onSetVertical?: (glyph: string, which: "advance" | "tsb" | "bsb" | "reset", value: number | null) => Promise<void>; onSetGlyphProperty?: (names: string[], property: GlyphProperty, value: string) => Promise<void>; onSetColorLabel?: (names: string[], layer: string | null, label: ColorLabel | null) => Promise<void>; onSetNote?: (glyph: string, note: string) => Promise<void>; onSetMetricsKey?: (glyph: string, metric: "lsb" | "rsb" | "width", key: string | null) => Promise<void>; onBatchTransform?: (names: string[], affine: number[], origin: number, allMasters: boolean) => Promise<void>; onBatchMetrics?: (names: string[], metrics: { lsb?: number; rsb?: number; width?: number }, allMasters: boolean) => Promise<void>; imageDropTarget?: string | null; glyphActions?: GlyphActions }) {
+export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateGlyphInfo, onOpenGlyph, onSelectionChange, onAddGlyphs, onSetExport, onSetFilters, onSetTags, onSetProductionName, onSetUnicodes, onSetGroups, onRenameGlyphs, onBatch, onReorder, onSetMetric, onRenameGlyph, onAddMissing, onAddNamed, onSetDirection, onSetVertical, onSetGlyphProperty, onSetColorLabel, onSetNote, onSetMetricsKey, onBatchTransform, onBatchMetrics, imageDropTarget, glyphActions, effects, center, showImage = true }: { onSetTagsMany?: (names: string[], tags: string[]) => Promise<void>; onSetGroupsMany?: (names: string[], left: string | null, right: string | null) => Promise<void>; onUpdateGlyphInfo?: (names: string[]) => void; /** Takes the place of the grid and list (Rename and organise). */ center?: React.ReactNode; effects?: EffectsHost; showImage?: boolean; font: FontView; onOpenGlyph: (name: string) => void; onSelectionChange?: (names: string[]) => void; onAddGlyphs?: () => void; onSetExport?: (names: string[], exportGlyph: boolean) => void; onSetFilters?: (filters: GlyphFilter[]) => Promise<void>; onSetTags?: (glyph: string, tags: string[]) => Promise<void>; onSetProductionName?: (glyph: string, name: string) => Promise<void>; onSetUnicodes?: (glyph: string, text: string) => Promise<void>; onSetGroups?: (glyph: string, left: string | null, right: string | null) => Promise<void>; onRenameGlyphs?: () => void; onBatch?: (operation: string, allMasters?: boolean) => void; onReorder?: (order: string[]) => void; onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>; onRenameGlyph?: (glyph: string, name: string) => void; onAddMissing?: (language: string) => Promise<void>; onAddNamed?: (name: string) => void; onSetDirection?: (glyph: string, direction: string) => Promise<void>; onSetVertical?: (glyph: string, which: "advance" | "tsb" | "bsb" | "reset", value: number | null) => Promise<void>; onSetGlyphProperty?: (names: string[], property: GlyphProperty, value: string) => Promise<void>; onSetColorLabel?: (names: string[], layer: string | null, label: ColorLabel | null) => Promise<void>; onSetNote?: (glyph: string, note: string) => Promise<void>; onSetMetricsKey?: (glyph: string, metric: "lsb" | "rsb" | "width", key: string | null) => Promise<void>; onBatchTransform?: (names: string[], affine: number[], origin: number, allMasters: boolean) => Promise<void>; onBatchMetrics?: (names: string[], metrics: { lsb?: number; rsb?: number; width?: number }, allMasters: boolean) => Promise<void>; imageDropTarget?: string | null; glyphActions?: GlyphActions }) {
   const [pickedCategory, setCategory] = useState<string>("All");
   // A subcategory narrows the chosen category (SMO-56, Handbook 5.6.2).
   const [pickedSubcategory, setSubcategory] = useState<string | null>(null);
@@ -191,8 +206,10 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
   // Drag-to-reorder: the glyph being dragged and the one it would drop before.
   const [dragName, setDragName] = useState<string | null>(null);
   const [dropName, setDropName] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; names: string[] } | null>(null);
-  const closeMenu = useCallback(() => setMenu(null), []);
+  // `from` is the selection bar's button that opened the menu, to give focus back to it.
+  const [menu, setMenu] = useState<{ x: number; y: number; names: string[]; copyOnly?: boolean; from?: HTMLElement } | null>(null);
+  const closeMenu = useCallback(() => setMenu((m) => { m?.from?.focus(); return null; }), []);
+  const newLayout = useNewLayout();
 
   // Coverage follows the glyph set; the Missing list loads only for the open language.
   useEffect(() => {
@@ -233,6 +250,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
 
   const incompatibleCount = useMemo(() => font.glyphs.filter((g) => !g.compatible).length, [font.glyphs]);
   const warningCount = useMemo(() => font.glyphs.filter((g) => g.compatible && g.interpolationWarnings).length, [font.glyphs]);
+  const staleSpacing = useMemo(() => font.glyphs.filter((g) => g.metricsOutOfSync).length, [font.glyphs]);
   const tree = useMemo(() => categoryTree(font.glyphs, CATEGORY_ORDER), [font.glyphs]);
   // A picked category or subcategory that no glyph has any more (custom glyph data
   // reloaded, glyphs removed or recategorised) falls back to All (SMO-57).
@@ -252,6 +270,8 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
       if (filterMatch && !filterMatch.has(g.name)) return false;
       if (colorFilter !== null && ![g.colorLabel, g.layerColorLabel].some((c) => c !== undefined && labelKey(c) === colorFilter)) return false;
       if (category === "Incompatible") { if (g.compatible) return false; }
+      else if (category === "Not drawn") { if (g.svg) return false; }
+      else if (category === "Spacing out of date") { if (!g.metricsOutOfSync) return false; }
       else if (category === "Interpolation warnings") { if (!g.compatible || !g.interpolationWarnings) return false; }
       else if (category !== "All") {
         if (g.category !== category && !alsoCategories.has(g.category)) return false;
@@ -262,6 +282,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
   }, [font.glyphs, category, subcategory, alsoCategories, search, filterMatch, colorFilter]);
   // SMO-491 · Keep Alternates Next to Base Glyph: `a.sc` shows right after `a`.
   const [alternatesNext, setAlternatesNext] = useState(() => localStorage.getItem("kernest.alternatesNextToBase") === "1");
+  const showAlternatesNext = (on: boolean) => { setAlternatesNext(on); localStorage.setItem("kernest.alternatesNextToBase", on ? "1" : "0"); };
   const ordered = useMemo(() => {
     if (!alternatesNext) return shown;
     return alternatesNextToBase(shown);
@@ -356,6 +377,12 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
     setSelection((prev) => clickSelection(prev, ordered.map((x) => x.name), g.name, { ctrl: e.ctrlKey, shift: e.shiftKey }));
   }
 
+  const [filterMenu, setFilterMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null);
+  const closeFilterMenu = () => { filterMenu?.from.focus(); setFilterMenu(null); };
+  // The new layout names the masters check for what to do about it (SMO-535).
+  const categoryName = (c: string) => (newLayout && c === "Incompatible" ? t("Masters don't match") : t(c));
+  // Whether the panel's changes reach every master (SMO-535).
+  const [allMasters, setAllMasters] = useState(false);
   const fmt = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
 
   const namesInOrder = (set: Set<string>) => font.glyphs.filter((g) => set.has(g.name)).map((g) => g.name);
@@ -415,17 +442,56 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
     return out;
   }
 
+  function barMenu(button: HTMLElement, copyOnly: boolean) {
+    const r = button.getBoundingClientRect();
+    setMenu({ x: r.left, y: r.top, names: namesInOrder(selection), copyOnly, from: button });
+  }
+  function copyMenu(names: string[]): MenuItem[] {
+    if (!glyphActions) return [];
+    return [
+      { label: t("Copy"), shortcut: "Ctrl+C", onSelect: () => glyphActions.copy(names) },
+      { label: t("Copy Glyph Names"), submenu: NAME_FORMATS.map((f) => ({ label: t(f.label), onSelect: () => glyphActions.copyNames(names, f.id) })) },
+    ];
+  }
+
+  /** Ctrl+A, Esc and F6 (to the selection bar and back). True when the key was used. */
+  function selectionKeys(e: KeyboardEvent) {
+    const bar = mainRef.current?.querySelector<HTMLElement>(".glyph-bar");
+    const inBar = !!bar && bar.contains(e.target as Node);
+    const backToGlyph = () => {
+      const [name] = namesInOrder(selection);
+      mainRef.current?.querySelector<HTMLElement>(`[data-glyph="${CSS.escape(name)}"]`)?.focus();
+    };
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a") {
+      setSelection(commandSelection("select-all", selection, ordered.map((g) => g.name)));
+    } else if (e.key === "Escape" && selection.size) {
+      if (inBar) backToGlyph();
+      setSelection(commandSelection("deselect-all", selection, []));
+    } else if (e.key === "F6" && bar && selection.size) {
+      if (inBar) backToGlyph();
+      else bar.querySelector<HTMLElement>('button[tabindex="0"]')?.focus();
+    } else return false;
+    return true;
+  }
+
   function glyphKeys(e: KeyboardEvent) {
     if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+    // Selection keys are the grid's and the list's, not Rename and organise's.
+    if (!center && selectionKeys(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     // Ctrl+Alt+1-8: Fit Curve on every selected glyph (SMO-482).
     const preset = presetKey(e);
-    if (preset !== null && selection.size && onBatch) {
+    if (preset !== null && selection.size && onBatch && !center) {
       onBatch(fitOperation({ kind: "tension", percent: tensionPresets(fitRange.min, fitRange.max)[preset] }));
       e.preventDefault();
       e.stopPropagation();
       return;
     }
-    if (!glyphActions) return;
+    // The covered grid keeps its selection, but not its shortcuts.
+    if (!glyphActions || center) return;
     const key = e.key.toLowerCase();
     const paste = e.ctrlKey && !e.altKey && !e.shiftKey && key === "v";
     if (!selection.size && !paste) return;
@@ -444,11 +510,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
   // so a drag reorders the font even when only some glyphs are shown.
   function reorder(drag: string, drop: string) {
     if (!onReorder || drag === drop) return;
-    const order = font.glyphs.map((g) => g.name).filter((n) => n !== drag);
-    const at = order.indexOf(drop);
-    if (at < 0) return;
-    order.splice(at, 0, drag);
-    onReorder(order);
+    onReorder(moveBefore(font.glyphs.map((g) => g.name), drag, drop));
   }
 
   // HTML5 drag handlers shared by the grid cells and the list rows. Empty when the
@@ -504,13 +566,22 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
     <li key={f.name} className="filter-item">
       <button className={`list-item${activeFilter === f.name ? " is-selected" : ""}`} onClick={() => setActiveFilter(activeFilter === f.name ? null : f.name)} title={f.kind === "list" ? t("List filter") : t("Smart filter")}>
         <span>{f.name}</span>
-        <span className="list-meta">{f.kind === "list" ? t("list") : t("smart")}</span>
+        <span className="list-meta">{f.kind !== "list" ? t("smart") : newLayout ? f.glyphs?.length ?? 0 : t("list")}</span>
       </button>
       <button type="button" className="icon-btn" aria-label={t("Edit filter {name}", { name: f.name })} onClick={() => setFilterDialog({ initial: f })}>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" /></svg>
       </button>
       <button type="button" className="icon-btn" aria-label={t("Delete filter {name}", { name: f.name })} onClick={() => saveFilters(font.filters.filter((x) => x.name !== f.name)).catch(() => {})}>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </li>
+  );
+
+  const todoRow = (key: string, count: number) => (
+    <li key={key}>
+      <button className={`list-item${category === key ? " is-selected" : ""}`} onClick={() => { setCategory(key); setSubcategory(null); }}>
+        <span>{categoryName(key)}</span>
+        <span className="list-meta">{count}</span>
       </button>
     </li>
   );
@@ -546,9 +617,12 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
     const keys = (e: KeyboardEvent) => onKeys(e);
     el.addEventListener("contextmenu", menuAt);
     el.addEventListener("keydown", keys);
-    // Ctrl+V works before anything in the grid has focus, such as in a window just switched to.
+    // Ctrl+V works before anything in the grid has focus, such as in a window just switched to;
+    // Ctrl+A, Esc and F6 do when nothing has focus.
     const pasteOutside = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "v" || e.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
+      const key = e.key.toLowerCase();
+      const wanted = key === "v" || (e.target === document.body && (key === "a" || key === "escape" || key === "f6"));
+      if (!wanted || e.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
       onKeys(e);
     };
     window.addEventListener("keydown", pasteOutside);
@@ -737,10 +811,10 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
 
   return (
     <div className={`fontview${mode === "list" ? " is-list" : ""}`}>
-      <aside className="sidebar">
+      <aside className={`sidebar${newLayout ? " is-ruled" : ""}`}>
         <div className="search">
           <SearchIcon />
-          <input ref={searchRef} placeholder={t("Search name, Unicode, character")} aria-label={t("Search name, Unicode, character")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input ref={searchRef} placeholder={newLayout ? t("Name, character or U+") : t("Search name, Unicode, character")} aria-label={t("Search name, Unicode, character")} value={query} onChange={(e) => setQuery(e.target.value)} />
           <button type="button" className={`search-regex${matchCase ? " is-on" : ""}`} aria-pressed={matchCase} disabled={useRegex}
             aria-label={t("Match case")} title={t("Match case")} onClick={() => setMatchCase(!matchCase)}>Aa</button>
           <button type="button" className={`search-regex${useRegex ? " is-on" : ""}`} aria-pressed={useRegex}
@@ -750,7 +824,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
           </button>
         </div>
         {searchError && <p className="notice notice-danger k-caption sidebar-notice" role="alert">{searchErrorMessage(searchError)}</p>}
-        <p className="k-overline muted sidebar-heading">{t("Categories")}</p>
+        <SideHeading ruled={newLayout}>{newLayout ? t("Letters") : t("Categories")}</SideHeading>
         <ul className="list">
           <li>
             <button className={`list-item${category === "All" ? " is-selected" : ""}`} onClick={() => { setCategory("All"); setSubcategory(null); }}>
@@ -793,7 +867,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
               )}
             </li>
           ))}
-          {incompatibleCount > 0 && (
+          {!newLayout && incompatibleCount > 0 && (
             <li>
               <button className={`list-item${category === "Incompatible" ? " is-selected" : ""}`} onClick={() => { setCategory("Incompatible"); setSubcategory(null); }}>
                 <span>{t("Incompatible")}</span>
@@ -801,7 +875,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
               </button>
             </li>
           )}
-          {warningCount > 0 && (
+          {!newLayout && warningCount > 0 && (
             <li>
               <button className={`list-item${category === "Interpolation warnings" ? " is-selected" : ""}`} onClick={() => { setCategory("Interpolation warnings"); setSubcategory(null); }}>
                 <span>{t("Interpolation warnings")}</span>
@@ -810,8 +884,17 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
             </li>
           )}
         </ul>
+        {newLayout && <>
+          <SideHeading ruled>{t("To do")}</SideHeading>
+          <ul className="list">
+            {todoRow("Not drawn", font.glyphs.length - drawn)}
+            {todoRow("Incompatible", incompatibleCount)}
+            {todoRow("Spacing out of date", staleSpacing)}
+            {warningCount > 0 && todoRow("Interpolation warnings", warningCount)}
+          </ul>
+        </>}
         {colorCounts.length > 0 && <>
-          <p className="k-overline muted sidebar-heading">{t("Colours")}</p>
+          <SideHeading ruled={newLayout}>{t("Colours")}</SideHeading>
           <ul className="list">
             {colorCounts.map(([k, { label, n }]) => (
               <li key={k}>
@@ -823,7 +906,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
             ))}
           </ul>
         </>}
-        <p className="k-overline muted sidebar-heading">{t("Languages")}</p>
+        <SideHeading ruled={newLayout} action={onAddGlyphs && <button type="button" className="link-btn k-caption" aria-label={t("Add Glyphs…")} onClick={onAddGlyphs}>{t("Add")}</button>}>{t("Languages")}</SideHeading>
         <ul className="list">
           {languages.map((l) => (
             <li key={l.language} className="language-item">
@@ -857,7 +940,10 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
         {languageError && <p className="notice notice-danger k-caption sidebar-notice">{languageError}</p>}
         {onSetFilters && (
           <>
-            <p className="k-overline muted sidebar-heading">{t("Filters")}</p>
+            <SideHeading ruled={newLayout} action={<button type="button" className="icon-btn" aria-label={t("Add a filter")} title={t("Add a filter")} aria-haspopup="menu"
+              onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setFilterMenu({ x: r.left, y: r.bottom, from: e.currentTarget }); }}>+</button>}>
+              {newLayout ? t("My filters") : t("Filters")}
+            </SideHeading>
             <ul className="list">
               {filterGroups.loose.map(renderFilter)}
               {filterGroups.folders.map((folder) => (
@@ -880,24 +966,27 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
                 </li>
               ))}
             </ul>
+            {newLayout ? (font.filters.length === 0 && <p className="k-caption muted side-hint">{t("Save a search or a selection to find it again.")}</p>) : (
             <div className="sidebar-actions">
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFilterDialog({ initial: null })}>{t("New Filter…")}</button>
               <button type="button" className="btn btn-secondary btn-sm" disabled={selection.size === 0} onClick={() => saveSelectionAsList().catch(() => {})}>{t("Save Selection as List")}</button>
             </div>
+            )}
             {filterError && <p className="notice notice-danger k-caption sidebar-notice">{filterError}</p>}
           </>
         )}
         <span className="spacer" />
       </aside>
       <main className="grid-area" ref={mainRef}>
+        {center ?? (<>
         <div className="grid-header">
-          <div className="grid-title">
-            <h2 className="k-subtitle">{activeFilter ?? (category === "All" ? t("All glyphs") : t(category))}</h2>
-            <span className="k-caption muted">{tn(shown.length, "{n} glyph", "{n} glyphs")}{shownScript ? ` · ${t(shownScript)}` : ""}</span>
+          <div className="grid-title" title={newLayout ? [tn(shown.length, "{n} glyph", "{n} glyphs"), shownScript ? t(shownScript) : null].filter(Boolean).join(" · ") : undefined}>
+            <h2 className="k-subtitle">{activeFilter ?? (category === "All" ? t("All glyphs") : categoryName(category))}</h2>
+            {!newLayout && <span className="k-caption muted">{tn(shown.length, "{n} glyph", "{n} glyphs")}{shownScript ? ` · ${t(shownScript)}` : ""}</span>}
           </div>
           <div className="drawn-progress">
             <span className="k-caption muted">{t("{drawn} of {total} drawn", { drawn, total: font.glyphs.length })}</span>
-            <progress max={Math.max(1, font.glyphs.length)} value={drawn} aria-label={t("Glyphs drawn")} />
+            {!newLayout && <progress max={Math.max(1, font.glyphs.length)} value={drawn} aria-label={t("Glyphs drawn")} />}
           </div>
           <span className="spacer" />
           {mode === "grid" && (
@@ -906,20 +995,35 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
               <input type="range" min={64} max={160} step={8} value={cellSize} onChange={(e) => resizeCells(Number(e.target.value))} aria-label={t("Cell size")} />
             </label>
           )}
-          <label className="check-row" title={t("Show suffixed glyphs such as a.sc right after their base glyph")}>
-            <input type="checkbox" checked={alternatesNext} onChange={(e) => { setAlternatesNext(e.target.checked); localStorage.setItem("kernest.alternatesNextToBase", e.target.checked ? "1" : "0"); }} />
-            <span className="k-caption">{t("Alternates next to base")}</span>
-          </label>
+          {!newLayout && (
+            <label className="check-row" title={t("Show suffixed glyphs such as a.sc right after their base glyph")}>
+              <input type="checkbox" checked={alternatesNext} onChange={(e) => showAlternatesNext(e.target.checked)} />
+              <span className="k-caption">{t("Alternates next to base")}</span>
+            </label>
+          )}
           <fieldset className="segmented" aria-label={t("Glyphs layout")}>
             <button type="button" className={`segment${mode === "grid" ? " is-selected" : ""}`} aria-pressed={mode === "grid"} onClick={() => switchMode("grid")}>{t("Grid")}</button>
             <button type="button" className={`segment${mode === "list" ? " is-selected" : ""}`} aria-pressed={mode === "list"} onClick={() => switchMode("list")}>{t("List")}</button>
           </fieldset>
-          {(onBatch || onRenameGlyphs) && <BatchMenu count={selection.size} masters={font.masters.length} onRun={onBatch} onRename={onRenameGlyphs} />}
+          {(onBatch || onRenameGlyphs) && <BatchMenu count={selection.size} masters={font.masters.length} onRun={onBatch} onRename={onRenameGlyphs}
+            compact={newLayout} toggle={newLayout ? { label: t("Alternates next to base"), checked: alternatesNext, onChange: showAlternatesNext } : undefined} />}
           {onAddGlyphs && <button type="button" className="btn btn-primary btn-sm" onClick={onAddGlyphs}>{t("Add Glyphs…")}</button>}
         </div>
+        {newLayout && glyphActions && selection.size > 0 && (
+          <GlyphSelectionBar count={selection.size}
+            onEdit={() => glyphActions.editTogether(namesInOrder(selection))}
+            onType={() => glyphActions.typeWith(namesInOrder(selection))}
+            onBuildAccents={onBatch && (() => onBatch("create-composite"))}
+            onSetAnchors={onBatch && (() => onBatch("set-anchors"))}
+            onRename={() => rename(namesInOrder(selection))}
+            onDuplicate={() => glyphActions.duplicate(namesInOrder(selection))}
+            onCopy={(b) => barMenu(b, true)}
+            onDelete={() => glyphActions.remove(namesInOrder(selection))}
+            onMore={(b) => barMenu(b, false)} />
+        )}
         {ordered.length ? (
           mode === "list" ? (
-            <GlyphListView glyphs={ordered} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} imageDropTarget={imageDropTarget} />
+            <GlyphListView key={String(newLayout)} newLayout={newLayout} glyphs={ordered} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} imageDropTarget={imageDropTarget} />
           ) : (
           <VirtualGrid glyphs={ordered} cellSize={cellSize} onKeyDown={(e) => {
             // Enter opens the selected glyphs in Edit View tabs.
@@ -944,7 +1048,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
               <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="empty-icon" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg>
               <p className="k-subtitle">{query.trim() ? t("No glyphs match “{query}”", { query }) : t("No glyphs here")}</p>
               {(category !== "All" || activeFilter || colorFilter !== null) && (
-                <p className="k-caption muted">{t("Showing: {what}", { what: activeFilter ?? t(category) })}</p>
+                <p className="k-caption muted">{t("Showing: {what}", { what: activeFilter ?? categoryName(category) })}</p>
               )}
               <div className="row">
                 <button className="btn btn-primary" onClick={() => { setQuery(""); setCategory("All"); setActiveFilter(null); setColorFilter(null); }}>{t("Clear search & filters")}</button>
@@ -957,18 +1061,29 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
             </div>
           )
         )}
+        </>)}
       </main>
       <aside className="glyph-props" aria-label={t("Glyph Properties")}>
-        {glyphInfo}
+        {newLayout ? (
+          <GlyphPanel font={font} glyphs={selectedGlyphs} allMasters={allMasters} onAllMasters={setAllMasters} effects={effects}
+            fit={{ range: fitRange, fromFont: !!fontRange }} onOpen={onOpenGlyph} onBatch={onBatch} onBatchTransform={onBatchTransform}
+            onBatchMetrics={onBatchMetrics} onSetMetric={onSetMetric} onSetGroups={onSetGroupsMany} onSetTags={onSetTagsMany} onUpdateInfo={onUpdateGlyphInfo} onSetExport={onSetExport}
+            onSetColorLabel={onSetColorLabel} onRenameGlyph={onRenameGlyph} onSetUnicodes={onSetUnicodes} onSetProductionName={onSetProductionName}
+            onSetDirection={onSetDirection} onSetVertical={onSetVertical} onSetGlyphProperty={onSetGlyphProperty} />
+        ) : glyphInfo}
       </aside>
       <footer className="statusbar k-caption">
         <span>{t("{selected} selected · {shown} shown · {total} total · {drawn} drawn", { selected: selection.size, shown: shown.length, total: font.glyphs.length, drawn })}</span>
         <span className="spacer" />
         <span>{t("Master: {master}", { master: font.masters.find((m) => m.id === font.masterId)?.name ?? "" })} · {font.path ?? t("Not saved yet")}</span>
       </footer>
-      {menu && <ContextMenu x={menu.x} y={menu.y} label={t("Glyph")} items={glyphMenu(menu.names)} onClose={closeMenu} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} label={t("Glyph")} items={menu.copyOnly ? copyMenu(menu.names) : glyphMenu(menu.names)} onClose={closeMenu} />}
+      {filterMenu && <ContextMenu x={filterMenu.x} y={filterMenu.y} label={t("Add a filter")} onClose={closeFilterMenu} items={[
+        { label: t("New Filter…"), onSelect: () => setFilterDialog({ initial: null }) },
+        { label: t("Save Selection as List"), disabled: selection.size === 0, onSelect: () => { saveSelectionAsList().catch(() => {}); } },
+      ]} />}
       {filterDialog && onSetFilters && (
-        <SmartFilterDialog initial={filterDialog.initial} folders={filterGroups.folders.map((f) => f.name)} onCancel={() => setFilterDialog(null)} onSave={saveFromDialog} />
+        <SmartFilterDialog key={filterDialog.initial?.name ?? ""} beside={newLayout} initial={filterDialog.initial} folders={filterGroups.folders.map((f) => f.name)} onCancel={() => setFilterDialog(null)} onSave={saveFromDialog} />
       )}
     </div>
   );

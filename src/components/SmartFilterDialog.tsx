@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { backend, errorMessage, type FilterRule, type FilterRuleGroup, type GlyphFilter } from "../lib/backend";
 import { CloseIcon } from "./Icons";
 import { t, tn } from "../lib/i18n";
+import { Segmented } from "./ui/Segmented";
 
 interface Props {
   /** The filter being edited, or null for a new smart filter. */
   initial: GlyphFilter | null;
+  /** Built beside the list, not in a dialog over it (the new layout, SMO-535). */
+  beside?: boolean;
   /** Folder names already in the sidebar, offered as suggestions (SMO-56). */
   folders: string[];
   onCancel: () => void;
@@ -87,7 +90,7 @@ const emptyGroup = (): FilterRuleGroup => ({ all: true, rules: [defaultRule("cat
 const filled = (g: FilterRuleGroup): FilterRuleGroup => ({ ...g, rules: g.rules ?? [], groups: (g.groups ?? []).map(filled) });
 
 /** S35 · Smart filter rule builder with a live match count, and list-filter renaming. */
-export function SmartFilterDialog({ initial, folders, onCancel, onSave }: Props) {
+export function SmartFilterDialog({ initial, beside = false, folders, onCancel, onSave }: Props) {
   const isList = initial?.kind === "list";
   const [name, setName] = useState(initial?.name ?? "");
   const [folder, setFolder] = useState(initial?.folder ?? "");
@@ -96,13 +99,15 @@ export function SmartFilterDialog({ initial, folders, onCancel, onSave }: Props)
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLFormElement>(null);
 
+  useEffect(() => { ref.current?.focus(); }, []);
   useEffect(() => {
-    ref.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    // Beside the list, Esc elsewhere on the screen is not this panel's to take.
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && (!beside || box.current?.contains(e.target as Node))) onCancel(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
+  }, [beside, onCancel]);
 
   // Live match count, a moment after the rules stop changing.
   useEffect(() => {
@@ -133,6 +138,48 @@ export function SmartFilterDialog({ initial, folders, onCancel, onSave }: Props)
     }
   }
 
+  const nameField = (
+    <label className="field">
+      <span className="k-label">{t("Filter name")}</span>
+      <input ref={ref} className="text-input" value={name} onChange={(e) => { setName(e.target.value); setError(null); }} />
+    </label>
+  );
+  const folderField = (
+    <label className="field">
+      <span className="k-label">{t("Folder")}</span>
+      <input className="text-input" value={folder} list="filter-folders" placeholder={t("No folder")} onChange={(e) => setFolder(e.target.value)} />
+      <datalist id="filter-folders">{folders.map((f) => <option key={f} value={f}>{f}</option>)}</datalist>
+    </label>
+  );
+  const body = (
+    <>
+      {isList
+        ? <p className="k-body muted">{tn(initial?.glyphs?.length ?? 0, "{n} glyph in this list", "{n} glyphs in this list")}</p>
+        : <GroupEditor group={group} onChange={setGroup} depth={0} beside={beside} />}
+      {error && <p className="notice notice-danger k-label">{error}</p>}
+    </>
+  );
+  const title = isList ? t("List Filter") : initial ? t("Edit Filter") : t("New Filter");
+
+  if (beside) {
+    return (
+      <dialog open className="filter-beside" aria-labelledby="smart-filter-title">
+        <form ref={box} onSubmit={submit}>
+          <header className="filter-beside-head">
+            <h2 id="smart-filter-title" className="k-body-strong">{title}</h2>
+            <output className="k-caption muted">{!isList && count !== null ? tn(count, "{n} glyph matches", "{n} glyphs match") : ""}</output>
+          </header>
+          {body}
+          <div className="filter-beside-names">{nameField}{folderField}</div>
+          <footer>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onCancel}>{t("Cancel")}</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !name.trim()}>{t("Save filter")}</button>
+          </footer>
+        </form>
+      </dialog>
+    );
+  }
+
   return (
     <div className="scrim" role="presentation">
       <form className="dialog smart-filter-dialog" role="dialog" aria-modal="true" aria-labelledby="smart-filter-title" onSubmit={submit}>
@@ -141,21 +188,9 @@ export function SmartFilterDialog({ initial, folders, onCancel, onSave }: Props)
           <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onCancel}><CloseIcon /></button>
         </header>
         <div className="dialog-body">
-          <label className="field">
-            <span className="k-label">{t("Filter name")}</span>
-            <input ref={ref} className="text-input" value={name} onChange={(e) => { setName(e.target.value); setError(null); }} />
-          </label>
-          <label className="field">
-            <span className="k-label">{t("Folder")}</span>
-            <input className="text-input" value={folder} list="filter-folders" placeholder={t("No folder")} onChange={(e) => setFolder(e.target.value)} />
-            <datalist id="filter-folders">{folders.map((f) => <option key={f} value={f}>{f}</option>)}</datalist>
-          </label>
-          {isList ? (
-            <p className="k-body muted">{tn(initial?.glyphs?.length ?? 0, "{n} glyph in this list", "{n} glyphs in this list")}</p>
-          ) : (
-            <GroupEditor group={group} onChange={setGroup} depth={0} />
-          )}
-          {error && <p className="notice notice-danger k-label">{error}</p>}
+          {nameField}
+          {folderField}
+          {body}
         </div>
         <footer className="dialog-footer">
           {!isList && count !== null && <span className="k-caption muted">{tn(count, "Matches {n} glyph", "Matches {n} glyphs")}</span>}
@@ -168,49 +203,71 @@ export function SmartFilterDialog({ initial, folders, onCancel, onSave }: Props)
   );
 }
 
-function GroupEditor({ group, onChange, onRemove, depth }: { group: FilterRuleGroup; onChange: (g: FilterRuleGroup) => void; onRemove?: () => void; depth: number }) {
+function GroupEditor({ group, onChange, onRemove, depth, beside }: { group: FilterRuleGroup; onChange: (g: FilterRuleGroup) => void; onRemove?: () => void; depth: number; beside: boolean }) {
   const patchRule = (i: number, r: FilterRule) => onChange({ ...group, rules: group.rules.map((old, j) => (j === i ? r : old)) });
+  const match = group.none ? "none" : group.all ? "all" : "any";
+  const setMatch = (m: string) => onChange({ ...group, all: m !== "any", none: m === "none" || undefined });
   return (
     <div className="filter-group">
       <div className="row">
-        <select className="select" value={group.none ? "none" : group.all ? "all" : "any"} aria-label={t("Match")} onChange={(e) => onChange({ ...group, all: e.target.value !== "any", none: e.target.value === "none" || undefined })}>
-          <option value="all">{t("All of the following")}</option>
-          <option value="any">{t("Any of the following")}</option>
-          <option value="none">{t("None of the following")}</option>
-        </select>
+        {beside ? (
+          <>
+            <span className="k-caption muted">{t("Match")}</span>
+            <Segmented label={t("Match")} value={match} onChange={setMatch}
+              options={[{ value: "all", label: t("All rules") }, { value: "any", label: t("Any rule") }, { value: "none", label: t("None") }]} />
+          </>
+        ) : (
+          <select className="select" value={match} aria-label={t("Match")} onChange={(e) => setMatch(e.target.value)}>
+            <option value="all">{t("All of the following")}</option>
+            <option value="any">{t("Any of the following")}</option>
+            <option value="none">{t("None of the following")}</option>
+          </select>
+        )}
         <span className="spacer" />
         {onRemove && <button type="button" className="btn btn-secondary btn-sm" onClick={onRemove}>{t("Remove Group")}</button>}
       </div>
       {group.rules.map((r, i) => (
-        <RuleRow key={i} rule={r} onChange={(next) => patchRule(i, next)} onRemove={() => onChange({ ...group, rules: group.rules.filter((_, j) => j !== i) })} />
+        <RuleRow key={i} beside={beside} rule={r} onChange={(next) => patchRule(i, next)} onRemove={() => onChange({ ...group, rules: group.rules.filter((_, j) => j !== i) })} />
       ))}
       {group.groups.map((sub, i) => (
         <GroupEditor
           key={i}
           group={sub}
           depth={depth + 1}
+          beside={beside}
           onChange={(next) => onChange({ ...group, groups: group.groups.map((old, j) => (j === i ? next : old)) })}
           onRemove={() => onChange({ ...group, groups: group.groups.filter((_, j) => j !== i) })}
         />
       ))}
       <div className="row">
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onChange({ ...group, rules: [...group.rules, defaultRule("category")] })}>{t("Add Rule")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onChange({ ...group, rules: [...group.rules, defaultRule("category")] })}>{beside ? t("+ Rule") : t("Add Rule")}</button>
         {depth < 3 && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onChange({ ...group, groups: [...group.groups, emptyGroup()] })}>{t("Add Group")}</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onChange({ ...group, groups: [...group.groups, emptyGroup()] })}>{beside ? t("+ Group of rules") : t("Add Group")}</button>
         )}
       </div>
     </div>
   );
 }
 
-function RuleRow({ rule, onChange, onRemove }: { rule: FilterRule; onChange: (r: FilterRule) => void; onRemove: () => void }) {
+/** The three name rules read as one field with a choice of how to compare. */
+const NAME_TESTS: [RuleType, string][] = [["nameContains", "contains"], ["nameStarts", "starts with"], ["nameEnds", "ends with"]];
+
+function RuleRow({ rule, onChange, onRemove, beside }: { rule: FilterRule; onChange: (r: FilterRule) => void; onRemove: () => void; beside: boolean }) {
+  const isName = beside && NAME_TESTS.some(([type]) => type === rule.type);
+  const types = beside ? RULE_TYPES.filter((rt) => rt !== "nameStarts" && rt !== "nameEnds") : RULE_TYPES;
+  const label = (rt: RuleType) => (beside && rt === "nameContains" ? t("Name") : beside && rt === "tagsContain" ? t("Tag") : t(RULE_LABELS[rt]));
   const choices = CHOICES[rule.type];
   const bools = BOOL_LABELS[rule.type];
   return (
     <div className="filter-rule-row">
-      <select className="select" value={rule.type} aria-label={t("Rule")} onChange={(e) => onChange(defaultRule(e.target.value as RuleType))}>
-        {RULE_TYPES.map((rt) => <option key={rt} value={rt}>{t(RULE_LABELS[rt])}</option>)}
+      <select className="select" value={isName ? "nameContains" : rule.type} aria-label={t("Rule")} onChange={(e) => onChange(defaultRule(e.target.value as RuleType))}>
+        {types.map((rt) => <option key={rt} value={rt}>{label(rt)}</option>)}
       </select>
+      {beside && (isName ? (
+        <select className="select" value={rule.type} aria-label={t("Comparison")} onChange={(e) => onChange({ type: e.target.value, value: rule.value } as FilterRule)}>
+          {NAME_TESTS.map(([type, text]) => <option key={type} value={type}>{t(text)}</option>)}
+        </select>
+      ) : <span className="k-caption muted filter-rule-test">{rule.type === "tagsContain" || rule.type === "containsComponent" ? t("contains") : t("is")}</span>)}
       {choices ? (
         <select className="select" value={rule.value as string} aria-label={t("Value")} onChange={(e) => onChange({ ...rule, value: e.target.value } as FilterRule)}>
           {choices.map((v) => <option key={v} value={v}>{v === "" ? t("None") : t(v)}</option>)}

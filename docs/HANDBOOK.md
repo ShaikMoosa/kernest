@@ -98,6 +98,15 @@ The **Glyphs** tab shows every glyph as a cell. Switch between **Grid** and **Li
   - tick glyph sets to add whole ranges at once;
   - glyphs already in the font are skipped;
   - new glyphs get a layer in every master, and a suffixed glyph such as `a.sc` starts with the width of `a`.
+- **Add glyphs with the new layout** (Settings › **New layout (preview)**): Add Glyphs…, **Glyph Info…** and **Create Composites…** open one screen.
+  - On the left, pick **By language**, **By set** or **By character**. The box above takes names, characters and code points; under **By character** it searches the glyph database, and you tick the glyphs you want.
+  - On the right you see every glyph that would be added. Click one to leave it out, and point at it to read its name, code point, category, script and parts.
+  - **Build é from e and acute** makes accented glyphs from their parts. **Keep existing outlines** leaves drawn glyphs alone; turn it off to rebuild the composites you typed.
+- **Rename and organise with the new layout:** on the Glyphs tab, **Rename…**, **Find and Replace…** and **Paste Special…** open in place of the grid.
+  - **Rename** finds and replaces (or searches by pattern), or adds or removes an ending, for the selected glyphs or all of them. The table shows each name now and after, and whether it is free.
+  - **Order**: drag the names, or **Edit as text**, then **Save order**.
+  - **Copy and paste** pastes copied glyphs by name, into the selection, as new glyphs or as components. Under **Bring**, untick what should stay as it is.
+  - While a glyph tab is in front, the two dialogs open as before.
 - **Export or not:** with glyphs selected, untick **Export this glyph** in the panel on the left to leave them out of compiled fonts, for example parts used only as components. The Glyphs tab then shows "not exported". Glyphs you add whose names start with an underscore, such as `_part.shoulder` or `_corner.serif`, start out not exported.
 - **Remove glyphs** (Glyph › Remove Glyph, Ctrl+Delete): removes the selected glyphs, or the glyph whose tab is open.
   - Components that use a removed glyph are turned into outlines in the other glyphs, so nothing changes shape.
@@ -525,6 +534,14 @@ The new layout also puts the zoom and **View** buttons at the end of the tool ba
 - **Components:** Swap, Edit part, Flip, Make separate and Show uses.
 
 **⋯** opens the right-click menu. The bar steps aside while you drag.
+
+In the **Glyphs** screen of the new layout, selecting glyphs in the grid or list shows a bar at the bottom: **Edit together** (one line of them, edited in place), **Type with these**, **Build accents** (Create Composites), **Set Anchors**, **Rename…**, **Duplicate**, **Copy**, **Delete** and **⋯** for colour labels, tags, export and locking. **F6** moves from the selected glyphs to this bar and back. **Ctrl+A** selects every glyph shown and **Esc** deselects.
+
+The left side of the new layout has **Letters** (the categories), **To do** (**Not drawn**, **Masters don't match**, which was **Incompatible**, **Spacing out of date** and, when there are any, **Interpolation warnings**), **Languages** with **Add** for more glyphs, and **My filters**, whose **+** has **New Filter…** and **Save Selection as List**.
+
+The right panel of the new layout edits one glyph or many at once: **Spacing**, **Transform** (**Scale %**, **Rotate °**, **Slant °** and **Flip**, each applied when you press Enter or leave the field; separate X and Y scales, both skews, the origin and keeping metrics are under **Separate scales, origin and metrics**), **Kerning groups** and **Details** (name, Unicode, tags, colour label and export). **Mixed** means the selected glyphs differ. With several masters, **Changes go to** picks **This master** or **All masters** for spacing, transforms and curves. **More details** holds the preview, writing direction, vertical metrics, production name, layer colour and glyph properties; **Effects** and **Curves** fold below. In the header, **⋯** is the old **Actions** menu, with **Alternates next to base**. **Update Glyph Info** is under **Details**. A kerning group or tags typed for several glyphs is one undo step.
+
+The list in the new layout starts with Glyph, Name, Unicode, Width, **Left** and **Right** (LSB and RSB), **Groups** (left · right kerning group), **State** (**Drawn** or **Empty**) and Export. Right-click a heading to bring back any other column; the old layout keeps its own columns. Smart filters are built in a panel over the top of the list instead of a dialog: it shows how many glyphs match as you change **All rules**, **Any rule** or **None**, the rules and any groups of rules, then **Save filter**.
 
 In the new layout the left panel has three tabs: **Layers** (layers and shapes), **Glyphs** (the glyph list; Ctrl+F brings it up) and **Parts**, a list of the glyphs whose names start with "_" and the marks. Click a part to open it, or **+** to add it to the glyph as a component. Corners, caps, segments and brushes have no **+**, because they go on a path.
 

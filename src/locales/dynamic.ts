@@ -536,4 +536,9 @@ export const DYNAMIC_KEYS = [
   "Export TrueType hints",
   "Ignore vertical stem hints",
   "Don’t preserve diagonal angles",
+  // Glyph list headings and the filter builder's name comparisons (SMO-535).
+  "State",
+  "Groups",
+  "starts with",
+  "ends with",
 ];

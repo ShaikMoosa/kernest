@@ -27,8 +27,10 @@ import { NewFontDialog } from "./components/NewFontDialog";
 import { WelcomeDialog, type StartAction } from "./components/WelcomeDialog";
 import { GuidedTour } from "./components/GuidedTour";
 import { AddGlyphsDialog } from "./components/AddGlyphsDialog";
+import { AddGlyphsScreen, type AddGlyphsRequest } from "./components/AddGlyphsScreen";
 import { CompositesDialog } from "./components/CompositesDialog";
 import { PasteSpecialDialog } from "./components/PasteSpecialDialog";
+import { OrganiseView } from "./components/OrganiseView";
 import { GlyphInfoDialog } from "./components/GlyphInfoDialog";
 import { RenameDialog } from "./components/RenameDialog";
 import { FeatureLinesDialog } from "./components/FeatureLinesDialog";
@@ -38,7 +40,7 @@ import type { ViewItem } from "./components/EditToolbar";
 import { AddIcon, CloseIcon } from "./components/Icons";
 import { TextView } from "./components/TextView";
 import { LineTab } from "./components/LineTab";
-import { glyphText } from "./lib/lineEdit";
+import { glyphText, lineOfGlyphs } from "./lib/lineEdit";
 import { KerningView } from "./components/KerningView";
 import { FontInfoView } from "./components/FontInfoView";
 import { WorkspaceBar } from "./components/WorkspaceBar";
@@ -112,6 +114,7 @@ export default function App() {
   const [recents, setRecents] = useState<RecentFont[]>(() => loadRecents());
   const [glyphSets, setGlyphSets] = useState<GlyphSetInfo[] | null>(null);
   const [addGlyphSets, setAddGlyphSets] = useState<GlyphSetInfo[] | null>(null);
+  const [glyphInfoOpen, setGlyphInfoOpen] = useState(false);
   const [fontSelection, setFontSelection] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
   const [exportingUfo, setExportingUfo] = useState(false);
@@ -270,8 +273,10 @@ export default function App() {
     setFontStale(false);
   }, []);
 
+  const [organise, setOrganise] = useState<{ tab: "rename" | "paste"; seq: number } | null>(null);
   const loadDocument = useCallback((view: FontView) => {
     show(view);
+    setOrganise(null);
     setTabs([]);
     setActive(null);
     setVersions({});
@@ -744,7 +749,7 @@ export default function App() {
     return f;
   };
   const newTextTab = useCallback(() => openTab(`text:${++textCounter.current}`), [openTab]);
-  // The text a tab a script opened starts with.
+  // The text a tab a script or the Glyphs screen opened starts with.
   const openedText = useRef<Record<string, string>>({});
   const openTexts = useCallback((texts: string[] = []) => {
     for (const text of texts) {
@@ -754,6 +759,15 @@ export default function App() {
     }
   }, [openTab]);
   const openKerning = useCallback(() => openTab("kerning"), [openTab]);
+  // SMO-535: several glyphs on one line, the first of them being edited.
+  const editTogether = (names: string[]) => {
+    if (names.length < 2) { if (names[0]) openGlyph(names[0]); return; }
+    const id = `text:${++textCounter.current}`;
+    openedText.current[id] = lineOfGlyphs(names);
+    openedFor.current[id] = names[0];
+    setEditing(id, names[0]);
+    openTab(id);
+  };
   // A click on a kerning bar in a text tab opens the Kerning window on that pair.
   const [kerningFocus, setKerningFocus] = useState<{ left: string; right: string; direction: KernDirection; seq: number } | null>(null);
   const openKerningPair = useCallback((left: string, right: string, direction: KernDirection) => {
@@ -944,6 +958,8 @@ export default function App() {
   // ---------- Filters ----------
   const [filterDialog, setFilterDialog] = useState<FilterName | null>(null);
   // The last applied filter, remembered across sessions for Repeat Last Filter.
+  // State beside the ref, so rendering never reads the ref.
+  const [canRepeat, setCanRepeat] = useState(() => localStorage.getItem("kernest.lastFilter") !== null);
   const lastFilter = useRef<{ name: FilterName; params: FilterParams; allMasters: boolean } | null>(
     (() => { try { return JSON.parse(localStorage.getItem("kernest.lastFilter") ?? "null"); } catch { return null; } })()
   );
@@ -957,6 +973,7 @@ export default function App() {
     const masterId = layerOf[filterGlyph] ?? font.masterId;
     const r = await backend.runFilter(filterGlyph, masterId, glyphs, name, params, allMasters);
     lastFilter.current = { name, params: { ...params, paths: undefined }, allMasters };
+    setCanRepeat(true);
     localStorage.setItem("kernest.lastFilter", JSON.stringify(lastFilter.current));
     setFilterDialog(null);
     onStructureChanged(r.layer.status);
@@ -1479,6 +1496,25 @@ export default function App() {
     setToast({ kind: "info", text: r.built.length ? `${tn(r.built.length, "Built {n} composite", "Built {n} composites")}${skipped}` : t("Nothing built: no recipes, missing parts, or the glyphs already have outlines.") });
   }, [onStructureChanged]);
 
+  /** The new layout's Add glyphs screen stands in for Add Glyphs, Glyph Info and Create Composites (SMO-535). */
+  const closeAddScreen = useCallback(() => {
+    setAddGlyphSets(null);
+    setComposites(null);
+    setGlyphInfoOpen(false);
+  }, []);
+  const addFromScreen = async (request: AddGlyphsRequest) => {
+    // Adding and building accents are one call, so one undo step that either happens or doesn't.
+    const r = await backend.addGlyphs(request.add ? request.text : "", request.add ? request.sets : [], request.replace, request.without,
+      { added: request.buildAdded, existing: request.buildExisting, replace: request.replace });
+    closeAddScreen();
+    onStructureChanged(r.status);
+    const addedNote = r.added.length ? tn(r.added.length, "Added {n} glyph", "Added {n} glyphs") : "";
+    const skippedNote = r.skipped.length ? tn(r.skipped.length, "{n} already in the font", "{n} already in the font") : "";
+    const builtNote = r.built ? tn(r.built, "Built {n} composite", "Built {n} composites") : "";
+    const parts = [addedNote, builtNote, skippedNote].filter(Boolean);
+    setToast({ kind: "info", text: parts.join(" · ") || t("Nothing built: no recipes, missing parts, or the glyphs already have outlines.") });
+  };
+
   // Font View hands these to its menus and palette; they aren't hook dependencies,
   // so they're plain functions (React Compiler can't keep a manual memo here).
   /** Font View › Batch: one edit over the whole selection, in a single undo step. */
@@ -1643,12 +1679,24 @@ export default function App() {
     }
   }, [targetGlyphs, fail]);
 
-  const [glyphInfoOpen, setGlyphInfoOpen] = useState(false);
   const pasteSpecial = async (mode: PasteMode, glyphs: ClipGlyph[], bases: ClipGlyph[], parts?: PasteParts) => {
     const r = await backend.pasteSpecial(mode, glyphTargets, glyphs, bases, parts);
     setPasteOpen(false);
     onStructureChanged(r.status);
     setToast({ kind: "info", text: tn(glyphs.length, "Pasted {n} glyph", "Pasted {n} glyphs") });
+  };
+
+  /** The new layout shows Rename and Paste Special where the grid is; over a glyph tab they stay dialogs (SMO-535). */
+  const closeOrganise = useCallback(() => setOrganise(null), []);
+  const askOrganise = (tab: "rename" | "paste") => {
+    if (newLayout && active === null) setOrganise((o) => ({ tab, seq: (o?.seq ?? 0) + 1 }));
+    else if (tab === "rename") setRenameOpen(true);
+    else setPasteOpen(true);
+  };
+
+  const updateGlyphInfo = (names: string[]) => {
+    if (!font) return;
+    backend.updateGlyphInfo(names).then(async (s) => { onStructureChanged(s); await refreshAll(font.masterId); }, fail);
   };
 
   /** Font View drag (or Font Info text): a new working glyph order, in one undo step. */
@@ -1979,13 +2027,13 @@ export default function App() {
     glyphTargets,
     copyGlyphs,
     copyNames,
-    setPasteOpen,
+    setPasteOpen: () => askOrganise("paste"),
     selectCommand,
     toggleSelectionSync,
     keepSelectionSync,
     setActive,
     fontViewCommand,
-    setRenameOpen,
+    setRenameOpen: () => askOrganise("rename"),
     active,
     activeGlyph,
     clearBackgrounds,
@@ -2200,7 +2248,15 @@ export default function App() {
             <button className="btn btn-primary" onClick={() => setExporting(true)} title={t("Export fonts (Ctrl+E)")}>{t("Export")}</button>
             </div>
           </div>
-          {active === null && <FontViewScreen glyphActions={{
+          {active === null && <FontViewScreen center={newLayout && organise && font ? (
+            <OrganiseView asked={organise} allNames={font.glyphs.map((g) => g.name)} selection={fontSelection} masterId={font.masterId}
+              onClose={closeOrganise} onRename={applyRename}
+              onReorder={async (order) => { onStructureChanged((await backend.setGlyphOrder(order)).status); }}
+              onPaste={async (mode, targets, glyphs, bases, parts) => {
+                onStructureChanged((await backend.pasteSpecial(mode, targets, glyphs, bases, parts)).status);
+                setToast({ kind: "info", text: tn(glyphs.length, "Pasted {n} glyph", "Pasted {n} glyphs") });
+              }} />
+          ) : undefined} glyphActions={{
             copy: (names) => { copyGlyphsToClipboard(names).then((n) => setToast({ kind: "info", text: tn(n, "Copied {n} glyph", "Copied {n} glyphs") }), fail); },
             paste: () => {
               readGlyphClipboard().then(async (clip) => {
@@ -2209,7 +2265,7 @@ export default function App() {
                 setToast({ kind: "info", text: tn(clip.glyphs.length, "Pasted {n} glyph", "Pasted {n} glyphs") });
               }).catch(fail);
             },
-            pasteSpecial: () => setPasteOpen(true),
+            pasteSpecial: () => askOrganise("paste"),
             duplicate: (names) => { duplicateGlyphs(names); },
             remove: (names) => { removeGlyphs(names); },
             toggleLocked: (names) => { toggleGlyphLocked(names); },
@@ -2217,7 +2273,11 @@ export default function App() {
               const glyphs = names.map((n) => font.glyphs.find((g) => g.name === n)).filter((g) => g !== undefined);
               navigator.clipboard.writeText(formatGlyphNames(glyphs, format)).then(() => setToast({ kind: "info", text: tn(glyphs.length, "Copied {n} name", "Copied {n} names") }), fail);
             },
-          }} key={font.familyName + font.path} font={font} onOpenGlyph={openGlyph} onSelectionChange={setFontSelection} onAddGlyphs={showAddGlyphs} onSetExport={(names, on) => backend.setGlyphExport(names, on).then(onStructureChanged, fail)} onSetFilters={(filters) => backend.setFilters(filters).then(onStructureChanged, fail)} onSetTags={(glyph, tags) => backend.setGlyphTags(glyph, tags).then(onStructureChanged, fail)} onSetNote={(glyph, note) => backend.setGlyphNote(glyph, note).then(onStructureChanged, fail)} onSetMetricsKey={(glyph, metric, key) => backend.setMetricsKey(glyph, font.masterId, metric, key).then((r) => onStructureChanged(r.status), fail)} onSetProductionName={(glyph, name) => backend.setProductionName(glyph, name).then(onStructureChanged, fail)} onSetDirection={(glyph, direction) => backend.setWritingDirection(glyph, direction).then(onStructureChanged, fail)} onSetColorLabel={(names, layer, label) => backend.setColorLabel(names, layer, label).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetGlyphProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetVertical={(glyph, which, value) => backend.setVerticalMetric(glyph, font.masterId, which, value).then(onStructureChanged, fail)} onSetUnicodes={setUnicodes} onSetGroups={(glyph, left, right) => backend.setGlyphGroups(glyph, left, right).then(onStructureChanged, fail)} onRenameGlyphs={() => setRenameOpen(true)} onBatch={runBatch} onBatchTransform={batchTransform} onBatchMetrics={batchMetrics} imageDropTarget={imageDropTarget} showImage={showImage} onReorder={reorderGlyphs} onRenameGlyph={renameOne} onSetMetric={(glyph, metric, value) => backend.setMetric(glyph, font.masterId, metric, value).then((r) => onStructureChanged(r.status), fail)} onAddMissing={(language) => backend.addMissing(language).then((r) => onStructureChanged(r.status), fail)}
+            editTogether,
+            typeWith: (names) => openTexts([lineOfGlyphs(names, new Map(font.glyphs.map((g) => [g.name, g.character])))]),
+          }} effects={{ current: filterDialog, glyphs: fontSelection, onPick: setFilterDialog, onCancel: () => setFilterDialog(null), onApply: applyFilter,
+            onRepeat: canRepeat ? repeatFilter : undefined, plugins: pluginFilters.map((f) => ({ name: f.name, open: () => setPluginFilter(f) })) }}
+          key={font.familyName + font.path} font={font} onOpenGlyph={openGlyph} onSelectionChange={setFontSelection} onAddGlyphs={showAddGlyphs} onSetExport={(names, on) => backend.setGlyphExport(names, on).then(onStructureChanged, fail)} onSetFilters={(filters) => backend.setFilters(filters).then(onStructureChanged, fail)} onSetTags={(glyph, tags) => backend.setGlyphTags(glyph, tags).then(onStructureChanged, fail)} onSetNote={(glyph, note) => backend.setGlyphNote(glyph, note).then(onStructureChanged, fail)} onSetMetricsKey={(glyph, metric, key) => backend.setMetricsKey(glyph, font.masterId, metric, key).then((r) => onStructureChanged(r.status), fail)} onSetProductionName={(glyph, name) => backend.setProductionName(glyph, name).then(onStructureChanged, fail)} onSetDirection={(glyph, direction) => backend.setWritingDirection(glyph, direction).then(onStructureChanged, fail)} onSetColorLabel={(names, layer, label) => backend.setColorLabel(names, layer, label).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetGlyphProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetVertical={(glyph, which, value) => backend.setVerticalMetric(glyph, font.masterId, which, value).then(onStructureChanged, fail)} onSetUnicodes={setUnicodes} onSetGroups={(glyph, left, right) => backend.setGlyphGroups(glyph, left, right).then(onStructureChanged, fail)} onRenameGlyphs={() => askOrganise("rename")} onSetTagsMany={(names, tags) => backend.setGlyphsTags(names, tags).then(onStructureChanged, fail)} onSetGroupsMany={(names, left, right) => backend.setGlyphsGroups(names, left, right).then(onStructureChanged, fail)} onUpdateGlyphInfo={updateGlyphInfo} onBatch={runBatch} onBatchTransform={batchTransform} onBatchMetrics={batchMetrics} imageDropTarget={imageDropTarget} showImage={showImage} onReorder={reorderGlyphs} onRenameGlyph={renameOne} onSetMetric={(glyph, metric, value) => backend.setMetric(glyph, font.masterId, metric, value).then((r) => onStructureChanged(r.status), fail)} onAddMissing={(language) => backend.addMissing(language).then((r) => onStructureChanged(r.status), fail)}
             onAddNamed={(name) => backend.addGlyphs(name, []).then((r) => { onStructureChanged(r.status); setToast({ kind: "info", text: r.added.length ? tn(r.added.length, "Added {n} glyph", "Added {n} glyphs") : t("{name} is already in the font", { name }) }); }, fail)} />}
           {tabs.map((id) => (
             <div key={id} className="tab-panel" hidden={active !== id}>
@@ -2240,7 +2300,7 @@ export default function App() {
                         onOpenPreviewWindow={isTauri ? openPreviewWindow : undefined} onOpenGlyph={openGlyph} onHelp={() => openSettingsAt("shortcuts")}
                         onFilter={setFilterDialog} onImportSvg={importSvgFiles} viewItems={viewItems()}
                         effects={{ current: filterDialog, glyphs: fontSelection, onPick: setFilterDialog, onCancel: () => setFilterDialog(null), onApply: applyFilter,
-                          onRepeat: lastFilter.current ? repeatFilter : undefined, plugins: pluginFilters.map((f) => ({ name: f.name, open: () => setPluginFilter(f) })) }} />
+                          onRepeat: canRepeat ? repeatFilter : undefined, plugins: pluginFilters.map((f) => ({ name: f.name, open: () => setPluginFilter(f) })) }} />
                     );
                   }} />
               )}
@@ -2355,7 +2415,16 @@ export default function App() {
           }}
         />
       )}
-      {addGlyphSets && (
+      {newLayout && (addGlyphSets || composites || glyphInfoOpen) && (
+        <AddGlyphsScreen
+          key={glyphInfoOpen ? "info" : composites ? "composites" : "add"}
+          tab={glyphInfoOpen ? "character" : "set"}
+          text={composites?.initial}
+          onCancel={closeAddScreen}
+          onAdd={addFromScreen}
+        />
+      )}
+      {!newLayout && addGlyphSets && (
         <AddGlyphsDialog
           sets={addGlyphSets}
           onCancel={() => setAddGlyphSets(null)}
@@ -2380,7 +2449,7 @@ export default function App() {
           }}
         />
       )}
-      {composites && (
+      {!newLayout && composites && (
         <CompositesDialog initial={composites.initial} onCancel={() => setComposites(null)} onCreate={createComposites} />
       )}
       {renameOpen && font && (
@@ -2471,7 +2540,7 @@ export default function App() {
       {compare && (
         <CompareDialog report={compare} currentFamily={font?.familyName ?? ""} onClose={() => setCompare(null)} onOpenGlyph={openGlyph} onUse={useCompared} />
       )}
-      {glyphInfoOpen && <GlyphInfoDialog onClose={() => setGlyphInfoOpen(false)} onAdd={(c) => backend.addGlyphs(c, []).then((r) => onStructureChanged(r.status), fail)} />}
+      {!newLayout && glyphInfoOpen && <GlyphInfoDialog onClose={() => setGlyphInfoOpen(false)} onAdd={(c) => backend.addGlyphs(c, []).then((r) => onStructureChanged(r.status), fail)} />}
       {projectView && <ProjectDialog view={projectView} onChange={setProjectView} onClose={() => { closeProject().catch(fail); }} />}
       {pickMasters && font && (
         <CompareMastersDialog masters={font.masters} onCompare={(a, b) => { compareMasters(a, b).catch(() => {}); }} onClose={() => setPickMasters(false)} />

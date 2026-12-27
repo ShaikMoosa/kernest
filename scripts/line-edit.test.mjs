@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { glyphText, glyphUnder, groupMates, placeAround } from "../src/lib/lineEdit.ts";
+import { glyphText, glyphUnder, groupMates, lineOfGlyphs, placeAround } from "../src/lib/lineEdit.ts";
 
 const g = (name, width) => ({ type: "glyph", name, svg: name, width, lsb: 1, rsb: 2 });
 const rows = [{ cells: [{ ox: 10, oy: 100 }, { ox: 70, oy: 100 }, { ox: 120, oy: 90 }] }];
@@ -11,6 +11,9 @@ assert.deepEqual(placed.around.map((a) => [a.name, a.x, a.y]), [["A", -600, 0]])
 assert.equal(placeAround(rows, lines, { line: 0, index: 2 }, 0.1), null);
 assert.equal(placeAround(rows, lines, { line: 1, index: 0 }, 0.1), null);
 assert.equal(glyphText("A.sc"), "/A.sc ");
+// SMO-535: by name to edit them, typed where there is a character, never a bare slash or space.
+assert.equal(lineOfGlyphs(["A", "A.sc"]), "/A /A.sc ");
+assert.equal(lineOfGlyphs(["A", "A.sc", "slash", "space"], new Map([["A", "A"], ["A.sc", null], ["slash", "/"], ["space", " "]])), "A/A.sc /slash /space ");
 
 const glyphs = [
   { name: "O", leftGroup: "O", rightGroup: "O" },

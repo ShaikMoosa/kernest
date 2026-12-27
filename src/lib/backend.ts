@@ -1419,6 +1419,8 @@ export interface AddGlyphsResult {
   /** Already in the font (same name or code point). */
   skipped: string[];
   status: DocStatus;
+  /** Glyphs built from their parts on request. */
+  built: number;
 }
 
 export interface RenameResult {
@@ -1427,8 +1429,34 @@ export interface RenameResult {
   changedFeatureLines: string[];
 }
 
+/** Accents to build in the same undo step as adding. */
+export interface Compose {
+  added: boolean;
+  existing: string[];
+  replace: boolean;
+}
+
+/** One glyph the Add glyphs screen would add or build. */
+export interface BrowseRow {
+  name: string;
+  codepoint: number | null;
+  typed: boolean;
+  recipe: boolean;
+  inFont: boolean;
+  empty: boolean;
+  category: string;
+  script: string;
+  parts: string[] | null;
+}
+
+export interface Browse {
+  rows: BrowseRow[];
+  sets: { id: string; name: string; count: number; missing: number }[];
+}
+
 export interface LanguageCoverage {
   language: string;
+  sets: string[];
   present: number;
   total: number;
 }
@@ -1755,7 +1783,11 @@ export interface Backend {
   /** Imports widths/sidebearings/kerning from a source into one master, as one undo step. */
   importMetrics(path: string, masterId: string, sourceMasterId: string, keep: KeepSide, widths: boolean, kerning: boolean, only?: string[], keepAligned?: boolean): Promise<MetricsResult>;
   /** Adds glyphs typed as names/characters/code points plus whole glyph sets. */
-  addGlyphs(text: string, glyphSets: string[], replace?: boolean): Promise<AddGlyphsResult>;
+  addGlyphs(text: string, glyphSets: string[], replace?: boolean, without?: string[], compose?: Compose): Promise<AddGlyphsResult>;
+  /** Tags or kerning groups on several glyphs, as one undo step. A null group side is kept. */
+  setGlyphsTags(names: string[], tags: string[]): Promise<DocStatus>;
+  setGlyphsGroups(names: string[], leftGroup: string | null, rightGroup: string | null): Promise<DocStatus>;
+  browseGlyphs(text: string, glyphSets: string[]): Promise<Browse>;
   /** Glyph › Duplicate Glyph: copies named a.001 after each glyph. */
   duplicateGlyphs(names: string[]): Promise<{ added: string[]; status: DocStatus }>;
   /** Removes glyphs; components using them are decomposed. */
@@ -2533,7 +2565,10 @@ const tauriBackend: Backend = {
   exportMetrics: (masterId, path) => invoke("export_metrics", { masterId, path }),
   readMetricsSource: (path) => invoke("read_metrics_source", { path }),
   importMetrics: (path, masterId, sourceMasterId, keep, widths, kerning, only, keepAligned) => invoke("import_metrics", { path, masterId, sourceMasterId, keep, widths, kerning, only, keepAligned }),
-  addGlyphs: (text, glyphSets, replace) => invoke("add_glyphs", { text, glyphSets, replace }),
+  addGlyphs: (text, glyphSets, replace, without, compose) => invoke("add_glyphs", { text, glyphSets, replace, without, compose }),
+  setGlyphsTags: (names, tags) => invoke("set_glyphs_tags", { names, tags }),
+  setGlyphsGroups: (names, leftGroup, rightGroup) => invoke("set_glyphs_groups", { names, leftGroup, rightGroup }),
+  browseGlyphs: (text, glyphSets) => invoke("browse_glyphs", { text, glyphSets }),
   removeGlyphs: (names, decompose, unlinkKeys) => invoke("remove_glyphs", { names, decompose: decompose ?? null, unlinkKeys: unlinkKeys ?? null }),
   duplicateGlyphs: (names) => invoke("duplicate_glyphs", { names }),
   setGlyphExport: (names, exportGlyph) => invoke("set_glyph_export", { names, export: exportGlyph }),
@@ -3518,6 +3553,9 @@ const mockBackend: Backend = {
   async exportMetrics() { throw new Error("Not available in the browser preview."); },
   async updateGlyphInfo() { throw new Error("Not available in the browser preview."); },
   async searchGlyphInfo() { return []; },
+  async browseGlyphs() {
+    throw "Adding glyphs needs the desktop app (npm run tauri dev).";
+  },
   async addGlyphs() {
     throw "Adding glyphs needs the desktop app (npm run tauri dev).";
   },
@@ -3529,6 +3567,12 @@ const mockBackend: Backend = {
   },
   async setGlyphExport() {
     throw "Changing export settings needs the desktop app (npm run tauri dev).";
+  },
+  async setGlyphsTags() {
+    throw "Tags need the desktop app (npm run tauri dev).";
+  },
+  async setGlyphsGroups() {
+    throw "Kerning groups for several glyphs need the desktop app (npm run tauri dev).";
   },
   async setGlyphTags() {
     throw "Tags need the desktop app (npm run tauri dev).";
@@ -3587,7 +3631,7 @@ const mockBackend: Backend = {
     return MOCK_LANGUAGES.map(([language, sets]) => {
       const cps = [...new Set(sets.flatMap((s) => MOCK_SETS[s] ?? []))];
       const present = cps.filter((cp) => glyphs.some((g) => g.unicode === hexCp(cp))).length;
-      return { language, present, total: cps.length };
+      return { language, sets, present, total: cps.length };
     });
   },
   async missingGlyphs(language) {

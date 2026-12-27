@@ -3,7 +3,7 @@ import { labelCss, labelName } from "../lib/colorLabels";
 import type { GlyphSummary } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { glyphNameProblem } from "../lib/glyphName";
-import { COLUMNS, moveColumn, charText, formatLastChange, gridTemplate, isShown, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, widthOf, type Column, type ColumnKey, type ColumnPrefs } from "../lib/listColumns";
+import { COLUMNS, moveColumn, charText, formatLastChange, gridTemplate, isShown, parseNewPrefs, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, widthOf, type Column, type ColumnKey, type ColumnPrefs } from "../lib/listColumns";
 
 /** A cell edit, routed to the existing metric/group/tag commands by the app. */
 export type ListEdit =
@@ -23,8 +23,12 @@ const HEAD_H = 32;
 const OVERSCAN = 6;
 const PREFS_KEY = "kernest.listColumns";
 
-function loadPrefs(): ColumnPrefs {
-  try { return parsePrefs(localStorage.getItem(PREFS_KEY)); } catch { return parsePrefs(null); }
+const NEW_PREFS_KEY = "kernest.listColumns.new";
+
+/** Each layout keeps its own columns. */
+function loadPrefs(newLayout: boolean): ColumnPrefs {
+  const parse = newLayout ? parseNewPrefs : parsePrefs;
+  try { return parse(localStorage.getItem(newLayout ? NEW_PREFS_KEY : PREFS_KEY)); } catch { return parse(null); }
 }
 
 const KEY_METRIC: Partial<Record<ColumnKey, "lsb" | "rsb" | "width">> = { lsbKey: "lsb", rsbKey: "rsb", widthKey: "width" };
@@ -56,7 +60,8 @@ const fmt = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
  * SMO-55: right-click a column heading to show or hide columns; drag a heading's
  * edge to resize it. Both are remembered.
  */
-export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, onOpen, onEdit, onSetExport, dragProps, dragName, dropName, imageDropTarget }: {
+export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, onOpen, onEdit, onSetExport, dragProps, dragName, dropName, imageDropTarget, newLayout = false }: {
+  newLayout?: boolean;
   glyphs: GlyphSummary[];
   /** Every glyph name in the font (the list may show fewer), to refuse a rename onto one. */
   allNames?: string[];
@@ -78,7 +83,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
   const [draft, setDraft] = useState("");
   const [scrollTop, setScrollTop] = useState(0);
   const [boxH, setBoxH] = useState(480);
-  const [prefs, setPrefsState] = useState(loadPrefs);
+  const [prefs, setPrefsState] = useState(() => loadPrefs(newLayout));
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   // A heading being dragged to a new place, and the one it is over.
   const dragCol = useRef<ColumnKey | null>(null);
@@ -89,9 +94,10 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
 
   const setPrefs = (next: ColumnPrefs) => {
     setPrefsState(next);
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* not kept */ }
+    try { localStorage.setItem(newLayout ? NEW_PREFS_KEY : PREFS_KEY, JSON.stringify(next)); } catch { /* not kept */ }
   };
   const cols = useMemo(() => visibleColumns(prefs), [prefs]);
+  const labelOf = (c: Column) => (newLayout && c.key === "lsb" ? t("Left") : newLayout && c.key === "rsb" ? t("Right") : t(c.label));
   const template = gridTemplate(cols, prefs);
 
   useEffect(() => {
@@ -203,6 +209,8 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
       case "lsbKey": return g.metricsKeys?.left ?? "—";
       case "rsbKey": return g.metricsKeys?.right ?? "—";
       case "widthKey": return g.metricsKeys?.width ?? "—";
+      case "groups": return g.leftGroup || g.rightGroup ? `${g.leftGroup ?? "–"} · ${g.rightGroup ?? "–"}` : "—";
+      case "state": return g.svg ? t("Drawn") : t("Empty");
       case "leftGroup": return g.leftGroup ?? "—";
       case "rightGroup": return g.rightGroup ?? "—";
       case "note": return g.note ? g.note.split("\n")[0] : "—";
@@ -242,7 +250,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
       <button
         type="button"
         className="list-resize"
-        aria-label={t("Resize {column}", { column: t(c.label) })}
+        aria-label={t("Resize {column}", { column: labelOf(c) })}
         onPointerDown={(e) => startResize(e, c)}
         onClick={(e) => e.stopPropagation()}
         onDoubleClick={(e) => { e.stopPropagation(); setPrefs(setWidth(prefs, c.key, null)); }}
@@ -279,7 +287,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
       <div className="glyph-list-body" ref={boxRef} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
         <div className="glyph-list-head" role="row" style={{ gridTemplateColumns: template }} onContextMenu={openMenu}>
           {cols.map((c) => c.key === "glyph" ? (
-            <span key={c.key} role="columnheader" className="list-th" title={t("Right-click to choose columns")}>{t(c.label)}{resizeHandle(c)}</span>
+            <span key={c.key} role="columnheader" className="list-th" title={t("Right-click to choose columns")}>{labelOf(c)}{resizeHandle(c)}</span>
           ) : (
             <span key={c.key} role="columnheader" className="list-th-cell" aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
               <button
@@ -291,9 +299,9 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
                 onDragLeave={() => setColDrop(null)}
                 onDrop={(e) => { e.preventDefault(); const from = dragCol.current; dragCol.current = null; setColDrop(null); if (from) setPrefs(moveColumn(prefs, from, c.key)); }}
                 onClick={() => setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }))}
-                title={`${t("Sort by {column}", { column: t(c.label) })} · ${t("Right-click to choose columns")}`}
+                title={`${t("Sort by {column}", { column: labelOf(c) })} · ${t("Right-click to choose columns")}`}
               >
-                {t(c.label)}{sort?.key === c.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
+                {labelOf(c)}{sort?.key === c.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
               </button>
               {resizeHandle(c)}
             </span>
@@ -305,6 +313,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
               key={g.name}
               role="row"
               data-glyph={g.name}
+              tabIndex={-1}
               className={`glyph-list-row${selection.has(g.name) ? " is-selected" : ""}${rowDrag && dragName === g.name ? " is-dragging" : ""}${(rowDrag && dropName === g.name && dragName !== g.name) || imageDropTarget === g.name ? " is-drop" : ""}`}
               style={{ top: (first + i) * ROW_H, gridTemplateColumns: template }}
               {...(rowDrag ? rowDrag(g.name) : {})}
@@ -329,7 +338,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
                         className="text-input list-edit"
                         autoFocus
                         value={draft}
-                        aria-label={t(c.label)}
+                        aria-label={labelOf(c)}
                         aria-invalid={c.key === "name" && nameWarning ? true : undefined}
                         aria-describedby={c.key === "name" && nameWarning ? "list-name-warning" : undefined}
                         onChange={(e) => setDraft(e.target.value)}
@@ -355,6 +364,8 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) => onSetExport([g.name], e.target.checked)}
                       />
+                    ) : c.key === "state" ? (
+                      <span className={`list-state${g.svg ? " is-drawn" : ""}`}>{cellText(g, c.key)}</span>
                     ) : (
                       cellText(g, c.key)
                     )}
@@ -385,11 +396,11 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
             <button key={c.key} type="button" className="menu-item" role="menuitemcheckbox" aria-checked={isShown(prefs, c.key)} disabled={c.fixed}
               onClick={() => setPrefs(toggleColumn(prefs, c.key))}>
               <span className="menu-check" aria-hidden="true">{isShown(prefs, c.key) ? "✓" : ""}</span>
-              {t(c.label)}
+              {labelOf(c)}
             </button>
           ))}
           <hr className="menu-separator" />
-          <button type="button" className="menu-item" role="menuitem" onClick={() => { setPrefs(parsePrefs(null)); setMenu(null); }}>{t("Reset Columns")}</button>
+          <button type="button" className="menu-item" role="menuitem" onClick={() => { setPrefs((newLayout ? parseNewPrefs : parsePrefs)(null)); setMenu(null); }}>{t("Reset Columns")}</button>
         </div>
       )}
     </div>

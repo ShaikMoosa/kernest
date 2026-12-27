@@ -65,6 +65,12 @@ export function spacingControls(unicode: string | null): [string, string] | null
 /** The text that puts one glyph on a line by itself. */
 export const glyphText = (name: string) => `/${name} `;
 
+/** A line holding these glyphs: by name, or typed where a glyph has a character. */
+export const lineOfGlyphs = (names: string[], characters?: Map<string, string | null | undefined>) => names.map((name) => {
+  const c = characters?.get(name);
+  return c?.trim() && c !== "/" ? c : glyphText(name);
+}).join("");
+
 /** The other glyphs that kern like `name` on one side of a pair: on the left of it
  * they share a right group, on the right a left group. */
 export function groupMates(glyphs: { name: string; leftGroup: string | null; rightGroup: string | null }[], name: string, side: "left" | "right", limit = 40): string[] {
