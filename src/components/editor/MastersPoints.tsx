@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { backend, type LayerView } from "../../lib/backend";
 import { t, tn } from "../../lib/i18n";
-import { parseKey, type EditPath } from "../../lib/outline";
+import { isOn, parseKey, type EditPath } from "../../lib/outline";
 import { Fold } from "./Fold";
 import type { ColumnMaster } from "./MasterPanes";
 import { dropMouseFocus } from "./shared";
@@ -65,8 +65,10 @@ export function MastersPoints({ glyph, masters, masterId, edited, paths, selecti
     setTogether(on);
     localStorage.setItem(SAVED, on ? "1" : "0");
   };
+  // Points as the rest of the editor counts them: handles only when nothing else is picked.
+  const count = [...selection].filter((k) => { const [pi, ni] = parseKey(k); const n = paths[pi]?.nodes[ni]; return !!n && isOn(n); }).length || selection.size;
   const title = selection.size
-    ? tn(selection.size, "{n} point in {masters} masters", "{n} points in {masters} masters", { masters: masters.length })
+    ? tn(count, "{n} point in {masters} masters", "{n} points in {masters} masters", { masters: masters.length })
     : t("Points in every master");
   return (
     <Fold id="masters-points" title={title}>

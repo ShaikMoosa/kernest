@@ -960,7 +960,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   /** Masters › Move together, while its switch is on screen. */
   const togetherRef = useRef(false);
   const setTogether = useCallback((on: boolean) => { togetherRef.current = on; }, []);
-  const commit = useCallback((next: EditPath[], nextComps?: Comp[], width?: number) => {
+  /** `moved`: points were only moved, which Move together repeats in the other masters.
+   *  Resizing, turning and reshaping change this master alone. */
+  const commit = useCallback((next: EditPath[], nextComps?: Comp[], width?: number, moved = false) => {
     chain.current = chain.current.then(async () => {
       const l = latest.current.layer;
       if (!l) return;
@@ -969,7 +971,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       try {
         accept(bg
           ? await backend.updateBackground(glyph, masterId, next, cs, l.background?.anchors ?? [])
-          : await backend.updateLayer(glyph, masterId, width ?? l.width, next, cs, togetherRef.current));
+          : await backend.updateLayer(glyph, masterId, width ?? l.width, next, cs, moved && togetherRef.current));
         if (!bg && next.some(path => path.nodes.length > 0)) onDrawn?.();
       } catch (e) {
         setPaths(bg ? l.background?.paths ?? [] : l.paths);
@@ -2553,7 +2555,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         setPaths(next);
         setSelection(new Set());
       }
-      commit(next, d.lastComps ?? latest.current.comps);
+      commit(next, d.lastComps ?? latest.current.comps, undefined, d.mode === "move");
     }
     else if (d.mode === "anchor" && d.moved && e.altKey) {
       // Alt-dragging leaves the anchor where it was and puts a copy where it's dropped.
@@ -2937,9 +2939,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const typing = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement;
     const onDown = (e: KeyboardEvent) => {
       if (typing(e.target)) return;
-      // On a section's title, the selection bar or a Masters button, Enter and Space
-      // press what has the keyboard rather than act on the selected points.
-      if ((e.key === "Enter" || e.key === " ") && (e.target as Element | null)?.closest?.(".ui-section-title, .ui-selection-bar, .master-pane, .master-pane-settings, .between-masters")) return;
+      // On a section's title, the selection bar, a Masters button or a panel button
+      // reached by keyboard, Enter and Space press it rather than act on the points.
+      if ((e.key === "Enter" || e.key === " ") && (e.target as Element | null)?.closest?.(".ui-section-title, .ui-selection-bar, .master-pane, .master-pane-settings, .between-masters, .edit-sidebar button:not([data-by-mouse])")) return;
       // The arrows move along the bar over the selection, not the points.
       if (e.key.startsWith("Arrow") && (e.target as Element | null)?.closest?.(".ui-selection-bar")) return;
       const { paths, comps, anchors, selection, compSel, anchorSel } = latest.current;
@@ -3042,7 +3044,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           let next = handle ? movePointsOnly(paths, selection, step[0], step[1]) : nudgeProportional(paths, selection, step[0], step[1]);
           if (handle) next = mirrorHandle(next, pi, ni) ?? next;
           setPaths(next);
-          commit(next);
+          commit(next, undefined, undefined, true);
           e.preventDefault();
         }
         return;
@@ -3052,7 +3054,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         if (altStep && selection.size) {
           const next = movePointsOnly(paths, selection, altStep[0], altStep[1]);
           setPaths(next);
-          commit(next);
+          commit(next, undefined, undefined, true);
           e.preventDefault();
         }
         return;
@@ -3070,7 +3072,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         const nextComps = comps.map((c, i) => (compSel.has(i) && !c.locked ? movedByHand(c, dx, dy) : c));
         setPaths(next);
         setComps(nextComps);
-        commit(next, nextComps);
+        commit(next, nextComps, undefined, true);
         e.preventDefault();
         return;
       }
@@ -4327,7 +4329,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         {!newLayout && viewControls}
       </div>
       {showSidebar && (
-        <aside className="edit-sidebar" aria-label={t("Sidebar")}>
+        <aside className="edit-sidebar" aria-label={t("Sidebar")}
+          onPointerDownCapture={(e) => { const b = (e.target as Element).closest<HTMLElement>("button"); if (b) b.dataset.byMouse = ""; }}
+          onBlurCapture={(e) => { delete (e.target as HTMLElement).dataset.byMouse; }}>
         {newLayout && stretching ? (
           <SmartStretchPanel glyph={glyph} stretch={stretch} locked={!!layer.glyphLocked} onAxes={setAxes} onAddProperty={addProperty} onOpenGlyph={onOpenGlyph}
             onExpert={() => setSmartDialog({ kind: "axes", axes: layer.smartAxes ?? [], poles: layerList.filter((l) => l.kind === "smart" && l.masterId === master).map((l) => ({ key: l.key, label: l.label, pole: l.pole ?? {} })) })} />
