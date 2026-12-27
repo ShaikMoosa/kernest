@@ -4,7 +4,7 @@ import { backend, type FeaturesView, type FontInfo, type Location } from "../lib
 import { instancePreviewText } from "../lib/displayGrid";
 import { t } from "../lib/i18n";
 import { PREVIEW_BLURS, PREVIEW_SIZES } from "../lib/previewPane";
-import { WATERFALL, loadLongText, loadScreenSettings, saveLongText, saveScreenSettings, type PreviewDirection, type PreviewLayout, type ScreenSettings } from "../lib/previewScreen";
+import { TEXT_KEY, WATERFALL, loadLongText, loadScreenSettings, saveLongText, saveScreenSettings, type PreviewDirection, type PreviewLayout, type ScreenSettings } from "../lib/previewScreen";
 import type { PreviewSource } from "../lib/previewEvents";
 import { loadGroups, onSamplesChanged, sampleText } from "../lib/samples";
 import { FindBar } from "./FindBar";
@@ -103,9 +103,14 @@ interface Props {
   onOpenWindow?: () => void;
   /** Extra controls at the end of the bar (the window's pin button). */
   extra?: React.ReactNode;
+  /** False while its tab is behind another: it then waits to redraw. */
+  visible?: boolean;
 }
 
-export function PreviewScreen({ source, masterId, version, glyph, paragraph, startText, onOpenGlyph, onOpenWindow, extra }: Props) {
+export function PreviewScreen({ source, masterId, version: latest, glyph, paragraph, startText, onOpenGlyph, onOpenWindow, extra, visible = true }: Props) {
+  // Building the font after every edit is only worth it while the preview is on screen.
+  const [version, setVersion] = useState(latest);
+  if (visible && version !== latest) setVersion(latest);
   const [settings, setSettings] = useState<ScreenSettings>(() => ({ ...loadScreenSettings(), ...(startText === undefined ? {} : { layout: "one" as const, size: 192, shaping: false }) }));
   const update = (patch: Partial<ScreenSettings>) => setSettings((s) => { const next = { ...s, ...patch }; if (startText === undefined) saveScreenSettings(next); return next; });
   const [asked, setAsked] = useState(0);
@@ -116,10 +121,13 @@ export function PreviewScreen({ source, masterId, version, glyph, paragraph, sta
 
   const [own, setOwn] = useState<string | null>(startText ?? null);
   const [long, setLong] = useState(loadLongText);
+  // The tab and the preview window share one long text: each takes the other's changes.
   useEffect(() => {
-    const id = setTimeout(() => saveLongText(long), 400);
-    return () => clearTimeout(id);
-  }, [long]);
+    const changed = (e: StorageEvent) => { if (e.key === TEXT_KEY) setLong(loadLongText()); };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, []);
+  const writeLong = (next: string) => { setLong(next); saveLongText(next); };
   const [searching, setSearching] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
 
@@ -128,11 +136,13 @@ export function PreviewScreen({ source, masterId, version, glyph, paragraph, sta
   const [info, setInfo] = useState<FontInfo | null>(null);
   const [features, setFeatures] = useState<FeaturesView | null>(null);
   const [chars, setChars] = useState<ReadonlyMap<string, string>>(new Map());
+  const [names, setNames] = useState<ReadonlySet<string>>(new Set());
+  const [skipped, setSkipped] = useState<string[]>([]);
   useEffect(() => {
     let live = true;
     backend.fontInfo().then((x) => { if (live) setInfo(x); }, () => { if (live) setInfo(null); });
     backend.features().then((x) => { if (live) setFeatures(x); }, () => { if (live) setFeatures(null); });
-    backend.fontView(masterId || undefined).then((v) => { if (live) setChars(new Map(v.glyphs.flatMap((g) => (g.character ? [[g.name, g.character] as const] : [])))); }, () => {});
+    backend.fontView(masterId || undefined).then((v) => { if (!live) return; setChars(new Map(v.glyphs.flatMap((g) => (g.character ? [[g.name, g.character] as const] : [])))); setNames(new Set(v.glyphs.map((g) => g.name))); }, () => {});
     return () => { live = false; };
   }, [masterId, version]);
 
@@ -149,7 +159,6 @@ export function PreviewScreen({ source, masterId, version, glyph, paragraph, sta
   const [sizeDraft, setSizeDraft] = useState<string | null>(null);
 
   const long_ = settings.layout === "paragraph";
-  const shaping = long_ || settings.shaping;
   const tags = useMemo(() => (features ? [...new Set([...features.available, ...features.handwritten])].filter((tag) => tag !== "kern").sort() : []), [features]);
   const featureOn = (tag: string) => overrides[tag] ?? (tag !== "aalt" && !!(features?.automatic.includes(tag) || features?.handwritten.includes(tag)));
 
@@ -163,8 +172,13 @@ export function PreviewScreen({ source, masterId, version, glyph, paragraph, sta
     : [one];
 
   const raw = own ?? (source?.text.trim() ? source.text : groups[0]?.strings[0] ?? "");
+  const named = raw.replace(/\/Placeholder(?![\w.-])/g, glyph ? `/${glyph} ` : "");
+  // Glyphs that no character types, such as a small capital: real shaping can't show them.
+  const untypable = (line: string) => [...new Set([...line.matchAll(/\/([A-Za-z0-9_.-]+)/g)].map((m) => m[1]))].filter((n) => names.has(n) && !chars.has(n));
+  const drawnOnly = long_ ? [] : untypable(named);
+  const shaping = long_ || (settings.shaping && !drawnOnly.length);
   // Real shaping reads characters; drawing glyphs reads /names.
-  const shown = shaping ? sampleText(raw, chars, glyph) : raw.replaceAll("\\n", "\n").replace(/\/Placeholder(?![\w.-])/g, glyph ? `/${glyph} ` : "");
+  const shown = shaping ? sampleText(raw, chars, glyph) : named.replaceAll("\\n", "\n");
   const style: React.CSSProperties = shaping ? {
     fontKerning: settings.kerning ? "normal" : "none",
     fontFeatureSettings: [`"kern" ${settings.kerning ? 1 : 0}`, ...Object.entries(overrides).map(([tag, on]) => `"${tag}" ${on ? 1 : 0}`)].join(", "),
@@ -176,8 +190,10 @@ export function PreviewScreen({ source, masterId, version, glyph, paragraph, sta
   const addSample = (value: string) => {
     if (!long_) return setOwn(value);
     const [g, s] = value.startsWith("group:") ? [groups[Number(value.slice(6))], null] : [null, value];
-    const lines = (g ? g.strings : [s!]).map((x) => sampleText(x, chars, glyph)).join("\n");
-    setLong((old) => (old ? `${old}\n${lines}` : lines));
+    const picked = g ? g.strings : [s!];
+    setSkipped(untypable(picked.join(" ")));
+    const lines = picked.map((x) => sampleText(x, chars, glyph)).join("\n");
+    writeLong(long ? `${long}\n${lines}` : lines);
   };
 
   return (
@@ -225,15 +241,17 @@ export function PreviewScreen({ source, masterId, version, glyph, paragraph, sta
         {onOpenWindow && <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenWindow} title={t("Show the preview in its own window, for example on a second display")}>{t("Open in Window")}</button>}
         {extra}
       </div>
-      {long_ && searching && <FindBar text={long} onText={setLong} area={area} />}
+      {long_ && searching && <FindBar text={long} onText={writeLong} area={area} />}
+      {drawnOnly.length > 0 && <p className="notice k-caption" role="status">{t("Shown as drawn: no character types {names}.", { names: drawnOnly.join(", ") })}</p>}
+      {long_ && skipped.length > 0 && <p className="notice k-caption" role="status">{t("Left out of the text: no character types {names}.", { names: skipped.join(", ") })}</p>}
       <div className="preview-columns">
         <div className={`preview-stage${settings.dark ? " is-inverted" : ""}`}>
           {error && <p className="k-caption proof-error" role="alert">{error}</p>}
           {!info ? <p className="k-caption muted">{t("Open a font in the main window to preview text in it.")}</p> : long_ ? (
-            <Paragraph target={one} settings={settings} version={version} text={long} onText={setLong} area={area} style={{ ...style, ...stage }} lang={language || undefined} onError={setError} />
+            <Paragraph target={one} settings={settings} version={version} text={long} onText={writeLong} area={area} style={{ ...style, ...stage }} lang={language || undefined} onError={setError} />
           ) : (
             <div style={stage}>
-              {targets.map((target) => <Block key={target.key} target={target} settings={settings} version={version} text={shown} style={style} lang={language || undefined} center={centered ? glyph ?? undefined : undefined} onOpenGlyph={onOpenGlyph} onError={setError} />)}
+              {targets.map((target) => <Block key={target.key} target={target} settings={{ ...settings, shaping }} version={version} text={shown} style={style} lang={language || undefined} center={centered ? glyph ?? undefined : undefined} onOpenGlyph={onOpenGlyph} onError={setError} />)}
             </div>
           )}
         </div>
@@ -276,7 +294,7 @@ export function PreviewScreen({ source, masterId, version, glyph, paragraph, sta
           <section>
             <h3 className="k-body-strong">{t("Shape preview")}</h3>
             <p className="k-caption muted">{t("See accents and Arabic joining as apps do.")}</p>
-            <Switch label={t("Use real shaping")} checked={shaping} disabled={long_} onChange={(on) => update({ shaping: on })} />
+            <Switch label={t("Use real shaping")} checked={shaping} disabled={long_ || drawnOnly.length > 0} onChange={(on) => update({ shaping: on })} />
             {!shaping && <p className="k-caption muted">{t("The glyphs as drawn. Double-click one to open it.")}</p>}
             {!shaping && glyph && <Switch label={t("Center glyph")} checked={centered} onChange={setCentered} hint={t("Keep the glyph being edited in the middle")} />}
           </section>

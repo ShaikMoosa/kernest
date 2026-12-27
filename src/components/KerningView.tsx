@@ -3,6 +3,7 @@ import { backend, type DocStatus, type GroupSide, type KernDirection, type KernP
 import { AddIcon, CloseIcon, SearchIcon } from "./Icons";
 import { t, tn } from "../lib/i18n";
 import { useNewLayout } from "../lib/mode";
+import { askUser } from "../lib/confirm";
 import { ContextMenu } from "./ContextMenu";
 import { useUnkerned, type CheckPair } from "./PairsToCheck";
 import { AppliesTo, InWords, PairDrawing, PairsSidebar, SpaceControl, useDrawings, usePreviewPairs, type Show } from "./PairsScreen";
@@ -301,11 +302,38 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
     }
     return set(left, right, value);
   };
-  /** Moves the value to another of the pair's keys; a wider one replaces the narrower. */
+  /**
+   * Moves the value to another of the pair's keys; a wider one replaces the narrower.
+   * With "All masters" each master moves its own value. A different value already
+   * under the new key is replaced only after asking.
+   */
   const applyTo = async (pair: KernPair, left: string, right: string) => {
-    if (pair.value !== 0 && !(await change(left, right, pair.value))) return;
     const wider = (to: string, from: string) => to === from || (to.startsWith("@") && !from.startsWith("@"));
-    if (pair.value !== 0 && wider(left, pair.left) && wider(right, pair.right)) await change(pair.left, pair.right, 0);
+    try {
+      const masters = allMasters ? (await backend.fontInfo()).masters : [{ id: masterId, name: masterName }];
+      const moves: { id: string; name: string; value: number; was: number | undefined }[] = [];
+      for (const m of masters) {
+        const { pairs } = await backend.kerningList(m.id, direction);
+        const at = (l: string, r: string) => pairs.find((p) => p.left === l && p.right === r)?.value;
+        const value = at(pair.left, pair.right);
+        if (value !== undefined) moves.push({ id: m.id, name: m.name, value, was: at(left, right) });
+      }
+      const lost = moves.filter((m) => m.was !== undefined && m.was !== m.value);
+      if (lost.length && !(await askUser({
+        title: t("Replace kerning?"),
+        message: t("{left} {right} already has its own kerning: {values}. Replace it?", { left, right, values: lost.map((m) => `${m.name} ${m.was} → ${m.value}`).join(", ") }),
+        okLabel: t("Replace"),
+        danger: true,
+      }))) return;
+      for (const m of moves) {
+        onChanged(await backend.setKerningPair(m.id, left, right, m.value, direction));
+        if (wider(left, pair.left) && wider(right, pair.right)) onChanged(await backend.setKerningPair(m.id, pair.left, pair.right, 0, direction));
+      }
+      await reload();
+    } catch (e) {
+      onError(e);
+      return;
+    }
     setPending({ left, right });
     setSelected(`${left}|${right}`);
   };

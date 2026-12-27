@@ -25,7 +25,7 @@ export const WATERFALL = [144, 96, 64, 48, 32, 24, 16, 12];
 
 const KEY = "kernest.previewScreen";
 /** The long text, kept where the Text Preview window has always kept it. */
-const TEXT_KEY = "kernest.textPreview";
+export const TEXT_KEY = "kernest.textPreview";
 
 export function parseScreenSettings(raw: string | null): ScreenSettings {
   try {

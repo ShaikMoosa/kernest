@@ -929,7 +929,7 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
       {picking && active && <SamplePicker groups={sampleGroups} current={text} onPick={setText} onClose={() => setPicking(false)} />}
       <div className={`toolbar${newLayout ? " space-bar" : ""}`} role="toolbar" aria-label={t("Text tools")}>
         {newLayout && modes}
-        <input ref={inputRef} className="text-input" value={text} dir="auto" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (newLayout && e.key === "Enter" && !e.nativeEvent.isComposing && unkerned.length) pickPair(unkerned[(unkerned.findIndex((p) => p.key === pairKey) + 1) % unkerned.length]); }} aria-label={t("Sample text")} placeholder={t("Type text, or /glyphname")} spellCheck={false} />
+        <input ref={inputRef} className="text-input" value={text} dir="auto" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (newLayout && e.key === "Enter" && !e.nativeEvent.isComposing && !shapeOn && direction === "ltr" && unkerned.length) pickPair(unkerned[(unkerned.findIndex((p) => p.key === pairKey) + 1) % unkerned.length]); }} aria-label={t("Sample text")} placeholder={t("Type text, or /glyphname")} spellCheck={false} />
         {newLayout && (
           <fieldset className="space-strings" aria-label={t("Spacing strings")}>
             {[null, ...SPACING_STRINGS].map((p) => {

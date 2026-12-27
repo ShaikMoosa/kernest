@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { backend, type DocStatus, type FontView, type GlyphSummary } from "../lib/backend";
 import { t, tn } from "../lib/i18n";
+import { askUser } from "../lib/confirm";
 import { ContextMenu } from "./ContextMenu";
 import { AddIcon, CloseIcon, SearchIcon } from "./Icons";
 import { Segmented } from "./ui/Segmented";
@@ -13,12 +14,15 @@ const LOOSE_SHOWN = 80;
 
 const groupOf = (g: GlyphSummary, side: Side) => (side === "right" ? g.rightGroup : g.leftGroup);
 
-/** The glyphs typed into "Add": names, or else the characters of each word. */
-function typed(text: string, glyphs: GlyphSummary[]): string[] {
-  return [...new Set(text.split(/\s+/).filter(Boolean).flatMap((word) => {
-    const named = glyphs.find((g) => g.name === word);
-    return named ? [named.name] : [...word].flatMap((c) => glyphs.filter((g) => g.character === c).map((g) => g.name));
-  }))];
+/** The glyphs typed into "Add", one per word: a glyph name or a single character. */
+function typed(text: string, glyphs: GlyphSummary[]): { names: string[]; unknown: string[] } {
+  const names = new Set<string>(), unknown: string[] = [];
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const found = glyphs.find((g) => g.name === word) ?? glyphs.find((g) => g.character === word);
+    if (found) names.add(found.name);
+    else unknown.push(word);
+  }
+  return { names: [...names], unknown };
 }
 
 /** The glyphs whose spacing follows another's, by the glyph they follow. */
@@ -134,8 +138,11 @@ export function GroupsView({ modes, masterId, version, onChanged, onError }: Pro
   };
   const add = (group: string, text: string) => {
     setAdding(null);
-    const names = typed(text, glyphs);
-    if (!names.length) return text.trim() ? setNote(t("No glyph is called that.")) : undefined;
+    const { names, unknown } = typed(text, glyphs);
+    // All or nothing: a slip shouldn't half-fill a group.
+    if (unknown.length) return setNote(t("No glyph is called {names}. Put a space between letters.", { names: unknown.join(", ") }));
+    if (!names.length) return;
+    setNote(null);
     setPicked(group);
     return regroup(names, group);
   };
@@ -176,12 +183,22 @@ export function GroupsView({ modes, masterId, version, onChanged, onError }: Pro
     });
   };
   /** Links every other letter's side to the key letter with a metrics key, or unlinks them. */
-  const keepSame = (on: boolean) => key && run(async () => {
-    for (const g of others) {
-      if (on || g.metricsKeys?.[keySide] === `=${key.name}`) onChanged((await backend.setMetricsKey(g.name, masterId, metric, on ? `=${key.name}` : null)).status);
-    }
-    return [];
-  });
+  const keepSame = async (on: boolean) => {
+    if (!key) return;
+    const own = on ? others.filter((g) => g.metricsKeys?.[keySide] && g.metricsKeys[keySide] !== `=${key.name}`) : [];
+    if (own.length && !(await askUser({
+      title: t("Replace metrics keys?"),
+      message: t("These letters already have their own key on this side: {keys}. Replace it?", { keys: own.map((g) => `${g.name} ${g.metricsKeys![keySide]}`).join(", ") }),
+      okLabel: t("Replace"),
+      danger: true,
+    }))) return;
+    await run(async () => {
+      for (const g of others) {
+        if (on || g.metricsKeys?.[keySide] === `=${key.name}`) onChanged((await backend.setMetricsKey(g.name, masterId, metric, on ? `=${key.name}` : null)).status);
+      }
+      return [];
+    });
+  };
   const updateAll = () => run(async () => {
     const result = await backend.updateMetrics();
     setNote(result.problems.join(" · ") || null);

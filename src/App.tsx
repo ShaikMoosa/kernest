@@ -871,7 +871,8 @@ export default function App() {
   // The new preview keeps the text of the tab it was opened from.
   const lastSource = useRef<PreviewSource | null>(null);
   const previewSource = useMemo((): PreviewSource | null => {
-    if (font && active === "preview") return lastSource.current && { ...lastSource.current, masterId: font.masterId, version: docVersion };
+    // In the new layout other tabs keep the last text too, redrawn as the font changes.
+    if (font && (active === "preview" || (newLayout && !activeGlyph && !active?.startsWith("text:")))) return lastSource.current && { ...lastSource.current, masterId: font.masterId, version: docVersion };
     if (!font || active === null) return null;
     if (activeGlyph) {
       const g = activeGlyph;
@@ -882,7 +883,7 @@ export default function App() {
       return { text, masterId: font.masterId, version: docVersion, title: text };
     }
     return null;
-  }, [font, active, activeGlyph, previewTexts, textTitles, docVersion, versions]);
+  }, [font, active, activeGlyph, previewTexts, textTitles, docVersion, versions, newLayout]);
   if (previewSource) lastSource.current = previewSource;
   const previewSourceRef = useRef(previewSource);
   previewSourceRef.current = previewSource;
@@ -1771,7 +1772,8 @@ export default function App() {
   const spaceModes = (mode: SpaceMode) => (newLayout ? <SpaceModes mode={mode} onChange={(to) => (to === "pairs" ? openKerning() : to === "groups" ? openTab("groups") : openTextWorkspace())} /> : undefined);
   const openWorkspace = (to: Workspace) => {
     // Masters and Font are asked for again even when in front: that drops a typed filter.
-    if (to !== "masters" && to !== "font" && to === workspaceOf(active, !!activeGlyph, infoGroup)) return;
+    // Space from Preview goes back to Words: Preview has no switch of its own.
+    if (to !== "masters" && to !== "font" && to === workspaceOf(active, !!activeGlyph, infoGroup) && !(to === "space" && active === "preview")) return;
     if (to === "glyphs") setActive(null);
     else if (to === "space") openTextWorkspace();
     else if (to === "draw") {
@@ -2305,7 +2307,7 @@ export default function App() {
               {id === "info" ? (
                 <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} />
               ) : id === "preview" ? (
-                <PreviewScreen source={previewSource} masterId={font.masterId} version={docVersion} glyph={lastGlyph} paragraph={paragraphAsked} onOpenGlyph={openGlyph}
+                <PreviewScreen visible={active === id} source={previewSource} masterId={font.masterId} version={docVersion} glyph={lastGlyph} paragraph={paragraphAsked} onOpenGlyph={openGlyph}
                   onOpenWindow={isTauri ? openPreviewWindow : undefined} />
               ) : id === "groups" ? (
                 <GroupsView modes={spaceModes("groups")} masterId={font.masterId} version={docVersion} onChanged={onRegrouped} onError={fail} />
