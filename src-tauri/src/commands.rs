@@ -1428,6 +1428,8 @@ pub fn update_layer(
     width: f64,
     paths: Vec<PathDto>,
     components: Option<Vec<ComponentInput>>,
+    // Masters › Move together: the other masters' points move as far as these did.
+    together: Option<bool>,
 ) -> CmdResult<LayerView> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
@@ -1463,9 +1465,12 @@ pub fn update_layer(
     keep_locked_placements(&current.shapes, &mut next.shapes);
     // Super-smooth nodes follow their handles (SMO-39).
     kernest_core::harmonize::apply_layer(&mut next);
-    if doc
-        .history
-        .apply(&mut doc.font, &glyph, &master_id, next)
+    let apply = if together == Some(true) {
+        kernest_core::edit::History::apply_together
+    } else {
+        kernest_core::edit::History::apply
+    };
+    if apply(&mut doc.history, &mut doc.font, &glyph, &master_id, next)
         .map_err(|e| e.to_string())?
     {
         doc.revision += 1;

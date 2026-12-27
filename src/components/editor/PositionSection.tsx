@@ -22,7 +22,7 @@ interface Props {
   paths: EditPath[];
   selection: Set<string>;
   setPaths: React.Dispatch<React.SetStateAction<EditPath[]>>;
-  commit: (next: EditPath[], nextComps?: Comp[] | undefined, width?: number | undefined) => void;
+  commit: (next: EditPath[], nextComps?: Comp[] | undefined, width?: number | undefined, moved?: boolean) => void;
   oneComp: Comp | undefined;
   onOpenGlyph: ((name: string) => void) | undefined;
   setComponentAlign: (indices: number[], align: boolean) => void;
@@ -130,8 +130,8 @@ export function PositionSection({
       </>
     ) : oneNode && one ? (
       <>
-        <MetricField onInvalid={onError} label="X" value={oneNode.x} onCommit={(v) => { const next = moveSelection(paths, selection, v - oneNode.x, 0); setPaths(next); commit(next); }} />
-        <MetricField onInvalid={onError} label="Y" value={oneNode.y} onCommit={(v) => { const next = moveSelection(paths, selection, 0, v - oneNode.y); setPaths(next); commit(next); }} />
+        <MetricField onInvalid={onError} label="X" value={oneNode.x} onCommit={(v) => { const next = moveSelection(paths, selection, v - oneNode.x, 0); setPaths(next); commit(next, undefined, undefined, true); }} />
+        <MetricField onInvalid={onError} label="Y" value={oneNode.y} onCommit={(v) => { const next = moveSelection(paths, selection, 0, v - oneNode.y); setPaths(next); commit(next, undefined, undefined, true); }} />
         {(() => {
           // A handle: its offset and length from its node (SMO-92).
           const h = paths[one[0]] ? handleInfo(paths[one[0]], one[1]) : null;
@@ -211,7 +211,7 @@ export function PositionSection({
       const b = selectedBounds(paths, selection);
       if (!b) return <span className="k-caption muted info-count">{selectionLabel(selection.size, 0, 0)}</span>;
       const ref = referencePoint(b, tf.origin);
-      const move = (dx: number, dy: number) => { const next = moveSelection(paths, selection, dx, dy); setPaths(next); commit(next); };
+      const move = (dx: number, dy: number) => { const next = moveSelection(paths, selection, dx, dy); setPaths(next); commit(next, undefined, undefined, true); };
       const d = twoPointDistance(paths, selection);
       const fmt = (v: number) => String(Math.round(v * 10) / 10);
       return (

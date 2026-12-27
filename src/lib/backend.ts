@@ -1510,7 +1510,8 @@ export interface Backend {
   fixInterpolation(glyph: string): Promise<{ changed: number; status: DocStatus }>;
   glyphLayer(glyph: string, masterId: string): Promise<LayerView>;
   /** Replaces outlines and width; components are replaced too when given. */
-  updateLayer(glyph: string, masterId: string, width: number, paths: EditPath[], components?: ComponentEdit[]): Promise<LayerView>;
+  /** `together`: the other masters' points move as far as these did. */
+  updateLayer(glyph: string, masterId: string, width: number, paths: EditPath[], components?: ComponentEdit[], together?: boolean): Promise<LayerView>;
   /** "shift" moves the outlines sideways by `value` inside the same width. */
   setMetric(glyph: string, masterId: string, metric: MetricName | "shift", value: number): Promise<LayerView>;
   /** Replaces a layer's manual PostScript hints (empty restores the auto stems). */
@@ -2405,8 +2406,8 @@ const tauriBackend: Backend = {
   fontView: (masterId) => invoke("font_view", { masterId: masterId ?? null }),
   fixInterpolation: (glyph) => invoke("fix_interpolation", { glyph }),
   glyphLayer: (glyph, masterId) => invoke("glyph_layer", { glyph, masterId }),
-  updateLayer: (glyph, masterId, width, paths, components) =>
-    invoke("update_layer", { glyph, masterId, width, paths, components: components ?? null }),
+  updateLayer: (glyph, masterId, width, paths, components, together) =>
+    invoke("update_layer", { glyph, masterId, width, paths, components: components ?? null, together: together ?? false }),
   setMetric: (glyph, masterId, metric, value) => invoke("set_metric", { glyph, masterId, metric, value }),
   setGlyphHints: (glyph, masterId, hints) => invoke("set_glyph_hints", { glyph, masterId, hints }),
   autohintGlyph: (glyph, masterId) => invoke("autohint_glyph", { glyph, masterId }),

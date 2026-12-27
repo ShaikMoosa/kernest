@@ -20,6 +20,7 @@ import { DrawSelectionBar } from "./editor/DrawSelectionBar";
 import { MasterPanes, useColumnMasters } from "./editor/MasterPanes";
 import { BetweenMasters } from "./editor/BetweenMasters";
 import { MastersMatch } from "./editor/MastersMatch";
+import { MastersPoints } from "./editor/MastersPoints";
 import { masterColumns } from "../lib/masterColumns";
 import { ColourPanel } from "./editor/ColourPanel";
 import { ColourLayers } from "./editor/ColourLayers";
@@ -956,7 +957,12 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   }, [glyph, masterId, accept, onError]);
 
   /** Sends the edited outlines (and components) to the backend as one undoable step. */
-  const commit = useCallback((next: EditPath[], nextComps?: Comp[], width?: number) => {
+  /** Masters › Move together, while its switch is on screen. */
+  const togetherRef = useRef(false);
+  const setTogether = useCallback((on: boolean) => { togetherRef.current = on; }, []);
+  /** `moved`: points were only moved, which Move together repeats in the other masters.
+   *  Resizing, turning and reshaping change this master alone. */
+  const commit = useCallback((next: EditPath[], nextComps?: Comp[], width?: number, moved = false) => {
     chain.current = chain.current.then(async () => {
       const l = latest.current.layer;
       if (!l) return;
@@ -965,7 +971,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       try {
         accept(bg
           ? await backend.updateBackground(glyph, masterId, next, cs, l.background?.anchors ?? [])
-          : await backend.updateLayer(glyph, masterId, width ?? l.width, next, cs));
+          : await backend.updateLayer(glyph, masterId, width ?? l.width, next, cs, moved && togetherRef.current));
         if (!bg && next.some(path => path.nodes.length > 0)) onDrawn?.();
       } catch (e) {
         setPaths(bg ? l.background?.paths ?? [] : l.paths);
@@ -974,6 +980,21 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       }
     });
   }, [glyph, masterId, accept, onError, onDrawn]);
+
+  /** Masters › places one point of one master; only that master changes. */
+  const moveMasterPoint = useCallback((id: string, path: number, node: number, x: number, y: number) => {
+    chain.current = chain.current.then(async () => {
+      try {
+        const l = await backend.glyphLayer(glyph, id);
+        const from = l.paths[path]?.nodes[node];
+        if (!from) return;
+        await backend.updateLayer(glyph, id, l.width, moveSelection(l.paths, new Set([nodeKey(path, node)]), x - from.x, y - from.y));
+        accept(await backend.glyphLayer(glyph, masterId));
+      } catch (e) {
+        onError(e);
+      }
+    });
+  }, [glyph, masterId, accept, onError]);
 
   /** Fit Curve on the selected segments (SMO-482). False when there is no curve to fit. */
   const applyFit = useCallback((action: FitAction) => {
@@ -2534,7 +2555,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         setPaths(next);
         setSelection(new Set());
       }
-      commit(next, d.lastComps ?? latest.current.comps);
+      commit(next, d.lastComps ?? latest.current.comps, undefined, d.mode === "move");
     }
     else if (d.mode === "anchor" && d.moved && e.altKey) {
       // Alt-dragging leaves the anchor where it was and puts a copy where it's dropped.
@@ -2918,9 +2939,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const typing = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement;
     const onDown = (e: KeyboardEvent) => {
       if (typing(e.target)) return;
-      // On a section's title, the selection bar or a Masters button, Enter and Space
-      // press what has the keyboard rather than act on the selected points.
-      if ((e.key === "Enter" || e.key === " ") && (e.target as Element | null)?.closest?.(".ui-section-title, .ui-selection-bar, .master-pane, .master-pane-settings, .between-masters")) return;
+      // On a section's title, the selection bar, a Masters button or a panel button
+      // reached by keyboard, Enter and Space press it rather than act on the points.
+      if ((e.key === "Enter" || e.key === " ") && (e.target as Element | null)?.closest?.(".ui-section-title, .ui-selection-bar, .master-pane, .master-pane-settings, .between-masters, .edit-sidebar button:not([data-by-mouse])")) return;
       // The arrows move along the bar over the selection, not the points.
       if (e.key.startsWith("Arrow") && (e.target as Element | null)?.closest?.(".ui-selection-bar")) return;
       const { paths, comps, anchors, selection, compSel, anchorSel } = latest.current;
@@ -3023,7 +3044,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           let next = handle ? movePointsOnly(paths, selection, step[0], step[1]) : nudgeProportional(paths, selection, step[0], step[1]);
           if (handle) next = mirrorHandle(next, pi, ni) ?? next;
           setPaths(next);
-          commit(next);
+          commit(next, undefined, undefined, true);
           e.preventDefault();
         }
         return;
@@ -3033,7 +3054,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         if (altStep && selection.size) {
           const next = movePointsOnly(paths, selection, altStep[0], altStep[1]);
           setPaths(next);
-          commit(next);
+          commit(next, undefined, undefined, true);
           e.preventDefault();
         }
         return;
@@ -3051,7 +3072,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         const nextComps = comps.map((c, i) => (compSel.has(i) && !c.locked ? movedByHand(c, dx, dy) : c));
         setPaths(next);
         setComps(nextComps);
-        commit(next, nextComps);
+        commit(next, nextComps, undefined, true);
         e.preventDefault();
         return;
       }
@@ -4308,7 +4329,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         {!newLayout && viewControls}
       </div>
       {showSidebar && (
-        <aside className="edit-sidebar" aria-label={t("Sidebar")}>
+        <aside className="edit-sidebar" aria-label={t("Sidebar")}
+          onPointerDownCapture={(e) => { const b = (e.target as Element).closest<HTMLElement>("button"); if (b) b.dataset.byMouse = ""; }}
+          onBlurCapture={(e) => { delete (e.target as HTMLElement).dataset.byMouse; }}>
         {newLayout && stretching ? (
           <SmartStretchPanel glyph={glyph} stretch={stretch} locked={!!layer.glyphLocked} onAxes={setAxes} onAddProperty={addProperty} onOpenGlyph={onOpenGlyph}
             onExpert={() => setSmartDialog({ kind: "axes", axes: layer.smartAxes ?? [], poles: layerList.filter((l) => l.kind === "smart" && l.masterId === master).map((l) => ({ key: l.key, label: l.label, pole: l.pole ?? {} })) })} />
@@ -4362,6 +4385,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : oneComp ? t("part in {glyph}", { glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
         </header>
         </>}
+        {matchShown && !editingBackground && <MastersPoints glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} paths={paths} selection={selection} locked={!!layer.glyphLocked}
+          onMove={moveMasterPoint} onTogether={setTogether} onError={onError} />}
         {colourPaint && (
           <ColourPanel key={masterId} layer={layer} paint={colourPaint} glyph={glyph} masterId={master} glyphNames={glyphNames} masterCount={masterCount ?? 1} version={version} locked={!!layer.glyphLocked}
             onSave={savePaint} onPalette={(s) => { onStructureChanged?.(s); backend.glyphLayer(glyph, masterId).then(setLayer, onError); }} onCopy={() => setCopyingColours(true)} onError={onError} />
