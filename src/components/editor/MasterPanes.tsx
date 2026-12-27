@@ -3,7 +3,7 @@ import { backend, type LayerView } from "../../lib/backend";
 import { t } from "../../lib/i18n";
 import { handleOwner, isOn, pathsToSvg } from "../../lib/outline";
 import { NodeMark } from "./parts";
-import type { View } from "./shared";
+import { dropMouseFocus, type View } from "./shared";
 
 /** With more points than this a side master shows its outline alone, to stay quick. */
 const MOST_POINTS = 300;
@@ -98,13 +98,13 @@ export function MasterPanes({ glyph, shown, col, layerName, width, view, edited,
         const label = current ? undefined : t("Edit {name}", { name: m.name });
         // The same button before and after it is picked, so the keyboard stays on it.
         return (
-          <button key={m.id} type="button" className={`master-pane${current ? " is-current" : ""}`} data-col={i} style={{ left: i * width, width }} title={label} aria-label={label} aria-current={current || undefined} onClick={() => { if (!current) onPick?.(m.id); }}>
+          <button key={m.id} type="button" className={`master-pane${current ? " is-current" : ""}`} data-col={i} style={{ left: i * width, width }} title={label} aria-label={label} aria-current={current || undefined} onClick={(e) => { dropMouseFocus(e); if (!current) onPick?.(m.id); }}>
             {!current && layer && <Drawing layer={layer} view={columnView} nodeScale={nodeScale} showNodes={showNodes} />}
             {head}
           </button>
         );
       })}
-      <button type="button" className="btn btn-secondary btn-sm master-pane-settings" onClick={onSettings}>{t("Master settings")}</button>
+      <button type="button" className="btn btn-secondary btn-sm master-pane-settings" onClick={(e) => { dropMouseFocus(e); onSettings(); }}>{t("Master settings")}</button>
     </>
   );
 }

@@ -18,6 +18,7 @@ import { HandHints, TechPanel, TechSamples, type HintMode } from "./editor/TechP
 import { SmartStretchCards, SmartStretchPanel, SmartStretchSummary, useSmartStretch } from "./editor/SmartStretch";
 import { DrawSelectionBar } from "./editor/DrawSelectionBar";
 import { MasterPanes, useColumnMasters } from "./editor/MasterPanes";
+import { BetweenMasters } from "./editor/BetweenMasters";
 import { masterColumns } from "../lib/masterColumns";
 import { ColourPanel } from "./editor/ColourPanel";
 import { ColourLayers } from "./editor/ColourLayers";
@@ -97,7 +98,7 @@ export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new C
 
 interface Props {
   /** Masters › Edit: the masters in columns, and the way to their settings. */
-  sideBySide?: { onSettings: () => void };
+  sideBySide?: { onSettings: () => void; onStyleSaved: (name: string, already: boolean) => void };
   glyph: string;
   masterId: string;
   /** Bumped by the app when the layer changed elsewhere (undo/redo). */
@@ -2910,8 +2911,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const typing = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement;
     const onDown = (e: KeyboardEvent) => {
       if (typing(e.target)) return;
-      // On a section's title, Enter and Space fold it rather than act on the selected points.
-      if ((e.key === "Enter" || e.key === " ") && (e.target as Element | null)?.closest?.(".ui-section-title, .ui-selection-bar")) return;
+      // On a section's title, the selection bar or a Masters button, Enter and Space
+      // press what has the keyboard rather than act on the selected points.
+      if ((e.key === "Enter" || e.key === " ") && (e.target as Element | null)?.closest?.(".ui-section-title, .ui-selection-bar, .master-pane, .master-pane-settings, .between-masters")) return;
       // The arrows move along the bar over the selection, not the points.
       if (e.key.startsWith("Arrow") && (e.target as Element | null)?.closest?.(".ui-selection-bar")) return;
       const { paths, comps, anchors, selection, compSel, anchorSel } = latest.current;
@@ -4421,6 +4423,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         </aside>
       )}
       </div>
+      {split && sideBySide && (
+        <BetweenMasters active={active} glyph={glyph} names={glyphNames} masterId={master} version={version} edited={layer} onSaved={sideBySide.onStyleSaved} onError={onError} />
+      )}
       {showPreview && (
         <PreviewDock current={glyph} text={previewText ?? defaultPreviewText(glyph)} masterId={master} version={version * 100000 + layerRev}
           onTextChange={onPreviewText} onOpenGlyph={onOpenGlyph} onOpenWindow={onOpenPreviewWindow} onClose={onTogglePreview} />
