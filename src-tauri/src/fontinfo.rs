@@ -1152,6 +1152,53 @@ pub fn compatibility(state: Doc) -> CmdResult<Vec<GlyphIssues>> {
         .collect())
 }
 
+/// One glyph whose masters don't match, for Masters › "Do the masters match?".
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Mismatch {
+    glyph: String,
+    /// The first thing wrong with it.
+    message: String,
+    /// Whether `fix_interpolation` can repair it.
+    fixable: bool,
+}
+
+/// The glyphs whose masters can't be interpolated, or interpolate badly.
+fn mismatches(f: &Font, only: Option<&str>) -> Vec<Mismatch> {
+    f.glyphs
+        .iter()
+        .filter(|g| only.is_none_or(|name| g.name == name))
+        .filter_map(|g| {
+            let found = |message, fixable| Mismatch {
+                glyph: g.name.clone(),
+                message,
+                fixable,
+            };
+            if let Some(issue) = check_glyph(f, &g.name).into_iter().next() {
+                return Some(found(issue, false));
+            }
+            let (warning, fixable) =
+                kernest_core::interpolation_quality::first_warning(f, &g.name)?;
+            Some(found(warning, fixable))
+        })
+        .collect()
+}
+
+/// `glyph` checks that one alone: looking through a large font takes a moment.
+/// Off the main thread, and the whole font is copied first, so the window and
+/// other commands don't wait for the check.
+#[tauri::command(async)]
+pub fn masters_match(state: Doc, glyph: Option<String>) -> CmdResult<Vec<Mismatch>> {
+    let mut guard = lock(&state)?;
+    let font = &doc_mut(&mut guard)?.font;
+    if let Some(glyph) = glyph {
+        return Ok(mismatches(font, Some(&glyph)));
+    }
+    let copy = font.clone();
+    drop(guard);
+    Ok(mismatches(&copy, None))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1290,5 +1337,21 @@ mod tests {
             &Default::default(),
         );
         assert_eq!(w, ["Rename Glyphs: there is no glyph named \"nope\"."]);
+    }
+
+    #[test]
+    fn matching_masters_report_nothing_and_a_lost_point_is_reported() {
+        let (mut f, _) =
+            structure::add_master(&sample_font(), "m01", "Bold", &BTreeMap::new()).unwrap();
+        assert!(mismatches(&f, None).is_empty());
+        let bold = f.masters[1].id.clone();
+        let glyph = f.glyph_mut("H").unwrap();
+        glyph.layer_mut(&bold).unwrap().shapes.pop();
+        assert!(mismatches(&f, Some("I")).is_empty());
+        let found = mismatches(&f, Some("H"));
+        assert_eq!(mismatches(&f, None).len(), 1);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].glyph, "H");
+        assert!(!found[0].fixable);
     }
 }

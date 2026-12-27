@@ -19,6 +19,7 @@ import { SmartStretchCards, SmartStretchPanel, SmartStretchSummary, useSmartStre
 import { DrawSelectionBar } from "./editor/DrawSelectionBar";
 import { MasterPanes, useColumnMasters } from "./editor/MasterPanes";
 import { BetweenMasters } from "./editor/BetweenMasters";
+import { MastersMatch } from "./editor/MastersMatch";
 import { masterColumns } from "../lib/masterColumns";
 import { ColourPanel } from "./editor/ColourPanel";
 import { ColourLayers } from "./editor/ColourLayers";
@@ -345,6 +346,12 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       onError(e);
     }
   }, [glyph, masterId, onCommitted, onPickLayer, onError]);
+
+  /** Masters › "Do the masters match?": repairs a glyph, which may not be this one. */
+  const fixMasters = useCallback(async (name: string) => {
+    const r = await backend.fixInterpolation(name);
+    await onStructureChanged?.(r.status);
+  }, [onStructureChanged]);
 
   const fixInterpolation = useCallback(async () => {
     try {
@@ -3942,6 +3949,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     ];
   };
   const spacingSummary = [layer.lsb, layer.width, layer.rsb].map((n) => (n === null ? "–" : Math.round(n))).join(" · ");
+  /** Whether the panel is showing its main view on Masters, where the masters are checked. */
+  const matchShown = split && showSidebar && !stretching && !(trying && effects) && !picture && !tech;
   return (
     <div className="editor">
       <div className="editor-columns">
@@ -4234,13 +4243,14 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         {editingBackground && (
           <div className="bg-banner" role="status">{t("Editing the background · Ctrl+B returns to the outline")}</div>
         )}
-        {layer.issues.length > 0 && (
+        {/* Where the panel shows "Do the masters match?", it says this without covering a column. */}
+        {!matchShown && layer.issues.length > 0 && (
           <div className="notice notice-warning issues-banner k-label" role="status">
             ⚠ {t("This glyph's masters can't be interpolated:")}
             <ul>{layer.issues.map((i) => <li key={i}>{translateMessage(i)}</li>)}</ul>
           </div>
         )}
-        {layer.issues.length === 0 && (layer.interpolationWarnings?.length ?? 0) > 0 && (
+        {!matchShown && layer.issues.length === 0 && (layer.interpolationWarnings?.length ?? 0) > 0 && (
           <div className="notice interp-banner issues-banner k-label" role="status">
             {t("This glyph's masters may not interpolate cleanly:")}
             <ul>{layer.interpolationWarnings!.map((i) => <li key={i}>{translateMessage(i)}</li>)}</ul>
@@ -4382,6 +4392,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           </Fold>
         )}
         {picked && !editingBackground && selection.size > 0 && <Fold id="combine" title={t("Combine")}>{combineSection}</Fold>}
+        {matchShown && <MastersMatch active={active} edited={layer} version={version} onFix={fixMasters} onShow={onOpenGlyph} onError={onError} />}
         {effects && !hasSelection && !editingBackground && <Fold id="effects" title={t("Effects")}><EffectCards effects={effects} /></Fold>}
         {transformSection}
         {!pointMode && fitSection}
