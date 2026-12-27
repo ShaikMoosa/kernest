@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { backend, type LayerView, type Mismatch } from "../../lib/backend";
 import { t, tn, translateMessage } from "../../lib/i18n";
 import { Fold } from "./Fold";
@@ -6,6 +6,9 @@ import { dropMouseFocus } from "./shared";
 
 /** How many other glyphs are listed at once. */
 const LISTED = 12;
+
+/** `list` with one glyph's newer answer in place of what it had. */
+const replaced = (list: Mismatch[], glyph: string, one: Mismatch[]) => [...one, ...list.filter((m) => m.glyph !== glyph)];
 
 /**
  * Masters › "Do the masters match?": the glyph being edited, then the others whose
@@ -23,11 +26,16 @@ export function MastersMatch({ active, edited, version, onFix, onShow, onError }
 }) {
   const [found, setFound] = useState<Mismatch[] | null>(null);
   const [fixes, setFixes] = useState(0);
+  /** Answers for single glyphs since the whole font was last asked about: they're newer. */
+  const since = useRef(new Map<string, Mismatch[]>());
   // The whole font, on opening and after changes made elsewhere.
   useEffect(() => {
     if (!active) return;
     let live = true;
-    backend.mastersMatch().then((list) => { if (live) setFound(list); }, onError);
+    since.current = new Map();
+    backend.mastersMatch().then((list) => {
+      if (live) setFound([...since.current].reduce((all, [glyph, one]) => replaced(all, glyph, one), list));
+    }, onError);
     return () => { live = false; };
   }, [active, version, fixes, onError]);
   // After an edit, its glyph alone, which stays quick in a large font.
@@ -35,7 +43,9 @@ export function MastersMatch({ active, edited, version, onFix, onShow, onError }
     let live = true;
     const glyph = edited.glyph;
     backend.mastersMatch(glyph).then((one) => {
-      if (live) setFound((list) => list && [...one, ...list.filter((m) => m.glyph !== glyph)]);
+      if (!live) return;
+      since.current.set(glyph, one);
+      setFound((list) => list && replaced(list, glyph, one));
     }, onError);
     return () => { live = false; };
   }, [edited, onError]);

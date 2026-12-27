@@ -362,33 +362,53 @@ pub fn analyse(font: &Font, glyph: &str) -> Vec<LayerFindings> {
 
 /// The findings as messages for the UI (translated there; see locales/engine.ts).
 pub fn warnings(font: &Font, glyph: &str) -> Vec<String> {
+    messages(font, glyph).into_iter().map(|(_, m)| m).collect()
+}
+
+/// The warning to show when there's room for one, and whether [`fix`] can repair
+/// the glyph: something it repairs comes before a kink, which it doesn't.
+pub fn first_warning(font: &Font, glyph: &str) -> Option<(String, bool)> {
+    let mut all = messages(font, glyph);
+    // Stable, so the order stays otherwise.
+    all.sort_by_key(|(repairable, _)| !repairable);
+    all.into_iter()
+        .next()
+        .map(|(repairable, m)| (m, repairable))
+}
+
+/// Each warning, and whether [`fix`] repairs what it names.
+fn messages(font: &Font, glyph: &str) -> Vec<(bool, String)> {
     let reference = default_master(font).name.clone();
     analyse(font, glyph)
         .into_iter()
         .flat_map(|l| {
             let r = reference.clone();
-            l.findings.into_iter().map(move |f| match f {
-                Finding::Direction { path } => format!(
-                    "{}: path {} runs the other way round than in {r}",
-                    l.who,
-                    path + 1
-                ),
-                Finding::StartPoint { path } => format!(
-                    "{}: path {} starts at a different point than in {r}",
-                    l.who,
-                    path + 1
-                ),
-                Finding::Order { path, other } => format!(
+            l.findings.into_iter().map(move |f| {
+                let repairable = !matches!(f, Finding::Kink { .. });
+                let message = match f {
+                    Finding::Direction { path } => format!(
+                        "{}: path {} runs the other way round than in {r}",
+                        l.who,
+                        path + 1
+                    ),
+                    Finding::StartPoint { path } => format!(
+                        "{}: path {} starts at a different point than in {r}",
+                        l.who,
+                        path + 1
+                    ),
+                    Finding::Order { path, other } => format!(
                     "{}: path {} looks like path {} of {r}; the paths may be in a different order",
                     l.who,
                     path + 1,
                     other + 1
                 ),
-                Finding::Kink { path, x, y } => format!(
-                    "{}: a kink appears near {x}, {y} on path {} when interpolating with {r}",
-                    l.who,
-                    path + 1
-                ),
+                    Finding::Kink { path, x, y } => format!(
+                        "{}: a kink appears near {x}, {y} on path {} when interpolating with {r}",
+                        l.who,
+                        path + 1
+                    ),
+                };
+                (repairable, message)
             })
         })
         .collect()
@@ -550,6 +570,18 @@ mod tests {
             original,
             "the start point is back where it was"
         );
+    }
+
+    #[test]
+    fn the_first_warning_is_one_fix_repairs() {
+        let (mut f, bold) = two_masters();
+        assert_eq!(first_warning(&f, "O"), None);
+        let mut ps = bold_paths(&mut f, &bold);
+        ps[1] = pathops::reverse(&ps[1]);
+        set_bold_paths(&mut f, &bold, ps);
+        let (message, repairable) = first_warning(&f, "O").unwrap();
+        assert!(repairable);
+        assert_eq!(message, warnings(&f, "O")[0]);
     }
 
     #[test]

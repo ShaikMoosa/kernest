@@ -1177,22 +1177,26 @@ fn mismatches(f: &Font, only: Option<&str>) -> Vec<Mismatch> {
             if let Some(issue) = check_glyph(f, &g.name).into_iter().next() {
                 return Some(found(issue, false));
             }
-            let warning = kernest_core::interpolation_quality::warnings(f, &g.name)
-                .into_iter()
-                .next()?;
-            Some(found(
-                warning,
-                kernest_core::interpolation_quality::fixable(f, &g.name),
-            ))
+            let (warning, fixable) =
+                kernest_core::interpolation_quality::first_warning(f, &g.name)?;
+            Some(found(warning, fixable))
         })
         .collect()
 }
 
 /// `glyph` checks that one alone: looking through a large font takes a moment.
-#[tauri::command]
+/// Off the main thread, and the whole font is copied first, so the window and
+/// other commands don't wait for the check.
+#[tauri::command(async)]
 pub fn masters_match(state: Doc, glyph: Option<String>) -> CmdResult<Vec<Mismatch>> {
     let mut guard = lock(&state)?;
-    Ok(mismatches(&doc_mut(&mut guard)?.font, glyph.as_deref()))
+    let font = &doc_mut(&mut guard)?.font;
+    if let Some(glyph) = glyph {
+        return Ok(mismatches(font, Some(&glyph)));
+    }
+    let copy = font.clone();
+    drop(guard);
+    Ok(mismatches(&copy, None))
 }
 
 #[cfg(test)]
