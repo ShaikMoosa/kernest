@@ -33,7 +33,8 @@ export function ColourPreview({ glyph, masterId, glyphNames, palette, version, l
   return (
     <div className="colour-preview" dir="ltr">
       {["light", "dark"].map((ground) => (
-        <svg key={ground} className={`is-${ground}`} viewBox={`0 ${-ascender} ${Math.max(width, 1)} ${ascender - descender}`} role="img" aria-label={ground === "light" ? t("On a light background") : t("On a dark background")}>
+        <svg key={ground} className={`is-${ground}`} viewBox={`0 ${-ascender} ${Math.max(width, 1)} ${ascender - descender}`}>
+          <title>{ground === "light" ? t("On a light background") : t("On a dark background")}</title>
           {word.map((l, i) => (
             <g key={l.glyph} transform={`translate(${starts[i]} 0)`}>
               {l.colorLayers?.length

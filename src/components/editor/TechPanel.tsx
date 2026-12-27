@@ -39,11 +39,11 @@ export function TechPanel({ glyph, locked, mode, onMode, onDone, onRemoveHints, 
       </header>
       <section className="inspector-section tech-section" aria-label={t("Hints")}>
         <h3 className="inspector-title">{t("Hints")}</h3>
-        <div className="segmented" role="group" aria-label={t("Hints")}>
+        <fieldset className="segmented" aria-label={t("Hints")}>
           {modes.map(([id, label]) => (
             <button key={id} type="button" className={`segment${mode === id ? " is-selected" : ""}`} aria-pressed={mode === id} disabled={locked} onClick={() => onMode(id)}>{label}</button>
           ))}
-        </div>
+        </fieldset>
         <p className="k-caption muted">{modes.find(([id]) => id === mode)![2]}</p>
         {hand}
         {!hand && onRemoveHints && <>
@@ -73,10 +73,10 @@ export function HandHints({ hints, selected, onSelect, picked, can, onAdd, horiz
   const more: [HintKind, string][] = [["align", t("Shift (F)")], ["interpolate", t("Interpolate (G)")], ["diagonal", t("Diagonal")], ["delta", t("Delta (E)")]];
   return (
     <>
-      <div className="segmented tt-axis" role="group" aria-label={t("Hint direction")}>
+      <fieldset className="segmented tt-axis" aria-label={t("Hint direction")}>
         <button type="button" aria-pressed={horizontal} className={`segment${horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes up and down")} onClick={() => onAxis("y")}>Y</button>
         <button type="button" aria-pressed={!horizontal} className={`segment${!horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes sideways")} onClick={() => onAxis("x")}>X</button>
-      </div>
+      </fieldset>
       {hints.map((h, i) => (!!h.horizontal === horizontal ? (
         <button key={i} type="button" className={`picture-layer${selected === i ? " is-selected" : ""}`} aria-pressed={selected === i} onClick={() => onSelect(i)}>
           <span>{hintName(h)}</span>

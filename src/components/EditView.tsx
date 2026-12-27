@@ -4135,7 +4135,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             />
           );
         })()}
-        {activeTool === "tt" && !tech && ttControls("canvas")}
+        {activeTool === "tt" && !tech && !trying && ttControls("canvas")}
         {activeTool === "hoi" && hoi && (() => {
           const k = hoiSel ? hoiKnobs().find((x) => x.pi === hoiSel.pi && x.ni === hoiSel.ni) : undefined;
           const put = (kind: HoiKind | null) => k && strokeCall(() => backend.setHoi(glyph, masterId, hoi.axis, k.pi, k.ni, kind));

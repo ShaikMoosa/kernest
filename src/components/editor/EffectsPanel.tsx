@@ -157,11 +157,11 @@ export function EffectSettings({ effects, name, glyph, masterId, version, baseD,
   const segment = <T,>(label: string, value: T, options: [T, string][], onChange: (next: T) => void) => (
     <div className="effect-row">
       <span className="k-body muted">{label}</span>
-      <div className="segmented" role="group" aria-label={label}>
+      <fieldset className="segmented" aria-label={label}>
         {options.map(([option, text]) => (
           <button key={text} type="button" className={`segment${value === option ? " is-selected" : ""}`} aria-pressed={value === option} onClick={() => onChange(option)}>{text}</button>
         ))}
-      </div>
+      </fieldset>
     </div>
   );
 
@@ -180,12 +180,12 @@ export function EffectSettings({ effects, name, glyph, masterId, version, baseD,
       {name === "transformations" && <>
         {field(t("Move X"), "mx")}{field(t("Move Y"), "my")}{field(t("Scale X"), "sx", "%")}{field(t("Scale Y"), "sy", "%")}
         {field(t("Rotate"), "rot", "°")}{field(t("Skew X"), "kx", "°")}{field(t("Skew Y"), "ky", "°")}
-        <div className="origin-picker" role="radiogroup" aria-label={t("Transform origin")}>
+        <fieldset className="origin-picker" aria-label={t("Transform origin")}>
           {ORIGIN_LABELS.map((label, i) => (
-            <button key={label} type="button" role="radio" aria-checked={v.origin === i} className={`origin-dot${v.origin === i ? " is-active" : ""}`}
+            <button key={label} type="button" aria-pressed={v.origin === i} className={`origin-dot${v.origin === i ? " is-active" : ""}`}
               title={t(label)} aria-label={t(label)} onClick={() => setV({ ...v, origin: i })} />
           ))}
-        </div>
+        </fieldset>
       </>}
       {(canSelect || others) && segment<"selection" | "glyph" | "glyphs">(t("Apply to"), scope, [
         ...(canSelect ? [["selection", t("Selection")] as ["selection", string]] : []),

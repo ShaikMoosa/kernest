@@ -78,8 +78,19 @@ interface ViewProps {
 
 /** Fills the canvas: the part drawn at both ends, and what Kernest makes between. */
 export function SmartStretchCards({ glyph, stretch, locked, masterKey, onDraw, onEdit, onAddProperty, onDone }: ViewProps) {
-  const root = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLElement>(null);
   useEffect(() => { root.current?.focus(); }, []);
+  // Keys pressed here must not reach the drawing underneath; Ctrl shortcuts still do.
+  useEffect(() => {
+    const el = root.current;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey) return;
+      e.stopPropagation();
+      if (e.key === "Escape") onDone();
+    };
+    el?.addEventListener("keydown", onKey);
+    return () => el?.removeEventListener("keydown", onKey);
+  }, [onDone]);
   const { view, property } = stretch;
   const bounds = view?.bounds;
   const picture = (index: number) => {
@@ -129,14 +140,7 @@ export function SmartStretchCards({ glyph, stretch, locked, masterKey, onDraw, o
     );
   }
   return (
-    // Keys pressed here must not reach the drawing underneath; Ctrl shortcuts still do.
-    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-    <div ref={root} className="stretch-view" role="region" tabIndex={-1} aria-label={t("Make “{glyph}” stretch", { glyph })}
-      onKeyDown={(e) => {
-        if (e.ctrlKey || e.metaKey) return;
-        e.stopPropagation();
-        if (e.key === "Escape") onDone();
-      }}>
+    <section ref={root} className="stretch-view" tabIndex={-1} aria-label={t("Make “{glyph}” stretch", { glyph })}>
       <header className="stretch-head">
         <div>
           <h2 className="k-title">{t("Make “{glyph}” stretch", { glyph })}</h2>
@@ -152,7 +156,7 @@ export function SmartStretchCards({ glyph, stretch, locked, masterKey, onDraw, o
           <button type="button" className="btn btn-primary" disabled={locked} onClick={onAddProperty}>{t("+ Property")}</button>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 

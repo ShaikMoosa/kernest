@@ -968,7 +968,11 @@ export default function App() {
   // In the new layout a filter is tried in the glyph's right panel; leaving the
   // glyph lets it go, so it doesn't come back as a dialog.
   const effectsInPanel = newLayout && !!activeGlyph && showSidebar;
-  useEffect(() => { setFilterDialog(null); }, [active]);
+  const [filterTab, setFilterTab] = useState(active);
+  if (filterTab !== active) {
+    setFilterTab(active);
+    setFilterDialog(null);
+  }
 
   /** Filter › Repeat Last Filter: the last settings over the current scope. */
   const repeatFilter = useCallback(() => {

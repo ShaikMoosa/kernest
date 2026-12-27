@@ -51,32 +51,34 @@ export function CopyColoursDialog({ glyph, masterId, onCancel, onCopy }: Props) 
   };
   return (
     <div className="scrim" role="presentation">
-      <form className="dialog copy-colours" role="dialog" aria-modal="true" aria-labelledby="copy-colours-title" onSubmit={submit}>
-        <header className="dialog-header">
-          <h2 id="copy-colours-title" className="k-subtitle">{t("Copy colours of {glyph}", { glyph })}</h2>
-          <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onCancel}><CloseIcon /></button>
-        </header>
-        <div className="dialog-body">
-          <input ref={focusOnMount} className="text-input" value={query} placeholder={t("Name, character or category")} aria-label={t("Name, character or category")} onChange={(e) => setQuery(e.target.value)} />
-          <div className="row">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setChosen(new Set([...chosen, ...found.map((g) => g.name)]))}>{t("Select all found")}</button>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={!chosen.size} onClick={() => setChosen(new Set())}>{t("Clear")}</button>
+      <dialog open className="dialog copy-colours dialog-native" aria-modal="true" aria-labelledby="copy-colours-title">
+        <form onSubmit={submit}>
+          <header className="dialog-header">
+            <h2 id="copy-colours-title" className="k-subtitle">{t("Copy colours of {glyph}", { glyph })}</h2>
+            <button type="button" className="icon-btn" aria-label={t("Close")} onClick={onCancel}><CloseIcon /></button>
+          </header>
+          <div className="dialog-body">
+            <input ref={focusOnMount} className="text-input" value={query} placeholder={t("Name, character or category")} aria-label={t("Name, character or category")} onChange={(e) => setQuery(e.target.value)} />
+            <div className="row">
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setChosen(new Set([...chosen, ...found.map((g) => g.name)]))}>{t("Select all found")}</button>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={!chosen.size} onClick={() => setChosen(new Set())}>{t("Clear")}</button>
+            </div>
+            <ul className="copy-colours-list">
+              {found.slice(0, SHOWN).map((g) => (
+                <li key={g.name}><label className="check-row"><input type="checkbox" checked={chosen.has(g.name)} onChange={() => toggle(g.name)} /><bdi>{g.name}</bdi></label></li>
+              ))}
+            </ul>
+            {found.length > SHOWN && <p className="k-caption muted">{t("Only the first {n} are listed. Type to narrow the list.", { n: SHOWN })}</p>}
+            <p className="k-caption muted">{t("Their colour layers take these colours. A glyph without any gets layers drawn from its own outline.")}</p>
+            {error && <p className="notice notice-danger k-label">{error}</p>}
           </div>
-          <ul className="copy-colours-list">
-            {found.slice(0, SHOWN).map((g) => (
-              <li key={g.name}><label className="check-row"><input type="checkbox" checked={chosen.has(g.name)} onChange={() => toggle(g.name)} /><bdi>{g.name}</bdi></label></li>
-            ))}
-          </ul>
-          {found.length > SHOWN && <p className="k-caption muted">{t("Only the first {n} are listed. Type to narrow the list.", { n: SHOWN })}</p>}
-          <p className="k-caption muted">{t("Their colour layers take these colours. A glyph without any gets layers drawn from its own outline.")}</p>
-          {error && <p className="notice notice-danger k-label">{error}</p>}
-        </div>
-        <footer className="dialog-footer">
-          <span className="spacer" />
-          <button type="button" className="btn btn-secondary" onClick={onCancel}>{t("Cancel")}</button>
-          <button type="submit" className="btn btn-primary" disabled={busy || !chosen.size}>{tn(chosen.size, "Copy to {n} glyph", "Copy to {n} glyphs")}</button>
-        </footer>
-      </form>
+          <footer className="dialog-footer">
+            <span className="spacer" />
+            <button type="button" className="btn btn-secondary" onClick={onCancel}>{t("Cancel")}</button>
+            <button type="submit" className="btn btn-primary" disabled={busy || !chosen.size}>{tn(chosen.size, "Copy to {n} glyph", "Copy to {n} glyphs")}</button>
+          </footer>
+        </form>
+      </dialog>
     </div>
   );
 }
