@@ -277,8 +277,11 @@ export default function App() {
   }, []);
 
   const [organise, setOrganise] = useState<{ tab: "rename" | "paste"; seq: number } | null>(null);
+  // Masters › Edit: glyphs are drawn with their masters beside each other (SMO-539).
+  const [sideBySide, setSideBySide] = useState(false);
   const loadDocument = useCallback((view: FontView) => {
     show(view);
+    setSideBySide(false);
     setOrganise(null);
     setTabs([]);
     setActive(null);
@@ -934,8 +937,6 @@ export default function App() {
   }, [sendFontState, openGlyph, sendSource]);
   // Glyph tabs showing a brace or bracket layer instead of the current master's layer.
   const [layerOf, setLayerOf] = useState<Record<string, string | undefined>>({});
-  // Masters › Edit: glyphs are drawn with their masters beside each other (SMO-539).
-  const [sideBySide, setSideBySide] = useState(false);
   useEffect(() => setLayerOf({}), [font?.masterId]);
 
   const onCommitted = useCallback((s: DocStatus) => {

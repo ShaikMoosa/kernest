@@ -1571,14 +1571,22 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   /** The view the last fit made, to tell whether the person has zoomed or panned since. */
   const autoView = useRef<View | null>(null);
   const columnMasters = useColumnMasters(!!sideBySide, version);
-  // A layer that isn't a master, such as a colour layer, stays in the main master's column.
-  const inColumn = columnMasters.findIndex((m) => m.id === masterId);
-  const columns = masterColumns(columnMasters, inColumn >= 0 ? inColumn : columnMasters.findIndex((m) => m.id === master));
+  // A layer that isn't a master, such as a colour layer, takes its own master's column.
+  const otherLayer = currentLayer && currentLayer.kind !== "master" ? currentLayer : undefined;
+  const columns = masterColumns(columnMasters, columnMasters.findIndex((m) => m.id === (otherLayer?.masterId ?? masterId)));
   const split = !!sideBySide && columns.shown.length > 1;
   const cols = split ? columns.shown.length : 1;
   const col = split ? columns.col : 0;
-  /** The columns as `fit` and the wheel read them. */
+  /** The columns as `fit`, the zoom commands and the wheel read them. */
   const splitAt = useRef({ cols: 1, col: 0 });
+  /** The part of the canvas being drawn in: all of it, or the edited master's column. */
+  const drawingArea = useCallback(() => {
+    const m = measured.current;
+    if (!m) return null;
+    const w = m.w / splitAt.current.cols;
+    const x = splitAt.current.col * w;
+    return { x, w, h: m.h, cx: x + w / 2 };
+  }, []);
   const fit = useCallback(() => {
     const l = latest.current.layer;
     const m = measured.current;
@@ -2438,7 +2446,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     if (d.mode === "zoom") {
       setMarquee(null);
       const sp = local(e);
-      const fitted = zoomToRect(view, d.startScreen, sp, size.w, size.h);
+      const a = drawingArea();
+      const fitted = a && zoomToRect(view, d.startScreen, sp, a.w, a.h);
+      if (fitted) fitted.ox += a.x;
       setView(fitted ?? zoomView(view, e.altKey ? 0.5 : 2, d.startScreen));
       return;
     }
@@ -2726,15 +2736,15 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
     if (name === "zoom-in" || name === "zoom-out") {
-      const m = measured.current;
-      if (m) zoomAt(name === "zoom-in" ? 1.25 : 0.8, m.w / 2, m.h / 2);
+      const a = drawingArea();
+      if (a) zoomAt(name === "zoom-in" ? 1.25 : 0.8, a.cx, a.h / 2);
       return;
     }
     if (name === "zoom-fit") return fit();
     if (name === "zoom-actual") {
       const l = latest.current.layer;
-      const m = measured.current;
-      if (l && m) setView({ s: 1, ox: m.w / 2 - l.width / 2, oy: m.h / 2 + (l.metrics.ascender + l.metrics.descender) / 2 });
+      const a = drawingArea();
+      if (l && a) setView({ s: 1, ox: a.cx - l.width / 2, oy: a.h / 2 + (l.metrics.ascender + l.metrics.descender) / 2 });
       return;
     }
     if (name === "shape-order") return setShapeWindow(true);
@@ -2813,7 +2823,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
     if (name === "zoom-selection") {
-      const m = measured.current;
+      const a = drawingArea();
       const { paths, comps, selection, compSel } = latest.current;
       let box = selection.size ? selectedBounds(paths, selection) : null;
       for (const i of compSel) {
@@ -2823,9 +2833,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         box = box ? { minX: Math.min(box.minX, moved.minX), minY: Math.min(box.minY, moved.minY), maxX: Math.max(box.maxX, moved.maxX), maxY: Math.max(box.maxY, moved.maxY) } : moved;
       }
       if (!box) return fit();
-      if (!m) return;
-      const scale = Math.min(8, m.w / (Math.max(box.maxX - box.minX, 40) * 1.4), m.h / (Math.max(box.maxY - box.minY, 40) * 1.4));
-      setView({ s: scale, ox: m.w / 2 - ((box.minX + box.maxX) / 2) * scale, oy: m.h / 2 + ((box.minY + box.maxY) / 2) * scale });
+      if (!a) return;
+      const scale = Math.min(8, a.w / (Math.max(box.maxX - box.minX, 40) * 1.4), a.h / (Math.max(box.maxY - box.minY, 40) * 1.4));
+      setView({ s: scale, ox: a.cx - ((box.minX + box.maxX) / 2) * scale, oy: a.h / 2 + ((box.minY + box.maxY) / 2) * scale });
       return;
     }
     const { pathIdx, data } = selectedContent();
@@ -2884,7 +2894,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       setCompSel(new Set(clip.components.map((_, i) => comps.length + i)));
       commit(nextPaths, nextComps);
     }
-  }, [commit, selectedContent, accept, glyph, masterId, onError, onWarning, toggleBackground, currentSelection, runPathEdit, zoomAt, fit, tool, pasteOutlines]);
+  }, [commit, selectedContent, accept, glyph, masterId, onError, onWarning, toggleBackground, currentSelection, runPathEdit, zoomAt, fit, drawingArea, tool, pasteOutlines]);
 
   useEffect(() => {
     if (!active) return;
@@ -2945,8 +2955,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           setCompSel(new Set(comps.map((_, i) => i)));
           if (showAnchors && !latest.current.editingBackground) setAnchorSel(new Set(anchors.map((a) => a.name)));
         } else if (k === "0") fit();
-        else if (k === "=" || k === "+") zoomAt(1.25, size.w / 2, size.h / 2);
-        else if (k === "-") zoomAt(0.8, size.w / 2, size.h / 2);
+        else if (k === "=" || k === "+") zoomAt(1.25, drawingArea()?.cx ?? size.w / 2, size.h / 2);
+        else if (k === "-") zoomAt(0.8, drawingArea()?.cx ?? size.w / 2, size.h / 2);
         else if (k === "c" && !e.shiftKey) runCommand("copy");
         else if (k === "x" && !e.shiftKey) runCommand("cut");
         else if (k === "v" && !e.shiftKey) runCommand("paste");
@@ -3129,7 +3139,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [active, picking, commit, fit, zoomAt, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool, onTextMode, applyFit, fitRange.min, fitRange.max, newLayout]);
+  }, [active, picking, commit, fit, zoomAt, drawingArea, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool, onTextMode, applyFit, fitRange.min, fitRange.max, newLayout]);
 
   const glyphNames = useMemo(() => new Set(glyphs.map((g) => g.name)), [glyphs]);
 
@@ -3653,7 +3663,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const addGroups = (): AddGroup[] => {
     const locked = layer.glyphLocked ? t("This glyph is locked. Unlock it to edit.") : undefined;
     const outline = locked ?? (editingBackground ? t("Leave the background first (Ctrl+B).") : undefined);
-    const mid = { x: Math.round((size.w / 2 - view.ox) / view.s), y: Math.round((view.oy - size.h / 2) / view.s) };
+    const mid = { x: Math.round((((col + 0.5) * size.w) / cols - view.ox) / view.s), y: Math.round((view.oy - size.h / 2) / view.s) };
     const node = selection.size === 1 ? parseKey([...selection][0]) : null;
     const needsNode = outline ?? (node && isOn(paths[node[0]].nodes[node[1]]) ? undefined : t("Select one point first."));
     const pick = (next: Tool) => { setTool(next); setPluginTool(null); pen.current = { path: null, pendingOut: null }; };
@@ -3707,7 +3717,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     <ViewControls
       toggles={([["nodes", "Nodes", showNodes], ["metrics", "Metrics", showMetrics], ["metricNames", "Metric names", metricNames], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground], ["neighbours", "Neighbouring letters", neighboursOn]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
       onToggle={(id) => (id === "metricNames" ? toggleMetricNames() : id === "neighbours" ? toggleNeighbours() : onToggleView?.(id))} showSidebar={showSidebar} onToggleSidebar={onToggleSidebar} showPreview={showPreview} onTogglePreview={onTogglePreview}
-      zoom={view.s} onZoom={(f) => { const m = measured.current; if (m) zoomAt(f, m.w / 2, m.h / 2); }} onFit={fit} onActualSize={() => runCommand("zoom-actual")}
+      zoom={view.s} onZoom={(f) => { const a = drawingArea(); if (a) zoomAt(f, a.cx, a.h / 2); }} onFit={fit} onActualSize={() => runCommand("zoom-actual")}
           onSelectionZoom={() => runCommand("zoom-selection")}
           presets={newLayout && viewItems ? [...viewItems,
             { id: "metricNames", group: "helpers" as const, label: t("Metric names"), on: metricNames, toggle: toggleMetricNames },
@@ -4131,7 +4141,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           active={active}
         />
         {split && sideBySide && (
-          <MasterPanes glyph={glyph} shown={columns.shown} col={col} width={size.w / cols} view={view} edited={layer} nodeScale={nodeScale} showNodes={showNodes}
+          <MasterPanes glyph={glyph} shown={columns.shown} col={col} layerName={otherLayer?.label} width={size.w / cols} view={view} edited={layer} nodeScale={nodeScale} showNodes={showNodes}
             onPick={onPickLayer} onSettings={sideBySide.onSettings} />
         )}
         <CanvasScrollBars width={size.w} height={size.h}

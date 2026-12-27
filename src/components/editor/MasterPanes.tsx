@@ -52,10 +52,12 @@ const Drawing = memo(function Drawing({ layer, view, nodeScale, showNodes }: { l
  * Masters › Edit: the masters beside each other. The one being edited is the real
  * canvas showing through its column; the others cover theirs, and a click edits them.
  */
-export function MasterPanes({ glyph, shown, col, width, view, edited, nodeScale, showNodes, onPick, onSettings }: {
+export function MasterPanes({ glyph, shown, col, layerName, width, view, edited, nodeScale, showNodes, onPick, onSettings }: {
   glyph: string;
   shown: ColumnMaster[];
   col: number;
+  /** The layer on the canvas, when it isn't the column's master itself. */
+  layerName?: string;
   /** A column's width. */
   width: number;
   view: View;
@@ -88,16 +90,16 @@ export function MasterPanes({ glyph, shown, col, width, view, edited, nodeScale,
           <>
             {/* At the top: the tool bar floats over the foot of the columns. */}
             <span className="master-pane-head">
-              <bdi>{m.name}</bdi>
+              <span><bdi>{m.name}</bdi>{current && layerName && <> · <bdi>{layerName}</bdi></>}</span>
               <span className="k-caption muted">{m.value !== undefined && `${Math.round(m.value)} · `}{shownLayer && t("Width {n}", { n: Math.round(shownLayer.width) })}</span>
             </span>
           </>
         );
-        const box = { left: i * width, width };
-        if (current) return <div key={m.id} className="master-pane is-current" style={box}>{head}</div>;
+        const label = current ? undefined : t("Edit {name}", { name: m.name });
+        // The same button before and after it is picked, so the keyboard stays on it.
         return (
-          <button key={m.id} type="button" className="master-pane" data-col={i} style={box} title={t("Edit {name}", { name: m.name })} aria-label={t("Edit {name}", { name: m.name })} onClick={() => onPick?.(m.id)}>
-            {layer && <Drawing layer={layer} view={columnView} nodeScale={nodeScale} showNodes={showNodes} />}
+          <button key={m.id} type="button" className={`master-pane${current ? " is-current" : ""}`} data-col={i} style={{ left: i * width, width }} title={label} aria-label={label} aria-current={current || undefined} onClick={() => { if (!current) onPick?.(m.id); }}>
+            {!current && layer && <Drawing layer={layer} view={columnView} nodeScale={nodeScale} showNodes={showNodes} />}
             {head}
           </button>
         );
