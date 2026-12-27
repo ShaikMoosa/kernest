@@ -9,7 +9,9 @@ import { AddMenu, type AddGroup, type AddItem } from "./editor/AddMenu";
 import { PointPanel } from "./editor/PointPanel";
 import { ShapeName } from "./editor/ShapeName";
 import { wholeShapes } from "../lib/pointTools";
-import { LeftTabs, PartsList } from "./editor/LeftTabs";
+import { LeftTabs } from "./editor/LeftTabs";
+import { goesOnPath, PART_DRAG, PartsPanel } from "./editor/PartsPanel";
+import { ComponentSection } from "./editor/ComponentSection";
 import { DrawSelectionBar } from "./editor/DrawSelectionBar";
 import { ColourPanel } from "./editor/ColourPanel";
 import { ColourLayers } from "./editor/ColourLayers";
@@ -18,7 +20,7 @@ import { SelectionBar, type BarAction } from "./ui/SelectionBar";
 import { boxValue, showHandle } from "../lib/smartBox";
 import { switchPaint, textColoured } from "../lib/paint";
 import { TEXT_COLOR } from "./ColorGlyph";
-import { type FilterName, type PluginInfo, type PluginParams, backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type TextItem } from "../lib/backend";
+import { type FilterName, type PluginInfo, type PluginParams, backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PartView, type PathPart, type SmartHandle, type Axis, type BackgroundEdit, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type TextItem } from "../lib/backend";
 import { gridLines, xLineFor } from "../lib/displayGrid";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
@@ -2536,7 +2538,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
 
   // ---------- Components & clipboard ----------
 
-  const addComponent = useCallback((base: string, allMasters = false) => {
+  const addComponent = useCallback((base: string, allMasters = false, offset?: [number, number]) => {
     setPicking(false);
     if (allMasters) {
       chain.current = chain.current.then(async () => {
@@ -2552,7 +2554,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const { paths, comps, layer } = latest.current;
     if (!layer) return;
     // Disable Automatic Alignment (SMO-68): new components are placed by hand.
-    const next = [...comps, { base, transform: [1, 0, 0, 1, 0, 0], align: !layer.disablesAutomaticAlignment, svg: "", dx: 0, dy: 0 }];
+    const next = [...comps, { base, transform: [1, 0, 0, 1, offset?.[0] ?? 0, offset?.[1] ?? 0], align: !offset && !layer.disablesAutomaticAlignment, svg: "", dx: 0, dy: 0 }];
     // An empty glyph takes the width of its first component (e.g. building Á from A).
     const empty = paths.length === 0 && comps.length === 0;
     const baseWidth = glyphs.find((g) => g.name === base)?.width;
@@ -3119,6 +3121,45 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     if (glyphs.some((g) => g.name.startsWith(prefix))) setPartPick({ kind, path, node });
     else onWarning?.(t("There are no {prefix} glyphs yet. Add one (for example {prefix}.serif) and draw its open path.", { prefix }));
   };
+  /** Puts a part from the Parts tab on the glyph, where it was dropped (SMO-538). */
+  const placePart = (part: PartView, at?: { x: number; y: number }) => {
+    if (!layer || layer.glyphLocked) return;
+    const rect = svgRef.current?.getBoundingClientRect();
+    const drop = at && rect ? toWorld(at.x - rect.left, at.y - rect.top) : null;
+    if (!goesOnPath(part)) {
+      // One that attaches by an anchor goes to its place; the rest land where dropped.
+      const attaches = part.attaches.some((n) => anchors.some((a) => a.name === n));
+      let offset: [number, number] | undefined;
+      if (drop && !attaches && part.bounds) {
+        const [minX, minY, maxX, maxY] = part.bounds;
+        offset = [Math.round(drop.x - (minX + maxX) / 2), Math.round(drop.y - (minY + maxY) / 2)];
+      }
+      addComponent(part.name, false, offset);
+      return;
+    }
+    // The point nearest the drop, or the one selected.
+    let spot: [number, number] | null = null;
+    if (drop) {
+      let best = 40 / view.s;
+      paths.forEach((p, pi) => p.nodes.forEach((n, ni) => {
+        const far = Math.hypot(n.x - drop.x, n.y - drop.y);
+        if (isOn(n) && far < best) { best = far; spot = [pi, ni]; }
+      }));
+    } else if (selection.size) spot = parseKey([...selection][0]);
+    if (!spot) {
+      onWarning?.(t("Drop it on a point of a path, or select a point first."));
+      return;
+    }
+    const [path, node] = spot as [number, number];
+    if (part.group === "brushes") {
+      const stroke = paths[path].stroke ?? { width: 40, position: 0, join: "round" as const, startCap: "butt" as const, endCap: "butt" as const };
+      strokeCall(() => backend.setPathStroke(glyph, masterId, path, { ...stroke, brush: part.name }));
+    } else {
+      const kind = part.name.startsWith("_corner") ? "corner" : part.name.startsWith("_cap") ? "cap" : "segment";
+      strokeCall(() => backend.addPathPart(glyph, masterId, { kind, glyph: part.name, path, node }));
+    }
+  };
+
   /** What the right-click menu offers for what was under the pointer (SMO-511). */
   const contextItems = (m: NonNullable<typeof ctxMenu>): MenuItem[] => {
     const out: MenuItem[] = [];
@@ -3493,6 +3534,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             anchorSel={anchorSel}
             tf={tf}
             setTf={setTf}
+            partPanel={newLayout}
           />
         )}
   </>);
@@ -3682,13 +3724,22 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         <aside className="edit-left" aria-label={t("Layers and shapes")}>
         {newLayout ? (
           <LeftTabs glyphs={glyphList} layers={layerPanels}
-            parts={<PartsList masterId={master} version={version} current={glyph} locked={!!layer.glyphLocked} onOpen={onOpenGlyph} onAdd={addComponent} />} />
+            parts={<PartsPanel masterId={master} version={version * 100000 + layerRev} current={glyph} locked={!!layer.glyphLocked || editingBackground} onOpen={onOpenGlyph}
+              onPlace={placePart} onShowUses={onOpenGlyph ? showUsers : undefined} onError={onError}
+              onCreated={(s, name) => { onStructureChanged?.(s); onOpenGlyph?.(name); }} />} />
         ) : <>{glyphList}{layerPanels}</>}
         {shapeWindow && <ShapeOrderDialog glyph={glyph} masterId={masterId} onReorder={reorderLayer} onClose={() => setShapeWindow(false)} />}
         {onHelp && <button type="button" className="btn btn-link edit-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>}
         </aside></>
       )}
-      <div className="canvas-wrap" ref={wrapRef}>
+      <div className="canvas-wrap" ref={wrapRef}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes(PART_DRAG)) e.preventDefault(); }}
+        onDrop={(e) => {
+          const raw = e.dataTransfer.getData(PART_DRAG);
+          if (!raw) return;
+          e.preventDefault();
+          placePart(JSON.parse(raw) as PartView, { x: e.clientX, y: e.clientY });
+        }}>
         {sizing && (
           <form className="size-box" aria-label={t("Shape size")} onSubmit={(e) => {
             e.preventDefault();
@@ -4044,6 +4095,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         <p className="k-caption canvas-status">
           <span className="status-first">
             <bdi className="status-layer" title={currentLayer?.label}>{currentLayer ? (currentLayer.kind === "master" ? currentLayer.label : `${currentLayer.masterName} · ${currentLayer.kind === "smart" ? poleName(currentLayer.label) : currentLayer.label}`) : master}</bdi>
+            {newLayout && comps.length > 0 && <span>{" · "}{t("made from {parts}", { parts: comps.map((c) => c.base).join(", ") })}</span>}
             <span>{" · "}{t("{selected} of {total} nodes selected", { selected: selectionCounts(paths, selection).nodes, total: paths.reduce((n, p) => n + p.nodes.filter(isOn).length, 0) })}</span>
           </span>
           <span><span className="toolbar-hint" title={hint(activeTool, selectShape === "lasso")}>{toolName(activeTool, preset, selectShape === "lasso")}</span>
@@ -4057,12 +4109,18 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         {imgSel && layer.image && imagePanels}
         {showInfo && <><header className="inspector-head">
           <h2 className="k-title"><bdi>{colourPaint ? t("Colour {n}", { n: colourNumber }) : namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>
-          <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
+          <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : oneComp ? t("part in {glyph}", { glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
         </header>
         </>}
         {colourPaint && (
           <ColourPanel key={masterId} layer={layer} paint={colourPaint} glyph={glyph} masterId={master} glyphNames={glyphNames} masterCount={masterCount ?? 1} version={version} locked={!!layer.glyphLocked}
             onSave={savePaint} onPalette={(s) => { onStructureChanged?.(s); backend.glyphLayer(glyph, masterId).then(setLayer, onError); }} onCopy={() => setCopyingColours(true)} onError={onError} />
+        )}
+        {oneComp && !editingBackground && (
+          <ComponentSection glyph={glyph} version={version * 100000 + layerRev} component={oneComp}
+            onSwap={() => setReplacing([...compSel][0])} onEdit={onOpenGlyph && (() => onOpenGlyph(oneComp.base))}
+            onSeparate={() => decomposeSelected([...compSel])} onAnchor={(a) => setComponentAnchor([...compSel][0], a)}
+            onBuilt={(s, n) => { onStructureChanged?.(s); onWarning?.(tn(n, "Built {n} glyph.", "Built {n} glyphs.")); }} onError={onError} />
         )}
         {namedPath !== null && <ShapeName key={namedPath} name={paths[namedPath].name ?? ""} placeholder={t("Path {n}", { n: namedPath + 1 })} disabled={!!layer.glyphLocked} onRename={(name) => renamePath(namedPath, name)} />}
         {pointMode && (

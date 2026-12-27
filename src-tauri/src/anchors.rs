@@ -30,6 +30,85 @@ pub struct CloudMarkView {
     dy: f64,
 }
 
+/// A glyph made to be reused, with its picture for the Parts tab (SMO-538).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PartView {
+    name: String,
+    /// `accents`, `blocks`, `ends` or `brushes`.
+    group: &'static str,
+    svg: String,
+    /// min x, min y, max x, max y; absent while nothing is drawn.
+    bounds: Option<[f64; 4]>,
+    /// Smart parts take values that stretch them.
+    stretches: bool,
+    /// The anchors it attaches by, without their underscore.
+    attaches: Vec<String>,
+}
+
+/// Which group of the Parts tab a glyph belongs to; `None` when it isn't a part.
+fn part_group(g: &kernest_core::model::Glyph) -> Option<&'static str> {
+    let starts = |p: &str| g.name.starts_with(p);
+    if starts("_corner") || starts("_cap") || starts("_segment") {
+        Some("ends")
+    } else if starts("_brush") {
+        Some("brushes")
+    } else if starts("_") || g.is_smart() {
+        Some("blocks")
+    } else if g.category() == kernest_core::glyphdata::Category::Mark {
+        Some("accents")
+    } else {
+        None
+    }
+}
+
+fn part_views(font: &Font, master_id: &str) -> Vec<PartView> {
+    font.glyphs
+        .iter()
+        .filter_map(|g| {
+            let group = part_group(g)?;
+            let layer = g.layer(master_id)?;
+            Some(PartView {
+                name: g.name.clone(),
+                group,
+                svg: kernest_core::geometry::svg_path(font, layer),
+                bounds: kernest_core::geometry::bounds(font, layer)
+                    .map(|r| [r.min_x, r.min_y, r.max_x, r.max_y]),
+                stretches: g.is_smart(),
+                attaches: layer
+                    .anchors
+                    .iter()
+                    .filter_map(|a| a.name.strip_prefix('_').map(str::to_string))
+                    .collect(),
+            })
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub fn part_previews(state: Doc, master_id: String) -> CmdResult<Vec<PartView>> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    Ok(part_views(&doc.font, &master_id))
+}
+
+#[derive(Serialize)]
+pub struct PartSuggestion {
+    name: String,
+    character: char,
+}
+
+/// Accented glyphs the mark in `glyph` could also build.
+#[tauri::command]
+pub fn part_suggestions(state: Doc, glyph: String, mark: String) -> CmdResult<Vec<PartSuggestion>> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    Ok(anchors::mark_suggestions(&doc.font, &mark, &glyph, 4)
+        .into_iter()
+        .map(|(name, character)| PartSuggestion { name, character })
+        .collect())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DefaultAnchorsResult {
@@ -494,6 +573,20 @@ mod tests {
         let r = anchors::create_composites(&doc.font, &["Aacute".into()], false).unwrap();
         doc.font = r.font;
         doc
+    }
+
+    #[test]
+    fn parts_are_grouped_and_marks_suggest_accented_glyphs() {
+        let doc = doc_with_accents();
+        let views = part_views(&doc.font, "m01");
+        let acute = views.iter().find(|p| p.name == "acutecomb").unwrap();
+        assert_eq!(acute.group, "accents");
+        assert!(views.iter().all(|p| p.name != "A"));
+        let found = anchors::mark_suggestions(&doc.font, "acutecomb", "Aacute", 4);
+        // Aacute is built already, and lowercase is not offered next to a capital.
+        assert_eq!(found.len(), 4);
+        assert!(found.iter().all(|f| f.0 != "Aacute" && f.1.is_uppercase()));
+        assert!(found.iter().any(|f| f.1 == '\u{c9}'), "{found:?}");
     }
 
     fn anchor<'a>(view: &'a LayerView, name: &str) -> &'a kernest_core::Anchor {

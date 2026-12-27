@@ -372,6 +372,25 @@ export interface CloudMark {
   dy: number;
 }
 
+export type PartGroup = "accents" | "blocks" | "ends" | "brushes";
+
+/** A glyph made to be reused, with its picture. */
+export interface PartView {
+  name: string;
+  group: PartGroup;
+  svg: string;
+  /** min x, min y, max x, max y; null while nothing is drawn. */
+  bounds: [number, number, number, number] | null;
+  stretches: boolean;
+  /** The anchors it attaches by, without their underscore. */
+  attaches: string[];
+}
+
+export interface PartSuggestion {
+  name: string;
+  character: string;
+}
+
 export interface LayerView {
   glyph: string;
   unicode: string | null;
@@ -1848,6 +1867,9 @@ export interface Backend {
   resetAnchors(glyph: string, masterId: string, allMasters: boolean): Promise<LayerView>;
   /** The marks that attach to an anchor, drawn on it (Appearance › Mark Cloud). */
   markCloud(glyph: string, masterId: string, anchor: string): Promise<CloudMark[]>;
+  partPreviews(masterId: string): Promise<PartView[]>;
+  /** Accented glyphs the mark could also build, next to `glyph`. */
+  partSuggestions(glyph: string, mark: string): Promise<PartSuggestion[]>;
   /** `indices` count the layer's components only. */
   setComponentAlign(glyph: string, masterId: string, indices: number[], align: boolean): Promise<LayerView>;
   /** Which anchor a component attaches to, such as "top_viet" (null: its plain one), in every master. */
@@ -2577,6 +2599,8 @@ const tauriBackend: Backend = {
   setDefaultAnchors: (glyphs) => invoke("set_default_anchors", { glyphs }),
   resetAnchors: (glyph, masterId, allMasters) => invoke("reset_anchors", { glyph, masterId, allMasters }),
   markCloud: (glyph, masterId, anchor) => invoke("mark_cloud", { glyph, masterId, anchor }),
+  partPreviews: (masterId) => invoke("part_previews", { masterId }),
+  partSuggestions: (glyph, mark) => invoke("part_suggestions", { glyph, mark }),
   setComponentAlign: (glyph, masterId, indices, align) => invoke("set_component_align", { glyph, masterId, indices, align }),
   setComponentAnchor: (glyph, masterId, index, anchor) => invoke("set_component_anchor", { glyph, masterId, index, anchor }),
   createComposites: (names, replace) => invoke("create_composites", { names, replace: replace ?? null }),
@@ -3831,6 +3855,12 @@ const mockBackend: Backend = {
     throw "Anchors need the desktop app (npm run tauri dev).";
   },
   async markCloud() {
+    return [];
+  },
+  async partPreviews() {
+    return [];
+  },
+  async partSuggestions() {
     return [];
   },
   async resetAnchors() {

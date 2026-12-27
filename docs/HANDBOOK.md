@@ -506,6 +506,10 @@ The inspector on the right follows what you select.
 
 With **New layout (preview)** switched on in Settings, the panel is one list of sections that fold to their title: **Position and size** (with Align and Distribute), **Combine**, Transform, Fit Curve, Dimensions, Stroke and Corner components, **Spacing**, **Glyph**, **Anchors**, Image and **Font tech** (bitmaps, SVG, hints and pixel preview). There is no **Advanced** section. Glyph and Anchors stay reachable while something is selected, a folded Spacing still shows its numbers, and Kernest remembers which of these sections you folded.
 
+In the new layout the **Parts** tab on the left shows the font's reusable pieces as pictures, in four groups: **Accents** (marks), **Building blocks** (smart parts and glyphs whose name starts with `_`), **Corners and ends** (`_corner`, `_cap`, `_segment`) and **Brushes** (`_brush`). Drag a part onto the glyph, or click it (Enter) for **Add to this glyph**, **Edit part** and **Show uses**; double-click opens it. An accent goes to its anchor; other parts land where you drop them. Corners, caps, segments and brushes go on the point you drop them on, or on the selected point. **+** creates a new part in that group.
+
+With one part selected, the right panel shows **Swap**, **Sits on** (its anchor, in every master), **Edit part** and **Make separate**. When it is an accent, **Build more from this** offers accented glyphs the font doesn't have yet and builds them in one step.
+
 The new layout also puts the zoom and **View** buttons at the end of the tool bar, with the status line at the top of the canvas, and shows a bar above what you select with the Move tool:
 
 - **Whole shapes:** Join, Cut out, Mask (one shape), Flip and Make part.

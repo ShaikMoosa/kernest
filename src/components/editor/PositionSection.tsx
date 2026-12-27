@@ -41,6 +41,8 @@ interface Props {
   anchorSel: Set<string>;
   tf: { sx: number; sy: number; rot: number; kx: number; ky: number; mh: boolean; mv: boolean; origin: number; from: number | null; allMasters: boolean; };
   setTf: React.Dispatch<React.SetStateAction<{ sx: number; sy: number; rot: number; kx: number; ky: number; mh: boolean; mv: boolean; origin: number; from: number | null; allMasters: boolean; }>>;
+  /** The part’s name, anchor and swap are shown in a section of their own. */
+  partPanel?: boolean;
 }
 
 export function PositionSection({
@@ -75,6 +77,7 @@ export function PositionSection({
   anchorSel,
   tf,
   setTf,
+  partPanel,
 }: Props) {
   return (
     <section className="inspector-section" aria-label={t("Position and size")}>
@@ -145,7 +148,7 @@ export function PositionSection({
       </>
     ) : oneComp ? (
       <>
-        {onOpenGlyph ? (
+        {partPanel ? null : onOpenGlyph ? (
           <button type="button" className="info-comp info-comp-link k-label" title={t("Open “{name}” (or double-click the component)", { name: oneComp.base })}
             onClick={() => onOpenGlyph(oneComp.base)}>◇ {oneComp.base} ↗</button>
         ) : <span className="info-comp k-label" title={t("Selected component")}>◇ {oneComp.base}</span>}
@@ -168,17 +171,17 @@ export function PositionSection({
             commit(paths, next);
           };
           return <>
-            <label className="info-field">
+            {!partPanel && <label className="info-field">
               <span className="k-caption muted">{t("Base glyph")}</span>
               <button type="button" className="btn btn-secondary btn-sm" disabled={oneComp.locked} title={t("Change the base glyph")} onClick={() => setReplacing([...compSel][0])}><bdi>{oneComp.base}</bdi></button>
-            </label>
+            </label>}
             <MetricField onInvalid={onError} decimals label={t("Scale X %")} disabled={oneComp.locked} value={parts.sx} onCommit={(v) => set({ sx: v })} />
             <MetricField onInvalid={onError} decimals label={t("Scale Y %")} disabled={oneComp.locked} value={parts.sy} onCommit={(v) => set({ sy: v })} />
             <MetricField onInvalid={onError} decimals label={t("Rotate °")} disabled={oneComp.locked} value={parts.rotation} onCommit={(v) => set({ rotation: v })} />
             <MetricField onInvalid={onError} decimals label={t("Skew X °")} disabled={oneComp.locked} value={parts.slant} onCommit={(v) => set({ slant: v })} />
           </>;
         })()}
-        {((oneComp.anchorChoices?.length ?? 0) > 0 || oneComp.anchor) && (
+        {!partPanel && ((oneComp.anchorChoices?.length ?? 0) > 0 || oneComp.anchor) && (
           <label className="info-field" title={t("The anchor this component attaches to: its plain one, or an alternate such as top_viet for stacked Vietnamese marks. Applies in every master.")}>
             <span className="k-caption muted">{t("Anchor")}</span>
             <select className="select component-anchor" aria-label={t("Anchor")} value={oneComp.anchor ?? ""}

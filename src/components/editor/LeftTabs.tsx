@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Segmented } from "../ui/Segmented";
-import { backend, type GlyphSummary } from "../../lib/backend";
 import { t } from "../../lib/i18n";
 
 type Tab = "layers" | "glyphs" | "parts";
@@ -48,45 +47,5 @@ export function LeftTabs({ layers, glyphs, parts }: { layers: ReactNode; glyphs:
       <div className="left-tab is-glyphs" hidden={tab !== "glyphs"}>{glyphs}</div>
       {tab === "parts" && <div className="left-tab">{parts}</div>}
     </div>
-  );
-}
-
-/** Parts are the glyphs made to be reused: names that start with "_", and marks. */
-const isPart = (g: GlyphSummary) => g.name.startsWith("_") || g.category === "Mark";
-/** Corners, caps, segments and brushes go on a path, not into the glyph as a component. */
-const goesOnPath = (name: string) => /^_(corner|cap|segment|brush)\b/.test(name);
-
-interface PartsProps {
-  masterId: string;
-  version: number;
-  current: string;
-  locked: boolean;
-  onOpen?: (name: string) => void;
-  onAdd: (name: string) => void;
-}
-
-/** A plain list of the font's parts; pictures and dragging come with stage 3. */
-export function PartsList({ masterId, version, current, locked, onOpen, onAdd }: PartsProps) {
-  const [parts, setParts] = useState<GlyphSummary[]>();
-  useEffect(() => {
-    let live = true;
-    backend.fontView(masterId).then((view) => { if (live) setParts(view.glyphs.filter(isPart)); }, () => {});
-    return () => { live = false; };
-  }, [masterId, version]);
-  if (!parts) return null;
-  if (!parts.length) return <p className="k-caption muted parts-empty">{t("No parts yet. Select shapes and choose Make part.")}</p>;
-  return (
-    <ul className="parts-list">
-      {parts.map((g) => (
-        <li key={g.name}>
-          <button type="button" className={`list-item${g.name === current ? " is-selected" : ""}`} title={t("Open {glyph}", { glyph: g.name })} disabled={!onOpen} onClick={() => onOpen?.(g.name)}>
-            <bdi>{g.name}</bdi>
-          </button>
-          {!goesOnPath(g.name) && g.name !== current && (
-            <button type="button" className="icon-btn" disabled={locked} aria-label={t("Add {glyph} to this glyph", { glyph: g.name })} title={t("Add {glyph} to this glyph", { glyph: g.name })} onClick={() => onAdd(g.name)}>+</button>
-          )}
-        </li>
-      ))}
-    </ul>
   );
 }
