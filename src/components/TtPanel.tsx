@@ -7,6 +7,7 @@ import type { TtHint, TtIntent, TtRounding, TtWaterfall } from "../lib/backend";
 import { t, translateMessage } from "../lib/i18n";
 import { ACROSS, DOWN, rasterize } from "../lib/ttRaster";
 import { DELTA_SHIFTS, deltaShifts, withDeltaShifts } from "../lib/ttHints";
+import { hintName } from "../lib/ttHintNames";
 import { CloseIcon } from "./Icons";
 
 /** A zone or stem an instruction can name, by its place in the master's list. */
@@ -49,18 +50,6 @@ interface Props {
   onIntent: (intent: TtIntent) => void;
   show: TtShow;
   onShow: (show: TtShow) => void;
-}
-
-/** The instruction's name and, for those with one, its key in the Instructor. */
-function hintName(h: TtHint): string {
-  switch (h.kind) {
-    case "anchor": return t("Snap (A)");
-    case "stem": return t("Stem (S)");
-    case "align": return t("Shift (F)");
-    case "interpolate": return t("Interpolate (G)");
-    case "delta": return t("Delta (E)");
-    case "diagonal": return t("Diagonal");
-  }
 }
 
 /** One glyph outline at one size, drawn as the intent would show it, pixels enlarged. */

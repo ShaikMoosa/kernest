@@ -2261,3 +2261,17 @@ button.stretch-face { cursor: pointer; }
 .picture-layer.is-selected { background: var(--k-bg-selected); color: var(--k-accent-default); }
 .picture-layer bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .background-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+/* Draw: small sizes (SMO-538) */
+.tech-head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; }
+.tech-section { display: flex; flex-direction: column; gap: 8px; }
+.tech-section p, .tech-section ul { margin: 0; }
+.tech-section .segmented { margin: 0; align-self: flex-start; border: 0; }
+.tech-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.tech-buttons .btn { flex: 1; }
+.tech-section .tt-card { position: static; width: auto; max-width: none; overflow: visible; padding: 0; border: 0; box-shadow: none; background: none; }
+.tech-entry { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 8px 14px; background: none; color: inherit; border: 0; border-top: 1px solid var(--k-border-default); cursor: pointer; text-align: start; }
+.tech-entry:hover { background: var(--k-bg-hover); }
+.tech-samples { position: absolute; z-index: 4; inset-block-start: 40px; inset-inline-end: 24px; width: 200px; max-height: calc(100% - 140px); overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.tech-sample { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; overflow: hidden; background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: 8px; }
+.tech-sample canvas { color: var(--k-text-primary); }

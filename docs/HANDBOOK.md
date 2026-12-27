@@ -516,6 +516,8 @@ With one part selected, the right panel shows **Swap**, **Sits on** (its anchor,
 
 **Pictures** in the new layout: click a placed picture, or its row under **Layers**, and it gets its own panel: position, size and angle, buttons that line it up with the glyph, **Fade** to make it fainter or stronger, **Lock in place**, crop, replace and remove, and the note tools. A bar above the picture has **Fit to cap height**, **Crop**, **Lock**, **Fade** and **Remove**. Under the layers, **Send shape**, **Swap**, **Edit** and **Clear** work on the background.
 
+**Small sizes** in the new layout: choose **Font tech** at the bottom of the right panel, or take the TrueType hint tool. Set **Hints** to **Automatic**, **By hand** or **Off**; by hand, pick points and use **+ Stem**, **+ Snap** or **+ More**, with the preview size, rendering and hinted samples below. The same panel holds PostScript hints, the pixel preview, the pixel tool, PNG and SVG pictures and curve compatibility. Cards beside the letter show it at 12, 16, 24 and 48 px as an export hints it. **Done** returns to drawing.
+
 The new layout also puts the zoom and **View** buttons at the end of the tool bar, with the status line at the top of the canvas, and shows a bar above what you select with the Move tool:
 
 - **Whole shapes:** Join, Cut out, Mask (one shape), Flip and Make part.
