@@ -142,6 +142,11 @@ export function PreviewScreen({ source, masterId, version, glyph, paragraph, sta
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
   const [sent, setSent] = useState("");
+  // Instances left out of "All instances".
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [centered, setCentered] = useState(false);
+  // What is being typed in the size field, which may not be a size yet.
+  const [sizeDraft, setSizeDraft] = useState<string | null>(null);
 
   const long_ = settings.layout === "paragraph";
   const shaping = long_ || settings.shaping;
@@ -154,7 +159,7 @@ export function PreviewScreen({ source, masterId, version, glyph, paragraph, sta
   const instance = styleId.startsWith("i:") ? instances.find((i) => i.name === styleId.slice(2)) : undefined;
   const one: Target = { key: "one", masterId: master ?? edited, location: instance?.location };
   const targets: Target[] = styleId === "all" && instances.length
-    ? instances.map((i, n) => ({ key: `${n}:${i.name}`, label: i.name, masterId: edited, location: i.location, text: instancePreviewText(i.customParameters) ?? undefined }))
+    ? instances.filter((i) => !hidden.has(i.name)).map((i, n) => ({ key: `${n}:${i.name}`, label: i.name, masterId: edited, location: i.location, text: instancePreviewText(i.customParameters) ?? undefined }))
     : [one];
 
   const raw = own ?? (source?.text.trim() ? source.text : groups[0]?.strings[0] ?? "");
@@ -200,11 +205,15 @@ export function PreviewScreen({ source, masterId, version, glyph, paragraph, sta
         <Segmented<PreviewLayout> label={t("Preview layout")} value={settings.layout} onChange={(layout) => update({ layout })}
           options={[{ value: "waterfall", label: t("Waterfall") }, { value: "one", label: t("One size") }, { value: "paragraph", label: t("Paragraph") }]} />
         {settings.layout !== "waterfall" && (
-          <select className="select" aria-label={t("Preview size")} value={long_ ? settings.paragraphSize : settings.size}
-            onChange={(e) => update(long_ ? { paragraphSize: Number(e.target.value) } : { size: Number(e.target.value) })}>
-            {[...new Set([12, 14, 18, ...PREVIEW_SIZES, long_ ? settings.paragraphSize : settings.size])].sort((a, b) => a - b).map((s) => <option key={s} value={s}>{s} px</option>)}
-          </select>
+          <input className="metric-input preview-size" type="number" min={6} max={400} list="preview-sizes" aria-label={t("Preview size")}
+            value={sizeDraft ?? (long_ ? settings.paragraphSize : settings.size)} onBlur={() => setSizeDraft(null)}
+            onChange={(e) => {
+              setSizeDraft(e.target.value);
+              const n = Number(e.target.value);
+              if (n >= 6 && n <= 400) update(long_ ? { paragraphSize: n } : { size: n });
+            }} />
         )}
+        <datalist id="preview-sizes">{[12, 14, 18, ...PREVIEW_SIZES].map((n) => <option key={n} value={n} />)}</datalist>
         {long_ && <button type="button" className={`btn btn-secondary btn-sm${searching ? " is-on" : ""}`} aria-pressed={searching} aria-keyshortcuts="Control+F" onClick={() => setSearching(!searching)}>{t("Find")}</button>}
         <span className="spacer" />
         <Switch label={t("Kerning")} checked={settings.kerning} disabled={!shaping} onChange={(kerning) => update({ kerning })} />
@@ -224,7 +233,7 @@ export function PreviewScreen({ source, masterId, version, glyph, paragraph, sta
             <Paragraph target={one} settings={settings} version={version} text={long} onText={setLong} area={area} style={{ ...style, ...stage }} lang={language || undefined} onError={setError} />
           ) : (
             <div style={stage}>
-              {targets.map((target) => <Block key={target.key} target={target} settings={settings} version={version} text={shown} style={style} lang={language || undefined} center={glyph ?? undefined} onOpenGlyph={onOpenGlyph} onError={setError} />)}
+              {targets.map((target) => <Block key={target.key} target={target} settings={settings} version={version} text={shown} style={style} lang={language || undefined} center={centered ? glyph ?? undefined : undefined} onOpenGlyph={onOpenGlyph} onError={setError} />)}
             </div>
           )}
         </div>
@@ -237,6 +246,9 @@ export function PreviewScreen({ source, masterId, version, glyph, paragraph, sta
               {instances.length > 0 && <optgroup label={t("Instances")}>{instances.map((i) => <option key={i.name} value={`i:${i.name}`}>{i.name}</option>)}</optgroup>}
               {instances.length > 0 && !long_ && <option value="all">{t("All instances")}</option>}
             </select>
+            {styleId === "all" && !long_ && instances.map((i) => (
+              <Switch key={i.name} label={i.name} checked={!hidden.has(i.name)} onChange={() => setHidden((h) => { const next = new Set(h); if (!next.delete(i.name)) next.add(i.name); return next; })} />
+            ))}
           </section>
           <section>
             <h3 className="k-body-strong">{t("OpenType features")}</h3>
@@ -266,6 +278,7 @@ export function PreviewScreen({ source, masterId, version, glyph, paragraph, sta
             <p className="k-caption muted">{t("See accents and Arabic joining as apps do.")}</p>
             <Switch label={t("Use real shaping")} checked={shaping} disabled={long_} onChange={(on) => update({ shaping: on })} />
             {!shaping && <p className="k-caption muted">{t("The glyphs as drawn. Double-click one to open it.")}</p>}
+            {!shaping && glyph && <Switch label={t("Center glyph")} checked={centered} onChange={setCentered} hint={t("Keep the glyph being edited in the middle")} />}
           </section>
           <section>
             <h3 className="k-body-strong">{t("Try in another app")}</h3>

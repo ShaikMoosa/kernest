@@ -2467,6 +2467,7 @@ button.stretch-face { cursor: pointer; }
 .preview-bar .ui-segmented { flex: none; }
 .preview-text { display: flex; align-items: center; gap: var(--k-space-8); flex: 1 1 200px; max-width: 360px; }
 .preview-text .text-input { flex: 1; min-width: 0; }
+.preview-size { width: 72px; }
 .preview-columns { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 260px; grid-template-rows: minmax(0, 1fr); }
 .preview-stage { overflow: auto; padding: var(--k-space-16) var(--k-space-32); background: var(--k-bg-surface); color: var(--k-text-primary); }
 .preview-stage.is-inverted { background: var(--k-text-primary); color: var(--k-bg-surface); }
