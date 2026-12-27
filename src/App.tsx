@@ -50,7 +50,7 @@ import { PreviewScreen } from "./components/PreviewScreen";
 import { HistoryActions } from "./components/HistoryActions";
 import { SearchPalette, type SettingsPlace } from "./components/SearchPalette";
 import { glyphToDraw, workspaceOf, type Workspace } from "./lib/workspaces";
-import { formerNames, infoGroups, settingsTabs } from "./lib/settingsPages";
+import { formerNames, infoFields, infoGroups, settingsTabs } from "./lib/settingsPages";
 import { ExportDialog } from "./components/ExportDialog";
 import { UfoExportDialog } from "./components/UfoExportDialog";
 import { FilterDialog } from "./components/FilterDialog";
@@ -1757,7 +1757,8 @@ export default function App() {
   const openInfo = useCallback(() => openTab("info"), [openTab]);
   // Font settings at one of its pages, from a workspace or from search.
   const [infoAsked, setInfoAsked] = useState(0);
-  const openInfoAt = (group: string) => { setInfoGroup(group); setInfoAsked((n) => n + 1); openInfo(); };
+  const [infoFind, setInfoFind] = useState("");
+  const openInfoAt = (group: string, find = "") => { setInfoGroup(group); setInfoFind(find); setInfoAsked((n) => n + 1); openInfo(); };
   // The tab last drawn in, which Draw goes back to.
   const lastDrawn = useRef<string | null>(null);
   useEffect(() => { if (active !== null && activeGlyph) lastDrawn.current = active; }, [active, activeGlyph]);
@@ -2002,6 +2003,11 @@ export default function App() {
     ...settingsTabs().map(({ id, label }) => ({ path: t("Settings"), label, onSelect: () => openSettingsAt(id) })),
     // The new name, with the old one still findable.
     ...(font ? infoGroups(newLayout).map(({ id, label }) => ({ path: t("Font settings"), label, oldNames: newLayout ? formerNames(id) : [], onSelect: () => openInfoAt(id) })) : []),
+    // The new layout's search also goes straight to a field, with the page filtered to it.
+    ...(font && newLayout ? infoFields().flatMap(({ group, labels }) => {
+      const page = infoGroups(true).find((g) => g.id === group)?.label ?? "";
+      return labels.map((label) => ({ path: `${t("Font settings")} › ${page}`, label, onSelect: () => openInfoAt(group, label) }));
+    }) : []),
   ];
   const checkUpdatesNow = async () => {
     try {
@@ -2311,7 +2317,7 @@ export default function App() {
           {tabs.map((id) => (
             <div key={id} className="tab-panel" hidden={active !== id}>
               {id === "info" ? (
-                <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} onImportFeatures={importFeatures} glyphs={font.glyphs} />
+                <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} askedFind={infoFind} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} onImportFeatures={importFeatures} glyphs={font.glyphs} />
               ) : id === "preview" ? (
                 <PreviewScreen visible={active === id} source={previewSource} masterId={font.masterId} version={docVersion} glyph={lastGlyph} paragraph={paragraphAsked} onOpenGlyph={openGlyph}
                   onOpenWindow={isTauri ? openPreviewWindow : undefined} />

@@ -22,7 +22,7 @@ import { DateField, FamilyNameFields, Field, NameField, TokensHelp, UpmFields, V
 import { FieldError, LINE_SPACING, num } from "../lib/fontFields";
 
 import { t, tn, translateMessage } from "../lib/i18n";
-import { infoGroups } from "../lib/settingsPages";
+import { infoGroups, namesPage } from "../lib/settingsPages";
 
 const AXIS_PRESETS: Axis[] = [
   { name: "Weight", tag: "wght", min: 100, default: 400, max: 900 },
@@ -392,6 +392,8 @@ interface Props {
   onGroup: (group: string) => void;
   /** Goes up when a page is asked for from outside, which drops a typed filter. */
   asked: number;
+  /** What that page is filtered to, or "" for the whole page. */
+  askedFind: string;
   version: number;
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
@@ -734,15 +736,15 @@ function TtSettings({ params, masters, onSave }: { params: CustomParameter[]; ma
   );
 }
 
-export function FontInfoView({ version, group, onGroup: setGroup, asked, onChanged, onError, onGenerateInstances, onImportFeatures, glyphs }: Props) {
+export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFind, onChanged, onError, onGenerateInstances, onImportFeatures, glyphs }: Props) {
   const simple = useSimpleMode();
   const newLayout = useNewLayout();
   const [picked, setPicked] = useState(0);
   const [info, setInfo] = useState<FontInfo | null>(null);
-  const [settingsFilter, setSettingsFilter] = useState("");
+  const [settingsFilter, setSettingsFilter] = useState(askedFind);
   // Adjusted while rendering, so the page asked for never shows filtered first.
   const [answered, setAnswered] = useState(asked);
-  if (asked !== answered) { setAnswered(asked); setSettingsFilter(""); }
+  if (asked !== answered) { setAnswered(asked); setSettingsFilter(askedFind); }
   const [notesPreview, setNotesPreview] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   // Filter settings: every section whose labels or values mention the text, across all groups.
@@ -753,7 +755,12 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
     for (const el of root.querySelectorAll<HTMLElement>("[data-group]")) {
       if (!q) { el.hidden = false; continue; }
       const values = [...el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].map((i) => i.value).join(" ");
-      el.hidden = !`${el.textContent ?? ""} ${values}`.toLowerCase().includes(q);
+      // The new layout also finds a field by what only its tooltip or screen reader name says,
+      // and a whole page by its name, old or new.
+      const names = !newLayout ? "" : [el, ...el.querySelectorAll("[aria-label], [placeholder], [title]")]
+        .map((e) => `${e.getAttribute("aria-label") ?? ""} ${e.getAttribute("placeholder") ?? ""} ${e.getAttribute("title") ?? ""}`).join(" ");
+      el.hidden = !`${el.textContent ?? ""} ${values} ${names}`.toLowerCase().includes(q)
+        && !(newLayout && namesPage(el.dataset.group ?? "", q));
     }
   });
   // Drafts while editing axes or instances. A ref mirrors them so commits that land
@@ -1769,7 +1776,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
         </section>
 
         <div className="fi-group-wrap" data-group="features"><FeaturesSection version={version} onChanged={onChanged} onError={onError}
-          cards={newLayout ? { masterId: info.masters[0]?.id ?? "", onImport: onImportFeatures } : undefined} /></div>
+          cards={newLayout ? { masterId: info.masters[0]?.id ?? "", onImport: onImportFeatures, find: settingsFilter } : undefined} /></div>
 
         <section className="fi-section" data-group={newLayout ? "order" : "other"} aria-labelledby="fi-order">
           <div className="fi-head">

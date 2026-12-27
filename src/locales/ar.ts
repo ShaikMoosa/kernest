@@ -4415,6 +4415,8 @@ export const ar: Dict = {
   "Masters and axes": "الماسترات والمحاور",
   "{n} zones": { zero: "لا مناطق", one: "منطقة واحدة", two: "منطقتان", few: "{n} مناطق", many: "{n} منطقة", other: "{n} منطقة" },
   "{n} stems": { zero: "لا سيقان", one: "ساق واحدة", two: "ساقان", few: "{n} سيقان", many: "{n} ساقًا", other: "{n} ساق" },
+  "Export STAT table": "تصدير جدول STAT",
+  "Tokens and conditions": "الرموز والشروط",
   "Rename and organise": "إعادة التسمية والتنظيم",
   "Organise": "التنظيم",
   "Order": "الترتيب",

@@ -14,7 +14,7 @@ interface Props {
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
   /** The new layout's cards, with the code one switch away. */
-  cards?: { masterId: string; onImport: () => void };
+  cards?: { masterId: string; onImport: () => void; find: string };
 }
 
 /** The token around `at` in `text`: $name, ${expr} or $[predicate]; null if none. */
@@ -152,6 +152,12 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(r.caret, r.caret); });
   };
 
+  // Find a setting reaches the code view too: typing something only it holds shows it.
+  const find = cards?.find.trim().toLowerCase();
+  const inCode = !!find && [t("Snippets"), t("Update"), t("Automatic features, in the order they are written. Drag to reorder, or Alt+arrow keys."), t("Tokens and conditions (Alt+click a token to see what it stands for)"), t("Generated code"), view.generated, text]
+    .join(" ").toLowerCase().includes(find);
+  const shownMode = inCode ? "code" : mode;
+
   const bar = cards && (
     <div className="fi-head">
       <div>
@@ -159,13 +165,13 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
         <p className="k-caption muted">{t("Clever things your font does while people type (OpenType features)")}</p>
       </div>
       <span className="spacer" />
-      <Segmented label={t("Feature view")} options={[{ value: "cards", label: t("Cards") }, { value: "code", label: t("Code") }]} value={mode} onChange={setMode} />
+      <Segmented label={t("Feature view")} options={[{ value: "cards", label: t("Cards") }, { value: "code", label: t("Code") }]} value={shownMode} onChange={setMode} />
       <button type="button" className="btn btn-primary btn-sm" onClick={() => { setMode("code"); if (!snippets) openSnippets(); }}>
         <AddIcon size={14} /> {t("Feature")}
       </button>
     </div>
   );
-  if (cards && mode === "cards") {
+  if (cards && shownMode === "cards") {
     return (
       <div className="ff-page">
         {bar}

@@ -4215,6 +4215,8 @@ export const es: Dict = {
   "Masters and axes": "Másteres y ejes",
   "{n} zones": { one: "{n} zona", other: "{n} zonas" },
   "{n} stems": { one: "{n} asta", other: "{n} astas" },
+  "Export STAT table": "Exportar la tabla STAT",
+  "Tokens and conditions": "Tokens y condiciones",
   "Rename and organise": "Renombrar y organizar",
   "Organise": "Organizar",
   "Order": "Orden",

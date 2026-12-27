@@ -4051,6 +4051,8 @@ export const zh: Dict = {
   "Masters and axes": "母版和轴",
   "{n} zones": { other: "{n} 个区域" },
   "{n} stems": { other: "{n} 个笔画宽度" },
+  "Export STAT table": "导出 STAT 表",
+  "Tokens and conditions": "令牌和条件",
   "Rename and organise": "重命名与整理",
   "Organise": "整理",
   "Order": "顺序",

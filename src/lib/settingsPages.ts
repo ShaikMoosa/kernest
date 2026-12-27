@@ -16,13 +16,31 @@ export const settingsTabs = () => [
 
 /** What a page of the new layout holds under the names the old one gives it, for search. */
 export const formerNames = (id: string): string[] => ({
-  general: [t("General")],
-  exports: [t("Styles (instances)")],
+  general: [t("General"), t("Credits and licence")],
+  exports: [t("Styles (instances)"), t("Add instance"), t("Autohint")],
   features: [t("OpenType features")],
   masters: [t("Weights (masters)"), t("Axes")],
   tech: [t("Custom parameters"), t("Other"), t("Hinting")],
   order: [t("Other")],
 } as Record<string, string[]>)[id] ?? [];
+
+/** Whether a page's title or former name is what was typed, so a page asked for by name shows whole. */
+export const namesPage = (id: string, query: string): boolean =>
+  [infoGroups(true).find((g) => g.id === id)?.label ?? "", ...formerNames(id)]
+    .some((name) => name.toLowerCase() === query || (query.length >= 4 && name.toLowerCase().startsWith(query)));
+
+/** The fields of the new layout's Font pages, so search can go straight to one. */
+export const infoFields = (): { group: string; labels: string[] }[] => [
+  { group: "general", labels: [t("Family name"), t("Version"), t("Units per em"), t("Designer"), t("Designer URL"), t("Manufacturer"), t("Manufacturer URL"), t("License"), t("License URL"), t("Copyright"), t("Trademark"), t("Description"), t("Sample text")] },
+  { group: "lines", labels: [t("Line spacing"), t("Typo ascender"), t("Typo descender"), t("Typo line gap"), t("hhea ascender"), t("hhea descender"), t("hhea line gap"), t("Win ascent"), t("Win descent"), t("Underline thickness"), t("Underline position")] },
+  { group: "exports", labels: [t("Instance name"), t("Instance family name"), t("PostScript name"), t("Full name"), t("Style map family"), t("File name"), t("Name table entries"), t("Keep Glyphs"), t("Decompose Glyphs"), t("PreFilter"), t("Filter"), t("Remove overlaps"), t("Add an export switch"), t("Variable font name"), t("Export STAT table")] },
+  { group: "colours", labels: [t("Per-master colours")] },
+  { group: "features", labels: [t("Snippets"), t("Tokens and conditions")] },
+  { group: "masters", labels: [t("Axis name"), t("Axis tag"), t("Master name"), t("Alignment zones"), t("Stems")] },
+  { group: "tech", labels: [t("Hinting"), t("gasp table"), t("Export kern table"), t("Grid"), t("Spacing"), t("Subdivision"), t("Keyboard increments"), t("Disable automatic alignment"), t("Disable nice names"), t(".glyphs format"), t("Custom parameters"), t("CID-keyed font")] },
+  { group: "order", labels: [t("Glyph order")] },
+  { group: "notes", labels: [t("Notes")] },
+];
 
 /** The sections of Font settings; the new layout calls the first one Details. */
 export const infoGroups = (newLayout = false) => [
