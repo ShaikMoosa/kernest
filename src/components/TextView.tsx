@@ -16,9 +16,12 @@ import { SHORTCUT_ACTIONS, effectiveShortcut, findTextShortcut } from "../lib/sh
 import { formatDistance, loadMeasureLine, measureSpans, saveMeasureLine } from "../lib/measureLine";
 import { glyphText, groupMates, pairGroups, placeAround } from "../lib/lineEdit";
 import type { LineText } from "./LineTab";
+import { useNewLayout } from "../lib/mode";
 
 const FIRST_TEXT = allSamples(loadGroups())[0] ?? "";
 const MISSING_WIDTH = 500;
+/** The new layout's spacing strings, beside the typed words (SMO-536). */
+const SPACING_STRINGS = ["nnonn", "HHOHH"];
 const SIDE_INSET = 5;
 const PREVIEWS: { id: KerningPreview; label: string }[] = [
   { id: "off", label: "No kerning" },
@@ -200,6 +203,8 @@ function ApplyChoice({ name, choice, checked, onPick }: { name: string; choice: 
 }
 
 interface Props {
+  /** The new layout's Words / Pairs switch, first in the bar. */
+  modes?: React.ReactNode;
   masterId: string;
   /** Bumped by the app after any change to the font, so the layout refreshes. */
   version: number;
@@ -237,9 +242,16 @@ function languagesIn(view: FeaturesView): string[] {
 }
 
 /** S06 · Text view for spacing and kerning. */
-export function TextView({ masterId, version, active, editing, onEdit, onPlaced, startText, glyphs = [], onChanged, onError, onOpenGlyph, onOpenKerning, textWidth = 16000, autoDirection = true, onMilestone, onTitle, shortcuts = NO_OVERRIDES }: Props) {
+export function TextView({ masterId, version, active, editing, onEdit, onPlaced, startText, glyphs = [], onChanged, onError, onOpenGlyph, onOpenKerning, textWidth = 16000, autoDirection = true, onMilestone, onTitle, shortcuts = NO_OVERRIDES, modes }: Props) {
   const [text, setText] = useState(startText ?? FIRST_TEXT);
   const inputRef = useRef<HTMLInputElement>(null);
+  const newLayout = useNewLayout();
+  // What "Words" brings back after a spacing string.
+  const words = useRef(FIRST_TEXT);
+  const spaceWith = (to: string | null) => {
+    if (!SPACING_STRINGS.includes(text)) words.current = text;
+    setText(to ?? words.current);
+  };
   const [showMates, setShowMates] = useState(false);
   const [mates, setMates] = useState<Record<string, { svg: string; width: number }>>({});
   const [sampleGroups, setSampleGroups] = useState(loadGroups);
@@ -790,7 +802,26 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
     }
     return { paths, width: Math.max(x, 1) };
   }, [layout, cursor.line, paraRtl, kernOff]);
-  const changedOptions = shapeOn || previewing || kernPreview !== "on";
+  const changedOptions = shapeOn || previewing || kernPreview !== "on" || (newLayout && direction !== "ltr");
+  const stepButtons = ([[-1, "‹", t("Previous sample string")], [1, "›", t("Next sample string")]] as const).map(([step, mark, label]) => (
+    <button key={step} type="button" className="icon-btn" aria-label={label} title={label} disabled={!samples.length}
+      onClick={() => setText((old) => stepSample(samples, old, step))}>{mark}</button>
+  ));
+  const directions = (
+    <div className="segmented dir-seg" role="radiogroup" aria-label={t("Writing direction")}>
+      {DIRECTIONS.map((d) => (
+        <button key={d.id} role="radio" aria-checked={direction === d.id} aria-label={t(d.label)} title={`${t(d.title)} (${keysOf(d.shortcut)})`} className={`segment${direction === d.id ? " is-selected" : ""}`} onClick={() => setDirection(d.id)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d.icon} /></svg>
+        </button>
+      ))}
+    </div>
+  );
+  const sizeSlider = (
+    <>
+      <input type="range" min={24} max={320} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={t("Text size")} className="size-slider" />
+      <span className="k-caption muted zoom">{size} px</span>
+    </>
+  );
 
   return (
     <div className="textview">
@@ -799,28 +830,40 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
         onPick={(g) => { setText((old) => `${old}${g.character?.trim() && g.character !== "/" ? g.character : `/${g.name} `}`); setCursor({ line: Number.MAX_SAFE_INTEGER, pos: Number.MAX_SAFE_INTEGER }); }} />}
       <div className="text-main">
       {picking && active && <SamplePicker groups={sampleGroups} current={text} onPick={setText} onClose={() => setPicking(false)} />}
-      <div className="toolbar" role="toolbar" aria-label={t("Text tools")}>
+      <div className={`toolbar${newLayout ? " space-bar" : ""}`} role="toolbar" aria-label={t("Text tools")}>
+        {newLayout && modes}
         <input ref={inputRef} className="text-input" value={text} dir="auto" onChange={(e) => setText(e.target.value)} aria-label={t("Sample text")} placeholder={t("Type text, or /glyphname")} spellCheck={false} />
+        {newLayout && (
+          <fieldset className="space-strings" aria-label={t("Spacing strings")}>
+            {[null, ...SPACING_STRINGS].map((p) => {
+              const on = p === null ? !SPACING_STRINGS.includes(text) : p === text;
+              return <button key={p ?? "words"} type="button" className={`chip-btn${on ? " is-selected" : ""}`} aria-pressed={on} onClick={() => spaceWith(p)}>{p ?? t("Words")}</button>;
+            })}
+          </fieldset>
+        )}
         <select className="select" aria-label={t("Sample strings")} value="" onChange={(e) => e.target.value && setText(e.target.value)}>
-          <option value="">{t("Samples…")}</option>
+          <option value="">{newLayout ? t("Samples") : t("Samples…")}</option>
           {sampleGroups.map((g, i) => <optgroup key={i} label={g.name}>{g.strings.map((p, j) => <option key={j} value={p}>{p}</option>)}</optgroup>)}
         </select>
-        {([[-1, "‹", t("Previous sample string")], [1, "›", t("Next sample string")]] as const).map(([step, mark, label]) => (
-          <button key={step} type="button" className="icon-btn" aria-label={label} title={label} disabled={!samples.length}
-            onClick={() => setText((old) => stepSample(samples, old, step))}>{mark}</button>
-        ))}
-        <span className="toolbar-sep" />
-        <div className="segmented dir-seg" role="radiogroup" aria-label={t("Writing direction")}>
-          {DIRECTIONS.map((d) => (
-            <button key={d.id} role="radio" aria-checked={direction === d.id} aria-label={t(d.label)} title={`${t(d.title)} (${keysOf(d.shortcut)})`} className={`segment${direction === d.id ? " is-selected" : ""}`} onClick={() => setDirection(d.id)}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d.icon} /></svg>
-            </button>
-          ))}
-        </div>
+        {!newLayout && <>
+          {stepButtons}
+          <span className="toolbar-sep" />
+          {directions}
+        </>}
+        {newLayout && <>
+          <span className="spacer" />
+          <span className="k-caption muted space-hint">{t("Drag a letter or a gap")}</span>
+        </>}
         <div className="feat-picker" ref={featRef}>
           <button type="button" className={`btn btn-secondary btn-sm${changedOptions ? " is-on" : ""}`} aria-expanded={featOpen} aria-haspopup="true" onClick={() => setFeatOpen(!featOpen)}>{t("Options")}</button>
           {featOpen && (
             <fieldset className="feat-pop text-options" aria-label={t("Text options")}>
+              {newLayout && <>
+                <span className="k-overline muted">{t("Writing direction")}</span>
+                {directions}
+                <span className="k-overline muted">{t("Sample strings")}</span>
+                <div className="row">{stepButtons}</div>
+              </>}
               <span className="k-overline muted">{t("Kerning preview")}</span>
         <select className="select" aria-label={t("Kerning preview")} value={kernPreview} onChange={(e) => setKernPreview(e.target.value as KerningPreview)}
           title={t("No kerning sets the text without kerning and turns the kerning shortcuts off. Locked keeps the spacing fixed so only kerning changes.")}>
@@ -886,11 +929,13 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
             </fieldset>
           )}
         </div>
-        <span className="spacer" />
-        <input type="range" min={24} max={320} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={t("Text size")} className="size-slider" />
-        <span className="k-caption muted zoom">{size} px</span>
+        {!newLayout && <>
+          <span className="spacer" />
+          {sizeSlider}
+        </>}
       </div>
       <div className="text-stage">
+      {newLayout && <div className="space-zoom">{sizeSlider}</div>}
       {!text.trim() && (
         <div className="empty text-empty">
           <span className="text-empty-cursor" aria-hidden="true" />

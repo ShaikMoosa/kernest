@@ -683,6 +683,8 @@ An anchor is a named point that tells other glyphs where to sit: a mark above a 
 
 ## Spacing and kerning
 
+With **New layout (preview)** switched on, the **Space** workspace has a **Words** / **Pairs** switch: Words is a text tab, Pairs is the Kerning tab. In Words, the bar holds the text, **Words**, **nnonn** and **HHOHH** (spacing strings; Words brings your text back) and **Samples**. **Options** now also holds the writing direction and previous/next sample, and the text size floats over the foot of the line.
+
 - **Text tabs** (Window › New Text Tab, Ctrl+T): type sample text to see your glyphs together.
   - Click between two glyphs to place the cursor. The panel on the right shows that pair and the glyph after the cursor: the kerning **Value**, then **Spacing of** the glyph (its kerning with the glyph on each side, **Left**, **Width**, **Right**) and its **Left group** and **Right group**.
   - **With the mouse:** drag sideways between two letters, or drag the value badge under the cursor, to kern them. Drag the two small grips at the top of a glyph to change its left or right sidebearing. Escape cancels a drag.

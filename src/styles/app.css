@@ -2383,3 +2383,15 @@ button.stretch-face { cursor: pointer; }
 .organise-order button { border: 0; color: inherit; font: inherit; cursor: grab; }
 .organise-text { min-height: 240px; resize: vertical; padding: var(--k-space-8); }
 .organise-bring { display: flex; flex-wrap: wrap; gap: var(--k-space-4) var(--k-space-16); border: 0; margin: 0; padding: 0; }
+
+/* SMO-536: the new layout's Words bar, and the text size over the foot of the line. */
+.textview .space-bar { height: auto; min-height: 52px; flex-wrap: wrap; gap: var(--k-space-8); padding-block: var(--k-space-8); }
+.textview .space-bar > .text-input { flex: 0 1 240px; min-width: 120px; }
+.textview .space-bar > .select { flex: none; width: 120px; }
+.textview .space-hint { white-space: nowrap; }
+.textview .space-bar .feat-pop { inset-inline: auto 0; }
+.space-strings { display: flex; gap: var(--k-space-4); margin: 0; padding: 0; border: 0; }
+.space-strings .chip-btn { border-color: transparent; background: none; }
+.space-strings .chip-btn.is-selected { background: var(--k-bg-selected); color: var(--k-accent-default); }
+.text-stage { position: relative; }
+.space-zoom { position: absolute; bottom: var(--k-space-16); inset-inline: 0; z-index: 3; width: max-content; margin-inline: auto; display: flex; align-items: center; gap: var(--k-space-8); padding: var(--k-space-6) var(--k-space-12); background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); box-shadow: var(--k-shadow-l); }

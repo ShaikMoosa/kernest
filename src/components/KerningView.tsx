@@ -108,6 +108,8 @@ interface SearchOptions { match: Match; groups: boolean; exceptions: boolean; le
 const DEFAULT_OPTIONS: SearchOptions = { match: "contains", groups: true, exceptions: true, left: true, right: true, selected: false };
 
 interface Props {
+  /** The new layout's Words / Pairs switch, first in the bar. */
+  modes?: React.ReactNode;
   masterId: string;
   masterName: string;
   version: number;
@@ -122,7 +124,7 @@ interface Props {
 }
 
 /** S07 · Kerning window: every pair in the current master, one direction at a time. */
-export function KerningView({ masterId, masterName, version, onChanged, onError, fontSelection = [], onOpenText, focus }: Props) {
+export function KerningView({ masterId, masterName, version, onChanged, onError, fontSelection = [], onOpenText, focus, modes }: Props) {
   const [direction, setDirection] = useState<KernDirection>("ltr");
   const [data, setData] = useState<KerningList | null>(null);
   const [query, setQuery] = useState("");
@@ -318,6 +320,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
   return (
     <div className="kerningview">
       <div className="toolbar">
+        {modes}
         <h2 className="k-subtitle">{t("Kerning — {master}", { master: masterName })}</h2>
         <fieldset className="segmented" aria-label={t("Kerning direction")}>
           {DIRECTIONS.map((d) => (
