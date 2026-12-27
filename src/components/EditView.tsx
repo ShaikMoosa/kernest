@@ -20,6 +20,7 @@ import { DrawSelectionBar } from "./editor/DrawSelectionBar";
 import { MasterPanes, useColumnMasters } from "./editor/MasterPanes";
 import { BetweenMasters } from "./editor/BetweenMasters";
 import { MastersMatch } from "./editor/MastersMatch";
+import { MastersPoints } from "./editor/MastersPoints";
 import { masterColumns } from "../lib/masterColumns";
 import { ColourPanel } from "./editor/ColourPanel";
 import { ColourLayers } from "./editor/ColourLayers";
@@ -956,6 +957,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   }, [glyph, masterId, accept, onError]);
 
   /** Sends the edited outlines (and components) to the backend as one undoable step. */
+  /** Masters › Move together, while its switch is on screen. */
+  const togetherRef = useRef(false);
+  const setTogether = useCallback((on: boolean) => { togetherRef.current = on; }, []);
   const commit = useCallback((next: EditPath[], nextComps?: Comp[], width?: number) => {
     chain.current = chain.current.then(async () => {
       const l = latest.current.layer;
@@ -965,7 +969,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       try {
         accept(bg
           ? await backend.updateBackground(glyph, masterId, next, cs, l.background?.anchors ?? [])
-          : await backend.updateLayer(glyph, masterId, width ?? l.width, next, cs));
+          : await backend.updateLayer(glyph, masterId, width ?? l.width, next, cs, togetherRef.current));
         if (!bg && next.some(path => path.nodes.length > 0)) onDrawn?.();
       } catch (e) {
         setPaths(bg ? l.background?.paths ?? [] : l.paths);
@@ -974,6 +978,21 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       }
     });
   }, [glyph, masterId, accept, onError, onDrawn]);
+
+  /** Masters › places one point of one master; only that master changes. */
+  const moveMasterPoint = useCallback((id: string, path: number, node: number, x: number, y: number) => {
+    chain.current = chain.current.then(async () => {
+      try {
+        const l = await backend.glyphLayer(glyph, id);
+        const from = l.paths[path]?.nodes[node];
+        if (!from) return;
+        await backend.updateLayer(glyph, id, l.width, moveSelection(l.paths, new Set([nodeKey(path, node)]), x - from.x, y - from.y));
+        accept(await backend.glyphLayer(glyph, masterId));
+      } catch (e) {
+        onError(e);
+      }
+    });
+  }, [glyph, masterId, accept, onError]);
 
   /** Fit Curve on the selected segments (SMO-482). False when there is no curve to fit. */
   const applyFit = useCallback((action: FitAction) => {
@@ -4362,6 +4381,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : oneComp ? t("part in {glyph}", { glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
         </header>
         </>}
+        {matchShown && !editingBackground && <MastersPoints glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} paths={paths} selection={selection} locked={!!layer.glyphLocked}
+          onMove={moveMasterPoint} onTogether={setTogether} onError={onError} />}
         {colourPaint && (
           <ColourPanel key={masterId} layer={layer} paint={colourPaint} glyph={glyph} masterId={master} glyphNames={glyphNames} masterCount={masterCount ?? 1} version={version} locked={!!layer.glyphLocked}
             onSave={savePaint} onPalette={(s) => { onStructureChanged?.(s); backend.glyphLayer(glyph, masterId).then(setLayer, onError); }} onCopy={() => setCopyingColours(true)} onError={onError} />

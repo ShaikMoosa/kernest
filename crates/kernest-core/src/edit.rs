@@ -702,6 +702,50 @@ impl History {
         Ok(true)
     }
 
+    /// As [`History::apply`], and every other master whose outlines are built the
+    /// same way moves its points by the same distances, all in one step.
+    pub fn apply_together(
+        &mut self,
+        font: &mut Font,
+        glyph: &str,
+        master_id: &str,
+        after: Layer,
+    ) -> Result<bool> {
+        let followers = followers(font, glyph, master_id, &after);
+        if followers.is_empty() {
+            return self.apply(font, glyph, master_id, after);
+        }
+        if !self.apply(font, glyph, master_id, after)? {
+            return Ok(false);
+        }
+        // The edit just made is the last step of the glyph's history: the others join it.
+        let mut changes = Vec::new();
+        for mut moved in followers {
+            let key = moved.key().to_string();
+            let Some(slot) = font.glyph_mut(glyph).and_then(|g| g.layer_mut(&key)) else {
+                continue;
+            };
+            let removed = crate::tthints::reconcile(slot, &mut moved);
+            let before = std::mem::replace(slot, moved.clone());
+            self.note_removed(removed);
+            changes.push(Change::Layer {
+                glyph: glyph.into(),
+                master_id: key,
+                before: Box::new(before),
+                after: Box::new(moved),
+            });
+        }
+        if let Some(step) = self.glyph_undo.get_mut(glyph).and_then(|s| s.last_mut()) {
+            step.changes.extend(changes.iter().cloned());
+        }
+        if self.context == Scope::Font {
+            if let Some(step) = self.font_undo.last_mut() {
+                step.changes.extend(changes);
+            }
+        }
+        Ok(true)
+    }
+
     fn note_removed(&mut self, removed: usize) {
         if removed > 0 {
             self.tt_hints_removed = removed;
@@ -1042,6 +1086,75 @@ impl History {
     pub fn redo(&mut self, font: &mut Font) -> Option<Affected> {
         self.step(font, true)
     }
+}
+
+/// The other masters' layers of `glyph` with the movement from the layer as it is
+/// to `after` applied: those whose outlines are built the same way as both.
+fn followers(font: &Font, glyph: &str, master_id: &str, after: &Layer) -> Vec<Layer> {
+    let Some(g) = font.glyph(glyph) else {
+        return Vec::new();
+    };
+    let Some(before) = g
+        .layer(master_id)
+        .filter(|_| font.master(master_id).is_some())
+    else {
+        return Vec::new();
+    };
+    font.masters
+        .iter()
+        .filter(|m| m.id != master_id)
+        .filter(|m| crate::linked::refusal(font, Some(glyph), Some(&m.id)).is_none())
+        .filter_map(|m| follow(before, after, g.layer(&m.id)?))
+        .collect()
+}
+
+/// `other` with each point moved as far as it moved from `before` to `after`; None
+/// when the outlines aren't built alike, or nothing moved. Locked paths stay.
+fn follow(before: &Layer, after: &Layer, other: &Layer) -> Option<Layer> {
+    fn paths(l: &Layer) -> impl Iterator<Item = &crate::model::Path> {
+        l.shapes.iter().filter_map(|s| match s {
+            Shape::Path(p) => Some(p),
+            _ => None,
+        })
+    }
+    let alike = |a: &crate::model::Path, b: &crate::model::Path| {
+        a.closed == b.closed
+            && a.nodes.len() == b.nodes.len()
+            && a.nodes.iter().zip(&b.nodes).all(|(x, y)| x.kind == y.kind)
+    };
+    let count = paths(before).count();
+    if paths(after).count() != count
+        || paths(other).count() != count
+        || !paths(before)
+            .zip(paths(after))
+            .zip(paths(other))
+            .all(|((b, a), o)| alike(b, a) && alike(b, o))
+    {
+        return None;
+    }
+    let mut next = other.clone();
+    let mut moved = false;
+    let targets = next.shapes.iter_mut().filter_map(|s| match s {
+        Shape::Path(p) => Some(p),
+        _ => None,
+    });
+    for ((b, a), o) in paths(before).zip(paths(after)).zip(targets) {
+        if o.locked {
+            continue;
+        }
+        for ((from, to), node) in b.nodes.iter().zip(&a.nodes).zip(&mut o.nodes) {
+            let (dx, dy) = (to.x - from.x, to.y - from.y);
+            if dx != 0.0 || dy != 0.0 {
+                node.x += dx;
+                node.y += dy;
+                moved = true;
+            }
+        }
+    }
+    moved.then(|| {
+        crate::harmonize::apply_layer(&mut next);
+        next
+    })
 }
 
 /// The font without its last-change times (SMO-55), which every edit, undo and
@@ -1506,5 +1619,35 @@ mod glyph_history_tests {
         }
         assert_eq!(n, MAX_GLYPH_UNDO);
         assert_eq!(width(&f, "H"), width(&sample_font(), "H") + 20.0);
+    }
+
+    #[test]
+    fn points_moved_together_move_in_every_master_and_undo_as_one() {
+        let (mut font, bold) = crate::structure::add_master(
+            &crate::sample::sample_font(),
+            "m01",
+            "Bold",
+            &Default::default(),
+        )
+        .unwrap();
+        let mut history = History::default();
+        history.set_context(Scope::Glyph("H".into()));
+        let at = |f: &Font, id: &str| match &f.glyph("H").unwrap().layer(id).unwrap().shapes[0] {
+            Shape::Path(p) => (p.nodes[0].x, p.nodes[0].y),
+            _ => unreachable!("the sample H is drawn with paths"),
+        };
+        let (before, before_bold) = (at(&font, "m01"), at(&font, &bold));
+        let mut after = font.glyph("H").unwrap().layer("m01").unwrap().clone();
+        if let Shape::Path(p) = &mut after.shapes[0] {
+            p.nodes[0].x += 10.0;
+        }
+        assert!(history
+            .apply_together(&mut font, "H", "m01", after)
+            .unwrap());
+        assert_eq!(at(&font, "m01"), (before.0 + 10.0, before.1));
+        assert_eq!(at(&font, &bold), (before_bold.0 + 10.0, before_bold.1));
+        history.undo(&mut font);
+        assert_eq!(at(&font, "m01"), before);
+        assert_eq!(at(&font, &bold), before_bold);
     }
 }
