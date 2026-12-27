@@ -1,8 +1,8 @@
-import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { askUser } from "../lib/confirm";
-import { useSimpleMode } from "../lib/mode";
+import { useNewLayout, useSimpleMode } from "../lib/mode";
 import { HeightsDrawing } from "./HeightsDrawing";
-import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VerticalMetrics, type VirtualMaster, type NamedMetric, type Zone, type TtDeltas, type TtStem, type TtZone } from "../lib/backend";
+import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type GlyphSummary, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VirtualMaster, type NamedMetric, type Zone, type TtDeltas, type TtStem, type TtZone } from "../lib/backend";
 import { designBounds, designToUser, hasMap, userToDesign } from "../lib/axisMap";
 import { hasLabels, statStyleName } from "../lib/statName";
 import { pickMasterSource } from "../lib/desktop";
@@ -13,21 +13,16 @@ import { FS_TYPE_BITS, OS2_PARAMS, fsTypeBits, toggleFsType } from "../lib/os2Pa
 import { ForeignMasterDialog } from "./ForeignMasterDialog";
 import { pickFontSource } from "../lib/fontSources";
 import { CidSection } from "./CidSection";
+import { DetailsAside, DetailsPage } from "./font/DetailsPage";
+import { StylesPage } from "./font/StylesPage";
+import { ColoursPage } from "./font/ColoursPage";
+import { TechHead } from "./font/TechHead";
+import { MetricsPage } from "./font/MetricsPage";
+import { DateField, FamilyNameFields, Field, NameField, TokensHelp, UpmFields, VersionField } from "./font/fields";
+import { FieldError, LINE_SPACING, num } from "../lib/fontFields";
 
-/** SMO-75 · The text tokens the export fills in (kernest_core::tokens::TOKENS). */
-const TEXT_TOKENS: [string, string][] = [
-  ["familyName", "The family name (an instance's own family, if it has one)"],
-  ["styleName", "The style being exported, such as Bold"],
-  ["year", "The year of the export"],
-  ["version", "The version, such as 1.002"],
-  ["versionMajor", "The major version number"],
-  ["versionMinor", "The minor version number"],
-  ["designer", "The designer"],
-  ["manufacturer", "The manufacturer"],
-  ["vendorID", "The four-letter vendor ID"],
-];
 import { t, tn, translateMessage } from "../lib/i18n";
-import { infoGroups } from "../lib/settingsPages";
+import { infoGroups, namesPage } from "../lib/settingsPages";
 
 const AXIS_PRESETS: Axis[] = [
   { name: "Weight", tag: "wght", min: 100, default: 400, max: 900 },
@@ -65,92 +60,6 @@ function ScopeFields({ filter, label, onChange }: { filter: string; label: strin
   );
 }
 
-/** Name table IDs of the fields that can have values in other languages. */
-const NAME_IDS: Partial<Record<string, number>> = {
-  copyright: 0, trademark: 7, manufacturer: 8, designer: 9, description: 10,
-  manufacturerUrl: 11, designerUrl: 12, license: 13, licenseUrl: 14, sampleText: 19,
-};
-
-/** Windows language IDs offered for localized names. */
-const LANGUAGES: [number, string][] = [
-  [0x0401, "العربية"], [0x0405, "Čeština"], [0x0406, "Dansk"], [0x0407, "Deutsch"], [0x0408, "Ελληνικά"],
-  [0x0c0a, "Español"], [0x040c, "Français"], [0x040d, "עברית"], [0x0439, "हिन्दी"], [0x0410, "Italiano"],
-  [0x0411, "日本語"], [0x0412, "한국어"], [0x0413, "Nederlands"], [0x0415, "Polski"], [0x0416, "Português"],
-  [0x0419, "Русский"], [0x041d, "Svenska"], [0x041f, "Türkçe"], [0x0804, "中文（简体）"], [0x0404, "中文（繁體）"],
-];
-
-/**
- * The globe beside a name field (SMO-492): the field's values in other languages,
- * kept as "Name Table Entry" parameters, which export writes into the name table.
- */
-function Localized({ id, label, params, onSave }: {
-  id: number; label: string; params: CustomParameter[]; onSave: (list: CustomParameter[]) => Promise<boolean>;
-}) {
-  const head = new RegExp(`^\\s*${id}\\s+3\\s+1\\s+(\\d+)\\s*;\\s*`);
-  const rows = params.flatMap((p, i) => {
-    const m = p.name === "Name Table Entry" ? head.exec(p.value) : null;
-    return m ? [{ i, lang: Number(m[1]), value: p.value.slice(m[0].length) }] : [];
-  });
-  const entry = (lang: number, value: string) => ({ name: "Name Table Entry", value: `${id} 3 1 ${lang}; ${value}`, disabled: false });
-  const unused = LANGUAGES.filter(([code]) => !rows.some((r) => r.lang === code));
-  return (
-    <details className="fi-localized">
-      <summary className="k-caption" title={t("{name} in other languages", { name: label })}>🌐 {rows.length || ""}</summary>
-      {rows.map((r) => (
-        <div key={r.lang} className="row">
-          <span className="k-caption muted">{LANGUAGES.find(([code]) => code === r.lang)?.[1] ?? r.lang}</span>
-          <Field label={`${label} ${r.lang}`} value={r.value} width={200} mono={false} numeric={false}
-            onCommit={(v) => onSave(params.map((p, i) => (i === r.i ? entry(r.lang, v) : p)))} />
-          <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: label })} onClick={() => onSave(params.filter((_, i) => i !== r.i))}><CloseIcon size={14} /></button>
-        </div>
-      ))}
-      <select className="select" value="" aria-label={t("Add a language for {name}", { name: label })}
-        onChange={(e) => { if (e.target.value) onSave([...params, entry(Number(e.target.value), "")]); }}>
-        <option value="">{t("Add language…")}</option>
-        {unused.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-      </select>
-    </details>
-  );
-}
-
-/** Glyphs' language tags for the same languages; the family name is kept by tag. */
-const LANGUAGE_TAGS: [string, number][] = [
-  ["ARA", 0x0401], ["CSY", 0x0405], ["DAN", 0x0406], ["DEU", 0x0407], ["ELL", 0x0408],
-  ["ESP", 0x0c0a], ["FRA", 0x040c], ["IWR", 0x040d], ["HIN", 0x0439], ["ITA", 0x0410],
-  ["JAN", 0x0411], ["KOR", 0x0412], ["NLD", 0x0413], ["PLK", 0x0415], ["PTB", 0x0416],
-  ["RUS", 0x0419], ["SVE", 0x041d], ["TRK", 0x041f], ["ZHS", 0x0804], ["ZHT", 0x0404],
-];
-const languageName = (tag: string) => {
-  const code = LANGUAGE_TAGS.find(([x]) => x === tag)?.[1];
-  return LANGUAGES.find(([x]) => x === code)?.[1] ?? tag;
-};
-
-/** The globe beside the family name: it has its own field, not a Name Table Entry. */
-function LocalizedFamily({ names, onSave }: { names: Record<string, string>; onSave: (names: Record<string, string>) => Promise<boolean> }) {
-  const label = t("Family name");
-  const rows = Object.entries(names);
-  return (
-    <details className="fi-localized">
-      <summary className="k-caption" title={t("{name} in other languages", { name: label })}>🌐 {rows.length || ""}</summary>
-      {rows.map(([tag, value]) => (
-        <div key={tag} className="row">
-          <span className="k-caption muted">{languageName(tag)}</span>
-          <Field label={`${label} ${tag}`} value={value} width={200} mono={false} numeric={false}
-            onCommit={(v) => onSave({ ...names, [tag]: v })} />
-          <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: label })} onClick={() => onSave(Object.fromEntries(rows.filter(([x]) => x !== tag)))}><CloseIcon size={14} /></button>
-        </div>
-      ))}
-      <select className="select" value="" aria-label={t("Add a language for {name}", { name: label })}
-        onChange={(e) => { if (e.target.value) onSave({ ...names, [e.target.value]: "" }); }}>
-        <option value="">{t("Add language…")}</option>
-        {LANGUAGE_TAGS.filter(([tag]) => !(tag in names)).map(([tag]) => <option key={tag} value={tag}>{languageName(tag)}</option>)}
-      </select>
-    </details>
-  );
-}
-
-const num = (s: string) => Number(s.trim().replace("−", "-"));
-
 /** Design/user readouts round to 2 decimals so interpolated values stay readable. */
 const fmtCoord = (v: number) => String(Math.round(v * 100) / 100);
 
@@ -179,23 +88,6 @@ function ColorCell({ value, label, onCommit }: { value: string; label: string; o
 }
 
 let report: (label: string) => void = () => {};
-
-/** Where number fields report input that isn't a number. */
-const FieldError = createContext<(message: string) => void>(() => {});
-
-/** A text/number input that commits on Enter or blur and reverts on Escape. */
-const LINE_SPACING: { key: keyof VerticalMetrics; label: string }[] = [
-  { key: "typoAscender", label: "Typo ascender" },
-  { key: "typoDescender", label: "Typo descender" },
-  { key: "typoLineGap", label: "Typo line gap" },
-  { key: "hheaAscender", label: "hhea ascender" },
-  { key: "hheaDescender", label: "hhea descender" },
-  { key: "hheaLineGap", label: "hhea line gap" },
-  { key: "winAscent", label: "Win ascent" },
-  { key: "winDescent", label: "Win descent" },
-  { key: "underlineThickness", label: "Underline thickness" },
-  { key: "underlinePosition", label: "Underline position" },
-];
 
 /** Glyph swaps for one export: "Rename Glyphs" (a=b, …) and "Remove Glyphs" (a, …). */
 function SwapFields({ rename, remove, onChange }: { rename?: [string, string][]; remove?: string[]; onChange: (rename: [string, string][], remove: string[]) => unknown }) {
@@ -494,66 +386,19 @@ function numberList(v: string): number[] | null {
   return nums.every(Number.isFinite) ? nums : null;
 }
 
-/** Font Info › Date (SMO-32): a UTC date and time with a Now button; empty means the export time. */
-function DateField({ value, onCommit }: { value: string | null; onCommit: (v: string | null) => unknown }) {
-  // datetime-local wants "YYYY-MM-DDTHH:MM:SS"; the stored value adds a Z.
-  const shown = value ? value.replace(/Z$/, "") : "";
-  const [draft, setDraft] = useState(shown);
-  useEffect(() => setDraft(shown), [shown]);
-  const commit = (v: string) => { if (v !== shown) onCommit(v ? `${v}Z` : null); };
-  return (
-    <div className="info-field fi-date" title={t("Date: when the font was made, in UTC. It goes into the head table as the creation date; empty uses the export time.")}>
-      <span className="k-caption muted">{t("Date")} (UTC)</span>
-      <span className="fi-date-row">
-        <input type="datetime-local" step={1} className="input input-sm" aria-label={t("Date")} value={draft}
-          onChange={(e) => setDraft(e.target.value)} onBlur={(e) => commit(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") commit((e.target as HTMLInputElement).value); if (e.key === "Escape") setDraft(shown); }} />
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onCommit(new Date().toISOString().slice(0, 19) + "Z")}>{t("Now")}</button>
-        {value && <button type="button" className="btn btn-ghost btn-sm" aria-label={t("Clear date")} title={t("Clear date")} onClick={() => onCommit(null)}>×</button>}
-      </span>
-    </div>
-  );
-}
-
-function Field({ value, onCommit, width = 72, mono = true, label, numeric = true, placeholder }: {
-  /** Returning (a promise of) false means the value was refused: the field shows the old one again. */
-  value: string | number; onCommit: (v: string) => unknown; width?: number; mono?: boolean; label: string; numeric?: boolean;
-  /** Shown when empty; a numeric field with a placeholder accepts empty (meaning automatic). */
-  placeholder?: string;
-}) {
-  const shown = String(value);
-  const [text, setText] = useState(shown);
-  useEffect(() => setText(shown), [shown]);
-  const report = useContext(FieldError);
-  const commit = (v: string) => {
-    if (v === shown) return;
-    // Number fields only take numbers: say so instead of sending garbage.
-    if (numeric && v.trim() !== "" && !Number.isFinite(num(v))) {
-      setText(shown);
-      return report(t("{name}: enter a number.", { name: label }));
-    }
-    if (numeric && v.trim() === "" && placeholder === undefined) {
-      setText(shown);
-      return report(t("{name}: enter a number.", { name: label }));
-    }
-    Promise.resolve(onCommit(v)).then((ok) => { if (ok === false) setText(shown); }, () => setText(shown));
-  };
-  return (
-    <input
-      aria-label={label}
-      className={`metric-input${mono ? "" : " text-field"}`}
-      style={{ width }}
-      value={text}
-      placeholder={placeholder}
-      inputMode={numeric ? "decimal" : undefined}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={(e) => commit(e.currentTarget.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-        if (e.key === "Escape") { setText(shown); (e.target as HTMLInputElement).blur(); }
-      }}
-    />
-  );
+/** A number for each axis of a place. A component, so a caller's handler isn't read while rendering. */
+function LocationFields({ axes, loc, prefix, onChange }: { axes: Axis[]; loc: Location; prefix: string; onChange: (loc: Location) => void }) {
+  return axes.map((a) => {
+    // Locations are design-space; the fallback is the mapped design default, not the user one.
+    const design = loc[a.tag] ?? designBounds(a)[1];
+    return (
+      <label key={a.tag} className="info-field">
+        <span className="k-caption muted">{a.tag}</span>
+        <Field label={`${prefix} ${a.name}`} value={design} onCommit={(v) => onChange({ ...loc, [a.tag]: num(v) })} />
+        {hasMap(a) && <span className="k-caption muted axis-user">{t("user {value}", { value: fmtCoord(designToUser(a, design)) })}</span>}
+      </label>
+    );
+  });
 }
 
 interface Props {
@@ -562,11 +407,24 @@ interface Props {
   onGroup: (group: string) => void;
   /** Goes up when a page is asked for from outside, which drops a typed filter. */
   asked: number;
+  /** What that page is filtered to, or "" for the whole page. */
+  askedFind: string;
+  /** Said once that filter is in the box, so opening the page again starts unfiltered. */
+  onFound: (find: string) => void;
   version: number;
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
   onGenerateInstances: () => void;
+  onImportFeatures: () => void;
+  /** The font's glyphs in the shown master, for the colour samples. */
+  glyphs: GlyphSummary[];
 }
+
+/** The new layout's two lists of pages (docs/redesign-plan.md, stage 6). */
+const navGroups = () => [
+  { label: t("About"), ids: ["general", "lines", "features", "exports", "colours", "notes"] },
+  { label: t("For experts"), ids: ["tech", "order", "masters"] },
+];
 
 /** S10/S11 · Font Info: general info, axes, masters and instances. */
 function AddOs2Param({ onAdd }: { onAdd: (p: CustomParameter) => unknown }) {
@@ -895,16 +753,22 @@ function TtSettings({ params, masters, onSave }: { params: CustomParameter[]; ma
   );
 }
 
-export function FontInfoView({ version, group, onGroup: setGroup, asked, onChanged, onError, onGenerateInstances }: Props) {
+export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFind, onFound, onChanged, onError, onGenerateInstances, onImportFeatures, glyphs }: Props) {
   const simple = useSimpleMode();
+  const newLayout = useNewLayout();
   const [picked, setPicked] = useState(0);
   const [info, setInfo] = useState<FontInfo | null>(null);
-  const [settingsFilter, setSettingsFilter] = useState("");
+  const [settingsFilter, setSettingsFilter] = useState(askedFind);
   // Adjusted while rendering, so the page asked for never shows filtered first.
   const [answered, setAnswered] = useState(asked);
-  if (asked !== answered) { setAnswered(asked); setSettingsFilter(""); }
+  if (asked !== answered) { setAnswered(asked); setSettingsFilter(askedFind); }
   const [notesPreview, setNotesPreview] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const noneRef = useRef<HTMLDivElement>(null);
+  // Draws again, so the search filter sees what has just loaded.
+  const [, setLoaded] = useState(0);
+  const refilter = useCallback(() => setLoaded((n) => n + 1), []);
+  useEffect(() => { if (askedFind) onFound(""); }, [askedFind, onFound]);
   // Filter settings: every section whose labels or values mention the text, across all groups.
   useEffect(() => {
     const root = scrollRef.current;
@@ -913,8 +777,15 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
     for (const el of root.querySelectorAll<HTMLElement>("[data-group]")) {
       if (!q) { el.hidden = false; continue; }
       const values = [...el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].map((i) => i.value).join(" ");
-      el.hidden = !`${el.textContent ?? ""} ${values}`.toLowerCase().includes(q);
+      // The new layout also finds a field by what only its tooltip or screen reader name says,
+      // and a whole page by its name, old or new.
+      const names = !newLayout ? "" : [el, ...el.querySelectorAll("[aria-label], [placeholder], [title], [data-find]")]
+        .map((e) => `${e.getAttribute("aria-label") ?? ""} ${e.getAttribute("placeholder") ?? ""} ${e.getAttribute("title") ?? ""} ${e.getAttribute("data-find") ?? ""}`).join(" ");
+      el.hidden = !`${el.textContent ?? ""} ${values} ${names}`.toLowerCase().includes(q)
+        && !(newLayout && namesPage(el.dataset.group ?? "", q));
     }
+    // A font without the thing asked for would show a blank page.
+    if (noneRef.current) noneRef.current.hidden = !q || !!root.querySelector("[data-group]:not([hidden])");
   });
   // Drafts while editing axes or instances. A ref mirrors them so commits that land
   // in the same instant (blur, then click Apply) always build on the latest draft.
@@ -963,18 +834,13 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
   const instDraft = instances ?? info.instances;
   const curVf = () => drafts.current.variableFonts ?? info.variableFonts;
   const vfDraft = variableFonts ?? info.variableFonts;
-  const locFields = (loc: Location, onChange: (loc: Location) => void, prefix: string) =>
-    info.axes.map((a) => {
-      // Locations are design-space; the fallback is the mapped design default, not the user one.
-      const design = loc[a.tag] ?? designBounds(a)[1];
-      return (
-        <label key={a.tag} className="info-field">
-          <span className="k-caption muted">{a.tag}</span>
-          <Field label={`${prefix} ${a.name}`} value={design} onCommit={(v) => onChange({ ...loc, [a.tag]: num(v) })} />
-          {hasMap(a) && <span className="k-caption muted axis-user">{t("user {value}", { value: fmtCoord(designToUser(a, design)) })}</span>}
-        </label>
-      );
-    });
+  // The new Styles page saves at once. The draft holds the newest list meanwhile,
+  // so a second change made before the first is saved builds on it.
+  const commitInstances = async (next: Instance[]) => {
+    setInstances(next);
+    await apply(() => backend.setInstances(next));
+    if (drafts.current.instances === next) setInstances(null);
+  };
   const updateMaster = (m: MasterView, patch: Partial<{ name: string; location: Location; metrics: Metrics }>) =>
     apply(() => backend.updateMaster(m.id, patch.name ?? m.name, patch.location ?? m.location, patch.metrics ?? m.metrics));
 
@@ -1003,6 +869,12 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
     }
   };
 
+  // "Heights and lines" is the new layout's; the old one keeps those numbers with the masters.
+  // Each layout files some settings elsewhere, so a page asked for by the other's name still opens.
+  const moved: Record<string, string> = newLayout
+    ? { axes: "masters", params: "tech", other: "tech" }
+    : { lines: "masters", order: "other", tech: "other", colours: "other" };
+  const page = moved[group] ?? group;
   const counts: Partial<Record<string, number>> = {
     axes: info.axes.length,
     masters: info.masters.length,
@@ -1010,24 +882,196 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
     params: info.customParameters.length,
   };
 
+  const pages = (ids?: readonly string[]) => {
+    const all = infoGroups(newLayout).map(({ id, label }) => ({ id, label, count: counts[id] })).filter(({ id, count }) => !(simple && id === "params" && !count));
+    return ids ? ids.flatMap((id) => all.filter((p) => p.id === id)) : all;
+  };
+
+  const perMaster = info.palettes.length > 0 && info.masters.length > 1 && (
+    <div className="fi-master-palettes">
+      <h3 className="k-label">{t("Per-master colours")}</h3>
+      <p className="k-caption muted">{t("Give a master its own palette to make colour vary between masters in a variable font.")}</p>
+      {info.masters.map((m) => {
+        const override = info.masterPalettes[m.id];
+        return (
+          <div key={m.id} className="fi-master-palette">
+            <label className="check-row">
+              <input type="checkbox" checked={!!override}
+                onChange={(e) => apply(() => backend.setMasterPalettes(m.id, e.target.checked ? info.palettes.map((p) => [...p]) : null))} />
+              <span className="k-body">{m.name}</span>
+            </label>
+            {override && (
+              <table className="fi-table">
+                <thead><tr>
+                  <th>{t("Colour")}</th>
+                  {override.map((_, p) => <th key={p}>{t("Palette {n}", { n: p + 1 })}</th>)}
+                </tr></thead>
+                <tbody>
+                  {override[0].map((_, c) => (
+                    <tr key={c}>
+                      <td className="k-caption muted">{c + 1}</td>
+                      {override.map((pal, p) => (
+                        <td key={p}>
+                          <ColorCell value={pal[c]} label={t("{master}, palette {p}, colour {c}", { master: m.name, p: p + 1, c: c + 1 })}
+                            onCommit={(v) => apply(() => backend.setMasterPalettes(m.id, override.map((q, j) => (j === p ? q.map((x, k) => (k === c ? v : x)) : q))))} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+  // One style's settings; the new Styles page asks for the less common ones only.
+  const changeInstances = newLayout ? commitInstances : setInstances;
+  const instanceEditor = (it: Instance, i: number, full: boolean) => {
+    const patch = (p: Partial<Instance>) => changeInstances(curInst().map((x, j) => (j === i ? { ...x, ...p } : x)));
+    const link = it.styleLink;
+    const kind = link ? (link.bold && link.italic ? "boldItalic" : link.bold ? "bold" : "italic") : "";
+    const setKind = (k: string) => patch({
+      styleLink: k === "" ? undefined : { bold: k === "bold" || k === "boldItalic", italic: k === "italic" || k === "boldItalic", base: link?.base ?? "" },
+    });
+    return (
+    <div key={i} className="fi-row fi-instance">
+      {full && (
+        <>
+          <label className="info-field"><span className="k-caption muted">{t("Name")}</span>
+            <Field label={t("Instance name")} value={it.name} width={160} mono={false} numeric={false} onCommit={(v) => patch({ name: v })} />
+          </label>
+        </>
+      )}
+      <label className="info-field" title={t("Export this instance as part of another family, such as Lexend Deca. Empty uses the font's family name.")}><span className="k-caption muted">{t("Family name")}</span>
+        <Field label={t("Instance family name")} value={it.familyName ?? ""} width={160} mono={false} numeric={false} placeholder={info.familyName} onCommit={(v) => {
+          const f = v.trim();
+          if ([...f].length > 63) { onError(t("Family name \"{name}\" is too long; use at most 63 characters.", { name: f })); return false; }
+          patch({ familyName: f === "" ? undefined : f });
+        }} />
+      </label>
+      {hasLabels(axesDraft) && (
+        <span className="k-caption muted axis-user" title={t("The style name apps show for this instance, from the axis value names.")}>
+          {t("STAT name: {name}", { name: statStyleName(axesDraft, it, instDraft) })}
+        </span>
+      )}
+      {hasLabels(axesDraft) && (
+        <fieldset className="fi-elidable" title={t("Marks the axis value name at this instance's location as one apps may leave out, like Regular on the weight axis (Elidable STAT Axis Value Name).")}>
+          <legend className="k-caption muted">{t("Elidable")}</legend>
+          {axesDraft.filter((a) => (a.labels?.length ?? 0) > 0).map((a) => {
+            const on = (it.names?.elidableStatAxes ?? []).includes(a.tag);
+            return (
+              <label key={a.tag} className="check-row">
+                <input type="checkbox" checked={on} aria-label={t("Elidable {axis} name for {name}", { axis: a.name, name: it.name })} onChange={(e) => {
+                  const rest = (it.names?.elidableStatAxes ?? []).filter((x) => x !== a.tag);
+                  const list = e.target.checked ? [...rest, a.tag] : rest;
+                  patch({ names: { ...it.names, elidableStatAxes: list.length ? list : undefined } });
+                }} />
+                <span className="k-caption">{a.name}</span>
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
+      {hasLabels(axesDraft) && (
+        <label className="info-field" title={t("For an instance that differs from the origin on one axis only: its style name becomes the STAT entry of that axis (Style Name as STAT entry).")}>
+          <span className="k-caption muted">{t("Style name as STAT entry")}</span>
+          <select className="select" aria-label={t("Style name as STAT entry for {name}", { name: it.name })} value={it.names?.styleNameStatAxis ?? ""}
+            onChange={(e) => patch({ names: { ...it.names, styleNameStatAxis: e.target.value || undefined } })}>
+            <option value="">{t("None")}</option>
+            {axesDraft.map((a) => <option key={a.tag} value={a.tag}>{a.name}</option>)}
+          </select>
+        </label>
+      )}
+      <LocationFields axes={info.axes} loc={it.location} onChange={(loc) => patch({ location: loc })} prefix={it.name} />
+      {info.masters.length > 1 && info.axes.some((a) => {
+        const at = (l: Location) => l[a.tag] ?? designBounds(a)[1];
+        const span = info.masters.map((m) => at(m.location));
+        return at(it.location) < Math.min(...span) || at(it.location) > Math.max(...span);
+      }) && (
+        <span className="k-caption muted fi-instance-note">{t("Outside the masters: extrapolated, and only in static fonts.")}</span>
+      )}
+      <label className="info-field" title={t("OS/2 weight class, 100 (Thin) to 900 (Black). Empty picks it from the weight axis.")}><span className="k-caption muted">{t("Weight class")}</span>
+        <Field label={t("Weight class")} value={it.weightClass ?? ""} width={88} placeholder={t("Automatic")} onCommit={(v) => {
+          if (v.trim() === "") return patch({ weightClass: undefined });
+          const n = num(v);
+          if (!Number.isInteger(n) || n < 1 || n > 1000) { onError(t("Weight class must be a whole number from 1 to 1000.")); return false; }
+          patch({ weightClass: n });
+        }} />
+      </label>
+      <label className="info-field" title={t("OS/2 width class, 1 (ultra-condensed) to 9 (ultra-expanded). Empty picks it from the width axis.")}><span className="k-caption muted">{t("Width class")}</span>
+        <Field label={t("Width class")} value={it.widthClass ?? ""} width={88} placeholder={t("Automatic")} onCommit={(v) => {
+          if (v.trim() === "") return patch({ widthClass: undefined });
+          const n = num(v);
+          if (!Number.isInteger(n) || n < 1 || n > 9) { onError(t("Width class must be a whole number from 1 to 9.")); return false; }
+          patch({ widthClass: n });
+        }} />
+      </label>
+      {full && (
+        <>
+          <label className="info-field" title={t("Links this instance as the bold or italic of another, so apps group them into one family.")}><span className="k-caption muted">{t("Style link")}</span>
+            <select className="select" value={kind} aria-label={t("Style link")} onChange={(e) => setKind(e.target.value)}>
+              <option value="">{t("None")}</option>
+              <option value="bold">{t("Bold")}</option>
+              <option value="italic">{t("Italic")}</option>
+              <option value="boldItalic">{t("Bold Italic")}</option>
+            </select>
+          </label>
+          {kind !== "" && (
+            <label className="info-field"><span className="k-caption muted">{t("Style of")}</span>
+              <select className="select" value={link?.base ?? ""} aria-label={t("Style of")} onChange={(e) => patch({ styleLink: { bold: link?.bold ?? false, italic: link?.italic ?? false, base: e.target.value } })}>
+                <option value="">{t("This family")}</option>
+                {instDraft.filter((_, j) => j !== i).map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
+              </select>
+            </label>
+          )}
+          <label className="check-row fi-export" title={t("Export this instance as a static font")}>
+            <input type="checkbox" checked={it.export !== false} aria-label={t("Export {name}", { name: it.name })}
+              onChange={(e) => patch({ export: e.target.checked })} />
+            <span className="k-caption">{t("Export")}</span>
+          </label>
+          <label className="check-row fi-export" title={t("Autohint this instance's TrueType fonts when the export turns hinting on (Autohint). Off exports it unhinted.")}>
+            <input type="checkbox" checked={it.autohint !== false} aria-label={t("Autohint {name}", { name: it.name })}
+              onChange={(e) => patch({ autohint: e.target.checked ? undefined : false })} />
+            <span className="k-caption">{t("Autohint")}</span>
+          </label>
+          <span className="spacer" />
+        </>
+      )}
+      <SwapFields rename={it.renameGlyphs} remove={it.removeGlyphs} onChange={(renameGlyphs, removeGlyphs) => patch({ renameGlyphs, removeGlyphs })} />
+      {full && <button className="icon-btn" aria-label={t("Remove {name}", { name: it.name })} title={t("Remove instance")} onClick={() => setInstances(curInst().filter((_, j) => j !== i))}><CloseIcon size={14} /></button>}
+      <NamingFields names={it.names} instance={it.name} onChange={(names) => patch({ names })} />
+      <GlyphProcessingFields value={it} rename={it.renameGlyphs} remove={it.removeGlyphs} owner={it.name} variable={false} onChange={(p) => patch(p)} />
+      <FeatureCodeFields params={it.featureParameters} owner={it.name} onChange={(featureParameters) => patch({ featureParameters })} />
+      <InstanceParamsFields params={it.customParameters} onChange={(list) => patch({ customParameters: list.length ? list : undefined })} />
+    </div>
+    );
+  };
+
   return (
     <FieldError.Provider value={onError}>
-    <div className="fontinfo">
+    <div className={`fontinfo${newLayout ? " is-new" : ""}`}>
       <nav className="fi-nav" aria-label={t("Font settings sections")}>
-        <h1 className="fi-title">{t("Font settings")}</h1>
+        <h1 className="fi-title">{newLayout ? t("Font") : t("Font settings")}</h1>
         <label className="search fi-filter">
           <SearchIcon />
-          <input placeholder={t("Filter settings")} value={settingsFilter} onChange={(e) => setSettingsFilter(e.target.value)} aria-label={t("Filter settings")} />
+          <input placeholder={newLayout ? t("Find a setting") : t("Filter settings")} value={settingsFilter} onChange={(e) => setSettingsFilter(e.target.value)} aria-label={newLayout ? t("Find a setting") : t("Filter settings")} />
         </label>
-        {infoGroups().map(({ id, label }) => ({ id, label, count: counts[id] })).filter(({ id, count }) => !(simple && id === "params" && !count)).map(({ id, label, count }) => (
-          <button key={id} type="button" className={`list-item${group === id && !settingsFilter.trim() ? " is-selected" : ""}`} aria-current={group === id ? "page" : undefined}
-            onClick={() => { setGroup(id); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}>
-            <span>{label}</span>
-            {count ? <span className="list-meta">{count}</span> : null}
-          </button>
+        {(newLayout ? navGroups() : [null]).map((set) => (
+          <Fragment key={set?.label ?? "all"}>
+            {set && <span className="k-overline muted">{set.label}</span>}
+            {pages(set?.ids).map(({ id, label, count }) => (
+              <button key={id} type="button" className={`list-item${page === id && !settingsFilter.trim() ? " is-selected" : ""}`} aria-current={page === id ? "page" : undefined}
+                onClick={() => { setGroup(id); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}>
+                <span>{label}</span>
+                {count ? <span className="list-meta">{count}</span> : null}
+              </button>
+            ))}
+          </Fragment>
         ))}
       </nav>
-      <div className="fontinfo-scroll" ref={scrollRef} data-show={settingsFilter.trim() ? "all" : group}>
+      <div className="fontinfo-scroll" ref={scrollRef} data-show={settingsFilter.trim() ? "all" : page}>
         {(info.warnings.length > 0 || info.incompatible > 0) && (
           <div className="fi-warnings" role="status">
             {info.warnings.map((w) => <p key={w} className="notice notice-warning k-label">⚠ {translateMessage(w)}</p>)}
@@ -1037,88 +1081,70 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           </div>
         )}
 
-        <section className="fi-section" data-group="general" aria-labelledby="fi-general">
-          <h2 id="fi-general" className="k-subtitle">{t("General")}</h2>
-          <p className="k-caption muted">{t("Names and numbers that go into the exported font.")}</p>
-          <div className="fi-row fi-row-top">
-            <label className="info-field"><span className="k-caption muted">{t("Family name")}</span>
-              <Field label={t("Family name")} value={info.familyName} width={260} mono={false} numeric={false}
-                onCommit={(v) => apply(() => backend.setFontInfo(v, info.unitsPerEm, info.versionMajor, info.versionMinor))} />
-              <LocalizedFamily names={info.localizedFamilyNames ?? {}} onSave={(names) => apply(() => backend.setLocalizedFamilyNames(names))} />
-            </label>
-            <label className="info-field"><span className="k-caption muted">{t("Units per em")}</span>
-              <Field label={t("Units per em")} value={info.unitsPerEm} onCommit={(v) => {
-                const upm = num(v);
-                if (!Number.isInteger(upm) || upm < 16 || upm > 16384) { onError(t("Units per em must be a whole number between 16 and 16384.")); return false; }
-                return apply(() => backend.setFontInfo(info.familyName, upm, info.versionMajor, info.versionMinor));
-              }} />
-              <span className="k-caption muted" title={t("Outlines, metrics and kerning are scaled with it. You can undo this.")}>{t("Scale the font to")}</span>
-              <Field label={t("Scale the font to")} value="" width={72} placeholder="2000" onCommit={(v) => (v.trim() ? apply(() => backend.scaleUpm(Math.round(num(v)))) : undefined)} />
-              </label>
-            <DateField value={info.date ?? null} onCommit={(v) => apply(() => backend.setFontDate(v))} />
-            <label className="info-field"><span className="k-caption muted">{t("Version")}</span>
-              <Field label={t("Version")} value={`${info.versionMajor}.${String(info.versionMinor).padStart(3, "0")}`} numeric={false}
-                onCommit={(v) => {
-                  const m = v.trim().match(/^(\d+)(?:\.(\d+))?$/);
-                  if (!m) { onError(t("Write the version as major.minor, e.g. 1.002.")); return false; }
-                  return apply(() => backend.setFontInfo(info.familyName, info.unitsPerEm, Number(m[1]), Number(m[2] ?? 0)));
-                }} />
-            </label>
+        {newLayout && (
+          <div ref={noneRef} className="fi-none" hidden>
+            <p className="k-body">{t("No setting in this font matches “{query}”.", { query: settingsFilter.trim() })}</p>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSettingsFilter("")}>{t("Show the page")}</button>
           </div>
-          <h3 className="k-body-strong fi-group">{t("Credits and licence")}</h3>
-          <div className="fi-grid">
-            {([
-              ["designer", "Designer", 200],
-              ["designerUrl", "Designer URL", 240],
-              ["manufacturer", "Manufacturer", 200],
-              ["manufacturerUrl", "Manufacturer URL", 240],
-              ["copyright", "Copyright", 280],
-              ["vendorId", "Vendor ID", 96],
-              ["license", "License", 280],
-              ["licenseUrl", "License URL", 240],
-              ["trademark", "Trademark", 240],
-            ] as const).map(([key, en, width]) => { const label = t(en); return (
-              <label key={key} className="info-field"><span className="k-caption muted">{label}</span>
-                <Field label={label} value={info.names[key]} width={width} mono={false} numeric={false}
-                  onCommit={(v) => apply(() => backend.setFontNames({ ...info.names, [key]: v }))} />
-                {NAME_IDS[key] !== undefined && <Localized id={NAME_IDS[key]} label={label} params={info.customParameters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />}
-              </label>
-            ); })}
-          </div>
-        </section>
+        )}
+        {newLayout ? <DetailsPage info={info} apply={apply} /> : (
+          <>
+            <section className="fi-section" data-group="general" aria-labelledby="fi-general">
+              <h2 id="fi-general" className="k-subtitle">{t("General")}</h2>
+              <p className="k-caption muted">{t("Names and numbers that go into the exported font.")}</p>
+              <div className="fi-row fi-row-top">
+                <label className="info-field"><span className="k-caption muted">{t("Family name")}</span>
+                  <FamilyNameFields info={info} apply={apply} width={260} />
+                </label>
+                <label className="info-field"><span className="k-caption muted">{t("Units per em")}</span>
+                  <UpmFields info={info} apply={apply} />
+                  </label>
+                <DateField value={info.date ?? null} onCommit={(v) => apply(() => backend.setFontDate(v))} />
+                <label className="info-field"><span className="k-caption muted">{t("Version")}</span>
+                  <VersionField info={info} apply={apply} />
+                </label>
+              </div>
+              <h3 className="k-body-strong fi-group">{t("Credits and licence")}</h3>
+              <div className="fi-grid">
+                {([
+                  ["designer", "Designer", 200],
+                  ["designerUrl", "Designer URL", 240],
+                  ["manufacturer", "Manufacturer", 200],
+                  ["manufacturerUrl", "Manufacturer URL", 240],
+                  ["copyright", "Copyright", 280],
+                  ["vendorId", "Vendor ID", 96],
+                  ["license", "License", 280],
+                  ["licenseUrl", "License URL", 240],
+                  ["trademark", "Trademark", 240],
+                ] as const).map(([key, en, width]) => { const label = t(en); return (
+                  <NameField key={key} info={info} apply={apply} id={key} label={label} width={width} />
+                ); })}
+              </div>
+            </section>
 
-        <section className="fi-section" data-group="general" aria-labelledby="fi-texts">
-          <h2 id="fi-texts" className="k-subtitle">{t("Description and sample")}</h2>
-          <div className="fi-grid is-single">
-            {([
-              ["description", "Description", 320],
-              ["sampleText", "Sample text", 320],
-            ] as const).map(([key, en, width]) => { const label = t(en); return (
-              <label key={key} className="info-field"><span className="k-caption muted">{label}</span>
-                <Field label={label} value={info.names[key]} width={width} mono={false} numeric={false}
-                  onCommit={(v) => apply(() => backend.setFontNames({ ...info.names, [key]: v }))} />
-                {NAME_IDS[key] !== undefined && <Localized id={NAME_IDS[key]} label={label} params={info.customParameters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />}
-              </label>
-            ); })}
-          </div>
-          <p className="k-caption muted">{t("These names go into the exported font's name table. Leave a field empty to leave it out.")}</p>
-          <details className="fi-tokens">
-            <summary className="k-caption">{t("Text tokens")}</summary>
-            <p className="k-caption muted">{t("Write a token in any of these fields, or in a Name Table Entry parameter, and the export fills it in for each font. Tokens it doesn't know stay as written, and the export says so. For example:")} <code>{"© {{{year}}} {{{familyName}}}"}</code></p>
-            <dl className="fi-token-list">
-              {TEXT_TOKENS.map(([token, help]) => (
-                <div key={token}>
-                  <dt><code>{`{{{${token}}}}`}</code></dt>
-                  <dd className="k-caption muted">{t(help)}</dd>
-                </div>
-              ))}
-            </dl>
-          </details>
-        </section>
+            <section className="fi-section" data-group="general" aria-labelledby="fi-texts">
+              <h2 id="fi-texts" className="k-subtitle">{t("Description and sample")}</h2>
+              <div className="fi-grid is-single">
+                {([
+                  ["description", "Description", 320],
+                  ["sampleText", "Sample text", 320],
+                ] as const).map(([key, en, width]) => { const label = t(en); return (
+                  <NameField key={key} info={info} apply={apply} id={key} label={label} width={width} />
+                ); })}
+              </div>
+              <p className="k-caption muted">{t("These names go into the exported font's name table. Leave a field empty to leave it out.")}</p>
+              <TokensHelp />
+            </section>
+          </>
+        )}
 
-        {(!simple || !!info.cid) && <CidSection info={info} apply={apply} />}
+        {newLayout && <MetricsPage info={info} apply={apply} version={version} together={together} onTogether={setTogether}
+          onMore={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />}
 
-        <section className="fi-section" data-group="axes" aria-labelledby="fi-axes">
+        {newLayout && <TechHead masters={info.masters} onMasters={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />}
+        {(!simple || !!info.cid) && <CidSection info={info} apply={apply} group={newLayout ? "tech" : "general"} />}
+
+        <section className="fi-section" data-group={newLayout ? "masters" : "axes"} aria-labelledby="fi-axes">
           <div className="fi-head">
             <h2 id="fi-axes" className="k-subtitle">{t("Axes")}</h2>
             <span className="spacer" />
@@ -1349,7 +1375,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
                 <label className="info-field" title={t("A glyph drawn as this master's icon in the master switcher")}><span className="k-caption muted">{t("Icon glyph")}</span>
                   <Field label={t("Icon glyph of {name}", { name: m.name })} value={m.iconGlyph ?? ""} width={80} mono={false} numeric={false} onCommit={(v) => apply(() => backend.setMasterIcon(m.id, v.trim() || null))} />
                 </label>
-                {locFields(m.location, (loc) => updateMaster(m, { location: loc }), `${m.name}`)}
+                <LocationFields axes={info.axes} loc={m.location} onChange={(loc) => updateMaster(m, { location: loc })} prefix={`${m.name}`} />
                 <span className="info-sep" />
                 {(["ascender", "capHeight", "xHeight", "descender", "italicAngle"] as const).map((k) => (
                   <label key={k} className="info-field">
@@ -1520,7 +1546,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
                 <label className="info-field"><span className="k-caption muted">{t("Name")}</span>
                   <Field label={t("Virtual master name")} value={vm.name} width={160} mono={false} numeric={false} onCommit={(v) => put({ name: v })} />
                 </label>
-                {locFields(vm.location, (loc) => put({ location: loc }), vm.name)}
+                <LocationFields axes={info.axes} loc={vm.location} onChange={(loc) => put({ location: loc })} prefix={vm.name} />
                 <span className="spacer" />
                 <button className="icon-btn" aria-label={t("Remove {name}", { name: vm.name })} title={t("Remove virtual master")}
                   onClick={() => apply(() => backend.setVirtualMasters(info.virtualMasters.filter((_, j) => j !== i)))}><CloseIcon size={14} /></button>
@@ -1539,7 +1565,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
                     <option value="">{t("Nothing (empty master)")}</option>
                   </select>
                 </label>
-                {locFields(adding.location, (loc) => setAdding({ ...adding, location: loc }), t("New master"))}
+                <LocationFields axes={info.axes} loc={adding.location} onChange={(loc) => setAdding({ ...adding, location: loc })} prefix={t("New master")} />
                 <span className="spacer" />
                 <button className="btn btn-secondary btn-sm" onClick={() => setAdding(null)}>{t("Cancel")}</button>
                 <button className="btn btn-primary btn-sm" onClick={async () => { if (await apply(() => backend.addMaster(adding.copyFrom, adding.name, adding.location))) setAdding(null); }}>{t("Add")}</button>
@@ -1549,11 +1575,17 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           )}
         </section>
 
+        {newLayout ? (
+          <StylesPage info={info} list={instDraft} picked={picked} onPick={setPicked} onChange={commitInstances} version={version}
+            onAsMaster={(it) => apply(() => backend.addMasterAtInstance(it.name, it.location))} onGenerate={onGenerateInstances}
+            onAxes={() => { setGroup("axes"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}
+            expert={(it, i) => instanceEditor(it, i, false)} />
+        ) : (
         <section className="fi-section" data-group="exports" aria-labelledby="fi-instances">
           <div className="fi-head">
             <h2 id="fi-instances" className="k-subtitle">{t("Styles (instances)")}</h2>
             <span className="spacer" />
-            <button className="btn btn-secondary btn-sm" disabled={curInst().length === 0}
+            <button className="btn btn-secondary btn-sm" disabled={instDraft.length === 0}
               title={t("Interpolate one master per instance and open them as a new unsaved font.")}
               onClick={onGenerateInstances}>
               {t("Generate as New Font")}
@@ -1622,119 +1654,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           )}
           {instDraft.length === 0 ? (
             <p className="k-caption muted">{t("No instances. Instances are the named styles (e.g. SemiBold) that get exported.")}</p>
-          ) : instDraft.map((it, i) => {
-            if (i !== Math.min(picked, instDraft.length - 1)) return null;
-            const patch = (p: Partial<Instance>) => setInstances(curInst().map((x, j) => (j === i ? { ...x, ...p } : x)));
-            const link = it.styleLink;
-            const kind = link ? (link.bold && link.italic ? "boldItalic" : link.bold ? "bold" : "italic") : "";
-            const setKind = (k: string) => patch({
-              styleLink: k === "" ? undefined : { bold: k === "bold" || k === "boldItalic", italic: k === "italic" || k === "boldItalic", base: link?.base ?? "" },
-            });
-            return (
-            <div key={i} className="fi-row fi-instance">
-              <label className="info-field"><span className="k-caption muted">{t("Name")}</span>
-                <Field label={t("Instance name")} value={it.name} width={160} mono={false} numeric={false} onCommit={(v) => patch({ name: v })} />
-              </label>
-              <label className="info-field" title={t("Export this instance as part of another family, such as Lexend Deca. Empty uses the font's family name.")}><span className="k-caption muted">{t("Family name")}</span>
-                <Field label={t("Instance family name")} value={it.familyName ?? ""} width={160} mono={false} numeric={false} placeholder={info.familyName} onCommit={(v) => {
-                  const f = v.trim();
-                  if ([...f].length > 63) { onError(t("Family name \"{name}\" is too long; use at most 63 characters.", { name: f })); return false; }
-                  patch({ familyName: f === "" ? undefined : f });
-                }} />
-              </label>
-              {hasLabels(axesDraft) && (
-                <span className="k-caption muted axis-user" title={t("The style name apps show for this instance, from the axis value names.")}>
-                  {t("STAT name: {name}", { name: statStyleName(axesDraft, it, instDraft) })}
-                </span>
-              )}
-              {hasLabels(axesDraft) && (
-                <fieldset className="fi-elidable" title={t("Marks the axis value name at this instance's location as one apps may leave out, like Regular on the weight axis (Elidable STAT Axis Value Name).")}>
-                  <legend className="k-caption muted">{t("Elidable")}</legend>
-                  {axesDraft.filter((a) => (a.labels?.length ?? 0) > 0).map((a) => {
-                    const on = (it.names?.elidableStatAxes ?? []).includes(a.tag);
-                    return (
-                      <label key={a.tag} className="check-row">
-                        <input type="checkbox" checked={on} aria-label={t("Elidable {axis} name for {name}", { axis: a.name, name: it.name })} onChange={(e) => {
-                          const rest = (it.names?.elidableStatAxes ?? []).filter((x) => x !== a.tag);
-                          const list = e.target.checked ? [...rest, a.tag] : rest;
-                          patch({ names: { ...it.names, elidableStatAxes: list.length ? list : undefined } });
-                        }} />
-                        <span className="k-caption">{a.name}</span>
-                      </label>
-                    );
-                  })}
-                </fieldset>
-              )}
-              {hasLabels(axesDraft) && (
-                <label className="info-field" title={t("For an instance that differs from the origin on one axis only: its style name becomes the STAT entry of that axis (Style Name as STAT entry).")}>
-                  <span className="k-caption muted">{t("Style name as STAT entry")}</span>
-                  <select className="select" aria-label={t("Style name as STAT entry for {name}", { name: it.name })} value={it.names?.styleNameStatAxis ?? ""}
-                    onChange={(e) => patch({ names: { ...it.names, styleNameStatAxis: e.target.value || undefined } })}>
-                    <option value="">{t("None")}</option>
-                    {axesDraft.map((a) => <option key={a.tag} value={a.tag}>{a.name}</option>)}
-                  </select>
-                </label>
-              )}
-              {locFields(it.location, (loc) => patch({ location: loc }), it.name)}
-              {info.masters.length > 1 && info.axes.some((a) => {
-                const at = (l: Location) => l[a.tag] ?? designBounds(a)[1];
-                const span = info.masters.map((m) => at(m.location));
-                return at(it.location) < Math.min(...span) || at(it.location) > Math.max(...span);
-              }) && (
-                <span className="k-caption muted fi-instance-note">{t("Outside the masters: extrapolated, and only in static fonts.")}</span>
-              )}
-              <label className="info-field" title={t("OS/2 weight class, 100 (Thin) to 900 (Black). Empty picks it from the weight axis.")}><span className="k-caption muted">{t("Weight class")}</span>
-                <Field label={t("Weight class")} value={it.weightClass ?? ""} width={88} placeholder={t("Automatic")} onCommit={(v) => {
-                  if (v.trim() === "") return patch({ weightClass: undefined });
-                  const n = num(v);
-                  if (!Number.isInteger(n) || n < 1 || n > 1000) { onError(t("Weight class must be a whole number from 1 to 1000.")); return false; }
-                  patch({ weightClass: n });
-                }} />
-              </label>
-              <label className="info-field" title={t("OS/2 width class, 1 (ultra-condensed) to 9 (ultra-expanded). Empty picks it from the width axis.")}><span className="k-caption muted">{t("Width class")}</span>
-                <Field label={t("Width class")} value={it.widthClass ?? ""} width={88} placeholder={t("Automatic")} onCommit={(v) => {
-                  if (v.trim() === "") return patch({ widthClass: undefined });
-                  const n = num(v);
-                  if (!Number.isInteger(n) || n < 1 || n > 9) { onError(t("Width class must be a whole number from 1 to 9.")); return false; }
-                  patch({ widthClass: n });
-                }} />
-              </label>
-              <label className="info-field" title={t("Links this instance as the bold or italic of another, so apps group them into one family.")}><span className="k-caption muted">{t("Style link")}</span>
-                <select className="select" value={kind} aria-label={t("Style link")} onChange={(e) => setKind(e.target.value)}>
-                  <option value="">{t("None")}</option>
-                  <option value="bold">{t("Bold")}</option>
-                  <option value="italic">{t("Italic")}</option>
-                  <option value="boldItalic">{t("Bold Italic")}</option>
-                </select>
-              </label>
-              {kind !== "" && (
-                <label className="info-field"><span className="k-caption muted">{t("Style of")}</span>
-                  <select className="select" value={link?.base ?? ""} aria-label={t("Style of")} onChange={(e) => patch({ styleLink: { bold: link?.bold ?? false, italic: link?.italic ?? false, base: e.target.value } })}>
-                    <option value="">{t("This family")}</option>
-                    {instDraft.filter((_, j) => j !== i).map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
-                  </select>
-                </label>
-              )}
-              <label className="check-row fi-export" title={t("Export this instance as a static font")}>
-                <input type="checkbox" checked={it.export !== false} aria-label={t("Export {name}", { name: it.name })}
-                  onChange={(e) => patch({ export: e.target.checked })} />
-                <span className="k-caption">{t("Export")}</span>
-              </label>
-              <label className="check-row fi-export" title={t("Autohint this instance's TrueType fonts when the export turns hinting on (Autohint). Off exports it unhinted.")}>
-                <input type="checkbox" checked={it.autohint !== false} aria-label={t("Autohint {name}", { name: it.name })}
-                  onChange={(e) => patch({ autohint: e.target.checked ? undefined : false })} />
-                <span className="k-caption">{t("Autohint")}</span>
-              </label>
-              <span className="spacer" />
-              <SwapFields rename={it.renameGlyphs} remove={it.removeGlyphs} onChange={(renameGlyphs, removeGlyphs) => patch({ renameGlyphs, removeGlyphs })} />
-              <button className="icon-btn" aria-label={t("Remove {name}", { name: it.name })} title={t("Remove instance")} onClick={() => setInstances(curInst().filter((_, j) => j !== i))}><CloseIcon size={14} /></button>
-              <NamingFields names={it.names} instance={it.name} onChange={(names) => patch({ names })} />
-              <GlyphProcessingFields value={it} rename={it.renameGlyphs} remove={it.removeGlyphs} owner={it.name} variable={false} onChange={(p) => patch(p)} />
-              <FeatureCodeFields params={it.featureParameters} owner={it.name} onChange={(featureParameters) => patch({ featureParameters })} />
-              <InstanceParamsFields params={it.customParameters} onChange={(list) => patch({ customParameters: list.length ? list : undefined })} />
-            </div>
-            );
-          })}
+          ) : instDraft.map((it, i) => (i === Math.min(picked, instDraft.length - 1) ? instanceEditor(it, i, true) : null))}
           {instances && (
             <div className="fi-actions">
               <span className="spacer" />
@@ -1743,6 +1663,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
             </div>
           )}
         </section>
+        )}
 
         <section className="fi-section" data-group="exports" aria-labelledby="fi-variable">
           <div className="fi-head">
@@ -1872,9 +1793,10 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           )}
         </section>
 
-        <div className="fi-group-wrap" data-group="features"><FeaturesSection version={version} onChanged={onChanged} onError={onError} /></div>
+        <div className="fi-group-wrap" data-group="features"><FeaturesSection version={version} onChanged={onChanged} onError={onError}
+          cards={newLayout ? { masterId: info.masters[0]?.id ?? "", unitsPerEm: info.unitsPerEm, onImport: onImportFeatures, find: settingsFilter, onLoaded: refilter } : undefined} /></div>
 
-        <section className="fi-section" data-group="other" aria-labelledby="fi-order">
+        <section className="fi-section" data-group={newLayout ? "order" : "other"} aria-labelledby="fi-order">
           <div className="fi-head">
             <h2 id="fi-order" className="k-subtitle">{t("Glyph order")}</h2>
             <span className="k-caption muted">{t("The order glyphs export in. One name per line; .notdef is always first.")}</span>
@@ -1920,7 +1842,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           />}
         </section>
 
-        <section className="fi-section" data-group="params" aria-labelledby="fi-params">
+        <section className="fi-section" data-group={newLayout ? "tech" : "params"} aria-labelledby="fi-params">
           <div className="fi-head">
             <h2 id="fi-params" className="k-subtitle">{t("Custom parameters")}</h2>
             <span className="k-caption muted">{t("Settings from a Glyphs source. They're kept with the font and written back by Save As .glyphs. Kernest applies the OS/2 and post table ones (fsType, panose, unicodeRanges, codePageRanges, isFixedPitch, strikeout, subscript and superscript), Export sbix Table, SBIX to SVG, Color Layers to SVG, Export COLR Table, Color Palette for CPAL and Color Palette for SVG when it exports; it keeps the others without using them. Masters can have their own under Masters › Parameters.")}</span>
@@ -1954,7 +1876,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           )}
         </section>
 
-        <section className="fi-section" data-group="other" aria-labelledby="fi-hinting">
+        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-hinting">
           <div className="fi-head">
             <h2 id="fi-hinting" className="k-subtitle">{t("Hinting")}</h2>
             <span className="k-caption muted">{t("TrueType autohinting on export (TTF and WOFF2). Turn it on in the Export dialog.")}</span>
@@ -2097,7 +2019,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           <p className="k-caption muted">{t("Zones and stems under Masters guide PostScript hinting. For TrueType, ttfautohint ignores manual zones it can't use.")}</p>
         </section>
 
-        <section className="fi-section" data-group="other" aria-labelledby="fi-grid">
+        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-grid">
           <div className="fi-head">
             <h2 id="fi-grid" className="k-subtitle">{t("Grid")}</h2>
             <span className="k-caption muted">{t("Snap points to a grid while drawing and dragging. Spacing 0 turns the grid off.")}</span>
@@ -2122,7 +2044,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           </div>
         </section>
 
-        <section className="fi-section" data-group="other" aria-labelledby="fi-keys">
+        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-keys">
           <div className="fi-head">
             <h2 id="fi-keys" className="k-subtitle">{t("Keyboard increments")}</h2>
             <span className="k-caption muted">{t("How far the arrow keys move a selection in the edit view, in font units.")}</span>
@@ -2141,7 +2063,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           </div>
         </section>
 
-        <section className="fi-section" data-group="other" aria-labelledby="fi-switches">
+        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-switches">
           <div className="fi-head">
             <h2 id="fi-switches" className="k-subtitle">{t("Components and names")}</h2>
           </div>
@@ -2157,7 +2079,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           </label>
         </section>
 
-        <section className="fi-section" data-group="other" aria-labelledby="fi-glyphs-version">
+        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-glyphs-version">
           <div className="fi-head">
             <h2 id="fi-glyphs-version" className="k-subtitle">{t(".glyphs format")}</h2>
             <span className="k-caption muted">{t("The version .glyphs files are saved in. Saving warns about anything the version can't hold.")}</span>
@@ -2172,6 +2094,10 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           </label>
         </section>
 
+        {newLayout ? (
+          <ColoursPage info={info} glyphs={glyphs} onSave={(palettes) => apply(() => backend.setPalettes(palettes))} perMaster={perMaster}
+            cell={(value, label, onCommit) => <ColorCell value={value} label={label} onCommit={onCommit} />} />
+        ) : (
         <section className="fi-section" data-group="other" aria-labelledby="fi-palettes">
           <div className="fi-head">
             <h2 id="fi-palettes" className="k-subtitle">{t("Colour palettes")}</h2>
@@ -2224,47 +2150,11 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
               </tbody>
             </table>
           )}
-          {info.palettes.length > 0 && info.masters.length > 1 && (
-            <div className="fi-master-palettes">
-              <h3 className="k-label">{t("Per-master colours")}</h3>
-              <p className="k-caption muted">{t("Give a master its own palette to make colour vary between masters in a variable font.")}</p>
-              {info.masters.map((m) => {
-                const override = info.masterPalettes[m.id];
-                return (
-                  <div key={m.id} className="fi-master-palette">
-                    <label className="check-row">
-                      <input type="checkbox" checked={!!override}
-                        onChange={(e) => apply(() => backend.setMasterPalettes(m.id, e.target.checked ? info.palettes.map((p) => [...p]) : null))} />
-                      <span className="k-body">{m.name}</span>
-                    </label>
-                    {override && (
-                      <table className="fi-table">
-                        <thead><tr>
-                          <th>{t("Colour")}</th>
-                          {override.map((_, p) => <th key={p}>{t("Palette {n}", { n: p + 1 })}</th>)}
-                        </tr></thead>
-                        <tbody>
-                          {override[0].map((_, c) => (
-                            <tr key={c}>
-                              <td className="k-caption muted">{c + 1}</td>
-                              {override.map((pal, p) => (
-                                <td key={p}>
-                                  <ColorCell value={pal[c]} label={t("{master}, palette {p}, colour {c}", { master: m.name, p: p + 1, c: c + 1 })}
-                                    onCommit={(v) => apply(() => backend.setMasterPalettes(m.id, override.map((q, j) => (j === p ? q.map((x, k) => (k === c ? v : x)) : q))))} />
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          {perMaster}
         </section>
+        )}
       </div>
+      {newLayout && page === "general" && !settingsFilter.trim() && <DetailsAside info={info} version={version} onError={onError} />}
     </div>
     {foreign && (
       <ForeignMasterDialog path={foreign.path} previews={foreign.previews} axes={info.axes}

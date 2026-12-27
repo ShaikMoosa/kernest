@@ -27,7 +27,7 @@ function RosField({ label, value, width, onCommit }: { label: string; value: str
  * Font Info › CID-keyed font (SMO-59, Handbook 5.4.6): the character collection
  * (Registry-Ordering-Supplement) and the glyph-to-CID mapping used by OTF exports.
  */
-export function CidSection({ info, apply }: { info: FontInfo; apply: (task: () => Promise<FontInfo>) => Promise<boolean> }) {
+export function CidSection({ info, apply, group }: { info: FontInfo; apply: (task: () => Promise<FontInfo>) => Promise<boolean>; group: string }) {
   const cid = info.cid;
   const set = (registry: string, ordering: string, supplement: number) =>
     apply(() => backend.setCid({ registry, ordering, supplement }));
@@ -38,7 +38,7 @@ export function CidSection({ info, apply }: { info: FontInfo; apply: (task: () =
     if (path) await apply(() => backend.importCidMapping(path));
   };
   return (
-    <section className="fi-section" data-group="general" aria-labelledby="fi-cid">
+    <section className="fi-section" data-group={group} aria-labelledby="fi-cid">
       <h2 id="fi-cid" className="k-subtitle">{t("CID-keyed font")}</h2>
       <p className="k-caption muted">{t("For large CJK character sets: OTF exports get a CID-keyed CFF table for a character collection such as Adobe-Japan1. Each glyph's CID comes from the imported mapping, else from a cid01234 glyph name, else (Identity collections) from its place in the glyph order.")}</p>
       <label className="check-row">
