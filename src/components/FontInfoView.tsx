@@ -16,6 +16,7 @@ import { CidSection } from "./CidSection";
 import { DetailsAside, DetailsPage } from "./font/DetailsPage";
 import { StylesPage } from "./font/StylesPage";
 import { ColoursPage } from "./font/ColoursPage";
+import { TechHead } from "./font/TechHead";
 import { MetricsPage } from "./font/MetricsPage";
 import { DateField, FamilyNameFields, Field, NameField, TokensHelp, UpmFields, VersionField } from "./font/fields";
 import { FieldError, LINE_SPACING, num } from "../lib/fontFields";
@@ -403,7 +404,7 @@ interface Props {
 /** The new layout's two lists of pages (docs/redesign-plan.md, stage 6). */
 const navGroups = () => [
   { label: t("About"), ids: ["general", "lines", "features", "exports", "colours", "notes"] },
-  { label: t("For experts"), ids: ["axes", "masters", "params", "other"] },
+  { label: t("For experts"), ids: ["tech", "order", "masters"] },
 ];
 
 /** S10/S11 · Font Info: general info, axes, masters and instances. */
@@ -850,7 +851,11 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
   };
 
   // "Heights and lines" is the new layout's; the old one keeps those numbers with the masters.
-  const page = !newLayout && group === "lines" ? "masters" : group;
+  // Each layout files some settings elsewhere, so a page asked for by the other's name still opens.
+  const moved: Record<string, string> = newLayout
+    ? { axes: "masters", params: "tech", other: "tech" }
+    : { lines: "masters", order: "other", tech: "other", colours: "other" };
+  const page = moved[group] ?? group;
   const counts: Partial<Record<string, number>> = {
     axes: info.axes.length,
     masters: info.masters.length,
@@ -1111,9 +1116,10 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
         {newLayout && <MetricsPage info={info} apply={apply} version={version} together={together} onTogether={setTogether}
           onMore={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />}
 
-        {(!simple || !!info.cid) && <CidSection info={info} apply={apply} />}
+        {newLayout && <TechHead masters={info.masters} onMasters={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />}
+        {(!simple || !!info.cid) && <CidSection info={info} apply={apply} group={newLayout ? "tech" : "general"} />}
 
-        <section className="fi-section" data-group="axes" aria-labelledby="fi-axes">
+        <section className="fi-section" data-group={newLayout ? "masters" : "axes"} aria-labelledby="fi-axes">
           <div className="fi-head">
             <h2 id="fi-axes" className="k-subtitle">{t("Axes")}</h2>
             <span className="spacer" />
@@ -1765,7 +1771,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
         <div className="fi-group-wrap" data-group="features"><FeaturesSection version={version} onChanged={onChanged} onError={onError}
           cards={newLayout ? { masterId: info.masters[0]?.id ?? "", onImport: onImportFeatures } : undefined} /></div>
 
-        <section className="fi-section" data-group="other" aria-labelledby="fi-order">
+        <section className="fi-section" data-group={newLayout ? "order" : "other"} aria-labelledby="fi-order">
           <div className="fi-head">
             <h2 id="fi-order" className="k-subtitle">{t("Glyph order")}</h2>
             <span className="k-caption muted">{t("The order glyphs export in. One name per line; .notdef is always first.")}</span>
@@ -1811,7 +1817,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           />}
         </section>
 
-        <section className="fi-section" data-group="params" aria-labelledby="fi-params">
+        <section className="fi-section" data-group={newLayout ? "tech" : "params"} aria-labelledby="fi-params">
           <div className="fi-head">
             <h2 id="fi-params" className="k-subtitle">{t("Custom parameters")}</h2>
             <span className="k-caption muted">{t("Settings from a Glyphs source. They're kept with the font and written back by Save As .glyphs. Kernest applies the OS/2 and post table ones (fsType, panose, unicodeRanges, codePageRanges, isFixedPitch, strikeout, subscript and superscript), Export sbix Table, SBIX to SVG, Color Layers to SVG, Export COLR Table, Color Palette for CPAL and Color Palette for SVG when it exports; it keeps the others without using them. Masters can have their own under Masters › Parameters.")}</span>
@@ -1845,7 +1851,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           )}
         </section>
 
-        <section className="fi-section" data-group="other" aria-labelledby="fi-hinting">
+        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-hinting">
           <div className="fi-head">
             <h2 id="fi-hinting" className="k-subtitle">{t("Hinting")}</h2>
             <span className="k-caption muted">{t("TrueType autohinting on export (TTF and WOFF2). Turn it on in the Export dialog.")}</span>
@@ -1988,7 +1994,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           <p className="k-caption muted">{t("Zones and stems under Masters guide PostScript hinting. For TrueType, ttfautohint ignores manual zones it can't use.")}</p>
         </section>
 
-        <section className="fi-section" data-group="other" aria-labelledby="fi-grid">
+        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-grid">
           <div className="fi-head">
             <h2 id="fi-grid" className="k-subtitle">{t("Grid")}</h2>
             <span className="k-caption muted">{t("Snap points to a grid while drawing and dragging. Spacing 0 turns the grid off.")}</span>
@@ -2013,7 +2019,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           </div>
         </section>
 
-        <section className="fi-section" data-group="other" aria-labelledby="fi-keys">
+        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-keys">
           <div className="fi-head">
             <h2 id="fi-keys" className="k-subtitle">{t("Keyboard increments")}</h2>
             <span className="k-caption muted">{t("How far the arrow keys move a selection in the edit view, in font units.")}</span>
@@ -2032,7 +2038,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           </div>
         </section>
 
-        <section className="fi-section" data-group="other" aria-labelledby="fi-switches">
+        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-switches">
           <div className="fi-head">
             <h2 id="fi-switches" className="k-subtitle">{t("Components and names")}</h2>
           </div>
@@ -2048,7 +2054,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           </label>
         </section>
 
-        <section className="fi-section" data-group="other" aria-labelledby="fi-glyphs-version">
+        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-glyphs-version">
           <div className="fi-head">
             <h2 id="fi-glyphs-version" className="k-subtitle">{t(".glyphs format")}</h2>
             <span className="k-caption muted">{t("The version .glyphs files are saved in. Saving warns about anything the version can't hold.")}</span>

@@ -697,6 +697,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 /* Styles (SMO-537). */
 .fs-page { display: flex; flex-direction: column; gap: var(--k-space-16); flex: none; }
 .fontinfo-scroll:not([data-show="exports"]):not([data-show="all"]) .fs-page { display: none; }
+.fs-page[hidden], .fm-page[hidden] { display: none; }
 .fs-page .fi-head { flex-wrap: wrap; }
 .fs-page .fi-head p { margin: 0; }
 .fs-empty { display: flex; flex-direction: column; align-items: start; gap: var(--k-space-12); }
@@ -782,6 +783,18 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .fontinfo-scroll[data-show="other"] [data-group]:not([data-group="other"]) { display: none; }
 .fontinfo-scroll[data-show="notes"] [data-group]:not([data-group="notes"]) { display: none; }
 .fontinfo-scroll[data-show="lines"] [data-group]:not([data-group="lines"]) { display: none; }
+.fontinfo-scroll[data-show="tech"] [data-group]:not([data-group="tech"]) { display: none; }
+.fontinfo-scroll[data-show="order"] [data-group]:not([data-group="order"]) { display: none; }
+/* Font tech is two columns of cards where there is room (SMO-537). */
+@media (min-width: 1100px) {
+  .fontinfo.is-new .fontinfo-scroll[data-show="tech"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; align-items: start; }
+  .fontinfo.is-new .fontinfo-scroll[data-show="tech"] > [data-group="tech"] { grid-column: auto; }
+  .fontinfo.is-new .fontinfo-scroll[data-show="tech"] > :is(.ft-wide, .fi-warnings, [aria-labelledby="fi-params"]) { grid-column: 1 / -1; }
+  .fontinfo.is-new .fontinfo-scroll[data-show="tech"] > [aria-labelledby="fi-params"] { order: 1; }
+}
+.ft-head p, .ft-zones ul { margin: 0; }
+.ft-zones ul { list-style: none; padding: 0; }
+.fontinfo-scroll[data-show="order"] .glyph-order-area { min-height: 60vh; }
 .fi-section { background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-xl); padding: var(--k-space-16) var(--k-space-20); display: flex; flex-direction: column; gap: var(--k-space-12); }
 /* The settings filter hides sections; `display: flex` above would win without this. */
 .fi-section[hidden] { display: none; }

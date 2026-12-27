@@ -50,7 +50,7 @@ import { PreviewScreen } from "./components/PreviewScreen";
 import { HistoryActions } from "./components/HistoryActions";
 import { SearchPalette, type SettingsPlace } from "./components/SearchPalette";
 import { glyphToDraw, workspaceOf, type Workspace } from "./lib/workspaces";
-import { infoGroups, settingsTabs } from "./lib/settingsPages";
+import { formerNames, infoGroups, settingsTabs } from "./lib/settingsPages";
 import { ExportDialog } from "./components/ExportDialog";
 import { UfoExportDialog } from "./components/UfoExportDialog";
 import { FilterDialog } from "./components/FilterDialog";
@@ -2001,7 +2001,7 @@ export default function App() {
   const searchPlaces = (): SettingsPlace[] => [
     ...settingsTabs().map(({ id, label }) => ({ path: t("Settings"), label, onSelect: () => openSettingsAt(id) })),
     // The new name, with the old one still findable.
-    ...(font ? infoGroups(newLayout).map(({ id, label }) => ({ path: t("Font settings"), label, oldNames: !newLayout ? [] : id === "general" ? [t("General")] : id === "exports" ? [t("Styles (instances)")] : id === "features" ? [t("OpenType features")] : [], onSelect: () => openInfoAt(id) })) : []),
+    ...(font ? infoGroups(newLayout).map(({ id, label }) => ({ path: t("Font settings"), label, oldNames: newLayout ? formerNames(id) : [], onSelect: () => openInfoAt(id) })) : []),
   ];
   const checkUpdatesNow = async () => {
     try {

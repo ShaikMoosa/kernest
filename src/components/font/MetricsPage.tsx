@@ -151,7 +151,7 @@ export function MetricsPage({ info, apply, version, together, onTogether, onMore
           <h2 id="fm-expert" className="k-subtitle">{t("Expert")}</h2>
           <div className="fi-row fi-row-top">{UNDERLINE.map(spacingField)}</div>
           <p className="k-caption muted">{t("Zones, TrueType hints and each master's parameters are with the masters.")}</p>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onMore}>{t("Open Weights (masters)")}</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onMore}>{t("Open Masters and axes")}</button>
         </section>
       </div>
     </div>

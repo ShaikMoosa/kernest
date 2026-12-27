@@ -14,16 +14,27 @@ export const settingsTabs = () => [
   { id: "python", label: t("Python") },
 ] as const;
 
+/** What a page of the new layout holds under the names the old one gives it, for search. */
+export const formerNames = (id: string): string[] => ({
+  general: [t("General")],
+  exports: [t("Styles (instances)")],
+  features: [t("OpenType features")],
+  masters: [t("Weights (masters)"), t("Axes")],
+  tech: [t("Custom parameters"), t("Other"), t("Hinting")],
+  order: [t("Other")],
+} as Record<string, string[]>)[id] ?? [];
+
 /** The sections of Font settings; the new layout calls the first one Details. */
 export const infoGroups = (newLayout = false) => [
   { id: "general", label: newLayout ? t("Details") : t("General") },
   ...(newLayout ? [{ id: "lines", label: t("Heights and lines") }] : []),
-  { id: "axes", label: t("Axes") },
-  { id: "masters", label: t("Weights (masters)") },
+  ...(newLayout ? [] : [{ id: "axes", label: t("Axes") }]),
+  { id: "masters", label: newLayout ? t("Masters and axes") : t("Weights (masters)") },
   { id: "exports", label: newLayout ? t("Styles") : t("Styles (instances)") },
   ...(newLayout ? [{ id: "colours", label: t("Colour palettes") }] : []),
   { id: "features", label: newLayout ? t("Features") : t("OpenType features") },
-  { id: "params", label: t("Custom parameters") },
-  { id: "other", label: t("Other") },
+  ...(newLayout
+    ? [{ id: "tech", label: t("Font tech") }, { id: "order", label: t("Glyph order") }]
+    : [{ id: "params", label: t("Custom parameters") }, { id: "other", label: t("Other") }]),
   { id: "notes", label: t("Notes") },
 ] as const;
