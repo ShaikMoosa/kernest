@@ -14,6 +14,7 @@ import { ForeignMasterDialog } from "./ForeignMasterDialog";
 import { pickFontSource } from "../lib/fontSources";
 import { CidSection } from "./CidSection";
 import { DetailsAside, DetailsPage } from "./font/DetailsPage";
+import { StylesPage } from "./font/StylesPage";
 import { MetricsPage } from "./font/MetricsPage";
 import { DateField, FamilyNameFields, Field, NameField, TokensHelp, UpmFields, VersionField } from "./font/fields";
 import { FieldError, LINE_SPACING, num } from "../lib/fontFields";
@@ -797,6 +798,13 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
   const instDraft = instances ?? info.instances;
   const curVf = () => drafts.current.variableFonts ?? info.variableFonts;
   const vfDraft = variableFonts ?? info.variableFonts;
+  // The new Styles page saves at once. The draft holds the newest list meanwhile,
+  // so a second change made before the first is saved builds on it.
+  const commitInstances = async (next: Instance[]) => {
+    setInstances(next);
+    await apply(() => backend.setInstances(next));
+    if (drafts.current.instances === next) setInstances(null);
+  };
   const locFields = (loc: Location, onChange: (loc: Location) => void, prefix: string) =>
     info.axes.map((a) => {
       // Locations are design-space; the fallback is the mapped design default, not the user one.
@@ -849,6 +857,129 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
   const pages = (ids?: readonly string[]) => {
     const all = infoGroups(newLayout).map(({ id, label }) => ({ id, label, count: counts[id] })).filter(({ id, count }) => !(simple && id === "params" && !count));
     return ids ? ids.flatMap((id) => all.filter((p) => p.id === id)) : all;
+  };
+
+  // One style's settings; the new Styles page asks for the less common ones only.
+  const changeInstances = newLayout ? commitInstances : setInstances;
+  const instanceEditor = (it: Instance, i: number, full: boolean) => {
+    const patch = (p: Partial<Instance>) => changeInstances(curInst().map((x, j) => (j === i ? { ...x, ...p } : x)));
+    const link = it.styleLink;
+    const kind = link ? (link.bold && link.italic ? "boldItalic" : link.bold ? "bold" : "italic") : "";
+    const setKind = (k: string) => patch({
+      styleLink: k === "" ? undefined : { bold: k === "bold" || k === "boldItalic", italic: k === "italic" || k === "boldItalic", base: link?.base ?? "" },
+    });
+    return (
+    <div key={i} className="fi-row fi-instance">
+      {full && (
+        <>
+          <label className="info-field"><span className="k-caption muted">{t("Name")}</span>
+            <Field label={t("Instance name")} value={it.name} width={160} mono={false} numeric={false} onCommit={(v) => patch({ name: v })} />
+          </label>
+        </>
+      )}
+      <label className="info-field" title={t("Export this instance as part of another family, such as Lexend Deca. Empty uses the font's family name.")}><span className="k-caption muted">{t("Family name")}</span>
+        <Field label={t("Instance family name")} value={it.familyName ?? ""} width={160} mono={false} numeric={false} placeholder={info.familyName} onCommit={(v) => {
+          const f = v.trim();
+          if ([...f].length > 63) { onError(t("Family name \"{name}\" is too long; use at most 63 characters.", { name: f })); return false; }
+          patch({ familyName: f === "" ? undefined : f });
+        }} />
+      </label>
+      {hasLabels(axesDraft) && (
+        <span className="k-caption muted axis-user" title={t("The style name apps show for this instance, from the axis value names.")}>
+          {t("STAT name: {name}", { name: statStyleName(axesDraft, it, instDraft) })}
+        </span>
+      )}
+      {hasLabels(axesDraft) && (
+        <fieldset className="fi-elidable" title={t("Marks the axis value name at this instance's location as one apps may leave out, like Regular on the weight axis (Elidable STAT Axis Value Name).")}>
+          <legend className="k-caption muted">{t("Elidable")}</legend>
+          {axesDraft.filter((a) => (a.labels?.length ?? 0) > 0).map((a) => {
+            const on = (it.names?.elidableStatAxes ?? []).includes(a.tag);
+            return (
+              <label key={a.tag} className="check-row">
+                <input type="checkbox" checked={on} aria-label={t("Elidable {axis} name for {name}", { axis: a.name, name: it.name })} onChange={(e) => {
+                  const rest = (it.names?.elidableStatAxes ?? []).filter((x) => x !== a.tag);
+                  const list = e.target.checked ? [...rest, a.tag] : rest;
+                  patch({ names: { ...it.names, elidableStatAxes: list.length ? list : undefined } });
+                }} />
+                <span className="k-caption">{a.name}</span>
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
+      {hasLabels(axesDraft) && (
+        <label className="info-field" title={t("For an instance that differs from the origin on one axis only: its style name becomes the STAT entry of that axis (Style Name as STAT entry).")}>
+          <span className="k-caption muted">{t("Style name as STAT entry")}</span>
+          <select className="select" aria-label={t("Style name as STAT entry for {name}", { name: it.name })} value={it.names?.styleNameStatAxis ?? ""}
+            onChange={(e) => patch({ names: { ...it.names, styleNameStatAxis: e.target.value || undefined } })}>
+            <option value="">{t("None")}</option>
+            {axesDraft.map((a) => <option key={a.tag} value={a.tag}>{a.name}</option>)}
+          </select>
+        </label>
+      )}
+      {locFields(it.location, (loc) => patch({ location: loc }), it.name)}
+      {info.masters.length > 1 && info.axes.some((a) => {
+        const at = (l: Location) => l[a.tag] ?? designBounds(a)[1];
+        const span = info.masters.map((m) => at(m.location));
+        return at(it.location) < Math.min(...span) || at(it.location) > Math.max(...span);
+      }) && (
+        <span className="k-caption muted fi-instance-note">{t("Outside the masters: extrapolated, and only in static fonts.")}</span>
+      )}
+      <label className="info-field" title={t("OS/2 weight class, 100 (Thin) to 900 (Black). Empty picks it from the weight axis.")}><span className="k-caption muted">{t("Weight class")}</span>
+        <Field label={t("Weight class")} value={it.weightClass ?? ""} width={88} placeholder={t("Automatic")} onCommit={(v) => {
+          if (v.trim() === "") return patch({ weightClass: undefined });
+          const n = num(v);
+          if (!Number.isInteger(n) || n < 1 || n > 1000) { onError(t("Weight class must be a whole number from 1 to 1000.")); return false; }
+          patch({ weightClass: n });
+        }} />
+      </label>
+      <label className="info-field" title={t("OS/2 width class, 1 (ultra-condensed) to 9 (ultra-expanded). Empty picks it from the width axis.")}><span className="k-caption muted">{t("Width class")}</span>
+        <Field label={t("Width class")} value={it.widthClass ?? ""} width={88} placeholder={t("Automatic")} onCommit={(v) => {
+          if (v.trim() === "") return patch({ widthClass: undefined });
+          const n = num(v);
+          if (!Number.isInteger(n) || n < 1 || n > 9) { onError(t("Width class must be a whole number from 1 to 9.")); return false; }
+          patch({ widthClass: n });
+        }} />
+      </label>
+      {full && (
+        <>
+          <label className="info-field" title={t("Links this instance as the bold or italic of another, so apps group them into one family.")}><span className="k-caption muted">{t("Style link")}</span>
+            <select className="select" value={kind} aria-label={t("Style link")} onChange={(e) => setKind(e.target.value)}>
+              <option value="">{t("None")}</option>
+              <option value="bold">{t("Bold")}</option>
+              <option value="italic">{t("Italic")}</option>
+              <option value="boldItalic">{t("Bold Italic")}</option>
+            </select>
+          </label>
+          {kind !== "" && (
+            <label className="info-field"><span className="k-caption muted">{t("Style of")}</span>
+              <select className="select" value={link?.base ?? ""} aria-label={t("Style of")} onChange={(e) => patch({ styleLink: { bold: link?.bold ?? false, italic: link?.italic ?? false, base: e.target.value } })}>
+                <option value="">{t("This family")}</option>
+                {instDraft.filter((_, j) => j !== i).map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
+              </select>
+            </label>
+          )}
+          <label className="check-row fi-export" title={t("Export this instance as a static font")}>
+            <input type="checkbox" checked={it.export !== false} aria-label={t("Export {name}", { name: it.name })}
+              onChange={(e) => patch({ export: e.target.checked })} />
+            <span className="k-caption">{t("Export")}</span>
+          </label>
+          <label className="check-row fi-export" title={t("Autohint this instance's TrueType fonts when the export turns hinting on (Autohint). Off exports it unhinted.")}>
+            <input type="checkbox" checked={it.autohint !== false} aria-label={t("Autohint {name}", { name: it.name })}
+              onChange={(e) => patch({ autohint: e.target.checked ? undefined : false })} />
+            <span className="k-caption">{t("Autohint")}</span>
+          </label>
+          <span className="spacer" />
+        </>
+      )}
+      <SwapFields rename={it.renameGlyphs} remove={it.removeGlyphs} onChange={(renameGlyphs, removeGlyphs) => patch({ renameGlyphs, removeGlyphs })} />
+      {full && <button className="icon-btn" aria-label={t("Remove {name}", { name: it.name })} title={t("Remove instance")} onClick={() => setInstances(curInst().filter((_, j) => j !== i))}><CloseIcon size={14} /></button>}
+      <NamingFields names={it.names} instance={it.name} onChange={(names) => patch({ names })} />
+      <GlyphProcessingFields value={it} rename={it.renameGlyphs} remove={it.removeGlyphs} owner={it.name} variable={false} onChange={(p) => patch(p)} />
+      <FeatureCodeFields params={it.featureParameters} owner={it.name} onChange={(featureParameters) => patch({ featureParameters })} />
+      <InstanceParamsFields params={it.customParameters} onChange={(list) => patch({ customParameters: list.length ? list : undefined })} />
+    </div>
+    );
   };
 
   return (
@@ -1370,6 +1501,12 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           )}
         </section>
 
+        {newLayout ? (
+          <StylesPage info={info} list={instDraft} picked={picked} onPick={setPicked} onChange={commitInstances} version={version}
+            onAsMaster={(it) => apply(() => backend.addMasterAtInstance(it.name, it.location))} onGenerate={onGenerateInstances}
+            onAxes={() => { setGroup("axes"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}
+            expert={(it, i) => instanceEditor(it, i, false)} />
+        ) : (
         <section className="fi-section" data-group="exports" aria-labelledby="fi-instances">
           <div className="fi-head">
             <h2 id="fi-instances" className="k-subtitle">{t("Styles (instances)")}</h2>
@@ -1443,119 +1580,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           )}
           {instDraft.length === 0 ? (
             <p className="k-caption muted">{t("No instances. Instances are the named styles (e.g. SemiBold) that get exported.")}</p>
-          ) : instDraft.map((it, i) => {
-            if (i !== Math.min(picked, instDraft.length - 1)) return null;
-            const patch = (p: Partial<Instance>) => setInstances(curInst().map((x, j) => (j === i ? { ...x, ...p } : x)));
-            const link = it.styleLink;
-            const kind = link ? (link.bold && link.italic ? "boldItalic" : link.bold ? "bold" : "italic") : "";
-            const setKind = (k: string) => patch({
-              styleLink: k === "" ? undefined : { bold: k === "bold" || k === "boldItalic", italic: k === "italic" || k === "boldItalic", base: link?.base ?? "" },
-            });
-            return (
-            <div key={i} className="fi-row fi-instance">
-              <label className="info-field"><span className="k-caption muted">{t("Name")}</span>
-                <Field label={t("Instance name")} value={it.name} width={160} mono={false} numeric={false} onCommit={(v) => patch({ name: v })} />
-              </label>
-              <label className="info-field" title={t("Export this instance as part of another family, such as Lexend Deca. Empty uses the font's family name.")}><span className="k-caption muted">{t("Family name")}</span>
-                <Field label={t("Instance family name")} value={it.familyName ?? ""} width={160} mono={false} numeric={false} placeholder={info.familyName} onCommit={(v) => {
-                  const f = v.trim();
-                  if ([...f].length > 63) { onError(t("Family name \"{name}\" is too long; use at most 63 characters.", { name: f })); return false; }
-                  patch({ familyName: f === "" ? undefined : f });
-                }} />
-              </label>
-              {hasLabels(axesDraft) && (
-                <span className="k-caption muted axis-user" title={t("The style name apps show for this instance, from the axis value names.")}>
-                  {t("STAT name: {name}", { name: statStyleName(axesDraft, it, instDraft) })}
-                </span>
-              )}
-              {hasLabels(axesDraft) && (
-                <fieldset className="fi-elidable" title={t("Marks the axis value name at this instance's location as one apps may leave out, like Regular on the weight axis (Elidable STAT Axis Value Name).")}>
-                  <legend className="k-caption muted">{t("Elidable")}</legend>
-                  {axesDraft.filter((a) => (a.labels?.length ?? 0) > 0).map((a) => {
-                    const on = (it.names?.elidableStatAxes ?? []).includes(a.tag);
-                    return (
-                      <label key={a.tag} className="check-row">
-                        <input type="checkbox" checked={on} aria-label={t("Elidable {axis} name for {name}", { axis: a.name, name: it.name })} onChange={(e) => {
-                          const rest = (it.names?.elidableStatAxes ?? []).filter((x) => x !== a.tag);
-                          const list = e.target.checked ? [...rest, a.tag] : rest;
-                          patch({ names: { ...it.names, elidableStatAxes: list.length ? list : undefined } });
-                        }} />
-                        <span className="k-caption">{a.name}</span>
-                      </label>
-                    );
-                  })}
-                </fieldset>
-              )}
-              {hasLabels(axesDraft) && (
-                <label className="info-field" title={t("For an instance that differs from the origin on one axis only: its style name becomes the STAT entry of that axis (Style Name as STAT entry).")}>
-                  <span className="k-caption muted">{t("Style name as STAT entry")}</span>
-                  <select className="select" aria-label={t("Style name as STAT entry for {name}", { name: it.name })} value={it.names?.styleNameStatAxis ?? ""}
-                    onChange={(e) => patch({ names: { ...it.names, styleNameStatAxis: e.target.value || undefined } })}>
-                    <option value="">{t("None")}</option>
-                    {axesDraft.map((a) => <option key={a.tag} value={a.tag}>{a.name}</option>)}
-                  </select>
-                </label>
-              )}
-              {locFields(it.location, (loc) => patch({ location: loc }), it.name)}
-              {info.masters.length > 1 && info.axes.some((a) => {
-                const at = (l: Location) => l[a.tag] ?? designBounds(a)[1];
-                const span = info.masters.map((m) => at(m.location));
-                return at(it.location) < Math.min(...span) || at(it.location) > Math.max(...span);
-              }) && (
-                <span className="k-caption muted fi-instance-note">{t("Outside the masters: extrapolated, and only in static fonts.")}</span>
-              )}
-              <label className="info-field" title={t("OS/2 weight class, 100 (Thin) to 900 (Black). Empty picks it from the weight axis.")}><span className="k-caption muted">{t("Weight class")}</span>
-                <Field label={t("Weight class")} value={it.weightClass ?? ""} width={88} placeholder={t("Automatic")} onCommit={(v) => {
-                  if (v.trim() === "") return patch({ weightClass: undefined });
-                  const n = num(v);
-                  if (!Number.isInteger(n) || n < 1 || n > 1000) { onError(t("Weight class must be a whole number from 1 to 1000.")); return false; }
-                  patch({ weightClass: n });
-                }} />
-              </label>
-              <label className="info-field" title={t("OS/2 width class, 1 (ultra-condensed) to 9 (ultra-expanded). Empty picks it from the width axis.")}><span className="k-caption muted">{t("Width class")}</span>
-                <Field label={t("Width class")} value={it.widthClass ?? ""} width={88} placeholder={t("Automatic")} onCommit={(v) => {
-                  if (v.trim() === "") return patch({ widthClass: undefined });
-                  const n = num(v);
-                  if (!Number.isInteger(n) || n < 1 || n > 9) { onError(t("Width class must be a whole number from 1 to 9.")); return false; }
-                  patch({ widthClass: n });
-                }} />
-              </label>
-              <label className="info-field" title={t("Links this instance as the bold or italic of another, so apps group them into one family.")}><span className="k-caption muted">{t("Style link")}</span>
-                <select className="select" value={kind} aria-label={t("Style link")} onChange={(e) => setKind(e.target.value)}>
-                  <option value="">{t("None")}</option>
-                  <option value="bold">{t("Bold")}</option>
-                  <option value="italic">{t("Italic")}</option>
-                  <option value="boldItalic">{t("Bold Italic")}</option>
-                </select>
-              </label>
-              {kind !== "" && (
-                <label className="info-field"><span className="k-caption muted">{t("Style of")}</span>
-                  <select className="select" value={link?.base ?? ""} aria-label={t("Style of")} onChange={(e) => patch({ styleLink: { bold: link?.bold ?? false, italic: link?.italic ?? false, base: e.target.value } })}>
-                    <option value="">{t("This family")}</option>
-                    {instDraft.filter((_, j) => j !== i).map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
-                  </select>
-                </label>
-              )}
-              <label className="check-row fi-export" title={t("Export this instance as a static font")}>
-                <input type="checkbox" checked={it.export !== false} aria-label={t("Export {name}", { name: it.name })}
-                  onChange={(e) => patch({ export: e.target.checked })} />
-                <span className="k-caption">{t("Export")}</span>
-              </label>
-              <label className="check-row fi-export" title={t("Autohint this instance's TrueType fonts when the export turns hinting on (Autohint). Off exports it unhinted.")}>
-                <input type="checkbox" checked={it.autohint !== false} aria-label={t("Autohint {name}", { name: it.name })}
-                  onChange={(e) => patch({ autohint: e.target.checked ? undefined : false })} />
-                <span className="k-caption">{t("Autohint")}</span>
-              </label>
-              <span className="spacer" />
-              <SwapFields rename={it.renameGlyphs} remove={it.removeGlyphs} onChange={(renameGlyphs, removeGlyphs) => patch({ renameGlyphs, removeGlyphs })} />
-              <button className="icon-btn" aria-label={t("Remove {name}", { name: it.name })} title={t("Remove instance")} onClick={() => setInstances(curInst().filter((_, j) => j !== i))}><CloseIcon size={14} /></button>
-              <NamingFields names={it.names} instance={it.name} onChange={(names) => patch({ names })} />
-              <GlyphProcessingFields value={it} rename={it.renameGlyphs} remove={it.removeGlyphs} owner={it.name} variable={false} onChange={(p) => patch(p)} />
-              <FeatureCodeFields params={it.featureParameters} owner={it.name} onChange={(featureParameters) => patch({ featureParameters })} />
-              <InstanceParamsFields params={it.customParameters} onChange={(list) => patch({ customParameters: list.length ? list : undefined })} />
-            </div>
-            );
-          })}
+          ) : instDraft.map((it, i) => (i === Math.min(picked, instDraft.length - 1) ? instanceEditor(it, i, true) : null))}
           {instances && (
             <div className="fi-actions">
               <span className="spacer" />
@@ -1564,6 +1589,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
             </div>
           )}
         </section>
+        )}
 
         <section className="fi-section" data-group="exports" aria-labelledby="fi-variable">
           <div className="fi-head">

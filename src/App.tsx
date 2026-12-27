@@ -2001,7 +2001,7 @@ export default function App() {
   const searchPlaces = (): SettingsPlace[] => [
     ...settingsTabs().map(({ id, label }) => ({ path: t("Settings"), label, onSelect: () => openSettingsAt(id) })),
     // The new name, with the old one still findable.
-    ...(font ? infoGroups(newLayout).map(({ id, label }) => ({ path: t("Font settings"), label, oldNames: newLayout && id === "general" ? [t("General")] : [], onSelect: () => openInfoAt(id) })) : []),
+    ...(font ? infoGroups(newLayout).map(({ id, label }) => ({ path: t("Font settings"), label, oldNames: !newLayout ? [] : id === "general" ? [t("General")] : id === "exports" ? [t("Styles (instances)")] : [], onSelect: () => openInfoAt(id) })) : []),
   ];
   const checkUpdatesNow = async () => {
     try {
