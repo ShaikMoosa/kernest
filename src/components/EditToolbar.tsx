@@ -60,7 +60,8 @@ interface ToolbarProps {
   preset: Preset;
   onTool: (tool: Tool) => void;
   onSelectShape: (shape: SelectShape) => void;
-  onAddComponent: () => void;
+  /** Left out where there is no glyph to add a part to. */
+  onAddComponent?: () => void;
   /** Back to typing text (SMO-463). */
   onText?: () => void;
   /** The glyph already has TrueType hints, so Simple mode keeps their tool. */
@@ -87,7 +88,7 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
   const groups: { id: string; label: string; entries: Entry[] }[] = [
     { id: "move", label: t("Move"), entries: [entry("select"), { key: "lasso", label: t("Lasso Select"), shortcut: "Shift+V", icon: LASSO_ICON, checked: tool === "select" && lasso && !pluginTool, pick: () => { onSelectShape("lasso"); onTool("select"); } }, entry("rotate"), entry("scale"), entry("hand")] },
     { id: "draw", label: t("Draw"), entries: [entry("pen"), entry("pencil")] },
-    { id: "shape", label: t("Shape"), entries: [entry("rect"), entry("ellipse"), { key: "component", label: t("Component…"), shortcut: "Ctrl+Shift+C", icon: COMPONENT_ICON, checked: false, pick: onAddComponent }] },
+    { id: "shape", label: t("Shape"), entries: [entry("rect"), entry("ellipse"), ...(onAddComponent ? [{ key: "component", label: t("Component…"), shortcut: "Ctrl+Shift+C", icon: COMPONENT_ICON, checked: false, pick: onAddComponent }] : [])] },
     { id: "cut", label: t("Cut"), entries: [entry("knife")] },
     { id: "measure", label: t("Measure"), entries: [entry("measure"), entry("annotate")] },
     { id: "more", label: t("More"), entries: [entry("pixel"), ...(["hoi", "tt"] as const).filter((id) => !simple || tool === id || (id === "tt" ? hasTtHints : hasCurves)).map(entry), entry("zoom")] },
@@ -169,10 +170,12 @@ interface ViewProps {
   zoom: number;
   onZoom: (factor: number) => void;
   onFit: () => void;
-  onActualSize: () => void;
+  onActualSize?: () => void;
+  /** More switches under Show. */
+  children?: ReactNode;
 }
 
-export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, showPreview, onTogglePreview, zoom, onZoom, onFit, onActualSize, onSelectionZoom, presets }: ViewProps) {
+export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, showPreview, onTogglePreview, zoom, onZoom, onFit, onActualSize, onSelectionZoom, presets, children }: ViewProps) {
   const [open, setOpen] = useState(false);
   // Esc closes the popover before the canvas sees it and drops the selection.
   useEffect(() => {
@@ -235,9 +238,10 @@ export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, 
           {onToggle && toggles.map((x) => check(x.label, x.on, () => onToggle(x.id)))}
           {onToggleSidebar && check(t("Side panels"), showSidebar, onToggleSidebar)}
           {onTogglePreview && check(t("Preview strip"), showPreview, onTogglePreview)}
+          {children}
           <div className="row">
             <button type="button" className="btn btn-secondary btn-sm" title={t("Fit glyph (Ctrl+0)")} onClick={onFit}>{t("Zoom to fit")}</button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onActualSize}>{t("Actual Size")}</button>
+            {onActualSize && <button type="button" className="btn btn-secondary btn-sm" onClick={onActualSize}>{t("Actual Size")}</button>}
           </div>
         </dialog>
         )}

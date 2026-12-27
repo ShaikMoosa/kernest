@@ -44,6 +44,9 @@ import { glyphText, lineOfGlyphs } from "./lib/lineEdit";
 import { KerningView } from "./components/KerningView";
 import { FontInfoView } from "./components/FontInfoView";
 import { WorkspaceBar } from "./components/WorkspaceBar";
+import { SpaceModes, type SpaceMode } from "./components/SpaceModes";
+import { GroupsView } from "./components/GroupsView";
+import { PreviewScreen } from "./components/PreviewScreen";
 import { HistoryActions } from "./components/HistoryActions";
 import { SearchPalette, type SettingsPlace } from "./components/SearchPalette";
 import { glyphToDraw, workspaceOf, type Workspace } from "./lib/workspaces";
@@ -776,7 +779,13 @@ export default function App() {
   }, [openTab]);
   // SMO-36: the preview pane under glyph tabs (text kept per glyph) and the preview window.
   const [previewTexts, setPreviewTexts] = useState<Record<string, string>>({});
+  // The new layout's one preview is a tab; Text Preview opens it on the long text (SMO-536).
+  const [paragraphAsked, setParagraphAsked] = useState<{ seq: number }>();
   const openTextPreview = () => {
+    if (newLayout) {
+      setParagraphAsked((p) => ({ seq: (p?.seq ?? 0) + 1 }));
+      return openTab("preview");
+    }
     if (!isTauri) return fail(t("The preview window needs the desktop app (npm run tauri dev)."));
     backend.openTextPreviewWindow().catch(fail);
   };
@@ -859,7 +868,8 @@ export default function App() {
   const [docVersion, setDocVersion] = useState(0);
   // SMO-36: the preview window mirrors the current tab: a text tab's text, or a glyph
   // tab's preview text. Other tabs, and no font, send null so the window empties.
-  const previewSource = useMemo((): PreviewSource | null => {
+  // The new preview keeps the text of the tab it was opened from.
+  const tabSource = useMemo((): PreviewSource | null => {
     if (!font || active === null) return null;
     if (activeGlyph) {
       const g = activeGlyph;
@@ -871,13 +881,22 @@ export default function App() {
     }
     return null;
   }, [font, active, activeGlyph, previewTexts, textTitles, docVersion, versions]);
+  const [lastSource, setLastSource] = useState<PreviewSource | null>(null);
+  if (tabSource && tabSource !== lastSource) setLastSource(tabSource);
+  // In the new layout other tabs keep the last text too, redrawn as the font changes.
+  const previewSource = useMemo(() => {
+    if (font && (active === "preview" || (newLayout && !activeGlyph && !active?.startsWith("text:")))) return lastSource && { ...lastSource, masterId: font.masterId, version: docVersion };
+    return tabSource;
+  }, [font, active, activeGlyph, newLayout, lastSource, docVersion, tabSource]);
   const previewSourceRef = useRef(previewSource);
-  previewSourceRef.current = previewSource;
   // Only the font window used last drives the preview windows (SMO-465).
   const sendSource = useCallback((source: PreviewSource | null) => {
     if (isTauri) backend.isActiveDocument().then((active) => (active ? emit(PREVIEW_EVENTS.source, source) : undefined)).catch(() => {});
   }, []);
-  useEffect(() => { sendSource(previewSource); }, [previewSource, sendSource]);
+  useEffect(() => {
+    previewSourceRef.current = previewSource;
+    sendSource(previewSource);
+  }, [previewSource, sendSource]);
   // The Text Preview window reloads the font on a new number, so count every change:
   // an edit, and also another font (which resets the glyph versions).
   const fontState = useRef<PreviewFontState>({ version: 0, glyph: null });
@@ -888,6 +907,8 @@ export default function App() {
     fontState.current = { ...fontState.current, version: fontState.current.version + 1 };
     sendFontState();
   }, [docVersion, versions, font?.path, sendFontState]);
+  const [lastGlyph, setLastGlyph] = useState<string | null>(null);
+  if (activeGlyph && activeGlyph !== lastGlyph) setLastGlyph(activeGlyph);
   // /Placeholder in a sample string there stands for the glyph last edited.
   useEffect(() => {
     if (!activeGlyph) return;
@@ -1748,9 +1769,16 @@ export default function App() {
     const text = tabs.find((id) => id.startsWith("text:") && !editingRef.current[id]);
     if (text) setActive(text); else newTextTab();
   };
+  // Groups changed while spacing: the app's glyph list reads them again (SMO-536).
+  const onRegrouped = (s: DocStatus) => {
+    onCommitted(s);
+    if (font) backend.fontView(font.masterId).then(show, fail);
+  };
+  const spaceModes = (mode: SpaceMode) => (newLayout ? <SpaceModes mode={mode} onChange={(to) => (to === "pairs" ? openKerning() : to === "groups" ? openTab("groups") : openTextWorkspace())} /> : undefined);
   const openWorkspace = (to: Workspace) => {
     // Masters and Font are asked for again even when in front: that drops a typed filter.
-    if (to !== "masters" && to !== "font" && to === workspaceOf(active, !!activeGlyph, infoGroup)) return;
+    // Space from Preview goes back to Words: Preview has no switch of its own.
+    if (to !== "masters" && to !== "font" && to === workspaceOf(active, !!activeGlyph, infoGroup) && !(to === "space" && active === "preview")) return;
     if (to === "glyphs") setActive(null);
     else if (to === "space") openTextWorkspace();
     else if (to === "draw") {
@@ -1886,7 +1914,7 @@ export default function App() {
   // Long names would crowd the tabs off the bar.
   const masterNames = font?.masters.map((m) => m.name) ?? [];
   const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
-  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "info" ? t("Font settings")
+  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
@@ -2237,8 +2265,8 @@ export default function App() {
               </div>
             )}
             {newLayout && <HistoryActions status={status} hasFile={!!font.path} undoShortcut={shortcutText("undo")} redoShortcut={shortcutText("redo")} onUndo={() => { undoRedo(false); }} onRedo={() => { undoRedo(true); }} />}
-            {/* Drawing has the preview strip; elsewhere the new layout's button opens the preview window. */}
-            {(activeGlyph || newLayout) && <button className="btn btn-secondary" aria-pressed={activeGlyph ? showPreview : undefined} title={activeGlyph ? undefined : t("Preview Window")} onClick={activeGlyph ? togglePreview : openPreviewWindow} aria-label={newLayout ? t("Preview") : undefined}>
+            {/* The new layout's button opens the one preview; the strip under Draw stays in View. */}
+            {(activeGlyph || newLayout) && <button className="btn btn-secondary" aria-pressed={newLayout ? active === "preview" : showPreview} onClick={newLayout ? () => openTab("preview") : togglePreview} aria-label={newLayout ? t("Preview") : undefined}>
               {newLayout && <svg className="preview-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></svg>}
               <span className="preview-label">{t("Preview")}</span>
             </button>}
@@ -2283,17 +2311,22 @@ export default function App() {
             <div key={id} className="tab-panel" hidden={active !== id}>
               {id === "info" ? (
                 <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} />
+              ) : id === "preview" ? (
+                <PreviewScreen visible={active === id} source={previewSource} masterId={font.masterId} version={docVersion} glyph={lastGlyph} paragraph={paragraphAsked} onOpenGlyph={openGlyph}
+                  onOpenWindow={isTauri ? openPreviewWindow : undefined} />
+              ) : id === "groups" ? (
+                <GroupsView modes={spaceModes("groups")} masterId={font.masterId} version={docVersion} onChanged={onRegrouped} onError={fail} />
               ) : id === "kerning" ? (
-                <KerningView masterId={font.masterId} masterName={font.masters.find((m) => m.id === font.masterId)?.name ?? ""} version={docVersion} onChanged={s => { onCommitted(s); recordMilestone("kerned"); }} onError={fail} fontSelection={fontSelection} onOpenText={newTextTab} focus={kerningFocus} />
+                <KerningView previewText={textTitles[[...tabs].reverse().find((tab) => tab.startsWith("text:")) ?? ""] ?? ""} modes={spaceModes("pairs")} masterId={font.masterId} masterName={font.masters.find((m) => m.id === font.masterId)?.name ?? ""} version={docVersion} onChanged={s => { onCommitted(s); recordMilestone("kerned"); }} onError={fail} fontSelection={fontSelection} onOpenText={newTextTab} focus={kerningFocus} />
               ) : (
                 <LineTab active={active === id} startEditing={openedFor.current[id] !== undefined} onEditing={(name) => setEditing(id, name)}
                   text={(line) => (
-                    <TextView masterId={font.masterId} version={docVersion} active={line.active} editing={line.editing} onEdit={line.onEdit} onPlaced={line.onPlaced} startText={openedText.current[id] ?? (openedFor.current[id] === undefined ? undefined : glyphText(openedFor.current[id]))} glyphs={font.glyphs} onChanged={onCommitted} onError={fail} onOpenGlyph={openGlyph} onOpenKerning={openKerningPair} shortcuts={settings.shortcuts} textWidth={settings.appearance.textWidth} autoDirection={settings.appearance.autoDirection} onMilestone={recordMilestone} onTitle={textTitleSetter(id)} />
+                    <TextView onRegrouped={onRegrouped} onOpenPairs={openKerning} onHelp={() => openSettingsAt("shortcuts")} modes={spaceModes("words")} masterId={font.masterId} version={docVersion} active={line.active} editing={line.editing} onEdit={line.onEdit} onPlaced={line.onPlaced} startText={openedText.current[id] ?? (openedFor.current[id] === undefined ? undefined : glyphText(openedFor.current[id]))} glyphs={font.glyphs} onChanged={onCommitted} onError={fail} onOpenGlyph={openGlyph} onOpenKerning={openKerningPair} shortcuts={settings.shortcuts} textWidth={settings.appearance.textWidth} autoDirection={settings.appearance.autoDirection} onMilestone={recordMilestone} onTitle={textTitleSetter(id)} />
                   )}
                   editor={(line) => {
                     const glyph = line.placed.name;
                     return (
-                      <EditView masterCount={font.masters.length} glyph={glyph} masterId={layerOf[glyph] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [glyph]: key === font.masterId ? undefined : key }))} version={versions[glyph] ?? 0} active={active === id} around={line.placed.around} startView={line.startView} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} showHints={showHints} showInfo={showInfo} fillPreview={fillPreview} showBackgroundNodes={showBackgroundNodes} snapToBackground={snapToBackground} onAssignBackground={assignBackgrounds} onClearBackgrounds={clearBackgrounds} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones, backgroundNodes: toggleBackgroundNodes, snapBackground: toggleSnapToBackground })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters} palettes={palettePlugins} pluginTools={pluginToolNames} onPluginRun={runPluginOnGlyph}
+                      <EditView masterCount={font.masters.length} glyph={glyph} masterId={layerOf[glyph] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [glyph]: key === font.masterId ? undefined : key }))} version={versions[glyph] ?? 0} active={active === id} around={line.placed.around} startView={line.startView} startTool={line.startTool} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} showHints={showHints} showInfo={showInfo} fillPreview={fillPreview} showBackgroundNodes={showBackgroundNodes} snapToBackground={snapToBackground} onAssignBackground={assignBackgrounds} onClearBackgrounds={clearBackgrounds} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones, backgroundNodes: toggleBackgroundNodes, snapBackground: toggleSnapToBackground })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters} palettes={palettePlugins} pluginTools={pluginToolNames} onPluginRun={runPluginOnGlyph}
                         onAligned={(text) => setToast({ kind: "info", text, action: { label: t("Undo"), run: () => { undoRedo(false); } } })}
                         glyphSection={glyphSection(glyph)}
                         showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[glyph]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [glyph]: text }))}
