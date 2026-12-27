@@ -3781,4 +3781,11 @@ export const zh: Dict = {
   "Type with these": "用这些字形打字",
   "Type with this": "用此字形打字",
   "Build accents": "生成带重音字形",
+  "Masters don't match": "主控不匹配",
+  "Name, character or U+": "名称、字符或 U+",
+  "Letters": "字母",
+  "To do": "待办",
+  "Add a filter": "添加筛选",
+  "My filters": "我的筛选",
+  "Save a search or a selection to find it again.": "保存搜索或选择，以便下次找到。",
 };

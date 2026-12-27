@@ -4145,4 +4145,11 @@ export const ar: Dict = {
   "Type with these": "الكتابة بهذه",
   "Type with this": "الكتابة بهذا",
   "Build accents": "بناء الحروف المشكّلة",
+  "Masters don't match": "النسخ الرئيسية غير متطابقة",
+  "Name, character or U+": "الاسم أو الحرف أو U+",
+  "Letters": "الحروف",
+  "To do": "للإنجاز",
+  "Add a filter": "إضافة مرشح",
+  "My filters": "مرشحاتي",
+  "Save a search or a selection to find it again.": "احفظ بحثًا أو تحديدًا للعثور عليه مجددًا.",
 };

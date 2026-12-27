@@ -528,6 +528,8 @@ The new layout also puts the zoom and **View** buttons at the end of the tool ba
 
 In the **Glyphs** screen of the new layout, selecting glyphs in the grid or list shows a bar at the bottom: **Edit together** (one line of them, edited in place), **Type with these**, **Build accents** (Create Composites), **Set Anchors**, **Rename…**, **Duplicate**, **Copy**, **Delete** and **⋯** for colour labels, tags, export and locking.
 
+The left side of the new layout has **Letters** (the categories), **To do** (**Not drawn**, **Masters don't match**, which was **Incompatible**, **Spacing out of date** and, when there are any, **Interpolation warnings**), **Languages** with **Add** for more glyphs, and **My filters**, whose **+** has **New Filter…** and **Save Selection as List**.
+
 In the new layout the left panel has three tabs: **Layers** (layers and shapes), **Glyphs** (the glyph list; Ctrl+F brings it up) and **Parts**, a list of the glyphs whose names start with "_" and the marks. Click a part to open it, or **+** to add it to the glyph as a component. Corners, caps, segments and brushes have no **+**, because they go on a path.
 
 In the new layout:

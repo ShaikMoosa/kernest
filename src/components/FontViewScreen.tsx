@@ -40,7 +40,7 @@ export interface GlyphActions {
 }
 
 /** Sidebar entries that are always valid picks, whatever glyphs the font has. */
-const SPECIAL_CATEGORIES = ["All", "Incompatible", "Interpolation warnings"];
+const SPECIAL_CATEGORIES = ["All", "Not drawn", "Incompatible", "Interpolation warnings", "Spacing out of date"];
 
 const CATEGORY_ORDER = ["Uppercase", "Lowercase", "Letter", "Number", "Punctuation", "Symbol", "Separator", "Mark", "Other"];
 
@@ -53,6 +53,12 @@ function searchErrorMessage(code: "invalid" | "unsafe" | "tooLong"): string {
 
 /** Rows drawn above and below the visible part of the grid. */
 const GRID_OVERSCAN = 3;
+
+/** A sidebar heading. The new layout rules it off and can put a button beside it. */
+function SideHeading({ ruled, action, children }: { ruled: boolean; action?: React.ReactNode; children: string }) {
+  if (!ruled) return <p className="k-overline muted sidebar-heading">{children}</p>;
+  return <div className="side-head"><h3 className="k-body-strong">{children}</h3>{action}</div>;
+}
 
 /** S03 · The glyph grid, drawing only the rows in view (large fonts have thousands
  *  of glyphs). Rows above and below are stood in for by two spacers. */
@@ -241,6 +247,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
 
   const incompatibleCount = useMemo(() => font.glyphs.filter((g) => !g.compatible).length, [font.glyphs]);
   const warningCount = useMemo(() => font.glyphs.filter((g) => g.compatible && g.interpolationWarnings).length, [font.glyphs]);
+  const staleSpacing = useMemo(() => font.glyphs.filter((g) => g.metricsOutOfSync).length, [font.glyphs]);
   const tree = useMemo(() => categoryTree(font.glyphs, CATEGORY_ORDER), [font.glyphs]);
   // A picked category or subcategory that no glyph has any more (custom glyph data
   // reloaded, glyphs removed or recategorised) falls back to All (SMO-57).
@@ -260,6 +267,8 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
       if (filterMatch && !filterMatch.has(g.name)) return false;
       if (colorFilter !== null && ![g.colorLabel, g.layerColorLabel].some((c) => c !== undefined && labelKey(c) === colorFilter)) return false;
       if (category === "Incompatible") { if (g.compatible) return false; }
+      else if (category === "Not drawn") { if (g.svg) return false; }
+      else if (category === "Spacing out of date") { if (!g.metricsOutOfSync) return false; }
       else if (category === "Interpolation warnings") { if (!g.compatible || !g.interpolationWarnings) return false; }
       else if (category !== "All") {
         if (g.category !== category && !alsoCategories.has(g.category)) return false;
@@ -364,6 +373,10 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
     setSelection((prev) => clickSelection(prev, ordered.map((x) => x.name), g.name, { ctrl: e.ctrlKey, shift: e.shiftKey }));
   }
 
+  const [filterMenu, setFilterMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null);
+  const closeFilterMenu = () => { filterMenu?.from.focus(); setFilterMenu(null); };
+  // The new layout names the masters check for what to do about it (SMO-535).
+  const categoryName = (c: string) => (newLayout && c === "Incompatible" ? t("Masters don't match") : t(c));
   const fmt = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
 
   const namesInOrder = (set: Set<string>) => font.glyphs.filter((g) => set.has(g.name)).map((g) => g.name);
@@ -524,13 +537,22 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
     <li key={f.name} className="filter-item">
       <button className={`list-item${activeFilter === f.name ? " is-selected" : ""}`} onClick={() => setActiveFilter(activeFilter === f.name ? null : f.name)} title={f.kind === "list" ? t("List filter") : t("Smart filter")}>
         <span>{f.name}</span>
-        <span className="list-meta">{f.kind === "list" ? t("list") : t("smart")}</span>
+        <span className="list-meta">{f.kind !== "list" ? t("smart") : newLayout ? f.glyphs?.length ?? 0 : t("list")}</span>
       </button>
       <button type="button" className="icon-btn" aria-label={t("Edit filter {name}", { name: f.name })} onClick={() => setFilterDialog({ initial: f })}>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" /></svg>
       </button>
       <button type="button" className="icon-btn" aria-label={t("Delete filter {name}", { name: f.name })} onClick={() => saveFilters(font.filters.filter((x) => x.name !== f.name)).catch(() => {})}>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </li>
+  );
+
+  const todoRow = (key: string, count: number) => (
+    <li key={key}>
+      <button className={`list-item${category === key ? " is-selected" : ""}`} onClick={() => { setCategory(key); setSubcategory(null); }}>
+        <span>{categoryName(key)}</span>
+        <span className="list-meta">{count}</span>
       </button>
     </li>
   );
@@ -757,10 +779,10 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
 
   return (
     <div className={`fontview${mode === "list" ? " is-list" : ""}`}>
-      <aside className="sidebar">
+      <aside className={`sidebar${newLayout ? " is-ruled" : ""}`}>
         <div className="search">
           <SearchIcon />
-          <input ref={searchRef} placeholder={t("Search name, Unicode, character")} aria-label={t("Search name, Unicode, character")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input ref={searchRef} placeholder={newLayout ? t("Name, character or U+") : t("Search name, Unicode, character")} aria-label={t("Search name, Unicode, character")} value={query} onChange={(e) => setQuery(e.target.value)} />
           <button type="button" className={`search-regex${matchCase ? " is-on" : ""}`} aria-pressed={matchCase} disabled={useRegex}
             aria-label={t("Match case")} title={t("Match case")} onClick={() => setMatchCase(!matchCase)}>Aa</button>
           <button type="button" className={`search-regex${useRegex ? " is-on" : ""}`} aria-pressed={useRegex}
@@ -770,7 +792,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
           </button>
         </div>
         {searchError && <p className="notice notice-danger k-caption sidebar-notice" role="alert">{searchErrorMessage(searchError)}</p>}
-        <p className="k-overline muted sidebar-heading">{t("Categories")}</p>
+        <SideHeading ruled={newLayout}>{newLayout ? t("Letters") : t("Categories")}</SideHeading>
         <ul className="list">
           <li>
             <button className={`list-item${category === "All" ? " is-selected" : ""}`} onClick={() => { setCategory("All"); setSubcategory(null); }}>
@@ -813,7 +835,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
               )}
             </li>
           ))}
-          {incompatibleCount > 0 && (
+          {!newLayout && incompatibleCount > 0 && (
             <li>
               <button className={`list-item${category === "Incompatible" ? " is-selected" : ""}`} onClick={() => { setCategory("Incompatible"); setSubcategory(null); }}>
                 <span>{t("Incompatible")}</span>
@@ -821,7 +843,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
               </button>
             </li>
           )}
-          {warningCount > 0 && (
+          {!newLayout && warningCount > 0 && (
             <li>
               <button className={`list-item${category === "Interpolation warnings" ? " is-selected" : ""}`} onClick={() => { setCategory("Interpolation warnings"); setSubcategory(null); }}>
                 <span>{t("Interpolation warnings")}</span>
@@ -830,8 +852,17 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
             </li>
           )}
         </ul>
+        {newLayout && <>
+          <SideHeading ruled>{t("To do")}</SideHeading>
+          <ul className="list">
+            {todoRow("Not drawn", font.glyphs.length - drawn)}
+            {todoRow("Incompatible", incompatibleCount)}
+            {todoRow("Spacing out of date", staleSpacing)}
+            {warningCount > 0 && todoRow("Interpolation warnings", warningCount)}
+          </ul>
+        </>}
         {colorCounts.length > 0 && <>
-          <p className="k-overline muted sidebar-heading">{t("Colours")}</p>
+          <SideHeading ruled={newLayout}>{t("Colours")}</SideHeading>
           <ul className="list">
             {colorCounts.map(([k, { label, n }]) => (
               <li key={k}>
@@ -843,7 +874,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
             ))}
           </ul>
         </>}
-        <p className="k-overline muted sidebar-heading">{t("Languages")}</p>
+        <SideHeading ruled={newLayout} action={onAddGlyphs && <button type="button" className="link-btn k-caption" aria-label={t("Add Glyphs…")} onClick={onAddGlyphs}>{t("Add")}</button>}>{t("Languages")}</SideHeading>
         <ul className="list">
           {languages.map((l) => (
             <li key={l.language} className="language-item">
@@ -877,7 +908,10 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
         {languageError && <p className="notice notice-danger k-caption sidebar-notice">{languageError}</p>}
         {onSetFilters && (
           <>
-            <p className="k-overline muted sidebar-heading">{t("Filters")}</p>
+            <SideHeading ruled={newLayout} action={<button type="button" className="icon-btn" aria-label={t("Add a filter")} title={t("Add a filter")} aria-haspopup="menu"
+              onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setFilterMenu({ x: r.left, y: r.bottom, from: e.currentTarget }); }}>+</button>}>
+              {newLayout ? t("My filters") : t("Filters")}
+            </SideHeading>
             <ul className="list">
               {filterGroups.loose.map(renderFilter)}
               {filterGroups.folders.map((folder) => (
@@ -900,10 +934,12 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
                 </li>
               ))}
             </ul>
+            {newLayout ? (font.filters.length === 0 && <p className="k-caption muted side-hint">{t("Save a search or a selection to find it again.")}</p>) : (
             <div className="sidebar-actions">
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFilterDialog({ initial: null })}>{t("New Filter…")}</button>
               <button type="button" className="btn btn-secondary btn-sm" disabled={selection.size === 0} onClick={() => saveSelectionAsList().catch(() => {})}>{t("Save Selection as List")}</button>
             </div>
+            )}
             {filterError && <p className="notice notice-danger k-caption sidebar-notice">{filterError}</p>}
           </>
         )}
@@ -912,7 +948,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
       <main className="grid-area" ref={mainRef}>
         <div className="grid-header">
           <div className="grid-title">
-            <h2 className="k-subtitle">{activeFilter ?? (category === "All" ? t("All glyphs") : t(category))}</h2>
+            <h2 className="k-subtitle">{activeFilter ?? (category === "All" ? t("All glyphs") : categoryName(category))}</h2>
             <span className="k-caption muted">{tn(shown.length, "{n} glyph", "{n} glyphs")}{shownScript ? ` · ${t(shownScript)}` : ""}</span>
           </div>
           <div className="drawn-progress">
@@ -976,7 +1012,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
               <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="empty-icon" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg>
               <p className="k-subtitle">{query.trim() ? t("No glyphs match “{query}”", { query }) : t("No glyphs here")}</p>
               {(category !== "All" || activeFilter || colorFilter !== null) && (
-                <p className="k-caption muted">{t("Showing: {what}", { what: activeFilter ?? t(category) })}</p>
+                <p className="k-caption muted">{t("Showing: {what}", { what: activeFilter ?? categoryName(category) })}</p>
               )}
               <div className="row">
                 <button className="btn btn-primary" onClick={() => { setQuery(""); setCategory("All"); setActiveFilter(null); setColorFilter(null); }}>{t("Clear search & filters")}</button>
@@ -999,6 +1035,10 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
         <span>{t("Master: {master}", { master: font.masters.find((m) => m.id === font.masterId)?.name ?? "" })} · {font.path ?? t("Not saved yet")}</span>
       </footer>
       {menu && <ContextMenu x={menu.x} y={menu.y} label={t("Glyph")} items={menu.copyOnly ? copyMenu(menu.names) : glyphMenu(menu.names)} onClose={closeMenu} />}
+      {filterMenu && <ContextMenu x={filterMenu.x} y={filterMenu.y} label={t("Add a filter")} onClose={closeFilterMenu} items={[
+        { label: t("New Filter…"), onSelect: () => setFilterDialog({ initial: null }) },
+        { label: t("Save Selection as List"), disabled: selection.size === 0, onSelect: () => { saveSelectionAsList().catch(() => {}); } },
+      ]} />}
       {filterDialog && onSetFilters && (
         <SmartFilterDialog initial={filterDialog.initial} folders={filterGroups.folders.map((f) => f.name)} onCancel={() => setFilterDialog(null)} onSave={saveFromDialog} />
       )}

@@ -3945,4 +3945,11 @@ export const es: Dict = {
   "Type with these": "Escribir con estos",
   "Type with this": "Escribir con este",
   "Build accents": "Crear letras acentuadas",
+  "Masters don't match": "Los másteres no coinciden",
+  "Name, character or U+": "Nombre, carácter o U+",
+  "Letters": "Letras",
+  "To do": "Pendiente",
+  "Add a filter": "Añadir un filtro",
+  "My filters": "Mis filtros",
+  "Save a search or a selection to find it again.": "Guarda una búsqueda o una selección para volver a encontrarla.",
 };
