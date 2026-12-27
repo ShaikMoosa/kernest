@@ -765,6 +765,9 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFi
   const [notesPreview, setNotesPreview] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const noneRef = useRef<HTMLDivElement>(null);
+  // Draws again, so the search filter sees what has just loaded.
+  const [, setLoaded] = useState(0);
+  const refilter = useCallback(() => setLoaded((n) => n + 1), []);
   useEffect(() => { if (askedFind) onFound(""); }, [askedFind, onFound]);
   // Filter settings: every section whose labels or values mention the text, across all groups.
   useEffect(() => {
@@ -776,8 +779,8 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFi
       const values = [...el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].map((i) => i.value).join(" ");
       // The new layout also finds a field by what only its tooltip or screen reader name says,
       // and a whole page by its name, old or new.
-      const names = !newLayout ? "" : [el, ...el.querySelectorAll("[aria-label], [placeholder], [title]")]
-        .map((e) => `${e.getAttribute("aria-label") ?? ""} ${e.getAttribute("placeholder") ?? ""} ${e.getAttribute("title") ?? ""}`).join(" ");
+      const names = !newLayout ? "" : [el, ...el.querySelectorAll("[aria-label], [placeholder], [title], [data-find]")]
+        .map((e) => `${e.getAttribute("aria-label") ?? ""} ${e.getAttribute("placeholder") ?? ""} ${e.getAttribute("title") ?? ""} ${e.getAttribute("data-find") ?? ""}`).join(" ");
       el.hidden = !`${el.textContent ?? ""} ${values} ${names}`.toLowerCase().includes(q)
         && !(newLayout && namesPage(el.dataset.group ?? "", q));
     }
@@ -1791,7 +1794,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFi
         </section>
 
         <div className="fi-group-wrap" data-group="features"><FeaturesSection version={version} onChanged={onChanged} onError={onError}
-          cards={newLayout ? { masterId: info.masters[0]?.id ?? "", unitsPerEm: info.unitsPerEm, onImport: onImportFeatures, find: settingsFilter } : undefined} /></div>
+          cards={newLayout ? { masterId: info.masters[0]?.id ?? "", unitsPerEm: info.unitsPerEm, onImport: onImportFeatures, find: settingsFilter, onLoaded: refilter } : undefined} /></div>
 
         <section className="fi-section" data-group={newLayout ? "order" : "other"} aria-labelledby="fi-order">
           <div className="fi-head">
