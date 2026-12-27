@@ -2249,3 +2249,15 @@ button.stretch-face { cursor: pointer; }
 .effect-old { fill: none; stroke: var(--k-accent-default); stroke-opacity: 0.6; stroke-width: 1px; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .canvas-wrap:has(.effect-mode) :is(.glyph-fill, .component-fill) { opacity: 0; }
 .canvas-wrap:has(.effect-mode) .canvas-status { visibility: hidden; }
+
+/* Draw: pictures (SMO-538) */
+.picture-bar { position: absolute; z-index: 5; transform: translateX(-50%); width: max-content; }
+.picture-section { display: flex; flex-direction: column; gap: 8px; }
+.picture-section p { margin: 0; }
+.picture-align, .picture-notes, .picture-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.picture-align .btn { flex: 1; min-width: 0; }
+.picture-layer { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 10px; background: none; color: inherit; border: 0; border-radius: 6px; text-align: start; cursor: pointer; }
+.picture-layer:hover { background: var(--k-bg-hover); }
+.picture-layer.is-selected { background: var(--k-bg-selected); color: var(--k-accent-default); }
+.picture-layer bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.background-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

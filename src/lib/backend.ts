@@ -619,6 +619,8 @@ export interface LayerImage {
   /** [x, y, width, height] in image points from the bottom-left corner. */
   crop?: [number, number, number, number] | null;
   locked?: boolean;
+  /** How far the editor fades it, in percent; 45 when absent. */
+  fade?: number;
 }
 
 /** The picture of a layer image, for drawing. */

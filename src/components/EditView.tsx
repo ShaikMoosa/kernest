@@ -13,6 +13,7 @@ import { LeftTabs } from "./editor/LeftTabs";
 import { goesOnPath, PART_DRAG, PartsPanel } from "./editor/PartsPanel";
 import { ComponentSection } from "./editor/ComponentSection";
 import { EffectCards, EffectSettings, type EffectsHost } from "./editor/EffectsPanel";
+import { PictureBar, PicturePanel, type PictureActions } from "./editor/PicturePanel";
 import { SmartStretchCards, SmartStretchPanel, SmartStretchSummary, useSmartStretch } from "./editor/SmartStretch";
 import { DrawSelectionBar } from "./editor/DrawSelectionBar";
 import { ColourPanel } from "./editor/ColourPanel";
@@ -3322,6 +3323,28 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   };
 
   // The Image and Background panels, as on the SMO-488 screen.
+  const backgroundPanel = (<>
+    <section className="inspector-section background-section" aria-label={t("Background")}>
+      <button type="button" className="transform-head left-toggle" aria-expanded={backgroundOpen} onClick={() => setBackgroundOpen((o) => !o)}>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+        {t("Background")}
+      </button>
+      {backgroundOpen && <>
+      <div className="image-actions is-stack">
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onAssignBackground}>{t("Assign from another font…")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onClearBackgrounds}>{t("Clear in selected glyphs")}</button>
+      </div>
+      <label className="switch-row">
+        <span className="k-body">{t("Show background nodes")}</span>
+        <input type="checkbox" role="switch" className="switch" checked={showBackgroundNodes} aria-checked={showBackgroundNodes} onChange={() => onToggleView?.("backgroundNodes")} />
+      </label>
+      <label className="switch-row">
+        <span className="k-body">{t("Snap to background")}</span>
+        <input type="checkbox" role="switch" className="switch" checked={snapToBackground} aria-checked={snapToBackground} onChange={() => onToggleView?.("snapBackground")} />
+      </label>
+      </>}
+    </section>
+  </>);
   const imagePanels = (<>
     <section className="inspector-section image-section" aria-label={t("Image")}>
       <button type="button" className="transform-head left-toggle" aria-expanded={imageOpen} onClick={() => setImageOpen((o) => !o)}>
@@ -3391,26 +3414,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         );
       })()}
     </section>
-    <section className="inspector-section background-section" aria-label={t("Background")}>
-      <button type="button" className="transform-head left-toggle" aria-expanded={backgroundOpen} onClick={() => setBackgroundOpen((o) => !o)}>
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-        {t("Background")}
-      </button>
-      {backgroundOpen && <>
-      <div className="image-actions is-stack">
-        <button type="button" className="btn btn-secondary btn-sm" onClick={onAssignBackground}>{t("Assign from another font…")}</button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={onClearBackgrounds}>{t("Clear in selected glyphs")}</button>
-      </div>
-      <label className="switch-row">
-        <span className="k-body">{t("Show background nodes")}</span>
-        <input type="checkbox" role="switch" className="switch" checked={showBackgroundNodes} aria-checked={showBackgroundNodes} onChange={() => onToggleView?.("backgroundNodes")} />
-      </label>
-      <label className="switch-row">
-        <span className="k-body">{t("Snap to background")}</span>
-        <input type="checkbox" role="switch" className="switch" checked={snapToBackground} aria-checked={snapToBackground} onChange={() => onToggleView?.("snapBackground")} />
-      </label>
-      </>}
-    </section>
+    {backgroundPanel}
   </>);
 
   // The left panel's two halves, stacked in one layout and tabbed in the other.
@@ -3419,6 +3423,24 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           <TextGlyphList heading={t("Glyphs")} masterId={master} version={version} current={glyph} title={(name) => t("Open {glyph}", { glyph: name })} onPick={(g) => onOpenGlyph(g.name)} />
         )}
   </>);
+  /** Under the new layout's layers: the placed picture, and the background's actions. */
+  const underLayers = (
+    <section className="inspector-section picture-section" aria-label={t("Background")}>
+      {layer.image && (
+        <button type="button" className={`picture-layer${imgSel ? " is-selected" : ""}`} aria-pressed={imgSel}
+          onClick={() => { setTool("select"); setSelection(new Set()); setCompSel(new Set()); setAnchorSel(new Set()); setGuideSel(null); setImgSel(true); }}>
+          <bdi>{layer.image.path.split(/[\\/]/).pop()}</bdi><span className="k-caption muted">{t("picture")}</span>
+        </button>
+      )}
+      <h3 className="inspector-title">{t("Background")}</h3>
+      <div className="background-actions">
+        <button type="button" className="btn btn-secondary btn-sm" disabled={!!layer.glyphLocked || editingBackground} onClick={() => { void runCommand("to-background"); }}>{t("Send shape")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={!!layer.glyphLocked} onClick={() => { void runCommand("swap-background"); }}>{t("Swap")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" aria-pressed={editingBackground} onClick={() => { void runCommand("edit-background"); }}>{t("Edit")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={!!layer.glyphLocked} onClick={() => { void runCommand("clear-background"); }}>{t("Clear")}</button>
+      </div>
+    </section>
+  );
   const layerPanels = (<>
         {newLayout && layer && (
           <ColourLayers layer={layer} current={masterId} hidden={hiddenColours} locked={!!layer.glyphLocked} onPick={(key) => onPickLayer?.(key)} onAdd={addColorLayer}
@@ -3485,6 +3507,16 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           strokeTarget={strokeTarget} onRename={newLayout ? renamePath : undefined}
         />
   </>);
+  const picture: PictureActions | null = newLayout && imgSel && layer.image && !editingBackground && !hasSelection ? {
+    layer, image: imgEdit ?? layer.image,
+    width: imageData?.width ?? 0, height: imageData?.height ?? 0,
+    file: imageData?.file ?? layer.image.path, found: !!imageData?.dataUrl,
+    disabled: !!layer.glyphLocked, cropping: imgCropping,
+    put: (next) => { setImgEdit(null); if (!next) setImgSel(false); strokeCall(() => backend.setLayerImage(glyph, masterId, next)); },
+    show: setImgEdit,
+    crop: () => { setImgCropping((c) => !c); setImgSel(true); },
+    replace: addImage, onError,
+  } : null;
   const addGroups = (): AddGroup[] => {
     const locked = layer.glyphLocked ? t("This glyph is locked. Unlock it to edit.") : undefined;
     const outline = locked ?? (editingBackground ? t("Leave the background first (Ctrl+B).") : undefined);
@@ -3772,7 +3804,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         <><LeftRail parts={["glyphs", "layers", "shapes"]} onHelp={onHelp} />
         <aside className="edit-left" aria-label={t("Layers and shapes")}>
         {newLayout ? (
-          <LeftTabs glyphs={glyphList} layers={layerPanels}
+          <LeftTabs glyphs={glyphList} layers={<>{layerPanels}{underLayers}</>}
             parts={stretching ? <SmartStretchSummary glyph={glyph} stretch={stretch} /> : <PartsPanel masterId={master} version={version * 100000 + layerRev} current={glyph} locked={!!layer.glyphLocked || editingBackground} onOpen={onOpenGlyph}
               onPlace={placePart} onShowUses={onOpenGlyph ? showUsers : undefined} onError={onError}
               onCreated={(s, name) => { onStructureChanged?.(s); onOpenGlyph?.(name); }} />} />
@@ -4136,6 +4168,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           <p className="effect-mode k-caption muted">{t("{glyph} · trying an effect", { glyph })}</p>
           {effectPreview != null && <p className="effect-badge k-caption">{t("Preview · dashed line is the old shape")}</p>}
         </>}
+        {picture && active && activeTool === "select" && !trying && showImage && (
+          <PictureBar actions={picture} view={view} size={size} />
+        )}
         {newLayout && stretching && (
           <SmartStretchCards glyph={glyph} stretch={stretch} locked={!!layer.glyphLocked} masterKey={master}
             onDraw={drawEnd} onAddProperty={addProperty} onDone={() => setStretchingGlyph(null)}
@@ -4182,8 +4217,12 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           {strokeSections}
           {!editingBackground && <Fold id="combine" title={t("Combine")}>{combineSection}</Fold>}
           <Fold id="tech" title={t("Font tech")} summary={t("hints, bitmaps, SVG")} defaultOpen={false}>{techSections}</Fold>
-        </>) : newLayout ? (<>
-        {imgSel && layer.image && imagePanels}
+        </>) : picture ? (
+          <PicturePanel actions={picture} onNote={(kind) => { setTool("annotate"); setAnnSub(kind); }}>
+            {backgroundPanel}
+            <Fold id="tech" title={t("Font tech")} summary={t("hints, bitmaps, SVG")} defaultOpen={false}>{techSections}</Fold>
+          </PicturePanel>
+        ) : newLayout ? (<>
         {showInfo && <><header className="inspector-head">
           <h2 className="k-title"><bdi>{colourPaint ? t("Colour {n}", { n: colourNumber }) : namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>
           <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : oneComp ? t("part in {glyph}", { glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
@@ -4229,7 +4268,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         {!editingBackground && <Fold id="anchors" title={t("Anchors")} summary={anchors.length ? String(anchors.length) : t("none")} defaultOpen={false}>{anchorsSection}</Fold>}
         {pluginSection}
         {variationSection}
-        {!(imgSel && layer.image) && imagePanels}
+        {imagePanels}
         <Fold id="tech" title={t("Font tech")} summary={t("hints, bitmaps, SVG")} defaultOpen={false}>{techSections}</Fold>
         </>) : (<>
         {/* A picked image brings its panels to the top of the sidebar. */}

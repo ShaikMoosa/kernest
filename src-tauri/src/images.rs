@@ -52,6 +52,9 @@ pub fn set_layer_image(
         if nums.iter().any(|v| !v.is_finite()) || i.scale_x == 0.0 || i.scale_y == 0.0 {
             return Err("The image needs a size above 0.".into());
         }
+        if i.fade.is_some_and(|f| !(0.0..=95.0).contains(&f)) {
+            return Err("The fade must be between 0 and 95.".into());
+        }
     }
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
@@ -85,6 +88,7 @@ pub fn add_layer_image(
         angle: 0.0,
         crop: None,
         locked: false,
+        fade: None,
     };
     edit_layer(doc, &glyph, &master_id, |l| l.image = Some(image))
 }
@@ -136,6 +140,7 @@ pub(crate) fn placed_image(
         angle: 0.0,
         crop: None,
         locked: false,
+        fade: None,
     }
 }
 
