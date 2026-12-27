@@ -313,6 +313,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
               key={g.name}
               role="row"
               data-glyph={g.name}
+              tabIndex={-1}
               className={`glyph-list-row${selection.has(g.name) ? " is-selected" : ""}${rowDrag && dragName === g.name ? " is-dragging" : ""}${(rowDrag && dropName === g.name && dragName !== g.name) || imageDropTarget === g.name ? " is-drop" : ""}`}
               style={{ top: (first + i) * ROW_H, gridTemplateColumns: template }}
               {...(rowDrag ? rowDrag(g.name) : {})}

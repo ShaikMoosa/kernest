@@ -617,10 +617,10 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
     el.addEventListener("contextmenu", menuAt);
     el.addEventListener("keydown", keys);
     // Ctrl+V works before anything in the grid has focus, such as in a window just switched to;
-    // Ctrl+A and Esc do when nothing has focus.
+    // Ctrl+A, Esc and F6 do when nothing has focus.
     const pasteOutside = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
-      const wanted = key === "v" || (e.target === document.body && (key === "a" || key === "escape"));
+      const wanted = key === "v" || (e.target === document.body && (key === "a" || key === "escape" || key === "f6"));
       if (!wanted || e.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
       onKeys(e);
     };
