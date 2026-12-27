@@ -54,7 +54,7 @@ export function BatchMenu({ count, masters = 1, onRun, onRename, compact, toggle
                 <span className={`batch-checkmark${toggle.checked ? " is-on" : ""}`} aria-hidden="true">{toggle.checked ? "✓" : ""}</span>
                 {toggle.label}
               </button>
-              <div className="batch-separator" role="separator" />
+              <hr className="batch-separator" />
             </>
           )}
           {onRename && (
@@ -64,7 +64,7 @@ export function BatchMenu({ count, masters = 1, onRun, onRename, compact, toggle
           )}
           {onRun && (
             <>
-              {onRename && <div className="batch-separator" role="separator" />}
+              {onRename && <hr className="batch-separator" />}
               <p className="k-overline muted batch-heading">{count ? t("Selected glyphs") : t("Select glyphs to run these")}</p>
               {masters > 1 && (
                 <button type="button" role="menuitemcheckbox" aria-checked={allMasters} className="batch-item batch-check"

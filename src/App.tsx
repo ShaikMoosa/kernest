@@ -114,6 +114,7 @@ export default function App() {
   const [recents, setRecents] = useState<RecentFont[]>(() => loadRecents());
   const [glyphSets, setGlyphSets] = useState<GlyphSetInfo[] | null>(null);
   const [addGlyphSets, setAddGlyphSets] = useState<GlyphSetInfo[] | null>(null);
+  const [glyphInfoOpen, setGlyphInfoOpen] = useState(false);
   const [fontSelection, setFontSelection] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
   const [exportingUfo, setExportingUfo] = useState(false);
@@ -957,6 +958,8 @@ export default function App() {
   // ---------- Filters ----------
   const [filterDialog, setFilterDialog] = useState<FilterName | null>(null);
   // The last applied filter, remembered across sessions for Repeat Last Filter.
+  // State beside the ref, so rendering never reads the ref.
+  const [canRepeat, setCanRepeat] = useState(() => localStorage.getItem("kernest.lastFilter") !== null);
   const lastFilter = useRef<{ name: FilterName; params: FilterParams; allMasters: boolean } | null>(
     (() => { try { return JSON.parse(localStorage.getItem("kernest.lastFilter") ?? "null"); } catch { return null; } })()
   );
@@ -970,6 +973,7 @@ export default function App() {
     const masterId = layerOf[filterGlyph] ?? font.masterId;
     const r = await backend.runFilter(filterGlyph, masterId, glyphs, name, params, allMasters);
     lastFilter.current = { name, params: { ...params, paths: undefined }, allMasters };
+    setCanRepeat(true);
     localStorage.setItem("kernest.lastFilter", JSON.stringify(lastFilter.current));
     setFilterDialog(null);
     onStructureChanged(r.layer.status);
@@ -1675,7 +1679,6 @@ export default function App() {
     }
   }, [targetGlyphs, fail]);
 
-  const [glyphInfoOpen, setGlyphInfoOpen] = useState(false);
   const pasteSpecial = async (mode: PasteMode, glyphs: ClipGlyph[], bases: ClipGlyph[], parts?: PasteParts) => {
     const r = await backend.pasteSpecial(mode, glyphTargets, glyphs, bases, parts);
     setPasteOpen(false);
@@ -2273,7 +2276,7 @@ export default function App() {
             editTogether,
             typeWith: (names) => openTexts([lineOfGlyphs(names, new Map(font.glyphs.map((g) => [g.name, g.character])))]),
           }} effects={{ current: filterDialog, glyphs: fontSelection, onPick: setFilterDialog, onCancel: () => setFilterDialog(null), onApply: applyFilter,
-            onRepeat: lastFilter.current ? repeatFilter : undefined, plugins: pluginFilters.map((f) => ({ name: f.name, open: () => setPluginFilter(f) })) }}
+            onRepeat: canRepeat ? repeatFilter : undefined, plugins: pluginFilters.map((f) => ({ name: f.name, open: () => setPluginFilter(f) })) }}
           key={font.familyName + font.path} font={font} onOpenGlyph={openGlyph} onSelectionChange={setFontSelection} onAddGlyphs={showAddGlyphs} onSetExport={(names, on) => backend.setGlyphExport(names, on).then(onStructureChanged, fail)} onSetFilters={(filters) => backend.setFilters(filters).then(onStructureChanged, fail)} onSetTags={(glyph, tags) => backend.setGlyphTags(glyph, tags).then(onStructureChanged, fail)} onSetNote={(glyph, note) => backend.setGlyphNote(glyph, note).then(onStructureChanged, fail)} onSetMetricsKey={(glyph, metric, key) => backend.setMetricsKey(glyph, font.masterId, metric, key).then((r) => onStructureChanged(r.status), fail)} onSetProductionName={(glyph, name) => backend.setProductionName(glyph, name).then(onStructureChanged, fail)} onSetDirection={(glyph, direction) => backend.setWritingDirection(glyph, direction).then(onStructureChanged, fail)} onSetColorLabel={(names, layer, label) => backend.setColorLabel(names, layer, label).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetGlyphProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetVertical={(glyph, which, value) => backend.setVerticalMetric(glyph, font.masterId, which, value).then(onStructureChanged, fail)} onSetUnicodes={setUnicodes} onSetGroups={(glyph, left, right) => backend.setGlyphGroups(glyph, left, right).then(onStructureChanged, fail)} onRenameGlyphs={() => askOrganise("rename")} onSetTagsMany={(names, tags) => backend.setGlyphsTags(names, tags).then(onStructureChanged, fail)} onSetGroupsMany={(names, left, right) => backend.setGlyphsGroups(names, left, right).then(onStructureChanged, fail)} onUpdateGlyphInfo={updateGlyphInfo} onBatch={runBatch} onBatchTransform={batchTransform} onBatchMetrics={batchMetrics} imageDropTarget={imageDropTarget} showImage={showImage} onReorder={reorderGlyphs} onRenameGlyph={renameOne} onSetMetric={(glyph, metric, value) => backend.setMetric(glyph, font.masterId, metric, value).then((r) => onStructureChanged(r.status), fail)} onAddMissing={(language) => backend.addMissing(language).then((r) => onStructureChanged(r.status), fail)}
             onAddNamed={(name) => backend.addGlyphs(name, []).then((r) => { onStructureChanged(r.status); setToast({ kind: "info", text: r.added.length ? tn(r.added.length, "Added {n} glyph", "Added {n} glyphs") : t("{name} is already in the font", { name }) }); }, fail)} />}
           {tabs.map((id) => (
@@ -2297,7 +2300,7 @@ export default function App() {
                         onOpenPreviewWindow={isTauri ? openPreviewWindow : undefined} onOpenGlyph={openGlyph} onHelp={() => openSettingsAt("shortcuts")}
                         onFilter={setFilterDialog} onImportSvg={importSvgFiles} viewItems={viewItems()}
                         effects={{ current: filterDialog, glyphs: fontSelection, onPick: setFilterDialog, onCancel: () => setFilterDialog(null), onApply: applyFilter,
-                          onRepeat: lastFilter.current ? repeatFilter : undefined, plugins: pluginFilters.map((f) => ({ name: f.name, open: () => setPluginFilter(f) })) }} />
+                          onRepeat: canRepeat ? repeatFilter : undefined, plugins: pluginFilters.map((f) => ({ name: f.name, open: () => setPluginFilter(f) })) }} />
                     );
                   }} />
               )}

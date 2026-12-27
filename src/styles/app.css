@@ -521,7 +521,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 }
 .batch-item:hover:not(:disabled) { background: var(--k-bg-hover); }
 .batch-item:disabled { color: var(--k-text-muted); cursor: default; }
-.batch-separator { height: 1px; margin: var(--k-space-4) 0; background: var(--k-border-default); }
+.batch-separator { height: 1px; border: 0; margin: var(--k-space-4) 0; background: var(--k-border-default); }
 .batch-heading { padding: var(--k-space-6) var(--k-space-8) var(--k-space-2); margin: 0; }
 .batch-check { display: flex; align-items: center; gap: var(--k-space-6); }
 .batch-checkmark { display: inline-flex; justify-content: center; align-items: center; width: 14px; height: 14px; border: 1px solid var(--k-border-strong); border-radius: 3px; font-size: 12px; }
