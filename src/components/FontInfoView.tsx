@@ -2,7 +2,7 @@ import { Fragment, useCallback, useContext, useEffect, useRef, useState } from "
 import { askUser } from "../lib/confirm";
 import { useNewLayout, useSimpleMode } from "../lib/mode";
 import { HeightsDrawing } from "./HeightsDrawing";
-import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VerticalMetrics, type VirtualMaster, type NamedMetric, type Zone, type TtDeltas, type TtStem, type TtZone } from "../lib/backend";
+import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VirtualMaster, type NamedMetric, type Zone, type TtDeltas, type TtStem, type TtZone } from "../lib/backend";
 import { designBounds, designToUser, hasMap, userToDesign } from "../lib/axisMap";
 import { hasLabels, statStyleName } from "../lib/statName";
 import { pickMasterSource } from "../lib/desktop";
@@ -14,8 +14,9 @@ import { ForeignMasterDialog } from "./ForeignMasterDialog";
 import { pickFontSource } from "../lib/fontSources";
 import { CidSection } from "./CidSection";
 import { DetailsAside, DetailsPage } from "./font/DetailsPage";
+import { MetricsPage } from "./font/MetricsPage";
 import { DateField, FamilyNameFields, Field, NameField, TokensHelp, UpmFields, VersionField } from "./font/fields";
-import { FieldError, num } from "../lib/fontFields";
+import { FieldError, LINE_SPACING, num } from "../lib/fontFields";
 
 import { t, tn, translateMessage } from "../lib/i18n";
 import { infoGroups } from "../lib/settingsPages";
@@ -84,19 +85,6 @@ function ColorCell({ value, label, onCommit }: { value: string; label: string; o
 }
 
 let report: (label: string) => void = () => {};
-
-const LINE_SPACING: { key: keyof VerticalMetrics; label: string }[] = [
-  { key: "typoAscender", label: "Typo ascender" },
-  { key: "typoDescender", label: "Typo descender" },
-  { key: "typoLineGap", label: "Typo line gap" },
-  { key: "hheaAscender", label: "hhea ascender" },
-  { key: "hheaDescender", label: "hhea descender" },
-  { key: "hheaLineGap", label: "hhea line gap" },
-  { key: "winAscent", label: "Win ascent" },
-  { key: "winDescent", label: "Win descent" },
-  { key: "underlineThickness", label: "Underline thickness" },
-  { key: "underlinePosition", label: "Underline position" },
-];
 
 /** Glyph swaps for one export: "Rename Glyphs" (a=b, …) and "Remove Glyphs" (a, …). */
 function SwapFields({ rename, remove, onChange }: { rename?: [string, string][]; remove?: string[]; onChange: (rename: [string, string][], remove: string[]) => unknown }) {
@@ -409,7 +397,7 @@ interface Props {
 
 /** The new layout's two lists of pages (docs/redesign-plan.md, stage 6). */
 const navGroups = () => [
-  { label: t("About"), ids: ["general", "features", "exports", "notes"] },
+  { label: t("About"), ids: ["general", "lines", "features", "exports", "notes"] },
   { label: t("For experts"), ids: ["axes", "masters", "params", "other"] },
 ];
 
@@ -849,6 +837,8 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
     }
   };
 
+  // "Heights and lines" is the new layout's; the old one keeps those numbers with the masters.
+  const page = !newLayout && group === "lines" ? "masters" : group;
   const counts: Partial<Record<string, number>> = {
     axes: info.axes.length,
     masters: info.masters.length,
@@ -874,7 +864,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           <Fragment key={set?.label ?? "all"}>
             {set && <span className="k-overline muted">{set.label}</span>}
             {pages(set?.ids).map(({ id, label, count }) => (
-              <button key={id} type="button" className={`list-item${group === id && !settingsFilter.trim() ? " is-selected" : ""}`} aria-current={group === id ? "page" : undefined}
+              <button key={id} type="button" className={`list-item${page === id && !settingsFilter.trim() ? " is-selected" : ""}`} aria-current={page === id ? "page" : undefined}
                 onClick={() => { setGroup(id); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}>
                 <span>{label}</span>
                 {count ? <span className="list-meta">{count}</span> : null}
@@ -883,7 +873,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           </Fragment>
         ))}
       </nav>
-      <div className="fontinfo-scroll" ref={scrollRef} data-show={settingsFilter.trim() ? "all" : group}>
+      <div className="fontinfo-scroll" ref={scrollRef} data-show={settingsFilter.trim() ? "all" : page}>
         {(info.warnings.length > 0 || info.incompatible > 0) && (
           <div className="fi-warnings" role="status">
             {info.warnings.map((w) => <p key={w} className="notice notice-warning k-label">⚠ {translateMessage(w)}</p>)}
@@ -943,6 +933,9 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
             </section>
           </>
         )}
+
+        {newLayout && <MetricsPage info={info} apply={apply} version={version} together={together} onTogether={setTogether}
+          onMore={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />}
 
         {(!simple || !!info.cid) && <CidSection info={info} apply={apply} />}
 
@@ -2093,7 +2086,7 @@ export function FontInfoView({ version, group, onGroup: setGroup, asked, onChang
           )}
         </section>
       </div>
-      {newLayout && group === "general" && !settingsFilter.trim() && <DetailsAside info={info} version={version} onError={onError} />}
+      {newLayout && page === "general" && !settingsFilter.trim() && <DetailsAside info={info} version={version} onError={onError} />}
     </div>
     {foreign && (
       <ForeignMasterDialog path={foreign.path} previews={foreign.previews} axes={info.axes}
