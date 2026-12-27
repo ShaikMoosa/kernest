@@ -211,6 +211,8 @@ fn main() {
             import::import_metrics,
             glyphs::add_glyphs,
             glyphs::browse_glyphs,
+            glyphs::set_glyphs_tags,
+            glyphs::set_glyphs_groups,
             glyphs::language_coverage,
             glyphs::missing_glyphs,
             glyphs::add_missing,

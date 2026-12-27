@@ -3834,6 +3834,7 @@ export const zh: Dict = {
   "Into selection": "到所选字形",
   "As new": "作为新字形",
   "Bring": "带入",
+  "F6 moves here from the glyphs, and back": "按 F6 从字形移到这里，再按一次返回",
   "Rename and organise": "重命名与整理",
   "Organise": "整理",
   "Order": "顺序",

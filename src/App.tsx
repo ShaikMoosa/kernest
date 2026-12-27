@@ -272,8 +272,10 @@ export default function App() {
     setFontStale(false);
   }, []);
 
+  const [organise, setOrganise] = useState<{ tab: "rename" | "paste"; seq: number } | null>(null);
   const loadDocument = useCallback((view: FontView) => {
     show(view);
+    setOrganise(null);
     setTabs([]);
     setActive(null);
     setVersions({});
@@ -1497,28 +1499,14 @@ export default function App() {
     setGlyphInfoOpen(false);
   }, []);
   const addFromScreen = async (request: AddGlyphsRequest) => {
-    let added: string[] = [];
-    let skipped = 0;
-    let built = 0;
-    let s: DocStatus | null = null;
-    if (request.add) {
-      const r = await backend.addGlyphs(request.text, request.sets, request.replace, request.without);
-      added = r.added;
-      skipped = r.skipped.length;
-      s = r.status;
-    }
-    // Two runs: replacing outlines is only for the glyphs that were already there.
-    for (const [names, replace] of [[request.buildAdded ? added : [], false], [request.buildExisting, request.replace]] as const) {
-      if (names.length === 0) continue;
-      const c = await backend.createComposites(names, replace);
-      built += c.built.length;
-      s = c.status;
-    }
+    // Adding and building accents are one call, so one undo step that either happens or doesn't.
+    const r = await backend.addGlyphs(request.add ? request.text : "", request.add ? request.sets : [], request.replace, request.without,
+      { added: request.buildAdded, existing: request.buildExisting, replace: request.replace });
     closeAddScreen();
-    if (s) onStructureChanged(s);
-    const addedNote = added.length ? tn(added.length, "Added {n} glyph", "Added {n} glyphs") : "";
-    const skippedNote = skipped ? tn(skipped, "{n} already in the font", "{n} already in the font") : "";
-    const builtNote = built ? tn(built, "Built {n} composite", "Built {n} composites") : "";
+    onStructureChanged(r.status);
+    const addedNote = r.added.length ? tn(r.added.length, "Added {n} glyph", "Added {n} glyphs") : "";
+    const skippedNote = r.skipped.length ? tn(r.skipped.length, "{n} already in the font", "{n} already in the font") : "";
+    const builtNote = r.built ? tn(r.built, "Built {n} composite", "Built {n} composites") : "";
     const parts = [addedNote, builtNote, skippedNote].filter(Boolean);
     setToast({ kind: "info", text: parts.join(" · ") || t("Nothing built: no recipes, missing parts, or the glyphs already have outlines.") });
   };
@@ -1696,11 +1684,17 @@ export default function App() {
   };
 
   /** The new layout shows Rename and Paste Special where the grid is; over a glyph tab they stay dialogs (SMO-535). */
-  const organiseHere = newLayout && active === null && (renameOpen || pasteOpen);
-  const closeOrganise = useCallback(() => {
-    setRenameOpen(false);
-    setPasteOpen(false);
-  }, []);
+  const closeOrganise = useCallback(() => setOrganise(null), []);
+  const askOrganise = (tab: "rename" | "paste") => {
+    if (newLayout && active === null) setOrganise((o) => ({ tab, seq: (o?.seq ?? 0) + 1 }));
+    else if (tab === "rename") setRenameOpen(true);
+    else setPasteOpen(true);
+  };
+
+  const updateGlyphInfo = (names: string[]) => {
+    if (!font) return;
+    backend.updateGlyphInfo(names).then(async (s) => { onStructureChanged(s); await refreshAll(font.masterId); }, fail);
+  };
 
   /** Font View drag (or Font Info text): a new working glyph order, in one undo step. */
   const reorderGlyphs = useCallback(async (order: string[]) => {
@@ -2030,13 +2024,13 @@ export default function App() {
     glyphTargets,
     copyGlyphs,
     copyNames,
-    setPasteOpen,
+    setPasteOpen: () => askOrganise("paste"),
     selectCommand,
     toggleSelectionSync,
     keepSelectionSync,
     setActive,
     fontViewCommand,
-    setRenameOpen,
+    setRenameOpen: () => askOrganise("rename"),
     active,
     activeGlyph,
     clearBackgrounds,
@@ -2251,8 +2245,8 @@ export default function App() {
             <button className="btn btn-primary" onClick={() => setExporting(true)} title={t("Export fonts (Ctrl+E)")}>{t("Export")}</button>
             </div>
           </div>
-          {active === null && <FontViewScreen center={organiseHere && font ? (
-            <OrganiseView key={pasteOpen ? "paste" : "rename"} tab={pasteOpen ? "paste" : "rename"} allNames={font.glyphs.map((g) => g.name)} selection={fontSelection} masterId={font.masterId}
+          {active === null && <FontViewScreen center={newLayout && organise && font ? (
+            <OrganiseView asked={organise} allNames={font.glyphs.map((g) => g.name)} selection={fontSelection} masterId={font.masterId}
               onClose={closeOrganise} onRename={applyRename}
               onReorder={async (order) => { onStructureChanged((await backend.setGlyphOrder(order)).status); }}
               onPaste={async (mode, targets, glyphs, bases, parts) => {
@@ -2268,7 +2262,7 @@ export default function App() {
                 setToast({ kind: "info", text: tn(clip.glyphs.length, "Pasted {n} glyph", "Pasted {n} glyphs") });
               }).catch(fail);
             },
-            pasteSpecial: () => setPasteOpen(true),
+            pasteSpecial: () => askOrganise("paste"),
             duplicate: (names) => { duplicateGlyphs(names); },
             remove: (names) => { removeGlyphs(names); },
             toggleLocked: (names) => { toggleGlyphLocked(names); },
@@ -2280,7 +2274,7 @@ export default function App() {
             typeWith: (names) => openTexts([lineOfGlyphs(names, new Map(font.glyphs.map((g) => [g.name, g.character])))]),
           }} effects={{ current: filterDialog, glyphs: fontSelection, onPick: setFilterDialog, onCancel: () => setFilterDialog(null), onApply: applyFilter,
             onRepeat: lastFilter.current ? repeatFilter : undefined, plugins: pluginFilters.map((f) => ({ name: f.name, open: () => setPluginFilter(f) })) }}
-          key={font.familyName + font.path} font={font} onOpenGlyph={openGlyph} onSelectionChange={setFontSelection} onAddGlyphs={showAddGlyphs} onSetExport={(names, on) => backend.setGlyphExport(names, on).then(onStructureChanged, fail)} onSetFilters={(filters) => backend.setFilters(filters).then(onStructureChanged, fail)} onSetTags={(glyph, tags) => backend.setGlyphTags(glyph, tags).then(onStructureChanged, fail)} onSetNote={(glyph, note) => backend.setGlyphNote(glyph, note).then(onStructureChanged, fail)} onSetMetricsKey={(glyph, metric, key) => backend.setMetricsKey(glyph, font.masterId, metric, key).then((r) => onStructureChanged(r.status), fail)} onSetProductionName={(glyph, name) => backend.setProductionName(glyph, name).then(onStructureChanged, fail)} onSetDirection={(glyph, direction) => backend.setWritingDirection(glyph, direction).then(onStructureChanged, fail)} onSetColorLabel={(names, layer, label) => backend.setColorLabel(names, layer, label).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetGlyphProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetVertical={(glyph, which, value) => backend.setVerticalMetric(glyph, font.masterId, which, value).then(onStructureChanged, fail)} onSetUnicodes={setUnicodes} onSetGroups={(glyph, left, right) => backend.setGlyphGroups(glyph, left, right).then(onStructureChanged, fail)} onRenameGlyphs={() => setRenameOpen(true)} onBatch={runBatch} onBatchTransform={batchTransform} onBatchMetrics={batchMetrics} imageDropTarget={imageDropTarget} showImage={showImage} onReorder={reorderGlyphs} onRenameGlyph={renameOne} onSetMetric={(glyph, metric, value) => backend.setMetric(glyph, font.masterId, metric, value).then((r) => onStructureChanged(r.status), fail)} onAddMissing={(language) => backend.addMissing(language).then((r) => onStructureChanged(r.status), fail)}
+          key={font.familyName + font.path} font={font} onOpenGlyph={openGlyph} onSelectionChange={setFontSelection} onAddGlyphs={showAddGlyphs} onSetExport={(names, on) => backend.setGlyphExport(names, on).then(onStructureChanged, fail)} onSetFilters={(filters) => backend.setFilters(filters).then(onStructureChanged, fail)} onSetTags={(glyph, tags) => backend.setGlyphTags(glyph, tags).then(onStructureChanged, fail)} onSetNote={(glyph, note) => backend.setGlyphNote(glyph, note).then(onStructureChanged, fail)} onSetMetricsKey={(glyph, metric, key) => backend.setMetricsKey(glyph, font.masterId, metric, key).then((r) => onStructureChanged(r.status), fail)} onSetProductionName={(glyph, name) => backend.setProductionName(glyph, name).then(onStructureChanged, fail)} onSetDirection={(glyph, direction) => backend.setWritingDirection(glyph, direction).then(onStructureChanged, fail)} onSetColorLabel={(names, layer, label) => backend.setColorLabel(names, layer, label).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetGlyphProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetVertical={(glyph, which, value) => backend.setVerticalMetric(glyph, font.masterId, which, value).then(onStructureChanged, fail)} onSetUnicodes={setUnicodes} onSetGroups={(glyph, left, right) => backend.setGlyphGroups(glyph, left, right).then(onStructureChanged, fail)} onRenameGlyphs={() => askOrganise("rename")} onSetTagsMany={(names, tags) => backend.setGlyphsTags(names, tags).then(onStructureChanged, fail)} onSetGroupsMany={(names, left, right) => backend.setGlyphsGroups(names, left, right).then(onStructureChanged, fail)} onUpdateGlyphInfo={updateGlyphInfo} onBatch={runBatch} onBatchTransform={batchTransform} onBatchMetrics={batchMetrics} imageDropTarget={imageDropTarget} showImage={showImage} onReorder={reorderGlyphs} onRenameGlyph={renameOne} onSetMetric={(glyph, metric, value) => backend.setMetric(glyph, font.masterId, metric, value).then((r) => onStructureChanged(r.status), fail)} onAddMissing={(language) => backend.addMissing(language).then((r) => onStructureChanged(r.status), fail)}
             onAddNamed={(name) => backend.addGlyphs(name, []).then((r) => { onStructureChanged(r.status); setToast({ kind: "info", text: r.added.length ? tn(r.added.length, "Added {n} glyph", "Added {n} glyphs") : t("{name} is already in the font", { name }) }); }, fail)} />}
           {tabs.map((id) => (
             <div key={id} className="tab-panel" hidden={active !== id}>
@@ -2455,7 +2449,7 @@ export default function App() {
       {!newLayout && composites && (
         <CompositesDialog initial={composites.initial} onCancel={() => setComposites(null)} onCreate={createComposites} />
       )}
-      {renameOpen && font && !organiseHere && (
+      {renameOpen && font && (
         <RenameDialog
           allNames={font.glyphs.map((g) => g.name)}
           selection={fontSelection}
@@ -2463,7 +2457,7 @@ export default function App() {
           onRename={applyRename}
         />
       )}
-      {pasteOpen && font && !organiseHere && (
+      {pasteOpen && font && (
         <PasteSpecialDialog targets={glyphTargets} masterId={font?.masterId ?? ""} onCancel={() => setPasteOpen(false)} onPaste={pasteSpecial} />
       )}
       {featureLines && <FeatureLinesDialog lines={featureLines} onClose={() => setFeatureLines(null)} />}

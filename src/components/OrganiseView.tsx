@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorMessage, type ClipGlyph, type PasteMode, type PasteParts } from "../lib/backend";
 import { readGlyphClipboard } from "../lib/glyphClipboard";
 import { t, tn } from "../lib/i18n";
@@ -10,7 +10,8 @@ import { Switch } from "./ui/Switch";
 export type OrganiseTab = "rename" | "order" | "paste";
 
 interface Props {
-  tab: OrganiseTab;
+  /** The tab a menu asked for; `seq` changes each time one asks. */
+  asked: { tab: OrganiseTab; seq: number };
   /** Every glyph name, in glyph order. */
   allNames: string[];
   /** The glyphs selected in the grid, in glyph order. */
@@ -33,8 +34,9 @@ const BRING: [keyof Omit<PasteParts, "masterId">, string][] = [
 const ALL: PasteParts = { masterId: null, outlines: true, width: true, lsb: true, rsb: true, metricsKeys: true, groups: true };
 
 /** The new layout's Rename and organise, shown where the grid is (SMO-535). */
-export function OrganiseView({ tab: startTab, allNames, selection, masterId, onClose, onRename, onReorder, onPaste }: Props) {
-  const [tab, setTab] = useState<OrganiseTab>(startTab);
+export function OrganiseView({ asked, allNames, selection, masterId, onClose, onRename, onReorder, onPaste }: Props) {
+  const [tab, setTab] = useState<OrganiseTab>(asked.tab);
+  const [seen, setSeen] = useState(asked.seq);
   const [mode, setMode] = useState<RenameMode>("replace");
   const [scope, setScope] = useState<"selection" | "all">(selection.length ? "selection" : "all");
   const [find, setFind] = useState("");
@@ -50,9 +52,26 @@ export function OrganiseView({ tab: startTab, allNames, selection, masterId, onC
   const [clip, setClip] = useState<{ glyphs: ClipGlyph[]; bases: ClipGlyph[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLFormElement>(null);
+  if (seen !== asked.seq) {
+    setSeen(asked.seq);
+    setTab(asked.tab);
+    setError(null);
+  }
+  // An order draft is for one set of names in one order: undo, adding or deleting starts it again.
+  const names = allNames.join(" ");
+  const [draftOf, setDraftOf] = useState(names);
+  if (draftOf !== names) {
+    setDraftOf(names);
+    setOrder(allNames);
+    setAsText(null);
+  }
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && onClose();
+    // Esc in the sidebar or the right panel belongs to what is being typed there.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && (e.target === document.body || box.current?.contains(e.target as Node))) onClose();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
@@ -140,7 +159,7 @@ export function OrganiseView({ tab: startTab, allNames, selection, masterId, onC
   );
 
   return (
-    <form className="organise" onSubmit={submit} aria-labelledby="organise-title">
+    <form ref={box} className="organise" onSubmit={submit} aria-labelledby="organise-title">
       <div className="organise-body">
         <header className="organise-head">
           <div>

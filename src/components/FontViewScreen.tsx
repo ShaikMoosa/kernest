@@ -178,7 +178,7 @@ function GlyphCell({ glyph, font, selected, onSelect, onOpen, drag, dragging, dr
 }
 
 /** S03 · Font View — grid of glyphs with category sidebar and glyph info. */
-export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyphs, onSetExport, onSetFilters, onSetTags, onSetProductionName, onSetUnicodes, onSetGroups, onRenameGlyphs, onBatch, onReorder, onSetMetric, onRenameGlyph, onAddMissing, onAddNamed, onSetDirection, onSetVertical, onSetGlyphProperty, onSetColorLabel, onSetNote, onSetMetricsKey, onBatchTransform, onBatchMetrics, imageDropTarget, glyphActions, effects, center, showImage = true }: { /** Takes the place of the grid and list (Rename and organise). */ center?: React.ReactNode; effects?: EffectsHost; showImage?: boolean; font: FontView; onOpenGlyph: (name: string) => void; onSelectionChange?: (names: string[]) => void; onAddGlyphs?: () => void; onSetExport?: (names: string[], exportGlyph: boolean) => void; onSetFilters?: (filters: GlyphFilter[]) => Promise<void>; onSetTags?: (glyph: string, tags: string[]) => Promise<void>; onSetProductionName?: (glyph: string, name: string) => Promise<void>; onSetUnicodes?: (glyph: string, text: string) => Promise<void>; onSetGroups?: (glyph: string, left: string | null, right: string | null) => Promise<void>; onRenameGlyphs?: () => void; onBatch?: (operation: string, allMasters?: boolean) => void; onReorder?: (order: string[]) => void; onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>; onRenameGlyph?: (glyph: string, name: string) => void; onAddMissing?: (language: string) => Promise<void>; onAddNamed?: (name: string) => void; onSetDirection?: (glyph: string, direction: string) => Promise<void>; onSetVertical?: (glyph: string, which: "advance" | "tsb" | "bsb" | "reset", value: number | null) => Promise<void>; onSetGlyphProperty?: (names: string[], property: GlyphProperty, value: string) => Promise<void>; onSetColorLabel?: (names: string[], layer: string | null, label: ColorLabel | null) => Promise<void>; onSetNote?: (glyph: string, note: string) => Promise<void>; onSetMetricsKey?: (glyph: string, metric: "lsb" | "rsb" | "width", key: string | null) => Promise<void>; onBatchTransform?: (names: string[], affine: number[], origin: number, allMasters: boolean) => Promise<void>; onBatchMetrics?: (names: string[], metrics: { lsb?: number; rsb?: number; width?: number }, allMasters: boolean) => Promise<void>; imageDropTarget?: string | null; glyphActions?: GlyphActions }) {
+export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateGlyphInfo, onOpenGlyph, onSelectionChange, onAddGlyphs, onSetExport, onSetFilters, onSetTags, onSetProductionName, onSetUnicodes, onSetGroups, onRenameGlyphs, onBatch, onReorder, onSetMetric, onRenameGlyph, onAddMissing, onAddNamed, onSetDirection, onSetVertical, onSetGlyphProperty, onSetColorLabel, onSetNote, onSetMetricsKey, onBatchTransform, onBatchMetrics, imageDropTarget, glyphActions, effects, center, showImage = true }: { onSetTagsMany?: (names: string[], tags: string[]) => Promise<void>; onSetGroupsMany?: (names: string[], left: string | null, right: string | null) => Promise<void>; onUpdateGlyphInfo?: (names: string[]) => void; /** Takes the place of the grid and list (Rename and organise). */ center?: React.ReactNode; effects?: EffectsHost; showImage?: boolean; font: FontView; onOpenGlyph: (name: string) => void; onSelectionChange?: (names: string[]) => void; onAddGlyphs?: () => void; onSetExport?: (names: string[], exportGlyph: boolean) => void; onSetFilters?: (filters: GlyphFilter[]) => Promise<void>; onSetTags?: (glyph: string, tags: string[]) => Promise<void>; onSetProductionName?: (glyph: string, name: string) => Promise<void>; onSetUnicodes?: (glyph: string, text: string) => Promise<void>; onSetGroups?: (glyph: string, left: string | null, right: string | null) => Promise<void>; onRenameGlyphs?: () => void; onBatch?: (operation: string, allMasters?: boolean) => void; onReorder?: (order: string[]) => void; onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>; onRenameGlyph?: (glyph: string, name: string) => void; onAddMissing?: (language: string) => Promise<void>; onAddNamed?: (name: string) => void; onSetDirection?: (glyph: string, direction: string) => Promise<void>; onSetVertical?: (glyph: string, which: "advance" | "tsb" | "bsb" | "reset", value: number | null) => Promise<void>; onSetGlyphProperty?: (names: string[], property: GlyphProperty, value: string) => Promise<void>; onSetColorLabel?: (names: string[], layer: string | null, label: ColorLabel | null) => Promise<void>; onSetNote?: (glyph: string, note: string) => Promise<void>; onSetMetricsKey?: (glyph: string, metric: "lsb" | "rsb" | "width", key: string | null) => Promise<void>; onBatchTransform?: (names: string[], affine: number[], origin: number, allMasters: boolean) => Promise<void>; onBatchMetrics?: (names: string[], metrics: { lsb?: number; rsb?: number; width?: number }, allMasters: boolean) => Promise<void>; imageDropTarget?: string | null; glyphActions?: GlyphActions }) {
   const [pickedCategory, setCategory] = useState<string>("All");
   // A subcategory narrows the chosen category (SMO-56, Handbook 5.6.2).
   const [pickedSubcategory, setSubcategory] = useState<string | null>(null);
@@ -454,8 +454,34 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
     ];
   }
 
+  /** Ctrl+A, Esc and F6 (to the selection bar and back). True when the key was used. */
+  function selectionKeys(e: KeyboardEvent) {
+    const bar = mainRef.current?.querySelector<HTMLElement>(".glyph-bar");
+    const inBar = !!bar && bar.contains(e.target as Node);
+    const backToGlyph = () => {
+      const [name] = namesInOrder(selection);
+      mainRef.current?.querySelector<HTMLElement>(`[data-glyph="${CSS.escape(name)}"]`)?.focus();
+    };
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a") {
+      setSelection(commandSelection("select-all", selection, ordered.map((g) => g.name)));
+    } else if (e.key === "Escape" && selection.size) {
+      if (inBar) backToGlyph();
+      setSelection(commandSelection("deselect-all", selection, []));
+    } else if (e.key === "F6" && bar && selection.size) {
+      if (inBar) backToGlyph();
+      else bar.querySelector<HTMLElement>('button[tabindex="0"]')?.focus();
+    } else return false;
+    return true;
+  }
+
   function glyphKeys(e: KeyboardEvent) {
     if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+    // Selection keys are the grid's and the list's, not Rename and organise's.
+    if (!center && selectionKeys(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     // Ctrl+Alt+1-8: Fit Curve on every selected glyph (SMO-482).
     const preset = presetKey(e);
     if (preset !== null && selection.size && onBatch) {
@@ -590,9 +616,12 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
     const keys = (e: KeyboardEvent) => onKeys(e);
     el.addEventListener("contextmenu", menuAt);
     el.addEventListener("keydown", keys);
-    // Ctrl+V works before anything in the grid has focus, such as in a window just switched to.
+    // Ctrl+V works before anything in the grid has focus, such as in a window just switched to;
+    // Ctrl+A and Esc do when nothing has focus.
     const pasteOutside = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "v" || e.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
+      const key = e.key.toLowerCase();
+      const wanted = key === "v" || (e.target === document.body && (key === "a" || key === "escape"));
+      if (!wanted || e.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
       onKeys(e);
     };
     window.addEventListener("keydown", pasteOutside);
@@ -1037,7 +1066,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
         {newLayout ? (
           <GlyphPanel font={font} glyphs={selectedGlyphs} allMasters={allMasters} onAllMasters={setAllMasters} effects={effects}
             fit={{ range: fitRange, fromFont: !!fontRange }} onOpen={onOpenGlyph} onBatch={onBatch} onBatchTransform={onBatchTransform}
-            onBatchMetrics={onBatchMetrics} onSetMetric={onSetMetric} onSetGroups={onSetGroups} onSetTags={onSetTags} onSetExport={onSetExport}
+            onBatchMetrics={onBatchMetrics} onSetMetric={onSetMetric} onSetGroups={onSetGroupsMany} onSetTags={onSetTagsMany} onUpdateInfo={onUpdateGlyphInfo} onSetExport={onSetExport}
             onSetColorLabel={onSetColorLabel} onRenameGlyph={onRenameGlyph} onSetUnicodes={onSetUnicodes} onSetProductionName={onSetProductionName}
             onSetDirection={onSetDirection} onSetVertical={onSetVertical} onSetGlyphProperty={onSetGlyphProperty} />
         ) : glyphInfo}

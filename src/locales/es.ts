@@ -3998,6 +3998,7 @@ export const es: Dict = {
   "Into selection": "En la selección",
   "As new": "Como nuevos",
   "Bring": "Traer",
+  "F6 moves here from the glyphs, and back": "F6 lleva aquí desde los glifos, y de vuelta",
   "Rename and organise": "Renombrar y organizar",
   "Organise": "Organizar",
   "Order": "Orden",

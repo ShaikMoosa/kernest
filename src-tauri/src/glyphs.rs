@@ -1,6 +1,6 @@
 //! Commands for adding and removing glyphs (undoable as one font-wide change each).
 
-use kernest_core::anchors::composite_parts;
+use kernest_core::anchors::{composite_parts, create_composites};
 use kernest_core::edit::component_creates_cycle;
 use kernest_core::glyphdata::{
     codepoint_for_name, codepoints_for, name_for, GLYPH_SETS, LANGUAGES,
@@ -11,7 +11,7 @@ use kernest_core::glyphset::{
 use kernest_core::model::{Codepoint, Font, Glyph};
 use kernest_core::rename;
 use kernest_core::smartfilter::{self, Filter};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
 use crate::commands::{doc_mut, ensure_glyph_unlocked, lock, status, CmdResult, DocStatus};
@@ -25,6 +25,8 @@ pub struct AddGlyphsResult {
     skipped: Vec<String>,
     /// Recipe targets that already had something in them and were left alone.
     kept: Vec<String>,
+    /// Glyphs built from their parts on request.
+    built: usize,
     status: DocStatus,
 }
 
@@ -158,6 +160,34 @@ pub fn browse_glyphs(state: Doc, text: String, glyph_sets: Vec<String>) -> CmdRe
     browse(&doc.font, &text, &glyph_sets)
 }
 
+/// Accents to build in the same undo step as adding.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Compose {
+    /// Build the glyphs that get added.
+    added: bool,
+    /// Glyphs already in the font to build from their parts.
+    existing: Vec<String>,
+    /// Whether building those replaces their outlines.
+    replace: bool,
+}
+
+/// Builds what `compose` asks for on top of `font`; `added` are the new glyphs.
+fn composed(font: Font, added: &[String], compose: &Compose) -> Result<(Font, usize), String> {
+    let mut next = font;
+    let mut built = 0;
+    let new: &[String] = if compose.added { added } else { &[] };
+    for (names, replace) in [(new, false), (&compose.existing[..], compose.replace)] {
+        if names.is_empty() {
+            continue;
+        }
+        let r = create_composites(&next, names, replace)?;
+        built += r.built.len();
+        next = r.font;
+    }
+    Ok((next, built))
+}
+
 /// Adds the glyphs typed in `text` (names, characters, U+ code points) plus every
 /// code point of the chosen glyph sets, leaving out the names in `without`.
 #[tauri::command]
@@ -167,12 +197,14 @@ pub fn add_glyphs(
     glyph_sets: Vec<String>,
     replace: Option<bool>,
     without: Option<Vec<String>>,
+    compose: Option<Compose>,
 ) -> CmdResult<AddGlyphsResult> {
     let (mut list, _, mut recipes) = wanted(&text, &glyph_sets)?;
     let without: HashSet<String> = without.unwrap_or_default().into_iter().collect();
     list.retain(|g| !without.contains(&g.name));
     recipes.retain(|r| !without.contains(&r.name));
-    if list.is_empty() && recipes.is_empty() {
+    let compose = compose.unwrap_or_default();
+    if list.is_empty() && recipes.is_empty() && compose.existing.is_empty() {
         return Err("Type glyph names or characters, or choose a glyph set.".into());
     }
     let mut guard = lock(&state)?;
@@ -182,6 +214,7 @@ pub fn add_glyphs(
         kernest_core::anchors::build_recipes(&r.font, &recipes, replace.unwrap_or(false))?;
     let mut added = r.added;
     added.extend(built.into_iter().filter(|n| doc.font.glyph(n).is_none()));
+    let (next, built) = composed(next, &added, &compose)?;
     if doc
         .history
         .apply_font(&mut doc.font, next)
@@ -193,6 +226,7 @@ pub fn add_glyphs(
         added,
         skipped: r.skipped,
         kept,
+        built,
         status: status(doc),
     })
 }
@@ -304,6 +338,7 @@ pub fn add_missing(state: Doc, language: String) -> CmdResult<AddGlyphsResult> {
             added: Vec::new(),
             skipped: Vec::new(),
             kept: Vec::new(),
+            built: 0,
             status: status(doc),
         });
     }
@@ -319,6 +354,7 @@ pub fn add_missing(state: Doc, language: String) -> CmdResult<AddGlyphsResult> {
         added: r.added,
         skipped: r.skipped,
         kept: Vec::new(),
+        built: 0,
         status: status(doc),
     })
 }
@@ -369,6 +405,77 @@ pub fn set_glyph_tags(state: Doc, glyph: String, tags: Vec<String>) -> CmdResult
         doc.revision += 1;
     }
     Ok(status(doc))
+}
+
+/// Tags for several glyphs at once, in one undo step.
+#[tauri::command]
+pub fn set_glyphs_tags(state: Doc, names: Vec<String>, tags: Vec<String>) -> CmdResult<DocStatus> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let mut next = doc.font.clone();
+    for name in &names {
+        next = with_tags(&next, name, &tags)?;
+    }
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(status(doc))
+}
+
+/// Kerning groups for several glyphs at once, in one undo step. A side left out is
+/// kept; an empty one is cleared.
+#[tauri::command]
+pub fn set_glyphs_groups(
+    state: Doc,
+    names: Vec<String>,
+    left_group: Option<String>,
+    right_group: Option<String>,
+) -> CmdResult<DocStatus> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let next = with_groups(&doc.font, &names, left_group, right_group)?;
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(status(doc))
+}
+
+fn with_groups(
+    font: &Font,
+    names: &[String],
+    left: Option<String>,
+    right: Option<String>,
+) -> Result<Font, String> {
+    let clean = |s: String| {
+        let s = s.trim().trim_start_matches('@').to_string();
+        if s.chars().any(char::is_whitespace) {
+            return Err(format!("group name \"{s}\" cannot contain spaces"));
+        }
+        Ok((!s.is_empty()).then_some(s))
+    };
+    let left = left.map(clean).transpose()?;
+    let right = right.map(clean).transpose()?;
+    let mut next = font.clone();
+    for name in names {
+        let g = next
+            .glyph_mut(name)
+            .ok_or_else(|| format!("There is no glyph named \"{name}\"."))?;
+        if let Some(left) = &left {
+            g.left_group.clone_from(left);
+        }
+        if let Some(right) = &right {
+            g.right_group.clone_from(right);
+        }
+    }
+    Ok(next)
 }
 
 /// Sets a glyph's Unicode values, as typed in the info box or the list view (empty
@@ -808,6 +915,50 @@ mod tests {
             basic.missing,
             view.rows.iter().filter(|r| !r.in_font).count()
         );
+    }
+
+    #[test]
+    fn groups_for_several_glyphs_keep_the_side_left_out() {
+        let mut font = sample_font();
+        font.glyph_mut("H").unwrap().right_group = Some("stem".into());
+        let names = vec!["H".to_string(), "O".to_string()];
+        let next = with_groups(&font, &names, Some(" @round ".into()), None).unwrap();
+        for name in &names {
+            assert_eq!(
+                next.glyph(name).unwrap().left_group.as_deref(),
+                Some("round")
+            );
+        }
+        assert_eq!(
+            next.glyph("H").unwrap().right_group.as_deref(),
+            Some("stem")
+        );
+        let cleared = with_groups(&next, &names, Some(String::new()), None).unwrap();
+        assert!(cleared.glyph("O").unwrap().left_group.is_none());
+        assert!(with_groups(&font, &names, Some("a b".into()), None).is_err());
+    }
+
+    #[test]
+    fn adding_and_building_accents_is_one_change() {
+        let font = sample_font();
+        let list = vec![
+            NewGlyph {
+                name: "acutecomb".into(),
+                codepoint: Some(0x301),
+            },
+            NewGlyph {
+                name: "Aacute".into(),
+                codepoint: Some(0xC1),
+            },
+        ];
+        let r = add(&font, &list).unwrap();
+        let compose = Compose {
+            added: true,
+            ..Compose::default()
+        };
+        let (next, built) = composed(r.font, &r.added, &compose).unwrap();
+        assert_eq!(built, 1);
+        assert!(!next.glyph("Aacute").unwrap().layers[0].shapes.is_empty());
     }
 
     #[test]

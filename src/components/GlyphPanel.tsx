@@ -26,8 +26,10 @@ export interface GlyphPanelProps {
   onBatchTransform?: (names: string[], affine: number[], origin: number, allMasters: boolean) => Promise<void>;
   onBatchMetrics?: (names: string[], metrics: Metrics, allMasters: boolean) => Promise<void>;
   onSetMetric?: (glyph: string, metric: Metric, value: number) => Promise<void>;
-  onSetGroups?: (glyph: string, left: string | null, right: string | null) => Promise<void>;
-  onSetTags?: (glyph: string, tags: string[]) => Promise<void>;
+  /** A null side is kept as it is on each glyph. */
+  onSetGroups?: (names: string[], left: string | null, right: string | null) => Promise<void>;
+  onSetTags?: (names: string[], tags: string[]) => Promise<void>;
+  onUpdateInfo?: (names: string[]) => void;
   onSetExport?: (names: string[], exportGlyph: boolean) => void;
   onSetColorLabel?: (names: string[], layer: string | null, label: ColorLabel | null) => Promise<void>;
   onRenameGlyph?: (glyph: string, name: string) => void;
@@ -92,12 +94,11 @@ export function GlyphPanel(p: GlyphPanelProps) {
     // Around the middle of each glyph's own box.
     p.onBatchTransform?.(names, paletteAffine({ sx: scale, sy: scale, rot, kx: slant, ky: 0, mh, mv }), 4, all).catch(() => {});
   };
-  const setGroup = async (side: "left" | "right", text: string) => {
-    for (const g of glyphs) await p.onSetGroups?.(g.name, side === "left" ? text || null : g.leftGroup, side === "right" ? text || null : g.rightGroup);
+  const setGroup = (side: "left" | "right", text: string) => {
+    p.onSetGroups?.(names, side === "left" ? text : null, side === "right" ? text : null).catch(() => {});
   };
-  const setTags = async (text: string) => {
-    const tags = text.split(",").map((x) => x.trim()).filter(Boolean);
-    for (const g of glyphs) await p.onSetTags?.(g.name, tags);
+  const setTags = (text: string) => {
+    p.onSetTags?.(names, text.split(",").map((x) => x.trim()).filter(Boolean)).catch(() => {});
   };
 
   const tags = shared(glyphs.map((g) => g.tags.join(", ")));
@@ -152,8 +153,8 @@ export function GlyphPanel(p: GlyphPanelProps) {
       {p.onSetGroups && (
         <Section title={t("Kerning groups")}>
           <div className="row">
-            <Field label={t("Left group")} value={left ?? ""} mixed={left === null} onCommit={(v) => { setGroup("left", v); }} />
-            <Field label={t("Right group")} value={right ?? ""} mixed={right === null} onCommit={(v) => { setGroup("right", v); }} />
+            <Field label={t("Left group")} value={left ?? ""} mixed={left === null} onCommit={(v) => setGroup("left", v)} />
+            <Field label={t("Right group")} value={right ?? ""} mixed={right === null} onCommit={(v) => setGroup("right", v)} />
           </div>
         </Section>
       )}
@@ -165,12 +166,13 @@ export function GlyphPanel(p: GlyphPanelProps) {
         {one && p.onSetUnicodes && (
           <Field label={t("Unicode")} value={one.unicodes.join(", ")} placeholder={t("unencoded")} onCommit={(v) => { p.onSetUnicodes?.(one.name, v).catch(() => {}); }} />
         )}
-        {p.onSetTags && <Field label={t("Tags")} value={tags ?? ""} mixed={tags === null} placeholder={t("tag, tag")} onCommit={(v) => { setTags(v); }} />}
+        {p.onSetTags && <Field label={t("Tags")} value={tags ?? ""} mixed={tags === null} placeholder={t("tag, tag")} onCommit={setTags} />}
         {p.onSetColorLabel && <ColorLabelPicker caption="Colour label" current={glyphs.map((g) => g.colorLabel)} onPick={(c) => p.onSetColorLabel!(names, null, c)} />}
         {p.onSetExport && (
           <Switch label={one ? t("Export this glyph") : t("Export these glyphs")} hint={!exported && glyphs.some((g) => g.export) ? t("Mixed") : undefined}
             checked={exported} onChange={(on) => p.onSetExport?.(names, on)} />
         )}
+        {p.onUpdateInfo && <button type="button" className="btn btn-secondary btn-sm" onClick={() => p.onUpdateInfo?.(names)}>{t("Update Glyph Info")}</button>}
       </Section>
 
       <PanelSection title={t("More details")} defaultOpen={false} storageKey="kernest.glyphPanel.more">

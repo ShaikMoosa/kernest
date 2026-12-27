@@ -4198,6 +4198,7 @@ export const ar: Dict = {
   "Into selection": "في التحديد",
   "As new": "كمحارف جديدة",
   "Bring": "ما يُنقل",
+  "F6 moves here from the glyphs, and back": "ينقلك F6 من الحروف إلى هنا ثم يعيدك",
   "Rename and organise": "إعادة التسمية والتنظيم",
   "Organise": "التنظيم",
   "Order": "الترتيب",

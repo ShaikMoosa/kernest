@@ -28,7 +28,7 @@ export function GlyphSelectionBar({ count, onEdit, onType, onBuildAccents, onSet
     { id: "more", label: "⋯", name: t("More"), menu: true, onSelect: onMore },
   ];
   return (
-    <div className="glyph-bar">
+    <div className="glyph-bar" title={t("F6 moves here from the glyphs, and back")}>
       <SelectionBar label={tn(count, "{n} glyph selected", "{n} glyphs selected")} actions={actions} />
     </div>
   );
