@@ -2,6 +2,7 @@
 // whose glyphs are edited in place, with the rest of the line around them.
 import { useEffect, useState, type ReactNode } from "react";
 import type { Placed, Spot } from "../lib/lineEdit";
+import type { Tool } from "./EditToolbar";
 
 export interface View { s: number; ox: number; oy: number }
 
@@ -10,12 +11,14 @@ export interface LineText {
   active: boolean;
   /** The glyph being edited, or null while typing. */
   editing: Spot | null;
-  onEdit: (at: Spot) => void;
+  onEdit: (at: Spot, tool?: Tool) => void;
   onPlaced: (placed: Placed | null) => void;
 }
 export interface LineEditor {
   placed: Placed;
   startView?: View;
+  /** The tool picked in the text's tool bar. */
+  startTool?: Tool;
   onView: (view: View) => void;
   onPick: (at: Spot) => void;
   onTextMode: () => void;
@@ -41,6 +44,7 @@ export function LineTab({ active, startEditing, onEditing, text, editor }: Props
   });
   // Where the next glyph's canvas starts, so picking a neighbour doesn't move the line.
   const [start, setStart] = useState<View>();
+  const [startTool, setStartTool] = useState<Tool>();
   const ready = editing && placed && placed.line === editing.line && placed.index === editing.index ? placed : null;
   const name = ready?.name ?? null;
   useEffect(() => {
@@ -63,13 +67,14 @@ export function LineTab({ active, startEditing, onEditing, text, editor }: Props
   return (
     <>
       <div className="line-text" hidden={editing !== null}>
-        {text({ active: active && editing === null, editing, onEdit: (at) => { setStart(undefined); setEditing(at); }, onPlaced })}
+        {text({ active: active && editing === null, editing, onEdit: (at, tool) => { setStart(undefined); setStartTool(tool); setEditing(at); }, onPlaced })}
       </div>
       {ready && (
         <div className="line-editor" key={`${ready.line}:${ready.index}:${ready.name}`}>
           {editor({
             placed: ready,
             startView: start,
+            startTool,
             onView: canvas.set,
             onPick: pick,
             onTextMode: () => { setStart(undefined); setEditing(null); },

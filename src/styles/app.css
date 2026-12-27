@@ -2394,4 +2394,22 @@ button.stretch-face { cursor: pointer; }
 .space-strings .chip-btn { border-color: transparent; background: none; }
 .space-strings .chip-btn.is-selected { background: var(--k-bg-selected); color: var(--k-accent-default); }
 .text-stage { position: relative; }
-.space-zoom { position: absolute; bottom: var(--k-space-16); inset-inline: 0; z-index: 3; width: max-content; margin-inline: auto; display: flex; align-items: center; gap: var(--k-space-8); padding: var(--k-space-6) var(--k-space-12); background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); box-shadow: var(--k-shadow-l); }
+/* The new layout's Words screen: the tool bar floats over the foot of the line. */
+:root[data-layout="new"] .textview .text-canvas { padding-bottom: 80px; }
+:root[data-layout="new"] .textview > .text-glyphs { display: flex; }
+.space-current { fill: var(--k-accent-default); opacity: 0.06; pointer-events: none; }
+.letter-grab { fill: transparent; cursor: ew-resize; }
+.words-panel { width: 300px; }
+.words-head { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
+.words-head .info-field, .words-panel .text-inspector-row .info-field:has([aria-hidden]) { flex-direction: row; align-items: center; gap: var(--k-space-6); }
+.words-head .info-field { width: 120px; }
+.kern-apply-row { display: flex; flex-direction: column; gap: var(--k-space-6); }
+.kern-apply-row p { margin: 0; }
+.kern-apply-head { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
+.words-sides summary { cursor: pointer; }
+.words-sides .info-field { margin-top: var(--k-space-8); }
+.pairs-check-head { display: flex; align-items: baseline; justify-content: space-between; }
+.pairs-check ul { list-style: none; margin: 0; padding: 0; }
+.pairs-check .list-item { width: 100%; height: 40px; }
+.pairs-check svg { width: 48px; height: 28px; flex: none; fill: currentColor; }
+.words-foot { display: flex; gap: var(--k-space-16); margin-top: auto; padding-top: var(--k-space-12); border-top: 1px solid var(--k-border-default); }
