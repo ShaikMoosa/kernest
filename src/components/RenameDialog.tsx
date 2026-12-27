@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "../lib/backend";
 import { CloseIcon } from "./Icons";
 import { t, tn } from "../lib/i18n";
-import { glyphNameProblem, type NameProblem } from "../lib/glyphName";
+import { glyphNameProblem } from "../lib/glyphName";
+import { planRename, type RenameMode } from "../lib/organise";
 
 interface Props {
   /** Every glyph name in the font, in glyph order. */
@@ -12,8 +13,6 @@ interface Props {
   onCancel: () => void;
   onRename: (renames: Record<string, string>) => Promise<void>;
 }
-
-type Mode = "replace" | "add" | "remove";
 
 const validName = (n: string) => glyphNameProblem(n) === null;
 
@@ -27,7 +26,7 @@ function nameProblemText(name: string): string | undefined {
  * over the selection or the whole font. The pattern runs here; the backend
  * receives the old→new map and updates every reference. */
 export function RenameDialog({ allNames, selection, onCancel, onRename }: Props) {
-  const [mode, setMode] = useState<Mode>("replace");
+  const [mode, setMode] = useState<RenameMode>("replace");
   const [scope, setScope] = useState<"selection" | "all">(selection.length ? "selection" : "all");
   const [find, setFind] = useState("");
   const [replace, setReplace] = useState("");
@@ -46,50 +45,10 @@ export function RenameDialog({ allNames, selection, onCancel, onRename }: Props)
 
   const targets = scope === "selection" ? selection : allNames;
 
-  const { renames, badRegex, invalid, clash } = useMemo(() => {
-    const map: Record<string, string> = {};
-    let re: RegExp | null = null;
-    let bad = false;
-    if (mode === "replace" && regex && find) {
-      try {
-        re = new RegExp(find, "g");
-      } catch {
-        bad = true;
-      }
-    }
-    if (!bad) {
-      for (const name of targets) {
-        let next = name;
-        if (mode === "replace") {
-          if (!find) continue;
-          next = re ? name.replace(re, replace) : name.split(find).join(replace);
-        } else if (mode === "add") {
-          if (!suffix) continue;
-          next = name + suffix;
-        } else {
-          if (!suffix || !name.endsWith(suffix)) continue;
-          next = name.slice(0, name.length - suffix.length);
-        }
-        if (next !== name) map[name] = next;
-      }
-    }
-    // The first new name that can't be used, with the reason (SMO-57).
-    let invalid: NameProblem | null = null;
-    for (const n of Object.values(map)) {
-      invalid = glyphNameProblem(n);
-      if (invalid) break;
-    }
-    const seen = new Set<string>();
-    let clash: NameProblem | null = null;
-    for (const n of allNames.map((n) => map[n] ?? n)) {
-      if (seen.has(n)) {
-        clash = glyphNameProblem(n, () => true);
-        break;
-      }
-      seen.add(n);
-    }
-    return { renames: map, badRegex: bad, invalid, clash };
-  }, [mode, targets, find, replace, regex, suffix, allNames]);
+  const { renames, badRegex, invalid, clash } = useMemo(
+    () => planRename(targets, { mode, find, replace, regex, suffix }, allNames),
+    [mode, targets, find, replace, regex, suffix, allNames],
+  );
 
   const entries = Object.entries(renames);
   const nameProblem = invalid ?? clash;
@@ -109,7 +68,7 @@ export function RenameDialog({ allNames, selection, onCancel, onRename }: Props)
     }
   }
 
-  const modeLabel: Record<Mode, string> = {
+  const modeLabel: Record<RenameMode, string> = {
     replace: t("Find and replace"),
     add: t("Add suffix"),
     remove: t("Remove suffix"),

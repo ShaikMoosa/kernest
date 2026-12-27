@@ -1,3 +1,4 @@
+import { moveBefore } from "../lib/organise";
 import { alternatesNextToBase } from "../lib/alternates";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GlyphPropertiesFields, ColorLabelPicker } from "./GlyphPropertiesFields";
@@ -177,7 +178,7 @@ function GlyphCell({ glyph, font, selected, onSelect, onOpen, drag, dragging, dr
 }
 
 /** S03 · Font View — grid of glyphs with category sidebar and glyph info. */
-export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyphs, onSetExport, onSetFilters, onSetTags, onSetProductionName, onSetUnicodes, onSetGroups, onRenameGlyphs, onBatch, onReorder, onSetMetric, onRenameGlyph, onAddMissing, onAddNamed, onSetDirection, onSetVertical, onSetGlyphProperty, onSetColorLabel, onSetNote, onSetMetricsKey, onBatchTransform, onBatchMetrics, imageDropTarget, glyphActions, effects, showImage = true }: { effects?: EffectsHost; showImage?: boolean; font: FontView; onOpenGlyph: (name: string) => void; onSelectionChange?: (names: string[]) => void; onAddGlyphs?: () => void; onSetExport?: (names: string[], exportGlyph: boolean) => void; onSetFilters?: (filters: GlyphFilter[]) => Promise<void>; onSetTags?: (glyph: string, tags: string[]) => Promise<void>; onSetProductionName?: (glyph: string, name: string) => Promise<void>; onSetUnicodes?: (glyph: string, text: string) => Promise<void>; onSetGroups?: (glyph: string, left: string | null, right: string | null) => Promise<void>; onRenameGlyphs?: () => void; onBatch?: (operation: string, allMasters?: boolean) => void; onReorder?: (order: string[]) => void; onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>; onRenameGlyph?: (glyph: string, name: string) => void; onAddMissing?: (language: string) => Promise<void>; onAddNamed?: (name: string) => void; onSetDirection?: (glyph: string, direction: string) => Promise<void>; onSetVertical?: (glyph: string, which: "advance" | "tsb" | "bsb" | "reset", value: number | null) => Promise<void>; onSetGlyphProperty?: (names: string[], property: GlyphProperty, value: string) => Promise<void>; onSetColorLabel?: (names: string[], layer: string | null, label: ColorLabel | null) => Promise<void>; onSetNote?: (glyph: string, note: string) => Promise<void>; onSetMetricsKey?: (glyph: string, metric: "lsb" | "rsb" | "width", key: string | null) => Promise<void>; onBatchTransform?: (names: string[], affine: number[], origin: number, allMasters: boolean) => Promise<void>; onBatchMetrics?: (names: string[], metrics: { lsb?: number; rsb?: number; width?: number }, allMasters: boolean) => Promise<void>; imageDropTarget?: string | null; glyphActions?: GlyphActions }) {
+export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyphs, onSetExport, onSetFilters, onSetTags, onSetProductionName, onSetUnicodes, onSetGroups, onRenameGlyphs, onBatch, onReorder, onSetMetric, onRenameGlyph, onAddMissing, onAddNamed, onSetDirection, onSetVertical, onSetGlyphProperty, onSetColorLabel, onSetNote, onSetMetricsKey, onBatchTransform, onBatchMetrics, imageDropTarget, glyphActions, effects, center, showImage = true }: { /** Takes the place of the grid and list (Rename and organise). */ center?: React.ReactNode; effects?: EffectsHost; showImage?: boolean; font: FontView; onOpenGlyph: (name: string) => void; onSelectionChange?: (names: string[]) => void; onAddGlyphs?: () => void; onSetExport?: (names: string[], exportGlyph: boolean) => void; onSetFilters?: (filters: GlyphFilter[]) => Promise<void>; onSetTags?: (glyph: string, tags: string[]) => Promise<void>; onSetProductionName?: (glyph: string, name: string) => Promise<void>; onSetUnicodes?: (glyph: string, text: string) => Promise<void>; onSetGroups?: (glyph: string, left: string | null, right: string | null) => Promise<void>; onRenameGlyphs?: () => void; onBatch?: (operation: string, allMasters?: boolean) => void; onReorder?: (order: string[]) => void; onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>; onRenameGlyph?: (glyph: string, name: string) => void; onAddMissing?: (language: string) => Promise<void>; onAddNamed?: (name: string) => void; onSetDirection?: (glyph: string, direction: string) => Promise<void>; onSetVertical?: (glyph: string, which: "advance" | "tsb" | "bsb" | "reset", value: number | null) => Promise<void>; onSetGlyphProperty?: (names: string[], property: GlyphProperty, value: string) => Promise<void>; onSetColorLabel?: (names: string[], layer: string | null, label: ColorLabel | null) => Promise<void>; onSetNote?: (glyph: string, note: string) => Promise<void>; onSetMetricsKey?: (glyph: string, metric: "lsb" | "rsb" | "width", key: string | null) => Promise<void>; onBatchTransform?: (names: string[], affine: number[], origin: number, allMasters: boolean) => Promise<void>; onBatchMetrics?: (names: string[], metrics: { lsb?: number; rsb?: number; width?: number }, allMasters: boolean) => Promise<void>; imageDropTarget?: string | null; glyphActions?: GlyphActions }) {
   const [pickedCategory, setCategory] = useState<string>("All");
   // A subcategory narrows the chosen category (SMO-56, Handbook 5.6.2).
   const [pickedSubcategory, setSubcategory] = useState<string | null>(null);
@@ -482,11 +483,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
   // so a drag reorders the font even when only some glyphs are shown.
   function reorder(drag: string, drop: string) {
     if (!onReorder || drag === drop) return;
-    const order = font.glyphs.map((g) => g.name).filter((n) => n !== drag);
-    const at = order.indexOf(drop);
-    if (at < 0) return;
-    order.splice(at, 0, drag);
-    onReorder(order);
+    onReorder(moveBefore(font.glyphs.map((g) => g.name), drag, drop));
   }
 
   // HTML5 drag handlers shared by the grid cells and the list rows. Empty when the
@@ -951,6 +948,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
         <span className="spacer" />
       </aside>
       <main className="grid-area" ref={mainRef}>
+        {center ?? (<>
         <div className="grid-header">
           <div className="grid-title" title={newLayout ? [tn(shown.length, "{n} glyph", "{n} glyphs"), shownScript ? t(shownScript) : null].filter(Boolean).join(" · ") : undefined}>
             <h2 className="k-subtitle">{activeFilter ?? (category === "All" ? t("All glyphs") : categoryName(category))}</h2>
@@ -1033,6 +1031,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
             </div>
           )
         )}
+        </>)}
       </main>
       <aside className="glyph-props" aria-label={t("Glyph Properties")}>
         {newLayout ? (

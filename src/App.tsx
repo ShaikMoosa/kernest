@@ -30,6 +30,7 @@ import { AddGlyphsDialog } from "./components/AddGlyphsDialog";
 import { AddGlyphsScreen, type AddGlyphsRequest } from "./components/AddGlyphsScreen";
 import { CompositesDialog } from "./components/CompositesDialog";
 import { PasteSpecialDialog } from "./components/PasteSpecialDialog";
+import { OrganiseView } from "./components/OrganiseView";
 import { GlyphInfoDialog } from "./components/GlyphInfoDialog";
 import { RenameDialog } from "./components/RenameDialog";
 import { FeatureLinesDialog } from "./components/FeatureLinesDialog";
@@ -1694,6 +1695,13 @@ export default function App() {
     setToast({ kind: "info", text: tn(glyphs.length, "Pasted {n} glyph", "Pasted {n} glyphs") });
   };
 
+  /** The new layout shows Rename and Paste Special where the grid is; over a glyph tab they stay dialogs (SMO-535). */
+  const organiseHere = newLayout && active === null && (renameOpen || pasteOpen);
+  const closeOrganise = useCallback(() => {
+    setRenameOpen(false);
+    setPasteOpen(false);
+  }, []);
+
   /** Font View drag (or Font Info text): a new working glyph order, in one undo step. */
   const reorderGlyphs = useCallback(async (order: string[]) => {
     try {
@@ -2243,7 +2251,15 @@ export default function App() {
             <button className="btn btn-primary" onClick={() => setExporting(true)} title={t("Export fonts (Ctrl+E)")}>{t("Export")}</button>
             </div>
           </div>
-          {active === null && <FontViewScreen glyphActions={{
+          {active === null && <FontViewScreen center={organiseHere && font ? (
+            <OrganiseView key={pasteOpen ? "paste" : "rename"} tab={pasteOpen ? "paste" : "rename"} allNames={font.glyphs.map((g) => g.name)} selection={fontSelection} masterId={font.masterId}
+              onClose={closeOrganise} onRename={applyRename}
+              onReorder={async (order) => { onStructureChanged((await backend.setGlyphOrder(order)).status); }}
+              onPaste={async (mode, targets, glyphs, bases, parts) => {
+                onStructureChanged((await backend.pasteSpecial(mode, targets, glyphs, bases, parts)).status);
+                setToast({ kind: "info", text: tn(glyphs.length, "Pasted {n} glyph", "Pasted {n} glyphs") });
+              }} />
+          ) : undefined} glyphActions={{
             copy: (names) => { copyGlyphsToClipboard(names).then((n) => setToast({ kind: "info", text: tn(n, "Copied {n} glyph", "Copied {n} glyphs") }), fail); },
             paste: () => {
               readGlyphClipboard().then(async (clip) => {
@@ -2439,7 +2455,7 @@ export default function App() {
       {!newLayout && composites && (
         <CompositesDialog initial={composites.initial} onCancel={() => setComposites(null)} onCreate={createComposites} />
       )}
-      {renameOpen && font && (
+      {renameOpen && font && !organiseHere && (
         <RenameDialog
           allNames={font.glyphs.map((g) => g.name)}
           selection={fontSelection}
@@ -2447,7 +2463,7 @@ export default function App() {
           onRename={applyRename}
         />
       )}
-      {pasteOpen && font && (
+      {pasteOpen && font && !organiseHere && (
         <PasteSpecialDialog targets={glyphTargets} masterId={font?.masterId ?? ""} onCancel={() => setPasteOpen(false)} onPaste={pasteSpecial} />
       )}
       {featureLines && <FeatureLinesDialog lines={featureLines} onClose={() => setFeatureLines(null)} />}
