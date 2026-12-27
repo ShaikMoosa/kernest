@@ -484,13 +484,14 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
     }
     // Ctrl+Alt+1-8: Fit Curve on every selected glyph (SMO-482).
     const preset = presetKey(e);
-    if (preset !== null && selection.size && onBatch) {
+    if (preset !== null && selection.size && onBatch && !center) {
       onBatch(fitOperation({ kind: "tension", percent: tensionPresets(fitRange.min, fitRange.max)[preset] }));
       e.preventDefault();
       e.stopPropagation();
       return;
     }
-    if (!glyphActions) return;
+    // The covered grid keeps its selection, but not its shortcuts.
+    if (!glyphActions || center) return;
     const key = e.key.toLowerCase();
     const paste = e.ctrlKey && !e.altKey && !e.shiftKey && key === "v";
     if (!selection.size && !paste) return;
