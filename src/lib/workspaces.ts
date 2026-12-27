@@ -4,13 +4,15 @@ export type Workspace = "glyphs" | "draw" | "space" | "masters" | "font";
 /**
  * The workspace the screen in front belongs to.
  * `active` is the tab id (null is the Glyphs view), `editing` whether that tab is
- * drawing a glyph, and `infoGroup` the Font settings page last picked.
+ * drawing a glyph, `infoGroup` the Font settings page last picked, and `sideBySide`
+ * whether glyphs are drawn with their masters beside each other.
  */
-export function workspaceOf(active: string | null, editing: boolean, infoGroup: string): Workspace {
+export function workspaceOf(active: string | null, editing: boolean, infoGroup: string, sideBySide = false): Workspace {
   if (active === null) return "glyphs";
   if (active === "kerning" || active === "groups" || active === "preview") return "space";
   if (active === "info") return infoGroup === "masters" ? "masters" : "font";
-  return editing ? "draw" : "space";
+  if (!editing) return "space";
+  return sideBySide ? "masters" : "draw";
 }
 
 /** The glyph Draw opens when no tab is drawing one: the selected one, else "n", else the first. */

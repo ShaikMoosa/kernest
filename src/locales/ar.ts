@@ -4419,6 +4419,8 @@ export const ar: Dict = {
   "Tokens and conditions": "الرموز والشروط",
   "No setting in this font matches “{query}”.": "لا يوجد في هذا الخط إعداد يطابق «{query}».",
   "Show the page": "إظهار الصفحة",
+  "Width {n}": "العرض {n}",
+  "Master settings": "إعدادات النسخ الرئيسية",
   "Rename and organise": "إعادة التسمية والتنظيم",
   "Organise": "التنظيم",
   "Order": "الترتيب",

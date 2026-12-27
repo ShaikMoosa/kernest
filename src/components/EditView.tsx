@@ -17,6 +17,8 @@ import { PictureBar, PicturePanel, type PictureActions } from "./editor/PictureP
 import { HandHints, TechPanel, TechSamples, type HintMode } from "./editor/TechPanel";
 import { SmartStretchCards, SmartStretchPanel, SmartStretchSummary, useSmartStretch } from "./editor/SmartStretch";
 import { DrawSelectionBar } from "./editor/DrawSelectionBar";
+import { MasterPanes, useColumnMasters } from "./editor/MasterPanes";
+import { masterColumns } from "../lib/masterColumns";
 import { ColourPanel } from "./editor/ColourPanel";
 import { ColourLayers } from "./editor/ColourLayers";
 import { CopyColoursDialog } from "./editor/CopyColoursDialog";
@@ -94,6 +96,8 @@ export type { EditCommand } from "./editor/shared";
 export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new CustomEvent("kernest:edit", { detail: name }));
 
 interface Props {
+  /** Masters › Edit: the masters in columns, and the way to their settings. */
+  sideBySide?: { onSettings: () => void };
   glyph: string;
   masterId: string;
   /** Bumped by the app when the layer changed elsewhere (undo/redo). */
@@ -203,7 +207,7 @@ interface Props {
 
 const NONE_HIDDEN: ReadonlySet<string> = new Set();
 
-export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects }: Props) {
+export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -1566,6 +1570,15 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
 
   /** The view the last fit made, to tell whether the person has zoomed or panned since. */
   const autoView = useRef<View | null>(null);
+  const columnMasters = useColumnMasters(!!sideBySide, version);
+  // A layer that isn't a master, such as a colour layer, stays in the main master's column.
+  const inColumn = columnMasters.findIndex((m) => m.id === masterId);
+  const columns = masterColumns(columnMasters, inColumn >= 0 ? inColumn : columnMasters.findIndex((m) => m.id === master));
+  const split = !!sideBySide && columns.shown.length > 1;
+  const cols = split ? columns.shown.length : 1;
+  const col = split ? columns.col : 0;
+  /** The columns as `fit` and the wheel read them. */
+  const splitAt = useRef({ cols: 1, col: 0 });
   const fit = useCallback(() => {
     const l = latest.current.layer;
     const m = measured.current;
@@ -1575,10 +1588,28 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const free = Math.max(m.h - TOOLBAR_SPACE, 100);
     const h = (ascender - descender) * 1.15;
     const w = Math.max(l.width, 200) * 1.6;
-    const s = Math.min(free / h, m.w / w);
-    autoView.current = { s, ox: m.w / 2 - (l.width * s) / 2, oy: free / 2 + ((ascender + descender) / 2) * s };
+    // Side by side, the glyph fits and centres in the column being edited.
+    const colW = m.w / splitAt.current.cols;
+    const s = Math.min(free / h, colW / w);
+    autoView.current = { s, ox: splitAt.current.col * colW + colW / 2 - (l.width * s) / 2, oy: free / 2 + ((ascender + descender) / 2) * s };
     setView(autoView.current);
   }, []);
+
+  useEffect(() => {
+    const was = splitAt.current;
+    splitAt.current = { cols, col };
+    if (!fitted.current || !measured.current) return;
+    if (was.cols !== cols) fit();
+    else if (was.col !== col) {
+      // Another master is edited: the view moves with it to its column.
+      const by = ((col - was.col) * measured.current.w) / cols;
+      setView((v) => {
+        const next = { ...v, ox: v.ox + by };
+        if (v === autoView.current) autoView.current = next;
+        return next;
+      });
+    }
+  }, [cols, col, fit]);
 
   // Fits on opening, and again when the canvas changes size while still as fitted.
   const fittedSize = useRef(size);
@@ -1629,15 +1660,23 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const el = svgRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      // The canvas, or a master's column over it: nothing else in here zooms.
+      const over = (e.target as Element).closest(".canvas, .master-pane");
+      if (!over) return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
+      const column = over.getAttribute("data-col");
+      // Zooming over another master holds the same spot of the glyph still.
+      const shift = column === null ? 0 : ((splitAt.current.col - Number(column)) * r.width) / splitAt.current.cols;
       // A trackpad pinch arrives as Ctrl + wheel in small steps, so it gets a stronger factor.
       const step = e.ctrlKey && Math.abs(e.deltaY) < 50 ? 1.01 : 1.0015;
-      if (e.ctrlKey || e.altKey) zoomAt(Math.pow(step, -e.deltaY), e.clientX - r.left, e.clientY - r.top);
+      if (e.ctrlKey || e.altKey) zoomAt(Math.pow(step, -e.deltaY), e.clientX - r.left + shift, e.clientY - r.top);
       else setView((v) => wheelPan(v, e));
     };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    const around = el.parentElement;
+    if (!around) return;
+    around.addEventListener("wheel", onWheel, { passive: false });
+    return () => around.removeEventListener("wheel", onWheel);
   }, [zoomAt, loaded]);
 
   // ---------- Hit testing ----------
@@ -3907,7 +3946,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         {onHelp && <button type="button" className="btn btn-link edit-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>}
         </aside></>
       )}
-      <div className="canvas-wrap" ref={wrapRef}
+      <div className={`canvas-wrap${split ? " is-split" : ""}`} ref={wrapRef}
         onDragOver={(e) => { if (e.dataTransfer.types.includes(PART_DRAG)) e.preventDefault(); }}
         onDrop={(e) => {
           const raw = e.dataTransfer.getData(PART_DRAG);
@@ -4091,6 +4130,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           setHints={setHints}
           active={active}
         />
+        {split && sideBySide && (
+          <MasterPanes glyph={glyph} shown={columns.shown} col={col} width={size.w / cols} view={view} edited={layer} nodeScale={nodeScale} showNodes={showNodes}
+            onPick={onPickLayer} onSettings={sideBySide.onSettings} />
+        )}
         <CanvasScrollBars width={size.w} height={size.h}
           box={boundsOf([
             // The glyph with a margin, and whatever was placed or drawn outside it.
