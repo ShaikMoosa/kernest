@@ -3777,4 +3777,8 @@ export const zh: Dict = {
   "+ PNG": "+ PNG",
   "+ SVG": "+ SVG",
   "Hand hints are used for this glyph. Remove them to hint it automatically.": "此字形使用手动微调。移除后即可自动微调。",
+  "Edit together": "一起编辑",
+  "Type with these": "用这些字形打字",
+  "Type with this": "用此字形打字",
+  "Build accents": "生成带重音字形",
 };

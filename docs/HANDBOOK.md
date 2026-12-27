@@ -526,6 +526,8 @@ The new layout also puts the zoom and **View** buttons at the end of the tool ba
 
 **⋯** opens the right-click menu. The bar steps aside while you drag.
 
+In the **Glyphs** screen of the new layout, selecting glyphs in the grid or list shows a bar at the bottom: **Edit together** (one line of them, edited in place), **Type with these**, **Build accents** (Create Composites), **Set Anchors**, **Rename…**, **Duplicate**, **Copy**, **Delete** and **⋯** for colour labels, tags, export and locking.
+
 In the new layout the left panel has three tabs: **Layers** (layers and shapes), **Glyphs** (the glyph list; Ctrl+F brings it up) and **Parts**, a list of the glyphs whose names start with "_" and the marks. Click a part to open it, or **+** to add it to the glyph as a component. Corners, caps, segments and brushes have no **+**, because they go on a path.
 
 In the new layout:

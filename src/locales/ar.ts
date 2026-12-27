@@ -4141,4 +4141,8 @@ export const ar: Dict = {
   "+ PNG": "+ PNG",
   "+ SVG": "+ SVG",
   "Hand hints are used for this glyph. Remove them to hint it automatically.": "تُستخدم لهذا الحرف تلميحات يدوية. أزلها لتُضاف التلميحات آليًا.",
+  "Edit together": "تحرير معًا",
+  "Type with these": "الكتابة بهذه",
+  "Type with this": "الكتابة بهذا",
+  "Build accents": "بناء الحروف المشكّلة",
 };

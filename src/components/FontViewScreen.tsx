@@ -10,6 +10,8 @@ import { CellImage } from "./CellImage";
 import { GlyphListView, type DragHandlers, type ListEdit } from "./GlyphListView";
 import { SmartFilterDialog } from "./SmartFilterDialog";
 import { BatchMenu } from "./BatchMenu";
+import { GlyphSelectionBar } from "./GlyphSelectionBar";
+import { useNewLayout } from "../lib/mode";
 import { FontPalette } from "./FontPalette";
 import { useFitRange } from "../lib/fitRange";
 import { fitOperation, presetKey, tensionPresets } from "../lib/fitTension";
@@ -31,6 +33,10 @@ export interface GlyphActions {
   remove: (names: string[]) => void;
   toggleLocked: (names: string[]) => void;
   copyNames: (names: string[], format: NameFormat) => void;
+  /** One line of these glyphs, edited in place. */
+  editTogether: (names: string[]) => void;
+  /** The same line, to type in. */
+  typeWith: (names: string[]) => void;
 }
 
 /** Sidebar entries that are always valid picks, whatever glyphs the font has. */
@@ -191,8 +197,10 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
   // Drag-to-reorder: the glyph being dragged and the one it would drop before.
   const [dragName, setDragName] = useState<string | null>(null);
   const [dropName, setDropName] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; names: string[] } | null>(null);
-  const closeMenu = useCallback(() => setMenu(null), []);
+  // `from` is the selection bar's button that opened the menu, to give focus back to it.
+  const [menu, setMenu] = useState<{ x: number; y: number; names: string[]; copyOnly?: boolean; from?: HTMLElement } | null>(null);
+  const closeMenu = useCallback(() => setMenu((m) => { m?.from?.focus(); return null; }), []);
+  const newLayout = useNewLayout();
 
   // Coverage follows the glyph set; the Missing list loads only for the open language.
   useEffect(() => {
@@ -413,6 +421,18 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
       );
     }
     return out;
+  }
+
+  function barMenu(button: HTMLElement, copyOnly: boolean) {
+    const r = button.getBoundingClientRect();
+    setMenu({ x: r.left, y: r.top, names: namesInOrder(selection), copyOnly, from: button });
+  }
+  function copyMenu(names: string[]): MenuItem[] {
+    if (!glyphActions) return [];
+    return [
+      { label: t("Copy"), shortcut: "Ctrl+C", onSelect: () => glyphActions.copy(names) },
+      { label: t("Copy Glyph Names"), submenu: NAME_FORMATS.map((f) => ({ label: t(f.label), onSelect: () => glyphActions.copyNames(names, f.id) })) },
+    ];
   }
 
   function glyphKeys(e: KeyboardEvent) {
@@ -917,6 +937,18 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
           {(onBatch || onRenameGlyphs) && <BatchMenu count={selection.size} masters={font.masters.length} onRun={onBatch} onRename={onRenameGlyphs} />}
           {onAddGlyphs && <button type="button" className="btn btn-primary btn-sm" onClick={onAddGlyphs}>{t("Add Glyphs…")}</button>}
         </div>
+        {newLayout && glyphActions && selection.size > 0 && (
+          <GlyphSelectionBar count={selection.size}
+            onEdit={() => glyphActions.editTogether(namesInOrder(selection))}
+            onType={() => glyphActions.typeWith(namesInOrder(selection))}
+            onBuildAccents={onBatch && (() => onBatch("create-composite"))}
+            onSetAnchors={onBatch && (() => onBatch("set-anchors"))}
+            onRename={() => rename(namesInOrder(selection))}
+            onDuplicate={() => glyphActions.duplicate(namesInOrder(selection))}
+            onCopy={(b) => barMenu(b, true)}
+            onDelete={() => glyphActions.remove(namesInOrder(selection))}
+            onMore={(b) => barMenu(b, false)} />
+        )}
         {ordered.length ? (
           mode === "list" ? (
             <GlyphListView glyphs={ordered} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} imageDropTarget={imageDropTarget} />
@@ -966,7 +998,7 @@ export function FontViewScreen({ font, onOpenGlyph, onSelectionChange, onAddGlyp
         <span className="spacer" />
         <span>{t("Master: {master}", { master: font.masters.find((m) => m.id === font.masterId)?.name ?? "" })} · {font.path ?? t("Not saved yet")}</span>
       </footer>
-      {menu && <ContextMenu x={menu.x} y={menu.y} label={t("Glyph")} items={glyphMenu(menu.names)} onClose={closeMenu} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} label={t("Glyph")} items={menu.copyOnly ? copyMenu(menu.names) : glyphMenu(menu.names)} onClose={closeMenu} />}
       {filterDialog && onSetFilters && (
         <SmartFilterDialog initial={filterDialog.initial} folders={filterGroups.folders.map((f) => f.name)} onCancel={() => setFilterDialog(null)} onSave={saveFromDialog} />
       )}

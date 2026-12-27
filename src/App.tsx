@@ -38,7 +38,7 @@ import type { ViewItem } from "./components/EditToolbar";
 import { AddIcon, CloseIcon } from "./components/Icons";
 import { TextView } from "./components/TextView";
 import { LineTab } from "./components/LineTab";
-import { glyphText } from "./lib/lineEdit";
+import { glyphText, lineOfGlyphs } from "./lib/lineEdit";
 import { KerningView } from "./components/KerningView";
 import { FontInfoView } from "./components/FontInfoView";
 import { WorkspaceBar } from "./components/WorkspaceBar";
@@ -744,7 +744,7 @@ export default function App() {
     return f;
   };
   const newTextTab = useCallback(() => openTab(`text:${++textCounter.current}`), [openTab]);
-  // The text a tab a script opened starts with.
+  // The text a tab a script or the Glyphs screen opened starts with.
   const openedText = useRef<Record<string, string>>({});
   const openTexts = useCallback((texts: string[] = []) => {
     for (const text of texts) {
@@ -754,6 +754,15 @@ export default function App() {
     }
   }, [openTab]);
   const openKerning = useCallback(() => openTab("kerning"), [openTab]);
+  // SMO-535: several glyphs on one line, the first of them being edited.
+  const editTogether = (names: string[]) => {
+    if (names.length < 2) { if (names[0]) openGlyph(names[0]); return; }
+    const id = `text:${++textCounter.current}`;
+    openedText.current[id] = lineOfGlyphs(names);
+    openedFor.current[id] = names[0];
+    setEditing(id, names[0]);
+    openTab(id);
+  };
   // A click on a kerning bar in a text tab opens the Kerning window on that pair.
   const [kerningFocus, setKerningFocus] = useState<{ left: string; right: string; direction: KernDirection; seq: number } | null>(null);
   const openKerningPair = useCallback((left: string, right: string, direction: KernDirection) => {
@@ -2217,6 +2226,8 @@ export default function App() {
               const glyphs = names.map((n) => font.glyphs.find((g) => g.name === n)).filter((g) => g !== undefined);
               navigator.clipboard.writeText(formatGlyphNames(glyphs, format)).then(() => setToast({ kind: "info", text: tn(glyphs.length, "Copied {n} name", "Copied {n} names") }), fail);
             },
+            editTogether,
+            typeWith: (names) => openTexts([lineOfGlyphs(names, new Map(font.glyphs.map((g) => [g.name, g.character])))]),
           }} key={font.familyName + font.path} font={font} onOpenGlyph={openGlyph} onSelectionChange={setFontSelection} onAddGlyphs={showAddGlyphs} onSetExport={(names, on) => backend.setGlyphExport(names, on).then(onStructureChanged, fail)} onSetFilters={(filters) => backend.setFilters(filters).then(onStructureChanged, fail)} onSetTags={(glyph, tags) => backend.setGlyphTags(glyph, tags).then(onStructureChanged, fail)} onSetNote={(glyph, note) => backend.setGlyphNote(glyph, note).then(onStructureChanged, fail)} onSetMetricsKey={(glyph, metric, key) => backend.setMetricsKey(glyph, font.masterId, metric, key).then((r) => onStructureChanged(r.status), fail)} onSetProductionName={(glyph, name) => backend.setProductionName(glyph, name).then(onStructureChanged, fail)} onSetDirection={(glyph, direction) => backend.setWritingDirection(glyph, direction).then(onStructureChanged, fail)} onSetColorLabel={(names, layer, label) => backend.setColorLabel(names, layer, label).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetGlyphProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetVertical={(glyph, which, value) => backend.setVerticalMetric(glyph, font.masterId, which, value).then(onStructureChanged, fail)} onSetUnicodes={setUnicodes} onSetGroups={(glyph, left, right) => backend.setGlyphGroups(glyph, left, right).then(onStructureChanged, fail)} onRenameGlyphs={() => setRenameOpen(true)} onBatch={runBatch} onBatchTransform={batchTransform} onBatchMetrics={batchMetrics} imageDropTarget={imageDropTarget} showImage={showImage} onReorder={reorderGlyphs} onRenameGlyph={renameOne} onSetMetric={(glyph, metric, value) => backend.setMetric(glyph, font.masterId, metric, value).then((r) => onStructureChanged(r.status), fail)} onAddMissing={(language) => backend.addMissing(language).then((r) => onStructureChanged(r.status), fail)}
             onAddNamed={(name) => backend.addGlyphs(name, []).then((r) => { onStructureChanged(r.status); setToast({ kind: "info", text: r.added.length ? tn(r.added.length, "Added {n} glyph", "Added {n} glyphs") : t("{name} is already in the font", { name }) }); }, fail)} />}
           {tabs.map((id) => (

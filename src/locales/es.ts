@@ -3941,4 +3941,8 @@ export const es: Dict = {
   "+ PNG": "+ PNG",
   "+ SVG": "+ SVG",
   "Hand hints are used for this glyph. Remove them to hint it automatically.": "Este glifo usa indicaciones hechas a mano. Quítalas para ponerlas automáticamente.",
+  "Edit together": "Editar juntos",
+  "Type with these": "Escribir con estos",
+  "Type with this": "Escribir con este",
+  "Build accents": "Crear letras acentuadas",
 };
