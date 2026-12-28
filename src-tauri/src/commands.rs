@@ -3337,6 +3337,29 @@ pub(crate) fn plain(font: &Font) -> Font {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fix_every_repairs_all_glyphs_with_safe_fixes() {
+        let (mut f, bold) = kernest_core::structure::add_master(
+            &kernest_core::sample::sample_font(),
+            "m01",
+            "Bold",
+            &std::collections::BTreeMap::new(),
+        )
+        .unwrap();
+        // The second path of O runs the other way round in Bold.
+        let layer = f.glyph_mut("O").unwrap().layer_mut(&bold).unwrap();
+        if let kernest_core::model::Shape::Path(p) = &mut layer.shapes[1] {
+            *p = kernest_core::pathops::reverse(p);
+        }
+        assert!(kernest_core::interpolation_quality::fixable(&f, "O"));
+        let (fixed, changed) = fix_every(&f);
+        assert_eq!(changed, 1);
+        assert!(!kernest_core::interpolation_quality::has_warnings(
+            &fixed, "O"
+        ));
+        assert_eq!(fix_every(&fixed).1, 0);
+    }
+
     use super::*;
 
     /// Handbook 10.9.1 (Node Visualization): the Interpolation curves tool shows each
@@ -4330,6 +4353,41 @@ pub fn fix_interpolation(state: Doc, glyph: String) -> CmdResult<InterpolationFi
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let (next, changed) = kernest_core::interpolation_quality::fix(&doc.font, &glyph)?;
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(InterpolationFixed {
+        changed,
+        status: status(doc),
+    })
+}
+
+/// Every glyph's order, direction and start point fixes, as one undo step
+/// (Masters › Compare › "Fix what's safe"). A glyph whose fix is refused is left.
+fn fix_every(font: &Font) -> (Font, usize) {
+    let mut next = font.clone();
+    let mut changed = 0;
+    for glyph in &font.glyphs {
+        if !kernest_core::interpolation_quality::fixable(&next, &glyph.name) {
+            continue;
+        }
+        if let Ok((fixed, n)) = kernest_core::interpolation_quality::fix(&next, &glyph.name) {
+            next = fixed;
+            changed += n;
+        }
+    }
+    (next, changed)
+}
+
+#[tauri::command(async)]
+pub fn fix_all_interpolation(state: Doc) -> CmdResult<InterpolationFixed> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let (next, changed) = fix_every(&doc.font);
     if doc
         .history
         .apply_font(&mut doc.font, next)

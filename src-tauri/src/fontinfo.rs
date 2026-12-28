@@ -1161,6 +1161,8 @@ pub struct Mismatch {
     message: String,
     /// Whether `fix_interpolation` can repair it.
     fixable: bool,
+    /// Whether the masters can't be blended at all, rather than blending badly.
+    blocks: bool,
 }
 
 /// A glyph's stem and width in one master, for Masters › "Stem and width".
@@ -1201,17 +1203,18 @@ fn mismatches(f: &Font, only: Option<&str>) -> Vec<Mismatch> {
         .iter()
         .filter(|g| only.is_none_or(|name| g.name == name))
         .filter_map(|g| {
-            let found = |message, fixable| Mismatch {
+            let found = |message, fixable, blocks| Mismatch {
                 glyph: g.name.clone(),
                 message,
                 fixable,
+                blocks,
             };
             if let Some(issue) = check_glyph(f, &g.name).into_iter().next() {
-                return Some(found(issue, false));
+                return Some(found(issue, false, true));
             }
             let (warning, fixable) =
                 kernest_core::interpolation_quality::first_warning(f, &g.name)?;
-            Some(found(warning, fixable))
+            Some(found(warning, fixable, false))
         })
         .collect()
 }
@@ -1397,6 +1400,6 @@ mod tests {
         assert_eq!(mismatches(&f, None).len(), 1);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].glyph, "H");
-        assert!(!found[0].fixable);
+        assert!(!found[0].fixable && found[0].blocks);
     }
 }
