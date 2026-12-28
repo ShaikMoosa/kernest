@@ -18,6 +18,8 @@ interface Props {
   onClose: () => void;
   /** Opens a glyph of the open font in Edit View (and closes the report). */
   onOpenGlyph?: (name: string) => void;
+  /** The one section shown to begin with; all of them by default. */
+  only?: Section;
 }
 
 const infoLabel = (key: string): string => {
@@ -148,9 +150,9 @@ function GlyphBox({ side, label }: { side: CompareSide | null; label: string }) 
  * and feature code. Values, widths and kerning can be copied across. Filters narrow it down, long sections page, and a glyph
  * opens side by side.
  */
-export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph, onUse }: Props) {
+export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph, onUse, only }: Props) {
   const [query, setQuery] = useState("");
-  const [sections, setSections] = useState<Set<Section>>(new Set(["info", "masters", "glyphs", "kerning", "features"]));
+  const [sections, setSections] = useState<Set<Section>>(new Set(only ? [only] : ["info", "masters", "glyphs", "kerning", "features"]));
   const [kinds, setKinds] = useState<Set<GlyphKind>>(new Set(["missing", "structure", "outline", "width"]));
   const [limit, setLimit] = useState<Record<"glyphs" | "kerning", number>>({ glyphs: PAGE, kerning: PAGE });
   const [picked, setPicked] = useState<string | null>(null);

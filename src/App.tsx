@@ -64,7 +64,7 @@ import { ScriptDialog } from "./components/ScriptDialog";
 import { PluginFilterDialog } from "./components/PluginFilterDialog";
 import { PluginManagerDialog } from "./components/PluginManagerDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
-import { CompareDialog, type CompareValue, CompareMastersDialog } from "./components/CompareDialog";
+import { CompareDialog, type CompareValue, CompareMastersDialog, type Section as CompareSection } from "./components/CompareDialog";
 import { MastersCompare } from "./components/MastersCompare";
 import { MastersMap } from "./components/MastersMap";
 import type { MastersView } from "./components/MastersSwitch";
@@ -1154,6 +1154,8 @@ export default function App() {
     }
   }, [font, fail]);
 
+  /** The one section Masters' Compare asked the report to open at. */
+  const [compareOnly, setCompareOnly] = useState<CompareSection>();
   // S42 · Compare the open font with another one; the report changes nothing.
   const compareFont = useCallback(async () => {
     if (!font) return;
@@ -2341,7 +2343,8 @@ export default function App() {
           )}
           {comparing && mastersView === "compare" && (
             <MastersCompare masters={font.masters} version={docVersion} onSwitch={setMastersView} onOpen={(name) => { setMastersView("edit"); openGlyph(name); }}
-              onMore={() => setPickMasters(true)} onChanged={onStructureChanged} onError={fail} />
+              onReport={(a, b, only) => { backend.compareMasters(a, b).then((r) => { setCompareOnly(only); setCompare(r); }, fail); }}
+              onOtherFont={() => { setCompareOnly(undefined); compareFont().catch(fail); }} onChanged={onStructureChanged} onError={fail} />
           )}
           {tabs.map((id) => (
             <div key={id} className="tab-panel" hidden={active !== id || comparing}>
@@ -2607,7 +2610,7 @@ export default function App() {
         />
       )}
       {compare && (
-        <CompareDialog report={compare} currentFamily={font?.familyName ?? ""} onClose={() => setCompare(null)} onOpenGlyph={openGlyph} onUse={useCompared} />
+        <CompareDialog report={compare} only={compareOnly} currentFamily={font?.familyName ?? ""} onClose={() => { setCompare(null); setCompareOnly(undefined); }} onOpenGlyph={openGlyph} onUse={useCompared} />
       )}
       {!newLayout && glyphInfoOpen && <GlyphInfoDialog onClose={() => setGlyphInfoOpen(false)} onAdd={(c) => backend.addGlyphs(c, []).then((r) => onStructureChanged(r.status), fail)} />}
       {projectView && <ProjectDialog view={projectView} onChange={setProjectView} onClose={() => { closeProject().catch(fail); }} />}

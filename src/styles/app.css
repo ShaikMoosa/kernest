@@ -2629,6 +2629,8 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
 .compare-jump { display: flex; justify-content: space-between; align-items: center; gap: var(--k-space-8); height: 28px; padding: 0 var(--k-space-8); border: 0; border-radius: var(--k-radius-md); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .compare-jump:hover { background: var(--k-bg-subtle); }
 .compare-full { margin-top: var(--k-space-8); white-space: normal; height: auto; min-height: 28px; }
+.compare-jump:disabled { opacity: 0.5; cursor: default; }
+.compare-side h3.k-label { margin: var(--k-space-8) 0 0; padding: 0 var(--k-space-8); }
 .compare-main { flex: 1; min-width: 0; overflow: auto; padding: 20px 24px; background: var(--k-bg-subtle); display: flex; flex-direction: column; gap: 16px; }
 .compare-head { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
 .compare-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }

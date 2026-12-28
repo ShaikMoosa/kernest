@@ -3,6 +3,7 @@ import { backend, type DocStatus, type MasterInfo, type Mismatch } from "../lib/
 import { t, tn, translateMessage } from "../lib/i18n";
 import { pathsToSvg } from "../lib/outline";
 import { ComparePanel } from "./ComparePanel";
+import type { Section } from "./CompareDialog";
 import { MastersSwitch, type MastersView } from "./MastersSwitch";
 
 /** How many letters each list shows at once. */
@@ -31,14 +32,16 @@ function Thumb({ glyph, master, version }: { glyph: string; master: MasterInfo; 
  * Masters › Compare: every glyph whose masters don't match, the ones that can't be
  * blended apart from the ones that only look odd in between.
  */
-export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onChanged, onError }: {
+export function MastersCompare({ masters, version, onSwitch, onOpen, onReport, onOtherFont, onChanged, onError }: {
   masters: MasterInfo[];
   version: number;
   onSwitch: (view: MastersView) => void;
   /** Opens a glyph in Masters › Edit. */
   onOpen: (glyph: string) => void;
-  /** The full comparison of two masters: spacing, kerning, font details and features. */
-  onMore: () => void;
+  /** The report on two masters, opened at one kind of difference. */
+  onReport: (a: string, b: string, only: Section) => void;
+  /** File › Compare Fonts…: this font against a file. */
+  onOtherFont: () => void;
   onChanged: (status: DocStatus) => Promise<unknown> | void;
   onError: (e: unknown) => void;
 }) {
@@ -48,6 +51,7 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onC
   /** The glyph the right panel shows, and the two masters compared there. */
   const [picked, setPicked] = useState<string | null>(null);
   const [chosen, setChosen] = useState<[string, string] | null>(null);
+  const [counts, setCounts] = useState<{ spacing: number; kerning: number; details: number } | null>(null);
   const blocked = useRef<HTMLElement>(null);
   const odd = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -76,6 +80,16 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onC
   const second = master(chosen?.[1]) ?? masters[masters.length - 1];
   const pair: [MasterInfo, MasterInfo] = [first, second];
   const shown = picked ?? cant[0]?.glyph ?? looks[0]?.glyph;
+  useEffect(() => {
+    let live = true;
+    if (first.id !== second.id) backend.compareCounts(first.id, second.id).then((c) => { if (live) setCounts(c); }, onError);
+    return () => { live = false; };
+  }, [first.id, second.id, version, fixes, onError]);
+  const report = (only: Section, label: string, count: number | undefined, title: string) => (
+    <button type="button" className="compare-jump" title={title} onClick={() => onReport(first.id, second.id, only)}>
+      <span>{label}</span><span className="k-caption muted">{count ?? "…"}</span>
+    </button>
+  );
   // Picking the other side's master swaps them, so the two always differ.
   const choose = (side: 0 | 1, id: string) => {
     const next: [string, string] = [first.id, second.id];
@@ -101,9 +115,16 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onC
             </select>
           ))}
         </div>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onOtherFont}>{t("Another font…")}</button>
+        <h3 className="k-label">{t("Show")}</h3>
         {jump(blocked, t("Can’t blend"), cant.length)}
         {jump(odd, t("Look odd"), looks.length)}
-        <button type="button" className="btn btn-secondary btn-sm compare-full" onClick={onMore}>{t("Spacing, kerning and font details…")}</button>
+        {report("glyphs", t("Spacing"), counts?.spacing, t("Glyphs whose widths differ between these masters"))}
+        {report("kerning", t("Kerning"), counts?.kerning, t("Kerning pairs that differ between these masters"))}
+        {report("masters", t("Font details"), counts?.details, t("Master metrics that differ"))}
+        <button type="button" className="compare-jump" disabled title={t("Features belong to the whole font. Compare another font to see differences.")}>
+          <span>{t("Features")}</span><span className="k-caption muted">0</span>
+        </button>
       </nav>
       <div className="compare-main" aria-busy={!found || busy}>
         <header className="compare-head">
