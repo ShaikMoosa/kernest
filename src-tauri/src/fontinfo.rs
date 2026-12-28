@@ -1165,6 +1165,22 @@ pub struct Mismatch {
     blocks: bool,
 }
 
+use kernest_core::interpolation_quality::ShapeMatch;
+
+#[tauri::command]
+pub fn shape_matches(
+    state: Doc,
+    glyph: String,
+    from: String,
+    to: String,
+) -> CmdResult<Vec<ShapeMatch>> {
+    let mut guard = lock(&state)?;
+    let font = &doc_mut(&mut guard)?.font;
+    Ok(kernest_core::interpolation_quality::shape_matches(
+        font, &glyph, &from, &to,
+    ))
+}
+
 /// A glyph's stem and width in one master, for Masters › "Stem and width".
 #[derive(Serialize)]
 pub struct MasterFigures {

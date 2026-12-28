@@ -494,6 +494,64 @@ pub fn fix(font: &Font, glyph: &str) -> R<(Font, usize)> {
     Ok((f, changed))
 }
 
+/// One shape of a glyph in two masters, for Masters › Compare. Shapes are
+/// numbered by their place in the first master.
+#[derive(Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShapeMatch {
+    /// Its point count in the first master; `None` when only the second has it.
+    pub points: Option<usize>,
+    /// Its place among the second master's shapes, from 0.
+    pub at: Option<usize>,
+    /// Its point count there.
+    pub other_points: Option<usize>,
+}
+
+/// Which shape of `glyph` in master `to` answers to each one in master `from`.
+pub fn shape_matches(font: &Font, glyph: &str, from: &str, to: &str) -> Vec<ShapeMatch> {
+    let layers = font
+        .glyph(glyph)
+        .and_then(|g| Some((g.layer(from)?, g.layer(to)?)));
+    let Some((a, b)) = layers else {
+        return Vec::new();
+    };
+    let (ap, bp) = (paths(a), paths(b));
+    let perm = better_order(&ap, &bp, a, b);
+    (0..ap.len().max(bp.len()))
+        .map(|j| {
+            let at = match &perm {
+                Some(perm) => perm.iter().position(|&k| k == j),
+                None => (j < bp.len()).then_some(j),
+            };
+            ShapeMatch {
+                points: ap.get(j).map(|p| p.nodes.len()),
+                at,
+                other_points: at.map(|i| bp[i].nodes.len()),
+            }
+        })
+        .collect()
+}
+
+/// Gives `glyph` in master `to` the shapes it has in master `from`; its width and
+/// anchors stay.
+pub fn copy_shapes(font: &Font, glyph: &str, from: &str, to: &str) -> Result<Font, String> {
+    let mut next = font.clone();
+    let g = next
+        .glyph_mut(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
+    if g.locked {
+        return Err("Unlock the glyph first.".into());
+    }
+    let missing = || "This glyph has no drawing in that master.".to_string();
+    let shapes = g.layer(from).ok_or_else(missing)?.shapes.clone();
+    let target = g.layer_mut(to).ok_or_else(missing)?;
+    if paths(target).iter().any(|p| p.locked) {
+        return Err("Unlock the paths first.".into());
+    }
+    target.shapes = shapes;
+    Ok(next)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -519,6 +577,40 @@ mod tests {
             structure::add_master(&f, "m01", "Bold", &BTreeMap::from([("wght".into(), 700.0)]))
                 .unwrap();
         (f, bold)
+    }
+
+    #[test]
+    fn shapes_are_matched_and_copied_between_masters() {
+        let (mut f, bold) = two_masters();
+        let at = |f: &Font| -> Vec<Option<usize>> {
+            shape_matches(f, "O", "m01", &bold)
+                .iter()
+                .map(|s| s.at)
+                .collect()
+        };
+        assert_eq!(at(&f), [Some(0), Some(1)]);
+        // The two shapes of O change places in Bold.
+        f.glyph_mut("O")
+            .unwrap()
+            .layer_mut(&bold)
+            .unwrap()
+            .shapes
+            .swap(0, 1);
+        assert_eq!(at(&f), [Some(1), Some(0)]);
+        // Bold loses one, then takes Regular's shapes and keeps its width.
+        let layer = f.glyph_mut("O").unwrap().layer_mut(&bold).unwrap();
+        layer.shapes.pop();
+        layer.width = 999.0;
+        assert_eq!(shape_matches(&f, "O", "m01", &bold)[1].at, None);
+        let next = copy_shapes(&f, "O", "m01", &bold).unwrap();
+        let g = next.glyph("O").unwrap();
+        assert_eq!(
+            g.layer(&bold).unwrap().shapes,
+            g.layer("m01").unwrap().shapes
+        );
+        assert_eq!(g.layer(&bold).unwrap().width, 999.0);
+        f.glyph_mut("O").unwrap().locked = true;
+        assert!(copy_shapes(&f, "O", "m01", &bold).is_err());
     }
 
     fn bold_paths(f: &mut Font, bold: &str) -> Vec<Path> {

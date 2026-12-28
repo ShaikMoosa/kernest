@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { backend, type DocStatus, type MasterInfo, type Mismatch } from "../lib/backend";
 import { t, tn, translateMessage } from "../lib/i18n";
 import { pathsToSvg } from "../lib/outline";
+import { ComparePanel } from "./ComparePanel";
 import { MastersSwitch, type MastersView } from "./MastersSwitch";
 
 /** How many letters each list shows at once. */
@@ -44,6 +45,9 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onC
   const [found, setFound] = useState<Mismatch[] | null>(null);
   const [fixes, setFixes] = useState(0);
   const [busy, setBusy] = useState(false);
+  /** The glyph the right panel shows, and the two masters compared there. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<[string, string] | null>(null);
   const blocked = useRef<HTMLElement>(null);
   const odd = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -52,11 +56,10 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onC
     return () => { live = false; };
   }, [version, fixes, onError]);
 
-  const fix = async (run: () => Promise<{ status: DocStatus }>) => {
+  const fix = async (run: () => Promise<DocStatus>) => {
     setBusy(true);
     try {
-      const r = await run();
-      await onChanged(r.status);
+      await onChanged(await run());
       setFixes((n) => n + 1);
     } catch (e) {
       onError(e);
@@ -68,7 +71,18 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onC
   const cant = found?.filter((m) => m.blocks) ?? [];
   const looks = found?.filter((m) => !m.blocks) ?? [];
   const safe = looks.filter((m) => m.fixable).length;
-  const pair = masters.length > 1 ? [masters[0], masters[masters.length - 1]] : [];
+  const master = (id: string | undefined) => masters.find((m) => m.id === id);
+  const first = master(chosen?.[0]) ?? masters[0];
+  const second = master(chosen?.[1]) ?? masters[masters.length - 1];
+  const pair: [MasterInfo, MasterInfo] = [first, second];
+  const shown = picked ?? cant[0]?.glyph ?? looks[0]?.glyph;
+  // Picking the other side's master swaps them, so the two always differ.
+  const choose = (side: 0 | 1, id: string) => {
+    const next: [string, string] = [first.id, second.id];
+    if (next[1 - side] === id) next[1 - side] = next[side];
+    next[side] = id;
+    setChosen(next);
+  };
   const rest = (list: Mismatch[]) => list.length > LISTED && <p className="k-caption muted">{tn(list.length - LISTED, "{n} more glyph", "{n} more glyphs")}</p>;
   const jump = (to: typeof blocked, label: string, count: number) => (
     <button type="button" className="compare-jump" onClick={() => to.current?.scrollIntoView({ block: "start" })}>
@@ -80,6 +94,13 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onC
     <div className="masters-compare">
       <nav className="compare-side" aria-label={t("What to show")}>
         <MastersSwitch value="compare" onChange={onSwitch} />
+        <div className="compare-pickers">
+          {([0, 1] as const).map((side) => (
+            <select key={side} className="select" aria-label={side === 0 ? t("First master") : t("Second master")} value={pair[side].id} onChange={(e) => choose(side, e.target.value)}>
+              {masters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          ))}
+        </div>
         {jump(blocked, t("Can’t blend"), cant.length)}
         {jump(odd, t("Look odd"), looks.length)}
         <button type="button" className="btn btn-secondary btn-sm compare-full" onClick={onMore}>{t("Spacing, kerning and font details…")}</button>
@@ -90,7 +111,7 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onC
             <h2 className="k-title" role="status">{!found ? t("Checking the masters…") : cant.length ? tn(cant.length, "{n} letter can’t blend", "{n} letters can’t blend") : t("Every letter can blend")}</h2>
             {cant.length > 0 && <p className="muted">{t("Fix these before exporting a variable font")}</p>}
           </div>
-          <button type="button" className="btn btn-primary" disabled={!safe || busy} onClick={() => fix(() => backend.fixAllInterpolation())}>{t("Fix what’s safe")}</button>
+          <button type="button" className="btn btn-primary" disabled={!safe || busy} onClick={() => fix(async () => (await backend.fixAllInterpolation()).status)}>{t("Fix what’s safe")}</button>
         </header>
         <section ref={blocked} aria-label={t("Can’t blend")}>
           <ul className="compare-cards">
@@ -98,7 +119,7 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onC
               <li key={m.glyph} className="compare-card">
                 <div className="compare-card-top">
                   {pair.map((master) => <Thumb key={master.id} glyph={m.glyph} master={master} version={version * 1000 + fixes} />)}
-                  <div><strong><bdi>{m.glyph}</bdi></strong><p className="muted">{translateMessage(m.message)}</p></div>
+                  <div><button type="button" className="compare-pick" aria-pressed={shown === m.glyph} onClick={() => setPicked(m.glyph)}><bdi>{m.glyph}</bdi></button><p className="muted">{translateMessage(m.message)}</p></div>
                 </div>
                 <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Open {name}", { name: m.glyph })} onClick={() => onOpen(m.glyph)}>{t("Open")}</button>
               </li>
@@ -115,10 +136,10 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onC
                 {looks.slice(0, LISTED).map((m) => (
                   <tr key={m.glyph}>
                     <td>{masters[0] && <Thumb glyph={m.glyph} master={masters[0]} version={version * 1000 + fixes} />}</td>
-                    <td><bdi>{m.glyph}</bdi></td>
+                    <td><button type="button" className="compare-pick" aria-pressed={shown === m.glyph} onClick={() => setPicked(m.glyph)}><bdi>{m.glyph}</bdi></button></td>
                     <td>{translateMessage(m.message)}</td>
                     <td className="compare-actions">
-                      {m.fixable && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} aria-label={t("Fix {name}", { name: m.glyph })} onClick={() => fix(() => backend.fixInterpolation(m.glyph))}>{t("Fix")}</button>}
+                      {m.fixable && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} aria-label={t("Fix {name}", { name: m.glyph })} onClick={() => fix(async () => (await backend.fixInterpolation(m.glyph)).status)}>{t("Fix")}</button>}
                       <button type="button" className="btn btn-link btn-sm" aria-label={t("Open {name}", { name: m.glyph })} onClick={() => onOpen(m.glyph)}>{t("Open")}</button>
                     </td>
                   </tr>
@@ -129,6 +150,10 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onC
           {rest(looks)}
         </section>
       </div>
+      {shown && masters.length > 1 && (
+        <ComparePanel key={shown} glyph={shown} pair={pair} version={version * 1000 + fixes} blocks={cant.some((m) => m.glyph === shown)} busy={busy} onError={onError}
+          onCopy={(from, to) => { setPicked(shown); fix(() => backend.copyMasterShapes(shown, from.id, to.id)); }} />
+      )}
     </div>
   );
 }
