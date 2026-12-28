@@ -18,7 +18,7 @@ export function MastersStems({ glyph, masters, masterId, edited, locked, onWidth
   /** The layer on the canvas as saved: each change to it may change the figures. */
   edited: LayerView;
   locked: boolean;
-  onWidth: (master: string, width: number) => void;
+  onWidth: (master: string, width: number) => Promise<unknown>;
   onError: (e: unknown) => void;
 }) {
   const [figures, setFigures] = useState<{ glyph: string; all: MasterFigures[] } | null>(null);

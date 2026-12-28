@@ -999,14 +999,12 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
 
   /** Masters › "Stem and width": one master's advance width. */
   const setMasterWidth = useCallback((id: string, width: number) => {
-    chain.current = chain.current.then(async () => {
-      try {
-        await backend.setMetric(glyph, id, "width", width);
-        accept(await backend.glyphLayer(glyph, masterId));
-      } catch (e) {
-        onError(e);
-      }
+    const done = chain.current.then(async () => {
+      await backend.setMetric(glyph, id, "width", width);
+      accept(await backend.glyphLayer(glyph, masterId));
     });
+    chain.current = done.catch(onError);
+    return done;
   }, [glyph, masterId, accept, onError]);
 
   /** Fit Curve on the selected segments (SMO-482). False when there is no curve to fit. */

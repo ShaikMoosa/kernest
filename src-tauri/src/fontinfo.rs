@@ -1180,10 +1180,9 @@ fn figures(f: &Font, glyph: &str) -> Vec<MasterFigures> {
         .iter()
         .filter_map(|m| {
             let layer = g.layer(&m.id)?;
-            let (_, upright) = kernest_core::hinting::measure_stems(f, &[(glyph, layer)]);
             Some(MasterFigures {
                 master: m.id.clone(),
-                stem: upright.first().copied(),
+                stem: kernest_core::hinting::upright_stem(f, glyph, layer),
                 width: layer.width,
             })
         })

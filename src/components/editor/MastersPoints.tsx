@@ -8,12 +8,13 @@ import { dropMouseFocus } from "./shared";
 
 const SAVED = "kernest.moveTogether";
 
-/** One number, saved on Enter or on leaving the field. */
-export function NumberField({ label, name, value, disabled, onSave }: { label: string; name: string; value: number; disabled: boolean; onSave: (v: number) => void }) {
+/** One number, saved on Enter or on leaving the field. A save that is refused
+ *  (the promise rejects) puts the old number back. */
+export function NumberField({ label, name, value, disabled, onSave }: { label: string; name: string; value: number; disabled: boolean; onSave: (v: number) => void | Promise<unknown> }) {
   const save = (field: HTMLInputElement) => {
     const next = Number(field.value.replace(",", "."));
     if (field.value.trim() === "" || !Number.isFinite(next)) field.value = String(value);
-    else if (next !== value) onSave(next);
+    else if (next !== value) onSave(next)?.catch(() => { field.value = String(value); });
   };
   return (
     <label className="points-field">
