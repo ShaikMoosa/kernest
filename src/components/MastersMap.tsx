@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { backend, type Axis, type FontInfo, type Location, type TextLayout } from "../lib/backend";
-import { locationToDesign, locationToUser } from "../lib/axisMap";
+import { backend, type Axis, type DocStatus, type ForeignMasterPreview, type FontInfo, type Location, type TextLayout } from "../lib/backend";
+import { designBounds, locationToDesign, locationToUser } from "../lib/axisMap";
+import { pickMasterSource } from "../lib/desktop";
+import { pickFontSource } from "../lib/fontSources";
 import { t } from "../lib/i18n";
+import { ForeignMasterDialog } from "./ForeignMasterDialog";
+import { MapAxisPanel } from "./MapAxisPanel";
 import { MastersSwitch, type MastersView } from "./MastersSwitch";
 
 /** The plot's box inside the map's drawing. */
@@ -46,7 +50,7 @@ function Sample({ text, masterId, location, version, label }: { text: string; ma
  * Masters › Map: where the masters and styles sit on the font's axes, and how text
  * looks at any place between them.
  */
-export function MastersMap({ version, names, glyph, onSwitch, onSettings, onError }: {
+export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChanged, onError }: {
   version: number;
   names: ReadonlySet<string>;
   /** Shown in the samples when the font lacks the usual letters. */
@@ -54,12 +58,21 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onErro
   onSwitch: (view: MastersView) => void;
   /** Font settings › Masters and axes, where both are added and changed. */
   onSettings: () => void;
+  onChanged: (status: DocStatus) => Promise<unknown> | void;
   onError: (e: unknown) => void;
 }) {
   const [info, setInfo] = useState<FontInfo | null>(null);
   const [place, setPlace] = useState<Location>({});
   const [shownAxes, setShownAxes] = useState<[string, string] | null>(null);
   const dragging = useRef(false);
+  /** The axis the right panel shows. */
+  const [picked, setPicked] = useState<string | null>(null);
+  /** The font after the last change, which the next one builds on. */
+  const latest = useRef<FontInfo | null>(null);
+  /** Changes are saved one after another, so the panel's fields never switch off. */
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const helping = useRef(false);
+  const [foreign, setForeign] = useState<{ path: string; previews: ForeignMasterPreview[] } | null>(null);
   useEffect(() => {
     let live = true;
     backend.fontInfo().then((i) => {
@@ -72,6 +85,68 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onErro
   }, [version, onError]);
 
   const axes = info?.axes ?? [];
+  const shownAxis = axes.find((a) => a.tag === picked) ?? axes[0];
+
+  useEffect(() => { latest.current = info; }, [info]);
+
+  /** One change to the font, after those before it; `run` gives null when there is
+   *  nothing to change. A refusal is shown and passed on, so a field can go back. */
+  const change = (run: (now: FontInfo) => Promise<FontInfo> | null) => {
+    const done = queue.current.then(async () => {
+      try {
+        const work = latest.current && run(latest.current);
+        if (!work) return;
+        const next = await work;
+        latest.current = next;
+        setInfo(next);
+        await onChanged(next.status);
+      } catch (e) {
+        onError(e);
+        throw e;
+      }
+    });
+    queue.current = done.catch(() => {});
+    return done;
+  };
+  const saveAxis = (tag: string, edit: (now: Axis) => Axis) => change((now) => {
+    const old = now.axes.find((a) => a.tag === tag);
+    if (!old) return null;
+    const next = edit(old);
+    return JSON.stringify(next) === JSON.stringify(old) ? null : backend.setAxes(now.axes.map((a) => (a.tag === tag ? next : a)));
+  });
+  const openForeign = async () => {
+    const path = await pickFontSource(pickMasterSource);
+    if (!path) return;
+    try {
+      setForeign({ path, previews: await backend.previewForeignMasters(path) });
+    } catch (e) {
+      onError(e);
+    }
+  };
+  // Each master is its own undo step; the dialog reports the first that fails.
+  const addForeign = async (selection: { masterId: string; name: string; location: Location }[]) => {
+    if (!foreign) return;
+    for (const s of selection) {
+      const r = await backend.addMasterFrom(foreign.path, s.masterId, s.name, s.location);
+      setInfo(r.info);
+      await onChanged(r.info.status);
+    }
+    setForeign(null);
+  };
+  const addHelper = async () => {
+    if (helping.current) return;
+    helping.current = true;
+    try {
+      await change((now) => {
+        const location = Object.fromEntries(now.axes.map((a) => [a.tag, designBounds(a)[1]]));
+        const name = t("Virtual master {n}", { n: now.virtualMasters.length + 1 });
+        return backend.setVirtualMasters([...now.virtualMasters, { name, location }]);
+      });
+      onSettings();
+    } finally {
+      helping.current = false;
+    }
+  };
   const across = axes.find((a) => a.tag === shownAxes?.[0]) ?? axes[0];
   const up = axes.find((a) => a.tag === shownAxes?.[1] && a !== across) ?? axes.find((a) => a !== across);
   const userOf = (design: Location) => locationToUser(axes, design);
@@ -114,17 +189,27 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onErro
     <div className="masters-compare masters-map">
       <nav className="compare-side" aria-label={t("Masters and axes")}>
         <MastersSwitch value="map" onChange={onSwitch} />
-        <h3 className="k-label">{t("Masters")}</h3>
+        <div className="map-head">
+          <h3 className="k-label">{t("Masters")}</h3>
+          <button type="button" className="icon-btn" aria-label={t("Add master")} title={t("Add master")} onClick={onSettings}>+</button>
+        </div>
         {masters.map((m) => (
           <button key={m.id} type="button" className="compare-jump" onClick={() => setPlace((old) => ({ ...old, ...m.at }))}>
             <bdi>{m.name}</bdi><span className="k-caption muted">{figures(m.at)}</span>
           </button>
         ))}
-        <h3 className="k-label">{t("Axes")}</h3>
+        <div className="map-head">
+          <h3 className="k-label">{t("Axes")}</h3>
+          <button type="button" className="icon-btn" aria-label={t("Add axis")} title={t("Add axis")} onClick={onSettings}>+</button>
+        </div>
         {axes.map((a) => (
-          <p key={a.tag} className="map-axis"><bdi>{a.name}</bdi><span className="muted" dir="ltr">{range(a)}</span></p>
+          <button key={a.tag} type="button" className="compare-jump" aria-pressed={a === shownAxis} onClick={() => setPicked(a.tag)}>
+            <bdi>{a.name}</bdi><span className="k-caption muted" dir="ltr">{range(a)}</span>
+          </button>
         ))}
-        <button type="button" className="btn btn-secondary btn-sm compare-full" onClick={onSettings}>{t("Add or change masters and axes…")}</button>
+        <h3 className="k-label">{t("Bring in")}</h3>
+        <button type="button" className="btn btn-secondary btn-sm compare-full" disabled={!axes.length} onClick={() => openForeign().catch(onError)}>{t("Masters from another font…")}</button>
+        <button type="button" className="btn btn-secondary btn-sm compare-full" disabled={!axes.length} title={t("A location only glyphs with intermediate layers there use, such as a Crossbar axis that changes A, E, F and H. Other glyphs stay as they are.")} onClick={() => addHelper().catch(() => {})}>{t("Helper master for one part")}</button>
       </nav>
       <div className="compare-main">
         <header className="compare-head">
@@ -200,6 +285,11 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onErro
           </div>
         )}
       </div>
+      {shownAxis && (
+        <MapAxisPanel key={shownAxis.tag} axis={shownAxis} onExpert={onSettings}
+          onSave={(edit) => saveAxis(shownAxis.tag, edit)} />
+      )}
+      {foreign && info && <ForeignMasterDialog path={foreign.path} previews={foreign.previews} axes={info.axes} onCancel={() => setForeign(null)} onAdd={addForeign} />}
     </div>
   );
 }
