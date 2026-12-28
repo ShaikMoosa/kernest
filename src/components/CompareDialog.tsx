@@ -18,7 +18,7 @@ interface Props {
   onClose: () => void;
   /** Opens a glyph of the open font in Edit View (and closes the report). */
   onOpenGlyph?: (name: string) => void;
-  /** The one section shown to begin with; all of them by default. */
+  /** The one section shown to begin with; all of them by default. "glyphs" starts at widths alone. */
   only?: Section;
 }
 
@@ -153,7 +153,7 @@ function GlyphBox({ side, label }: { side: CompareSide | null; label: string }) 
 export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph, onUse, only }: Props) {
   const [query, setQuery] = useState("");
   const [sections, setSections] = useState<Set<Section>>(new Set(only ? [only] : ["info", "masters", "glyphs", "kerning", "features"]));
-  const [kinds, setKinds] = useState<Set<GlyphKind>>(new Set(["missing", "structure", "outline", "width"]));
+  const [kinds, setKinds] = useState<Set<GlyphKind>>(new Set(only === "glyphs" ? ["width"] : ["missing", "structure", "outline", "width"]));
   const [limit, setLimit] = useState<Record<"glyphs" | "kerning", number>>({ glyphs: PAGE, kerning: PAGE });
   const [picked, setPicked] = useState<string | null>(null);
   const [pair, setPair] = useState<{ current: CompareSide | null; other: CompareSide | null } | null>(null);
