@@ -59,7 +59,7 @@ export interface CommandContext {
   active: string | null;
   closeTabRemembered: (id: string) => void;
   closeFont: () => Promise<void>;
-  setExporting: React.Dispatch<React.SetStateAction<boolean>>;
+  showExport: () => void;
   openInfo: () => void;
   undoRedo: (redo: boolean) => Promise<void>;
   newTextTab: () => void;
@@ -91,7 +91,7 @@ export function shortcutCommands({
   active,
   closeTabRemembered,
   closeFont,
-  setExporting,
+  showExport,
   openInfo,
   undoRedo,
   newTextTab,
@@ -119,7 +119,7 @@ export function shortcutCommands({
     "save": save,
     "save-as": saveAs,
     "close": () => { if (active !== null) closeTabRemembered(active); else closeFont(); },
-    "export": () => setExporting(true),
+    "export": showExport,
     "font-info": openInfo,
     "undo": () => undoRedo(false),
     "redo": () => undoRedo(true),

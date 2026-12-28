@@ -189,6 +189,7 @@ fn main() {
             features::import_features,
             features::shape_text,
             export::export_font,
+            export::export_plan,
             project::project_new,
             project::project_open,
             project::project_view,

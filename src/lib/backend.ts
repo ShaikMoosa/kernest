@@ -1726,7 +1726,9 @@ export interface Backend {
   /** The glyph's stem and width in each master (Masters › "Stem and width"). */
   masterFigures(glyph: string): Promise<MasterFigures[]>;
   /** Compiles a variable font and/or static fonts (TrueType) into `outDir`. */
-  exportFont(variable: boolean, statics: boolean, outDir: string, options?: ExportFormats, instances?: string[]): Promise<ExportReport>;
+  exportFont(variable: boolean, statics: boolean, outDir: string, options?: ExportFormats, instances?: string[], skip?: string[]): Promise<ExportReport>;
+  /** The files an export with these choices would write. */
+  exportPlan(variable: boolean, statics: boolean, options: ExportFormats, instances?: string[]): Promise<PlannedFile[]>;
   /** Writes editable UFO sources and a designspace into `outDir`. */
   exportUfo(outDir: string, options?: UfoExportOptions): Promise<UfoExportReport>;
   /** Builds static TTFs and loads them for this Windows session only. */
@@ -2165,6 +2167,12 @@ export interface QualityReport {
   errors: number;
 }
 
+export interface PlannedFile {
+  file: string;
+  format: string;
+  variable: boolean;
+}
+
 export interface ExportPreset {
   name: string;
   formats: ("ttf" | "otf" | "woff2" | "woff")[];
@@ -2546,7 +2554,8 @@ const tauriBackend: Backend = {
   shapeMatches: (glyph, from, to) => invoke("shape_matches", { glyph, from, to }),
   copyMasterShapes: (glyph, from, to) => invoke("copy_master_shapes", { glyph, from, to }),
   masterFigures: (glyph) => invoke("master_figures", { glyph }),
-  exportFont: (variable, statics, outDir, options, instances) => invoke("export_font", { variable, statics, outDir, ...options, instances }),
+  exportFont: (variable, statics, outDir, options, instances, skip) => invoke("export_font", { variable, statics, outDir, ...options, instances, skip }),
+  exportPlan: (variable, statics, options, instances) => invoke("export_plan", { variable, statics, ...options, woff: options.woff === true, instances }),
   testInstall: (instances) => invoke("test_install", { instances }),
   testUninstall: () => invoke("test_uninstall"),
   installForUser: (instances) => invoke("install_for_user", { instances }),
@@ -3508,6 +3517,9 @@ const mockBackend: Backend = {
   },
   async exportFont() {
     throw "Exporting fonts needs the desktop app (npm run tauri dev).";
+  },
+  async exportPlan() {
+    return [];
   },
   async testInstall() {
     throw "Testing in other apps needs the desktop app (npm run tauri dev).";

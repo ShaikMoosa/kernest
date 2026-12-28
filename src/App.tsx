@@ -52,6 +52,7 @@ import { SearchPalette, type SettingsPlace } from "./components/SearchPalette";
 import { glyphToDraw, workspaceOf, type Workspace } from "./lib/workspaces";
 import { formerNames, infoFields, infoGroups, settingsTabs } from "./lib/settingsPages";
 import { ExportDialog } from "./components/ExportDialog";
+import { ExportScreen } from "./components/ExportScreen";
 import { UfoExportDialog } from "./components/UfoExportDialog";
 import { FilterDialog } from "./components/FilterDialog";
 import { SvgImportDialog } from "./components/SvgImportDialog";
@@ -1798,6 +1799,9 @@ export default function App() {
     if (font) backend.fontView(font.masterId).then(show, fail);
   };
   const spaceModes = (mode: SpaceMode) => (newLayout ? <SpaceModes mode={mode} onChange={(to) => (to === "pairs" ? openKerning() : to === "groups" ? openTab("groups") : openTextWorkspace())} /> : undefined);
+  // The new layout exports on a screen of its own; the old one in its dialog.
+  const showExport = () => { if (newLayout) openTab("export"); else setExporting(true); };
+
   const openWorkspace = (to: Workspace) => {
     // Masters and Font are asked for again even when in front: that drops a typed filter.
     // Space from Preview goes back to Words: Preview has no switch of its own.
@@ -1830,7 +1834,7 @@ export default function App() {
     active,
     closeTabRemembered,
     closeFont,
-    setExporting,
+    showExport,
     openInfo,
     undoRedo,
     newTextTab,
@@ -1939,7 +1943,7 @@ export default function App() {
   // Long names would crowd the tabs off the bar.
   const masterNames = font?.masters.map((m) => m.name) ?? [];
   const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
-  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "info" ? t("Font settings")
+  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
@@ -2304,7 +2308,7 @@ export default function App() {
             {/* In the new layout, Space and Font stand in for these two. */}
             {!newLayout && <button className="btn btn-secondary" title={t("Text (Ctrl+T)")} onClick={openTextWorkspace}>{t("Text")}</button>}
             {!newLayout && <button className="btn btn-secondary" onClick={openInfo} title={t("Font settings (Ctrl+I)")}>{t("Font settings")}</button>}
-            <button className="btn btn-primary" onClick={() => setExporting(true)} title={t("Export fonts (Ctrl+E)")}>{t("Export")}</button>
+            <button className="btn btn-primary" aria-current={newLayout && active === "export" ? "page" : undefined} onClick={showExport} title={t("Export fonts (Ctrl+E)")}>{t("Export")}</button>
             </div>
           </div>
           {active === null && <FontViewScreen center={newLayout && organise && font ? (
@@ -2350,6 +2354,9 @@ export default function App() {
             <div key={id} className="tab-panel" hidden={active !== id || comparing}>
               {id === "info" ? (
                 <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} askedFind={infoFind} onFound={setInfoFind} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} onImportFeatures={importFeatures} glyphs={font.glyphs} />
+              ) : id === "export" ? (
+                <ExportScreen key={font.path ?? font.familyName} fontPath={font.path} version={docVersion} masterId={font.masterId} visible={active === id && !comparing} onChanged={onStructureChanged}
+                  onExported={() => recordMilestone("exported")} onFontInfo={() => openTab("info")} onGlyph={openGlyph} onExportUfo={() => setExportingUfo(true)} onSaveGlyphs={() => { saveAsGlyphs(); }} />
               ) : id === "preview" ? (
                 <PreviewScreen visible={active === id} source={previewSource} masterId={font.masterId} version={docVersion} glyph={lastGlyph} paragraph={paragraphAsked} onOpenGlyph={openGlyph}
                   onOpenWindow={isTauri ? openPreviewWindow : undefined} />

@@ -10,6 +10,7 @@ export type Workspace = "glyphs" | "draw" | "space" | "masters" | "font";
 export function workspaceOf(active: string | null, editing: boolean, infoGroup: string, sideBySide = false): Workspace {
   if (active === null) return "glyphs";
   if (active === "kerning" || active === "groups" || active === "preview") return "space";
+  if (active === "export") return "font";
   if (active === "info") return infoGroup === "masters" ? "masters" : "font";
   if (!editing) return "space";
   return sideBySide ? "masters" : "draw";

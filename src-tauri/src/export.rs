@@ -1,8 +1,11 @@
 //! The Export command: compiles the open font with fontc on a background thread.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use kernest_export::{export, ExportOptions, ExportReport, UfoExportOptions, UfoExportReport};
+use kernest_export::{
+    export, planned_files, ExportOptions, ExportReport, PlannedFile, UfoExportOptions,
+    UfoExportReport,
+};
 
 use crate::commands::{doc_mut, lock, CmdResult};
 use crate::docs::Doc;
@@ -68,6 +71,7 @@ pub async fn export_font(
     production_names: Option<bool>,
     afm: Option<bool>,
     instances: Option<Vec<String>>,
+    skip: Option<Vec<String>>,
 ) -> CmdResult<ExportReport> {
     let mut opts = options(
         variable,
@@ -90,10 +94,88 @@ pub async fn export_font(
     let font = kernest_core::presets::select_instances(&font, &instances.unwrap_or_default())?;
     opts.assets_dir = assets_dir;
     tauri::async_runtime::spawn_blocking(move || {
-        crate::plugins::with_plugin_filters(&app, &font, || export(&font, &opts))
+        crate::plugins::with_plugin_filters(&app, &font, || {
+            export_without(&font, opts, &skip.unwrap_or_default())
+        })
     })
     .await
     .map_err(|e| format!("Export stopped unexpectedly: {e}"))?
+}
+
+/// `export`, leaving out the files named in `skip`. Those are built elsewhere and
+/// never reach the folder, so an earlier export of them there stays as it was.
+fn export_without(
+    font: &kernest_core::Font,
+    mut opts: ExportOptions,
+    skip: &[String],
+) -> CmdResult<ExportReport> {
+    if skip.is_empty() {
+        return export(font, &opts);
+    }
+    let dir = std::mem::take(&mut opts.out_dir);
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let temp = std::env::temp_dir().join(format!("kernest-export-{stamp}"));
+    opts.out_dir = temp.clone();
+    let result = export(font, &opts).and_then(|report| keep_chosen(report, &dir, skip));
+    let _ = std::fs::remove_dir_all(&temp);
+    result
+}
+
+/// Copies the files of `report` that aren't in `skip` into `dir`.
+fn keep_chosen(mut report: ExportReport, dir: &Path, skip: &[String]) -> CmdResult<ExportReport> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
+    let mut kept = Vec::new();
+    for mut file in std::mem::take(&mut report.files) {
+        let from = PathBuf::from(&file.path);
+        let Some(name) = from.file_name() else {
+            continue;
+        };
+        if skip
+            .iter()
+            .any(|s| name.to_string_lossy().eq_ignore_ascii_case(s))
+        {
+            continue;
+        }
+        let to = dir.join(name);
+        std::fs::copy(&from, &to).map_err(|e| format!("could not write {}: {e}", to.display()))?;
+        file.path = to.display().to_string();
+        kept.push(file);
+    }
+    report.files = kept;
+    Ok(report)
+}
+
+/// The files an export with these choices would write, for the Export screen.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub fn export_plan(
+    state: Doc,
+    variable: bool,
+    statics: bool,
+    ttf: bool,
+    otf: bool,
+    woff2: bool,
+    woff: bool,
+    afm: bool,
+    instances: Option<Vec<String>>,
+) -> CmdResult<Vec<PlannedFile>> {
+    let font = {
+        let mut guard = lock(&state)?;
+        doc_mut(&mut guard)?.font.clone()
+    };
+    let font = kernest_core::presets::select_instances(&font, &instances.unwrap_or_default())?;
+    let opts = ExportOptions {
+        ttf,
+        otf,
+        woff2,
+        woff,
+        afm,
+        ..ExportOptions::ttf(variable, statics, PathBuf::new())
+    };
+    Ok(planned_files(&font, &opts))
 }
 
 #[tauri::command]
@@ -164,4 +246,30 @@ pub async fn export_ufo(
     tauri::async_runtime::spawn_blocking(move || kernest_export::export_ufo(&font, &out_dir, &opts))
         .await
         .map_err(|e| format!("Export stopped unexpectedly: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_left_out_keeps_its_earlier_copy() {
+        let font = kernest_core::sample::sample_font();
+        let dir = tempfile::tempdir().unwrap();
+        let mut opts = ExportOptions::ttf(false, true, dir.path());
+        opts.woff2 = true;
+        let names: Vec<String> = planned_files(&font, &opts)
+            .into_iter()
+            .map(|f| f.file)
+            .collect();
+        let left = names[0].clone();
+        std::fs::write(dir.path().join(&left), b"earlier").unwrap();
+        let report = export_without(&font, opts, std::slice::from_ref(&left)).unwrap();
+        assert_eq!(std::fs::read(dir.path().join(&left)).unwrap(), b"earlier");
+        assert_eq!(report.files.len(), names.len() - 1);
+        assert!(report
+            .files
+            .iter()
+            .all(|f| Path::new(&f.path).starts_with(dir.path())));
+    }
 }

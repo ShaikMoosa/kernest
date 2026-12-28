@@ -771,6 +771,50 @@ fn extensions(opts: &ExportOptions) -> Vec<&'static str> {
     exts
 }
 
+/// A file an export is going to write.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannedFile {
+    pub file: String,
+    pub format: &'static str,
+    pub variable: bool,
+}
+
+/// The files `export` would write with these options, without building anything.
+/// The font's own custom parameters count, as they do in the export.
+pub fn planned_files(font: &Font, opts: &ExportOptions) -> Vec<PlannedFile> {
+    let (whole, over, _) = exportparams::apply(font, &font.info.custom_parameters);
+    let opts = with_overrides(opts, &over);
+    let mut files = Vec::new();
+    for variable in [true, false] {
+        let wanted = if variable {
+            opts.variable && whole.masters.len() > 1 && !whole.axes.is_empty()
+        } else {
+            opts.statics
+        };
+        if !wanted {
+            continue;
+        }
+        let only = ExportOptions {
+            variable,
+            statics: !variable,
+            ..opts.clone()
+        };
+        for (stem, _) in planned_stems(&whole, &only) {
+            let mut formats = extensions(&opts);
+            if opts.afm && !variable {
+                formats.push("afm");
+            }
+            files.extend(formats.into_iter().map(|format| PlannedFile {
+                file: format!("{stem}.{format}"),
+                format,
+                variable,
+            }));
+        }
+    }
+    files
+}
+
 /// (file stem, what it is) for every font, variable and static, an export makes.
 fn planned_stems(font: &Font, opts: &ExportOptions) -> Vec<(String, String)> {
     // (stem, who) for every font, variable and static.
@@ -6914,6 +6958,27 @@ pub(crate) mod tests {
             cff.charset().unwrap().string_id(gid).unwrap().to_u16(),
             40000
         );
+    }
+
+    #[test]
+    fn planned_files_are_the_files_an_export_writes() {
+        let font = kernest_core::sample::sample_font();
+        let dir = tempfile::tempdir().unwrap();
+        let mut opts = ExportOptions::ttf(true, true, dir.path());
+        opts.woff2 = true;
+        opts.afm = true;
+        let mut planned: Vec<String> = planned_files(&font, &opts)
+            .into_iter()
+            .map(|f| f.file)
+            .collect();
+        export(&font, &opts).unwrap();
+        let mut written: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        planned.sort();
+        written.sort();
+        assert_eq!(planned, written);
     }
 
     fn opts_otf(dir: &std::path::Path) -> ExportOptions {
