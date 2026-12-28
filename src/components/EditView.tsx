@@ -21,6 +21,7 @@ import { MasterPanes, useColumnMasters } from "./editor/MasterPanes";
 import { BetweenMasters } from "./editor/BetweenMasters";
 import { MastersMatch } from "./editor/MastersMatch";
 import { MastersPoints } from "./editor/MastersPoints";
+import { MastersStems } from "./editor/MastersStems";
 import { masterColumns } from "../lib/masterColumns";
 import { ColourPanel } from "./editor/ColourPanel";
 import { ColourLayers } from "./editor/ColourLayers";
@@ -994,6 +995,16 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         onError(e);
       }
     });
+  }, [glyph, masterId, accept, onError]);
+
+  /** Masters › "Stem and width": one master's advance width. */
+  const setMasterWidth = useCallback((id: string, width: number) => {
+    const done = chain.current.then(async () => {
+      await backend.setMetric(glyph, id, "width", width);
+      accept(await backend.glyphLayer(glyph, masterId));
+    });
+    chain.current = done.catch(onError);
+    return done;
   }, [glyph, masterId, accept, onError]);
 
   /** Fit Curve on the selected segments (SMO-482). False when there is no curve to fit. */
@@ -4387,6 +4398,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         </>}
         {matchShown && !editingBackground && <MastersPoints glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} paths={paths} selection={selection} locked={!!layer.glyphLocked}
           onMove={moveMasterPoint} onTogether={setTogether} onError={onError} />}
+        {matchShown && !editingBackground && <MastersStems glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} locked={!!layer.glyphLocked} onWidth={setMasterWidth} onError={onError} />}
         {colourPaint && (
           <ColourPanel key={masterId} layer={layer} paint={colourPaint} glyph={glyph} masterId={master} glyphNames={glyphNames} masterCount={masterCount ?? 1} version={version} locked={!!layer.glyphLocked}
             onSave={savePaint} onPalette={(s) => { onStructureChanged?.(s); backend.glyphLayer(glyph, masterId).then(setLayer, onError); }} onCopy={() => setCopyingColours(true)} onError={onError} />

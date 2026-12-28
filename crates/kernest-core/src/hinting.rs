@@ -509,10 +509,50 @@ fn scan_at(font: &Font, layer: &Layer, across_x: bool, frac: f64) -> Option<f64>
     })
 }
 
+/// One glyph's main upright stem: the width a horizontal line crosses most often,
+/// the wider one when two are as common. Reference letters are crossed where their
+/// stems are, the others a quarter, half and three quarters up. Unlike
+/// [`measure_stems`], it also measures glyphs that aren't exported.
+pub fn upright_stem(font: &Font, name: &str, layer: &Layer) -> Option<f64> {
+    let crossed = |heights: &[f64]| {
+        let runs = heights
+            .iter()
+            .filter_map(|&frac| scan_at(font, layer, true, frac))
+            .flat_map(|at| ink_runs(font, layer, true, at))
+            .collect();
+        ranked(runs, f64::from(font.info.units_per_em.max(1)))
+            .into_iter()
+            .max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))
+            .map(|(_, width)| width)
+    };
+    VERTICAL_REFERENCES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .and_then(|&(_, frac)| crossed(&[frac]))
+        .or_else(|| crossed(&[0.25, 0.5, 0.75]))
+}
+
 /// The most common widths among `runs` (ignoring ones too thin or too wide to be
 /// stems): the commonest, and a second when it is at least half as common. Widths
 /// within 8% of each other count as one.
-fn dominant(mut runs: Vec<f64>, upm: f64) -> Vec<f64> {
+fn dominant(runs: Vec<f64>, upm: f64) -> Vec<f64> {
+    let ranked = ranked(runs, upm);
+    let Some(&(top, _)) = ranked.first() else {
+        return Vec::new();
+    };
+    let mut out: Vec<f64> = ranked
+        .iter()
+        .take(2)
+        .filter(|(n, _)| n * 2 >= top)
+        .map(|(_, w)| *w)
+        .collect();
+    out.sort_by(f64::total_cmp);
+    out.dedup();
+    out
+}
+
+/// How often each stem-like width occurs among `runs`, commonest first.
+fn ranked(mut runs: Vec<f64>, upm: f64) -> Vec<(usize, f64)> {
     runs.retain(|w| *w >= upm * 0.005 && *w <= upm * 0.4);
     runs.sort_by(f64::total_cmp);
     let mut groups: Vec<Vec<f64>> = Vec::new();
@@ -527,18 +567,7 @@ fn dominant(mut runs: Vec<f64>, upm: f64) -> Vec<f64> {
         .map(|g| (g.len(), g[g.len() / 2].round()))
         .collect();
     ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.total_cmp(&b.1)));
-    let Some(&(top, _)) = ranked.first() else {
-        return Vec::new();
-    };
-    let mut out: Vec<f64> = ranked
-        .iter()
-        .take(2)
-        .filter(|(n, _)| n * 2 >= top)
-        .map(|(_, w)| *w)
-        .collect();
-    out.sort_by(f64::total_cmp);
-    out.dedup();
-    out
+    ranked
 }
 
 /// Typical stem widths measured from the outlines, for masters that set none
@@ -862,6 +891,32 @@ mod tests {
             .map(|i| stem(&format!("s{i}"), true, f64::from(i) + 1.0))
             .collect();
         assert_eq!(stem_snaps(&many, true).len(), 12);
+    }
+
+    #[test]
+    fn upright_stem_takes_the_wider_of_two_and_measures_unexported_glyphs() {
+        let mut f = crate::sample::sample_font();
+        let mut layer = f.glyph("H").unwrap().layer("m01").unwrap().clone();
+        // A thin upright beside a thick one.
+        let box_at = |x0: f64, x1: f64| {
+            Shape::Path(crate::model::Path {
+                name: String::new(),
+                closed: true,
+                locked: false,
+                stroke: None,
+                mask: false,
+                nodes: [(x0, 0.0), (x1, 0.0), (x1, 700.0), (x0, 700.0)]
+                    .into_iter()
+                    .map(|(x, y)| crate::model::Node::new(x, y, crate::model::NodeKind::Line))
+                    .collect(),
+            })
+        };
+        layer.shapes = vec![box_at(0.0, 40.0), box_at(300.0, 390.0)];
+        for name in ["H", "part"] {
+            assert_eq!(upright_stem(&f, name, &layer), Some(90.0), "{name}");
+        }
+        f.glyph_mut("H").unwrap().export = false;
+        assert_eq!(upright_stem(&f, "H", &layer), Some(90.0));
     }
 
     #[test]

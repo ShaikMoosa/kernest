@@ -1163,6 +1163,38 @@ pub struct Mismatch {
     fixable: bool,
 }
 
+/// A glyph's stem and width in one master, for Masters › "Stem and width".
+#[derive(Serialize)]
+pub struct MasterFigures {
+    master: String,
+    /// The usual upright stem measured from the outlines, if one can be told.
+    stem: Option<f64>,
+    width: f64,
+}
+
+fn figures(f: &Font, glyph: &str) -> Vec<MasterFigures> {
+    let Some(g) = f.glyph(glyph) else {
+        return Vec::new();
+    };
+    f.masters
+        .iter()
+        .filter_map(|m| {
+            let layer = g.layer(&m.id)?;
+            Some(MasterFigures {
+                master: m.id.clone(),
+                stem: kernest_core::hinting::upright_stem(f, glyph, layer),
+                width: layer.width,
+            })
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub fn master_figures(state: Doc, glyph: String) -> CmdResult<Vec<MasterFigures>> {
+    let mut guard = lock(&state)?;
+    Ok(figures(&doc_mut(&mut guard)?.font, &glyph))
+}
+
 /// The glyphs whose masters can't be interpolated, or interpolate badly.
 fn mismatches(f: &Font, only: Option<&str>) -> Vec<Mismatch> {
     f.glyphs
@@ -1337,6 +1369,19 @@ mod tests {
             &Default::default(),
         );
         assert_eq!(w, ["Rename Glyphs: there is no glyph named \"nope\"."]);
+    }
+
+    #[test]
+    fn each_master_has_the_glyphs_stem_and_width() {
+        let (f, bold) =
+            structure::add_master(&sample_font(), "m01", "Bold", &BTreeMap::new()).unwrap();
+        let found = figures(&f, "H");
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[1].master, bold);
+        assert_eq!(found[0].stem, Some(90.0));
+        assert_eq!(found[0].stem, found[1].stem);
+        assert_eq!(found[0].width, f.glyph("H").unwrap().layers[0].width);
+        assert!(figures(&f, "no-such-glyph").is_empty());
     }
 
     #[test]

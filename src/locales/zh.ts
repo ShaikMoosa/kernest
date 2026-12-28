@@ -4077,6 +4077,8 @@ export const zh: Dict = {
   "Together": "一起移动",
   "One at a time": "逐个移动",
   "No matching point": "没有对应的节点",
+  "Stem and width": "笔画粗细与宽度",
+  "Stem width, measured from the outlines": "笔画宽度（根据轮廓测量）",
   "Rename and organise": "重命名与整理",
   "Organise": "整理",
   "Order": "顺序",
