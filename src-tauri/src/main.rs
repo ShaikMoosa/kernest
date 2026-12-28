@@ -90,6 +90,7 @@ fn main() {
             commands::fix_all_interpolation,
             commands::copy_master_shapes,
             fontinfo::shape_matches,
+            fontinfo::compare_counts,
             commands::doc_status,
             commands::glyph_layer,
             commands::update_layer,

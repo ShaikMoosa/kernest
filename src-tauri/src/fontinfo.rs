@@ -953,6 +953,39 @@ pub fn compare_fonts(app: AppHandle, state: Doc, path: String) -> CmdResult<Comp
 }
 
 /// File › Compare Masters… (SMO-64): two masters of the open font, side by side.
+/// How much differs between two masters, for Masters › Compare's list.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct CompareCounts {
+    /// Glyphs whose widths differ.
+    spacing: usize,
+    kerning: usize,
+    /// Master metrics that differ.
+    details: usize,
+}
+
+fn counts(f: &Font, a: &str, b: &str) -> CmdResult<CompareCounts> {
+    let found = kernest_core::compare::compare_masters(f, a, b)?;
+    Ok(CompareCounts {
+        spacing: found
+            .glyphs
+            .iter()
+            .filter(|g| g.width.is_some_and(|w| (w.0 - w.1).abs() > 0.01))
+            .count(),
+        kerning: found.kerning.len(),
+        details: found.masters.iter().map(|m| m.metrics.len()).sum(),
+    })
+}
+
+/// Unlike `compare_masters` this keeps nothing for the report's side by side view, so
+/// counting can't disturb a report that is open. Off the main thread, on a copy.
+#[tauri::command(async)]
+pub fn compare_counts(state: Doc, a: String, b: String) -> CmdResult<CompareCounts> {
+    let mut guard = lock(&state)?;
+    let copy = doc_mut(&mut guard)?.font.clone();
+    drop(guard);
+    counts(&copy, &a, &b)
+}
+
 #[tauri::command]
 pub fn compare_masters(state: Doc, a: String, b: String) -> CmdResult<CompareView> {
     if a == b {
@@ -1254,6 +1287,18 @@ pub fn masters_match(state: Doc, glyph: Option<String>) -> CmdResult<Vec<Mismatc
 mod tests {
     use super::*;
     use kernest_core::sample::sample_font;
+
+    #[test]
+    fn compare_counts_what_differs_between_two_masters() {
+        let (mut f, bold) =
+            structure::add_master(&sample_font(), "m01", "Bold", &Default::default()).unwrap();
+        let none = counts(&f, "m01", &bold).unwrap();
+        assert_eq!((none.spacing, none.kerning, none.details), (0, 0, 0));
+        f.glyph_mut("O").unwrap().layer_mut(&bold).unwrap().width += 10.0;
+        f.masters[1].metrics.x_height += 5.0;
+        let some = counts(&f, "m01", &bold).unwrap();
+        assert_eq!((some.spacing, some.details), (1, 1));
+    }
 
     #[test]
     fn info_view_reports_warnings_and_compatibility() {
