@@ -27,9 +27,14 @@ export function PanelToggles() {
   }, []);
   useEffect(() => {
     if (!open.start && !open.end) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen({ start: false, end: false }); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Heard first, and kept: the editor's own Escape would leave for Space as well.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || (e.target as Element).closest?.("dialog, [role=dialog], [role=menu]")) return;
+      e.stopPropagation();
+      setOpen({ start: false, end: false });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [open]);
   const button = (key: string, label: string, bar: string, kind: string, pressed: boolean, onClick: () => void) => (
     <button key={key} type="button" className={`icon-btn drawer-toggle ${kind}`} aria-pressed={pressed} aria-label={label} title={label}

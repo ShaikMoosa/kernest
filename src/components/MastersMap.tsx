@@ -272,7 +272,7 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChan
             {axes.map((a) => (
               <label key={a.tag} className="between-axis">
                 <bdi>{a.name}</bdi>
-                <input type="range" min={a.min} max={a.max} step={stepOf(a)} value={rounded(a, value(place, a))} onChange={(e) => setPlace({ ...place, [a.tag]: Number(e.target.value) })} />
+                <input type="range" dir="ltr" min={a.min} max={a.max} step={stepOf(a)} value={rounded(a, value(place, a))} onChange={(e) => setPlace({ ...place, [a.tag]: Number(e.target.value) })} />
                 <span className="k-code">{rounded(a, value(place, a))}</span>
               </label>
             ))}
