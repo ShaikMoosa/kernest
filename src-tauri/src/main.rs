@@ -87,6 +87,7 @@ fn main() {
             commands::fix_interpolation,
             fontinfo::masters_match,
             fontinfo::master_figures,
+            commands::fix_all_interpolation,
             commands::doc_status,
             commands::glyph_layer,
             commands::update_layer,

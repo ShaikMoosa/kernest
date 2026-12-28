@@ -1,0 +1,134 @@
+import { useEffect, useRef, useState } from "react";
+import { backend, type DocStatus, type MasterInfo, type Mismatch } from "../lib/backend";
+import { t, tn, translateMessage } from "../lib/i18n";
+import { pathsToSvg } from "../lib/outline";
+import { MastersSwitch, type MastersView } from "./MastersSwitch";
+
+/** How many letters each list shows at once. */
+const LISTED = 40;
+
+/** A glyph as it looks in one master. */
+function Thumb({ glyph, master, version }: { glyph: string; master: MasterInfo; version: number }) {
+  const [drawn, setDrawn] = useState<{ d: string; width: number; top: number; bottom: number } | null>(null);
+  useEffect(() => {
+    let live = true;
+    backend.glyphLayer(glyph, master.id).then((l) => {
+      if (live) setDrawn({ d: pathsToSvg(l.paths) + l.componentSvg, width: l.width, top: l.metrics.ascender, bottom: l.metrics.descender });
+    }, () => { if (live) setDrawn(null); });
+    return () => { live = false; };
+  }, [glyph, master.id, version]);
+  if (!drawn) return <span className="compare-thumb" aria-hidden="true" />;
+  const height = Math.max(drawn.top - drawn.bottom, 1);
+  return (
+    <svg className="compare-thumb" role="img" aria-label={`${glyph}, ${master.name}`} viewBox={`0 ${-drawn.top} ${Math.max(drawn.width, 1)} ${height}`}>
+      <path d={drawn.d} transform="scale(1,-1)" />
+    </svg>
+  );
+}
+
+/**
+ * Masters › Compare: every glyph whose masters don't match, the ones that can't be
+ * blended apart from the ones that only look odd in between.
+ */
+export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onChanged, onError }: {
+  masters: MasterInfo[];
+  version: number;
+  onSwitch: (view: MastersView) => void;
+  /** Opens a glyph in Masters › Edit. */
+  onOpen: (glyph: string) => void;
+  /** The full comparison of two masters: spacing, kerning, font details and features. */
+  onMore: () => void;
+  onChanged: (status: DocStatus) => Promise<unknown> | void;
+  onError: (e: unknown) => void;
+}) {
+  const [found, setFound] = useState<Mismatch[] | null>(null);
+  const [fixes, setFixes] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const blocked = useRef<HTMLElement>(null);
+  const odd = useRef<HTMLElement>(null);
+  useEffect(() => {
+    let live = true;
+    backend.mastersMatch().then((list) => { if (live) setFound(list); }, onError);
+    return () => { live = false; };
+  }, [version, fixes, onError]);
+
+  const fix = async (run: () => Promise<{ status: DocStatus }>) => {
+    setBusy(true);
+    try {
+      const r = await run();
+      await onChanged(r.status);
+      setFixes((n) => n + 1);
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cant = found?.filter((m) => m.blocks) ?? [];
+  const looks = found?.filter((m) => !m.blocks) ?? [];
+  const safe = looks.filter((m) => m.fixable).length;
+  const pair = masters.length > 1 ? [masters[0], masters[masters.length - 1]] : [];
+  const rest = (list: Mismatch[]) => list.length > LISTED && <p className="k-caption muted">{tn(list.length - LISTED, "{n} more glyph", "{n} more glyphs")}</p>;
+  const jump = (to: typeof blocked, label: string, count: number) => (
+    <button type="button" className="compare-jump" onClick={() => to.current?.scrollIntoView({ block: "start" })}>
+      <span>{label}</span><span className="k-caption muted">{found ? count : "…"}</span>
+    </button>
+  );
+
+  return (
+    <div className="masters-compare">
+      <nav className="compare-side" aria-label={t("What to show")}>
+        <MastersSwitch value="compare" onChange={onSwitch} />
+        {jump(blocked, t("Can’t blend"), cant.length)}
+        {jump(odd, t("Look odd"), looks.length)}
+        <button type="button" className="btn btn-secondary btn-sm compare-full" onClick={onMore}>{t("Spacing, kerning and font details…")}</button>
+      </nav>
+      <div className="compare-main" aria-busy={!found || busy}>
+        <header className="compare-head">
+          <div>
+            <h2 className="k-title" role="status">{!found ? t("Checking the masters…") : cant.length ? tn(cant.length, "{n} letter can’t blend", "{n} letters can’t blend") : t("Every letter can blend")}</h2>
+            {cant.length > 0 && <p className="muted">{t("Fix these before exporting a variable font")}</p>}
+          </div>
+          <button type="button" className="btn btn-primary" disabled={!safe || busy} onClick={() => fix(() => backend.fixAllInterpolation())}>{t("Fix what’s safe")}</button>
+        </header>
+        <section ref={blocked} aria-label={t("Can’t blend")}>
+          <ul className="compare-cards">
+            {cant.slice(0, LISTED).map((m) => (
+              <li key={m.glyph} className="compare-card">
+                <div className="compare-card-top">
+                  {pair.map((master) => <Thumb key={master.id} glyph={m.glyph} master={master} version={version * 1000 + fixes} />)}
+                  <div><strong><bdi>{m.glyph}</bdi></strong><p className="muted">{translateMessage(m.message)}</p></div>
+                </div>
+                <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Open {name}", { name: m.glyph })} onClick={() => onOpen(m.glyph)}>{t("Open")}</button>
+              </li>
+            ))}
+          </ul>
+          {rest(cant)}
+        </section>
+        <section ref={odd} aria-label={t("Look odd in between")}>
+          {looks.length > 0 && <>
+            <h3 className="k-label">{t("Look odd in between")}</h3>
+            <table className="fi-table compare-table">
+              <thead><tr><th /><th>{t("Letter")}</th><th>{t("What happens")}</th><th>{t("Fix")}</th></tr></thead>
+              <tbody>
+                {looks.slice(0, LISTED).map((m) => (
+                  <tr key={m.glyph}>
+                    <td>{masters[0] && <Thumb glyph={m.glyph} master={masters[0]} version={version * 1000 + fixes} />}</td>
+                    <td><bdi>{m.glyph}</bdi></td>
+                    <td>{translateMessage(m.message)}</td>
+                    <td className="compare-actions">
+                      {m.fixable && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} aria-label={t("Fix {name}", { name: m.glyph })} onClick={() => fix(() => backend.fixInterpolation(m.glyph))}>{t("Fix")}</button>}
+                      <button type="button" className="btn btn-link btn-sm" aria-label={t("Open {name}", { name: m.glyph })} onClick={() => onOpen(m.glyph)}>{t("Open")}</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>}
+          {rest(looks)}
+        </section>
+      </div>
+    </div>
+  );
+}

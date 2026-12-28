@@ -21,6 +21,7 @@ import { MasterPanes, useColumnMasters } from "./editor/MasterPanes";
 import { BetweenMasters } from "./editor/BetweenMasters";
 import { MastersMatch } from "./editor/MastersMatch";
 import { MastersPoints } from "./editor/MastersPoints";
+import { MastersSwitch } from "./MastersSwitch";
 import { MastersStems } from "./editor/MastersStems";
 import { masterColumns } from "../lib/masterColumns";
 import { ColourPanel } from "./editor/ColourPanel";
@@ -101,7 +102,7 @@ export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new C
 
 interface Props {
   /** Masters › Edit: the masters in columns, and the way to their settings. */
-  sideBySide?: { onSettings: () => void; onStyleSaved: (name: string, already: boolean) => void };
+  sideBySide?: { onSettings: () => void; onStyleSaved: (name: string, already: boolean) => void; onCompare: () => void };
   glyph: string;
   masterId: string;
   /** Bumped by the app when the layer changed elsewhere (undo/redo). */
@@ -3990,10 +3991,11 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         <><LeftRail parts={["glyphs", "layers", "shapes"]} onHelp={onHelp} />
         <aside className="edit-left" aria-label={t("Layers and shapes")}>
         {newLayout ? (
+          <>{split && sideBySide && <MastersSwitch value="edit" onChange={(to) => { if (to === "compare") sideBySide.onCompare(); }} />}
           <LeftTabs glyphs={glyphList} layers={<>{layerPanels}{underLayers}</>}
             parts={stretching ? <SmartStretchSummary glyph={glyph} stretch={stretch} /> : <PartsPanel masterId={master} version={version * 100000 + layerRev} current={glyph} locked={!!layer.glyphLocked || editingBackground} onOpen={onOpenGlyph}
               onPlace={placePart} onShowUses={onOpenGlyph ? showUsers : undefined} onError={onError}
-              onCreated={(s, name) => { onStructureChanged?.(s); onOpenGlyph?.(name); }} />} />
+              onCreated={(s, name) => { onStructureChanged?.(s); onOpenGlyph?.(name); }} />} /></>
         ) : <>{glyphList}{layerPanels}</>}
         {shapeWindow && <ShapeOrderDialog glyph={glyph} masterId={masterId} onReorder={reorderLayer} onClose={() => setShapeWindow(false)} />}
         {onHelp && <button type="button" className="btn btn-link edit-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>}

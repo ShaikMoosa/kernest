@@ -1508,6 +1508,8 @@ export interface Backend {
   fontView(masterId?: string): Promise<FontView>;
   /** Lines up contour order, direction and start points with the default master. */
   fixInterpolation(glyph: string): Promise<{ changed: number; status: DocStatus }>;
+  /** Every glyph's safe fixes, as one undo step. */
+  fixAllInterpolation(): Promise<{ changed: number; status: DocStatus }>;
   glyphLayer(glyph: string, masterId: string): Promise<LayerView>;
   /** Replaces outlines and width; components are replaced too when given. */
   /** `together`: the other masters' points move as far as these did. */
@@ -2407,6 +2409,7 @@ const tauriBackend: Backend = {
   closeFont: () => invoke("close_font"),
   fontView: (masterId) => invoke("font_view", { masterId: masterId ?? null }),
   fixInterpolation: (glyph) => invoke("fix_interpolation", { glyph }),
+  fixAllInterpolation: () => invoke("fix_all_interpolation"),
   glyphLayer: (glyph, masterId) => invoke("glyph_layer", { glyph, masterId }),
   updateLayer: (glyph, masterId, width, paths, components, together) =>
     invoke("update_layer", { glyph, masterId, width, paths, components: components ?? null, together: together ?? false }),
@@ -2757,6 +2760,8 @@ export interface Mismatch {
   glyph: string;
   message: string;
   fixable: boolean;
+  /** The masters can't be blended at all, rather than blending badly. */
+  blocks: boolean;
 }
 
 /** One segment in the master compatibility view (Handbook 10.5.4). */
@@ -3974,6 +3979,9 @@ const mockBackend: Backend = {
   },
   async mastersMatch() {
     return [];
+  },
+  async fixAllInterpolation() {
+    throw "Fixing interpolation needs the desktop app (npm run tauri dev).";
   },
   async masterFigures() {
     return [];

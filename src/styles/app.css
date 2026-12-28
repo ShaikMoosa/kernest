@@ -2623,3 +2623,18 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
 .points-field { display: flex; align-items: center; gap: var(--k-space-4); flex: 1; min-width: 0; }
 .points-field input { width: 100%; min-width: 0; }
 .stem-value { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; text-align: center; }
+.masters-switch { display: flex; padding: var(--k-space-8) 0; }
+.masters-compare { flex: 1; min-height: 0; display: flex; }
+.compare-side { width: 216px; flex: none; display: flex; flex-direction: column; gap: var(--k-space-4); padding: var(--k-space-12); border-inline-end: 1px solid var(--k-border-default); }
+.compare-jump { display: flex; justify-content: space-between; align-items: center; gap: var(--k-space-8); height: 28px; padding: 0 var(--k-space-8); border: 0; border-radius: var(--k-radius-md); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.compare-jump:hover { background: var(--k-bg-subtle); }
+.compare-full { margin-top: var(--k-space-8); white-space: normal; height: auto; min-height: 28px; }
+.compare-main { flex: 1; min-width: 0; overflow: auto; padding: 20px 24px; background: var(--k-bg-subtle); display: flex; flex-direction: column; gap: 16px; }
+.compare-head { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
+.compare-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.compare-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); }
+.compare-card-top { display: flex; align-items: center; gap: 12px; }
+.compare-thumb { width: 48px; height: 48px; flex: none; fill: currentColor; }
+.compare-table { background: var(--k-bg-surface); }
+.compare-table .compare-thumb { width: 30px; height: 30px; }
+.compare-actions { display: flex; gap: var(--k-space-8); align-items: center; }
