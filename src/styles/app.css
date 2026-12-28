@@ -2689,6 +2689,7 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
 .compare-jump[aria-pressed="true"] { background: var(--k-bg-selected); color: var(--k-text-accent); }
 .map-range { display: flex; gap: var(--k-space-8); }
 .map-range .points-field { flex: 1; min-width: 0; }
+.map-range .points-field > span { white-space: nowrap; }
 .map-range input { width: 100%; }
 .map-curve { display: block; width: 100%; touch-action: none; cursor: ns-resize; }
 .map-curve-frame { fill: none; stroke: var(--k-border-strong); }
@@ -2699,3 +2700,9 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
 .map-step > input { flex: 1; min-width: 0; }
 .map-step .points-field input { width: 64px; }
 .map-hide { justify-content: space-between; }
+/* The map is drawn 780 wide and scaled to fit: in a narrow window the masters' names are
+ * set larger, and raised clear of the styles' names. */
+.map-plot { container-type: inline-size; }
+@container (max-width: 600px) {
+  .map-plot .map-master-name { font-size: 20px; transform: translateY(-8px); }
+}

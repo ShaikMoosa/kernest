@@ -136,8 +136,10 @@ function templatesFor(lang: Exclude<Lang, "en">): Template[] {
 
 /** Template parts that hold messages of their own, translated in turn. */
 const NESTED = new Set(["e", "msg", "reason", "label", "shape", "other", "issues", "problem"]);
-/** Template parts that are usually names, but sometimes fixed words ("a master"). */
-const NAMES = new Set(["who", "ref", "label"]);
+/** Template parts that hold names, or the engine's own words in place of one. A
+ * name such as "Bold" stays as the font has it, though the dictionary has the word. */
+const NAMES = new Set(["who", "ref"]);
+const STAND_INS = /^(a master$|the default master$|variable font )/;
 
 /** Translates a message from the font engine (English text, possibly with names and
  * numbers filled in). Parts that are themselves messages are translated too. */
@@ -153,7 +155,7 @@ export function translateMessage(msg: string, depth = 0): string {
     tpl.names.forEach((name, i) => {
       const v = m[i + 1];
       if (NESTED.has(name)) vars[name] = translateMessage(v, depth + 1);
-      else if (NAMES.has(name)) vars[name] = translateMessage(v, depth + 1);
+      else if (NAMES.has(name) && STAND_INS.test(v)) vars[name] = translateMessage(v, depth + 1);
       else vars[name] = v;
     });
     // A list of issues joined with "; " is translated item by item.

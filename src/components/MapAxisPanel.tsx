@@ -104,7 +104,7 @@ export function MapAxisPanel({ axis, onSave, onExpert }: {
           <path d={shown.map(([u, d], i) => `${i ? "L" : "M"}${x(u)} ${y(d)}`).join("")} className="map-curve-line" />
           <circle cx={x(at)} cy={y(value)} r={6} className="map-curve-handle" />
         </svg>
-        <input type="range" className="map-curve-slider" aria-label={t("Design value at {n}", { n: at })} min={low} max={high} step={1} value={value}
+        <input type="range" dir="ltr" className="map-curve-slider" aria-label={t("Design value at {n}", { n: at })} min={low} max={high} step={1} value={value}
           onChange={(e) => setDrag(clamp(Number(e.target.value)))}
           onPointerUp={() => { if (drag !== null) commit(drag); }} onKeyUp={() => { if (drag !== null) commit(drag); }} />
         <p className="k-caption muted">{t("Drag the curve so steps between weights look even.")}</p>
