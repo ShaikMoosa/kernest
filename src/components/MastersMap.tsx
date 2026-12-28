@@ -67,7 +67,11 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChan
   const dragging = useRef(false);
   /** The axis the right panel shows. */
   const [picked, setPicked] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** The font after the last change, which the next one builds on. */
+  const latest = useRef<FontInfo | null>(null);
+  /** Changes are saved one after another, so the panel's fields never switch off. */
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const helping = useRef(false);
   const [foreign, setForeign] = useState<{ path: string; previews: ForeignMasterPreview[] } | null>(null);
   useEffect(() => {
     let live = true;
@@ -83,20 +87,33 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChan
   const axes = info?.axes ?? [];
   const shownAxis = axes.find((a) => a.tag === picked) ?? axes[0];
 
-  /** One change to the font; a refusal is shown and passed on, so a field can go back. */
-  const change = async (run: () => Promise<FontInfo>) => {
-    setBusy(true);
-    try {
-      const next = await run();
-      setInfo(next);
-      await onChanged(next.status);
-    } catch (e) {
-      onError(e);
-      throw e;
-    } finally {
-      setBusy(false);
-    }
+  useEffect(() => { latest.current = info; }, [info]);
+
+  /** One change to the font, after those before it; `run` gives null when there is
+   *  nothing to change. A refusal is shown and passed on, so a field can go back. */
+  const change = (run: (now: FontInfo) => Promise<FontInfo> | null) => {
+    const done = queue.current.then(async () => {
+      try {
+        const work = latest.current && run(latest.current);
+        if (!work) return;
+        const next = await work;
+        latest.current = next;
+        setInfo(next);
+        await onChanged(next.status);
+      } catch (e) {
+        onError(e);
+        throw e;
+      }
+    });
+    queue.current = done.catch(() => {});
+    return done;
   };
+  const saveAxis = (tag: string, edit: (now: Axis) => Axis) => change((now) => {
+    const old = now.axes.find((a) => a.tag === tag);
+    if (!old) return null;
+    const next = edit(old);
+    return JSON.stringify(next) === JSON.stringify(old) ? null : backend.setAxes(now.axes.map((a) => (a.tag === tag ? next : a)));
+  });
   const openForeign = async () => {
     const path = await pickFontSource(pickMasterSource);
     if (!path) return;
@@ -117,11 +134,18 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChan
     setForeign(null);
   };
   const addHelper = async () => {
-    if (!info) return;
-    const location = Object.fromEntries(info.axes.map((a) => [a.tag, designBounds(a)[1]]));
-    const name = t("Virtual master {n}", { n: info.virtualMasters.length + 1 });
-    await change(() => backend.setVirtualMasters([...info.virtualMasters, { name, location }]));
-    onSettings();
+    if (helping.current) return;
+    helping.current = true;
+    try {
+      await change((now) => {
+        const location = Object.fromEntries(now.axes.map((a) => [a.tag, designBounds(a)[1]]));
+        const name = t("Virtual master {n}", { n: now.virtualMasters.length + 1 });
+        return backend.setVirtualMasters([...now.virtualMasters, { name, location }]);
+      });
+      onSettings();
+    } finally {
+      helping.current = false;
+    }
   };
   const across = axes.find((a) => a.tag === shownAxes?.[0]) ?? axes[0];
   const up = axes.find((a) => a.tag === shownAxes?.[1] && a !== across) ?? axes.find((a) => a !== across);
@@ -185,7 +209,7 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChan
         ))}
         <h3 className="k-label">{t("Bring in")}</h3>
         <button type="button" className="btn btn-secondary btn-sm compare-full" disabled={!axes.length} onClick={() => openForeign().catch(onError)}>{t("Masters from another font…")}</button>
-        <button type="button" className="btn btn-secondary btn-sm compare-full" disabled={!axes.length || busy} title={t("A location only glyphs with intermediate layers there use, such as a Crossbar axis that changes A, E, F and H. Other glyphs stay as they are.")} onClick={() => addHelper().catch(() => {})}>{t("Helper master for one part")}</button>
+        <button type="button" className="btn btn-secondary btn-sm compare-full" disabled={!axes.length} title={t("A location only glyphs with intermediate layers there use, such as a Crossbar axis that changes A, E, F and H. Other glyphs stay as they are.")} onClick={() => addHelper().catch(() => {})}>{t("Helper master for one part")}</button>
       </nav>
       <div className="compare-main">
         <header className="compare-head">
@@ -262,8 +286,8 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChan
         )}
       </div>
       {shownAxis && (
-        <MapAxisPanel key={shownAxis.tag} axis={shownAxis} busy={busy} onExpert={onSettings}
-          onSave={(next) => change(() => backend.setAxes(axes.map((a) => (a.tag === next.tag ? next : a))))} />
+        <MapAxisPanel key={shownAxis.tag} axis={shownAxis} onExpert={onSettings}
+          onSave={(edit) => saveAxis(shownAxis.tag, edit)} />
       )}
       {foreign && info && <ForeignMasterDialog path={foreign.path} previews={foreign.previews} axes={info.axes} onCancel={() => setForeign(null)} onAdd={addForeign} />}
     </div>

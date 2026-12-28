@@ -7,15 +7,35 @@ import { NumberField } from "./editor/MastersPoints";
 /** The curve's drawing box. */
 const W = 260, H = 120, PAD = 8;
 
+/** The curve's points; one not bent yet is straight through From, Normal and To. */
+function curveOf(a: Axis): [number, number][] {
+  if (a.map?.length) return a.map;
+  const straight: [number, number][] = [[a.min, a.min], [a.default, a.default], [a.max, a.max]];
+  // Normal is often From or To, and a point can't be written twice.
+  return straight.filter((p, i) => i === 0 || p[0] !== straight[i - 1][0]);
+}
+
+/** `next` with its curve cut to its range. An end that is cut off stops where the
+ *  old curve crossed the new limit, so the values left keep their meaning. */
+function cutToRange(old: Axis, next: Axis): Axis {
+  const map = old.map;
+  if (!map?.length) return next;
+  const kept = map.filter(([u]) => u >= next.min && u <= next.max);
+  if (kept.length === map.length) return next;
+  if (map[0][0] < next.min && kept[0]?.[0] !== next.min) kept.unshift([next.min, userToDesign(old, next.min)]);
+  if (map[map.length - 1][0] > next.max && kept[kept.length - 1]?.[0] !== next.max) kept.push([next.max, userToDesign(old, next.max)]);
+  return { ...next, map: kept };
+}
+
 /**
  * Masters › Map, right: one axis: its range, the curve from the values people choose
  * to the design values drawn, its named steps, and whether apps list it.
  */
-export function MapAxisPanel({ axis, busy, onSave, onExpert }: {
+export function MapAxisPanel({ axis, onSave, onExpert }: {
   axis: Axis;
-  busy: boolean;
-  /** Saves the axis; rejects when the font refuses it. */
-  onSave: (next: Axis) => Promise<unknown>;
+  /** Saves a change to the axis as it is by then, after any still being saved;
+   *  rejects when the font refuses it. */
+  onSave: (edit: (now: Axis) => Axis) => Promise<unknown>;
   /** Font settings, for the tag, STAT details and every point of the mapping. */
   onExpert: () => void;
 }) {
@@ -25,7 +45,7 @@ export function MapAxisPanel({ axis, busy, onSave, onExpert }: {
   // The one point dragged here: halfway, or past the default when that is halfway.
   const halfway = (axis.min + axis.max) / 2;
   const at = Math.round(Math.abs(halfway - axis.default) < span / 100 ? (axis.default + axis.max) / 2 : halfway);
-  const pts: [number, number][] = axis.map?.length ? axis.map : [[axis.min, axis.min], [axis.default, axis.default], [axis.max, axis.max]];
+  const pts = curveOf(axis);
   // The curve stays rising: the point is held between its neighbours.
   const below = pts.filter((p) => p[0] < at), above = pts.filter((p) => p[0] > at);
   const low = below.length ? below[below.length - 1][1] : userToDesign(axis, axis.min);
@@ -41,13 +61,21 @@ export function MapAxisPanel({ axis, busy, onSave, onExpert }: {
     const share = 1 - ((e.clientY - box.top) * (H / box.height) - PAD) / (H - 2 * PAD);
     return clamp(dlow + share * (dhigh - dlow));
   };
-  const save = (patch: Partial<Axis>) => onSave({ ...axis, ...patch });
+  const save = (patch: Partial<Axis>) => onSave((now) => ({ ...now, ...patch }));
+  const setRange = (patch: Pick<Partial<Axis>, "min" | "default" | "max">) => onSave((now) => cutToRange(now, { ...now, ...patch }));
   const commit = (d: number) => {
     if (d === userToDesign(axis, at)) return setDrag(null);
-    save({ map: [...below, [at, d], ...above] }).finally(() => setDrag(null));
+    onSave((now) => {
+      const rest = curveOf(now);
+      return { ...now, map: [...rest.filter((p) => p[0] < at), [at, d], ...rest.filter((p) => p[0] > at)] };
+    }).catch(() => {}).finally(() => setDrag(null));
   };
   const labels = axis.labels ?? [];
-  const setLabels = (next: typeof labels) => save({ labels: next.length ? next : undefined });
+  const setLabels = (change: (now: typeof labels) => typeof labels) => onSave((a) => {
+    const next = change(a.labels ?? []);
+    return { ...a, labels: next.length ? next : undefined };
+  });
+  const setLabel = (i: number, patch: Partial<(typeof labels)[number]>) => setLabels((now) => now.map((o, j) => (j === i ? { ...o, ...patch } : o)));
 
   return (
     <aside className="compare-panel map-panel" aria-label={axis.name}>
@@ -58,45 +86,45 @@ export function MapAxisPanel({ axis, busy, onSave, onExpert }: {
       <section>
         <h3 className="k-label">{t("Range")}</h3>
         <div className="map-range">
-          <NumberField label={t("From")} name={t("Minimum")} value={axis.min} disabled={busy} onSave={(min) => save({ min })} />
-          <NumberField label={t("Normal")} name={t("Default")} value={axis.default} disabled={busy} onSave={(d) => save({ default: d })} />
-          <NumberField label={t("To")} name={t("Maximum")} value={axis.max} disabled={busy} onSave={(max) => save({ max })} />
+          <NumberField label={t("From")} name={t("Minimum")} value={axis.min} disabled={false} onSave={(min) => setRange({ min })} />
+          <NumberField label={t("Normal")} name={t("Default")} value={axis.default} disabled={false} onSave={(d) => setRange({ default: d })} />
+          <NumberField label={t("To")} name={t("Maximum")} value={axis.max} disabled={false} onSave={(max) => setRange({ max })} />
         </div>
       </section>
       <section>
         <h3 className="k-label">{t("How it feels")}</h3>
         <svg className="map-curve" direction="ltr" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("{name} curve", { name: axis.name })}
-          onPointerDown={(e) => { if (busy) return; e.currentTarget.setPointerCapture(e.pointerId); setDrag(fromPointer(e)); }}
+          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag(fromPointer(e)); }}
           onPointerMove={(e) => { if (drag !== null && e.buttons) setDrag(fromPointer(e)); }}
           onPointerUp={() => { if (drag !== null) commit(drag); }} onPointerCancel={() => setDrag(null)}>
           <path d={`M${PAD} ${H - PAD}H${W - PAD}V${PAD}`} className="map-curve-frame" />
           <path d={shown.map(([u, d], i) => `${i ? "L" : "M"}${x(u)} ${y(d)}`).join("")} className="map-curve-line" />
           <circle cx={x(at)} cy={y(value)} r={6} className="map-curve-handle" />
         </svg>
-        <input type="range" className="map-curve-slider" aria-label={t("Design value at {n}", { n: at })} min={low} max={high} step={1} value={value} disabled={busy}
-          onChange={(e) => setDrag(clamp(Number(e.target.value)))} onPointerUp={(e) => commit(clamp(Number(e.currentTarget.value)))}
-          onKeyUp={(e) => commit(clamp(Number(e.currentTarget.value)))} />
+        <input type="range" className="map-curve-slider" aria-label={t("Design value at {n}", { n: at })} min={low} max={high} step={1} value={value}
+          onChange={(e) => setDrag(clamp(Number(e.target.value)))}
+          onPointerUp={() => { if (drag !== null) commit(drag); }} onKeyUp={() => { if (drag !== null) commit(drag); }} />
         <p className="k-caption muted">{t("Drag the curve so steps between weights look even.")}</p>
       </section>
       <section>
         <h3 className="k-label">{t("Named steps")}</h3>
         {labels.map((l, i) => (
           <div key={i} className="map-step">
-            <input key={l.name} className="metric-input text-field" aria-label={t("Value name")} defaultValue={l.name} disabled={busy}
-              onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== l.name) setLabels(labels.map((o, j) => (j === i ? { ...o, name } : o))).catch(() => {}); else e.target.value = l.name; }}
+            <input key={l.name} className="metric-input text-field" aria-label={t("Value name")} defaultValue={l.name}
+              onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== l.name) setLabel(i, { name }).catch(() => {}); else e.target.value = l.name; }}
               onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
-            <NumberField label="" name={t("Value of {name}", { name: l.name })} value={l.value} disabled={busy} onSave={(v) => setLabels(labels.map((o, j) => (j === i ? { ...o, value: v } : o)))} />
-            <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: l.name })} title={t("Remove value")} disabled={busy}
-              onClick={() => setLabels(labels.filter((_, j) => j !== i)).catch(() => {})}>×</button>
+            <NumberField label="" name={t("Value of {name}", { name: l.name })} value={l.value} disabled={false} onSave={(v) => setLabel(i, { value: v })} />
+            <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: l.name })} title={t("Remove value")}
+              onClick={() => setLabels((now) => now.filter((_, j) => j !== i)).catch(() => {})}>×</button>
           </div>
         ))}
-        <button type="button" className="btn btn-secondary btn-sm" disabled={busy}
-          onClick={() => setLabels([...labels, { name: t("Step {n}", { n: labels.length + 1 }), value: axis.default }]).catch(() => {})}>{t("+ Step")}</button>
+        <button type="button" className="btn btn-secondary btn-sm"
+          onClick={() => setLabels((now) => [...now, { name: t("Step {n}", { n: now.length + 1 }), value: axis.default }]).catch(() => {})}>{t("+ Step")}</button>
       </section>
       <section>
         <label className="check-row map-hide">
           <span>{t("Hide from users")}</span>
-          <input type="checkbox" role="switch" aria-checked={!!axis.hidden} checked={!!axis.hidden} disabled={busy} onChange={(e) => save({ hidden: e.target.checked || undefined }).catch(() => {})} />
+          <input type="checkbox" role="switch" aria-checked={!!axis.hidden} checked={!!axis.hidden} onChange={(e) => save({ hidden: e.target.checked || undefined }).catch(() => {})} />
         </label>
       </section>
       <section>
