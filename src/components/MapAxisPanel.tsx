@@ -71,7 +71,7 @@ export function MapAxisPanel({ axis, onSave, onExpert }: {
     onSave((now) => {
       const rest = curveOf(now);
       return { ...now, map: [...rest.filter((p) => p[0] < at), [at, d], ...rest.filter((p) => p[0] > at)] };
-    }).catch(() => {}).finally(() => setDrag(null));
+    }).catch(() => {}).finally(() => setDrag((now) => (now === d ? null : now)));
   };
   const labels = axis.labels ?? [];
   const setLabels = (change: (now: typeof labels) => typeof labels) => onSave((a) => {
@@ -118,7 +118,7 @@ export function MapAxisPanel({ axis, onSave, onExpert }: {
               onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
             <NumberField label="" name={t("Value of {name}", { name: l.name })} value={l.value} disabled={false} onSave={(v) => setLabel(i, { value: v })} />
             <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: l.name })} title={t("Remove value")}
-              onClick={() => setLabels((now) => now.filter((_, j) => j !== i)).catch(() => {})}>×</button>
+              onClick={(e) => { if (e.detail < 2) setLabels((now) => now.filter((_, j) => j !== i)).catch(() => {}); }}>×</button>
           </div>
         ))}
         <button type="button" className="btn btn-secondary btn-sm"
