@@ -88,6 +88,8 @@ fn main() {
             fontinfo::masters_match,
             fontinfo::master_figures,
             commands::fix_all_interpolation,
+            commands::copy_master_shapes,
+            fontinfo::shape_matches,
             commands::doc_status,
             commands::glyph_layer,
             commands::update_layer,

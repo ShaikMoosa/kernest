@@ -4366,6 +4366,31 @@ pub fn fix_interpolation(state: Doc, glyph: String) -> CmdResult<InterpolationFi
     })
 }
 
+/// Masters › Compare › "Use Light": one master's shapes of a glyph replace
+/// another's, as one undo step.
+#[tauri::command]
+pub fn copy_master_shapes(
+    state: Doc,
+    glyph: String,
+    from: String,
+    to: String,
+) -> CmdResult<DocStatus> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    if let Some(why) = kernest_core::linked::refusal(&doc.font, Some(&glyph), Some(&to)) {
+        return Err(why);
+    }
+    let next = kernest_core::interpolation_quality::copy_shapes(&doc.font, &glyph, &from, &to)?;
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(status(doc))
+}
+
 /// Every glyph's order, direction and start point fixes, as one undo step
 /// (Masters › Compare › "Fix what's safe"). A glyph whose fix is refused is left.
 fn fix_every(font: &Font) -> (Font, usize) {

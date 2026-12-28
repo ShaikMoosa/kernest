@@ -1718,6 +1718,9 @@ export interface Backend {
   /** The glyphs whose masters don't match (Masters › "Do the masters match?"). */
   /** With `glyph`, only that glyph is checked. */
   mastersMatch(glyph?: string): Promise<Mismatch[]>;
+  shapeMatches(glyph: string, from: string, to: string): Promise<ShapeMatch[]>;
+  /** Gives `to` the shapes `glyph` has in `from` (one undo step). */
+  copyMasterShapes(glyph: string, from: string, to: string): Promise<DocStatus>;
   /** The glyph's stem and width in each master (Masters › "Stem and width"). */
   masterFigures(glyph: string): Promise<MasterFigures[]>;
   /** Compiles a variable font and/or static fonts (TrueType) into `outDir`. */
@@ -2537,6 +2540,8 @@ const tauriBackend: Backend = {
   setGlyphOrder: (order) => invoke("set_glyph_order", { order }),
   compatibility: () => invoke("compatibility"),
   mastersMatch: (glyph) => invoke("masters_match", { glyph }),
+  shapeMatches: (glyph, from, to) => invoke("shape_matches", { glyph, from, to }),
+  copyMasterShapes: (glyph, from, to) => invoke("copy_master_shapes", { glyph, from, to }),
   masterFigures: (glyph) => invoke("master_figures", { glyph }),
   exportFont: (variable, statics, outDir, options, instances) => invoke("export_font", { variable, statics, outDir, ...options, instances }),
   testInstall: (instances) => invoke("test_install", { instances }),
@@ -2762,6 +2767,17 @@ export interface Mismatch {
   fixable: boolean;
   /** The masters can't be blended at all, rather than blending badly. */
   blocks: boolean;
+}
+
+/** One shape of a glyph in two masters, numbered by its place in the first. */
+export interface ShapeMatch {
+  /** Its point count in the first master; null when only the second has it. */
+  points: number | null;
+  /** Its place among the second master's shapes, from 0. */
+  at: number | null;
+  otherPoints: number | null;
+  /** What keeps the two from matching, apart from their places. */
+  differs: "open" | "points" | "types" | "direction" | "start" | null;
 }
 
 /** One segment in the master compatibility view (Handbook 10.5.4). */
@@ -3976,6 +3992,12 @@ const mockBackend: Backend = {
   },
   async decomposeComponents() {
     throw "Building composites needs the desktop app (npm run tauri dev).";
+  },
+  async shapeMatches() {
+    return [];
+  },
+  async copyMasterShapes() {
+    throw "Copying between masters needs the desktop app (npm run tauri dev).";
   },
   async mastersMatch() {
     return [];
