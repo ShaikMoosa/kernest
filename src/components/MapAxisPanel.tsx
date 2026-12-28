@@ -15,16 +15,19 @@ function curveOf(a: Axis): [number, number][] {
   return straight.filter((p, i) => i === 0 || p[0] !== straight[i - 1][0]);
 }
 
-/** `next` with its curve cut to its range. An end that is cut off stops where the
- *  old curve crossed the new limit, so the values left keep their meaning. */
-function cutToRange(old: Axis, next: Axis): Axis {
+/** `next` with its curve fitted to its range. An end that is cut off stops where
+ *  the old curve crossed the new limit, so the values left keep their meaning. An
+ *  end that is moved out carries on one design unit per user unit, not flat. */
+function fitToRange(old: Axis, next: Axis): Axis {
   const map = old.map;
   if (!map?.length) return next;
-  const kept = map.filter(([u]) => u >= next.min && u <= next.max);
-  if (kept.length === map.length) return next;
-  if (map[0][0] < next.min && kept[0]?.[0] !== next.min) kept.unshift([next.min, userToDesign(old, next.min)]);
-  if (map[map.length - 1][0] > next.max && kept[kept.length - 1]?.[0] !== next.max) kept.push([next.max, userToDesign(old, next.max)]);
-  return { ...next, map: kept };
+  const [first, last] = [map[0], map[map.length - 1]];
+  const fitted = map.filter(([u]) => u >= next.min && u <= next.max);
+  if (first[0] < next.min && fitted[0]?.[0] !== next.min) fitted.unshift([next.min, userToDesign(old, next.min)]);
+  if (last[0] > next.max && fitted[fitted.length - 1]?.[0] !== next.max) fitted.push([next.max, userToDesign(old, next.max)]);
+  if (first[0] === old.min && next.min < old.min) fitted.unshift([next.min, first[1] - (old.min - next.min)]);
+  if (last[0] === old.max && next.max > old.max) fitted.push([next.max, last[1] + (next.max - old.max)]);
+  return { ...next, map: fitted };
 }
 
 /**
@@ -62,7 +65,7 @@ export function MapAxisPanel({ axis, onSave, onExpert }: {
     return clamp(dlow + share * (dhigh - dlow));
   };
   const save = (patch: Partial<Axis>) => onSave((now) => ({ ...now, ...patch }));
-  const setRange = (patch: Pick<Partial<Axis>, "min" | "default" | "max">) => onSave((now) => cutToRange(now, { ...now, ...patch }));
+  const setRange = (patch: Pick<Partial<Axis>, "min" | "default" | "max">) => onSave((now) => fitToRange(now, { ...now, ...patch }));
   const commit = (d: number) => {
     if (d === userToDesign(axis, at)) return setDrag(null);
     onSave((now) => {
