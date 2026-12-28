@@ -672,6 +672,7 @@ export default function App() {
   // window, "info" for Font settings.
 
   const openTab = useCallback((id: string) => {
+    setMastersView("edit");
     setTabs((t) => (t.includes(id) ? t : [...t, id]));
     setActive(id);
   }, []);
@@ -687,13 +688,23 @@ export default function App() {
   useEffect(() => { tabsRef.current = tabs; }, [tabs]);
   const openGlyph = useCallback((name: string) => {
     const open = tabsRef.current.find((id) => editingRef.current[id] === name);
-    if (open) { setActive(open); return; }
+    if (open) { setMastersView("edit"); setActive(open); return; }
     const id = `text:${++textCounter.current}`;
     openedFor.current[id] = name;
     setEditing(id, name);
     openTab(id);
   }, [openTab, setEditing]);
-  const activeGlyph = active ? editingGlyphs[active] ?? null : null;
+  /** The glyph of the tab in front, seen or not. */
+  const tabGlyph = active ? editingGlyphs[active] ?? null : null;
+  // Masters › Compare stands in front of that tab, so picking or opening a tab leaves it.
+  const [tabSeen, setTabSeen] = useState(active);
+  if (tabSeen !== active) {
+    setTabSeen(active);
+    setMastersView("edit");
+  }
+  const comparing = newLayout && sideBySide && mastersView === "compare" && !!tabGlyph && (font?.masters.length ?? 0) > 1;
+  /** The glyph being worked on: none while Compare hides it, so no command reaches it. */
+  const activeGlyph = comparing ? null : tabGlyph;
 
   // SMO-75: a kernest:// link opens its font, then a tab for each of its glyphs
   // (glyphs the font doesn't have are named in a message). An effect event: the
@@ -993,7 +1004,7 @@ export default function App() {
     (() => { try { return JSON.parse(localStorage.getItem("kernest.lastFilter") ?? "null"); } catch { return null; } })()
   );
   /** The glyph a filter dialog previews: the open tab, else the first selected or drawn glyph. */
-  const filterGlyph = activeGlyph ?? fontSelection[0] ?? font?.glyphs[0]?.name ?? "";
+  const filterGlyph = comparing ? "" : activeGlyph ?? fontSelection[0] ?? font?.glyphs[0]?.name ?? "";
   /** The glyph a script or plug-in is run from. */
   const currentGlyph = filterGlyph || undefined;
 
@@ -1756,9 +1767,7 @@ export default function App() {
   }, [font, active, show, fail, refreshAll]);
 
   // Undo history in use (SMO-83): the glyph's own in its Edit View tab, the font's elsewhere.
-  // Masters › Compare stands in front of the glyph's tab.
-  const comparing = newLayout && sideBySide && mastersView === "compare" && !!activeGlyph && (font?.masters.length ?? 0) > 1;
-  const undoGlyph = font && !comparing ? activeGlyph : null;
+  const undoGlyph = font ? activeGlyph : null;
   useEffect(() => {
     if (!font) return;
     backend.setUndoContext(undoGlyph).then(setStatus, () => {});
@@ -1789,7 +1798,7 @@ export default function App() {
   const openWorkspace = (to: Workspace) => {
     // Masters and Font are asked for again even when in front: that drops a typed filter.
     // Space from Preview goes back to Words: Preview has no switch of its own.
-    if (to !== "masters" && to !== "font" && to === workspaceOf(active, !!activeGlyph, infoGroup, sideBySide) && !(to === "space" && active === "preview")) return;
+    if (to !== "masters" && to !== "font" && to === workspaceOf(active, !!tabGlyph, infoGroup, sideBySide) && !(to === "space" && active === "preview")) return;
     if (to === "glyphs") setActive(null);
     else if (to === "space") openTextWorkspace();
     else if (to === "draw" || (to === "masters" && (font?.masters.length ?? 0) > 1)) {
@@ -2247,7 +2256,7 @@ export default function App() {
                 </button>
               )}
               {tabs.map((id) => (
-                <div key={id} role="tab" tabIndex={0} aria-selected={active === id} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setActive(id); }} onContextMenu={(e) => { e.preventDefault(); setTabMenu({ x: e.clientX, y: e.clientY, id }); }} className={`doc-tab${active === id ? " is-selected" : ""}${editingGlyphs[id] ? "" : " is-tool"}`} onClick={() => setActive(id)}>
+                <div key={id} role="tab" tabIndex={0} aria-selected={active === id} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) { setMastersView("edit"); setActive(id); } }} onContextMenu={(e) => { e.preventDefault(); setTabMenu({ x: e.clientX, y: e.clientY, id }); }} className={`doc-tab${active === id ? " is-selected" : ""}${editingGlyphs[id] ? "" : " is-tool"}`} onClick={() => { setMastersView("edit"); setActive(id); }}>
                   <span className="k-label"><bdi>{active === id && editingGlyphs[id] ? t("{name} — editing", { name: editingGlyphs[id]! }) : tabLabel(id)}</bdi></span>
                   <button className="tab-close" aria-label={t("Close {name}", { name: tabLabel(id) })} onClick={(e) => { e.stopPropagation(); closeTabRemembered(id); }}>
                     <CloseIcon size={12} />
@@ -2256,7 +2265,7 @@ export default function App() {
               ))}
               <button className="icon-btn" title={t("New Text Tab (Ctrl+T)")} aria-label={t("New Text Tab")} onClick={newTextTab}><AddIcon size={14} /></button>
             </div>
-            {newLayout && <WorkspaceBar current={workspaceOf(active, !!activeGlyph, infoGroup, sideBySide)} onOpen={openWorkspace} />}
+            {newLayout && <WorkspaceBar current={workspaceOf(active, !!tabGlyph, infoGroup, sideBySide)} onOpen={openWorkspace} />}
             <div className="commandbar-end">
             <span className="spacer" />
             <PanelToggles />
