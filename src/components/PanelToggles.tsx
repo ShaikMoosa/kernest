@@ -28,8 +28,10 @@ export function PanelToggles() {
   useEffect(() => {
     if (!open.start && !open.end) return;
     // Heard first, and kept: the editor's own Escape would leave for Space as well.
+    // A field being typed in, a dialog or a menu uses Escape itself.
+    const own = 'input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select, [contenteditable="true"], dialog, [role="dialog"], [role="menu"]';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || (e.target as Element).closest?.("dialog, [role=dialog], [role=menu]")) return;
+      if (e.key !== "Escape" || (e.target as Element).closest?.(own)) return;
       e.stopPropagation();
       setOpen({ start: false, end: false });
     };
