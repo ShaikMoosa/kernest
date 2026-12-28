@@ -4441,6 +4441,8 @@ export const ar: Dict = {
   "Together": "معًا",
   "One at a time": "واحدًا تلو الآخر",
   "No matching point": "لا توجد نقطة مقابلة",
+  "Stem and width": "الساق والعرض",
+  "Stem width, measured from the outlines": "سُمك الساق، مقيسًا من الحدود الخارجية",
   "Rename and organise": "إعادة التسمية والتنظيم",
   "Organise": "التنظيم",
   "Order": "الترتيب",

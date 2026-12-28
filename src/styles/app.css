@@ -2622,3 +2622,4 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
 .points-master.is-current .points-name { color: var(--k-text-accent); font-weight: 600; }
 .points-field { display: flex; align-items: center; gap: var(--k-space-4); flex: 1; min-width: 0; }
 .points-field input { width: 100%; min-width: 0; }
+.stem-value { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; text-align: center; }

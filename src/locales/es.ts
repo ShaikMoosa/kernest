@@ -4241,6 +4241,8 @@ export const es: Dict = {
   "Together": "Juntos",
   "One at a time": "Uno a uno",
   "No matching point": "Sin punto equivalente",
+  "Stem and width": "Asta y anchura",
+  "Stem width, measured from the outlines": "Grosor del asta, medido en los contornos",
   "Rename and organise": "Renombrar y organizar",
   "Organise": "Organizar",
   "Order": "Orden",

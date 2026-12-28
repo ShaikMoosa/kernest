@@ -21,6 +21,7 @@ import { MasterPanes, useColumnMasters } from "./editor/MasterPanes";
 import { BetweenMasters } from "./editor/BetweenMasters";
 import { MastersMatch } from "./editor/MastersMatch";
 import { MastersPoints } from "./editor/MastersPoints";
+import { MastersStems } from "./editor/MastersStems";
 import { masterColumns } from "../lib/masterColumns";
 import { ColourPanel } from "./editor/ColourPanel";
 import { ColourLayers } from "./editor/ColourLayers";
@@ -989,6 +990,18 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         const from = l.paths[path]?.nodes[node];
         if (!from) return;
         await backend.updateLayer(glyph, id, l.width, moveSelection(l.paths, new Set([nodeKey(path, node)]), x - from.x, y - from.y));
+        accept(await backend.glyphLayer(glyph, masterId));
+      } catch (e) {
+        onError(e);
+      }
+    });
+  }, [glyph, masterId, accept, onError]);
+
+  /** Masters › "Stem and width": one master's advance width. */
+  const setMasterWidth = useCallback((id: string, width: number) => {
+    chain.current = chain.current.then(async () => {
+      try {
+        await backend.setMetric(glyph, id, "width", width);
         accept(await backend.glyphLayer(glyph, masterId));
       } catch (e) {
         onError(e);
@@ -4387,6 +4400,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         </>}
         {matchShown && !editingBackground && <MastersPoints glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} paths={paths} selection={selection} locked={!!layer.glyphLocked}
           onMove={moveMasterPoint} onTogether={setTogether} onError={onError} />}
+        {matchShown && !editingBackground && <MastersStems glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} locked={!!layer.glyphLocked} onWidth={setMasterWidth} onError={onError} />}
         {colourPaint && (
           <ColourPanel key={masterId} layer={layer} paint={colourPaint} glyph={glyph} masterId={master} glyphNames={glyphNames} masterCount={masterCount ?? 1} version={version} locked={!!layer.glyphLocked}
             onSave={savePaint} onPalette={(s) => { onStructureChanged?.(s); backend.glyphLayer(glyph, masterId).then(setLayer, onError); }} onCopy={() => setCopyingColours(true)} onError={onError} />

@@ -8,8 +8,8 @@ import { dropMouseFocus } from "./shared";
 
 const SAVED = "kernest.moveTogether";
 
-/** One coordinate, saved on Enter or on leaving the field. */
-function Coordinate({ axis, master, value, disabled, onSave }: { axis: "X" | "Y"; master: string; value: number; disabled: boolean; onSave: (v: number) => void }) {
+/** One number, saved on Enter or on leaving the field. */
+export function NumberField({ label, name, value, disabled, onSave }: { label: string; name: string; value: number; disabled: boolean; onSave: (v: number) => void }) {
   const save = (field: HTMLInputElement) => {
     const next = Number(field.value.replace(",", "."));
     if (field.value.trim() === "" || !Number.isFinite(next)) field.value = String(value);
@@ -17,8 +17,8 @@ function Coordinate({ axis, master, value, disabled, onSave }: { axis: "X" | "Y"
   };
   return (
     <label className="points-field">
-      <span className="k-caption muted" aria-hidden="true">{axis}</span>
-      <input key={value} className="metric-input" inputMode="numeric" aria-label={`${master} ${axis}`} defaultValue={value} disabled={disabled}
+      <span className="k-caption muted" aria-hidden="true">{label}</span>
+      <input key={value} className="metric-input" inputMode="numeric" aria-label={name} defaultValue={value} disabled={disabled}
         onBlur={(e) => save(e.currentTarget)} onKeyDown={(e) => { if (e.key === "Enter") save(e.currentTarget); }} />
     </label>
   );
@@ -89,7 +89,7 @@ export function MastersPoints({ glyph, masters, masterId, edited, paths, selecti
             <bdi className="points-name">{m.name}</bdi>
             {node
               ? (["X", "Y"] as const).map((axis) => (
-                <Coordinate key={axis} axis={axis} master={m.name} value={Math.round((axis === "X" ? node.x : node.y) * 100) / 100} disabled={locked || !!path.locked}
+                <NumberField key={axis} label={axis} name={`${m.name} ${axis}`} value={Math.round((axis === "X" ? node.x : node.y) * 100) / 100} disabled={locked || !!path.locked}
                   onSave={(v) => onMove(m.id, pi, ni, axis === "X" ? v : node.x, axis === "Y" ? v : node.y)} />
               ))
               : <span className="k-caption muted">{t("No matching point")}</span>}
