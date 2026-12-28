@@ -2663,3 +2663,21 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
 .compare-chip.is-off { background: var(--k-status-warning-subtle); color: var(--k-text-warning); }
 .compare-copy { display: flex; gap: var(--k-space-8); }
 .compare-copy .btn { flex: 1; white-space: normal; height: auto; min-height: 28px; }
+.masters-map .compare-side { overflow: auto; }
+.masters-map h3.k-label { margin: var(--k-space-8) 0 0; padding: 0 var(--k-space-8); }
+.map-axis { display: flex; justify-content: space-between; margin: 0; padding: 0 var(--k-space-8); }
+.map-picks { display: flex; gap: var(--k-space-8); }
+.map-plot { flex: none; padding: 8px; border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); }
+.map-plot svg { display: block; width: 100%; max-width: 780px; margin: 0 auto; touch-action: none; cursor: crosshair; fill: currentColor; font-size: 12px; user-select: none; }
+.map-ground { fill: var(--k-bg-subtle); stroke: var(--k-border-default); }
+.map-grid { stroke: var(--k-border-default); fill: none; }
+.map-master { fill: var(--k-bg-surface); stroke: var(--k-text-accent); stroke-width: 2; }
+.map-master-name { font-weight: 600; }
+.map-style { fill: var(--k-text-success); }
+.map-style-name { font-size: 11px; }
+.map-dot { fill: var(--k-text-accent); fill-opacity: 0.2; stroke: var(--k-text-accent); stroke-width: 2; }
+.map-dot-name { fill: var(--k-text-accent); font-weight: 600; font-size: 11px; }
+.map-cards { flex: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.map-card { margin: 0; padding: 16px; border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); display: flex; flex-direction: column; gap: 12px; }
+.map-art { height: 70px; fill: currentColor; }
+.masters-map .between-axis { flex: none; }
