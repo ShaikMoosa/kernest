@@ -494,8 +494,8 @@ pub fn fix(font: &Font, glyph: &str) -> R<(Font, usize)> {
     Ok((f, changed))
 }
 
-/// One shape of a glyph in two masters, for Masters › Compare. Shapes are
-/// numbered by their place in the first master.
+/// One shape of a glyph in two masters, for Masters › Compare. The first master's
+/// shapes come first, then any only the second has.
 #[derive(Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShapeMatch {
@@ -505,6 +505,73 @@ pub struct ShapeMatch {
     pub at: Option<usize>,
     /// Its point count there.
     pub other_points: Option<usize>,
+    /// What keeps the two from matching, apart from their places.
+    pub differs: Option<Differs>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Differs {
+    /// One path is closed and the other open.
+    Open,
+    Points,
+    /// The same number of points, but not the same lines and curves.
+    Types,
+    Direction,
+    Start,
+}
+
+fn differs(a: &Path, b: &Path) -> Option<Differs> {
+    if a.closed != b.closed {
+        return Some(Differs::Open);
+    }
+    if a.nodes.len() != b.nodes.len() {
+        return Some(Differs::Points);
+    }
+    let alike = pattern(&a.nodes) == pattern(&b.nodes);
+    match best_alignment(a, b) {
+        Some((true, ..)) => Some(Differs::Direction),
+        Some((_, rot, best, as_is))
+            if rot != 0 && (!alike || (as_is > SAME && best < BETTER * as_is)) =>
+        {
+            Some(Differs::Start)
+        }
+        _ => (!alike).then_some(Differs::Types),
+    }
+}
+
+/// Which path of `b` answers to each of `a` when they have different numbers of
+/// them: the nearest in place and size first. Places are measured against the
+/// advance width, so a missing shape doesn't shift where the others seem to be.
+fn nearest(a: &[&Path], b: &[&Path], a_width: f64, b_width: f64) -> Vec<Option<usize>> {
+    let place = |p: &Path, width: f64| {
+        let (x0, y0, x1, y1) = path_bounds(p);
+        let w = if width > 0.0 { width } else { 1000.0 };
+        [
+            (x0 + x1) / 2.0 / w,
+            (y0 + y1) / 2000.0,
+            (x1 - x0) / w,
+            (y1 - y0) / 1000.0,
+        ]
+    };
+    let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
+    for (i, p) in a.iter().enumerate() {
+        for (j, q) in b.iter().enumerate() {
+            let (p, q) = (place(p, a_width), place(q, b_width));
+            let apart = p.iter().zip(q).map(|(x, y)| (x - y).powi(2)).sum();
+            pairs.push((apart, i, j));
+        }
+    }
+    pairs.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut found = vec![None; a.len()];
+    let mut used = vec![false; b.len()];
+    for (_, i, j) in pairs {
+        if found[i].is_none() && !used[j] {
+            found[i] = Some(j);
+            used[j] = true;
+        }
+    }
+    found
 }
 
 /// Which shape of `glyph` in master `to` answers to each one in master `from`.
@@ -516,20 +583,37 @@ pub fn shape_matches(font: &Font, glyph: &str, from: &str, to: &str) -> Vec<Shap
         return Vec::new();
     };
     let (ap, bp) = (paths(a), paths(b));
-    let perm = better_order(&ap, &bp, a, b);
-    (0..ap.len().max(bp.len()))
-        .map(|j| {
-            let at = match &perm {
-                Some(perm) => perm.iter().position(|&k| k == j),
-                None => (j < bp.len()).then_some(j),
-            };
-            ShapeMatch {
-                points: ap.get(j).map(|p| p.nodes.len()),
-                at,
-                other_points: at.map(|i| bp[i].nodes.len()),
-            }
+    let found: Vec<Option<usize>> = if ap.len() != bp.len() {
+        nearest(&ap, &bp, a.width, b.width)
+    } else {
+        match better_order(&ap, &bp, a, b) {
+            Some(perm) => (0..ap.len())
+                .map(|j| perm.iter().position(|&k| k == j))
+                .collect(),
+            None => (0..ap.len()).map(Some).collect(),
+        }
+    };
+    let mut rows: Vec<ShapeMatch> = ap
+        .iter()
+        .zip(&found)
+        .map(|(p, &at)| ShapeMatch {
+            points: Some(p.nodes.len()),
+            at,
+            other_points: at.map(|i| bp[i].nodes.len()),
+            differs: at.and_then(|i| differs(p, bp[i])),
         })
-        .collect()
+        .collect();
+    rows.extend(
+        (0..bp.len())
+            .filter(|i| !found.contains(&Some(*i)))
+            .map(|i| ShapeMatch {
+                points: None,
+                at: Some(i),
+                other_points: Some(bp[i].nodes.len()),
+                differs: None,
+            }),
+    );
+    rows
 }
 
 /// Gives `glyph` in master `to` the shapes it has in master `from`; its width and
@@ -580,6 +664,40 @@ mod tests {
     }
 
     #[test]
+    fn a_matched_shape_says_what_still_differs() {
+        let (f, bold) = two_masters();
+        let first = |change: &dyn Fn(&mut Path)| {
+            let mut f = f.clone();
+            let layer = f.glyph_mut("O").unwrap().layer_mut(&bold).unwrap();
+            if let Shape::Path(p) = &mut layer.shapes[0] {
+                change(p);
+            }
+            shape_matches(&f, "O", "m01", &bold)[0].differs
+        };
+        assert_eq!(first(&|_| {}), None);
+        assert_eq!(
+            first(&|p| *p = pathops::reverse(p)),
+            Some(Differs::Direction)
+        );
+        assert_eq!(first(&|p| p.nodes.rotate_left(3)), Some(Differs::Start));
+        assert_eq!(first(&|p| p.closed = false), Some(Differs::Open));
+        assert_eq!(
+            first(&|p| {
+                p.nodes.pop();
+            }),
+            Some(Differs::Points)
+        );
+        // Every point on the curve: the same count, other segments.
+        assert_eq!(
+            first(&|p| {
+                let on = p.nodes.iter().find(|n| n.on_curve()).unwrap().kind;
+                p.nodes.iter_mut().for_each(|n| n.kind = on);
+            }),
+            Some(Differs::Types)
+        );
+    }
+
+    #[test]
     fn shapes_are_matched_and_copied_between_masters() {
         let (mut f, bold) = two_masters();
         let at = |f: &Font| -> Vec<Option<usize>> {
@@ -601,7 +719,7 @@ mod tests {
         let layer = f.glyph_mut("O").unwrap().layer_mut(&bold).unwrap();
         layer.shapes.pop();
         layer.width = 999.0;
-        assert_eq!(shape_matches(&f, "O", "m01", &bold)[1].at, None);
+        assert_eq!(at(&f), [None, Some(0)]);
         let next = copy_shapes(&f, "O", "m01", &bold).unwrap();
         let g = next.glyph("O").unwrap();
         assert_eq!(

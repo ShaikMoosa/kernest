@@ -135,7 +135,7 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onMore, onC
               <tbody>
                 {looks.slice(0, LISTED).map((m) => (
                   <tr key={m.glyph}>
-                    <td>{masters[0] && <Thumb glyph={m.glyph} master={masters[0]} version={version * 1000 + fixes} />}</td>
+                    <td><Thumb glyph={m.glyph} master={first} version={version * 1000 + fixes} /></td>
                     <td><button type="button" className="compare-pick" aria-pressed={shown === m.glyph} onClick={() => setPicked(m.glyph)}><bdi>{m.glyph}</bdi></button></td>
                     <td>{translateMessage(m.message)}</td>
                     <td className="compare-actions">

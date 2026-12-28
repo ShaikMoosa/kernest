@@ -2776,6 +2776,8 @@ export interface ShapeMatch {
   /** Its place among the second master's shapes, from 0. */
   at: number | null;
   otherPoints: number | null;
+  /** What keeps the two from matching, apart from their places. */
+  differs: "open" | "points" | "types" | "direction" | "start" | null;
 }
 
 /** One segment in the master compatibility view (Handbook 10.5.4). */

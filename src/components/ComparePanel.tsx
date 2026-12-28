@@ -106,7 +106,11 @@ export function ComparePanel({ glyph, pair, version, blocks, busy, onCopy, onErr
           {shapes.map((s, i) => {
             const note = s.points === null ? t("Only in {name}", { name: b.name })
               : s.at === null ? t("Not in {name}", { name: b.name })
-              : s.points !== s.otherPoints ? t("{n} points in {name}", { n: s.otherPoints ?? 0, name: b.name })
+              : s.differs === "open" ? t("Open in one master only")
+              : s.differs === "points" ? t("{n} points in {name}", { n: s.otherPoints ?? 0, name: b.name })
+              : s.differs === "types" ? t("Lines and curves differ")
+              : s.differs === "direction" ? t("Runs the other way in {name}", { name: b.name })
+              : s.differs === "start" ? t("Starts elsewhere in {name}", { name: b.name })
               : s.at !== i ? t("Is {n} in {name}", { n: s.at + 1, name: b.name })
               : null;
             return (
