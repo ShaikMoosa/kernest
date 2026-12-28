@@ -9,6 +9,10 @@ const PLOT = { x: 60, y: 30, w: 600, h: 380 };
 /** How many masters get a line of text under the map. */
 const CARDS = 6;
 
+/** How finely an axis is moved and shown: whole numbers, or decimals on a short range. */
+const stepOf = (a: Axis) => (a.max - a.min > 20 ? 1 : a.max - a.min > 2 ? 0.1 : 0.01);
+const rounded = (a: Axis, v: number) => Number(v.toFixed(stepOf(a) === 1 ? 0 : stepOf(a) === 0.1 ? 1 : 2));
+
 /** A line of text at a master, or at any place between them. */
 function Sample({ text, masterId, location, version, label }: { text: string; masterId: string; location?: Location; version: number; label: string }) {
   const [layout, setLayout] = useState<TextLayout | null>(null);
@@ -62,7 +66,7 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onErro
       if (!live) return;
       setInfo(i);
       // Halfway, so the dot starts on none of the masters.
-      setPlace((old) => Object.fromEntries(i.axes.map((a) => [a.tag, Math.min(a.max, Math.max(a.min, old[a.tag] ?? Math.round((a.min + a.max) / 2)))])));
+      setPlace((old) => Object.fromEntries(i.axes.map((a) => [a.tag, Math.min(a.max, Math.max(a.min, old[a.tag] ?? rounded(a, (a.min + a.max) / 2)))])));
     }, onError);
     return () => { live = false; };
   }, [version, onError]);
@@ -77,16 +81,21 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onErro
     x: PLOT.x + (across ? share(across, value(l, across)) : 0.5) * PLOT.w,
     y: PLOT.y + (up ? 1 - share(up, value(l, up)) : 0.5) * PLOT.h,
   });
-  const figures = (l: Location) => [across, up].flatMap((a) => (a ? [Math.round(value(l, a))] : [])).join(" · ");
+  const figures = (l: Location) => [across, up].flatMap((a) => (a ? [rounded(a, value(l, a))] : [])).join(" · ");
+  /** The same place on every axis, shown or not. */
+  const samePlace = (x: Location, y: Location) => axes.every((a) => Math.abs(value(x, a) - value(y, a)) < stepOf(a) / 2);
   const masters = (info?.masters ?? []).map((m) => ({ id: m.id, name: m.name, at: userOf(m.location) }));
-  const taken = masters.map((m) => figures(m.at));
-  const styles = (info?.instances ?? []).map((i) => ({ name: i.name, at: userOf(i.location) })).filter((i) => !taken.includes(figures(i.at)));
+  const styles = (info?.instances ?? []).map((i) => ({ name: i.name, at: userOf(i.location) })).filter((i) => !masters.some((m) => samePlace(m.at, i.at)));
+  // Masters that differ only on an axis the map doesn't show share a circle and its name.
+  const circles = [...new Set(masters.map((m) => figures(m.at)))].map((spot) => masters.filter((m) => figures(m.at) === spot));
+  /** A name near the right edge goes to the left of its mark, so it isn't cut off. */
+  const beside = (x: number, gap: number) => (x > PLOT.x + PLOT.w * 0.75 ? { x: x - gap, textAnchor: "end" as const } : { x: x + gap });
 
   const moveTo = (e: ReactPointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const scale = 780 / box.width;
     const unit = (v: number) => Math.min(1, Math.max(0, v));
-    const along = (a: Axis, f: number) => Math.round(a.min + unit(f) * (a.max - a.min));
+    const along = (a: Axis, f: number) => rounded(a, a.min + unit(f) * (a.max - a.min));
     setPlace((old) => ({
       ...old,
       ...(across ? { [across.tag]: along(across, ((e.clientX - box.left) * scale - PLOT.x) / PLOT.w) } : {}),
@@ -150,20 +159,22 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onErro
                 <rect x={PLOT.x} y={PLOT.y} width={PLOT.w} height={PLOT.h} rx={8} className="map-ground" />
                 {[0.25, 0.5, 0.75].map((f) => <path key={f} className="map-grid" d={`M${PLOT.x + f * PLOT.w} ${PLOT.y}v${PLOT.h}M${PLOT.x} ${PLOT.y + f * PLOT.h}h${PLOT.w}`} />)}
                 {styles.map((s, i) => {
-                  const p = point(s.at);
+                  // Under a master it would be hidden (they differ on another axis), so it sits just below.
+                  const spot = point(s.at);
+                  const p = circles.some((here) => figures(here[0].at) === figures(s.at)) ? { x: spot.x, y: spot.y + 16 } : spot;
                   return (
                     <g key={i}>
                       <rect x={p.x - 5} y={p.y - 5} width={10} height={10} transform={`rotate(45 ${p.x} ${p.y})`} className="map-style" />
-                      <text x={p.x + 12} y={p.y + 4} className="map-style-name">{s.name}</text>
+                      <text {...beside(p.x, 12)} y={p.y + 4} className="map-style-name">{s.name}</text>
                     </g>
                   );
                 })}
-                {masters.map((m) => {
-                  const p = point(m.at);
+                {circles.map((here) => {
+                  const p = point(here[0].at);
                   return (
-                    <g key={m.id}>
+                    <g key={here[0].id}>
                       <circle cx={p.x} cy={p.y} r={7} className="map-master" />
-                      <text x={p.x + 14} y={p.y - 8} className="map-master-name">{m.name}</text>
+                      <text {...beside(p.x, 14)} y={p.y - 8} className="map-master-name">{here.map((m) => m.name).join(", ")}</text>
                     </g>
                   );
                 })}
@@ -176,8 +187,8 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onErro
             {axes.map((a) => (
               <label key={a.tag} className="between-axis">
                 <bdi>{a.name}</bdi>
-                <input type="range" min={a.min} max={a.max} step={1} value={Math.round(value(place, a))} onChange={(e) => setPlace({ ...place, [a.tag]: Number(e.target.value) })} />
-                <span className="k-code">{Math.round(value(place, a))}</span>
+                <input type="range" min={a.min} max={a.max} step={stepOf(a)} value={rounded(a, value(place, a))} onChange={(e) => setPlace({ ...place, [a.tag]: Number(e.target.value) })} />
+                <span className="k-code">{rounded(a, value(place, a))}</span>
               </label>
             ))}
           </>
