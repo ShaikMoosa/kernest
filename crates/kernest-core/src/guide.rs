@@ -799,6 +799,38 @@ mod tests {
     }
 
     #[test]
+    fn italic_letters_from_o_and_h_are_spaced_along_the_slant() {
+        let mut font = italic_font();
+        let id = font.masters[0].id.clone();
+        let tan = 12f64.to_radians().tan();
+        for name in ["o", "H"] {
+            for shape in &mut font.glyph_mut(name).unwrap().layers[0].shapes {
+                if let Shape::Path(p) = shape {
+                    *p = sheared(p, tan);
+                }
+            }
+        }
+        let spacing = |l: &Layer| crate::geometry::sidebearings(&font, l).unwrap();
+        let of = |name: &str| spacing(font.glyph(name).unwrap().layer(&id).unwrap());
+        let (n, o, h) = (of("n"), of("o"), of("H"));
+        // The stem side takes n's space, the round side o's; open arms take less.
+        for (letter, left, right) in [
+            ("b", n.0, o.1),
+            ("d", o.0, n.1),
+            ("p", n.0, o.1),
+            ("q", o.0, n.1),
+            ("E", h.0, h.1 * 0.6),
+            ("F", h.0, h.1 * 0.6),
+        ] {
+            let made = spacing(&layer(&font, letter, &id).unwrap());
+            assert!(
+                (made.0 - left).abs() < 2.0 && (made.1 - right).abs() < 2.0,
+                "{letter}: {made:?}, not {left} {right}"
+            );
+        }
+    }
+
+    #[test]
     fn refuses_without_o_or_a_crossbar() {
         let mut font = sample_font();
         font.glyph_mut("o").unwrap().layers[0].shapes.clear();

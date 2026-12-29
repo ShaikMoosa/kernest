@@ -47,7 +47,11 @@ function NumberField({ label, value, onCommit }: { label: string; value: number 
 
 export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric, onClose }: Props) {
   const [report, setReport] = useState<GuideReport | null>(null);
-  const [picked, setPicked] = useState("n");
+  // Kept, so coming back from drawing the source letter lands on its group.
+  const [picked, setPicked] = useState(() => {
+    const kept = localStorage.getItem("kernest.guideGroup");
+    return kept && kept in GROUP ? kept : "n";
+  });
   const [stem, setStem] = useState<{ glyph: string; width: number } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -144,7 +148,7 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric, onClos
           <span className="guide-thumbs">{report.groups.map((g) => g.outline && thumb(g.source, g.outline.svg, g.outline.width, false))}</span>
         </div>
         {report.groups.map((g, i) => (
-          <button key={g.source} type="button" className="guide-group" aria-current={g.source === group.source ? "step" : undefined} onClick={() => { setPicked(g.source); setProblem(null); }}>
+          <button key={g.source} type="button" className="guide-group" aria-current={g.source === group.source ? "step" : undefined} onClick={() => { setPicked(g.source); localStorage.setItem("kernest.guideGroup", g.source); setProblem(null); }}>
             <span className="row"><span className="k-label">{i + 2}. {t("Made from {name}", { name: g.source })}</span><span className="k-caption muted">{t("{done} of {total}", { done: g.letters.filter((l) => l.drawn).length, total: g.letters.length })}</span></span>
             <span className="k-caption muted">{t(GROUP[g.source].same)}</span>
             <span className="guide-thumbs">{g.letters.map((l) => thumb(l.name, l.svg, l.width, !l.drawn))}</span>
