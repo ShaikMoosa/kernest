@@ -558,4 +558,6 @@ export const DYNAMIC_KEYS = [
   "No upright stems were found in these glyphs.",
   "Type a thickness between 1 and half the font's size.",
   "No flat bars were found in these glyphs.",
+  "That thickness would fold the outline of \"{name}\" over itself. Try another.",
+  "\"{name}\" isn't drawn the same way in every master. Change this master only.",
 ];

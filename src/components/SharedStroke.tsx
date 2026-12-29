@@ -38,7 +38,12 @@ export function SharedStroke({ stroke, font, names, allMasters, onChanged }: Pro
     let old = false;
     backend.stemPlan(stroke, pick, chosen.split("\n"), font.masterId, wanted, allMasters).then(
       (next) => { if (!old) { setReport(next); setProblem(null); } },
-      (e) => { if (!old) setProblem(translateMessage(errorMessage(e))); },
+      (e) => {
+        if (old) return;
+        setProblem(translateMessage(errorMessage(e)));
+        // Don't leave the last thickness's preview under the message.
+        setReport((r) => r && { ...r, previews: [] });
+      },
     );
     return () => { old = true; };
   }, [stroke, pick, chosen, font, wanted, allMasters]);
@@ -83,7 +88,7 @@ export function SharedStroke({ stroke, font, names, allMasters, onChanged }: Pro
       <label className="field">
         <span className="field-label">{title}</span>
         <input className="input" inputMode="decimal" value={text} placeholder={String(Math.round(report.current))}
-          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") apply(); }} />
+          onChange={(e) => { setText(e.target.value); setProblem(null); }} onKeyDown={(e) => { if (e.key === "Enter") apply(); }} />
       </label>
       <p className="k-caption muted">{flat
         ? tn(report.stems, "{n} matching bar. Heights and spacing stay.", "{n} matching bars move together. Heights and spacing stay.")

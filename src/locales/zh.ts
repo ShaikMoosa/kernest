@@ -4585,4 +4585,6 @@ export const zh: Dict = {
   "{width} thick ({n} bars)": "粗细 {width}（{n} 个）",
   "{n} matching bars move together. Heights and spacing stay.": "{n} 个匹配的横笔画一起变化。高度和间距保持不变。",
   "{n} glyphs have no matching bar and stay as they are.": "{n} 个字形没有匹配的横笔画，保持原样。",
+  "That thickness would fold the outline of \"{name}\" over itself. Try another.": "该粗细会使“{name}”的轮廓自身交叠。请换一个数值。",
+  "\"{name}\" isn't drawn the same way in every master. Change this master only.": "“{name}”在各主控中的画法不同。请只修改当前主控。",
 };

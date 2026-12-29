@@ -3165,7 +3165,7 @@ impl Stroke {
     ) -> Result<kernest_core::stems::Plan, String> {
         match self {
             Stroke::Upright => kernest_core::stems::plan(font, glyphs, master_id, all_masters),
-            Stroke::Flat => kernest_core::bars::plan(font, glyphs, master_id, pick, all_masters),
+            Stroke::Flat => kernest_core::bars::plan(font, glyphs, master_id, pick),
         }
     }
 

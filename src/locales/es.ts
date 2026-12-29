@@ -4749,4 +4749,6 @@ export const es: Dict = {
   "{width} thick ({n} bars)": { one: "{width} de grosor ({n} barra)", other: "{width} de grosor ({n} barras)" },
   "{n} matching bars move together. Heights and spacing stay.": { one: "{n} barra coincidente. Las alturas y el espaciado se mantienen.", other: "{n} barras coincidentes se mueven juntas. Las alturas y el espaciado se mantienen." },
   "{n} glyphs have no matching bar and stay as they are.": { one: "{n} glifo no tiene una barra coincidente y se queda igual.", other: "{n} glifos no tienen una barra coincidente y se quedan igual." },
+  "That thickness would fold the outline of \"{name}\" over itself. Try another.": "Con ese grosor el contorno de «{name}» se cruzaría consigo mismo. Prueba otro.",
+  "\"{name}\" isn't drawn the same way in every master. Change this master only.": "«{name}» no está dibujado igual en todos los másteres. Cambia solo este máster.",
 };

@@ -217,7 +217,7 @@ Only straight stems are changed. Round strokes, slanted strokes such as those of
 
 **Flat bars** sits under Upright stems in **Shared shapes** and changes the horizontal strokes: crossbars, arms and slab serifs. When the selected glyphs have bars of different thicknesses, such as serifs of 70 and a crossbar of 82, pick the one to change under **Which bars**; Kernest starts with the commonest. Type a new thickness, **Preview**, then **Apply**. It is one undo step.
 
-Heights, widths and spacing stay. A bar on the baseline or at the descender grows upwards, one at the x-height, cap height or ascender grows downwards, and any other grows both ways. Points that sit level with a bar's edge move with it. **This master**, **All masters** and composites work as for stems.
+Heights, widths and spacing stay. A bar on the baseline or at the descender grows upwards, one at the x-height, cap height or ascender grows downwards, and any other grows both ways. Points that sit level with a bar's edge move with it. Composites work as for stems. **All masters** moves the same points in every master, so the same bar changes everywhere, each by as much; a glyph drawn with different points in another master is refused, so change one master at a time. A thickness that would make an outline cross over itself is refused too.
 
 Only straight, level strokes are changed: round tops and bottoms, diagonals and strokes hidden by an overlapping shape are left alone.
 
