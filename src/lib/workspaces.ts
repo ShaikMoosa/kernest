@@ -7,8 +7,10 @@ export type Workspace = "glyphs" | "draw" | "space" | "masters" | "font";
  * drawing a glyph, `infoGroup` the Font settings page last picked, and `sideBySide`
  * whether glyphs are drawn with their masters beside each other.
  */
-export function workspaceOf(active: string | null, editing: boolean, infoGroup: string, sideBySide = false): Workspace {
+export function workspaceOf(active: string | null, editing: boolean, infoGroup: string, sideBySide = false): Workspace | null {
   if (active === null) return "glyphs";
+  // Settings belongs to none of the five.
+  if (active === "settings") return null;
   if (active === "kerning" || active === "groups" || active === "preview") return "space";
   if (active === "export") return "font";
   if (active === "info") return infoGroup === "masters" ? "masters" : "font";

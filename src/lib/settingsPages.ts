@@ -2,17 +2,40 @@
 
 import { t } from "./i18n";
 
-/** The tabs of the Settings dialog. */
-export const settingsTabs = () => [
-  { id: "appearance", label: t("Appearance") },
-  { id: "user", label: t("Files and backups") },
-  { id: "updates", label: t("Updates") },
-  { id: "samples", label: t("Sample strings") },
-  { id: "glyphdata", label: t("Glyph data") },
-  { id: "plugins", label: t("Plug-ins") },
-  { id: "shortcuts", label: t("Keyboard shortcuts") },
-  { id: "python", label: t("Python") },
-] as const;
+/** The tabs of the Settings dialog, or the pages of the new layout's Settings. */
+export const settingsTabs = (newLayout = false) => newLayout
+  ? [
+    { id: "appearance", label: t("Look") },
+    { id: "editor", label: t("Glyph editor") },
+    { id: "user", label: t("Files and backups") },
+    { id: "shortcuts", label: t("Shortcuts") },
+    { id: "samples", label: t("Sample texts") },
+    { id: "plugins", label: t("Plug-ins and scripts") },
+    { id: "updates", label: t("Updates") },
+    // The two "For experts" pages come last.
+    { id: "python", label: t("Python") },
+    { id: "glyphdata", label: t("Glyph data") },
+  ] as const
+  : [
+    { id: "appearance", label: t("Appearance") },
+    { id: "user", label: t("Files and backups") },
+    { id: "updates", label: t("Updates") },
+    { id: "samples", label: t("Sample strings") },
+    { id: "glyphdata", label: t("Glyph data") },
+    { id: "plugins", label: t("Plug-ins") },
+    { id: "shortcuts", label: t("Keyboard shortcuts") },
+    { id: "python", label: t("Python") },
+  ] as const;
+
+/** The settings of the new layout's pages, so "Find a setting" can go straight to one. */
+export const settingsIndex = (): { page: string; labels: string[] }[] => [
+  { page: "appearance", labels: [t("Theme"), t("Interface size"), t("Points"), t("Language"), t("Simple mode"), t("Show Unicode under letters"), t("Show tips while I work"), t("New layout (preview)"), t("Canvas colours"), t("Keep the glyph editor light"), t("Keep text light"), t("Sample texts"), t("Snap"), t("Text width"), t("Text direction follows the language")] },
+  { page: "editor", labels: [t("Handle size"), t("Snap distance (px)"), t("Text line width (1/1000 em)"), t("Canvas colours"), t("Restore standard appearance")] },
+  { page: "user", labels: [t("Keep glyph names from imported files"), t("Turn off automatic alignment for imported files"), t("Back up every (minutes, 0 = never)"), t("Backups kept per font"), t("Open Backups Folder"), t("Open Logs Folder")] },
+  { page: "shortcuts", labels: [t("Search actions"), t("Reset All")] },
+  { page: "plugins", labels: [t("Open Plugins Folder"), t("Scripts")] },
+  { page: "python", labels: [t("Custom Python path"), t("Open the console only when a script prints something or fails")] },
+];
 
 /** What a page of the new layout holds under the names the old one gives it, for search. */
 export const formerNames = (id: string): string[] => ({

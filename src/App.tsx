@@ -1853,7 +1853,7 @@ export default function App() {
     openMacro,
     togglePreview,
     openPreviewWindow,
-    setSettingsOpen,
+    openSettings: () => openSettingsAt(),
   });
   const runRef = useRef(run);
   useEffect(() => { runRef.current = run; });
@@ -1943,7 +1943,7 @@ export default function App() {
   // Long names would crowd the tabs off the bar.
   const masterNames = font?.masters.map((m) => m.name) ?? [];
   const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
-  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "info" ? t("Font settings")
+  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "settings" ? t("Settings") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
@@ -2025,10 +2025,15 @@ export default function App() {
     const w = getCurrentWindow();
     await w.setFullscreen(!(await w.isFullscreen()));
   };
-  const openSettingsAt = (tab?: SettingsTab) => { setSettingsTab(tab); setSettingsOpen(true); };
+  // The new layout shows a page of its own (on the one last open); the old one, and a window
+  // with no font, show the dialog.
+  const openSettingsAt = (tab?: SettingsTab) => {
+    if (newLayout && font) { if (tab) setSettingsTab(tab); openTab("settings"); }
+    else { setSettingsTab(tab === "editor" ? "appearance" : tab); setSettingsOpen(true); }
+  };
   // The settings pages search can open: the app's own, and the font's when one is open.
   const searchPlaces = (): SettingsPlace[] => [
-    ...settingsTabs().map(({ id, label }) => ({ path: t("Settings"), label, onSelect: () => openSettingsAt(id) })),
+    ...settingsTabs(newLayout && !!font).map(({ id, label }) => ({ path: t("Settings"), label, onSelect: () => openSettingsAt(id) })),
     // The new name, with the old one still findable.
     ...(font ? infoGroups(newLayout).map(({ id, label }) => ({ path: t("Font settings"), label, oldNames: newLayout ? formerNames(id) : [], onSelect: () => openInfoAt(id) })) : []),
     // The new layout's search also goes straight to a field, with the page filtered to it.
@@ -2225,6 +2230,29 @@ export default function App() {
     ];
   };
 
+  /** What the Settings dialog and the new layout's Settings page both take. */
+  const settingsProps = {
+    settings: settings,
+    theme: theme,
+    language: lang,
+    updateInfo: updateInfo,
+    onAppearance: changeAppearance,
+    onUser: changeUser,
+    onToggleUpdates: toggleUpdates,
+    onToggleBeta: async (beta: boolean) => { setSettings(await backend.setUpdateBeta(beta)); },
+    onCheckUpdates: checkForUpdates,
+    plugins: plugins,
+    scripts: scripts,
+    onSetPluginEnabled: setPluginEnabled,
+    onSetShortcut: setShortcut,
+    onResetShortcuts: resetShortcuts,
+    menuActions: actions,
+    onSetPythonPath: setPythonPath,
+    onOpenPluginsFolder: openPluginsFolder,
+    onReloadPlugins: reloadPlugins,
+    onGlyphDataReloaded: () => { if (font) refreshAll(font.masterId).catch(fail); },
+  };
+
   return (
     <div className={`app${viewClasses}`}>
       <TitleBar title={title} menus={withShortcuts(menus, settings.shortcuts)} onSearch={() => setMenuSearch(true)} />
@@ -2358,6 +2386,10 @@ export default function App() {
                 <ExportScreen key={font.path ?? font.familyName} fontPath={font.path} version={docVersion} masterId={font.masterId} visible={active === id && !comparing} onChanged={onStructureChanged}
                   onExported={() => recordMilestone("exported")} onFontInfo={() => openTab("info")} onGlyph={openGlyph} onExportUfo={() => setExportingUfo(true)} onSaveGlyphs={() => { saveAsGlyphs(); }}
                   onUpdateSpacing={() => { updateMetrics(); }} onAddDesigner={() => openInfoAt("general", t("Designer"))} />
+              ) : id === "settings" ? (
+                // Drawn only while in front, so a shortcut being recorded never takes keys elsewhere.
+                active === id && !comparing && <SettingsDialog {...settingsProps} initialTab={settingsTab} onClose={() => closeTabRemembered(id)}
+                  page={{ onTab: setSettingsTab, onboarding: settings.onboarding, onOnboarding: changeOnboarding }} />
               ) : id === "preview" ? (
                 <PreviewScreen visible={active === id} source={previewSource} masterId={font.masterId} version={docVersion} glyph={lastGlyph} paragraph={paragraphAsked} onOpenGlyph={openGlyph}
                   onOpenWindow={isTauri ? openPreviewWindow : undefined} />
@@ -2593,29 +2625,7 @@ export default function App() {
       <FontSourceHost />
       <Tooltips />
       {settingsOpen && (
-        <SettingsDialog
-          initialTab={settingsTab}
-          settings={settings}
-          theme={theme}
-          language={lang}
-          updateInfo={updateInfo}
-          onAppearance={changeAppearance}
-          onUser={changeUser}
-          onToggleUpdates={toggleUpdates}
-          onToggleBeta={async (beta) => { setSettings(await backend.setUpdateBeta(beta)); }}
-          onCheckUpdates={checkForUpdates}
-          plugins={plugins}
-          scripts={scripts}
-          onClose={() => { setSettingsOpen(false); setSettingsTab(undefined); }}
-          onSetPluginEnabled={setPluginEnabled}
-          onSetShortcut={setShortcut}
-          onResetShortcuts={resetShortcuts}
-          menuActions={actions}
-          onSetPythonPath={setPythonPath}
-          onOpenPluginsFolder={openPluginsFolder}
-          onReloadPlugins={reloadPlugins}
-          onGlyphDataReloaded={() => { if (font) refreshAll(font.masterId).catch(fail); }}
-        />
+        <SettingsDialog {...settingsProps} initialTab={settingsTab} onClose={() => { setSettingsOpen(false); setSettingsTab(undefined); }} />
       )}
       {compare && (
         <CompareDialog report={compare} only={compareOnly} currentFamily={font?.familyName ?? ""} onClose={() => { setCompare(null); setCompareOnly(undefined); }} onOpenGlyph={openGlyph} onUse={useCompared} />

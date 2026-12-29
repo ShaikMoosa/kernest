@@ -78,7 +78,7 @@ export interface CommandContext {
   openMacro: () => void;
   togglePreview: () => void;
   openPreviewWindow: () => void;
-  setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  openSettings: () => void;
 }
 
 /** What each command with a shortcut id does. */
@@ -110,7 +110,7 @@ export function shortcutCommands({
   openMacro,
   togglePreview,
   openPreviewWindow,
-  setSettingsOpen,
+  openSettings,
 }: CommandContext): Record<string, () => void> {
   return {
     "new-font": showNewFont,
@@ -149,7 +149,7 @@ export function shortcutCommands({
     "select-sample": () => sendSampleCommand(0),
     "next-sample": () => sendSampleCommand(1),
     "previous-sample": () => sendSampleCommand(-1),
-    "settings": () => setSettingsOpen(true),
+    "settings": () => openSettings(),
     "duplicate": () => sendEditCommand("duplicate"),
   };
 }
