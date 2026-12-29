@@ -23,6 +23,8 @@ In the sample font, **A** and **V** are empty with their shape in the background
 
 The first time you open Kernest it shows a **Welcome** window. Pick what describes you best — *New to type design* turns on the guided tour, *I've used other font editors* skips it — then choose how to start: a new font, an existing `.kernest` font, the sample font, or an import from another app. You can reopen the Welcome window later from **Help › Welcome to Kernest**.
 
+With **New layout (preview)** switched on, Welcome is one page under the menu bar instead of a window: pick how to start, then set **I am** (**New to type design** or **Experienced**), **Shortcuts like**, **Theme** and **Language**, and click **Continue**, or **Skip**. **Help › Welcome to Kernest** shows it again.
+
 The **Start window** lists your recent fonts by file name and folder; type in the search box and use ↑/↓ and Enter to open one. Its side panel links to this Handbook, the keyboard shortcuts and what's new, and shows "Up to date" when update checks are on. Untick **Show at launch** (here or in the Welcome window) and Kernest reopens your most recent font when it starts instead. Right-click a font to open it, show it in Explorer or remove it from the list.
 
 ### The New Font wizard

@@ -65,6 +65,7 @@ import { ScriptDialog } from "./components/ScriptDialog";
 import { PluginFilterDialog } from "./components/PluginFilterDialog";
 import { PluginManagerDialog } from "./components/PluginManagerDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
+import { WelcomePage } from "./components/WelcomePage";
 import { CompareDialog, type CompareValue, CompareMastersDialog, type Section as CompareSection } from "./components/CompareDialog";
 import { MastersCompare } from "./components/MastersCompare";
 import { MastersMap } from "./components/MastersMap";
@@ -2253,6 +2254,8 @@ export default function App() {
     onGlyphDataReloaded: () => { if (font) refreshAll(font.masterId).catch(fail); },
   };
 
+  const welcoming = settingsReady && !settings.onboarding.welcomeDone;
+
   return (
     <div className={`app${viewClasses}`}>
       <TitleBar title={title} menus={withShortcuts(menus, settings.shortcuts)} onSearch={() => setMenuSearch(true)} />
@@ -2281,6 +2284,9 @@ export default function App() {
             }}>{updating ? t("Downloading…") : t("Download & install")}</button>
         </div>
       )}
+      {welcoming && newLayout && <WelcomePage appearance={settings.appearance} theme={theme} language={lang} onAppearance={changeAppearance} onComplete={finishWelcome} />}
+      {/* Kept, but hidden and out of the keyboard's reach, while the Welcome page is up. */}
+      <div className="app-body" hidden={welcoming && newLayout}>
       {font ? (
         <>
           <div className={`commandbar${newLayout ? " has-workspaces" : ""}`}>
@@ -2437,6 +2443,7 @@ export default function App() {
           onWhatsNew={() => { openExternal(`${REPO_URL}/releases/latest`).catch(fail); }}
         />
       )}
+      </div>
       {about && <AboutDialog onClose={() => setAbout(false)} />}
       {family && <FamilyDialog report={family} onClose={() => setFamily(null)} />}
       {savePrompt && (
@@ -2516,7 +2523,7 @@ export default function App() {
           onApply={applyFeatureImport}
         />
       )}
-      {settingsReady && !settings.onboarding.welcomeDone && <WelcomeDialog onComplete={finishWelcome} />}
+      {welcoming && !newLayout && <WelcomeDialog onComplete={finishWelcome} />}
       {glyphSets && (
         <NewFontDialog
           sets={glyphSets}
