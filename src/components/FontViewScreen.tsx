@@ -5,7 +5,7 @@ import { GlyphPropertiesFields, ColorLabelPicker } from "./GlyphPropertiesFields
 import { labelCss, labelKey, labelName } from "../lib/colorLabels";
 import { backend, errorMessage, type DocStatus, type FontView, type ColorLabel, type GlyphFilter, type GlyphProperty, type GlyphSummary, type LanguageCoverage, type MissingGlyph } from "../lib/backend";
 import { SearchIcon } from "./Icons";
-import { t, tn } from "../lib/i18n";
+import { t, tn, translateMessage } from "../lib/i18n";
 import { ColorGlyph } from "./ColorGlyph";
 import { CellImage } from "./CellImage";
 import { GlyphListView, type DragHandlers, type ListEdit } from "./GlyphListView";
@@ -13,6 +13,9 @@ import { SmartFilterDialog } from "./SmartFilterDialog";
 import { BatchMenu } from "./BatchMenu";
 import { GlyphSelectionBar } from "./GlyphSelectionBar";
 import { GlyphPanel } from "./GlyphPanel";
+import { GlyphBoard } from "./GlyphBoard";
+import { boardGroups } from "../lib/board";
+import { notDrawn, sameWidth, usesPart } from "../lib/similar";
 import type { EffectsHost } from "./editor/EffectsPanel";
 import { useNewLayout } from "../lib/mode";
 import { FontPalette } from "./FontPalette";
@@ -193,7 +196,11 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   // Search with a regular expression (SMO-56, Handbook 5.6.1, 18.2); remembered.
   const [useRegex, setUseRegex] = useState(() => localStorage.getItem("kernest.searchRegex") === "1");
   const [selection, setSelection] = useState<Set<string>>(new Set());
-  const [mode, setMode] = useState<"grid" | "list">(() => (localStorage.getItem("kernest.fontViewMode") === "list" ? "list" : "grid"));
+  const [pickedMode, setMode] = useState<"grid" | "list" | "board">(() => {
+    const kept = localStorage.getItem("kernest.fontViewMode");
+    return kept === "list" || kept === "board" ? kept : "grid";
+  });
+  const [zoom, setZoom] = useState(() => Math.min(300, Math.max(50, Number(localStorage.getItem("kernest.boardZoom")) || 100)));
   const [cellSize, setCellSize] = useState(() => Math.min(160, Math.max(64, Number(localStorage.getItem("kernest.cellSize")) || 84)));
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
   const [filterMatch, setFilterMatch] = useState<Set<string> | null>(null);
@@ -210,6 +217,8 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   const [menu, setMenu] = useState<{ x: number; y: number; names: string[]; copyOnly?: boolean; from?: HTMLElement } | null>(null);
   const closeMenu = useCallback(() => setMenu((m) => { m?.from?.focus(); return null; }), []);
   const newLayout = useNewLayout();
+  // The board belongs to the new layout.
+  const mode = pickedMode === "board" && !newLayout ? "grid" : pickedMode;
 
   // Coverage follows the glyph set; the Missing list loads only for the open language.
   useEffect(() => {
@@ -364,17 +373,64 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
     else if (edit.kind === "metricsKey") onSetMetricsKey?.(edit.glyph, edit.metric, edit.key);
     else onSetTags?.(edit.glyph, edit.tags);
   }
-  function switchMode(m: "grid" | "list") {
+  function switchMode(m: "grid" | "list" | "board") {
     setMode(m);
     localStorage.setItem("kernest.fontViewMode", m);
+  }
+  function zoomBoard(v: number) {
+    const next = Math.min(300, Math.max(50, v));
+    setZoom(next);
+    localStorage.setItem("kernest.boardZoom", String(next));
   }
   function resizeCells(v: number) {
     setCellSize(v);
     localStorage.setItem("kernest.cellSize", String(v));
   }
 
+  // The board lists its groups one after another, so its Shift+click and Ctrl+A follow that order.
+  const groups = useMemo(() => (mode === "board" ? boardGroups(ordered, CATEGORY_ORDER) : []), [mode, ordered]);
+  const laidOut = useMemo(() => (mode === "board" ? groups.flatMap(([, g]) => g) : ordered), [mode, groups, ordered]);
   function select(g: GlyphSummary, e: React.MouseEvent) {
-    setSelection((prev) => clickSelection(prev, ordered.map((x) => x.name), g.name, { ctrl: e.ctrlKey, shift: e.shiftKey }));
+    setSelection((prev) => clickSelection(prev, laidOut.map((x) => x.name), g.name, { ctrl: e.ctrlKey, shift: e.shiftKey }));
+  }
+
+  // Select similar (SMO-541). Its message stays only while the selection it made does.
+  const [similarNote, setSimilarNote] = useState<{ text: string; of: Set<string> } | null>(null);
+  // What a slow search was asked about, so a later click isn't overwritten.
+  const asked = useRef({ selection, masterId: font.masterId });
+  asked.current = { selection, masterId: font.masterId };
+
+  /** Selects `names`, bringing back any that a filter or the search hides. */
+  function selectSimilar(next: Set<string>, text: string) {
+    if (ordered.length < font.glyphs.length) {
+      const visible = new Set(ordered.map((g) => g.name));
+      if ([...next].some((n) => !visible.has(n))) {
+        setCategory("All"); setSubcategory(null); setAlsoCategories(new Set());
+        setActiveFilter(null); setColorFilter(null); setQuery("");
+      }
+    }
+    setSelection(next);
+    setSimilarNote({ text, of: next });
+  }
+  function addSimilar(found: string[]) {
+    const more = found.filter((n) => !selection.has(n)).length;
+    selectSimilar(new Set([...selection, ...found]), more ? tn(more, "{n} more glyph selected", "{n} more glyphs selected") : t("No other glyph matches."));
+  }
+  async function sameStem() {
+    const from = asked.current;
+    try {
+      const found = await backend.similarStems(namesInOrder(selection), font.masterId);
+      if (asked.current.selection !== from.selection || asked.current.masterId !== from.masterId) return;
+      if (found.length) addSimilar(found);
+      else setSimilarNote({ text: t("No upright stems in these glyphs."), of: selection });
+    } catch (e) {
+      setSimilarNote({ text: translateMessage(errorMessage(e)), of: selection });
+    }
+  }
+  function selectNotDrawn() {
+    const found = notDrawn(font.glyphs);
+    if (found.length) selectSimilar(new Set(found), tn(found.length, "{n} glyph selected", "{n} glyphs selected"));
+    else setSimilarNote({ text: t("Every glyph is drawn."), of: selection });
   }
 
   const [filterMenu, setFilterMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null);
@@ -463,7 +519,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
       mainRef.current?.querySelector<HTMLElement>(`[data-glyph="${CSS.escape(name)}"]`)?.focus();
     };
     if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a") {
-      setSelection(commandSelection("select-all", selection, ordered.map((g) => g.name)));
+      setSelection(commandSelection("select-all", selection, laidOut.map((g) => g.name)));
     } else if (e.key === "Escape" && selection.size) {
       if (inBar) backToGlyph();
       setSelection(commandSelection("deselect-all", selection, []));
@@ -629,6 +685,14 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
     window.addEventListener("keydown", pasteOutside);
     return () => { el.removeEventListener("contextmenu", menuAt); el.removeEventListener("keydown", keys); window.removeEventListener("keydown", pasteOutside); };
   }, []);
+
+  // Enter opens the selected glyphs in Edit View tabs.
+  function openKey(e: React.KeyboardEvent) {
+    if (e.key === "Enter" && selection.size) {
+      e.preventDefault();
+      for (const g of font.glyphs) if (selection.has(g.name)) onOpenGlyph(g.name);
+    }
+  }
 
   const glyphInfo = (
     <>
@@ -886,6 +950,14 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
           )}
         </ul>
         {newLayout && <>
+          <SideHeading ruled>{t("Select similar")}</SideHeading>
+          <div className="similar">
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!selection.size} onClick={() => { sameStem(); }}>{t("Same stem")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!selection.size} onClick={() => addSimilar(sameWidth(font.glyphs, selection))}>{t("Same width")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!selection.size} onClick={() => addSimilar(usesPart(font.glyphs, selection))}>{t("Uses this part")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={selectNotDrawn}>{t("Not drawn yet")}</button>
+            <p className="k-caption muted" role="status">{similarNote?.of === selection ? similarNote.text : selection.size ? "" : t("Select a glyph to find others like it.")}</p>
+          </div>
           <SideHeading ruled>{t("To do")}</SideHeading>
           <ul className="list">
             {todoRow("Not drawn", font.glyphs.length - drawn)}
@@ -990,6 +1062,13 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
             {!newLayout && <progress max={Math.max(1, font.glyphs.length)} value={drawn} aria-label={t("Glyphs drawn")} />}
           </div>
           <span className="spacer" />
+          {mode === "board" && (
+            <div className="board-zoom" role="group" aria-label={t("Zoom")}>
+              <button type="button" className="icon-btn" aria-label={t("Zoom out")} title={t("Zoom out")} disabled={zoom <= 50} onClick={() => zoomBoard(zoom - 25)}>−</button>
+              <output className="k-caption">{zoom}%</output>
+              <button type="button" className="icon-btn" aria-label={t("Zoom in")} title={t("Zoom in")} disabled={zoom >= 300} onClick={() => zoomBoard(zoom + 25)}>+</button>
+            </div>
+          )}
           {mode === "grid" && (
             <label className="cell-size">
               <span className="k-caption muted">{t("Size")}</span>
@@ -1005,6 +1084,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
           <fieldset className="segmented" aria-label={t("Glyphs layout")}>
             <button type="button" className={`segment${mode === "grid" ? " is-selected" : ""}`} aria-pressed={mode === "grid"} onClick={() => switchMode("grid")}>{t("Grid")}</button>
             <button type="button" className={`segment${mode === "list" ? " is-selected" : ""}`} aria-pressed={mode === "list"} onClick={() => switchMode("list")}>{t("List")}</button>
+            {newLayout && <button type="button" className={`segment${mode === "board" ? " is-selected" : ""}`} aria-pressed={mode === "board"} onClick={() => switchMode("board")}>{t("Board")}</button>}
           </fieldset>
           {(onBatch || onRenameGlyphs) && <BatchMenu count={selection.size} masters={font.masters.length} onRun={onBatch} onRename={onRenameGlyphs}
             compact={newLayout} toggle={newLayout ? { label: t("Alternates next to base"), checked: alternatesNext, onChange: showAlternatesNext } : undefined} />}
@@ -1025,14 +1105,11 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
         {ordered.length ? (
           mode === "list" ? (
             <GlyphListView key={String(newLayout)} newLayout={newLayout} glyphs={ordered} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} imageDropTarget={imageDropTarget} />
+          ) : mode === "board" ? (
+            <GlyphBoard groups={groups} font={font} zoom={zoom} selection={selection} showImage={showImage} imageDropTarget={imageDropTarget}
+              dragProps={dragProps} dragName={dragName} dropName={dropName} onSelect={select} onOpen={onOpenGlyph} onKeyDown={openKey} />
           ) : (
-          <VirtualGrid glyphs={ordered} cellSize={cellSize} onKeyDown={(e) => {
-            // Enter opens the selected glyphs in Edit View tabs.
-            if (e.key === "Enter" && selection.size) {
-              e.preventDefault();
-              for (const g of font.glyphs) if (selection.has(g.name)) onOpenGlyph(g.name);
-            }
-          }} renderCell={(g) => (
+          <VirtualGrid glyphs={ordered} cellSize={cellSize} onKeyDown={openKey} renderCell={(g) => (
             <GlyphCell key={g.name} showImage={showImage} glyph={g} font={font} selected={selection.has(g.name)} onSelect={(e) => select(g, e)} onOpen={() => onOpenGlyph(g.name)} drag={dragProps(g.name)} dragging={dragName === g.name} drop={(dropName === g.name && dragName !== g.name) || imageDropTarget === g.name} />
           )} />
           )

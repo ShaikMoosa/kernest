@@ -205,6 +205,19 @@ With glyphs selected, the **Palette** under the glyph info (at the bottom of the
 - **Metrics** sets the LSB, width and RSB of every selected glyph. Leave a field empty to keep that value as it is. Glyphs without outlines take a width but keep their sidebearings, and Kernest lists them.
 - **All masters** applies either one to every master of the selected glyphs; otherwise only the current master changes. Locked glyphs refuse the change.
 
+### Board and Select similar
+
+In the new layout, **Board** sits beside **Grid** and **List**. It shows each glyph large, with its baseline, x-height, cap height and width lines, grouped by kind. **−** and **+** at the top change the size. Click, Ctrl+click and Shift+click select, double-click or Enter opens, and the right-click menu and the bar of actions work as in the grid.
+
+**Select similar**, in the sidebar, adds to the selection from the whole font:
+
+- **Same stem:** glyphs with an upright stem as thick as the one most of the selected stems have, in the current master. Only a glyph's own outlines are looked at, so an accented letter built from parts isn't added; it follows its base when you change the stem.
+- **Same width:** glyphs as wide as any selected one.
+- **Uses this part:** glyphs built with a selected glyph as a component, directly or through another part.
+- **Not drawn yet:** selects the glyphs with nothing drawn, in place of the current selection.
+
+If a match is hidden by the search or a filter, Kernest shows all glyphs again so that you can see what is selected.
+
 ### Upright stems
 
 In the new layout, select glyphs on the Glyphs screen and look under **Shared shapes** on the right. Kernest finds the thickness most of their upright stems share (a straight upright edge on each side, ink between). Type a new thickness, press **Preview** to compare before and after, then **Apply**. It is one undo step.

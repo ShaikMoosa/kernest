@@ -1776,6 +1776,8 @@ export interface Backend {
   /** Font View › Batch: applies a path operation to every selected glyph (one undo step);
    *  `allMasters` reaches every master and brace layer, compatible or not. */
   batchPathOperation(glyphs: string[], masterId: string, operation: BatchOperation, allMasters?: boolean): Promise<{ status: DocStatus }>;
+  /** The glyphs with an upright stem as thick as the commonest one in `glyphs`. */
+  similarStems(glyphs: string[], masterId: string): Promise<string[]>;
   /** Upright stems: what a change to these glyphs would touch; `width` adds before and after. */
   stemPlan(stroke: Stroke, pick: number | null, glyphs: string[], masterId: string, width: number | null, allMasters: boolean): Promise<StemReport>;
   /** Makes the matching strokes `width` thick (one undo step). */
@@ -2685,6 +2687,7 @@ const tauriBackend: Backend = {
     invoke("batch_path_operation", { glyphs, masterId, operation, allMasters: allMasters ?? false }),
   batchTransform: (glyphs, masterId, affine, origin, allMasters) =>
     invoke("batch_transform", { glyphs, masterId, affine, origin, allMasters }),
+  similarStems: (glyphs, masterId) => invoke("similar_stems", { glyphs, masterId }),
   stemPlan: (stroke, pick, glyphs, masterId, width, allMasters) => invoke("stem_plan", { stroke, pick, glyphs, masterId, width, allMasters }),
   applyStems: (stroke, pick, glyphs, masterId, width, allMasters) => invoke("apply_stems", { stroke, pick, glyphs, masterId, width, allMasters }),
   batchSetMetrics: (glyphs, masterId, metrics, allMasters) =>
@@ -3695,6 +3698,9 @@ const mockBackend: Backend = {
   },
   async updateMetrics() {
     throw "Metrics keys need the desktop app (npm run tauri dev).";
+  },
+  async similarStems() {
+    throw "Shared shapes need the desktop app (npm run tauri dev).";
   },
   async stemPlan() {
     throw "Shared shapes need the desktop app (npm run tauri dev).";
