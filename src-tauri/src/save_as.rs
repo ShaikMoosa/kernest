@@ -130,9 +130,8 @@ fn after_move(current: &Font, written: Font, unedited: bool, kept: &Kept) -> Fon
     next
 }
 
-/// `path` with the format's extension.
 #[derive(Debug, Serialize)]
-pub struct Copy {
+pub struct SavedCopy {
     path: String,
     /// Something is there already and nothing was written.
     exists: bool,
@@ -149,7 +148,7 @@ pub async fn save_copy(
     version: u8,
     master: String,
     overwrite: bool,
-) -> CmdResult<Copy> {
+) -> CmdResult<SavedCopy> {
     let other = match format.as_str() {
         "kernest" => None,
         "glyphs" => Some(Format::Glyphs),
@@ -176,7 +175,7 @@ pub async fn save_copy(
     }
     let path = out.display().to_string();
     if out.exists() && !overwrite {
-        return Ok(Copy { path, exists: true });
+        return Ok(SavedCopy { path, exists: true });
     }
     tauri::async_runtime::spawn_blocking(move || match other {
         None => kernest_core::package::save(&open.font, &out).map_err(|e| e.to_string()),
@@ -184,12 +183,13 @@ pub async fn save_copy(
     })
     .await
     .map_err(|e| format!("Saving stopped unexpectedly: {e}"))??;
-    Ok(Copy {
+    Ok(SavedCopy {
         path,
         exists: false,
     })
 }
 
+/// `path` with the format's extension.
 fn target(path: &str, format: Format) -> CmdResult<PathBuf> {
     let mut out = PathBuf::from(path.trim());
     if !out.is_absolute() {

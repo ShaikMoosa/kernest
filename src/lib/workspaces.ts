@@ -10,7 +10,7 @@ export type Workspace = "glyphs" | "draw" | "space" | "masters" | "font";
 export function workspaceOf(active: string | null, editing: boolean, infoGroup: string, sideBySide = false): Workspace | null {
   if (active === null) return "glyphs";
   // The pages that belong to none of the five.
-  if (active !== null && ["settings", "files", "plugins", "scripts", "help"].includes(active)) return null;
+  if (["settings", "files", "plugins", "scripts", "help"].includes(active)) return null;
   if (active === "kerning" || active === "groups" || active === "preview") return "space";
   if (active === "export") return "font";
   if (active === "info") return infoGroup === "masters" ? "masters" : "font";

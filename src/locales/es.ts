@@ -4728,4 +4728,9 @@ export const es: Dict = {
   "Space letters in Words": "Espacia letras en Palabras",
   "New layout": "Diseño nuevo",
   "Turn off to go back to the previous layout.": "Desactívalo para volver al diseño anterior.",
+  "This file changed outside Kernest. Saving will ask before writing over it.": "Este archivo cambió fuera de Kernest. Al guardar se te preguntará antes de sobrescribirlo.",
+  "This file changed outside Kernest, so it was read again.": "Este archivo cambió fuera de Kernest, así que se ha vuelto a leer.",
+  "Save over the outside change?": "¿Guardar encima del cambio externo?",
+  "{file} changed outside Kernest since you opened it.": "{file} cambió fuera de Kernest desde que lo abriste.",
+  "Save over it": "Guardar encima",
 };

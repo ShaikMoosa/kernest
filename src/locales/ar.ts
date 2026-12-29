@@ -4928,4 +4928,9 @@ export const ar: Dict = {
   "Space letters in Words": "باعد الحروف في «الكلمات»",
   "New layout": "التخطيط الجديد",
   "Turn off to go back to the previous layout.": "أوقفه للعودة إلى التخطيط السابق.",
+  "This file changed outside Kernest. Saving will ask before writing over it.": "تغيّر هذا الملف خارج Kernest. سيُطلب تأكيدك قبل الكتابة فوقه عند الحفظ.",
+  "This file changed outside Kernest, so it was read again.": "تغيّر هذا الملف خارج Kernest، فأُعيدت قراءته.",
+  "Save over the outside change?": "هل تريد الحفظ فوق التغيير الخارجي؟",
+  "{file} changed outside Kernest since you opened it.": "تغيّر {file} خارج Kernest منذ أن فتحته.",
+  "Save over it": "احفظ فوقه",
 };

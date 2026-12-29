@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { backend, errorMessage, isTauri, type OutputLine, type PythonInfo, type PythonModule, type ScriptEntry } from "../lib/backend";
 import { askUser } from "../lib/confirm";
 import { baseName, pickScript, pickScriptSavePath } from "../lib/desktop";
@@ -81,6 +81,7 @@ export function ScriptsPage({ visible, scripts, shortcuts, output, running, erro
   const [module, setModule] = useState("");
   const [installing, setInstalling] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [log, setLog] = useState(logScripts);
   const [scroll, setScroll] = useState({ x: 0, y: 0 });
   const console_ = useRef<HTMLDivElement>(null);
@@ -105,13 +106,40 @@ export function ScriptsPage({ visible, scripts, shortcuts, output, running, erro
   const show = (next: Opened | null) => {
     setOpened(next);
     setProblem(null);
+    setNotice(null);
     setScroll({ x: 0, y: 0 });
   };
   /** Asks before unsaved changes to a file are dropped. */
   const leave = async () => !edited || askUser({ title: t("Discard your changes?"), message: t("{file} has changes that are not saved.", { file: baseName(opened!.path) }), okLabel: t("Discard"), danger: true });
 
+  /** Reads the open file again. True when it had changed outside Kernest. */
+  async function refresh(): Promise<boolean> {
+    if (!opened) return false;
+    const { path, saved } = opened;
+    let disk: string;
+    try { disk = await backend.readScript(path); } catch { return false; }
+    if (disk === saved) { setNotice(null); return false; }
+    // Unsaved typing stays; Save asks before it writes over the other change.
+    if (edited) setNotice(t("This file changed outside Kernest. Saving will ask before writing over it."));
+    else {
+      setOpened((o) => (o && o.path === path && o.code === saved ? { path, code: disk, saved: disk, trusted: false } : o));
+      setNotice(t("This file changed outside Kernest, so it was read again."));
+    }
+    return true;
+  }
+  // Coming back to the page, or to Kernest from another editor.
+  const look = useEffectEvent(() => { refresh(); });
+  useEffect(() => {
+    if (!visible) return;
+    look();
+    const onFocus = () => look();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [visible]);
+
   async function load(path: string) {
-    if (opened?.path === path || !(await leave())) return;
+    if (opened?.path === path) { await refresh(); return; }
+    if (!(await leave())) return;
     try {
       const [text, folder] = await Promise.all([backend.readScript(path), backend.scriptsFolder()]);
       show({ path, code: text, saved: text, trusted: inFolder(path, folder) });
@@ -124,6 +152,10 @@ export function ScriptsPage({ visible, scripts, shortcuts, output, running, erro
     try {
       const path = opened?.path ?? (await pickScriptSavePath(await backend.scriptsFolder()));
       if (!path) return;
+      if (opened) {
+        const disk = await backend.readScript(path).catch(() => null);
+        if (disk !== null && disk !== opened.saved && disk !== code && !(await askUser({ title: t("Save over the outside change?"), message: t("{file} changed outside Kernest since you opened it.", { file: baseName(path) }), okLabel: t("Save over it"), danger: true }))) return;
+      }
       await backend.writeScript(path, code);
       // What is saved is what you can see, so running it needs no second question.
       show({ path, code, saved: code, trusted: true });
@@ -140,6 +172,8 @@ export function ScriptsPage({ visible, scripts, shortcuts, output, running, erro
       onRun({ code }, glyphs);
       return;
     }
+    // What runs is what you see: show a changed file before running it.
+    if (await refresh()) return;
     if (!opened.trusted) {
       const folder = await backend.scriptsFolder();
       if (!inFolder(opened.path, folder) && !(await askUser({ title: t("Run Script"), message: t("This script is outside your Scripts folder. It can change your font and run any code on your computer. Run it?"), okLabel: t("Run"), danger: true }))) return;
@@ -210,6 +244,7 @@ export function ScriptsPage({ visible, scripts, shortcuts, output, running, erro
             ? <button type="button" className="btn btn-primary" onClick={onStop}>{t("Stop")}</button>
             : <button type="button" className="btn btn-primary" disabled={!code.trim()} title={t("Ctrl+Enter runs")} onClick={run}>{t("Run")}</button>}
         </header>
+        {notice && <p className="notice notice-warning k-label" role="status">{notice}</p>}
         {problem && <p className="notice notice-danger k-label" role="alert">{problem}</p>}
         <div className="scripts-editor" dir="ltr">
           <div className="scripts-numbers" aria-hidden="true"><div style={{ transform: `translateY(${-scroll.y}px)` }}>{Array.from({ length: lines }, (_, i) => <div key={i}>{i + 1}</div>)}</div></div>

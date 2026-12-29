@@ -4564,4 +4564,9 @@ export const zh: Dict = {
   "Space letters in Words": "在“单词”中调整字母间距",
   "New layout": "新布局",
   "Turn off to go back to the previous layout.": "关闭后可返回以前的布局。",
+  "This file changed outside Kernest. Saving will ask before writing over it.": "此文件在 Kernest 之外已被修改。保存时会先询问是否覆盖。",
+  "This file changed outside Kernest, so it was read again.": "此文件在 Kernest 之外已被修改，已重新读取。",
+  "Save over the outside change?": "要覆盖外部所做的修改吗？",
+  "{file} changed outside Kernest since you opened it.": "{file} 在打开后已于 Kernest 之外被修改。",
+  "Save over it": "覆盖保存",
 };

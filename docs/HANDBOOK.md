@@ -1237,7 +1237,7 @@ Python if you prefer.
 
 - **Macro Panel…** (Ctrl+Shift+P) opens a code box and a console. Type Python and press
   **Ctrl+Enter** to run it against the open font. The code is remembered next time.
-  In the new layout with a font open, it is the **Scripts** page
+  In the new layout with a font open, it is the **Scripts** page (a file changed by another program is read again; if you have unsaved typing, **Save** asks before writing over that change)
   instead: your scripts down the side (click one to edit it), **Open file…**, **Save**
   (Ctrl+S) and **Run** above the editor, and the output below. **Run on** gives a script
   the whole font or the glyphs you had selected. On the right are three **Examples**,
