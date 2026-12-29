@@ -61,9 +61,11 @@ export interface GuideOutline {
 export interface GuideReport {
   /** Why nothing can be made from n yet. */
   problem: string | null;
+  /** The font's glyph for n. */
+  nGlyph: string;
   n: GuideOutline | null;
   o: GuideOutline | null;
-  letters: { name: string; drawn: boolean; svg: string; width: number }[];
+  letters: { name: string; glyph: string; extraLayers: boolean; drawn: boolean; svg: string; width: number }[];
 }
 
 export interface StemReport {

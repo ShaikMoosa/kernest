@@ -4786,4 +4786,5 @@ export const es: Dict = {
   "n is built from components. Decompose it first.": "La n está hecha con componentes. Descomponla primero.",
   "The ascender must be above the x-height.": "La ascendente debe estar por encima de la altura de la x.",
   "That width leaves no room between the stems of n. Try another.": "Con ese ancho no queda espacio entre los trazos de la n. Prueba otro.",
+  "{name} already has a drawing. Making it from n replaces it in every master and removes its intermediate, alternate, smart and colour layers. You can undo this.": "{name} ya tiene un dibujo. Crearlo a partir de la n lo sustituye en todos los másteres y elimina sus capas intermedias, alternativas, inteligentes y de color. Puedes deshacerlo.",
 };

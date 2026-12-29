@@ -329,6 +329,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
       const cmd = (e as CustomEvent<string>).detail;
       if (cmd === "select-all" || cmd === "deselect-all" || cmd === "invert-selection") setSelection(commandSelection(cmd, selection, ordered.map((g) => g.name)));
       else if (cmd === "find") { searchRef.current?.focus(); searchRef.current?.select(); }
+      else if (cmd === "show-glyphs") setMode((m) => (m === "guide" ? "grid" : m));
     };
     window.addEventListener("kernest:fontview", on);
     return () => window.removeEventListener("kernest:fontview", on);

@@ -4622,4 +4622,5 @@ export const zh: Dict = {
   "n is built from components. Decompose it first.": "n 由组件构成，请先分解。",
   "The ascender must be above the x-height.": "上伸部必须高于 x 字高。",
   "That width leaves no room between the stems of n. Try another.": "该宽度使 n 的两个竖笔之间没有空间，请换一个。",
+  "{name} already has a drawing. Making it from n replaces it in every master and removes its intermediate, alternate, smart and colour layers. You can undo this.": "{name} 已有图形。用 n 生成会在所有母版中替换它，并删除其中间图层、替代图层、智能图层和彩色图层。可以撤销。",
 };

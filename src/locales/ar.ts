@@ -4986,4 +4986,5 @@ export const ar: Dict = {
   "n is built from components. Decompose it first.": "الحرف n مبني من مكوّنات. فكّكه أولًا.",
   "The ascender must be above the x-height.": "يجب أن يكون خط الصاعد أعلى من ارتفاع x.",
   "That width leaves no room between the stems of n. Try another.": "هذا العرض لا يترك مجالًا بين ساقي n. جرّب غيره.",
+  "{name} already has a drawing. Making it from n replaces it in every master and removes its intermediate, alternate, smart and colour layers. You can undo this.": "للحرف {name} رسم بالفعل. إنشاؤه من n يستبدله في كل النسخ الرئيسية ويزيل طبقاته الوسيطة والبديلة والذكية والملونة. يمكنك التراجع.",
 };

@@ -9,7 +9,7 @@
 use kurbo::{BezPath, Shape as _};
 use linesweeper::{binary_op, BinaryOp, FillRule};
 
-use crate::model::{Codepoint, Font, Layer, Node, NodeKind, Path, Shape};
+use crate::model::{Codepoint, Font, Glyph, Layer, Node, NodeKind, Path, Shape};
 use crate::overlap::{from_bez, to_bez};
 use crate::pathops::correct_direction;
 
@@ -20,6 +20,30 @@ const NO_N: &str = "Draw n first, with two upright stems.";
 
 /// Far enough past any glyph to cut everything on one side of a line.
 const FAR: f64 = 100_000.0;
+
+/// The font's glyph for `letter`: the one that carries its character, whatever it
+/// is called (`uni0068`), or else the one with that name.
+pub fn name_of(font: &Font, letter: &str) -> String {
+    let cp = letter.chars().next().map(u32::from);
+    font.glyphs
+        .iter()
+        .find(|g| g.unicodes.iter().any(|c| Some(c.0) == cp))
+        .map_or_else(|| letter.to_string(), |g| g.name.clone())
+}
+
+/// Whether a layer draws a glyph at another place in the design space, or in colour.
+/// Backup layers are saved copies and don't count.
+fn extra(layer: &Layer) -> bool {
+    layer.location.is_some()
+        || !layer.bracket.is_empty()
+        || layer.smart.is_some()
+        || layer.color.is_some()
+}
+
+/// Whether making the glyph again would remove layers.
+pub fn has_extra_layers(glyph: &Glyph) -> bool {
+    glyph.layers.iter().any(extra)
+}
 
 /// n in one master, stood upright, its overlaps merged, and its two stems.
 struct N {
@@ -103,7 +127,7 @@ fn read(font: &Font, master_id: &str) -> Result<N, String> {
         .ok_or("That master doesn't exist.")?;
     let missing = || NO_N.to_string();
     let layer = font
-        .glyph("n")
+        .glyph(&name_of(font, "n"))
         .and_then(|g| g.layer(master_id))
         .ok_or_else(missing)?;
     let tan = crate::stems::slant(font, master_id);
@@ -243,16 +267,19 @@ fn build(n: &N, letter: &str) -> Result<(BezPath, f64), String> {
             )
         }
         "u" => {
-            // Half a turn about the middle of the letter.
-            let turn = kurbo::Affine::new([-1.0, 0.0, 0.0, -1.0, n.width, n.x_height]);
+            // Half a turn about the middle of the letter. Stood upright, a slanted
+            // letter's spacing is measured from half the x-height's lean to the left.
+            let across = n.width - n.x_height * n.tan;
+            let turn = kurbo::Affine::new([-1.0, 0.0, 0.0, -1.0, across, n.x_height]);
             (turn * n.ink.clone(), n.width)
         }
         "r" => {
             let cut = stem_right + counter * 0.7;
             let ink = combine(&n.ink, &rect(-FAR, -FAR, cut, FAR), BinaryOp::Intersection)?;
             // An open arm needs less room on its right than a stem does.
-            let right = ((n.width - n.right_edge) * 0.5).max(0.0);
-            let width = (ink.bounding_box().max_x() + right).round();
+            let lean = n.x_height / 2.0 * n.tan;
+            let right = (n.width - lean - n.right_edge) * 0.5;
+            let width = (ink.bounding_box().max_x() + right + lean).round();
             (ink, width)
         }
         other => return Err(format!("There is no glyph named \"{other}\".")),
@@ -270,11 +297,12 @@ pub fn layer(font: &Font, letter: &str, master_id: &str) -> Result<Layer, String
 }
 
 /// Makes `letters` from n in every master, adding the glyphs the font lacks.
-/// A glyph already drawn is replaced.
+/// A glyph already drawn is replaced, along with its intermediate, alternate, smart
+/// and colour layers, which would no longer match it.
 pub fn make(font: &Font, letters: &[String]) -> Result<Font, String> {
     let lacking: Vec<crate::glyphset::NewGlyph> = letters
         .iter()
-        .filter(|l| font.glyph(l).is_none())
+        .filter(|l| font.glyph(&name_of(font, l)).is_none())
         .map(|l| crate::glyphset::NewGlyph {
             name: l.clone(),
             codepoint: l.chars().next().map(|c| Codepoint(u32::from(c)).0),
@@ -283,7 +311,14 @@ pub fn make(font: &Font, letters: &[String]) -> Result<Font, String> {
     let mut next = crate::glyphset::add_glyphs(font, &lacking)
         .map_err(|e| e.to_string())?
         .font;
-    for letter in letters {
+    let names: Vec<String> = letters.iter().map(|l| name_of(&next, l)).collect();
+    for (letter, name) in letters.iter().zip(&names) {
+        let glyph = next
+            .glyph_mut(name)
+            .ok_or_else(|| format!("There is no glyph named \"{name}\"."))?;
+        glyph.layers.retain(|l| !extra(l));
+        glyph.smart_axes.clear();
+        glyph.tt_code = None;
         for master in &font.masters {
             // A master whose n can't be used says which one it is.
             let made = layer(font, letter, &master.id).map_err(|e| {
@@ -296,19 +331,21 @@ pub fn make(font: &Font, letters: &[String]) -> Result<Font, String> {
                     e
                 }
             })?;
-            let glyph = next
-                .glyph_mut(letter)
-                .ok_or_else(|| format!("There is no glyph named \"{letter}\"."))?;
             if let Some(old) = glyph.layer_mut(&master.id) {
                 old.shapes = made.shapes;
                 old.width = made.width;
+                // These point at the old outline.
+                old.hints.clear();
+                old.tt_hints.clear();
+                old.parts.clear();
+                old.hoi.clear();
             } else {
                 glyph.layers.push(made);
             }
         }
     }
     // Accented letters built on the new ones follow them.
-    let made: Vec<&str> = letters.iter().map(String::as_str).collect();
+    let made: Vec<&str> = names.iter().map(String::as_str).collect();
     crate::anchors::align_dependents_in_place(&mut next, &made)?;
     Ok(next)
 }
@@ -334,8 +371,9 @@ pub fn widen(font: &Font, master_id: &str, width: f64) -> Result<Font, String> {
         };
         (x + shift).round()
     };
+    let name = name_of(font, "n");
     let mut next = font.clone();
-    if let Some(layer) = next.glyph_mut("n").and_then(|g| g.layer_mut(master_id)) {
+    if let Some(layer) = next.glyph_mut(&name).and_then(|g| g.layer_mut(master_id)) {
         for shape in &mut layer.shapes {
             if let Shape::Path(p) = shape {
                 for node in &mut p.nodes {
@@ -348,7 +386,7 @@ pub fn widen(font: &Font, master_id: &str, width: f64) -> Result<Font, String> {
         }
         layer.width = width.round();
     }
-    crate::anchors::align_dependents_in_place(&mut next, &["n"])?;
+    crate::anchors::align_dependents_in_place(&mut next, &[name.as_str()])?;
     Ok(next)
 }
 
@@ -491,5 +529,77 @@ mod tests {
         let b = bounds(&next, l).unwrap();
         assert_eq!((b.min_x, b.max_x, l.width), (75.0, 585.0, 660.0));
         assert!(widen(&font, &id, 100.0).is_err());
+    }
+
+    /// The sample with its n leant by 12 degrees.
+    fn italic_font() -> Font {
+        let mut font = sample_font();
+        font.masters[0].metrics.italic_angle = 12.0;
+        let tan = 12f64.to_radians().tan();
+        for shape in &mut font.glyph_mut("n").unwrap().layers[0].shapes {
+            if let Shape::Path(p) = shape {
+                *p = sheared(p, tan);
+                for node in &mut p.nodes {
+                    node.x = node.x.round();
+                }
+            }
+        }
+        font
+    }
+
+    #[test]
+    fn italic_u_and_r_are_spaced_along_the_slant() {
+        let font = italic_font();
+        let id = font.masters[0].id.clone();
+        let spacing = |l: &Layer| crate::geometry::sidebearings(&font, l).unwrap();
+        let n = spacing(font.glyph("n").unwrap().layer(&id).unwrap());
+        // u swaps n's two sides; r keeps the left and takes half the right.
+        let u = spacing(&layer(&font, "u", &id).unwrap());
+        assert!(
+            (u.0 - n.1).abs() < 2.0 && (u.1 - n.0).abs() < 2.0,
+            "{n:?} {u:?}"
+        );
+        let r = spacing(&layer(&font, "r", &id).unwrap());
+        assert!(
+            (r.0 - n.0).abs() < 2.0 && (r.1 - n.1 / 2.0).abs() < 2.0,
+            "{n:?} {r:?}"
+        );
+    }
+
+    #[test]
+    fn making_again_removes_layers_that_no_longer_match() {
+        let h = ["h".to_string()];
+        let mut font = make(&sample_font(), &h).unwrap();
+        let glyph = font.glyph_mut("h").unwrap();
+        let mut brace = glyph.layers[0].clone();
+        brace.id = Some("m01~1".into());
+        brace.location = Some([("wght".to_string(), 500.0)].into());
+        let mut backup = glyph.layers[0].clone();
+        backup.id = Some("m01~2".into());
+        backup.backup = Some("First try".into());
+        glyph.layers.extend([brace, backup]);
+        assert!(has_extra_layers(glyph));
+        let next = make(&font, &h).unwrap();
+        let ids: Vec<_> = next
+            .glyph("h")
+            .unwrap()
+            .layers
+            .iter()
+            .map(|l| l.id.clone())
+            .collect();
+        assert_eq!(ids, [None, Some("m01~2".to_string())]);
+    }
+
+    #[test]
+    fn letters_are_found_by_their_character() {
+        let mut font = sample_font();
+        font.glyph_mut("h").unwrap().name = "uni0068".into();
+        font.glyph_mut("n").unwrap().name = "uni006E".into();
+        let count = font.glyphs.len();
+        let next = make(&font, &["h".to_string()]).unwrap();
+        assert_eq!(next.glyphs.len(), count);
+        assert!(!next.glyph("uni0068").unwrap().layers[0].shapes.is_empty());
+        let id = font.masters[0].id.clone();
+        assert!(widen(&font, &id, 660.0).is_ok());
     }
 }

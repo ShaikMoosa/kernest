@@ -45,16 +45,18 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric }: Prop
   useEffect(() => {
     let old = false;
     backend.guideFromN(font.masterId).then(
-      (next) => { if (!old) { setReport(next); setProblem(null); } },
+      (next) => {
+        if (old) return;
+        setReport(next);
+        setProblem(null);
+        if (!font.glyphs.some((g) => g.name === next.nGlyph)) { setStem(null); return; }
+        backend.stemPlan("upright", null, [next.nGlyph], font.masterId, null, false).then(
+          (plan) => { if (!old) setStem(plan.stems ? plan.current : null); },
+          () => { if (!old) setStem(null); },
+        );
+      },
       (e) => { if (!old) setProblem(translateMessage(errorMessage(e))); },
     );
-    const hasN = font.glyphs.some((g) => g.name === "n");
-    if (hasN) {
-      backend.stemPlan("upright", null, ["n"], font.masterId, null, false).then(
-        (plan) => { if (!old) setStem(plan.stems ? plan.current : null); },
-        () => { if (!old) setStem(null); },
-      );
-    } else setStem(null);
     return () => { old = true; };
   }, [font]);
 
@@ -72,10 +74,12 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric }: Prop
     }
   };
 
-  const make = async (name: string, drawn: boolean) => {
+  const make = async ({ name, drawn, extraLayers }: GuideReport["letters"][number]) => {
     if (drawn && !(await askUser({
       title: t("Replace {name}?", { name }),
-      message: t("{name} already has a drawing. Making it from n replaces it in every master. You can undo this.", { name }),
+      message: extraLayers
+        ? t("{name} already has a drawing. Making it from n replaces it in every master and removes its intermediate, alternate, smart and colour layers. You can undo this.", { name })
+        : t("{name} already has a drawing. Making it from n replaces it in every master. You can undo this.", { name }),
       okLabel: t("Replace"),
       danger: true,
     }))) return;
@@ -85,7 +89,7 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric }: Prop
   if (!report) return problem ? <p className="notice notice-danger k-label" role="alert">{problem}</p> : <div className="guide" />;
   const { ascender, descender } = font.metrics;
   const height = ascender - descender;
-  const n = font.glyphs.find((g) => g.name === "n");
+  const n = font.glyphs.find((g) => g.name === report.nGlyph);
   const blocked = report.problem !== null;
   // Make all leaves alone whatever is drawn already.
   const undrawn = report.letters.filter((l) => !l.drawn).map((l) => l.name);
@@ -111,7 +115,7 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric }: Prop
             </svg>
           )}
           {report.problem && <p className="notice notice-danger k-label" role="alert">{translateMessage(report.problem)}</p>}
-          {n ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpen("n")}>{t("Edit n")}</button>
+          {n ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpen(report.nGlyph)}>{t("Edit n")}</button>
             : onAdd && <button type="button" className="btn btn-primary btn-sm" onClick={() => onAdd("n")}>{t("Add n")}</button>}
         </div>
         <section className="guide-make" aria-label={t("Make from n")}>
@@ -135,7 +139,7 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric }: Prop
                   <bdi className="k-subtitle">{l.name}</bdi>
                   <span className="k-caption muted">{l.drawn ? t("Drawn") : t(HOW[l.name])}</span>
                   <button type="button" className="btn btn-secondary btn-sm" aria-label={l.drawn ? t("Make {name} again", { name: l.name }) : t("Make {name}", { name: l.name })}
-                    disabled={busy || blocked} onClick={() => { make(l.name, l.drawn); }}>
+                    disabled={busy || blocked} onClick={() => { make(l); }}>
                     {l.drawn ? t("Make again") : t("Make")}
                   </button>
                 </div>
@@ -152,7 +156,7 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric }: Prop
         </section>
         <section>
           <h3 className="k-body-strong">{t("Shape")}</h3>
-          <NumberField label={t("Stem thickness")} value={stem} onCommit={(v) => { run(() => backend.applyStems("upright", null, ["n"], font.masterId, v, false)); }} />
+          <NumberField label={t("Stem thickness")} value={stem} onCommit={(v) => { run(() => backend.applyStems("upright", null, [report.nGlyph], font.masterId, v, false)); }} />
           <NumberField label={t("Letter width")} value={n && report.n ? n.width : null} onCommit={(v) => { run(() => backend.widenN(font.masterId, v)); }} />
         </section>
         {onSetMetric && (
@@ -160,7 +164,7 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric }: Prop
             <h3 className="k-body-strong">{t("Space around it")}</h3>
             <div className="row">
               {([["lsb", "Left"], ["rsb", "Right"]] as const).map(([metric, label]) => (
-                <NumberField key={metric} label={t(label)} value={report.n ? n?.[metric] ?? null : null} onCommit={(v) => { onSetMetric("n", metric, v).catch(failed); }} />
+                <NumberField key={metric} label={t(label)} value={report.n ? n?.[metric] ?? null : null} onCommit={(v) => { onSetMetric(report.nGlyph, metric, v).catch(failed); }} />
               ))}
             </div>
           </section>

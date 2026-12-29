@@ -3076,6 +3076,10 @@ pub struct BatchResult {
 #[serde(rename_all = "camelCase")]
 pub struct GuideLetter {
     name: &'static str,
+    /// The font's glyph for it, which may be called something else.
+    glyph: String,
+    /// Making it again would also remove intermediate, alternate or colour layers.
+    extra_layers: bool,
     /// The glyph already has a drawing, which making it would replace.
     drawn: bool,
     /// The drawing, or else the preview; empty when n can't be used.
@@ -3088,6 +3092,7 @@ pub struct GuideLetter {
 pub struct GuideReport {
     /// Why nothing can be made yet.
     problem: Option<String>,
+    n_glyph: String,
     n: Option<GuideOutline>,
     /// For the word preview.
     o: Option<GuideOutline>,
@@ -3118,10 +3123,11 @@ pub fn guide_from_n(state: Doc, master_id: String) -> CmdResult<GuideReport> {
     let letters = kernest_core::fromn::LETTERS
         .iter()
         .map(|&name| {
+            let glyph = kernest_core::fromn::name_of(font, name);
             let drawn = font
-                .glyph(name)
+                .glyph(&glyph)
                 .is_some_and(|g| g.layers.iter().any(|l| !l.shapes.is_empty()));
-            let (svg, width) = match outline(name) {
+            let (svg, width) = match outline(&glyph) {
                 Some(o) => (o.svg, o.width),
                 None => match kernest_core::fromn::layer(font, name, &master_id) {
                     Ok(l) => (kernest_core::geometry::svg_path(font, &l), l.width),
@@ -3133,6 +3139,10 @@ pub fn guide_from_n(state: Doc, master_id: String) -> CmdResult<GuideReport> {
             };
             GuideLetter {
                 name,
+                extra_layers: font
+                    .glyph(&glyph)
+                    .is_some_and(kernest_core::fromn::has_extra_layers),
+                glyph,
                 drawn,
                 svg,
                 width,
@@ -3143,10 +3153,12 @@ pub fn guide_from_n(state: Doc, master_id: String) -> CmdResult<GuideReport> {
     if problem.is_none() {
         problem = kernest_core::fromn::layer(font, "u", &master_id).err();
     }
+    let n_glyph = kernest_core::fromn::name_of(font, "n");
     Ok(GuideReport {
         problem,
-        n: outline("n"),
-        o: outline("o"),
+        n: outline(&n_glyph),
+        o: outline(&kernest_core::fromn::name_of(font, "o")),
+        n_glyph,
         letters,
     })
 }
@@ -3156,9 +3168,10 @@ pub fn guide_from_n(state: Doc, master_id: String) -> CmdResult<GuideReport> {
 pub fn make_from_n(state: Doc, letters: Vec<String>) -> CmdResult<BatchResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    for name in &letters {
-        if doc.font.glyph(name).is_some() {
-            ensure_glyph_unlocked(&doc.font, name)?;
+    for letter in &letters {
+        let name = kernest_core::fromn::name_of(&doc.font, letter);
+        if doc.font.glyph(&name).is_some() {
+            ensure_glyph_unlocked(&doc.font, &name)?;
         }
     }
     let next = kernest_core::fromn::make(&doc.font, &letters)?;
@@ -3170,7 +3183,8 @@ pub fn make_from_n(state: Doc, letters: Vec<String>) -> CmdResult<BatchResult> {
 pub fn widen_n(state: Doc, master_id: String, width: f64) -> CmdResult<BatchResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    ensure_glyph_unlocked(&doc.font, "n")?;
+    let n = kernest_core::fromn::name_of(&doc.font, "n");
+    ensure_glyph_unlocked(&doc.font, &n)?;
     let next = kernest_core::fromn::widen(&doc.font, &master_id, width)?;
     apply_batch(doc, next)
 }
