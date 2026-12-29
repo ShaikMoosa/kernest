@@ -3122,6 +3122,13 @@ pub struct StemPreview {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct BarChoice {
+    width: f64,
+    bars: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StemReport {
     /// The commonest upright stem among the chosen glyphs; 0 when there is none.
     current: f64,
@@ -3133,15 +3140,62 @@ pub struct StemReport {
     /// How many of the chosen glyphs would change.
     glyphs: usize,
     unmatched: Vec<String>,
+    /// For flat bars, the thicknesses to choose from.
+    choices: Vec<BarChoice>,
     /// The first few changed glyphs, when a thickness was given.
     previews: Vec<StemPreview>,
 }
 
-/// Glyphs › Upright stems: what a change would touch, without changing anything.
+/// Which strokes of a glyph a shared change is about.
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum Stroke {
+    Upright,
+    Flat,
+}
+
+impl Stroke {
+    fn plan(
+        self,
+        font: &kernest_core::Font,
+        glyphs: &[String],
+        master_id: &str,
+        pick: Option<f64>,
+        all_masters: bool,
+    ) -> Result<kernest_core::stems::Plan, String> {
+        match self {
+            Stroke::Upright => kernest_core::stems::plan(font, glyphs, master_id, all_masters),
+            Stroke::Flat => kernest_core::bars::plan(font, glyphs, master_id, pick, all_masters),
+        }
+    }
+
+    fn change(
+        self,
+        font: &kernest_core::Font,
+        glyphs: &[String],
+        master_id: &str,
+        pick: Option<f64>,
+        width: f64,
+        all_masters: bool,
+    ) -> Result<kernest_core::Font, String> {
+        match self {
+            Stroke::Upright => {
+                kernest_core::stems::change(font, glyphs, master_id, width, all_masters)
+            }
+            Stroke::Flat => {
+                kernest_core::bars::change(font, glyphs, master_id, pick, width, all_masters)
+            }
+        }
+    }
+}
+
+/// Glyphs › Shared shapes: what a change would touch, without changing anything.
 // Off the window's thread: a large selection takes a moment.
 #[tauri::command(async)]
 pub fn stem_plan(
     state: Doc,
+    stroke: Stroke,
+    pick: Option<f64>,
     glyphs: Vec<String>,
     master_id: String,
     width: Option<f64>,
@@ -3149,10 +3203,10 @@ pub fn stem_plan(
 ) -> CmdResult<StemReport> {
     let mut guard = lock(&state)?;
     let font = &doc_mut(&mut guard)?.font;
-    let plan = kernest_core::stems::plan(font, &glyphs, &master_id, all_masters)?;
+    let plan = stroke.plan(font, &glyphs, &master_id, pick, all_masters)?;
     let mut previews = Vec::new();
     if let Some(width) = width.filter(|_| !plan.matched.is_empty()) {
-        let next = kernest_core::stems::change(font, &glyphs, &master_id, width, all_masters)?;
+        let next = stroke.change(font, &glyphs, &master_id, pick, width, all_masters)?;
         let shown = plan.matched.iter().map(|(name, _)| name);
         for name in shown.chain(&plan.followers).take(12) {
             let layer = |f: &kernest_core::Font| {
@@ -3180,14 +3234,21 @@ pub fn stem_plan(
         stems: plan.matched.iter().map(|(_, n)| n).sum(),
         glyphs: plan.edited.len() + plan.followers.len(),
         unmatched: plan.unmatched,
+        choices: plan
+            .choices
+            .into_iter()
+            .map(|(width, bars)| BarChoice { width, bars })
+            .collect(),
         previews,
     })
 }
 
-/// Glyphs › Upright stems: makes the matching stems `width` thick, as one undo step.
+/// Glyphs › Shared shapes: makes the matching strokes `width` thick, as one undo step.
 #[tauri::command]
 pub fn apply_stems(
     state: Doc,
+    stroke: Stroke,
+    pick: Option<f64>,
     glyphs: Vec<String>,
     master_id: String,
     width: f64,
@@ -3195,11 +3256,11 @@ pub fn apply_stems(
 ) -> CmdResult<BatchResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    let plan = kernest_core::stems::plan(&doc.font, &glyphs, &master_id, all_masters)?;
+    let plan = stroke.plan(&doc.font, &glyphs, &master_id, pick, all_masters)?;
     for name in &plan.edited {
         ensure_glyph_unlocked(&doc.font, name)?;
     }
-    let next = kernest_core::stems::change(&doc.font, &glyphs, &master_id, width, all_masters)?;
+    let next = stroke.change(&doc.font, &glyphs, &master_id, pick, width, all_masters)?;
     apply_batch(doc, next)
 }
 

@@ -554,7 +554,8 @@ export const DYNAMIC_KEYS = [
   "Export, in the top bar, checks the font and then makes files you can install.",
   "Space letters in Words",
   "Add a style and preview it",
-  // Upright stems (SMO-541), from the engine.
+  // Shared shapes (SMO-541), from the engine.
   "No upright stems were found in these glyphs.",
-  "Type a stem thickness between 1 and half the font's size.",
+  "Type a thickness between 1 and half the font's size.",
+  "No flat bars were found in these glyphs.",
 ];

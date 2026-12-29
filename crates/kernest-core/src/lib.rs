@@ -11,6 +11,7 @@ pub mod align;
 pub mod anchors;
 pub mod background;
 pub mod badrefs;
+pub mod bars;
 pub mod batch;
 pub mod bidi;
 pub mod booleans;

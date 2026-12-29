@@ -12,11 +12,16 @@ use crate::model::{Font, Layer, Node, NodeKind, Path, Shape};
 
 /// One stem across the glyph, with the slant taken out.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Span {
-    left: f64,
-    right: f64,
+pub(crate) struct Span {
+    pub(crate) left: f64,
+    pub(crate) right: f64,
     /// The thickness found; a split edge gives several pairs, averaged.
-    width: f64,
+    pub(crate) width: f64,
+    /// How far the two edges reach, from end to end.
+    pub(crate) low: f64,
+    pub(crate) high: f64,
+    /// How far they run side by side.
+    pub(crate) shared: f64,
 }
 
 /// What a change would touch.
@@ -24,6 +29,8 @@ struct Span {
 pub struct Plan {
     /// The commonest upright stem among the chosen glyphs.
     pub current: f64,
+    /// For flat bars, the thicknesses to choose from and how many bars have each.
+    pub choices: Vec<(f64, usize)>,
     /// Glyphs with matching stems, and how many each has.
     pub matched: Vec<(String, usize)>,
     /// The thinnest and thickest of those stems.
@@ -44,7 +51,7 @@ struct Edge {
     high: f64,
 }
 
-fn slant(font: &Font, master_id: &str) -> f64 {
+pub(crate) fn slant(font: &Font, master_id: &str) -> f64 {
     font.masters
         .iter()
         .find(|m| m.id == master_id)
@@ -109,16 +116,22 @@ fn ink(layer: &Layer) -> BezPath {
 }
 
 /// Every upright stem in the glyph's own outlines, left to right.
-fn spans(font: &Font, layer: &Layer, tan: f64, x_height: f64) -> Vec<Span> {
+pub(crate) fn spans(
+    font: &Font,
+    layer: &Layer,
+    tan: f64,
+    shortest: f64,
+    overlap: f64,
+) -> Vec<Span> {
     let upm = f64::from(font.info.units_per_em.max(1));
-    let edges = edges(layer, tan, x_height * 0.15);
+    let edges = edges(layer, tan, shortest);
     let ink = ink(layer);
     let mut out = Vec::new();
     for (i, left) in edges.iter().enumerate() {
         for right in &edges[i + 1..] {
             let width = right.x - left.x;
             let (low, high) = (left.low.max(right.low), left.high.min(right.high));
-            if width < upm * 0.005 || width > upm * 0.4 || high - low < x_height * 0.1 {
+            if width < upm * 0.005 || width > upm * 0.4 || high - low < overlap {
                 continue;
             }
             // A crossbar fills the sides at some heights, so most of nine need not
@@ -139,6 +152,9 @@ fn spans(font: &Font, layer: &Layer, tan: f64, x_height: f64) -> Vec<Span> {
                     left: left.x,
                     right: right.x,
                     width,
+                    low: left.low.min(right.low),
+                    high: left.high.max(right.high),
+                    shared: high - low,
                 });
             }
         }
@@ -154,6 +170,9 @@ fn merge(mut spans: Vec<Span>) -> Vec<Span> {
         match out.last_mut() {
             Some((last, count)) if s.left < last.right => {
                 last.right = last.right.max(s.right);
+                last.low = last.low.min(s.low);
+                last.high = last.high.max(s.high);
+                last.shared = last.shared.max(s.shared);
                 last.width = (last.width * *count + s.width) / (*count + 1.0);
                 *count += 1.0;
             }
@@ -163,7 +182,7 @@ fn merge(mut spans: Vec<Span>) -> Vec<Span> {
     out.into_iter().map(|(s, _)| s).collect()
 }
 
-fn matches(width: f64, current: f64) -> bool {
+pub(crate) fn matches(width: f64, current: f64) -> bool {
     (width - current).abs() <= (current * 0.12).max(3.0)
 }
 
@@ -186,7 +205,13 @@ fn found(font: &Font, glyphs: &[String], master_id: &str) -> Result<Found, Strin
         if let Some(layer) = glyph.layer(master_id) {
             all.insert(
                 name.clone(),
-                spans(font, layer, tan, master.metrics.x_height),
+                spans(
+                    font,
+                    layer,
+                    tan,
+                    master.metrics.x_height * 0.15,
+                    master.metrics.x_height * 0.1,
+                ),
             );
         }
     }
@@ -217,55 +242,65 @@ pub fn plan(
     all_masters: bool,
 ) -> Result<Plan, String> {
     let (current, all) = found(font, glyphs, master_id)?;
-    let count = |name: &String| all.get(name).map_or(0, Vec::len);
-    let mut own: BTreeSet<&str> = glyphs
-        .iter()
-        .filter(|n| count(n) > 0)
-        .map(String::as_str)
-        .collect();
+    let mut others = Vec::new();
     if all_masters && current.is_some() {
         for master in font.masters.iter().filter(|m| m.id != master_id) {
-            let there = found(font, glyphs, &master.id)?.1;
-            own.extend(
-                glyphs
-                    .iter()
-                    .filter(|n| there.get(*n).is_some_and(|s| !s.is_empty()))
-                    .map(String::as_str),
-            );
+            others.push(found(font, glyphs, &master.id)?.1);
         }
     }
+    let count = |of: &BTreeMap<String, Vec<Span>>, n: &str| of.get(n).map_or(0, Vec::len);
+    Ok(summary(
+        font,
+        glyphs,
+        current,
+        Vec::new(),
+        all.values().flatten().map(|s| s.width),
+        |n| count(&all, n),
+        |n| others.iter().any(|o| count(o, n) > 0),
+    ))
+}
+
+/// Sorts the chosen glyphs into those with matching strokes, those that only
+/// follow a part, and those left alone. `here` counts a glyph's matching
+/// strokes in the shown master; `elsewhere` finds them in the others.
+pub(crate) fn summary(
+    font: &Font,
+    glyphs: &[String],
+    current: Option<f64>,
+    choices: Vec<(f64, usize)>,
+    widths: impl Iterator<Item = f64>,
+    here: impl Fn(&str) -> usize,
+    elsewhere: impl Fn(&str) -> bool,
+) -> Plan {
+    let own: BTreeSet<&str> = glyphs
+        .iter()
+        .map(String::as_str)
+        .filter(|n| here(n) > 0 || elsewhere(n))
+        .collect();
     let roots: Vec<&str> = own.iter().copied().collect();
     let built: HashSet<String> = crate::anchors::with_users(font, &roots, true)
         .into_iter()
         .collect();
-    let range = all.values().flatten().fold(None, |r, s| {
-        let (low, high) = r.unwrap_or((s.width, s.width));
-        Some((f64::min(low, s.width), f64::max(high, s.width)))
+    let range = widths.fold(None, |r, w| {
+        let (low, high) = r.unwrap_or((w, w));
+        Some((f64::min(low, w), f64::max(high, w)))
     });
-    Ok(Plan {
+    let pick = |keep: &dyn Fn(&String) -> bool| -> Vec<String> {
+        glyphs.iter().filter(|n| keep(n)).cloned().collect()
+    };
+    Plan {
         current: current.unwrap_or(0.0),
+        choices,
         matched: glyphs
             .iter()
-            .filter(|n| count(n) > 0)
-            .map(|n| (n.clone(), count(n)))
+            .filter(|n| here(n) > 0)
+            .map(|n| (n.clone(), here(n)))
             .collect(),
         range: range.unwrap_or((0.0, 0.0)),
-        edited: glyphs
-            .iter()
-            .filter(|n| own.contains(n.as_str()))
-            .cloned()
-            .collect(),
-        followers: glyphs
-            .iter()
-            .filter(|n| !own.contains(n.as_str()) && built.contains(*n))
-            .cloned()
-            .collect(),
-        unmatched: glyphs
-            .iter()
-            .filter(|n| !own.contains(n.as_str()) && !built.contains(*n))
-            .cloned()
-            .collect(),
-    })
+        edited: pick(&|n| own.contains(n.as_str())),
+        followers: pick(&|n| !own.contains(n.as_str()) && built.contains(n)),
+        unmatched: pick(&|n| !own.contains(n.as_str()) && !built.contains(n)),
+    }
 }
 
 /// Stretches each stem by its change and carries everything to its right along.
@@ -324,7 +359,7 @@ pub fn change(
 ) -> Result<Font, String> {
     let upm = f64::from(font.info.units_per_em.max(1));
     if !width.is_finite() || width < 1.0 || width > upm * 0.5 {
-        return Err("Type a stem thickness between 1 and half the font's size.".into());
+        return Err("Type a thickness between 1 and half the font's size.".into());
     }
     let (Some(current), shown) = found(font, glyphs, master_id)? else {
         return Err("No upright stems were found in these glyphs.".into());
