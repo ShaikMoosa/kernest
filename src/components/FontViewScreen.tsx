@@ -1,6 +1,7 @@
 import { moveBefore } from "../lib/organise";
 import { alternatesNextToBase } from "../lib/alternates";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { GlyphPropertiesFields, ColorLabelPicker } from "./GlyphPropertiesFields";
 import { labelCss, labelKey, labelName } from "../lib/colorLabels";
 import { backend, errorMessage, type DocStatus, type FontView, type ColorLabel, type GlyphFilter, type GlyphProperty, type GlyphSummary, type LanguageCoverage, type MissingGlyph } from "../lib/backend";
@@ -328,7 +329,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
     const on = (e: Event) => {
       const cmd = (e as CustomEvent<string>).detail;
       if (cmd === "select-all" || cmd === "deselect-all" || cmd === "invert-selection") setSelection(commandSelection(cmd, selection, ordered.map((g) => g.name)));
-      else if (cmd === "find") { searchRef.current?.focus(); searchRef.current?.select(); }
+      else if (cmd === "find") { flushSync(() => setMode((m) => (m === "guide" ? "grid" : m))); searchRef.current?.focus(); searchRef.current?.select(); }
       else if (cmd === "show-glyphs") setMode((m) => (m === "guide" ? "grid" : m));
     };
     window.addEventListener("kernest:fontview", on);
@@ -879,7 +880,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
 
   return (
     <div className={`fontview${mode === "list" ? " is-list" : ""}${mode === "guide" && !center ? " is-guide" : ""}`}>
-      <aside className={`sidebar${newLayout ? " is-ruled" : ""}`}>
+      <aside className={`sidebar${newLayout ? " is-ruled" : ""}`} hidden={mode === "guide" && !center}>
         <div className="search">
           <SearchIcon />
           <input ref={searchRef} placeholder={newLayout ? t("Name, character or U+") : t("Search name, Unicode, character")} aria-label={t("Search name, Unicode, character")} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -1107,7 +1108,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
             onMore={(b) => barMenu(b, false)} />
         )}
         {mode === "guide" ? (
-          <GlyphGuide font={font} onChanged={onStems} onOpen={onOpenGlyph} onAdd={onAddNamed} onSetMetric={onSetMetric} />
+          <GlyphGuide font={font} onChanged={onStems} onOpen={onOpenGlyph} onAdd={onAddNamed} onSetMetric={onSetMetric} onClose={() => switchMode("grid")} />
         ) : ordered.length ? (
           mode === "list" ? (
             <GlyphListView key={String(newLayout)} newLayout={newLayout} glyphs={ordered} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} imageDropTarget={imageDropTarget} />
