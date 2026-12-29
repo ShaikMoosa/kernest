@@ -5,7 +5,9 @@ import { AppearanceSettings } from "./AppearanceSettings";
 import { UserSettings } from "./UserSettings";
 import { UpdateSettings } from "./UpdateSettings";
 import type { ThemePref } from "../lib/theme";
-import { SHORTCUT_ACTIONS, effectiveShortcut, scriptActionId, shortcutFromEvent } from "../lib/shortcuts";
+import { shortcutFromEvent } from "../lib/shortcuts";
+import { shortcutRows } from "../lib/shortcutRows";
+import { ShortcutsPage } from "./ShortcutsPage";
 import { NO_SHORTCUT, type MenuAction } from "../lib/menuActions";
 import { quietScripts, setQuietScripts } from "../lib/scriptConsole";
 import { PresetPicker } from "./PresetPicker";
@@ -92,32 +94,14 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
     return () => { cancelled = true; };
   }, [settings.pythonPath]);
 
-  /** The shortcut list: menu by menu, then scripts, then commands no menu holds. */
-  const shortcutRows = () => {
-    const shown = (text: string | undefined) => (text && text !== NO_SHORTCUT ? text : "");
-    const commands = SHORTCUT_ACTIONS.map((a) => ({
-      id: a.id,
-      label: t(a.label),
-      group: a.scope === "text" ? t("Text tabs") : t("Commands"),
-      kind: "command",
-      current: shown(effectiveShortcut(a, settings.shortcuts)),
-    }));
-    const items = menuActions.map((a) => ({ id: a.id, label: a.label, group: a.group, kind: "menu", current: shown(settings.shortcuts[a.id]) }));
-    const own = scripts.map((s) => {
-      const id = scriptActionId(s);
-      return { id, label: s.name, group: t("Scripts"), kind: "command", current: shown(settings.shortcuts[id]) };
-    });
-    // The app's own commands get the keys first, then scripts, then menu items.
-    const order = [...commands, ...own, ...items];
+  const listed = () => {
     const q = shortcutQuery.trim().toLowerCase();
-    return order
-      .map((a, i) => ({ ...a, taken: a.current ? order.slice(0, i).find((x) => x.current === a.current)?.label : undefined }))
-      .filter((a) => {
-        if (filter === "custom" && settings.shortcuts[a.id] === undefined) return false;
-        if (filter === "menu" && a.kind !== "menu") return false;
-        if (filter === "command" && a.kind !== "command") return false;
-        return !q || a.label.toLowerCase().includes(q) || a.current.toLowerCase().includes(q) || a.group.toLowerCase().includes(q);
-      });
+    return shortcutRows(settings.shortcuts, menuActions, scripts).filter((a) => {
+      if (filter === "custom" && settings.shortcuts[a.id] === undefined) return false;
+      if (filter === "menu" && a.kind !== "menu") return false;
+      if (filter === "command" && a.kind !== "command") return false;
+      return !q || a.label.toLowerCase().includes(q) || a.current.toLowerCase().includes(q) || a.group.toLowerCase().includes(q);
+    });
   };
 
   const tabs: readonly { id: Tab; label: string }[] = settingsTabs(!!page);
@@ -191,8 +175,9 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
               )}
             </>
           )}
-          {tab === "shortcuts" && <PresetPicker />}
-          {tab === "shortcuts" && (
+          {tab === "shortcuts" && !page && <PresetPicker />}
+          {tab === "shortcuts" && page && <ShortcutsPage shortcuts={settings.shortcuts} menuActions={menuActions} scripts={scripts} recording={recording} onRecord={setRecording} onSetShortcut={onSetShortcut} onResetShortcuts={onResetShortcuts} />}
+          {tab === "shortcuts" && !page && (
             <>
               <div className="settings-row">
                 <div className="segmented" role="group" aria-label={t("Show")}>
@@ -209,7 +194,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
               </div>
               <p className="k-caption muted">{t("Click Change, then press the keys. Escape cancels.")}</p>
               <ul className="settings-list shortcut-list">
-                {shortcutRows().map((a, i, all) => {
+                {listed().map((a, i, all) => {
                   const overridden = settings.shortcuts[a.id] !== undefined;
                   return (
                     <Fragment key={a.id}>
@@ -285,8 +270,12 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
         </aside>
         <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`} className="settings-body settings-main">
           <header>
-            <h3>{current?.label}</h3>
-            {tab === "appearance" && <span className="muted">{t("Changes apply straight away")}</span>}
+            <div>
+              <h3>{current?.label}</h3>
+              {tab === "appearance" && <span className="muted">{t("Changes apply straight away")}</span>}
+              {tab === "shortcuts" && <span className="muted">{t("Click Change, then press the keys. Escape cancels.")}</span>}
+            </div>
+            {tab === "shortcuts" && <PresetPicker label={t("Start from")} />}
           </header>
           {panel}
         </div>

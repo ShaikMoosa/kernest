@@ -12,6 +12,8 @@ export interface MenuAction {
   label: string;
   /** The menu it is in. */
   group: string;
+  /** The key the menu item has of its own. */
+  shortcut?: string;
   run?: () => void;
 }
 
@@ -45,7 +47,7 @@ export function menuActions(menus: Menu[], skip: ReadonlySet<string> = new Set()
       const id = `menu:${[...path, name].join(">")}`;
       if (seen.has(id)) continue;
       seen.add(id);
-      out.push({ id, label: [...shown, item.label].join(" › "), group, run: item.onSelect });
+      out.push({ id, label: [...shown, item.label].join(" › "), group, shortcut: item.shortcut, run: item.onSelect });
     }
   };
   for (const menu of menus) walk(menu.items, menu.label, [english(menu.label)], []);
