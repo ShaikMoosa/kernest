@@ -2194,6 +2194,7 @@ export interface QuickCheck {
   total: number;
   hasDesigner: boolean;
   emptyNotdef: boolean;
+  notdefLocked: boolean;
 }
 
 export interface FullCheck {
@@ -2201,6 +2202,8 @@ export interface FullCheck {
   /** What stopped the fonts, or some of them, from being built. */
   problems: string[];
   report: QualityReport | null;
+  /** Why the built fonts couldn't be checked. */
+  checkError: string | null;
 }
 
 export interface PlannedFile {
@@ -3564,10 +3567,10 @@ const mockBackend: Backend = {
     return [];
   },
   async quickCheck() {
-    return { wrongDirection: [], openPaths: [], outOfSync: [], empty: [], total: 0, hasDesigner: true, emptyNotdef: false };
+    return { wrongDirection: [], openPaths: [], outOfSync: [], empty: [], total: 0, hasDesigner: true, emptyNotdef: false, notdefLocked: false };
   },
   async fullCheck() {
-    return { source: await this.quickCheck(), problems: [], report: null };
+    return { source: await this.quickCheck(), problems: [], report: null, checkError: null };
   },
   async exportedFaces() {
     return [];

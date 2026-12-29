@@ -116,6 +116,8 @@ pub struct FullCheck {
     source: kernest_core::quickcheck::QuickCheck,
     problems: Vec<String>,
     report: Option<kernest_check::QualityReport>,
+    /// Why the built fonts couldn't be checked, when it isn't the export's fault.
+    check_error: Option<String>,
 }
 
 /// Builds the chosen fonts into a folder of their own, checks them and throws them
@@ -170,11 +172,12 @@ pub async fn full_check(
             .and_then(|font| {
                 crate::plugins::with_plugin_filters(&app, &font, || export(&font, &opts))
             });
-        let (mut problems, any) = match built {
+        let (problems, any) = match built {
             Ok(report) => (report.problems.clone(), !report.files.is_empty()),
             Err(e) => (vec![e], false),
         };
         let mut report = None;
+        let mut check_error = None;
         if let (true, Some(profile)) = (any, profile) {
             match kernest_check::check_paths(std::slice::from_ref(&dir), &profile) {
                 Ok(mut checked) => {
@@ -188,7 +191,7 @@ pub async fn full_check(
                     }
                     report = Some(checked);
                 }
-                Err(e) => problems.push(e),
+                Err(e) => check_error = Some(e),
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -196,6 +199,7 @@ pub async fn full_check(
             source,
             problems,
             report,
+            check_error,
         }
     })
     .await

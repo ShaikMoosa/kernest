@@ -37,7 +37,8 @@ interface Props {
   familyName: string;
   glyphNames: string[];
   onLeaveEmpty: (leave: boolean) => void;
-  onChanged: (status: DocStatus) => void;
+  /** Resolves once the screens have the changed font. */
+  onChanged: (status: DocStatus) => unknown;
   onGlyph: (name: string) => void;
   onAddDesigner: () => void;
   onBack: () => void;
@@ -88,6 +89,8 @@ export function FullCheckScreen(props: Props) {
   const [ignored, setIgnored] = useState<ReadonlySet<string>>(new Set());
   const [allPassed, setAllPassed] = useState(false);
   const [again, setAgain] = useState(0);
+  // While fixes run, so that several of them lead to one new check.
+  const [fixing, setFixing] = useState(false);
   const sequence = useRef(0);
   const asked = useRef("");
   const back = useRef<HTMLButtonElement>(null);
@@ -98,7 +101,7 @@ export function FullCheckScreen(props: Props) {
   const request = JSON.stringify([version, leaveEmpty, profile, again, variable, statics, formats, instances]);
   useEffect(() => {
     // Runs when something it reads has changed, once the screen is in front.
-    if (!visible || asked.current === request) return;
+    if (!visible || fixing || asked.current === request) return;
     asked.current = request;
     const mine = ++sequence.current;
     setBusy(true); setError(null); setSaved(null);
@@ -106,18 +109,20 @@ export function FullCheckScreen(props: Props) {
       (r) => { if (mine === sequence.current) { setResult(r); setBusy(false); } },
       (e) => { if (mine === sequence.current) { setError(errorMessage(e)); setBusy(false); } },
     );
-  }, [visible, request, variable, statics, formats, instances, leaveEmpty, profile]);
+  }, [visible, fixing, request, variable, statics, formats, instances, leaveEmpty, profile]);
 
   const fix = useCallback(async (kinds: ("direction" | "notdef" | "spacing")[]) => {
-    setBusy(true); setError(null);
+    setBusy(true); setFixing(true); setError(null);
     try {
       for (const kind of kinds) {
-        onChanged(kind === "spacing" ? (await backend.updateMetrics()).status : await backend.fixCheck(kind));
+        // Waited for, so the next check reads the last fix too.
+        await onChanged(kind === "spacing" ? (await backend.updateMetrics()).status : await backend.fixCheck(kind));
       }
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setBusy(false);
+      setFixing(false);
     }
   }, [onChanged]);
 
@@ -127,7 +132,11 @@ export function FullCheckScreen(props: Props) {
   const add = (item: Partial<Item> & Pick<Item, "id" | "level" | "title" | "why">) => items.push({ actions: [], glyphs: [], details: [], ...item });
   if (result && source) {
     if (result.problems.length) add({ id: "build", level: "must", title: tn(result.problems.length, "{n} problem stops part of the export", "{n} problems stop parts of the export"), why: t("Those files are not made until this is put right."), details: result.problems.map((p) => translateMessage(p)) });
-    if (source.emptyNotdef) add({ id: "notdef", level: "must", title: t("“.notdef” is empty"), why: t("When a letter is missing, apps show this shape. If it is empty, people see nothing and think text was lost."), glyphs: [".notdef"], actions: [{ label: t("Add this box"), run: () => fix(["notdef"]) }, { label: t("Draw my own"), run: () => onGlyph(".notdef") }] });
+    if (result.checkError) add({ id: "checker", level: "should", title: t("A check could not finish"), why: t("This check could not finish. Its result is unknown."), details: [translateMessage(result.checkError)] });
+    if (source.emptyNotdef) {
+      const draw = { label: t("Draw my own"), run: () => onGlyph(".notdef") };
+      add({ id: "notdef", level: "must", title: t("“.notdef” is empty"), why: source.notdefLocked ? t("“.notdef” is locked, so no box can be added. Unlock it first.") : t("When a letter is missing, apps show this shape. If it is empty, people see nothing and think text was lost."), glyphs: [".notdef"], actions: source.notdefLocked ? [draw] : [{ label: t("Add this box"), run: () => fix(["notdef"]) }, draw] });
+    }
     const designer = source.hasDesigner ? null : { id: "designer", level: "should" as const, title: t("No designer name"), why: t("Font libraries ask for it."), actions: [{ label: t("Add"), run: onAddDesigner }] };
     if (designer) add(designer);
     const wrong = source.wrongDirection;
@@ -168,7 +177,7 @@ export function FullCheckScreen(props: Props) {
   const count = (level: Level) => shown.filter((i) => i.level === level).length;
   const current = shown.find((i) => i.id === selected) ?? shown[0];
   const safe = [
-    ...(source?.emptyNotdef && !ignored.has("notdef") ? ["notdef" as const] : []),
+    ...(source?.emptyNotdef && !source.notdefLocked && !ignored.has("notdef") ? ["notdef" as const] : []),
     ...(source?.wrongDirection.length && !ignored.has("direction") ? ["direction" as const] : []),
     ...(source?.outOfSync.length && !ignored.has("spacing") ? ["spacing" as const] : []),
   ];
@@ -257,7 +266,7 @@ export function FullCheckScreen(props: Props) {
             <>
               <h3 className="k-body-strong">{current.title}</h3>
               <span className={`fck-level is-${current.level}`}>{levelName(current.level)}</span>
-              {current.id === "notdef" && (
+              {current.id === "notdef" && !source?.notdefLocked && (
                 <svg className="fck-box" viewBox="0 0 120 160" role="img" aria-label={t("The box that would be drawn")}>
                   <path fillRule="evenodd" d="M25 20h70v120H25z M33 28v104h54V28z" />
                 </svg>

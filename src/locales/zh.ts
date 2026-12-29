@@ -4296,4 +4296,7 @@ export const zh: Dict = {
   "Choose “On a website” and export again to get web fonts and their code.": "选择“用于网站”后重新导出，即可获得网页字体及其代码。",
   "How it looks at real sizes": "实际字号下的效果",
   "{n} files": { other: "{n} 个文件" },
+  "Empty glyphs are left out of every open font. The count above is for this one.": "所有打开的字体都不导出空字形。上面的数量仅为当前字体。",
+  "“.notdef” is locked, so no box can be added. Unlock it first.": "“.notdef”已锁定，无法添加方框。请先解锁。",
+  "{n} source files": { other: "{n} 个源文件" },
 };

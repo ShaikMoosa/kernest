@@ -10,6 +10,8 @@ interface Props {
   visible: boolean;
   leaveEmpty: boolean;
   disabled: boolean;
+  /** The export takes every open font, not just the one checked here. */
+  everyFont: boolean;
   onLeaveEmpty: (leave: boolean) => void;
   onGlyph: (name: string) => void;
   onUpdateSpacing: () => void;
@@ -27,7 +29,7 @@ function Row({ ok, text, action }: { ok: boolean; text: string; action?: ReactNo
   );
 }
 
-export function QuickCheckCard({ version, visible, leaveEmpty, disabled, onLeaveEmpty, onGlyph, onUpdateSpacing, onAddDesigner, onFullCheck }: Props) {
+export function QuickCheckCard({ version, visible, leaveEmpty, disabled, everyFont, onLeaveEmpty, onGlyph, onUpdateSpacing, onAddDesigner, onFullCheck }: Props) {
   const [check, setCheck] = useState<QuickCheck | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -75,6 +77,7 @@ export function QuickCheckCard({ version, visible, leaveEmpty, disabled, onLeave
       </div>
       {error && <p className="k-caption muted">{translateMessage(error)}</p>}
       {rows}
+      {everyFont && leaveEmpty && <p className="k-caption muted">{t("Empty glyphs are left out of every open font. The count above is for this one.")}</p>}
     </section>
   );
 }

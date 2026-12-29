@@ -23,19 +23,38 @@ pub struct QuickCheck {
     pub has_designer: bool,
     /// The font has a `.notdef` with nothing in it, so missing letters show nothing.
     pub empty_notdef: bool,
+    /// That `.notdef` is locked, so the box can't be drawn for the designer.
+    pub notdef_locked: bool,
 }
 
-/// Whether a glyph with no drawing is meant to be that way: spaces, controls and
-/// joiners, and the placeholder names fonts carry for them.
+/// Characters that show nothing: spaces, controls, and Unicode's default ignorables
+/// (soft hyphen, joiners, direction marks, variation selectors, tags), plus the blank
+/// braille pattern.
+fn blank_character(c: char) -> bool {
+    c.is_whitespace()
+        || c.is_control()
+        || matches!(c,
+            '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
+            | '\u{180B}'..='\u{180F}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}' | '\u{2800}' | '\u{3164}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}'
+            | '\u{FFA0}' | '\u{1BCA0}'..='\u{1BCA3}' | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0000}'..='\u{E0FFF}')
+}
+
+/// Whether a glyph with no drawing is meant to be that way. Besides its characters,
+/// its name counts: spaces and joiners often have no code point (`space.tf`).
 fn blank_on_purpose(glyph: &Glyph) -> bool {
-    matches!(
-        glyph.name.as_str(),
-        ".notdef" | ".null" | "NULL" | "CR" | "nonmarkingreturn"
-    ) || glyph.unicodes.iter().filter_map(|u| u.char()).any(|c| {
-        c.is_whitespace()
-            || c.is_control()
-            || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{FEFF}')
-    })
+    let name = glyph.name.as_str();
+    let base = name.split('.').next().unwrap_or(name);
+    matches!(name, ".notdef" | ".null")
+        || matches!(base, "NULL" | "CR" | "nonmarkingreturn" | "softhyphen")
+        || base.ends_with("space")
+        || base.starts_with("zerowidth")
+        || glyph
+            .unicodes
+            .iter()
+            .filter_map(|u| u.char())
+            .any(blank_character)
 }
 
 /// The exporting glyphs nothing is drawn in, in any layer. A glyph others are built
@@ -139,7 +158,8 @@ pub fn draw_notdef(font: &Font) -> Font {
             let Some(&(_, top)) = heights.iter().find(|(id, _)| *id == layer.master_id) else {
                 continue;
             };
-            if layer.width <= 0.0 {
+            // Too narrow for both edges of the box would fold it over itself.
+            if layer.width < 200.0 {
                 layer.width = 500.0;
             }
             let right = layer.width - 50.0;
@@ -166,6 +186,7 @@ pub fn quick_check(font: &Font) -> QuickCheck {
             .as_deref()
             .is_some_and(|d| !d.trim().is_empty()),
         empty_notdef: font.glyphs.iter().any(is_empty_notdef),
+        notdef_locked: font.glyphs.iter().any(|g| g.locked && is_empty_notdef(g)),
         ..QuickCheck::default()
     };
     let has_keys = font
@@ -284,5 +305,50 @@ mod tests {
         let drawn = quick_check(&draw_notdef(&font));
         assert!(!drawn.empty_notdef);
         assert!(!drawn.wrong_direction.contains(&".notdef".to_string()));
+    }
+
+    #[test]
+    fn keeps_what_is_blank_on_purpose() {
+        let mut font = crate::sample::sample_font();
+        let space = font.glyph("space").unwrap().clone();
+        let added = [
+            ("softhyphen", Some(0x00AD)),
+            ("uni061C", Some(0x061C)),
+            ("uni2067", Some(0x2067)),
+            ("uniFE0F", Some(0xFE0F)),
+            ("space.tf", None),
+            ("zerowidthjoiner.alt", None),
+        ];
+        for (name, code) in added {
+            let mut g = space.clone();
+            g.name = name.into();
+            g.unicodes = code.map(crate::model::Codepoint).into_iter().collect();
+            font.glyphs.push(g);
+        }
+        let empty = empty_glyphs(&font);
+        for (name, _) in added {
+            assert!(!empty.iter().any(|e| e == name), "{name}");
+        }
+    }
+
+    #[test]
+    fn notdef_box_fits_and_respects_the_lock() {
+        let mut font = crate::sample::sample_font();
+        font.glyphs.retain(|g| g.name != ".notdef");
+        let mut notdef = font.glyph("space").unwrap().clone();
+        notdef.name = ".notdef".into();
+        notdef.unicodes.clear();
+        for layer in &mut notdef.layers {
+            layer.width = 100.0;
+        }
+        font.glyphs.push(notdef);
+        let drawn = draw_notdef(&font);
+        let layer = &drawn.glyph(".notdef").unwrap().layers[0];
+        assert_eq!(layer.width, 500.0);
+        assert!(!quick_check(&font).notdef_locked);
+
+        font.glyph_mut(".notdef").unwrap().locked = true;
+        assert!(quick_check(&font).notdef_locked);
+        assert!(quick_check(&draw_notdef(&font)).empty_notdef);
     }
 }

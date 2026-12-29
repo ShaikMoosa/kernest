@@ -26,6 +26,8 @@ interface Props {
   folder: string;
   /** The fonts the export wrote. */
   files: ExportedFile[];
+  /** Those among them that belong to this font, when every open font was exported. */
+  ownFiles: ExportedFile[];
   /** Those among them that a browser page of this font can show. */
   webFiles: ExportedFile[];
   /** How many source files were written beside them. */
@@ -43,7 +45,7 @@ interface Props {
   onBack: () => void;
 }
 
-export function ReadyScreen({ familyName, sampleOwn, folder, files, webFiles, sources, masterId, busy, error, note, warnings, onInstall, onTestInstall, onTestPage, onCheck, onError, onBack }: Props) {
+export function ReadyScreen({ familyName, sampleOwn, folder, files, ownFiles, webFiles, sources, masterId, busy, error, note, warnings, onInstall, onTestInstall, onTestPage, onCheck, onError, onBack }: Props) {
   const [css, setCss] = useState("");
   const [copied, setCopied] = useState(false);
   const [dark, setDark] = useState(false);
@@ -70,7 +72,9 @@ export function ReadyScreen({ familyName, sampleOwn, folder, files, webFiles, so
     let live = true;
     let added: FontFace | null = null;
     const rank = (f: ExportedFile) => (f.kind === "static" ? 0 : 4) + (/italic|oblique/i.test(f.style) ? 2 : 0) + (/^regular$/i.test(f.style) ? 0 : 1);
-    const file = [...files].sort((a, b) => rank(a) - rank(b))[0];
+    // Another open font's file must not stand under this one's name.
+    const file = [...ownFiles].sort((a, b) => rank(a) - rank(b))[0];
+    if (!file) return;
     const name = `kernest-ready-${Date.now()}`;
     backend.readFontFile(file.path).then((bytes) => new FontFace(name, bytes).load()).then((loaded) => {
       if (!live) return;
@@ -79,7 +83,7 @@ export function ReadyScreen({ familyName, sampleOwn, folder, files, webFiles, so
       setFace(name);
     }, (e) => { if (live) onError(errorMessage(e)); });
     return () => { live = false; if (added) document.fonts.delete(added); };
-  }, [files]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ownFiles]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let live = true;
@@ -98,7 +102,7 @@ export function ReadyScreen({ familyName, sampleOwn, folder, files, webFiles, so
         <span className="rdy-tick" aria-hidden="true">✓</span>
         <div>
           <h2 ref={heading} tabIndex={-1} className="k-subtitle">{t("Your font is ready")}</h2>
-          <p className="k-caption muted">{tn(files.length + sources, "{n} file", "{n} files")} · <bdi>{kb(total)}</bdi> · <bdi>{folder}</bdi></p>
+          <p className="k-caption muted">{tn(files.length, "{n} file", "{n} files")} · <bdi>{kb(total)}</bdi>{sources > 0 && <> · {tn(sources, "{n} source file", "{n} source files")}</>} · <bdi>{folder}</bdi></p>
         </div>
         <span className="spacer" />
         <button type="button" className="btn btn-secondary" onClick={onBack}>{t("Back to Export")}</button>

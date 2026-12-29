@@ -4660,4 +4660,7 @@ export const ar: Dict = {
   "Choose “On a website” and export again to get web fonts and their code.": "اختر «على موقع ويب» وصدّر مجددًا للحصول على خطوط الويب وشيفرتها.",
   "How it looks at real sizes": "كيف يبدو بالأحجام الحقيقية",
   "{n} files": { zero: "{n} ملفًا", one: "ملف واحد", two: "ملفان", few: "{n} ملفات", many: "{n} ملفًا", other: "{n} ملفًا" },
+  "Empty glyphs are left out of every open font. The count above is for this one.": "تُستبعد المحارف الفارغة من كل الخطوط المفتوحة. العدد أعلاه خاص بهذا الخط.",
+  "“.notdef” is locked, so no box can be added. Unlock it first.": "المحرف «.notdef» مقفل، لذا لا يمكن إضافة المربع. ألغِ قفله أولًا.",
+  "{n} source files": { zero: "{n} ملف مصدر", one: "ملف مصدر واحد", two: "ملفا مصدر", few: "{n} ملفات مصدر", many: "{n} ملف مصدر", other: "{n} ملف مصدر" },
 };

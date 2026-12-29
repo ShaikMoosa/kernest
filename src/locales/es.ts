@@ -4460,4 +4460,7 @@ export const es: Dict = {
   "Choose “On a website” and export again to get web fonts and their code.": "Elige «En un sitio web» y vuelve a exportar para obtener las fuentes web y su código.",
   "How it looks at real sizes": "Cómo se ve a tamaño real",
   "{n} files": { one: "{n} archivo", other: "{n} archivos" },
+  "Empty glyphs are left out of every open font. The count above is for this one.": "Los glifos vacíos se dejan fuera de todas las fuentes abiertas. El recuento de arriba es el de esta.",
+  "“.notdef” is locked, so no box can be added. Unlock it first.": "«.notdef» está bloqueado, así que no se puede añadir el recuadro. Desbloquéalo primero.",
+  "{n} source files": { one: "{n} archivo fuente", other: "{n} archivos fuente" },
 };
