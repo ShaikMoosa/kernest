@@ -17,11 +17,11 @@ interface Props {
   onOpenPluginsFolder: () => void;
   onClose: () => void;
   /** The new layout shows this as a page, and can pick a package to install. */
-  page?: { onInstallFile: () => void };
+  page?: { onInstallFile: () => void; view: View; onView: (view: View) => void; onScripts: () => void };
 }
 
 type Shown = "all" | "installed" | "not";
-type View = "installed" | "browse" | "script" | "module";
+type View = "installed" | "browse" | "module";
 type Kind = "plugin" | "script" | "module";
 
 /** A row: something the catalogue offers, something installed, or both. */
@@ -79,7 +79,8 @@ const newer = (a: string, b: string) => {
  * catalogues offer. The catalogues are read only while this window is open.
  */
 export function PluginManagerDialog({ plugins, scripts, repositories, onChanged, onSetEnabled, onSetRepositories, onOpenPluginsFolder, onClose, page }: Props) {
-  const [view, setView] = useState<View>("installed");
+  const view = page?.view ?? "installed";
+  const setView = (next: View) => page?.onView(next);
   const [only, setOnly] = useState<string | null>(null);
   const [source, setSource] = useState("");
   const [sourceError, setSourceError] = useState<string | null>(null);
@@ -190,9 +191,9 @@ export function PluginManagerDialog({ plugins, scripts, repositories, onChanged,
       .filter((i) => !only || (i.kind === "plugin" && i.type === only))
       .filter((i) => !wanted || `${i.name} ${i.description}`.toLowerCase().includes(wanted))
       .sort((a, b) => a.name.localeCompare(b.name));
-    const heading = { installed: t("Installed"), browse: t("Browse"), script: t("Scripts"), module: t("Modules") }[view];
+    const heading = { installed: t("Installed"), browse: t("Browse"), module: t("Modules") }[view];
     const nav = (id: View, label: string, count?: number) => (
-      <button type="button" className={`list-item${view === id ? " is-selected" : ""}`} aria-current={view === id ? "true" : undefined} onClick={() => { setView(id); if (id === "script" || id === "module") setOnly(null); }}>
+      <button type="button" className={`list-item${view === id ? " is-selected" : ""}`} aria-current={view === id ? "true" : undefined} onClick={() => { setView(id); if (id === "module") setOnly(null); }}>
         <span>{label}</span>{count !== undefined && <span className="muted">{count}</span>}
       </button>
     );
@@ -233,10 +234,10 @@ export function PluginManagerDialog({ plugins, scripts, repositories, onChanged,
           <input className="text-input" type="search" placeholder={t("Find a plug-in")} aria-label={t("Find a plug-in")} value={query} onChange={(e) => setQuery(e.target.value)} />
           {nav("installed", t("Installed"), installedCount)}
           {nav("browse", t("Browse"))}
-          {nav("script", t("Scripts"))}
+          <button type="button" className="list-item" onClick={page.onScripts}><span>{t("Scripts")}</span></button>
           {nav("module", t("Modules"))}
           <p className="k-caption muted">{t("Show only")}</p>
-          {KINDS.map((k) => <button key={k} type="button" className={`list-item${only === k ? " is-selected" : ""}`} aria-pressed={only === k} onClick={() => { setOnly(only === k ? null : k); if (view === "script" || view === "module") setView("installed"); }}>{kindsName(k)}</button>)}
+          {KINDS.map((k) => <button key={k} type="button" className={`list-item${only === k ? " is-selected" : ""}`} aria-pressed={only === k} onClick={() => { setOnly(only === k ? null : k); if (view === "module") setView("installed"); }}>{kindsName(k)}</button>)}
           <button type="button" className="btn btn-link extras-folder" disabled={!isTauri} onClick={onOpenPluginsFolder}>{t("Open folder")}</button>
         </nav>
         <div className="extras-main">

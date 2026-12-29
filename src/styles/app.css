@@ -3135,3 +3135,55 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
   .extras-page { grid-template-columns: 160px minmax(0, 1fr); }
   .extras-main { padding: var(--k-space-12); }
 }
+
+/* The new layout's Scripts page (SMO-542). */
+.scripts-page { flex: 1; min-height: 0; min-width: 0; display: grid; grid-template-columns: 216px minmax(0, 1fr) 296px; grid-template-rows: minmax(0, 1fr); }
+.scripts-page[hidden] { display: none; }
+.scripts-page h1, .scripts-page h2, .scripts-page p { margin: 0; }
+.scripts-page h2 { font-size: 12px; }
+.scripts-mine { display: flex; flex: none; align-items: center; min-width: 0; }
+.scripts-mine .list-item { flex: 1; min-width: 0; height: auto; min-height: var(--k-control-lg); white-space: normal; overflow-wrap: anywhere; }
+.scripts-mine .btn-link { flex: none; }
+.scripts-foot { display: flex; gap: var(--k-space-12); margin-top: auto; padding: var(--k-space-8); }
+.scripts-main { display: flex; flex-direction: column; gap: var(--k-space-12); min-width: 0; min-height: 0; padding: var(--k-space-24); background: var(--k-bg-app); }
+.scripts-main .extras-head h1 { overflow-wrap: anywhere; }
+.scripts-editor { flex: 3; min-height: 120px; display: flex; border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); overflow: hidden; }
+.scripts-editor, .scripts-editor pre, .scripts-editor textarea { font: 400 13px/22px var(--k-font-code); tab-size: 4; }
+.scripts-numbers { flex: none; min-width: 44px; padding: var(--k-space-16) var(--k-space-8); overflow: hidden; color: var(--k-text-muted); text-align: right; user-select: none; }
+.scripts-code { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.scripts-code pre, .scripts-code textarea { margin: 0; padding: var(--k-space-16) var(--k-space-8); white-space: pre; }
+.scripts-code pre { position: absolute; top: 0; left: 0; min-width: 100%; pointer-events: none; color: var(--k-text-primary); }
+.scripts-code textarea { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; resize: none; overflow: auto; background: transparent; color: transparent; caret-color: var(--k-text-primary); }
+.scripts-code textarea::placeholder { color: var(--k-text-muted); }
+.scripts-code textarea:focus-visible { outline: 2px solid var(--k-border-focus); outline-offset: -2px; }
+.scripts-code .is-keyword { color: var(--k-accent-default); }
+.scripts-code .is-string { color: #0f7a4a; }
+.scripts-code .is-number { color: #9a5b00; }
+.scripts-code .is-comment { color: var(--k-text-muted); }
+[data-theme="dark"] .scripts-code .is-string { color: #6fd39f; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .scripts-code .is-string { color: #6fd39f; }
+  :root:not([data-theme="light"]) .scripts-code .is-number { color: #e0aa55; }
+}
+[data-theme="dark"] .scripts-code .is-number { color: #e0aa55; }
+.scripts-output { flex: 2; min-height: 96px; overflow: auto; padding: var(--k-space-16); border-radius: 12px; background: #060714; color: #e8e9f3; font: 400 12px/20px var(--k-font-code); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; direction: ltr; }
+.scripts-output .is-status { color: #a9adc4; font-family: var(--k-font-ui); }
+.scripts-output .is-stderr { color: #ff9d9d; }
+.scripts-side { overflow: auto; background: var(--k-bg-surface); border-inline-start: 1px solid var(--k-border-default); }
+.scripts-side section { display: flex; flex-direction: column; gap: var(--k-space-8); padding: var(--k-space-16) var(--k-space-12); border-bottom: 1px solid var(--k-border-default); }
+.scripts-side fieldset { border: 0; margin: 0; display: flex; }
+.scripts-side fieldset .segment { flex: 1; }
+.scripts-wide { justify-content: flex-start; text-align: start; }
+.scripts-row { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
+.scripts-row .text-input { flex: 1; min-width: 0; }
+.scripts-modules { list-style: none; margin: 0; padding: 0; font-size: 12px; max-height: 96px; overflow: auto; }
+.extras-badge.is-ready { background: #e8f7d4; color: #2f5d10; }
+@media (max-width: 1100px) {
+  .scripts-page { grid-template-columns: 160px minmax(0, 1fr) 220px; }
+  .scripts-main { padding: var(--k-space-12); }
+}
+@media (max-width: 900px) {
+  .scripts-page { grid-template-columns: 140px minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+  .scripts-page .extras-nav { grid-row: 1 / 3; }
+  .scripts-side { border-top: 1px solid var(--k-border-default); }
+}

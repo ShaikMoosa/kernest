@@ -68,6 +68,7 @@ import { SettingsDialog } from "./components/SettingsDialog";
 import { WelcomePage } from "./components/WelcomePage";
 import { HomePage } from "./components/HomePage";
 import { FilesPage } from "./components/FilesPage";
+import { ScriptsPage } from "./components/ScriptsPage";
 import { rememberProject } from "./lib/recentProjects";
 import { ImportPage, type ImportRequest } from "./components/ImportPage";
 import { saveHomeCard } from "./lib/homeCards";
@@ -180,6 +181,8 @@ export default function App() {
   const [family, setFamily] = useState<FamilyReport | null>(null);
   // SMO-67: the open Glyphs project, if any.
   const [projectView, setProjectView] = useState<ProjectView | null>(null);
+  const [scriptChanged, setScriptChanged] = useState<boolean | null>(null);
+  const [extrasView, setExtrasView] = useState<"installed" | "browse" | "module">("installed");
   const [scriptDialog, setScriptDialog] = useState<{ mode: "macro" | "script"; name?: string } | null>(null);
   const [scriptOutput, setScriptOutput] = useState<OutputLine[]>([]);
   const [scriptRunning, setScriptRunning] = useState(false);
@@ -1069,6 +1072,11 @@ export default function App() {
   const filterGlyph = comparing ? "" : activeGlyph ?? fontSelection[0] ?? font?.glyphs[0]?.name ?? "";
   /** The glyph a script or plug-in is run from. */
   const currentGlyph = filterGlyph || undefined;
+  // What scripts work on: the glyphs chosen before the Scripts page came to the front.
+  const beforeScripts = useRef<{ glyphs: string[]; current?: string }>({ glyphs: [] });
+  if (active !== "scripts") beforeScripts.current = { glyphs: glyphTargets, current: currentGlyph };
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   const applyFilter = useCallback(async (name: FilterName, params: FilterParams, glyphs: string[], allMasters: boolean) => {
     if (!font || !filterGlyph) return;
@@ -1303,12 +1311,15 @@ export default function App() {
 
   /** Runs a macro or script file against the open font; one run is one undo step.
    *  Resolves true when it ran without an error. */
-  const doRun = useCallback(async (opts: { code?: string; path?: string }) => {
+  const doRun = useCallback(async (opts: { code?: string; path?: string; glyphs?: string[] }) => {
     if (!font) return false;
     setScriptRunning(true);
     setScriptError(null);
+    setScriptChanged(null);
     try {
-      const r = await backend.runScript({ ...opts, current: currentGlyph, masterId: font.masterId, glyphs: glyphTargets, log: logScripts() });
+      const before = beforeScripts.current;
+      const r = await backend.runScript({ ...opts, current: before.current, masterId: font.masterId, glyphs: opts.glyphs ?? before.glyphs, log: logScripts() });
+      setScriptChanged(r.applied);
       if (r.error) setScriptError(translateMessage(r.error));
       if (r.applied) onStructureChanged((await backend.fontView(font.masterId)).status);
       openTexts(r.tabs);
@@ -1319,7 +1330,7 @@ export default function App() {
     } finally {
       setScriptRunning(false);
     }
-  }, [font, currentGlyph, glyphTargets, onStructureChanged, openTexts]);
+  }, [font, onStructureChanged, openTexts]);
 
   /** A script running with its console still closed; it opens on output or an error. */
   const unseenScript = useRef<{ name?: string } | null>(null);
@@ -1331,9 +1342,11 @@ export default function App() {
     setScriptOutput([]);
     setScriptError(null);
     scriptPrinted.current = false;
-    const quiet = quietScripts();
+    // The Scripts page shows the output itself.
+    const onPage = activeRef.current === "scripts";
+    const quiet = !onPage && quietScripts();
     unseenScript.current = quiet ? { name } : null;
-    if (!quiet) setScriptDialog({ mode: "script", name });
+    if (!quiet && !onPage) setScriptDialog({ mode: "script", name });
     lastScript.current = path;
     saveLastScript(path);
     doRun({ path }).then((ok) => {
@@ -1360,11 +1373,20 @@ export default function App() {
     return () => window.removeEventListener("kernest:script", onRun);
   }, [runScriptPath]);
 
-  const openMacro = useCallback(() => {
+  /** The Scripts page in the new layout; the Macro Panel window otherwise. */
+  const openMacro = useStable(() => {
+    if (newLayout && font) { openTab("scripts"); return; }
     setScriptOutput([]);
     setScriptError(null);
     setScriptDialog({ mode: "macro" });
-  }, []);
+  });
+
+  const runFromPage = useStable((run: { code?: string; path?: string }, glyphs: string[]) => {
+    if (scriptBusy.current) return;
+    scriptBusy.current = true;
+    setScriptOutput([]);
+    doRun({ ...run, glyphs }).finally(() => { scriptBusy.current = false; });
+  });
 
   const runLastScript = useCallback(() => {
     if (lastScript.current) runScriptPath(lastScript.current);
@@ -1401,7 +1423,8 @@ export default function App() {
     setScriptRunning(true);
     setScriptOutput([]);
     setScriptError(null);
-    setScriptDialog({ mode: "script", name: p.name });
+    if (activeRef.current !== "scripts") setScriptDialog({ mode: "script", name: p.name });
+    setScriptChanged(null);
     try {
       const r = await backend.runFilterPlugin({ name: p.name, params, apply, current: currentGlyph, masterId: font.masterId, glyphs: glyphTargets, log: logScripts() });
       if (r.error) setScriptError(translateMessage(r.error));
@@ -2023,7 +2046,7 @@ export default function App() {
   // Long names would crowd the tabs off the bar.
   const masterNames = font?.masters.map((m) => m.name) ?? [];
   const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
-  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "settings" ? t("Settings") : id === "files" ? t("Files") : id === "plugins" ? t("Plug-ins") : id === "info" ? t("Font settings")
+  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "settings" ? t("Settings") : id === "files" ? t("Files") : id === "plugins" ? t("Plug-ins") : id === "scripts" ? t("Scripts") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
@@ -2504,7 +2527,11 @@ export default function App() {
               ) : id === "plugins" ? (
                 // Drawn only while in front: the catalogue is read only while the page is open.
                 active === id && !comparing && <PluginManagerDialog {...pluginManagerProps} onClose={() => closeTabRemembered(id)}
-                  page={{ onInstallFile: () => { pickPluginPackage().then((path) => path ? installDropped(path).then((handled) => { if (!handled) fail(t("That isn't a plug-in package.")); }) : undefined).catch(fail); } }} />
+                  page={{ view: extrasView, onView: setExtrasView, onScripts: () => openTab("scripts"), onInstallFile: () => { pickPluginPackage().then((path) => path ? installDropped(path).then((handled) => { if (!handled) fail(t("That isn't a plug-in package.")); }) : undefined).catch(fail); } }} />
+              ) : id === "scripts" ? (
+                <ScriptsPage visible={active === id && !comparing} scripts={scripts} shortcuts={settings.shortcuts} output={scriptOutput} running={scriptRunning} error={scriptError} changed={scriptChanged}
+                  allGlyphs={font.glyphs.map((g) => g.name)} selected={beforeScripts.current.glyphs} onRun={runFromPage} onStop={cancelScriptRun} onReload={reloadScripts} onOpenFolder={openScriptsFolder}
+                  onShortcuts={() => openSettingsAt("shortcuts")} onPythonSettings={() => openSettingsAt("python")} onPlugins={(view) => { setExtrasView(view); openTab("plugins"); }} />
               ) : id === "files" ? (
                 <FilesPage visible={active === id && !comparing} font={font} dirty={status.dirty} user={settings.user ?? DEFAULT_USER} onUser={changeUser}
                   onSaveAs={() => { saveAs(); }} onSaved={(path) => setToast({ kind: "info", text: t("Saved a copy: {path}", { path }) })}

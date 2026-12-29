@@ -1231,6 +1231,11 @@ Python if you prefer.
 
 - **Macro Panel…** (Ctrl+Shift+P) opens a code box and a console. Type Python and press
   **Ctrl+Enter** to run it against the open font. The code is remembered next time.
+  With **New layout (preview)** switched on and a font open, it is the **Scripts** page
+  instead: your scripts down the side (click one to edit it), **Open file…**, **Save**
+  (Ctrl+S) and **Run** above the editor, and the output below. **Run on** gives a script
+  the whole font or the glyphs you had selected. On the right are three **Examples**,
+  which Python is used, Python modules and the log setting.
 - **Run Last Script** repeats the previous run.
 - **Run Script File…** runs any `.py` file from disk. Because a script can change your
   font and run any code on your computer, Kernest asks first if the file is outside your

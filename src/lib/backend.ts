@@ -2015,6 +2015,9 @@ export interface Backend {
   setRepositories(repositories: string[]): Promise<Settings>;
   openTemplatesFolder(): Promise<void>;
   openScriptsFolder(): Promise<void>;
+  scriptsFolder(): Promise<string>;
+  readScript(path: string): Promise<string>;
+  writeScript(path: string, code: string): Promise<void>;
   openPluginsFolder(): Promise<void>;
   /** Subscribes to streamed script output; resolves to an unsubscribe function. */
   onScriptOutput(cb: (line: OutputLine) => void): Promise<() => void>;
@@ -2819,6 +2822,9 @@ const tauriBackend: Backend = {
   openTemplatesFolder: () => invoke("open_templates_folder"),
   reporterDraw: (name, glyph, masterId) => invoke("reporter_draw", { name, glyph, masterId }),
   openScriptsFolder: () => invoke("open_scripts_folder"),
+  scriptsFolder: () => invoke("scripts_folder"),
+  readScript: (path) => invoke("read_script", { path }),
+  writeScript: (path, code) => invoke("write_script", { path, code }),
   openPluginsFolder: () => invoke("open_plugins_folder"),
   onScriptOutput: (cb) => getCurrentWindow().listen<OutputLine>("script-output", (e) => cb(e.payload)),
   pythonInfo: () => invoke("python_info"),
@@ -4385,6 +4391,15 @@ const mockBackend: Backend = {
     return mockSettingsView();
   },
   async openTemplatesFolder() {},
+  async scriptsFolder() {
+    return "";
+  },
+  async readScript(): Promise<string> {
+    throw "Scripts need the desktop app (npm run tauri dev).";
+  },
+  async writeScript(): Promise<void> {
+    throw "Scripts need the desktop app (npm run tauri dev).";
+  },
   async openScriptsFolder() {
     throw "Opening folders needs the desktop app (npm run tauri dev).";
   },

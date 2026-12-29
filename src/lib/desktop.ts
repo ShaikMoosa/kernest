@@ -403,3 +403,9 @@ export function relativeDate(ts: number): string {
   if (days === 1) return t("Yesterday");
   return d.toLocaleDateString(locale, { month: "short", day: "numeric" });
 }
+
+/** Where to save a new script; it opens in the Scripts folder. */
+export async function pickScriptSavePath(folder: string): Promise<string | null> {
+  if (!isTauri) return null;
+  return save({ title: t("Save script"), defaultPath: `${folder}\\${t("New script")}.py`, filters: [{ name: t("Python script"), extensions: ["py"] }] });
+}
