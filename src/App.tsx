@@ -9,7 +9,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
 import { defaultPreviewText } from "./lib/previewPane";
-import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
+import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type NewFontSetup, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
 import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
 import { TitleBar } from "./components/TitleBar";
 import { menuActions, withShortcuts, type MenuAction } from "./lib/menuActions";
@@ -296,6 +296,8 @@ export default function App() {
     setTabs([]);
     setActive(null);
     setVersions({});
+    // Another font opened from the menus or a drop closes the New font page.
+    setGlyphSets(null);
     recordMilestone("created");
   }, [show, recordMilestone]);
 
@@ -2261,6 +2263,10 @@ export default function App() {
   };
 
   const welcoming = settingsReady && !settings.onboarding.welcomeDone;
+  const createFont = async (setup: NewFontSetup) => {
+    loadDocument(await backend.newFont(setup));
+    setGlyphSets(null);
+  };
 
   return (
     <div className={`app${viewClasses}`}>
@@ -2292,7 +2298,10 @@ export default function App() {
       )}
       {welcoming && newLayout && <WelcomePage appearance={settings.appearance} theme={theme} language={lang} onAppearance={changeAppearance} onComplete={finishWelcome} />}
       {/* Kept, but hidden and out of the keyboard's reach, while the Welcome page is up. */}
-      <div className="app-body" hidden={welcoming && newLayout}>
+      {glyphSets && !welcoming && newLayout && (
+        <NewFontDialog page sets={glyphSets} onCancel={() => setGlyphSets(null)} onCreate={createFont} />
+      )}
+      <div className="app-body" hidden={(welcoming || !!glyphSets) && newLayout}>
       {font ? (
         <>
           <div className={`commandbar${newLayout ? " has-workspaces" : ""}`}>
@@ -2552,15 +2561,8 @@ export default function App() {
         />
       )}
       {welcoming && !newLayout && <WelcomeDialog onComplete={finishWelcome} />}
-      {glyphSets && (
-        <NewFontDialog
-          sets={glyphSets}
-          onCancel={() => setGlyphSets(null)}
-          onCreate={async setup => {
-            loadDocument(await backend.newFont(setup));
-            setGlyphSets(null);
-          }}
-        />
+      {glyphSets && !newLayout && (
+        <NewFontDialog sets={glyphSets} onCancel={() => setGlyphSets(null)} onCreate={createFont} />
       )}
       {newLayout && (addGlyphSets || composites || glyphInfoOpen) && (
         <AddGlyphsScreen

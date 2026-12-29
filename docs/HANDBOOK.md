@@ -31,7 +31,9 @@ With **New layout (preview)** switched on, the Start window is **Home**. Each re
 
 ### The New Font wizard
 
-**New Font** opens a four-step setup:
+With **New layout (preview)** switched on, New Font is **one page** instead of the four steps. On one side: the **name**, **Which letters?** (Basic Latin, Western European, **More languages** for every other glyph set, or **Empty**; pick more than one), **How many weights?** (One, Weight, + Width or Custom) and the **Proportions** (cap height, x-height, ascender, descender and units per em). On the other, a preview: drag the lines behind **Hno**, or move a focused line with the arrow keys (Shift moves 10 units). Under it are the numbers of glyphs, masters and styles, and, for more than one weight, the axes, masters and suggested styles (with one weight they are under **Masters and styles**). Nothing is created until you press **Create Font**.
+
+With it off, **New Font** opens a four-step setup:
 
 1. **Family & metrics** — the family name, units per em, and the vertical proportions (x-height, cap height, ascender, descender).
 2. **Scripts & glyph sets** — tick the scripts and glyph sets to start with; overlapping sets are combined. You can add more later.
