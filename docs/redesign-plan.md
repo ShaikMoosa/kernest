@@ -28,7 +28,7 @@ screens used most first.
 ## Rules for every stage
 
 1. **Old and new side by side.** The new layout sits behind a setting, *New layout (preview)*, off by
-   default. Kernest stays releasable after every stage.
+   default. (On by default from the end of stage 9.) Kernest stays releasable after every stage.
 2. **Nothing is removed.** The full menu bar stays. Before a stage is done, each of its rows in the
    `FeatureMap` artboard is tried in the app.
 3. **Same commands underneath.** New screens call the commands the old ones call. Font data, undo and
@@ -197,7 +197,7 @@ speed risk, so step 1 is a test with a large font before the design is settled.
 These are used least often, so they come late. The guided tour is rewritten here, once the screens it
 points at are final.
 
-**Then the switch:** the new layout becomes the default. The old one stays available for at least one
+**Then the switch** (done in stage 9, SMO-542): the new layout becomes the default. The old one stays available for at least one
 release and is removed only when you say so.
 
 ## Stage 10: New abilities

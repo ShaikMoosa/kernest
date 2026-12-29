@@ -878,7 +878,6 @@ export const es: Dict = {
   "merge join shapes": "fusionar unir formas",
   "scale rotate slant mirror": "escalar girar inclinar reflejar",
   "soften": "suavizar",
-  "The new screens arrive in steps. So far: the top bar, search, dark colours and small windows.": "Las pantallas nuevas llegan por pasos. Por ahora: la nueva barra superior, la búsqueda, los colores oscuros y las ventanas pequeñas.",
   "{n} glyphs selected": { one: "{n} glifo seleccionado", other: "{n} glifos seleccionados" },
 
   // ---------- Kerning window ----------
@@ -3294,7 +3293,6 @@ export const es: Dict = {
   "Simple Mode": "Modo sencillo",
   "Interface size": "Tamaño de la interfaz",
   "Simple mode (hide advanced tools)": "Modo sencillo (ocultar herramientas avanzadas)",
-  "New layout (preview)": "Diseño nuevo (vista previa)",
   "Workspace": "Espacio de trabajo",
   "Space|workspace": "Espaciar",
   "Left panel": "Panel izquierdo",
@@ -4728,4 +4726,6 @@ export const es: Dict = {
   "Font › Styles lists the fonts people will choose from. Add one, then pick it in Preview. Styles need a second weight: with one, as in the sample font, press Next.": "Fuente › Estilos enumera las fuentes entre las que elegirá la gente. Añade uno y elígelo en Vista previa. Los estilos necesitan un segundo peso: si solo hay uno, como en la fuente de ejemplo, pulsa Siguiente.",
   "Export, in the top bar, checks the font and then makes files you can install.": "Exportar, en la barra superior, revisa la fuente y crea archivos que puedes instalar.",
   "Space letters in Words": "Espacia letras en Palabras",
+  "New layout": "Diseño nuevo",
+  "Turn off to go back to the previous layout.": "Desactívalo para volver al diseño anterior.",
 };

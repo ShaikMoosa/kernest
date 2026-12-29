@@ -22,10 +22,15 @@ async function eventually(check, timeout = 15_000) {
 
 const points = (path) => path.nodes.map((n) => [n.x, n.y]);
 
-test("open the sample, draw, move a point, undo, kern and export", { timeout: 360_000 }, async (t) => {
+for (const layout of ["new", "previous"]) test(`${layout} layout: open the sample, draw, move a point, undo, kern and export`, { timeout: 360_000 }, async (t) => {
   const app = await launch();
   t.after(() => app.close());
   const { page } = app;
+  const fresh = layout === "new";
+  if (!fresh) {
+    await page.evaluate(() => localStorage.setItem("kernest.newLayout", "0"));
+    await page.reload();
+  }
   let masterId;
   let original;
   let drawn;
@@ -40,18 +45,26 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
   };
 
   await step("open the sample font", async () => {
-    await page.getByRole("button", { name: /Explore a sample font/ }).click();
-    await page.getByRole("button", { name: /Continue/ }).click();
+    if (fresh) {
+      await page.getByRole("button", { name: "Skip" }).click();
+      await page.getByRole("button", { name: "Sample font" }).click();
+    } else {
+      await page.getByRole("button", { name: /Explore a sample font/ }).click();
+      await page.getByRole("button", { name: /Continue/ }).click();
+    }
   });
 
   // A saved filter comes back without its empty lists; editing it once blanked the window.
   await step("edit a saved smart filter", async () => {
-    await page.getByRole("button", { name: "New Filter…" }).click();
+    if (fresh) {
+      await page.getByRole("button", { name: "Add a filter" }).click();
+      await page.getByRole("menuitem", { name: "New Filter…" }).click();
+    } else await page.getByRole("button", { name: "New Filter…" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Filter name").fill("Caps");
     await dialog.getByRole("button", { name: "Save" }).click();
     await page.getByRole("button", { name: "Edit filter Caps" }).click();
-    await dialog.getByRole("button", { name: "Add Group" }).waitFor({ timeout: 10_000 });
+    await dialog.getByRole("button", { name: fresh ? "+ Group of rules" : "Add Group" }).waitFor({ timeout: 10_000 });
     assert.deepEqual(app.errors, [], "the dialog opened without a script error");
     await dialog.getByRole("button", { name: "Cancel" }).click();
     // Back to All, so every glyph is in the grid again.
@@ -113,10 +126,13 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
     await page.keyboard.press("Control+Shift+K");
     const kerning = async () => JSON.stringify(await app.invoke("kerning_list", { masterId, direction: "ltr" }));
     assert.doesNotMatch(await kerning(), /-37\b/, "the pair is not there yet");
+    // The new layout keeps the row for a new pair behind its Pair button.
+    if (fresh) await page.locator(".pairs-head").getByRole("button", { name: "Pair" }).click();
     const row = page.locator(".kern-table .add-row");
     await row.locator("input").nth(0).fill("n");
-    await row.locator("input").nth(1).fill("-37");
-    await row.locator("input").nth(2).fill("o");
+    // The previous layout has the value between the two glyphs; the new one has it last.
+    await row.locator("input").nth(fresh ? 2 : 1).fill("-37");
+    await row.locator("input").nth(fresh ? 1 : 2).fill("o");
     await row.getByRole("button", { name: "Add pair" }).click();
     await eventually(async () => {
       assert.match(await kerning(), /-37\b/);
@@ -125,9 +141,10 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
 
   await step("export the font", async () => {
     await page.keyboard.press("Control+e");
-    const dialog = page.getByRole("dialog");
-    await dialog.locator(".dest-input").fill(app.exportDir);
-    await dialog.getByRole("button", { name: /^Export( \d+ fonts?)?$/ }).click();
+    // A screen of its own in the new layout, a dialog in the previous one.
+    const exporter = fresh ? page.locator(".tab-panel:not([hidden]) .export-screen") : page.getByRole("dialog");
+    await exporter.locator(".dest-input").fill(app.exportDir);
+    await exporter.getByRole("button", { name: /^Export( \d+ (fonts?|files?))?$/ }).click();
     await eventually(async () => {
       const fonts = readdirSync(app.exportDir, { recursive: true }).filter((f) => /\.(ttf|otf|woff2?)$/i.test(f));
       assert.ok(fonts.length > 0, "a font file was written");

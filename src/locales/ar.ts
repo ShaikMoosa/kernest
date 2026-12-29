@@ -974,7 +974,6 @@ export const ar: Dict = {
   "merge join shapes": "دمج وصل الأشكال",
   "scale rotate slant mirror": "تحجيم تدوير إمالة عكس",
   "soften": "تنعيم",
-  "The new screens arrive in steps. So far: the top bar, search, dark colours and small windows.": "تصل الشاشات الجديدة على مراحل. حتى الآن: الشريط العلوي الجديد والبحث والألوان الداكنة والنوافذ الصغيرة.",
   "{n} glyphs selected": {
     zero: "تم تحديد {n} حرف", one: "تم تحديد حرف واحد", two: "تم تحديد حرفين", few: "تم تحديد {n} أحرف", many: "تم تحديد {n} حرفًا", other: "تم تحديد {n} حرف",
   },
@@ -3493,7 +3492,6 @@ export const ar: Dict = {
   "Simple Mode": "الوضع البسيط",
   "Interface size": "حجم الواجهة",
   "Simple mode (hide advanced tools)": "الوضع البسيط (إخفاء الأدوات المتقدمة)",
-  "New layout (preview)": "التخطيط الجديد (معاينة)",
   "Workspace": "مساحة العمل",
   "Space|workspace": "التباعد",
   "Left panel": "اللوحة اليسرى",
@@ -4928,4 +4926,6 @@ export const ar: Dict = {
   "Font › Styles lists the fonts people will choose from. Add one, then pick it in Preview. Styles need a second weight: with one, as in the sample font, press Next.": "تسرد «الخط › الأنماط» الخطوط التي سيختار منها الناس. أضف نمطًا ثم اختره في المعاينة. تحتاج الأنماط إلى وزن ثانٍ: إن كان لديك وزن واحد، كما في الخط النموذجي، فاضغط «التالي».",
   "Export, in the top bar, checks the font and then makes files you can install.": "يفحص «تصدير» في الشريط العلوي الخط ثم ينشئ ملفات يمكنك تثبيتها.",
   "Space letters in Words": "باعد الحروف في «الكلمات»",
+  "New layout": "التخطيط الجديد",
+  "Turn off to go back to the previous layout.": "أوقفه للعودة إلى التخطيط السابق.",
 };

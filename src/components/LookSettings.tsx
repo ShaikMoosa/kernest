@@ -91,7 +91,7 @@ export function LookSettings({ appearance, theme, language, onChange, onboarding
           <p className="k-caption muted">{t("Simple hides expert tools until a font uses them. Search still finds them.")}</p>
           {toggle(t("Show Unicode under letters"), appearance.cellUnicode !== false, (on) => save({ ...appearance, cellUnicode: on }))}
           {toggle(t("Show tips while I work"), onboarding.tourEnabled, (on) => run(() => onOnboarding({ ...onboarding, tourEnabled: on })))}
-          {toggle(t("New layout (preview)"), layout, setNewLayout, t("The new screens arrive in steps. So far: the top bar, search, dark colours and small windows."))}
+          {toggle(t("New layout"), layout, setNewLayout, t("Turn off to go back to the previous layout."))}
         </section>
         <section className="look-card">
           <h4>{t("Canvas colours")}</h4>

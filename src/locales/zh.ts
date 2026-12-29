@@ -370,7 +370,6 @@ export const zh: Dict = {
   "Handle size": "手柄大小",
   "Interface size": "界面大小",
   "Simple mode (hide advanced tools)": "简单模式（隐藏高级工具）",
-  "New layout (preview)": "新布局（预览）",
   "Workspace": "工作区",
   "Space|workspace": "间距",
   "Switch a text tab to right to left when its text starts with Arabic or Hebrew letters, and back to left to right for other letters": "当文本以阿拉伯或希伯来字母开头时，把文本标签页切换为从右到左；其他字母则切回从左到右",
@@ -1679,7 +1678,6 @@ export const zh: Dict = {
   "merge join shapes": "合并 连接 形状",
   "scale rotate slant mirror": "缩放 旋转 倾斜 镜像",
   "soften": "柔化",
-  "The new screens arrive in steps. So far: the top bar, search, dark colours and small windows.": "新界面分步推出。目前已有：新的顶部栏、搜索、深色配色和小窗口布局。",
   "{n} glyphs selected": "已选 {n} 个字形",
   "{n} glyphs missing": "缺失 {n} 个字形",
   "another open font": "另一个已打开的字体",
@@ -4564,4 +4562,6 @@ export const zh: Dict = {
   "Font › Styles lists the fonts people will choose from. Add one, then pick it in Preview. Styles need a second weight: with one, as in the sample font, press Next.": "“字体 › 样式”列出可供用户选择的字体。添加一个，然后在“预览”中选择它。样式需要第二个字重：如果只有一个（如示例字体），请点“下一步”。",
   "Export, in the top bar, checks the font and then makes files you can install.": "顶部栏的“导出”会先检查字体，然后生成可安装的文件。",
   "Space letters in Words": "在“单词”中调整字母间距",
+  "New layout": "新布局",
+  "Turn off to go back to the previous layout.": "关闭后可返回以前的布局。",
 };
