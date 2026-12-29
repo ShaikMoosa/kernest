@@ -50,6 +50,9 @@ export interface Metrics {
   italicAngle: number;
 }
 
+/** Which strokes a shared change is about. */
+export type Stroke = "upright" | "flat";
+
 export interface StemReport {
   current: number;
   thinnest: number;
@@ -57,6 +60,8 @@ export interface StemReport {
   stems: number;
   glyphs: number;
   unmatched: string[];
+  /** For flat bars, the thicknesses to choose from. */
+  choices: { width: number; bars: number }[];
   previews: { name: string; before: string; after: string; beforeWidth: number; afterWidth: number }[];
 }
 
@@ -1772,9 +1777,9 @@ export interface Backend {
    *  `allMasters` reaches every master and brace layer, compatible or not. */
   batchPathOperation(glyphs: string[], masterId: string, operation: BatchOperation, allMasters?: boolean): Promise<{ status: DocStatus }>;
   /** Upright stems: what a change to these glyphs would touch; `width` adds before and after. */
-  stemPlan(glyphs: string[], masterId: string, width: number | null, allMasters: boolean): Promise<StemReport>;
-  /** Makes the matching upright stems `width` thick (one undo step). */
-  applyStems(glyphs: string[], masterId: string, width: number, allMasters: boolean): Promise<{ status: DocStatus }>;
+  stemPlan(stroke: Stroke, pick: number | null, glyphs: string[], masterId: string, width: number | null, allMasters: boolean): Promise<StemReport>;
+  /** Makes the matching strokes `width` thick (one undo step). */
+  applyStems(stroke: Stroke, pick: number | null, glyphs: string[], masterId: string, width: number, allMasters: boolean): Promise<{ status: DocStatus }>;
   /** Font View palette › Transformations: the affine around point `origin` (0–8) of each glyph's box. */
   batchTransform(glyphs: string[], masterId: string, affine: number[], origin: number, allMasters: boolean): Promise<{ status: DocStatus }>;
   /** Font View palette › Metrics: sets the given width and sidebearings on every selected glyph. */
@@ -2680,8 +2685,8 @@ const tauriBackend: Backend = {
     invoke("batch_path_operation", { glyphs, masterId, operation, allMasters: allMasters ?? false }),
   batchTransform: (glyphs, masterId, affine, origin, allMasters) =>
     invoke("batch_transform", { glyphs, masterId, affine, origin, allMasters }),
-  stemPlan: (glyphs, masterId, width, allMasters) => invoke("stem_plan", { glyphs, masterId, width, allMasters }),
-  applyStems: (glyphs, masterId, width, allMasters) => invoke("apply_stems", { glyphs, masterId, width, allMasters }),
+  stemPlan: (stroke, pick, glyphs, masterId, width, allMasters) => invoke("stem_plan", { stroke, pick, glyphs, masterId, width, allMasters }),
+  applyStems: (stroke, pick, glyphs, masterId, width, allMasters) => invoke("apply_stems", { stroke, pick, glyphs, masterId, width, allMasters }),
   batchSetMetrics: (glyphs, masterId, metrics, allMasters) =>
     invoke("batch_set_metrics", { glyphs, masterId, lsb: metrics.lsb ?? null, rsb: metrics.rsb ?? null, width: metrics.width ?? null, allMasters }),
   dropImagesOnGlyphs: (masterId, drops) => invoke("drop_images_on_glyphs", { masterId, drops }),
@@ -3692,10 +3697,10 @@ const mockBackend: Backend = {
     throw "Metrics keys need the desktop app (npm run tauri dev).";
   },
   async stemPlan() {
-    throw "Upright stems need the desktop app (npm run tauri dev).";
+    throw "Shared shapes need the desktop app (npm run tauri dev).";
   },
   async applyStems() {
-    throw "Upright stems need the desktop app (npm run tauri dev).";
+    throw "Shared shapes need the desktop app (npm run tauri dev).";
   },
   async batchPathOperation() {
     throw "Batch edits need the desktop app (npm run tauri dev).";

@@ -178,6 +178,7 @@ fieldset.segmented { border: 0; margin-block: 0; margin-inline-start: 0; }
 .glyph-panel .metric-row .text-input, .glyph-panel .row .text-input { height: var(--k-control-md); font-family: var(--k-font-code); }
 .glyph-panel .field { min-width: 0; }
 .glyph-panel-flips .btn { flex: 1; }
+.upright-stems + .upright-stems { margin-block-start: var(--k-space-8); }
 .upright-stems { display: flex; flex-direction: column; gap: var(--k-space-8); }
 .stem-previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--k-space-8); margin: 0; padding: 0; list-style: none; }
 .stem-previews li { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; }

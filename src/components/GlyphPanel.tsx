@@ -8,7 +8,7 @@ import { FitCurveControls } from "./FitCurveControls";
 import { FontPalette, paletteAffine } from "./FontPalette";
 import { ColorLabelPicker, GlyphPropertiesFields } from "./GlyphPropertiesFields";
 import { PanelSection } from "./ui/PanelSection";
-import { UprightStems } from "./UprightStems";
+import { SharedStroke } from "./SharedStroke";
 import { Segmented } from "./ui/Segmented";
 import { Switch } from "./ui/Switch";
 
@@ -134,7 +134,8 @@ export function GlyphPanel(p: GlyphPanelProps) {
 
       {p.onStems && (
         <Section title={t("Shared shapes")}>
-          <UprightStems font={font} names={names} allMasters={all} onChanged={p.onStems} />
+          <SharedStroke stroke="upright" font={font} names={names} allMasters={all} onChanged={p.onStems} />
+          <SharedStroke stroke="flat" font={font} names={names} allMasters={all} onChanged={p.onStems} />
         </Section>
       )}
 

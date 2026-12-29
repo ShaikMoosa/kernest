@@ -213,6 +213,14 @@ Each matching stem gets thicker or thinner and everything to its right moves alo
 
 Only straight stems are changed. Round strokes, slanted strokes such as those of V, stems of a clearly different thickness, and stems whose edge is hidden by an overlapping shape are left alone, and Kernest says how many glyphs had no matching stem.
 
+### Flat bars
+
+**Flat bars** sits under Upright stems in **Shared shapes** and changes the horizontal strokes: crossbars, arms and slab serifs. When the selected glyphs have bars of different thicknesses, such as serifs of 70 and a crossbar of 82, pick the one to change under **Which bars**; Kernest starts with the commonest. Type a new thickness, **Preview**, then **Apply**. It is one undo step.
+
+Heights, widths and spacing stay. A bar on the baseline or at the descender grows upwards, one at the x-height, cap height or ascender grows downwards, and any other grows both ways. Points that sit level with a bar's edge move with it. Composites work as for stems. **All masters** moves the same points in every master, so the same bar changes everywhere, each by as much; a glyph drawn with different points in another master is refused, so change one master at a time. A thickness that would make an outline cross over itself is refused too.
+
+Only straight, level strokes are changed: round tops and bottoms, diagonals and strokes hidden by an overlapping shape are left alone.
+
 ### Copy and paste glyphs
 
 With glyphs selected, **Edit › Copy Glyphs** copies them with all their layers; **Edit › Copy Glyph Names** copies just the names in six formats (space-separated, comma-separated, one per line, slashed `/a/b`, a Python list, or a `U+0041` list). **Edit › Paste Special…** pastes copied glyphs three ways: over the glyphs with the same names, into the selected glyphs in order (keeping their names and Unicodes), or as components inside the selected glyphs (adding any missing base glyphs first). Locked glyphs refuse a paste. Each paste is one undo step.
