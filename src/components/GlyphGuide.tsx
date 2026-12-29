@@ -1,7 +1,7 @@
-// Glyphs › Guide (SMO-541): h, m, u and r made from the parts of n, with a word
-// to judge them in and the few things worth setting on n first.
+// Glyphs › Guide (SMO-541): a few letters drawn by hand, and the ones made from
+// them, with a word to judge them in and the few things worth setting on the source.
 import { useEffect, useState } from "react";
-import { backend, errorMessage, type DocStatus, type FontView, type GuideReport } from "../lib/backend";
+import { backend, errorMessage, type DocStatus, type FontView, type GuideLetter, type GuideReport } from "../lib/backend";
 import { askUser } from "../lib/confirm";
 import { t, translateMessage } from "../lib/i18n";
 
@@ -11,10 +11,21 @@ interface Props {
   onOpen: (name: string) => void;
   onAdd?: (name: string) => void;
   onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>;
+  /** Back to the grid with every glyph. */
+  onClose: () => void;
 }
 
-const HOW: Record<string, string> = { h: "Taller stem", m: "Arch twice", u: "Turned round", r: "Half arch" };
-const WORD = "humour";
+const HOW: Record<string, string> = {
+  h: "Taller stem", m: "Arch twice", u: "Turned round", r: "Half arch",
+  b: "Stem up, left", d: "Stem up, right", p: "Stem down, left", q: "Stem down, right",
+  E: "Three arms", F: "Two arms",
+};
+// What each group shares with its source, and letters to judge it in.
+const GROUP: Record<string, { same: string; word: string }> = {
+  n: { same: "Same stem, same arch.", word: "humour" },
+  o: { same: "Same round shape.", word: "obdpqo" },
+  H: { same: "Same stem and bar.", word: "HEFE" },
+};
 
 /** A number kept as typed until Enter or leaving it; Esc puts it back. */
 function NumberField({ label, value, onCommit }: { label: string; value: number | null; onCommit: (value: number) => void }) {
@@ -34,31 +45,36 @@ function NumberField({ label, value, onCommit }: { label: string; value: number 
   );
 }
 
-export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric }: Props) {
+export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric, onClose }: Props) {
   const [report, setReport] = useState<GuideReport | null>(null);
-  const [stem, setStem] = useState<number | null>(null);
+  const [picked, setPicked] = useState("n");
+  const [stem, setStem] = useState<{ glyph: string; width: number } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const failed = (e: unknown) => setProblem(translateMessage(errorMessage(e)));
+  const group = report?.groups.find((g) => g.source === picked);
+  const sourceGlyph = group?.glyph;
 
   // Read again when the master or the font itself changes.
   useEffect(() => {
     let old = false;
-    backend.guideFromN(font.masterId).then(
-      (next) => {
-        if (old) return;
-        setReport(next);
-        setProblem(null);
-        if (!font.glyphs.some((g) => g.name === next.nGlyph)) { setStem(null); return; }
-        backend.stemPlan("upright", null, [next.nGlyph], font.masterId, null, false).then(
-          (plan) => { if (!old) setStem(plan.stems ? plan.current : null); },
-          () => { if (!old) setStem(null); },
-        );
-      },
+    backend.guide(font.masterId).then(
+      (next) => { if (!old) { setReport(next); setProblem(null); } },
       (e) => { if (!old) setProblem(translateMessage(errorMessage(e))); },
     );
     return () => { old = true; };
   }, [font]);
+
+  useEffect(() => {
+    let old = false;
+    if (sourceGlyph && font.glyphs.some((g) => g.name === sourceGlyph)) {
+      backend.stemPlan("upright", null, [sourceGlyph], font.masterId, null, false).then(
+        (plan) => { if (!old) setStem(plan.stems ? { glyph: sourceGlyph, width: plan.current } : null); },
+        () => { if (!old) setStem(null); },
+      );
+    }
+    return () => { old = true; };
+  }, [font, sourceGlyph]);
 
   const run = async (change: () => Promise<{ status: DocStatus }>) => {
     if (busy) return;
@@ -74,63 +90,94 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric }: Prop
     }
   };
 
-  const make = async ({ name, drawn, extraLayers }: GuideReport["letters"][number]) => {
+  const make = async ({ name, drawn, extraLayers }: GuideLetter) => {
     if (drawn && !(await askUser({
       title: t("Replace {name}?", { name }),
       message: extraLayers
-        ? t("{name} already has a drawing. Making it from n replaces it in every master and removes its intermediate, alternate, smart and colour layers. You can undo this.", { name })
-        : t("{name} already has a drawing. Making it from n replaces it in every master. You can undo this.", { name }),
+        ? t("{name} already has a drawing. Making it again replaces it in every master and removes its intermediate, alternate, smart and colour layers. You can undo this.", { name })
+        : t("{name} already has a drawing. Making it again replaces it in every master. You can undo this.", { name }),
       okLabel: t("Replace"),
       danger: true,
     }))) return;
-    await run(() => backend.makeFromN([name]));
+    await run(() => backend.makeLetters([name]));
   };
 
-  if (!report) return problem ? <p className="notice notice-danger k-label" role="alert">{problem}</p> : <div className="guide" />;
+  if (!report || !group) return problem ? <p className="notice notice-danger k-label" role="alert">{problem}</p> : <div className="guide" />;
   const { ascender, descender } = font.metrics;
   const height = ascender - descender;
-  const n = font.glyphs.find((g) => g.name === report.nGlyph);
-  const blocked = report.problem !== null;
+  const source = font.glyphs.find((g) => g.name === group.glyph);
+  const blocked = group.problem !== null;
   // Make all leaves alone whatever is drawn already.
-  const undrawn = report.letters.filter((l) => !l.drawn).map((l) => l.name);
+  const undrawn = group.letters.filter((l) => !l.drawn).map((l) => l.name);
   const drawing = (width: number) => `${width / 2 - height / 2} ${-ascender} ${Math.max(height, width)} ${height}`;
+  const thumb = (name: string, svg: string, width: number, preview: boolean) => (
+    <svg key={name} className={preview ? "is-preview" : undefined} viewBox={drawing(width)} aria-hidden="true">
+      <path d={svg} transform="scale(1,-1)" />
+    </svg>
+  );
 
+  const known = new Map(report.groups.flatMap((g) => [
+    [g.source, g.outline] as const,
+    ...g.letters.map((l) => [l.name, l.svg ? l : null] as const),
+  ]));
   let x = 0;
-  const word = [...WORD].map((c, i) => {
-    const glyph = c === "o" ? report.o : report.letters.find((l) => l.name === c);
+  const { word } = GROUP[group.source];
+  const inWord = [...word].map((c, i) => {
+    const glyph = known.get(c);
     const at = x;
     x += glyph?.width || height * 0.5;
     return glyph?.svg ? <path key={i} d={glyph.svg} transform={`translate(${at} 0) scale(1,-1)`} /> : null;
   });
+  const lines = group.source === "H" ? [0, font.metrics.capHeight] : [0, font.metrics.xHeight];
+  const title = t("Make from {name}", { name: group.source });
 
   return (
     <div className="guide">
+      <nav className="guide-list" aria-label={t("Build your font")}>
+        <header>
+          <h3 className="k-body-strong">{t("Build your font")}</h3>
+          <p className="k-caption muted">{t("Draw a few letters. Reuse them for the rest.")}</p>
+        </header>
+        <div className="guide-group">
+          <span className="row"><span className="k-label">1. {t("Key letters")}</span><span className="k-caption muted">{t("{done} of {total}", { done: report.groups.filter((g) => g.outline).length, total: report.groups.length })}</span></span>
+          <span className="k-caption muted">{t("These set the look of everything else.")}</span>
+          <span className="guide-thumbs">{report.groups.map((g) => g.outline && thumb(g.source, g.outline.svg, g.outline.width, false))}</span>
+        </div>
+        {report.groups.map((g, i) => (
+          <button key={g.source} type="button" className="guide-group" aria-current={g.source === group.source ? "step" : undefined} onClick={() => { setPicked(g.source); setProblem(null); }}>
+            <span className="row"><span className="k-label">{i + 2}. {t("Made from {name}", { name: g.source })}</span><span className="k-caption muted">{t("{done} of {total}", { done: g.letters.filter((l) => l.drawn).length, total: g.letters.length })}</span></span>
+            <span className="k-caption muted">{t(GROUP[g.source].same)}</span>
+            <span className="guide-thumbs">{g.letters.map((l) => thumb(l.name, l.svg, l.width, !l.drawn))}</span>
+          </button>
+        ))}
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>{t("All glyphs")}</button>
+      </nav>
       <div className="guide-main">
-        <div className="guide-n">
-          {report.n && (
-            <svg viewBox={drawing(report.n.width)} role="img" aria-label="n">
-              <path d={report.n.svg} transform="scale(1,-1)" />
-              {[0, font.metrics.xHeight].map((y) => <line key={y} className="board-line" x1={-height} x2={height * 2} y1={-y} y2={-y} />)}
-              {[0, report.n!.width].map((v) => <line key={v} className="board-line is-side" x1={v} x2={v} y1={-ascender} y2={-descender} />)}
+        <div className="guide-source">
+          {group.outline && (
+            <svg viewBox={drawing(group.outline.width)} role="img" aria-label={group.source}>
+              <path d={group.outline.svg} transform="scale(1,-1)" />
+              {lines.map((y) => <line key={y} className="board-line" x1={-height} x2={height * 2} y1={-y} y2={-y} />)}
+              {[0, group.outline.width].map((v) => <line key={v} className="board-line is-side" x1={v} x2={v} y1={-ascender} y2={-descender} />)}
             </svg>
           )}
-          {report.problem && <p className="notice notice-danger k-label" role="alert">{translateMessage(report.problem)}</p>}
-          {n ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpen(report.nGlyph)}>{t("Edit n")}</button>
-            : onAdd && <button type="button" className="btn btn-primary btn-sm" onClick={() => onAdd("n")}>{t("Add n")}</button>}
+          {group.problem && <p className="notice notice-danger k-label" role="alert">{translateMessage(group.problem)}</p>}
+          {source ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpen(group.glyph)}>{t("Edit {name}", { name: group.source })}</button>
+            : onAdd && <button type="button" className="btn btn-primary btn-sm" onClick={() => onAdd(group.source)}>{t("Add {name}", { name: group.source })}</button>}
         </div>
-        <section className="guide-make" aria-label={t("Make from n")}>
+        <section className="guide-make" aria-label={title}>
           <header>
-            <h3 className="k-subtitle">{t("Make from n")}</h3>
-            <span className="k-caption muted">{t("Starts each letter from the parts of n. Adjust them after.")}</span>
+            <h3 className="k-subtitle">{title}</h3>
+            <span className="k-caption muted">{t("Starts each letter from the parts of {name}. Adjust them after.", { name: group.source })}</span>
             {undrawn.length > 0 && (
-              <button type="button" className="btn btn-primary btn-sm" disabled={busy || blocked} onClick={() => { run(() => backend.makeFromN(undrawn)); }}>
+              <button type="button" className="btn btn-primary btn-sm" disabled={busy || blocked} onClick={() => { run(() => backend.makeLetters(undrawn)); }}>
                 {t("Make all {n}", { n: undrawn.length })}
               </button>
             )}
           </header>
           {problem && <p className="notice notice-danger k-label" role="alert">{problem}</p>}
           <ul className="guide-cards">
-            {report.letters.map((l) => (
+            {group.letters.map((l) => (
               <li key={l.name} className="guide-card">
                 <svg className={l.drawn ? undefined : "is-preview"} viewBox={drawing(l.width)} role="img" aria-label={l.drawn ? l.name : t("Preview of {name}", { name: l.name })}>
                   <path d={l.svg} transform="scale(1,-1)" />
@@ -151,20 +198,24 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric }: Prop
       <aside className="guide-side" aria-label={t("Shape")}>
         <section>
           <h3 className="k-body-strong">{t("In a word")}</h3>
-          <svg className="guide-word" viewBox={`0 ${-ascender} ${Math.max(x, 1)} ${height}`} role="img" aria-label={WORD}>{word}</svg>
-          <span className="k-caption muted">{t("h, m, u and r are previews until you make them.")}</span>
+          <svg className="guide-word" viewBox={`0 ${-ascender} ${Math.max(x, 1)} ${height}`} role="img" aria-label={word}>{inWord}</svg>
+          <span className="k-caption muted">{t("Letters you haven't drawn are previews until you make them.")}</span>
         </section>
-        <section>
-          <h3 className="k-body-strong">{t("Shape")}</h3>
-          <NumberField label={t("Stem thickness")} value={stem} onCommit={(v) => { run(() => backend.applyStems("upright", null, [report.nGlyph], font.masterId, v, false)); }} />
-          <NumberField label={t("Letter width")} value={n && report.n ? n.width : null} onCommit={(v) => { run(() => backend.widenN(font.masterId, v)); }} />
-        </section>
+        {/* o has no upright stem to set. */}
+        {group.source !== "o" && (
+          <section>
+            <h3 className="k-body-strong">{t("Shape")}</h3>
+            <NumberField label={t("Stem thickness")} value={stem && stem.glyph === group.glyph ? stem.width : null}
+              onCommit={(v) => { run(() => backend.applyStems("upright", null, [group.glyph], font.masterId, v, false)); }} />
+            {group.source === "n" && <NumberField label={t("Letter width")} value={source && group.outline ? source.width : null} onCommit={(v) => { run(() => backend.widenN(font.masterId, v)); }} />}
+          </section>
+        )}
         {onSetMetric && (
           <section>
             <h3 className="k-body-strong">{t("Space around it")}</h3>
             <div className="row">
               {([["lsb", "Left"], ["rsb", "Right"]] as const).map(([metric, label]) => (
-                <NumberField key={metric} label={t(label)} value={report.n ? n?.[metric] ?? null : null} onCommit={(v) => { onSetMetric(report.nGlyph, metric, v).catch(failed); }} />
+                <NumberField key={metric} label={t(label)} value={group.outline ? source?.[metric] ?? null : null} onCommit={(v) => { onSetMetric(group.glyph, metric, v).catch(failed); }} />
               ))}
             </div>
           </section>

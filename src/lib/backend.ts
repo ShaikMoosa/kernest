@@ -58,14 +58,25 @@ export interface GuideOutline {
   width: number;
 }
 
+export interface GuideLetter {
+  name: string;
+  extraLayers: boolean;
+  drawn: boolean;
+  svg: string;
+  width: number;
+}
+
 export interface GuideReport {
-  /** Why nothing can be made from n yet. */
-  problem: string | null;
-  /** The font's glyph for n. */
-  nGlyph: string;
-  n: GuideOutline | null;
-  o: GuideOutline | null;
-  letters: { name: string; glyph: string; extraLayers: boolean; drawn: boolean; svg: string; width: number }[];
+  /** Each letter drawn by hand and the ones made from it. */
+  groups: {
+    source: string;
+    /** The font's glyph for the source. */
+    glyph: string;
+    outline: GuideOutline | null;
+    /** Why nothing can be made from it yet. */
+    problem: string | null;
+    letters: GuideLetter[];
+  }[];
 }
 
 export interface StemReport {
@@ -1791,10 +1802,10 @@ export interface Backend {
   /** Font View › Batch: applies a path operation to every selected glyph (one undo step);
    *  `allMasters` reaches every master and brace layer, compatible or not. */
   batchPathOperation(glyphs: string[], masterId: string, operation: BatchOperation, allMasters?: boolean): Promise<{ status: DocStatus }>;
-  /** n, and the letters that can be made from it. */
-  guideFromN(masterId: string): Promise<GuideReport>;
-  /** Makes these letters from n in every master (one undo step). */
-  makeFromN(letters: string[]): Promise<{ status: DocStatus }>;
+  /** The source letters, and the ones that can be made from them. */
+  guide(masterId: string): Promise<GuideReport>;
+  /** Makes these letters in every master (one undo step). */
+  makeLetters(letters: string[]): Promise<{ status: DocStatus }>;
   /** Makes n wider or narrower between its stems. */
   widenN(masterId: string, width: number): Promise<{ status: DocStatus }>;
   /** The glyphs with an upright stem as thick as the commonest one in `glyphs`. */
@@ -2708,8 +2719,8 @@ const tauriBackend: Backend = {
     invoke("batch_path_operation", { glyphs, masterId, operation, allMasters: allMasters ?? false }),
   batchTransform: (glyphs, masterId, affine, origin, allMasters) =>
     invoke("batch_transform", { glyphs, masterId, affine, origin, allMasters }),
-  guideFromN: (masterId) => invoke("guide_from_n", { masterId }),
-  makeFromN: (letters) => invoke("make_from_n", { letters }),
+  guide: (masterId) => invoke("guide", { masterId }),
+  makeLetters: (letters) => invoke("make_letters", { letters }),
   widenN: (masterId, width) => invoke("widen_n", { masterId, width }),
   similarStems: (glyphs, masterId) => invoke("similar_stems", { glyphs, masterId }),
   stemPlan: (stroke, pick, glyphs, masterId, width, allMasters) => invoke("stem_plan", { stroke, pick, glyphs, masterId, width, allMasters }),
@@ -3723,10 +3734,10 @@ const mockBackend: Backend = {
   async updateMetrics() {
     throw "Metrics keys need the desktop app (npm run tauri dev).";
   },
-  async guideFromN() {
+  async guide() {
     throw "Shared shapes need the desktop app (npm run tauri dev).";
   },
-  async makeFromN() {
+  async makeLetters() {
     throw "Shared shapes need the desktop app (npm run tauri dev).";
   },
   async widenN() {

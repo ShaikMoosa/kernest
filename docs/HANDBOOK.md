@@ -218,15 +218,19 @@ In the new layout, **Board** sits beside **Grid** and **List**. It shows each gl
 
 If a match is hidden by the search or a filter, Kernest shows all glyphs again so that you can see what is selected.
 
-### Guide: h, m, u and r from n
+### Guide: letters from n, o and H
 
-In the new layout, **Guide** on the Glyphs screen starts four letters from your **n**: **h** is n with its left stem taken up to the ascender, **m** repeats the arch and right stem, **u** is n turned round, and **r** is n cut partway along the arch. They are a starting point to adjust, not finished letters.
+In the new layout, **Guide** on the Glyphs screen starts letters from a few you've drawn. The **Build your font** list on the left shows the key letters and how far each group is; press a group to work on it, or **All glyphs** to return to the grid.
 
-Each card shows a preview. **Make** draws that letter in every master, adding the glyph if the font lacks it, and **Make all** draws the ones you haven't drawn yet. A letter already drawn is replaced only if you press **Make again** and confirm; its intermediate, alternate, smart and colour layers are removed then, because they would no longer match. Each is one undo step. **In a word** shows them in "humour"; the o there is your own.
+- **From n:** **h** is n with its left stem taken up to the ascender, **m** repeats the arch and right stem, **u** is n turned round, and **r** is n cut partway along the arch.
+- **From o:** **b**, **d**, **p** and **q** are your o with n's left stem beside it, up or down, on either side. They need both o and n.
+- **From H:** **E** and **F** are H's left stem and crossbar with arms added.
 
-**Shape** changes n itself, in the current master: **Stem thickness** works as under Upright stems, and **Letter width** opens or closes the space between the two stems. **Space around it** sets n's sidebearings. Letters already made don't follow these changes; make them again.
+They are a starting point to adjust, not finished letters. Each card shows a preview. **Make** draws that letter in every master, adding the glyph if the font lacks it, and **Make all** draws the ones in the group you haven't drawn yet. A letter already drawn is replaced only if you press **Make again** and confirm; its intermediate, alternate, smart and colour layers are removed then, because they would no longer match. Each is one undo step. **In a word** shows the group's letters together.
 
-n needs two upright stems drawn as outlines. An n built from components has to be decomposed first.
+**Shape** changes the drawn letter itself, in the current master: **Stem thickness** works as under Upright stems, and for n **Letter width** opens or closes the space between its two stems. **Space around it** sets its sidebearings. Letters already made don't follow these changes; make them again.
+
+n and H need two upright stems drawn as outlines, and H a crossbar. A letter built from components has to be decomposed first.
 
 ### Upright stems
 

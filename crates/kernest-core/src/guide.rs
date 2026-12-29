@@ -1,10 +1,10 @@
-//! Makes h, m, u and r from the parts of n (SMO-541): a start to adjust, not a
-//! finished letter.
+//! Makes letters from the parts of ones already drawn (SMO-541): a start to adjust,
+//! not a finished letter.
 //!
-//! - h is n with its left stem taken up to the ascender.
-//! - m is n with its arch and right stem repeated.
-//! - u is n turned round.
-//! - r is n cut partway along its arch.
+//! - h is n with its left stem taken up to the ascender; m is n with its arch and
+//!   right stem repeated; u is n turned round; r is n cut partway along its arch.
+//! - b, d, p and q are o with the left stem of n beside it, taken up or down.
+//! - E and F are the left stem and crossbar of H with arms added.
 
 use kurbo::{BezPath, Shape as _};
 use linesweeper::{binary_op, BinaryOp, FillRule};
@@ -13,10 +13,16 @@ use crate::model::{Codepoint, Font, Glyph, Layer, Node, NodeKind, Path, Shape};
 use crate::overlap::{from_bez, to_bez};
 use crate::pathops::correct_direction;
 
-/// The letters made from n, in the order they are offered.
-pub const LETTERS: [&str; 4] = ["h", "m", "u", "r"];
+/// Each letter drawn by hand, and the letters made from it, in the order offered.
+pub const GROUPS: [(&str, &[&str]); 3] = [
+    ("n", &["h", "m", "u", "r"]),
+    ("o", &["b", "d", "p", "q"]),
+    ("H", &["E", "F"]),
+];
 
 const NO_N: &str = "Draw n first, with two upright stems.";
+const NO_O: &str = "Draw o first.";
+const NO_H: &str = "Draw H first, with two upright stems and a crossbar.";
 
 /// Far enough past any glyph to cut everything on one side of a line.
 const FAR: f64 = 100_000.0;
@@ -45,17 +51,31 @@ pub fn has_extra_layers(glyph: &Glyph) -> bool {
     glyph.layers.iter().any(extra)
 }
 
-/// n in one master, stood upright, its overlaps merged, and its two stems.
-struct N {
+/// A drawn letter in one master, stood upright, its overlaps merged.
+struct Drawn {
     ink: BezPath,
     width: f64,
     /// The right edge of the outline.
     right_edge: f64,
-    left: (f64, f64),
-    right: (f64, f64),
     x_height: f64,
     ascender: f64,
+    descender: f64,
+    cap_height: f64,
     tan: f64,
+}
+
+/// A drawn letter with two upright stems: n or H.
+struct Stemmed {
+    drawn: Drawn,
+    left: (f64, f64),
+    right: (f64, f64),
+}
+
+impl std::ops::Deref for Stemmed {
+    type Target = Drawn;
+    fn deref(&self) -> &Drawn {
+        &self.drawn
+    }
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> BezPath {
@@ -119,23 +139,27 @@ fn sheared(p: &Path, tan: f64) -> Path {
     p
 }
 
-fn read(font: &Font, master_id: &str) -> Result<N, String> {
+fn read(font: &Font, letter: &str, master_id: &str, missing: &str) -> Result<Drawn, String> {
     let master = font
         .masters
         .iter()
         .find(|m| m.id == master_id)
         .ok_or("That master doesn't exist.")?;
-    let missing = || NO_N.to_string();
     let layer = font
-        .glyph(&name_of(font, "n"))
+        .glyph(&name_of(font, letter))
         .and_then(|g| g.layer(master_id))
-        .ok_or_else(missing)?;
+        .ok_or_else(|| missing.to_string())?;
     let tan = crate::stems::slant(font, master_id);
     let mut all = BezPath::new();
     for shape in &layer.shapes {
         match shape {
             Shape::Component { .. } => {
-                return Err("n is built from components. Decompose it first.".into())
+                return Err(match letter {
+                    "n" => "n is built from components. Decompose it first.",
+                    "o" => "o is built from components. Decompose it first.",
+                    _ => "H is built from components. Decompose it first.",
+                }
+                .into())
             }
             Shape::Path(p) if p.closed && p.stroke.is_none() && !p.mask => {
                 if let Some(b) = to_bez(&sheared(p, -tan)) {
@@ -146,19 +170,33 @@ fn read(font: &Font, master_id: &str) -> Result<N, String> {
         }
     }
     if all.is_empty() {
-        return Err(missing());
+        return Err(missing.to_string());
     }
     let ink = combine(&all, &BezPath::new(), BinaryOp::Union)?;
-    let upright = Layer {
-        shapes: paths(&ink, 0.0).into_iter().map(Shape::Path).collect(),
-        ..layer.clone()
-    };
-    let x_height = master.metrics.x_height;
-    let spans = crate::stems::spans(font, &upright, 0.0, x_height * 0.15, x_height * 0.1);
+    Ok(Drawn {
+        right_edge: ink.bounding_box().max_x(),
+        ink,
+        width: layer.width,
+        x_height: master.metrics.x_height,
+        ascender: master.metrics.ascender,
+        descender: master.metrics.descender,
+        cap_height: master.metrics.cap_height,
+        tan,
+    })
+}
+
+/// Finds the two stems of a drawn letter at least `height` tall.
+fn stemmed(font: &Font, drawn: Drawn, height: f64, missing: &str) -> Result<Stemmed, String> {
+    let mut upright = Layer::new("", drawn.width);
+    upright.shapes = paths(&drawn.ink, 0.0)
+        .into_iter()
+        .map(Shape::Path)
+        .collect();
+    let spans = crate::stems::spans(font, &upright, 0.0, height * 0.15, height * 0.1);
     let left = spans
         .iter()
         .min_by(|a, b| a.left.total_cmp(&b.left).then(a.width.total_cmp(&b.width)))
-        .ok_or_else(missing)?;
+        .ok_or_else(|| missing.to_string())?;
     let right = spans
         .iter()
         .max_by(|a, b| {
@@ -166,20 +204,21 @@ fn read(font: &Font, master_id: &str) -> Result<N, String> {
                 .total_cmp(&b.right)
                 .then(b.width.total_cmp(&a.width))
         })
-        .ok_or_else(missing)?;
+        .ok_or_else(|| missing.to_string())?;
     if right.left <= left.right {
-        return Err(missing());
+        return Err(missing.to_string());
     }
-    Ok(N {
-        right_edge: ink.bounding_box().max_x(),
-        ink,
-        width: layer.width,
+    Ok(Stemmed {
         left: (left.left, left.right),
         right: (right.left, right.right),
-        x_height,
-        ascender: master.metrics.ascender,
-        tan,
+        drawn,
     })
+}
+
+fn read_n(font: &Font, master_id: &str) -> Result<Stemmed, String> {
+    let drawn = read(font, "n", master_id, NO_N)?;
+    let height = drawn.x_height;
+    stemmed(font, drawn, height, NO_N)
 }
 
 /// The outlines of `ink` as paths, leant back by `tan`.
@@ -216,7 +255,7 @@ fn top_piece(ink: &BezPath, x: f64) -> Result<(f64, f64), String> {
 
 /// What ties m's second arch to its middle stem. The arch leaves the left stem of n
 /// higher than the first arch comes down, so this runs straight from one to the other.
-fn crotch(n: &N) -> Result<BezPath, String> {
+fn crotch(n: &Stemmed) -> Result<BezPath, String> {
     let (low, high) = top_piece(&n.ink, n.left.1 + 1.0)?;
     let x0 = (n.right.0 + n.right.1) / 2.0;
     let x1 = n.right.1;
@@ -231,8 +270,22 @@ fn crotch(n: &N) -> Result<BezPath, String> {
     Ok(b)
 }
 
+/// n with the top of its left stem taken up by `rise`, serif and all.
+fn raised(n: &Stemmed, rise: f64) -> Result<BezPath, String> {
+    let (stem_left, stem_right) = n.left;
+    // A stem fills the gap the top leaves.
+    let cut = n.x_height * 0.8;
+    let above = rect(-FAR, cut, stem_right, FAR);
+    let top =
+        kurbo::Affine::translate((0.0, rise)) * combine(&n.ink, &above, BinaryOp::Intersection)?;
+    let rest = combine(&n.ink, &above, BinaryOp::Difference)?;
+    let stem = rect(stem_left, cut - 1.0, stem_right, cut + rise + 1.0);
+    let joined = combine(&rest, &stem, BinaryOp::Union)?;
+    combine(&joined, &top, BinaryOp::Union)
+}
+
 /// The outline and width of `letter`, made from n.
-fn build(n: &N, letter: &str) -> Result<(BezPath, f64), String> {
+fn from_n(n: &Stemmed, letter: &str) -> Result<(BezPath, f64), String> {
     let (stem_left, stem_right) = n.left;
     let counter = n.right.0 - stem_right;
     Ok(match letter {
@@ -241,15 +294,7 @@ fn build(n: &N, letter: &str) -> Result<(BezPath, f64), String> {
             if rise <= 0.0 {
                 return Err("The ascender must be above the x-height.".into());
             }
-            // The top of the left stem goes up, serif and all, and a stem fills the gap.
-            let cut = n.x_height * 0.8;
-            let above = rect(-FAR, cut, stem_right, FAR);
-            let top = kurbo::Affine::translate((0.0, rise))
-                * combine(&n.ink, &above, BinaryOp::Intersection)?;
-            let rest = combine(&n.ink, &above, BinaryOp::Difference)?;
-            let stem = rect(stem_left, cut - 1.0, stem_right, cut + rise + 1.0);
-            let joined = combine(&rest, &stem, BinaryOp::Union)?;
-            (combine(&joined, &top, BinaryOp::Union)?, n.width)
+            (raised(n, rise)?, n.width)
         }
         "m" => {
             // Everything right of the left stem, again, one stem further on.
@@ -286,17 +331,122 @@ fn build(n: &N, letter: &str) -> Result<(BezPath, f64), String> {
     })
 }
 
+/// b, d, p or q: o with n's left stem beside it, up to the ascender or down to the
+/// descender, on the left or (mirrored) on the right.
+fn from_o(n: &Stemmed, o: &Drawn, letter: &str) -> Result<(BezPath, f64), String> {
+    let up = matches!(letter, "b" | "d");
+    let rise = if up {
+        n.ascender - n.x_height
+    } else {
+        -n.descender
+    };
+    if rise <= 0.0 {
+        return Err(if up {
+            "The ascender must be above the x-height."
+        } else {
+            "The descender must be below the baseline."
+        }
+        .into());
+    }
+    let mut stem = combine(
+        &raised(n, rise)?,
+        &rect(-FAR, -FAR, n.left.1, FAR),
+        BinaryOp::Intersection,
+    )?;
+    if !up {
+        // Upside down about half the x-height, so it hangs from there.
+        stem = kurbo::Affine::new([1.0, 0.0, 0.0, -1.0, 0.0, n.x_height]) * stem;
+    }
+    let bowl = o.ink.bounding_box();
+    Ok(if matches!(letter, "b" | "p") {
+        // n's space on the stem side, o's on the round side.
+        let shift = n.left.0 - bowl.min_x();
+        let moved = kurbo::Affine::translate((shift, 0.0)) * o.ink.clone();
+        let ink = combine(&moved, &stem, BinaryOp::Union)?;
+        (ink, o.width + shift)
+    } else {
+        let mirror = kurbo::Affine::new([-1.0, 0.0, 0.0, 1.0, bowl.max_x() + n.left.0, 0.0]);
+        let ink = combine(&o.ink, &(mirror * stem), BinaryOp::Union)?;
+        let width = ink.bounding_box().max_x() + n.width - n.right_edge;
+        (ink, width)
+    })
+}
+
+/// E or F: the left stem of H and half its crossbar, with arms.
+fn from_h(h: &Stemmed, letter: &str) -> Result<(BezPath, f64), String> {
+    let mid = (h.left.1 + h.right.0) / 2.0;
+    // Exactly one stroke crosses the middle of H.
+    let strip = combine(
+        &h.ink,
+        &rect(mid - 0.5, -FAR, mid + 0.5, FAR),
+        BinaryOp::Intersection,
+    )?;
+    let crossing = contours(&strip);
+    if crossing.len() != 1 {
+        return Err(NO_H.into());
+    }
+    let bar = crossing[0].bounding_box();
+    let thick = bar.max_y() - bar.min_y();
+    let span = h.right.1 - h.left.0;
+    let arm = |reach: f64, y0: f64, y1: f64| rect(h.left.1 - 1.0, y0, h.left.0 + span * reach, y1);
+    let mut ink = combine(&h.ink, &rect(-FAR, -FAR, mid, FAR), BinaryOp::Intersection)?;
+    let mut arms = vec![
+        arm(0.8, h.cap_height - thick, h.cap_height),
+        arm(0.72, bar.min_y(), bar.max_y()),
+    ];
+    if letter == "E" {
+        arms.push(arm(0.84, 0.0, thick));
+    }
+    for a in arms {
+        ink = combine(&ink, &a, BinaryOp::Union)?;
+    }
+    // Open arms need less room on their right than a stem does.
+    let lean = h.x_height / 2.0 * h.tan;
+    let right = (h.width - lean - h.right_edge) * 0.6;
+    let width = ink.bounding_box().max_x() + right + lean;
+    Ok((ink, width))
+}
+
 /// What `letter` would look like in one master.
 pub fn layer(font: &Font, letter: &str, master_id: &str) -> Result<Layer, String> {
-    let n = read(font, master_id)?;
-    let (ink, width) = build(&n, letter)?;
+    let (ink, width, tan) = match letter {
+        "b" | "d" | "p" | "q" => {
+            let o = read(font, "o", master_id, NO_O)?;
+            let n = read_n(font, master_id)?;
+            let (ink, width) = from_o(&n, &o, letter)?;
+            (ink, width, n.tan)
+        }
+        "E" | "F" => {
+            let drawn = read(font, "H", master_id, NO_H)?;
+            let height = drawn.cap_height;
+            let h = stemmed(font, drawn, height, NO_H)?;
+            let (ink, width) = from_h(&h, letter)?;
+            (ink, width, h.tan)
+        }
+        _ => {
+            let n = read_n(font, master_id)?;
+            let (ink, width) = from_n(&n, letter)?;
+            (ink, width, n.tan)
+        }
+    };
     let mut layer = Layer::new(master_id, width.round());
-    layer.shapes = paths(&ink, n.tan).into_iter().map(Shape::Path).collect();
+    layer.shapes = paths(&ink, tan).into_iter().map(Shape::Path).collect();
     correct_direction(&mut layer);
     Ok(layer)
 }
 
-/// Makes `letters` from n in every master, adding the glyphs the font lacks.
+fn in_master(problem: String, master: &str) -> String {
+    match problem.as_str() {
+        NO_N => format!("Draw n first in the master \"{master}\", with two upright stems."),
+        NO_O => format!("Draw o first in the master \"{master}\"."),
+        NO_H => format!(
+            "Draw H first in the master \"{master}\", with two upright stems and a crossbar."
+        ),
+        _ => problem,
+    }
+}
+
+/// Makes `letters` in every master, adding the glyphs the font lacks.
 /// A glyph already drawn is replaced, along with its intermediate, alternate, smart
 /// and colour layers, which would no longer match it.
 pub fn make(font: &Font, letters: &[String]) -> Result<Font, String> {
@@ -320,13 +470,10 @@ pub fn make(font: &Font, letters: &[String]) -> Result<Font, String> {
         glyph.smart_axes.clear();
         glyph.tt_code = None;
         for master in &font.masters {
-            // A master whose n can't be used says which one it is.
+            // A master whose source letter can't be used says which one it is.
             let made = layer(font, letter, &master.id).map_err(|e| {
-                if font.masters.len() > 1 && e == NO_N {
-                    format!(
-                        "Draw n first in the master \"{}\", with two upright stems.",
-                        master.name
-                    )
+                if font.masters.len() > 1 {
+                    in_master(e, &master.name)
                 } else {
                     e
                 }
@@ -353,7 +500,7 @@ pub fn make(font: &Font, letters: &[String]) -> Result<Font, String> {
 /// Makes n `width` wide by opening or closing the space between its two stems,
 /// so both stems and both sidebearings keep their size.
 pub fn widen(font: &Font, master_id: &str, width: f64) -> Result<Font, String> {
-    let n = read(font, master_id)?;
+    let n = read_n(font, master_id)?;
     let (from, to) = (n.left.1, n.right.0);
     let change = width - n.width;
     if !width.is_finite() || (to - from) + change < 10.0 || width > n.width * 3.0 {
@@ -495,10 +642,10 @@ mod tests {
             g.layers.push(copy);
         }
         font.glyphs.retain(|g| g.name != "h");
-        let names: Vec<String> = LETTERS.iter().map(|s| s.to_string()).collect();
+        let names: Vec<String> = GROUPS[0].1.iter().map(|s| s.to_string()).collect();
         let next = make(&font, &names).unwrap();
         next.validate().unwrap();
-        for letter in LETTERS {
+        for letter in GROUPS[0].1.iter().copied() {
             let g = next.glyph(letter).unwrap();
             assert!(["m01", "m02"]
                 .iter()
@@ -601,5 +748,62 @@ mod tests {
         assert!(!next.glyph("uni0068").unwrap().layers[0].shapes.is_empty());
         let id = font.masters[0].id.clone();
         assert!(widen(&font, &id, 660.0).is_ok());
+    }
+
+    #[test]
+    fn bowl_letters_are_o_with_a_stem() {
+        let font = sample_font();
+        let m = font.masters[0].metrics;
+        // o spans 50..530 and n has 75 on each side.
+        let (b, width, shapes) = made(&font, "b");
+        assert_eq!(
+            (b.min_x, b.max_x, b.max_y, width),
+            (75.0, 555.0, m.ascender, 605.0)
+        );
+        assert_eq!(shapes, 2, "an outline and a counter");
+        let (d, width, _) = made(&font, "d");
+        assert_eq!(
+            (d.min_x, d.max_x, d.max_y, width),
+            (50.0, 530.0, m.ascender, 605.0)
+        );
+        let (p, width, _) = made(&font, "p");
+        assert_eq!(
+            (p.min_x, p.max_x, p.min_y, width),
+            (75.0, 555.0, m.descender, 605.0)
+        );
+        let (q, width, _) = made(&font, "q");
+        assert_eq!(
+            (q.min_x, q.max_x, q.min_y, width),
+            (50.0, 530.0, m.descender, 605.0)
+        );
+    }
+
+    #[test]
+    fn e_and_f_are_h_stem_and_bar_with_arms() {
+        let font = sample_font();
+        let cap = font.masters[0].metrics.cap_height;
+        for (letter, at_foot) in [("E", 517.0), ("F", 170.0)] {
+            let l = layer(&font, letter, "m01").unwrap();
+            assert_eq!(l.shapes.len(), 1, "{letter}");
+            let b = bounds(&font, &l).unwrap();
+            assert_eq!((b.min_x, b.min_y, b.max_y), (80.0, 0.0, cap));
+            let ink = to_bez(match &l.shapes[0] {
+                Shape::Path(p) => p,
+                _ => panic!("a path"),
+            })
+            .unwrap();
+            // Only E has ink along the baseline past the stem.
+            let low = combine(&ink, &rect(-FAR, -FAR, FAR, 10.0), BinaryOp::Intersection).unwrap();
+            assert_eq!(low.bounding_box().max_x().round(), at_foot, "{letter}");
+        }
+    }
+
+    #[test]
+    fn refuses_without_o_or_a_crossbar() {
+        let mut font = sample_font();
+        font.glyph_mut("o").unwrap().layers[0].shapes.clear();
+        assert_eq!(layer(&font, "b", "m01").unwrap_err(), NO_O);
+        font.glyph_mut("H").unwrap().layers[0].shapes.truncate(2);
+        assert_eq!(layer(&font, "E", "m01").unwrap_err(), NO_H);
     }
 }
