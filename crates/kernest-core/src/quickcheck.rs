@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 
-use crate::model::{Font, Glyph, GlyphProcessing, Shape};
+use crate::model::{Font, Glyph, GlyphProcessing, Layer, Node, NodeKind, Path, Shape};
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,6 +21,8 @@ pub struct QuickCheck {
     /// How many glyphs export.
     pub total: usize,
     pub has_designer: bool,
+    /// The font has a `.notdef` with nothing in it, so missing letters show nothing.
+    pub empty_notdef: bool,
 }
 
 /// Whether a glyph with no drawing is meant to be that way: spaces, controls and
@@ -71,6 +73,90 @@ pub fn without_empty(font: &Font) -> Result<Font, String> {
     crate::processing::prepare(font, &[], &empty, &GlyphProcessing::default()).map(|(f, _)| f)
 }
 
+/// The paths of a layer that Correct Path Direction would turn round (indices among
+/// its shapes). It also sorts paths, which changes nothing anyone sees; masks and
+/// pen strokes fill either way.
+fn wrong_way(layer: &Layer) -> Vec<usize> {
+    let slots: Vec<usize> = (0..layer.shapes.len())
+        .filter(|&i| matches!(layer.shapes[i], Shape::Path(_)))
+        .collect();
+    crate::pathops::direction_plan(layer)
+        .reverse
+        .into_iter()
+        .map(|i| slots[i])
+        .filter(|&i| matches!(&layer.shapes[i], Shape::Path(p) if !p.mask && p.stroke.is_none()))
+        .collect()
+}
+
+/// The font with every wrong-way path turned round, in unlocked exporting glyphs.
+/// Paths keep their order, so masters stay compatible.
+pub fn fix_direction(font: &Font) -> Font {
+    let mut font = font.clone();
+    for glyph in font.glyphs.iter_mut().filter(|g| g.export && !g.locked) {
+        for layer in &mut glyph.layers {
+            for i in wrong_way(layer) {
+                if let Shape::Path(p) = &mut layer.shapes[i] {
+                    *p = crate::pathops::reverse(p);
+                }
+            }
+        }
+    }
+    font
+}
+
+fn is_empty_notdef(glyph: &Glyph) -> bool {
+    glyph.name == ".notdef" && glyph.export && glyph.layers.iter().all(|l| l.shapes.is_empty())
+}
+
+/// The font with the usual box drawn in an empty, unlocked `.notdef`, as tall as each
+/// master's capitals.
+pub fn draw_notdef(font: &Font) -> Font {
+    let mut font = font.clone();
+    let heights: Vec<(String, f64)> = font
+        .masters
+        .iter()
+        .map(|m| (m.id.clone(), m.metrics.cap_height.max(200.0)))
+        .collect();
+    let rect = |points: [(f64, f64); 4]| {
+        Shape::Path(Path {
+            closed: true,
+            nodes: points
+                .iter()
+                .map(|&(x, y)| Node::new(x, y, NodeKind::Line))
+                .collect(),
+            locked: false,
+            stroke: None,
+            mask: false,
+            name: String::new(),
+        })
+    };
+    for glyph in font
+        .glyphs
+        .iter_mut()
+        .filter(|g| !g.locked && is_empty_notdef(g))
+    {
+        for layer in &mut glyph.layers {
+            let Some(&(_, top)) = heights.iter().find(|(id, _)| *id == layer.master_id) else {
+                continue;
+            };
+            if layer.width <= 0.0 {
+                layer.width = 500.0;
+            }
+            let right = layer.width - 50.0;
+            layer.shapes = vec![
+                rect([(50.0, 0.0), (right, 0.0), (right, top), (50.0, top)]),
+                rect([
+                    (100.0, 50.0),
+                    (100.0, top - 50.0),
+                    (right - 50.0, top - 50.0),
+                    (right - 50.0, 50.0),
+                ]),
+            ];
+        }
+    }
+    font
+}
+
 pub fn quick_check(font: &Font) -> QuickCheck {
     let mut check = QuickCheck {
         empty: empty_glyphs(font),
@@ -79,6 +165,7 @@ pub fn quick_check(font: &Font) -> QuickCheck {
             .designer
             .as_deref()
             .is_some_and(|d| !d.trim().is_empty()),
+        empty_notdef: font.glyphs.iter().any(is_empty_notdef),
         ..QuickCheck::default()
     };
     let has_keys = font
@@ -89,22 +176,7 @@ pub fn quick_check(font: &Font) -> QuickCheck {
     let updated = has_keys.then(|| crate::metricskeys::apply_all(font).0);
     for glyph in font.glyphs.iter().filter(|g| g.export) {
         check.total += 1;
-        // Only paths Correct Path Direction would turn round: it also sorts them,
-        // which changes nothing anyone sees. Masks and pen strokes fill either way.
-        if glyph.layers.iter().any(|l| {
-            let paths: Vec<_> = l
-                .shapes
-                .iter()
-                .filter_map(|s| match s {
-                    Shape::Path(p) => Some(p),
-                    _ => None,
-                })
-                .collect();
-            crate::pathops::direction_plan(l)
-                .reverse
-                .iter()
-                .any(|&i| !paths[i].mask && paths[i].stroke.is_none())
-        }) {
+        if glyph.layers.iter().any(|l| !wrong_way(l).is_empty()) {
             check.wrong_direction.push(glyph.name.clone());
         }
         if glyph.layers.iter().any(|l| {
@@ -187,5 +259,30 @@ mod tests {
             p.closed = false;
         }
         assert_eq!(quick_check(&font).open_paths, [name]);
+    }
+
+    #[test]
+    fn safe_fixes_clear_what_they_fix() {
+        let mut font = crate::sample::sample_font();
+        let glyph = font.glyph_mut("H").unwrap();
+        for shape in &mut glyph.layers[0].shapes {
+            if let Shape::Path(p) = shape {
+                *p = crate::pathops::reverse(p);
+            }
+        }
+        assert_eq!(quick_check(&font).wrong_direction, ["H"]);
+        assert!(quick_check(&fix_direction(&font))
+            .wrong_direction
+            .is_empty());
+
+        font.glyphs.retain(|g| g.name != ".notdef");
+        let mut notdef = font.glyph("space").unwrap().clone();
+        notdef.name = ".notdef".into();
+        notdef.unicodes.clear();
+        font.glyphs.push(notdef);
+        assert!(quick_check(&font).empty_notdef);
+        let drawn = quick_check(&draw_notdef(&font));
+        assert!(!drawn.empty_notdef);
+        assert!(!drawn.wrong_direction.contains(&".notdef".to_string()));
     }
 }

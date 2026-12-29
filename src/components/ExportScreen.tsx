@@ -9,6 +9,7 @@ import { kb, useExport, WOFF_LABEL } from "../lib/useExport";
 import { FolderIcon } from "./Icons";
 import { QualityDialog } from "./QualityDialog";
 import { QuickCheckCard } from "./QuickCheckCard";
+import { FullCheckScreen } from "./FullCheckScreen";
 import { Switch } from "./ui/Switch";
 
 const SOURCE_KEY = "kernest.exportSource";
@@ -72,6 +73,8 @@ interface Props {
   onAddDesigner: () => void;
 }
 
+const NONE: string[] = [];
+
 export function ExportScreen({ fontPath, version, masterId, visible, onChanged, onExported, onFontInfo, onGlyph, onExportUfo, onSaveGlyphs, onUpdateSpacing, onAddDesigner }: Props) {
   const x = useExport({ fontPath, version, onChanged, onExported, variableAlone: true });
   const { info, formats, setFormat, used, usedStatics, wantVariable, allInstances, selectedInstances, busy, report, everyFont } = x;
@@ -84,6 +87,7 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
   const [naming, setNaming] = useState(false);
   // For this export only, so it isn't remembered.
   const [leaveEmpty, setLeaveEmpty] = useState(false);
+  const [fullCheck, setFullCheck] = useState(false);
   const [sample, setSample] = useState<string[]>([]);
   const [faceError, setFaceError] = useState("");
   const family = useFace(masterId, undefined, version, visible, setFaceError);
@@ -164,6 +168,8 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
   );
 
   if (checking && report && info) return <QualityDialog files={report.files} familyName={info.familyName} glyphNames={info.glyphOrder} onClose={() => setChecking(false)} onFontInfo={onFontInfo} onGlyph={onGlyph} />;
+  if (fullCheck && info) return <FullCheckScreen version={version} visible={visible} variable={x.wantVariable} statics={x.usedStatics} formats={x.used} instances={x.allInstances ? NONE : x.selectedInstances}
+    leaveEmpty={leaveEmpty} familyName={info.familyName} glyphNames={info.glyphOrder} onLeaveEmpty={setLeaveEmpty} onChanged={onChanged} onGlyph={onGlyph} onAddDesigner={onAddDesigner} onBack={() => setFullCheck(false)} />;
 
   return (
     <div className="export-screen">
@@ -234,7 +240,7 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
             </tbody>
           </table>
 
-          <QuickCheckCard version={version} visible={visible} leaveEmpty={leaveEmpty} disabled={busy} onLeaveEmpty={setLeaveEmpty} onGlyph={onGlyph} onUpdateSpacing={onUpdateSpacing} onAddDesigner={onAddDesigner} />
+          <QuickCheckCard version={version} visible={visible} leaveEmpty={leaveEmpty} disabled={busy} onLeaveEmpty={setLeaveEmpty} onGlyph={onGlyph} onUpdateSpacing={onUpdateSpacing} onAddDesigner={onAddDesigner} onFullCheck={() => setFullCheck(true)} />
 
           <section className="exs-card" aria-labelledby="exs-will">
             <h3 id="exs-will" className="k-body-strong">{t("Kernest will")}</h3>

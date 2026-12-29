@@ -1670,6 +1670,9 @@ export interface Backend {
   exportAll(variable: boolean, statics: boolean, outDir: string, options?: ExportFormats, leaveEmpty?: boolean): Promise<ExportReport>;
   /** The Export screen's quick check of the open font. */
   quickCheck(): Promise<QuickCheck>;
+  /** Builds the chosen fonts aside, checks them and throws them away. */
+  fullCheck(variable: boolean, statics: boolean, options: ExportFormats, instances: string[], leaveEmpty: boolean, profile: string | null): Promise<FullCheck>;
+  fixCheck(fix: "direction" | "notdef"): Promise<DocStatus>;
   exitApp(): Promise<void>;
   componentBases(names: string[]): Promise<ClipGlyph[]>;
   /** The copied glyphs, shared by all font windows. */
@@ -2187,6 +2190,14 @@ export interface QuickCheck {
   /** How many glyphs export. */
   total: number;
   hasDesigner: boolean;
+  emptyNotdef: boolean;
+}
+
+export interface FullCheck {
+  source: QuickCheck;
+  /** What stopped the fonts, or some of them, from being built. */
+  problems: string[];
+  report: QualityReport | null;
 }
 
 export interface PlannedFile {
@@ -2535,6 +2546,8 @@ const tauriBackend: Backend = {
   compareFamily: () => invoke("compare_family"),
   exportAll: (variable, statics, outDir, options, leaveEmpty) => invoke("export_all", { variable, statics, outDir, ...options, leaveEmpty }),
   quickCheck: () => invoke("quick_check"),
+  fullCheck: (variable, statics, options, instances, leaveEmpty, profile) => invoke("full_check", { variable, statics, ...options, instances, leaveEmpty, profile }),
+  fixCheck: (fix) => invoke("fix_check", { fix }),
   exitApp: () => invoke("exit_app"),
   componentBases: (names) => invoke("component_bases", { names }),
   setGlyphClipboard: (text) => invoke("set_glyph_clipboard", { text }),
@@ -3546,7 +3559,13 @@ const mockBackend: Backend = {
     return [];
   },
   async quickCheck() {
-    return { wrongDirection: [], openPaths: [], outOfSync: [], empty: [], total: 0, hasDesigner: true };
+    return { wrongDirection: [], openPaths: [], outOfSync: [], empty: [], total: 0, hasDesigner: true, emptyNotdef: false };
+  },
+  async fullCheck() {
+    return { source: await this.quickCheck(), problems: [], report: null };
+  },
+  async fixCheck(): Promise<DocStatus> {
+    throw new Error("Fixes need the desktop app.");
   },
   async installExported() {
     throw "Installing fonts needs the desktop app (npm run tauri dev).";

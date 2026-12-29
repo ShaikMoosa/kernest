@@ -14,6 +14,7 @@ interface Props {
   onGlyph: (name: string) => void;
   onUpdateSpacing: () => void;
   onAddDesigner: () => void;
+  onFullCheck: () => void;
 }
 
 function Row({ ok, text, action }: { ok: boolean; text: string; action?: ReactNode }) {
@@ -26,7 +27,7 @@ function Row({ ok, text, action }: { ok: boolean; text: string; action?: ReactNo
   );
 }
 
-export function QuickCheckCard({ version, visible, leaveEmpty, disabled, onLeaveEmpty, onGlyph, onUpdateSpacing, onAddDesigner }: Props) {
+export function QuickCheckCard({ version, visible, leaveEmpty, disabled, onLeaveEmpty, onGlyph, onUpdateSpacing, onAddDesigner, onFullCheck }: Props) {
   const [check, setCheck] = useState<QuickCheck | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -68,7 +69,10 @@ export function QuickCheckCard({ version, visible, leaveEmpty, disabled, onLeave
 
   return (
     <section className="exs-card" aria-labelledby="exs-check">
-      <h3 id="exs-check" className="k-body-strong">{t("Quick check")}</h3>
+      <div className="exs-card-head">
+        <h3 id="exs-check" className="k-body-strong">{t("Quick check")}</h3>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={onFullCheck}>{t("Full check")}</button>
+      </div>
       {error && <p className="k-caption muted">{translateMessage(error)}</p>}
       {rows}
     </section>

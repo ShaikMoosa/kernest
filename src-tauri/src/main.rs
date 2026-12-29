@@ -191,6 +191,8 @@ fn main() {
             export::export_font,
             export::export_plan,
             quality::quick_check,
+            quality::fix_check,
+            export::full_check,
             install::install_exported,
             project::project_new,
             project::project_open,
