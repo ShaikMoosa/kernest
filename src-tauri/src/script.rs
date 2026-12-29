@@ -343,15 +343,35 @@ fn seed_samples(app: &AppHandle) {
     if scripts_from.is_dir() && !scripts_to.exists() {
         let _ = copy_dir(&scripts_from, &scripts_to);
     }
-    if plugins_from.is_dir() {
-        if let Ok(entries) = std::fs::read_dir(&plugins_from) {
-            for entry in entries.flatten() {
-                let dest = plugins_to.join(entry.file_name());
-                if entry.path().is_dir() && !dest.exists() {
-                    let _ = copy_dir(&entry.path(), &dest);
-                }
-            }
+    seed_plugins(&plugins_from, &plugins_to);
+}
+
+/// Copies each sample plug-in once, and notes it in `.seeded`: one the user has
+/// removed stays removed, and one that a later version adds still arrives.
+fn seed_plugins(from: &Path, to: &Path) {
+    let Ok(entries) = std::fs::read_dir(from) else {
+        return;
+    };
+    let note = to.join(".seeded");
+    let mut seeded: Vec<String> = std::fs::read_to_string(&note)
+        .unwrap_or_default()
+        .lines()
+        .map(String::from)
+        .collect();
+    let before = seeded.len();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !entry.path().is_dir() || seeded.contains(&name) {
+            continue;
         }
+        let dest = to.join(&name);
+        // A copy that failed is tried again next time.
+        if dest.exists() || copy_dir(&entry.path(), &dest).is_ok() {
+            seeded.push(name);
+        }
+    }
+    if seeded.len() > before {
+        let _ = std::fs::write(note, seeded.join("\n"));
     }
 }
 
@@ -856,6 +876,25 @@ pub fn open_plugins_folder(app: AppHandle) -> CmdResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_removed_sample_plug_in_stays_removed() {
+        let root = tempfile::tempdir().unwrap();
+        let (from, to) = (root.path().join("samples"), root.path().join("Plugins"));
+        let sample = |name: &str| {
+            std::fs::create_dir_all(from.join(name)).unwrap();
+            std::fs::write(from.join(name).join("plugin.json"), "{}").unwrap();
+        };
+        sample("One");
+        seed_plugins(&from, &to);
+        assert!(to.join("One").join("plugin.json").is_file());
+
+        std::fs::remove_dir_all(to.join("One")).unwrap();
+        sample("Two");
+        seed_plugins(&from, &to);
+        assert!(!to.join("One").exists());
+        assert!(to.join("Two").is_dir());
+    }
 
     #[test]
     fn manifest_parses_and_validates() {

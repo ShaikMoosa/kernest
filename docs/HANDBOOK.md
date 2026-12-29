@@ -1237,7 +1237,7 @@ Python if you prefer.
 
 Plug-ins live in `%APPDATA%\Kernest\Plugins`, one folder each with a `plugin.json` and a
 Python file. **Settings › Plug-ins** lists them, turns them on or off, and opens the
-folder. Kernest seeds two samples:
+folder. Kernest seeds two samples, each once: a sample you remove stays removed. They are:
 
 - **Filters** appear in the **Filter** menu and run on the selected glyphs (or every
   glyph if none are selected). A filter can ask for settings in a small dialog first —
