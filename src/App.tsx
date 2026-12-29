@@ -733,7 +733,14 @@ export default function App() {
   // Tab ids: "text:<n>" for Edit View tabs (a line of text), "kerning" for the kerning
   // window, "info" for Font settings.
 
+  // Whatever a menu or a shortcut asks to show must not open behind a covering page.
+  const uncover = useStable(() => {
+    setImportRequest(null);
+    setGlyphSets(null);
+    if (newLayout && font && welcoming) changeOnboarding({ ...settings.onboarding, welcomeDone: true }).catch(fail);
+  });
   const openTab = useCallback((id: string) => {
+    uncover();
     setMastersView("edit");
     setTabs((t) => (t.includes(id) ? t : [...t, id]));
     setActive(id);
@@ -750,7 +757,7 @@ export default function App() {
   useEffect(() => { tabsRef.current = tabs; }, [tabs]);
   const openGlyph = useCallback((name: string) => {
     const open = tabsRef.current.find((id) => editingRef.current[id] === name);
-    if (open) { setMastersView("edit"); setActive(open); return; }
+    if (open) { uncover(); setMastersView("edit"); setActive(open); return; }
     const id = `text:${++textCounter.current}`;
     openedFor.current[id] = name;
     setEditing(id, name);
@@ -770,7 +777,8 @@ export default function App() {
   const welcoming = settingsReady && !settings.onboarding.welcomeDone;
   const covered = newLayout && (welcoming || !!glyphSets || !!importRequest);
   /** The glyph being worked on: none while Map or Compare hides it, so no command reaches it. */
-  const activeGlyph = comparing || covered ? null : tabGlyph;
+  const behindGlyph = comparing ? null : tabGlyph;
+  const activeGlyph = covered ? null : behindGlyph;
 
   // SMO-75: a kernest:// link opens its font, then a tab for each of its glyphs
   // (glyphs the font doesn't have are named in a message). An effect event: the
@@ -1074,7 +1082,9 @@ export default function App() {
   }, [font, fail]);
 
   /** The glyphs a Glyph-menu action acts on: the open glyph tab, or the Font View selection. */
-  const glyphTargets = useMemo(() => (activeGlyph ? [activeGlyph] : active === null && !covered ? fontSelection : []), [activeGlyph, active, fontSelection, covered]);
+  // behindTargets is for what the Import page itself brings in: the glyphs it was opened on.
+  const behindTargets = useMemo(() => (behindGlyph ? [behindGlyph] : active === null ? fontSelection : []), [behindGlyph, active, fontSelection]);
+  const glyphTargets = useMemo(() => (covered ? [] : behindTargets), [covered, behindTargets]);
 
   // ---------- Filters ----------
   const [filterDialog, setFilterDialog] = useState<FilterName | null>(null);
@@ -1088,9 +1098,10 @@ export default function App() {
   const filterGlyph = comparing || covered ? "" : activeGlyph ?? fontSelection[0] ?? font?.glyphs[0]?.name ?? "";
   /** The glyph a script or plug-in is run from. */
   const currentGlyph = filterGlyph || undefined;
+  const behindCurrent = (comparing ? "" : behindGlyph ?? fontSelection[0] ?? font?.glyphs[0]?.name) || undefined;
   // What scripts work on: the glyphs chosen before the Scripts page came to the front.
   const beforeScripts = useRef<{ glyphs: string[]; current?: string }>({ glyphs: [] });
-  if (active !== "scripts") beforeScripts.current = { glyphs: glyphTargets, current: currentGlyph };
+  if (active !== "scripts") beforeScripts.current = { glyphs: behindTargets, current: behindCurrent };
   const activeRef = useRef(active);
   activeRef.current = active;
 
@@ -1213,7 +1224,7 @@ export default function App() {
 
   const applyMetrics = async (sourceMasterId: string, keep: KeepSide, widths: boolean, kerning: boolean, selectedOnly: boolean, keepAligned: boolean) => {
     if (!font || !metricsDialog) return;
-    const r = await backend.importMetrics(metricsDialog.path, font.masterId, sourceMasterId, keep, widths, kerning, selectedOnly ? glyphTargets : [], keepAligned);
+    const r = await backend.importMetrics(metricsDialog.path, font.masterId, sourceMasterId, keep, widths, kerning, selectedOnly ? behindTargets : [], keepAligned);
     setMetricsDialog(null);
     setImportRequest(null);
     onStructureChanged(r.status);
@@ -1442,7 +1453,7 @@ export default function App() {
     if (activeRef.current !== "scripts") setScriptDialog({ mode: "script", name: p.name });
     setScriptChanged(null);
     try {
-      const r = await backend.runFilterPlugin({ name: p.name, params, apply, current: currentGlyph, masterId: font.masterId, glyphs: glyphTargets, log: logScripts() });
+      const r = await backend.runFilterPlugin({ name: p.name, params, apply, current: behindCurrent, masterId: font.masterId, glyphs: behindTargets, log: logScripts() });
       if (r.error) setScriptError(translateMessage(r.error));
       if (r.applied) onStructureChanged((await backend.fontView(font.masterId)).status);
       openTexts(r.tabs);
@@ -1727,7 +1738,7 @@ export default function App() {
   const addImages = async () => {
     try {
       const paths = await pickImages();
-      if (paths.length) await placeImages(paths, activeGlyph ?? (glyphTargets.length === 1 ? glyphTargets[0] : null));
+      if (paths.length) await placeImages(paths, behindGlyph ?? (behindTargets.length === 1 ? behindTargets[0] : null));
     } catch (e) {
       fail(e);
     }
@@ -1873,7 +1884,7 @@ export default function App() {
   }, [onStructureChanged, fail]);
 
   const undoRedo = useCallback(async (redo: boolean) => {
-    if (!font) return;
+    if (!font || covered) return;
     try {
       const r = redo ? await backend.redo() : await backend.undo();
       if (!r) return;
@@ -1887,7 +1898,7 @@ export default function App() {
     } catch (e) {
       fail(e);
     }
-  }, [font, active, show, fail, refreshAll]);
+  }, [font, active, show, fail, refreshAll, covered]);
 
   // Undo history in use (SMO-83): the glyph's own in its Edit View tab, the font's elsewhere.
   const undoGlyph = font ? activeGlyph : null;
@@ -2704,7 +2715,7 @@ export default function App() {
         <MetricsImportDialog
           path={metricsDialog.path}
           info={metricsDialog.info}
-          selected={glyphTargets.length}
+          selected={behindTargets.length}
           onCancel={() => setMetricsDialog(null)}
           onApply={applyMetrics}
         />
