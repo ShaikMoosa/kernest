@@ -771,6 +771,158 @@ fn extensions(opts: &ExportOptions) -> Vec<&'static str> {
     exts
 }
 
+/// A file an export is going to write.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannedFile {
+    /// Its path inside the export folder, with `/` between folders.
+    pub file: String,
+    pub format: &'static str,
+    pub variable: bool,
+}
+
+/// The files `export` would write with these options, without building anything.
+/// It takes the same turns as `export`: layered colour fonts, and instances and
+/// fonts with their own export parameters.
+pub fn planned_files(font: &Font, opts: &ExportOptions) -> Vec<PlannedFile> {
+    let (whole, over, _) = exportparams::apply(font, &font.info.custom_parameters);
+    let inside = ExportOptions {
+        out_dir: PathBuf::new(),
+        ..opts.clone()
+    };
+    let opts = with_overrides(&inside, &over);
+    let mut files = Vec::new();
+    if kernest_core::layered::is_layered(&whole) {
+        plan_layered(&whole, &opts, &mut files);
+        return files;
+    }
+    let own = |i: &Instance| {
+        i.export
+            && i.custom_parameters
+                .iter()
+                .any(|p| !p.disabled && exportparams::handles(&p.name))
+    };
+    let mut rest = whole.clone();
+    if over.skip_outside_masters {
+        for i in &mut rest.instances {
+            i.export &= within_masters(&whole, &i.location);
+        }
+    }
+    if !opts.statics || !rest.instances.iter().any(own) {
+        plan_build(&rest, &opts, &mut files);
+        return files;
+    }
+    let special: Vec<Instance> = rest.instances.iter().filter(|i| own(i)).cloned().collect();
+    for i in &mut rest.instances {
+        i.export &= !own(i);
+    }
+    let mut common = opts.clone();
+    common.statics = rest.instances.iter().any(|i| i.export);
+    if common.statics || common.variable {
+        plan_build(&rest, &common, &mut files);
+    }
+    for instance in special {
+        let (mut one, own, _) = exportparams::apply(&whole, &instance.custom_parameters);
+        if own.skip_outside_masters && !within_masters(&one, &instance.location) {
+            continue;
+        }
+        let mut alone = with_overrides(&opts, &own);
+        alone.variable = false;
+        one.instances = vec![instance];
+        plan_build(&one, &alone, &mut files);
+    }
+    files
+}
+
+/// The files one `build` writes.
+fn plan_build(font: &Font, opts: &ExportOptions, files: &mut Vec<PlannedFile>) {
+    for variable in [true, false] {
+        let wanted = if variable {
+            opts.variable && font.masters.len() > 1 && !font.axes.is_empty()
+        } else {
+            opts.statics
+        };
+        if !wanted {
+            continue;
+        }
+        let only = ExportOptions {
+            variable,
+            statics: !variable,
+            ..opts.clone()
+        };
+        for (stem, _) in planned_stems(font, &only) {
+            let mut formats = extensions(opts);
+            if opts.afm && !variable {
+                formats.push("afm");
+            }
+            files.extend(formats.into_iter().map(|format| {
+                let path = opts.out_dir.join(format!("{stem}.{format}"));
+                PlannedFile {
+                    file: path.to_string_lossy().replace('\\', "/"),
+                    format,
+                    variable,
+                }
+            }));
+        }
+    }
+}
+
+/// The files `export_layered` writes: one static font per instance, or per master.
+fn plan_layered(whole: &Font, opts: &ExportOptions, files: &mut Vec<PlannedFile>) {
+    use kernest_core::layered;
+    let jobs: Vec<Option<&Instance>> = if whole.instances.iter().any(|i| i.export) {
+        whole
+            .instances
+            .iter()
+            .filter(|i| i.export)
+            .map(Some)
+            .collect()
+    } else {
+        whole.masters.iter().map(|_| None).collect()
+    };
+    let mut used = std::collections::HashSet::new();
+    for (n, instance) in jobs.into_iter().enumerate() {
+        let params = instance.map_or(&[][..], |i| &i.custom_parameters[..]);
+        let label = instance.map_or_else(|| whole.masters[n].name.clone(), |i| i.name.clone());
+        let family = instance
+            .and_then(|i| i.family_name.clone())
+            .unwrap_or_else(|| whole.info.family_name.clone());
+        if !used.insert((family, label)) {
+            continue;
+        }
+        let (one, own, _) = exportparams::apply(whole, params);
+        let colour = instance.is_some()
+            && params.iter().any(|p| {
+                !p.disabled
+                    && (p.name == "Color Layers to SVG" || p.name == "Color Layers to COLR")
+                    && !matches!(p.value.trim(), "0" | "false" | "NO")
+            });
+        let font = if colour {
+            layered::color_font(&one).ok()
+        } else {
+            match instance {
+                Some(i) => layered::master_at(&one, &i.location).map(|m| m.id.clone()),
+                None => Some(one.masters[n].id.clone()),
+            }
+            .map(|master| layered::only_master(&one, &master))
+        };
+        let Some(mut font) = font else { continue };
+        font.instances = instance
+            .map(|i| {
+                let mut i = i.clone();
+                i.location.clear();
+                i.disabled_masters.clear();
+                i
+            })
+            .into_iter()
+            .collect();
+        let mut alone = with_overrides(opts, &own);
+        alone.variable = false;
+        alone.statics = true;
+        plan_build(&font, &alone, files);
+    }
+}
+
 /// (file stem, what it is) for every font, variable and static, an export makes.
 fn planned_stems(font: &Font, opts: &ExportOptions) -> Vec<(String, String)> {
     // (stem, who) for every font, variable and static.
@@ -6914,6 +7066,59 @@ pub(crate) mod tests {
             cff.charset().unwrap().string_id(gid).unwrap().to_u16(),
             40000
         );
+    }
+
+    /// Every file under `dir`, as `planned_files` names them.
+    fn written_under(dir: &std::path::Path) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut folders = vec![dir.to_path_buf()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else {
+                    let inside = path.strip_prefix(dir).unwrap();
+                    found.push(inside.to_string_lossy().replace('\\', "/"));
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+
+    fn assert_planned_as_written(font: &Font) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut opts = ExportOptions::ttf(true, true, dir.path());
+        opts.woff2 = true;
+        opts.afm = true;
+        let mut planned: Vec<String> = planned_files(font, &opts)
+            .into_iter()
+            .map(|f| f.file)
+            .collect();
+        export(font, &opts).unwrap();
+        planned.sort();
+        assert_eq!(planned, written_under(dir.path()));
+    }
+
+    #[test]
+    fn planned_files_are_the_files_an_export_writes() {
+        let param = |name: &str, value: &str| kernest_core::CustomParameter {
+            name: name.into(),
+            value: value.into(),
+            disabled: false,
+        };
+        let mut font = kernest_core::sample::sample_font();
+        assert_planned_as_written(&font);
+        // A folder of the font's own, and an instance with its own formats and folder.
+        font.info
+            .custom_parameters
+            .push(param("Export Folder", "Fonts"));
+        let instance = |name: &str| instance(name, 400.0, None);
+        font.instances = vec![instance("Regular"), instance("Online")];
+        font.instances[1].custom_parameters =
+            vec![param("Export Folder", "Web"), param("Webfont Only", "1")];
+        assert_planned_as_written(&font);
     }
 
     fn opts_otf(dir: &std::path::Path) -> ExportOptions {

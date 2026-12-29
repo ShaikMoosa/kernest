@@ -1,11 +1,15 @@
 //! The Export command: compiles the open font with fontc on a background thread.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use kernest_export::{export, ExportOptions, ExportReport, UfoExportOptions, UfoExportReport};
+use kernest_export::{
+    export, planned_files, ExportOptions, ExportReport, PlannedFile, UfoExportOptions,
+    UfoExportReport,
+};
+use tauri::State;
 
 use crate::commands::{doc_mut, lock, CmdResult};
-use crate::docs::Doc;
+use crate::docs::{Doc, Documents};
 
 /// The options of an export from the Export dialog; `assets_dir` is left to the
 /// caller, as each font has its own.
@@ -68,6 +72,7 @@ pub async fn export_font(
     production_names: Option<bool>,
     afm: Option<bool>,
     instances: Option<Vec<String>>,
+    skip: Option<Vec<String>>,
 ) -> CmdResult<ExportReport> {
     let mut opts = options(
         variable,
@@ -90,10 +95,107 @@ pub async fn export_font(
     let font = kernest_core::presets::select_instances(&font, &instances.unwrap_or_default())?;
     opts.assets_dir = assets_dir;
     tauri::async_runtime::spawn_blocking(move || {
-        crate::plugins::with_plugin_filters(&app, &font, || export(&font, &opts))
+        crate::plugins::with_plugin_filters(&app, &font, || {
+            export_without(&font, opts, &skip.unwrap_or_default())
+        })
     })
     .await
     .map_err(|e| format!("Export stopped unexpectedly: {e}"))?
+}
+
+/// `export`, leaving out the files named in `skip`. Those are built elsewhere and
+/// never reach the folder, so an earlier export of them there stays as it was.
+fn export_without(
+    font: &kernest_core::Font,
+    mut opts: ExportOptions,
+    skip: &[String],
+) -> CmdResult<ExportReport> {
+    if skip.is_empty() {
+        return export(font, &opts);
+    }
+    let dir = std::mem::take(&mut opts.out_dir);
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let temp = std::env::temp_dir().join(format!("kernest-export-{stamp}"));
+    opts.out_dir = temp.clone();
+    let result = export(font, &opts).and_then(|report| keep_chosen(report, &temp, &dir, skip));
+    let _ = std::fs::remove_dir_all(&temp);
+    result
+}
+
+/// Copies the files of `report`, built in `built`, that aren't in `skip` into `dir`.
+/// Both name files by their path inside the folder, as `planned_files` does, so
+/// the folders an "Export Folder" parameter makes are kept.
+fn keep_chosen(
+    mut report: ExportReport,
+    built: &Path,
+    dir: &Path,
+    skip: &[String],
+) -> CmdResult<ExportReport> {
+    let mut kept = Vec::new();
+    for mut file in std::mem::take(&mut report.files) {
+        let from = PathBuf::from(&file.path);
+        let inside = from
+            .strip_prefix(built)
+            .map_err(|_| format!("{} was built outside the export", from.display()))?;
+        let name = inside.to_string_lossy().replace('\\', "/");
+        if skip.iter().any(|s| name.eq_ignore_ascii_case(s)) {
+            continue;
+        }
+        let to = dir.join(inside);
+        if let Some(folder) = to.parent() {
+            std::fs::create_dir_all(folder)
+                .map_err(|e| format!("Couldn't create {}: {e}", folder.display()))?;
+        }
+        std::fs::copy(&from, &to).map_err(|e| format!("could not write {}: {e}", to.display()))?;
+        file.path = to.display().to_string();
+        kept.push(file);
+    }
+    report.files = kept;
+    Ok(report)
+}
+
+/// The files an export with these choices would write, for the Export screen.
+/// With `every_font`, those of every open font, as Export all writes them.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub fn export_plan(
+    state: Doc,
+    docs: State<Documents>,
+    every_font: Option<bool>,
+    variable: bool,
+    statics: bool,
+    ttf: bool,
+    otf: bool,
+    woff2: bool,
+    woff: bool,
+    afm: bool,
+    instances: Option<Vec<String>>,
+) -> CmdResult<Vec<PlannedFile>> {
+    let fonts = if every_font == Some(true) {
+        docs.with_fonts()
+            .into_iter()
+            .map(|(_, font, _)| font)
+            .collect()
+    } else {
+        let font = {
+            let mut guard = lock(&state)?;
+            doc_mut(&mut guard)?.font.clone()
+        };
+        let instances = instances.unwrap_or_default();
+        vec![kernest_core::presets::select_instances(&font, &instances)?]
+    };
+    let opts = ExportOptions {
+        ttf,
+        otf,
+        woff2,
+        woff,
+        afm,
+        ..ExportOptions::ttf(variable, statics, PathBuf::new())
+    };
+    Ok(fonts.iter().flat_map(|f| planned_files(f, &opts)).collect())
 }
 
 #[tauri::command]
@@ -164,4 +266,54 @@ pub async fn export_ufo(
     tauri::async_runtime::spawn_blocking(move || kernest_export::export_ufo(&font, &out_dir, &opts))
         .await
         .map_err(|e| format!("Export stopped unexpectedly: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_left_out_keeps_its_earlier_copy() {
+        let font = kernest_core::sample::sample_font();
+        let dir = tempfile::tempdir().unwrap();
+        let mut opts = ExportOptions::ttf(false, true, dir.path());
+        opts.woff2 = true;
+        let names: Vec<String> = planned_files(&font, &opts)
+            .into_iter()
+            .map(|f| f.file)
+            .collect();
+        let left = names[0].clone();
+        std::fs::write(dir.path().join(&left), b"earlier").unwrap();
+        let report = export_without(&font, opts, std::slice::from_ref(&left)).unwrap();
+        assert_eq!(std::fs::read(dir.path().join(&left)).unwrap(), b"earlier");
+        assert_eq!(report.files.len(), names.len() - 1);
+        assert!(report
+            .files
+            .iter()
+            .all(|f| Path::new(&f.path).starts_with(dir.path())));
+    }
+
+    #[test]
+    fn leaving_a_file_out_keeps_the_export_folder() {
+        let mut font = kernest_core::sample::sample_font();
+        font.info
+            .custom_parameters
+            .push(kernest_core::CustomParameter {
+                name: "Export Folder".into(),
+                value: "Fonts".into(),
+                disabled: false,
+            });
+        let dir = tempfile::tempdir().unwrap();
+        let mut opts = ExportOptions::ttf(false, true, dir.path());
+        opts.woff2 = true;
+        let names: Vec<String> = planned_files(&font, &opts)
+            .into_iter()
+            .map(|f| f.file)
+            .collect();
+        assert!(names[0].starts_with("Fonts/"), "{names:?}");
+        let report = export_without(&font, opts, &names[..1]).unwrap();
+        assert!(!dir.path().join(&names[0]).exists());
+        assert!(dir.path().join(&names[1]).exists());
+        assert_eq!(report.files.len(), names.len() - 1);
+    }
 }

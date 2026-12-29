@@ -9,8 +9,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use kernest_export::{export, ExportOptions, ExportReport};
-use serde::Serialize;
+use kernest_export::{export, ExportOptions, ExportReport, ExportedFile};
+use serde::{Deserialize, Serialize};
+use skrifa::string::StringId;
+use skrifa::MetadataProvider;
 
 use crate::commands::{doc_mut, lock, AppState, CmdResult};
 use crate::docs::Doc;
@@ -225,22 +227,94 @@ pub async fn install_for_user(
         let mut installed = Vec::new();
         for f in &report.files {
             let src = PathBuf::from(&f.path);
-            let Some(name) = src.file_name() else { continue };
-            let dest = fonts_dir.join(name);
-            win::remove(&dest);
-            std::fs::copy(&src, &dest).map_err(|e| {
-                format!(
-                    "Couldn't copy {} into your fonts folder ({e}). Close apps that use it and try again.",
-                    name.to_string_lossy()
-                )
-            })?;
-            win::register_user_font(&format!("{family} {} (TrueType)", f.style), &dest)?;
-            win::add(&dest);
+            install_file(
+                &src,
+                &fonts_dir,
+                &format!("{family} {} (TrueType)", f.style),
+            )?;
             installed.push(f.style.clone());
         }
         let _ = std::fs::remove_dir_all(&tmp);
         win::broadcast();
         Ok(InstallReport { installed, report })
+    })
+    .await
+    .map_err(|e| format!("Install stopped unexpectedly: {e}"))?
+}
+
+/// Copies a font into `fonts_dir`, registers it as `entry` and loads it.
+fn install_file(src: &Path, fonts_dir: &Path, entry: &str) -> Result<(), String> {
+    let Some(name) = src.file_name() else {
+        return Ok(());
+    };
+    let dest = fonts_dir.join(name);
+    win::remove(&dest);
+    // An export straight into the fonts folder is already in place; copying a file
+    // onto itself would empty it.
+    let in_place = matches!(
+        (std::fs::canonicalize(src), std::fs::canonicalize(&dest)),
+        (Ok(a), Ok(b)) if a == b
+    );
+    if !in_place {
+        std::fs::copy(src, &dest).map_err(|e| {
+            format!(
+                "Couldn't copy {} into your fonts folder ({e}). Close apps that use it and try again.",
+                name.to_string_lossy()
+            )
+        })?;
+    }
+    win::register_user_font(entry, &dest)?;
+    win::add(&dest);
+    Ok(())
+}
+
+/// A font file's family and style names, as Windows lists them.
+fn font_names(path: &Path) -> Result<(String, String), String> {
+    let bytes =
+        std::fs::read(path).map_err(|e| format!("Couldn't read {}: {e}", path.display()))?;
+    let font = skrifa::FontRef::new(&bytes)
+        .map_err(|e| format!("{} isn't a font: {e}", path.display()))?;
+    let name = |ids: [StringId; 2]| {
+        ids.into_iter()
+            .find_map(|id| font.localized_strings(id).english_or_first())
+            .map(|s| s.to_string())
+            .unwrap_or_default()
+    };
+    Ok((
+        name([StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME]),
+        name([
+            StringId::TYPOGRAPHIC_SUBFAMILY_NAME,
+            StringId::SUBFAMILY_NAME,
+        ]),
+    ))
+}
+
+/// Installs TTF and OTF files an export has just written, for the current user:
+/// the Export screen's "Install it for me" installs what was chosen, not a build
+/// of its own.
+#[tauri::command]
+pub async fn install_exported(files: Vec<String>) -> CmdResult<InstallReport> {
+    let fonts_dir = user_fonts_dir().ok_or("Windows didn't say where your fonts folder is.")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::create_dir_all(&fonts_dir)
+            .map_err(|e| format!("Couldn't create {}: {e}", fonts_dir.display()))?;
+        let mut installed = Vec::new();
+        for file in files {
+            let src = PathBuf::from(file);
+            let kind = match src.extension().and_then(|e| e.to_str()) {
+                Some("ttf") => "TrueType",
+                Some("otf") => "OpenType",
+                _ => return Err(format!("{} isn't a TTF or OTF font.", src.display())),
+            };
+            let (family, style) = font_names(&src)?;
+            install_file(&src, &fonts_dir, &format!("{family} {style} ({kind})"))?;
+            installed.push(style);
+        }
+        win::broadcast();
+        Ok(InstallReport {
+            installed,
+            report: ExportReport::default(),
+        })
     })
     .await
     .map_err(|e| format!("Install stopped unexpectedly: {e}"))?
@@ -336,19 +410,28 @@ fn state_path(dir: &Path) -> PathBuf {
 /// Exports WOFF2 fonts into the web preview folder, starts the local server and
 /// returns the page address. Pages already open reload the fonts by themselves.
 #[tauri::command]
-pub async fn web_preview(app: tauri::AppHandle, state: Doc) -> CmdResult<String> {
+pub async fn web_preview(
+    app: tauri::AppHandle,
+    state: Doc,
+    files: Option<Vec<WebFile>>,
+) -> CmdResult<String> {
     let (font, assets) = current_font(&state)?;
     let dir = web_preview_dir().ok_or("Windows didn't say where app data goes.")?;
     let fonts_dir = dir.join("fonts");
     tauri::async_runtime::spawn_blocking(move || {
-        let _ = std::fs::remove_dir_all(&fonts_dir);
-        let variable = font.masters.len() > 1 && !font.axes.is_empty();
-        let mut o = ExportOptions::ttf(variable, !variable, fonts_dir.clone());
-        o.ttf = false;
-        o.woff2 = true;
-        o.remove_overlaps = true;
-        o.assets_dir = assets;
-        let report = crate::plugins::with_plugin_filters(&app, &font, || export(&font, &o))?;
+        let report = match files {
+            Some(files) => copy_web_files(&files, &fonts_dir)?,
+            None => {
+                let _ = std::fs::remove_dir_all(&fonts_dir);
+                let variable = font.masters.len() > 1 && !font.axes.is_empty();
+                let mut o = ExportOptions::ttf(variable, !variable, fonts_dir.clone());
+                o.ttf = false;
+                o.woff2 = true;
+                o.remove_overlaps = true;
+                o.assets_dir = assets;
+                crate::plugins::with_plugin_filters(&app, &font, || export(&font, &o))?
+            }
+        };
         if report.files.is_empty() {
             return Err(report
                 .problems
@@ -424,6 +507,50 @@ pub async fn web_preview(app: tauri::AppHandle, state: Doc) -> CmdResult<String>
     .map_err(|e| format!("The web preview stopped unexpectedly: {e}"))?
 }
 
+/// A web font an export has just written, for the preview to show.
+#[derive(Deserialize)]
+pub struct WebFile {
+    path: String,
+    style: String,
+    variable: bool,
+}
+
+/// Replaces the preview's fonts with these. All are read first: they may have
+/// been exported into the preview folder itself.
+fn copy_web_files(files: &[WebFile], fonts_dir: &Path) -> Result<ExportReport, String> {
+    let mut read = Vec::new();
+    for file in files {
+        let from = Path::new(&file.path);
+        let format = match from.extension().and_then(|e| e.to_str()) {
+            Some("woff2") => "woff2",
+            Some("woff") => "woff",
+            _ => return Err(format!("{} isn't a web font.", from.display())),
+        };
+        let bytes =
+            std::fs::read(from).map_err(|e| format!("Couldn't read {}: {e}", from.display()))?;
+        read.push((file, format, bytes));
+    }
+    let _ = std::fs::remove_dir_all(fonts_dir);
+    std::fs::create_dir_all(fonts_dir)
+        .map_err(|e| format!("Couldn't create {}: {e}", fonts_dir.display()))?;
+    let mut report = ExportReport::default();
+    for (file, format, bytes) in read {
+        let Some(name) = Path::new(&file.path).file_name() else {
+            continue;
+        };
+        let to = fonts_dir.join(name);
+        std::fs::write(&to, &bytes).map_err(|e| format!("Couldn't write {}: {e}", to.display()))?;
+        report.files.push(ExportedFile {
+            path: to.display().to_string(),
+            kind: if file.variable { "variable" } else { "static" },
+            format,
+            style: file.style.clone(),
+            bytes: bytes.len(),
+        });
+    }
+    Ok(report)
+}
+
 fn start_server(dir: PathBuf) -> Result<(), String> {
     let mut running = SERVER.lock().unwrap_or_else(|e| e.into_inner());
     if *running {
@@ -480,12 +607,16 @@ fn route(dir: &Path, path: &str) -> Option<(&'static str, Vec<u8>)> {
             if name.is_empty()
                 || name.contains(['/', '\\', ':'])
                 || name.contains("..")
-                || !name.ends_with(".woff2")
+                || !(name.ends_with(".woff2") || name.ends_with(".woff"))
             {
                 return None;
             }
             Some((
-                "font/woff2",
+                if name.ends_with(".woff2") {
+                    "font/woff2"
+                } else {
+                    "font/woff"
+                },
                 std::fs::read(dir.join("fonts").join(name)).ok()?,
             ))
         }
@@ -497,6 +628,31 @@ const PAGE: &str = include_str!("web_preview.html");
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_exported_font_is_listed_under_its_own_names() {
+        let font = kernest_core::sample::sample_font();
+        let dir = tempfile::tempdir().unwrap();
+        let report = export(&font, &options(dir.path().to_path_buf(), None)).unwrap();
+        let (family, style) = font_names(Path::new(&report.files[0].path)).unwrap();
+        assert_eq!(family, font.info.family_name);
+        assert_eq!(style, report.files[0].style);
+    }
+
+    #[test]
+    fn the_preview_shows_the_exported_web_fonts_even_from_its_own_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Sample-Regular.woff2");
+        std::fs::write(&path, b"wOF2").unwrap();
+        let file = WebFile {
+            path: path.display().to_string(),
+            style: "Regular".into(),
+            variable: false,
+        };
+        let report = copy_web_files(&[file], dir.path()).unwrap();
+        assert_eq!(report.files[0].format, "woff2");
+        assert_eq!(std::fs::read(&path).unwrap(), b"wOF2");
+    }
 
     /// Handbook 14.3.7 (Web Preview, SMO-82): the local server serves the page, its
     /// state and the exported WOFF2 files, and nothing else.

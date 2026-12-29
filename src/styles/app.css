@@ -2706,3 +2706,53 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
 @container (max-width: 600px) {
   .map-plot .map-master-name { font-size: 20px; transform: translateY(-8px); }
 }
+
+/* The new layout's Export screen (SMO-540). */
+.export-screen { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--k-bg-surface); container-type: inline-size; }
+.exs-columns { flex: 1; min-height: 0; display: grid; grid-template-columns: 400px minmax(0, 1fr) 296px; grid-template-rows: minmax(0, 1fr); }
+.export-screen h2, .export-screen h3, .export-screen p { margin: 0; }
+.exs-uses, .exs-main, .exs-side { overflow: auto; min-width: 0; }
+.exs-uses { display: flex; flex-direction: column; gap: var(--k-space-8); padding: var(--k-space-20); border-inline-end: 1px solid var(--k-border-default); }
+.exs-uses > * { flex: none; }
+.exs-use { display: flex; align-items: center; gap: var(--k-space-12); padding: var(--k-space-12) var(--k-space-16); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.exs-use.is-selected { border-color: var(--k-accent-default); background: var(--k-accent-subtle); }
+.exs-use:disabled { opacity: 0.55; cursor: default; }
+.exs-use svg { flex: none; color: var(--k-text-accent); }
+.exs-use-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.exs-tag { flex: none; font-size: 11px; font-weight: 600; color: var(--k-text-muted); }
+.exs-set { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-8); }
+.exs-set .select, .exs-set .text-input { flex: 1; min-width: 120px; width: auto; }
+.exs-set p { flex-basis: 100%; }
+.exs-main { display: flex; flex-direction: column; gap: var(--k-space-16); padding: var(--k-space-20) var(--k-space-24); background: var(--k-editor-canvas); }
+.exs-main > * { flex: none; }
+.exs-card { display: flex; flex-direction: column; gap: var(--k-space-8); padding: var(--k-space-16); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); background: var(--k-bg-surface); }
+.exs-done { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.exs-files { display: table; width: 100%; border-collapse: separate; border-spacing: 0; padding: 0; }
+.exs-files th, .exs-files td { padding: var(--k-space-8) var(--k-space-16); text-align: start; border-bottom: 1px solid var(--k-border-default); }
+.exs-files tr:last-child td { border-bottom: 0; }
+.exs-files th { font-size: 12px; font-weight: 500; color: var(--k-text-muted); }
+.exs-files th .exs-file { padding-inline-start: 24px; }
+.exs-files td .exs-file { overflow-wrap: anywhere; }
+.exs-will { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--k-space-8) var(--k-space-24); }
+.exs-main .switch-row, .exs-side .switch-row { height: auto; min-height: var(--k-control-lg); gap: var(--k-space-8); }
+.ui-switch > span { display: flex; flex-direction: column; min-width: 0; }
+.exs-side { border-inline-start: 1px solid var(--k-border-default); }
+.exs-side section, .exs-more { display: flex; flex-direction: column; gap: var(--k-space-8); padding: var(--k-space-16); border-bottom: 1px solid var(--k-border-default); }
+.exs-more { display: block; }
+.exs-more > summary { cursor: pointer; }
+.exs-more > div, .exs-more > p { margin-top: var(--k-space-8); }
+.exs-more > div { display: flex; flex-direction: column; gap: var(--k-space-8); }
+.exs-more ol { margin: 0; padding-inline-start: var(--k-space-20); }
+.exs-sample { min-height: 112px; overflow: hidden; font-size: 48px; line-height: 1.2; white-space: nowrap; }
+.exs-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-8); padding: var(--k-space-12) var(--k-space-24); border-top: 1px solid var(--k-border-default); }
+@container (max-width: 1100px) {
+  .exs-columns { overflow: auto; grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: auto auto; align-content: start; }
+  .exs-uses { grid-row: span 2; }
+  .exs-uses, .exs-main, .exs-side { overflow: visible; }
+  .exs-side { grid-column: 2; border-inline-start: 0; }
+}
+@container (max-width: 700px) {
+  .exs-columns { grid-template-columns: minmax(0, 1fr); }
+  .exs-uses { grid-row: auto; border-inline-end: 0; }
+  .exs-side { grid-column: auto; }
+}

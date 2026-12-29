@@ -70,7 +70,7 @@ impl Documents {
     }
 
     /// Every window that has a font, the main window first, then in opening order.
-    fn with_fonts(&self) -> Vec<(String, Font, Option<PathBuf>)> {
+    pub(crate) fn with_fonts(&self) -> Vec<(String, Font, Option<PathBuf>)> {
         let docs: Vec<(String, Arc<AppState>)> = {
             let docs = self.docs.lock().unwrap_or_else(|e| e.into_inner());
             docs.iter().map(|(l, d)| (l.clone(), d.clone())).collect()
