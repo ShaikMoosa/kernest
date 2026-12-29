@@ -122,7 +122,7 @@ export function HomePage({ recents, onNew, onOpen, onOpenGlyphs, onOpenPackage, 
         </header>
 
         <ul className="home-cards">
-          {!q && <li><button type="button" className="home-new" onClick={onNew}><AddIcon size={20} />{t("Start a new font")}</button></li>}
+          {!q && <li><button type="button" className="home-new" onClick={onNew}><AddIcon size={20} />{t("New Font")}</button></li>}
           {fonts.map((f) => (
             <li key={f.path} className="home-card" onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, font: f }); }}>
               <button type="button" className="home-open" title={f.path} onClick={() => onOpenRecent(f.path)}>
