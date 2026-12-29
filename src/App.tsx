@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type SetStateAction, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ConfirmHost } from "./components/ConfirmHost";
 import { askChoices, askUser } from "./lib/confirm";
 import { PanelToggles } from "./components/PanelToggles";
@@ -309,6 +309,7 @@ export default function App() {
     // Another font opened from the menus or a drop closes the New font page.
     setGlyphSets(null);
     setImportRequest(null);
+    uncover();
     recordMilestone("created");
   }, [show, recordMilestone]);
 
@@ -353,7 +354,7 @@ export default function App() {
 
   const showNewFont = useStable(async () => {
     if (await inNewWindow("kernest:new")) return;
-    if (await confirmDiscard()) backend.glyphSets().then(setGlyphSets, fail);
+    if (await confirmDiscard()) backend.glyphSets().then((sets) => { uncover(); setGlyphSets(sets); }, fail);
   });
 
   const openPath = useCallback(async (path: string, confirmed = false) => {
@@ -437,7 +438,7 @@ export default function App() {
 
   /** Import… is a page in the new layout; a folder still goes straight to its picker. */
   const showImport = useStable(async (folder: boolean = false) => {
-    if (newLayout && !folder) setImportRequest({ kind: "font" });
+    if (newLayout && !folder) { uncover(); setImportRequest({ kind: "font" }); }
     else await importSource(folder);
   });
 
@@ -735,10 +736,14 @@ export default function App() {
 
   // Whatever a menu or a shortcut asks to show must not open behind a covering page.
   const uncover = useStable(() => {
+    // The previous layout has dialogs, not pages: they stay, with what was typed in them.
+    if (!newLayout) return;
     setImportRequest(null);
     setGlyphSets(null);
-    if (newLayout && font && welcoming) changeOnboarding({ ...settings.onboarding, welcomeDone: true }).catch(fail);
+    if (welcoming) changeOnboarding({ ...settings.onboarding, welcomeDone: true }).catch(fail);
   });
+  /** A menu's switch to the grid or a tab: it shows, not behind a page. */
+  const showTab = useCallback((tab: SetStateAction<string | null>) => { uncover(); setActive(tab); }, [uncover]);
   const openTab = useCallback((id: string) => {
     uncover();
     setMastersView("edit");
@@ -2097,7 +2102,7 @@ export default function App() {
     if (!font) return;
     const order: (string | null)[] = [null, ...tabs];
     const i = Math.max(0, order.indexOf(active));
-    setActive(order[(i + dir + order.length) % order.length]);
+    showTab(order[(i + dir + order.length) % order.length]);
   };
   const revertToSaved = async () => {
     if (!font?.path) return;
@@ -2241,7 +2246,7 @@ export default function App() {
     selectCommand,
     toggleSelectionSync,
     keepSelectionSync,
-    setActive,
+    setActive: showTab,
     fontViewCommand,
     setRenameOpen: () => askOrganise("rename"),
     active,
