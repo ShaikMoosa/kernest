@@ -1010,7 +1010,7 @@ OpenType features are the substitutions and positioning rules that run when text
 - **Where will you use it?** Pick any of: **On my computer** (TTF), **On a website** (WOFF2), **For print and Adobe apps** (OTF), **As one variable font** (with no other format chosen, a variable TTF) and **To share with other font apps** (UFO and designspace). **Saved set** holds the export presets.
 - **The file list** names every file that will be written, with its folder when the font sets an **Export Folder**. Untick one to leave it out; a file of that name already in the folder is left as it is. A size shows once the file has been exported. With **Also export all open fonts** on, the list shows every open font's files and nothing can be unticked.
 - **Kernest will** holds Remove overlaps, Apply metrics keys, Autohint and production names, under plainer names.
-- **After export** can install the fonts it just wrote for your Windows account (on by default when a TTF or OTF is made; static fonts rather than the variable one when there are both, TTF rather than OTF), open the web fonts it wrote in the browser preview, and show the folder.
+- **After export** can install the fonts it just wrote for your Windows account (on by default when a TTF or OTF is made; static fonts rather than the variable one when there are both, TTF rather than OTF), open the web fonts it wrote in the browser preview (this font’s, when all open fonts are exported), and show the folder.
 - **More options** holds static fonts and instances, WOFF, AFM, the UFO options, a .glyphs copy and Install for me. **Send to Adobe apps and other folders** holds the quick destinations. **Test first** loads the fonts for this session.
 
 What follows applies to both the screen and the dialog.

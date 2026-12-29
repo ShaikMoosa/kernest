@@ -118,7 +118,8 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
   const web = chosen.some((f) => f.format === "woff2" || f.format === "woff");
   // By path inside the export folder, as the list names them.
   const folder = x.dir.trim().replace(/\\/g, "/").replace(/\/+$/, "");
-  const sizes = new Map((report?.files ?? []).map((f) => [f.path.replace(/\\/g, "/").slice(folder.length + 1), f.bytes]));
+  const inside = (path: string) => path.replace(/\\/g, "/").slice(folder.length + 1);
+  const sizes = new Map((report?.files ?? []).map((f) => [inside(f.path), f.bytes]));
   const written = (report?.files.length ?? 0) + (ufo?.files.length ? 1 : 0);
   const styles = usedStatics ? x.staticStyles : [];
 
@@ -131,13 +132,23 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
     if (chosen.length && !result) return;
     let first = result?.files[0]?.path;
     if (source) {
+      // A failure here is shown; fonts already written still get the steps below.
       const sourceResult = await x.runSource();
-      if (!sourceResult) return;
-      setUfo(sourceResult);
-      first ??= sourceResult.files[sourceResult.files.length - 1];
+      if (sourceResult) {
+        setUfo(sourceResult);
+        first ??= sourceResult.files[sourceResult.files.length - 1];
+      }
     }
     if (!first) return;
-    if (result) await x.after(result.files, { install: after.install && desktop, browser: after.browser && web });
+    if (result) {
+      // The preview is named after one font: with all open fonts exported, it shows this one.
+      let shown = after.browser && web ? result.files : [];
+      if (everyFont && shown.length) {
+        const own = await backend.exportPlan(variable, usedStatics, used).then((files) => new Set(files.map((f) => f.file)), (e) => { x.setError(errorMessage(e)); return new Set<string>(); });
+        shown = shown.filter((f) => own.has(inside(f.path)));
+      }
+      await x.after(result.files, { install: after.install && desktop, preview: shown });
+    }
     if (after.folder) revealItemInDir(first).catch((e) => x.setError(errorMessage(e)));
   }
 

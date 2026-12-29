@@ -256,12 +256,12 @@ export function useExport({ fontPath, version, onChanged, onExported, variableAl
   }
 
   /**
-   * After an export: installs and shows in the browser the files it just wrote.
+   * After an export: installs the files it just wrote and shows `preview` in the browser.
    * A step that fails is reported beside what the other one says.
    */
-  async function after(files: ExportedFile[], { install, browser }: { install: boolean; browser: boolean }) {
+  async function after(files: ExportedFile[], { install, preview }: { install: boolean; preview: ExportedFile[] }) {
     const desktop = install ? oneEach(staticFirst(files.filter((f) => f.format === "ttf" || f.format === "otf")), "ttf", "otf") : [];
-    const web = browser ? oneEach(files, "woff2", "woff") : [];
+    const web = oneEach(preview, "woff2", "woff");
     if (!desktop.length && !web.length) return;
     setBusy(true);
     const notes: string[] = [];
@@ -283,7 +283,8 @@ export function useExport({ fontPath, version, onChanged, onExported, variableAl
       }
     }
     setInstallNote(notes.join(" ") || null);
-    if (errors.length) setError(errors.join(" "));
+    // Beside what the export itself reported, not over it.
+    if (errors.length) setError((before) => [before, ...errors].filter(Boolean).join(" "));
     setBusy(false);
   }
 
