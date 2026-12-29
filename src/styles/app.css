@@ -3237,3 +3237,25 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
 .board-card.is-drop .board-art { border-style: dashed; border-color: var(--k-accent-default); }
 .board-flag { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--k-status-warning); }
 .board-flag.is-bad { background: var(--k-status-danger); }
+
+/* Glyphs › Guide (SMO-541). */
+.fontview.is-guide > .grid-area { grid-column: 2 / -1; }
+.fontview > .glyph-props[hidden] { display: none; }
+.guide { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--k-border-default); }
+.guide-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; }
+.guide-n { flex: 1; min-height: 200px; display: flex; flex-direction: column; align-items: center; gap: var(--k-space-8); padding: var(--k-space-12); background: var(--k-bg-app); }
+.guide-n svg { flex: 1; min-height: 0; width: 100%; fill: var(--k-editor-outline); }
+.guide-make { flex: none; display: flex; flex-direction: column; gap: var(--k-space-8); padding: var(--k-space-12) var(--k-space-16); border-top: 1px solid var(--k-border-default); }
+.guide-make header { display: flex; align-items: center; flex-wrap: wrap; gap: var(--k-space-8); }
+.guide-make h3, .guide-side h3 { margin: 0; }
+.guide-make header span { flex: 1; min-width: 160px; }
+.guide-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--k-space-8); margin: 0; padding: 0; list-style: none; }
+.guide-card { display: flex; align-items: center; gap: var(--k-space-12); padding: var(--k-space-8) var(--k-space-12); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); background: var(--k-bg-surface); }
+.guide-card svg { flex: none; width: 84px; height: 84px; fill: var(--k-editor-outline); }
+.guide-card svg.is-preview { opacity: 0.6; }
+.guide-card div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--k-space-4); }
+.guide-side { flex: none; width: 272px; overflow: auto; border-inline-start: 1px solid var(--k-border-default); background: var(--k-bg-surface); }
+.guide-side .row .field { flex: 1; min-width: 0; }
+.guide-side .input { width: 100%; min-width: 0; }
+.guide-side section { display: flex; flex-direction: column; gap: var(--k-space-8); padding: var(--k-space-12); border-bottom: 1px solid var(--k-border-default); }
+.guide-word { width: 100%; height: 100px; fill: var(--k-editor-outline); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); }

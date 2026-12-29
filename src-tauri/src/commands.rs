@@ -3071,6 +3071,124 @@ pub struct BatchResult {
     status: DocStatus,
 }
 
+/// One letter the guide can make from n.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuideLetter {
+    name: &'static str,
+    /// The font's glyph for it, which may be called something else.
+    glyph: String,
+    /// Making it again would also remove intermediate, alternate or colour layers.
+    extra_layers: bool,
+    /// The glyph already has a drawing, which making it would replace.
+    drawn: bool,
+    /// The drawing, or else the preview; empty when n can't be used.
+    svg: String,
+    width: f64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuideReport {
+    /// Why nothing can be made yet.
+    problem: Option<String>,
+    n_glyph: String,
+    n: Option<GuideOutline>,
+    /// For the word preview.
+    o: Option<GuideOutline>,
+    letters: Vec<GuideLetter>,
+}
+
+#[derive(Serialize)]
+pub struct GuideOutline {
+    svg: String,
+    width: f64,
+}
+
+/// Glyphs › Guide (SMO-541): n, and what h, m, u and r would be made from it.
+#[tauri::command]
+pub fn guide_from_n(state: Doc, master_id: String) -> CmdResult<GuideReport> {
+    let mut guard = lock(&state)?;
+    let font = &doc_mut(&mut guard)?.font;
+    let outline = |name: &str| {
+        font.glyph(name)
+            .and_then(|g| g.layer(&master_id))
+            .filter(|l| !l.shapes.is_empty())
+            .map(|l| GuideOutline {
+                svg: kernest_core::geometry::svg_path(font, l),
+                width: l.width,
+            })
+    };
+    let mut problem = None;
+    let letters = kernest_core::fromn::LETTERS
+        .iter()
+        .map(|&name| {
+            let glyph = kernest_core::fromn::name_of(font, name);
+            let drawn = font
+                .glyph(&glyph)
+                .is_some_and(|g| g.layers.iter().any(|l| !l.shapes.is_empty()));
+            let (svg, width) = match outline(&glyph) {
+                Some(o) => (o.svg, o.width),
+                None => match kernest_core::fromn::layer(font, name, &master_id) {
+                    Ok(l) => (kernest_core::geometry::svg_path(font, &l), l.width),
+                    Err(e) => {
+                        problem = Some(e);
+                        (String::new(), 0.0)
+                    }
+                },
+            };
+            GuideLetter {
+                name,
+                extra_layers: font
+                    .glyph(&glyph)
+                    .is_some_and(kernest_core::fromn::has_extra_layers),
+                glyph,
+                drawn,
+                svg,
+                width,
+            }
+        })
+        .collect();
+    // With all four drawn, nothing above has looked at n.
+    if problem.is_none() {
+        problem = kernest_core::fromn::layer(font, "u", &master_id).err();
+    }
+    let n_glyph = kernest_core::fromn::name_of(font, "n");
+    Ok(GuideReport {
+        problem,
+        n: outline(&n_glyph),
+        o: outline(&kernest_core::fromn::name_of(font, "o")),
+        n_glyph,
+        letters,
+    })
+}
+
+/// Makes `letters` from n in every master (one undoable step).
+#[tauri::command]
+pub fn make_from_n(state: Doc, letters: Vec<String>) -> CmdResult<BatchResult> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    for letter in &letters {
+        let name = kernest_core::fromn::name_of(&doc.font, letter);
+        if doc.font.glyph(&name).is_some() {
+            ensure_glyph_unlocked(&doc.font, &name)?;
+        }
+    }
+    let next = kernest_core::fromn::make(&doc.font, &letters)?;
+    apply_batch(doc, next)
+}
+
+/// Makes n wider or narrower between its stems (one undoable step).
+#[tauri::command]
+pub fn widen_n(state: Doc, master_id: String, width: f64) -> CmdResult<BatchResult> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let n = kernest_core::fromn::name_of(&doc.font, "n");
+    ensure_glyph_unlocked(&doc.font, &n)?;
+    let next = kernest_core::fromn::widen(&doc.font, &master_id, width)?;
+    apply_batch(doc, next)
+}
+
 /// Glyphs › Select similar › Same stem (SMO-541).
 #[tauri::command]
 pub fn similar_stems(state: Doc, glyphs: Vec<String>, master_id: String) -> CmdResult<Vec<String>> {

@@ -218,6 +218,16 @@ In the new layout, **Board** sits beside **Grid** and **List**. It shows each gl
 
 If a match is hidden by the search or a filter, Kernest shows all glyphs again so that you can see what is selected.
 
+### Guide: h, m, u and r from n
+
+In the new layout, **Guide** on the Glyphs screen starts four letters from your **n**: **h** is n with its left stem taken up to the ascender, **m** repeats the arch and right stem, **u** is n turned round, and **r** is n cut partway along the arch. They are a starting point to adjust, not finished letters.
+
+Each card shows a preview. **Make** draws that letter in every master, adding the glyph if the font lacks it, and **Make all** draws the ones you haven't drawn yet. A letter already drawn is replaced only if you press **Make again** and confirm; its intermediate, alternate, smart and colour layers are removed then, because they would no longer match. Each is one undo step. **In a word** shows them in "humour"; the o there is your own.
+
+**Shape** changes n itself, in the current master: **Stem thickness** works as under Upright stems, and **Letter width** opens or closes the space between the two stems. **Space around it** sets n's sidebearings. Letters already made don't follow these changes; make them again.
+
+n needs two upright stems drawn as outlines. An n built from components has to be decomposed first.
+
 ### Upright stems
 
 In the new layout, select glyphs on the Glyphs screen and look under **Shared shapes** on the right. Kernest finds the thickness most of their upright stems share (a straight upright edge on each side, ink between). Type a new thickness, press **Preview** to compare before and after, then **Apply**. It is one undo step.

@@ -14,6 +14,7 @@ import { BatchMenu } from "./BatchMenu";
 import { GlyphSelectionBar } from "./GlyphSelectionBar";
 import { GlyphPanel } from "./GlyphPanel";
 import { GlyphBoard } from "./GlyphBoard";
+import { GlyphGuide } from "./GlyphGuide";
 import { boardGroups, canDrop } from "../lib/board";
 import { notDrawn, sameWidth, usesPart } from "../lib/similar";
 import type { EffectsHost } from "./editor/EffectsPanel";
@@ -196,9 +197,9 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   // Search with a regular expression (SMO-56, Handbook 5.6.1, 18.2); remembered.
   const [useRegex, setUseRegex] = useState(() => localStorage.getItem("kernest.searchRegex") === "1");
   const [selection, setSelection] = useState<Set<string>>(new Set());
-  const [pickedMode, setMode] = useState<"grid" | "list" | "board">(() => {
+  const [pickedMode, setMode] = useState<"grid" | "list" | "board" | "guide">(() => {
     const kept = localStorage.getItem("kernest.fontViewMode");
-    return kept === "list" || kept === "board" ? kept : "grid";
+    return kept === "list" || kept === "board" || kept === "guide" ? kept : "grid";
   });
   const [zoom, setZoom] = useState(() => Math.min(300, Math.max(50, Number(localStorage.getItem("kernest.boardZoom")) || 100)));
   const [cellSize, setCellSize] = useState(() => Math.min(160, Math.max(64, Number(localStorage.getItem("kernest.cellSize")) || 84)));
@@ -217,8 +218,8 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   const [menu, setMenu] = useState<{ x: number; y: number; names: string[]; copyOnly?: boolean; from?: HTMLElement } | null>(null);
   const closeMenu = useCallback(() => setMenu((m) => { m?.from?.focus(); return null; }), []);
   const newLayout = useNewLayout();
-  // The board belongs to the new layout.
-  const mode = pickedMode === "board" && !newLayout ? "grid" : pickedMode;
+  // The board and the guide belong to the new layout.
+  const mode = (pickedMode === "board" || pickedMode === "guide") && !newLayout ? "grid" : pickedMode;
 
   // Coverage follows the glyph set; the Missing list loads only for the open language.
   useEffect(() => {
@@ -328,6 +329,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
       const cmd = (e as CustomEvent<string>).detail;
       if (cmd === "select-all" || cmd === "deselect-all" || cmd === "invert-selection") setSelection(commandSelection(cmd, selection, ordered.map((g) => g.name)));
       else if (cmd === "find") { searchRef.current?.focus(); searchRef.current?.select(); }
+      else if (cmd === "show-glyphs") setMode((m) => (m === "guide" ? "grid" : m));
     };
     window.addEventListener("kernest:fontview", on);
     return () => window.removeEventListener("kernest:fontview", on);
@@ -373,7 +375,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
     else if (edit.kind === "metricsKey") onSetMetricsKey?.(edit.glyph, edit.metric, edit.key);
     else onSetTags?.(edit.glyph, edit.tags);
   }
-  function switchMode(m: "grid" | "list" | "board") {
+  function switchMode(m: "grid" | "list" | "board" | "guide") {
     setMode(m);
     localStorage.setItem("kernest.fontViewMode", m);
   }
@@ -532,22 +534,23 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
 
   function glyphKeys(e: KeyboardEvent) {
     if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+    const covered = !!center || mode === "guide";
     // Selection keys are the grid's and the list's, not Rename and organise's.
-    if (!center && selectionKeys(e)) {
+    if (!covered && selectionKeys(e)) {
       e.preventDefault();
       e.stopPropagation();
       return;
     }
     // Ctrl+Alt+1-8: Fit Curve on every selected glyph (SMO-482).
     const preset = presetKey(e);
-    if (preset !== null && selection.size && onBatch && !center) {
+    if (preset !== null && selection.size && onBatch && !covered) {
       onBatch(fitOperation({ kind: "tension", percent: tensionPresets(fitRange.min, fitRange.max)[preset] }));
       e.preventDefault();
       e.stopPropagation();
       return;
     }
     // The covered grid keeps its selection, but not its shortcuts.
-    if (!glyphActions || center) return;
+    if (!glyphActions || covered) return;
     const key = e.key.toLowerCase();
     const paste = e.ctrlKey && !e.altKey && !e.shiftKey && key === "v";
     if (!selection.size && !paste) return;
@@ -875,7 +878,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   );
 
   return (
-    <div className={`fontview${mode === "list" ? " is-list" : ""}`}>
+    <div className={`fontview${mode === "list" ? " is-list" : ""}${mode === "guide" && !center ? " is-guide" : ""}`}>
       <aside className={`sidebar${newLayout ? " is-ruled" : ""}`}>
         <div className="search">
           <SearchIcon />
@@ -1085,12 +1088,13 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
             <button type="button" className={`segment${mode === "grid" ? " is-selected" : ""}`} aria-pressed={mode === "grid"} onClick={() => switchMode("grid")}>{t("Grid")}</button>
             <button type="button" className={`segment${mode === "list" ? " is-selected" : ""}`} aria-pressed={mode === "list"} onClick={() => switchMode("list")}>{t("List")}</button>
             {newLayout && <button type="button" className={`segment${mode === "board" ? " is-selected" : ""}`} aria-pressed={mode === "board"} onClick={() => switchMode("board")}>{t("Board")}</button>}
+            {newLayout && <button type="button" className={`segment${mode === "guide" ? " is-selected" : ""}`} aria-pressed={mode === "guide"} onClick={() => switchMode("guide")}>{t("Guide")}</button>}
           </fieldset>
-          {(onBatch || onRenameGlyphs) && <BatchMenu count={selection.size} masters={font.masters.length} onRun={onBatch} onRename={onRenameGlyphs}
+          {(onBatch || onRenameGlyphs) && mode !== "guide" && <BatchMenu count={selection.size} masters={font.masters.length} onRun={onBatch} onRename={onRenameGlyphs}
             compact={newLayout} toggle={newLayout ? { label: t("Alternates next to base"), checked: alternatesNext, onChange: showAlternatesNext } : undefined} />}
           {onAddGlyphs && <button type="button" className="btn btn-primary btn-sm" onClick={onAddGlyphs}>{t("Add Glyphs…")}</button>}
         </div>
-        {newLayout && glyphActions && selection.size > 0 && (
+        {newLayout && glyphActions && selection.size > 0 && mode !== "guide" && (
           <GlyphSelectionBar count={selection.size}
             onEdit={() => glyphActions.editTogether(namesInOrder(selection))}
             onType={() => glyphActions.typeWith(namesInOrder(selection))}
@@ -1102,7 +1106,9 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
             onDelete={() => glyphActions.remove(namesInOrder(selection))}
             onMore={(b) => barMenu(b, false)} />
         )}
-        {ordered.length ? (
+        {mode === "guide" ? (
+          <GlyphGuide font={font} onChanged={onStems} onOpen={onOpenGlyph} onAdd={onAddNamed} onSetMetric={onSetMetric} />
+        ) : ordered.length ? (
           mode === "list" ? (
             <GlyphListView key={String(newLayout)} newLayout={newLayout} glyphs={ordered} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} imageDropTarget={imageDropTarget} />
           ) : mode === "board" ? (
@@ -1141,7 +1147,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
         )}
         </>)}
       </main>
-      <aside className="glyph-props" aria-label={t("Glyph Properties")}>
+      <aside className="glyph-props" aria-label={t("Glyph Properties")} hidden={mode === "guide" && !center}>
         {newLayout ? (
           <GlyphPanel font={font} glyphs={selectedGlyphs} allMasters={allMasters} onAllMasters={setAllMasters} effects={effects}
             fit={{ range: fitRange, fromFont: !!fontRange }} onOpen={onOpenGlyph} onBatch={onBatch} onBatchTransform={onBatchTransform} onStems={onStems}

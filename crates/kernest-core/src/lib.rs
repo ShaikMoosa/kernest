@@ -40,6 +40,7 @@ pub mod featuretokens;
 pub mod filters;
 pub mod fitcurve;
 pub mod fontdate;
+pub mod fromn;
 pub mod geometry;
 pub mod glyphdata;
 pub mod glyphprops;
