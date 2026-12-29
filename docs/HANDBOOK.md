@@ -205,6 +205,14 @@ With glyphs selected, the **Palette** under the glyph info (at the bottom of the
 - **Metrics** sets the LSB, width and RSB of every selected glyph. Leave a field empty to keep that value as it is. Glyphs without outlines take a width but keep their sidebearings, and Kernest lists them.
 - **All masters** applies either one to every master of the selected glyphs; otherwise only the current master changes. Locked glyphs refuse the change.
 
+### Upright stems
+
+In the new layout, select glyphs on the Glyphs screen and look under **Shared shapes** on the right. Kernest finds the thickness most of their upright stems share (a straight upright edge on each side, ink between). Type a new thickness, press **Preview** to compare before and after, then **Apply**. It is one undo step.
+
+Each matching stem gets thicker or thinner and everything to its right moves along, so sidebearings, counters and serifs keep their sizes and the glyph gets wider or narrower. Composites follow their parts: accented letters built with automatic alignment get the new width too, while parts you placed by hand take the new shape but keep the glyph's width, so check their spacing. **This master** changes the current master; **All masters** changes each master's own matching stems by the same amount.
+
+Only straight stems are changed. Round strokes, slanted strokes such as those of V, stems of a clearly different thickness, and stems whose edge is hidden by an overlapping shape are left alone, and Kernest says how many glyphs had no matching stem.
+
 ### Copy and paste glyphs
 
 With glyphs selected, **Edit › Copy Glyphs** copies them with all their layers; **Edit › Copy Glyph Names** copies just the names in six formats (space-separated, comma-separated, one per line, slashed `/a/b`, a Python list, or a `U+0041` list). **Edit › Paste Special…** pastes copied glyphs three ways: over the glyphs with the same names, into the selected glyphs in order (keeping their names and Unicodes), or as components inside the selected glyphs (adding any missing base glyphs first). Locked glyphs refuse a paste. Each paste is one undo step.

@@ -552,7 +552,7 @@ fn dominant(runs: Vec<f64>, upm: f64) -> Vec<f64> {
 }
 
 /// How often each stem-like width occurs among `runs`, commonest first.
-fn ranked(mut runs: Vec<f64>, upm: f64) -> Vec<(usize, f64)> {
+pub(crate) fn ranked(mut runs: Vec<f64>, upm: f64) -> Vec<(usize, f64)> {
     runs.retain(|w| *w >= upm * 0.005 && *w <= upm * 0.4);
     runs.sort_by(f64::total_cmp);
     let mut groups: Vec<Vec<f64>> = Vec::new();

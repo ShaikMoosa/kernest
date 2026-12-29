@@ -4933,4 +4933,13 @@ export const ar: Dict = {
   "Save over the outside change?": "هل تريد الحفظ فوق التغيير الخارجي؟",
   "{file} changed outside Kernest since you opened it.": "تغيّر {file} خارج Kernest منذ أن فتحته.",
   "Save over it": "احفظ فوقه",
+  "Shared shapes": "الأشكال المشتركة",
+  "Upright stems": "السيقان القائمة",
+  "Before": "قبل",
+  "No upright stems in these glyphs.": "لا توجد سيقان قائمة في هذه الحروف.",
+  "No upright stems were found in these glyphs.": "لم يُعثر على سيقان قائمة في هذه الحروف.",
+  "Type a stem thickness between 1 and half the font's size.": "اكتب سمكًا للساق بين 1 ونصف حجم الخط.",
+  "{n} matching stems move together. Spacing stays.": { zero: "{n} ساق متطابقة. يبقى التباعد.", one: "ساق متطابقة واحدة. يبقى التباعد.", two: "ساقان متطابقتان تتحركان معًا. يبقى التباعد.", few: "{n} سيقان متطابقة تتحرك معًا. يبقى التباعد.", many: "{n} ساقًا متطابقة تتحرك معًا. يبقى التباعد.", other: "{n} ساق متطابقة تتحرك معًا. يبقى التباعد." },
+  "{n} glyphs have no matching stem and stay as they are.": { zero: "{n} حرف بلا ساق متطابقة ويبقى كما هو.", one: "حرف واحد بلا ساق متطابقة ويبقى كما هو.", two: "حرفان بلا ساق متطابقة ويبقيان كما هما.", few: "{n} أحرف بلا ساق متطابقة وتبقى كما هي.", many: "{n} حرفًا بلا ساق متطابقة وتبقى كما هي.", other: "{n} حرف بلا ساق متطابقة وتبقى كما هي." },
+  "Apply to {n} glyphs": { zero: "تطبيق على {n} حرف", one: "تطبيق على حرف واحد", two: "تطبيق على حرفين", few: "تطبيق على {n} أحرف", many: "تطبيق على {n} حرفًا", other: "تطبيق على {n} حرف" },
 };
