@@ -325,7 +325,7 @@ pub fn import_svg_text(
 const MAX_VECTOR_BYTES: u64 = 50 * 1024 * 1024;
 
 /// The files' contents, read before the font is locked.
-fn read_vector_files(paths: &[String]) -> Vec<(String, Result<Vec<u8>, String>)> {
+pub(crate) fn read_vector_files(paths: &[String]) -> Vec<(String, Result<Vec<u8>, String>)> {
     paths
         .iter()
         .map(|path| {

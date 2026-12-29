@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type SetStateAction, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ConfirmHost } from "./components/ConfirmHost";
 import { askChoices, askUser } from "./lib/confirm";
 import { PanelToggles } from "./components/PanelToggles";
@@ -9,8 +9,8 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
 import { defaultPreviewText } from "./lib/previewPane";
-import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
-import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
+import { backend, DEFAULT_USER, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type NewFontSetup, type DrawingsResult, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
+import { pickPluginPackage, classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
 import { TitleBar } from "./components/TitleBar";
 import { menuActions, withShortcuts, type MenuAction } from "./lib/menuActions";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut, scriptActionId } from "./lib/shortcuts";
@@ -65,11 +65,19 @@ import { ScriptDialog } from "./components/ScriptDialog";
 import { PluginFilterDialog } from "./components/PluginFilterDialog";
 import { PluginManagerDialog } from "./components/PluginManagerDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
+import { WelcomePage } from "./components/WelcomePage";
+import { HomePage } from "./components/HomePage";
+import { FilesPage } from "./components/FilesPage";
+import { ScriptsPage } from "./components/ScriptsPage";
+import { HelpPage } from "./components/HelpPage";
+import { rememberProject } from "./lib/recentProjects";
+import { ImportPage, type ImportRequest } from "./components/ImportPage";
+import { saveHomeCard } from "./lib/homeCards";
 import { CompareDialog, type CompareValue, CompareMastersDialog, type Section as CompareSection } from "./components/CompareDialog";
 import { MastersCompare } from "./components/MastersCompare";
 import { MastersMap } from "./components/MastersMap";
 import type { MastersView } from "./components/MastersSwitch";
-import { ProjectDialog } from "./components/ProjectDialog";
+import { ProjectDialog, savedFormats } from "./components/ProjectDialog";
 import { isProjectPath, project, type ProjectView } from "./lib/project";
 import { language, saveLanguage, t, tn, translateMessage, type Lang } from "./lib/i18n";
 import { copyGlyphsToClipboard, readGlyphClipboard } from "./lib/glyphClipboard";
@@ -153,6 +161,9 @@ export default function App() {
   const [showBackgroundNodes, toggleBackgroundNodes] = useViewToggle("kernest.showBackgroundNodes", false);
   const [snapToBackground, toggleSnapToBackground] = useViewToggle("kernest.snapToBackground", true);
   const [showPreview, togglePreview] = useViewToggle("kernest.showPreview", false);
+  /** The new layout's Import page, when it is up (SMO-542), and where drops go while it is. */
+  const [importRequest, setImportRequest] = useState<ImportRequest | null>(null);
+  const importDropRef = useRef<((paths: string[]) => void) | null>(null);
   const [importNotes, setImportNotes] = useState<{ source: string; familyName: string; warnings: string[]; inPlace?: boolean } | null>(null);
   const [toast, setToast] = useState<{ kind: "info" | "danger"; text: string; action?: { label: string; run: () => void } } | null>(null);
   // ---------- Scripts, plug-ins and settings (phase 6) ----------
@@ -171,6 +182,8 @@ export default function App() {
   const [family, setFamily] = useState<FamilyReport | null>(null);
   // SMO-67: the open Glyphs project, if any.
   const [projectView, setProjectView] = useState<ProjectView | null>(null);
+  const [scriptChanged, setScriptChanged] = useState<boolean | null>(null);
+  const [extrasView, setExtrasView] = useState<"installed" | "browse" | "module">("installed");
   const [scriptDialog, setScriptDialog] = useState<{ mode: "macro" | "script"; name?: string } | null>(null);
   const [scriptOutput, setScriptOutput] = useState<OutputLine[]>([]);
   const [scriptRunning, setScriptRunning] = useState(false);
@@ -293,6 +306,10 @@ export default function App() {
     setTabs([]);
     setActive(null);
     setVersions({});
+    // Another font opened from the menus or a drop closes the New font page.
+    setGlyphSets(null);
+    setImportRequest(null);
+    uncover();
     recordMilestone("created");
   }, [show, recordMilestone]);
 
@@ -337,7 +354,7 @@ export default function App() {
 
   const showNewFont = useStable(async () => {
     if (await inNewWindow("kernest:new")) return;
-    if (await confirmDiscard()) backend.glyphSets().then(setGlyphSets, fail);
+    if (await confirmDiscard()) backend.glyphSets().then((sets) => { uncover(); setGlyphSets(sets); }, fail);
   });
 
   const openPath = useCallback(async (path: string, confirmed = false) => {
@@ -419,6 +436,12 @@ export default function App() {
     if (path && !(await elsewhere(path)) && (await confirmDiscard())) await importPath(path, true);
   });
 
+  /** Import… is a page in the new layout; a folder still goes straight to its picker. */
+  const showImport = useStable(async (folder: boolean = false) => {
+    if (newLayout && !folder) { uncover(); setImportRequest({ kind: "font" }); }
+    else await importSource(folder);
+  });
+
   /** SMO-67: opens a .glyphsproject in the Project window. */
   const openProjectAt = useCallback(async (path: string) => {
     try {
@@ -445,6 +468,38 @@ export default function App() {
       fail(t("Couldn't open the project: {reason}", { reason: translateMessage(errorMessage(e)) }));
     }
   }, [fail]);
+
+  // The Files page lists the projects you have had open.
+  useEffect(() => {
+    if (projectView?.path) rememberProject({ path: projectView.path, styles: projectView.instances.length });
+  }, [projectView]);
+
+  /** Exports a listed project without opening its window, unless it still needs a folder. */
+  const exportProject = useStable(async (path: string) => {
+    try {
+      const view = await project.open(path);
+      const formats = savedFormats();
+      if (!view.exportFolder || !(formats.ttf || formats.otf || formats.woff2 || formats.variable)) { setProjectView(view); return; }
+      const report = await project.export(formats);
+      await project.close().catch(() => {});
+      const problems = report.problems.map((p) => translateMessage(p));
+      setToast(problems.length
+        ? { kind: "danger", text: problems.slice(0, 3).join(" ") }
+        : { kind: "info", text: tn(report.files.length, "Exported 1 font to {folder}.", "Exported {n} fonts to {folder}.", { folder: view.exportFolder }) });
+    } catch (e) {
+      fail(e);
+    }
+  });
+
+  /** The Files page's Restore: the backup's content, as one undoable step. */
+  const restoreBackup = useStable(async (path: string) => {
+    const restored = await backend.restoreBackup(path);
+    onStructureChanged(restored);
+    const view = await backend.fontView();
+    await refreshAll(view.masterId);
+    bumpVersions(view.glyphs.map((g) => g.name));
+    setToast({ kind: "info", text: t("Restored the backup. Undo brings the newer version back.") });
+  });
 
   const closeProject = useCallback(async () => {
     if (projectView?.dirty) {
@@ -519,6 +574,12 @@ export default function App() {
     let vectors = false;
     const offDrop = getCurrentWebview().onDragDropEvent((e) => {
       const p = e.payload;
+      // The Import page sorts what is dropped on it by its kind.
+      if (importDropRef.current) {
+        setDropping(p.type === "enter" || p.type === "over");
+        if (p.type === "drop") importDropRef.current(p.paths);
+        return;
+      }
       if (p.type === "enter") {
         images = imageDropRef.current.enabled && isImageDrop(p.paths);
         vectors = vectorDropRef.current.enabled && isVectorDrop(p.paths);
@@ -673,7 +734,23 @@ export default function App() {
   // Tab ids: "text:<n>" for Edit View tabs (a line of text), "kerning" for the kerning
   // window, "info" for Font settings.
 
+  // Whatever a menu or a shortcut asks to show must not open behind a covering page.
+  const uncover = useStable(() => {
+    // The previous layout has dialogs, not pages: they stay, with what was typed in them.
+    if (!newLayout) return;
+    setImportRequest(null);
+    setGlyphSets(null);
+    if (!welcoming) return;
+    // Leaving a first launch's Welcome this way is Skip: its defaults apply. A Welcome
+    // reopened from Help has been answered before, so those answers stay.
+    const first = !settings.onboarding.experience;
+    if (first) setSimpleMode(true);
+    changeOnboarding({ ...settings.onboarding, welcomeDone: true, ...(first && { experience: "beginner" as const, tourEnabled: false, tourStep: 0 }) }).catch(fail);
+  });
+  /** A menu's switch to the grid or a tab: it shows, not behind a page. */
+  const showTab = useCallback((tab: SetStateAction<string | null>) => { uncover(); setActive(tab); }, [uncover]);
   const openTab = useCallback((id: string) => {
+    uncover();
     setMastersView("edit");
     setTabs((t) => (t.includes(id) ? t : [...t, id]));
     setActive(id);
@@ -690,7 +767,7 @@ export default function App() {
   useEffect(() => { tabsRef.current = tabs; }, [tabs]);
   const openGlyph = useCallback((name: string) => {
     const open = tabsRef.current.find((id) => editingRef.current[id] === name);
-    if (open) { setMastersView("edit"); setActive(open); return; }
+    if (open) { uncover(); setMastersView("edit"); setActive(open); return; }
     const id = `text:${++textCounter.current}`;
     openedFor.current[id] = name;
     setEditing(id, name);
@@ -705,8 +782,13 @@ export default function App() {
     setMastersView("edit");
   }
   const comparing = newLayout && sideBySide && mastersView !== "edit" && !!tabGlyph && (font?.masters.length ?? 0) > 1;
+  // Welcome, New font and Import are pages over the editor in the new layout: what they
+  // cover takes no keys, so Delete or an arrow there can't change a glyph out of sight.
+  const welcoming = settingsReady && !settings.onboarding.welcomeDone;
+  const covered = newLayout && (welcoming || !!glyphSets || !!importRequest);
   /** The glyph being worked on: none while Map or Compare hides it, so no command reaches it. */
-  const activeGlyph = comparing ? null : tabGlyph;
+  const behindGlyph = comparing ? null : tabGlyph;
+  const activeGlyph = covered ? null : behindGlyph;
 
   // SMO-75: a kernest:// link opens its font, then a tab for each of its glyphs
   // (glyphs the font doesn't have are named in a message). An effect event: the
@@ -814,7 +896,8 @@ export default function App() {
     if (!isTauri) return fail(t("The preview window needs the desktop app (npm run tauri dev)."));
     backend.openPreviewWindow().catch(fail);
   }, [fail]);
-  const navigateTour = useCallback((step: number) => {
+  // Stable, so it can use the screens named further down: they run only on a click.
+  const navigateTour = useStable((step: number) => {
     if (!font) return;
     if (step !== 5) setExporting(false);
     if (step === 0) setActive(null);
@@ -830,11 +913,12 @@ export default function App() {
       if (glyph) openGlyph(glyph.name);
       else setToast({ kind: "info", text: t("Add a glyph before starting to draw.") });
     }
-    if (step === 2) { const text = tabs.find(id => id.startsWith("text:") && !editingRef.current[id]); if (text) setActive(text); else newTextTab(); }
+    if (step === 2) openTextWorkspace();
     if (step === 3) openKerning();
-    if (step === 4) openTab("info");
-    if (step === 5) setExporting(true);
-  }, [font, tabs, activeGlyph, openGlyph, newTextTab, openKerning, openTab, setToast]);
+    // The new layout has screens of its own for styles and export.
+    if (step === 4) { if (newLayout) openInfoAt("exports"); else openTab("info"); }
+    if (step === 5) showExport();
+  });
 
   const closeTab = useCallback((name: string) => {
     setTabs((t) => {
@@ -855,6 +939,15 @@ export default function App() {
   // Right-click on a tab (SMO-511).
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const closeTabMenu = useCallback(() => setTabMenu(null), []);
+  // Switching to the previous layout closes the pages only the new one has. Turned off
+  // from Settings, its window takes the page's place.
+  useEffect(() => {
+    if (newLayout) return;
+    const only = ["settings", "files", "plugins", "scripts", "help", "export"];
+    if (active === "settings") setSettingsOpen(true);
+    if (active && only.includes(active)) setActive(null);
+    setTabs((list) => (list.some((id) => only.includes(id)) ? list.filter((id) => !only.includes(id)) : list));
+  }, [newLayout]); // eslint-disable-line react-hooks/exhaustive-deps
   const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined);
   // Keys for menu commands defined later in the render (Alt+Q, F11, Ctrl+Tab).
   const menuKeys = useRef<{ search: () => void; fullScreen: () => void; cycle: (dir: 1 | -1) => void }>({ search: () => {}, fullScreen: () => {}, cycle: () => {} });
@@ -930,6 +1023,10 @@ export default function App() {
   }, [docVersion, versions, font?.path, sendFontState]);
   const [lastGlyph, setLastGlyph] = useState<string | null>(null);
   if (activeGlyph && activeGlyph !== lastGlyph) setLastGlyph(activeGlyph);
+  // Home's card for this font: noted while it is open, so Home never opens a font to draw it.
+  useEffect(() => {
+    if (font?.path) saveHomeCard(font.path, font, recents.map((r) => r.path), activeGlyph ?? undefined);
+  }, [font, activeGlyph, recents]);
   // /Placeholder in a sample string there stands for the glyph last edited.
   useEffect(() => {
     if (!activeGlyph) return;
@@ -995,7 +1092,9 @@ export default function App() {
   }, [font, fail]);
 
   /** The glyphs a Glyph-menu action acts on: the open glyph tab, or the Font View selection. */
-  const glyphTargets = useMemo(() => (activeGlyph ? [activeGlyph] : active === null ? fontSelection : []), [activeGlyph, active, fontSelection]);
+  // behindTargets is for what the Import page itself brings in: the glyphs it was opened on.
+  const behindTargets = useMemo(() => (behindGlyph ? [behindGlyph] : active === null ? fontSelection : []), [behindGlyph, active, fontSelection]);
+  const glyphTargets = useMemo(() => (covered ? [] : behindTargets), [covered, behindTargets]);
 
   // ---------- Filters ----------
   const [filterDialog, setFilterDialog] = useState<FilterName | null>(null);
@@ -1006,9 +1105,15 @@ export default function App() {
     (() => { try { return JSON.parse(localStorage.getItem("kernest.lastFilter") ?? "null"); } catch { return null; } })()
   );
   /** The glyph a filter dialog previews: the open tab, else the first selected or drawn glyph. */
-  const filterGlyph = comparing ? "" : activeGlyph ?? fontSelection[0] ?? font?.glyphs[0]?.name ?? "";
+  const filterGlyph = comparing || covered ? "" : activeGlyph ?? fontSelection[0] ?? font?.glyphs[0]?.name ?? "";
   /** The glyph a script or plug-in is run from. */
   const currentGlyph = filterGlyph || undefined;
+  const behindCurrent = (comparing ? "" : behindGlyph ?? fontSelection[0] ?? font?.glyphs[0]?.name) || undefined;
+  // What scripts work on: the glyphs chosen before the Scripts page came to the front.
+  const beforeScripts = useRef<{ glyphs: string[]; current?: string }>({ glyphs: [] });
+  if (active !== "scripts") beforeScripts.current = { glyphs: behindTargets, current: behindCurrent };
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   const applyFilter = useCallback(async (name: FilterName, params: FilterParams, glyphs: string[], allMasters: boolean) => {
     if (!font || !filterGlyph) return;
@@ -1076,8 +1181,10 @@ export default function App() {
   const importSvgFiles = useCallback(async () => {
     if (!font) return;
     const files = await pickSvgFiles();
-    if (files.length) setSvgDialog({ mode: "files", files });
-  }, [font]);
+    if (!files.length) return;
+    if (newLayout) setImportRequest({ kind: "drawings", paths: files });
+    else setSvgDialog({ mode: "files", files });
+  }, [font, newLayout]);
 
   const pasteSvg = () => {
     if (activeGlyph) setSvgDialog({ mode: "paste", glyph: activeGlyph });
@@ -1112,9 +1219,10 @@ export default function App() {
   // ---------- Import metrics (S24) ----------
   const [metricsDialog, setMetricsDialog] = useState<{ path: string; info: MetricsSourceInfo } | null>(null);
 
-  const importMetrics = useCallback(async () => {
+  // A menu may hand these a click event, so only a string is a path.
+  const importMetrics = useCallback(async (given?: unknown) => {
     if (!font) return;
-    const path = await pickMetricsSource();
+    const path = typeof given === "string" ? given : await pickMetricsSource();
     if (!path) return;
     try {
       const info = await backend.readMetricsSource(path);
@@ -1126,8 +1234,9 @@ export default function App() {
 
   const applyMetrics = async (sourceMasterId: string, keep: KeepSide, widths: boolean, kerning: boolean, selectedOnly: boolean, keepAligned: boolean) => {
     if (!font || !metricsDialog) return;
-    const r = await backend.importMetrics(metricsDialog.path, font.masterId, sourceMasterId, keep, widths, kerning, selectedOnly ? glyphTargets : [], keepAligned);
+    const r = await backend.importMetrics(metricsDialog.path, font.masterId, sourceMasterId, keep, widths, kerning, selectedOnly ? behindTargets : [], keepAligned);
     setMetricsDialog(null);
+    setImportRequest(null);
     onStructureChanged(r.status);
     const notes = r.warnings.map((w) => translateMessage(w));
     if (r.changed.length) notes.unshift(tn(r.changed.length, "Imported metrics for {n} glyph.", "Imported metrics for {n} glyphs."));
@@ -1143,9 +1252,9 @@ export default function App() {
   // ---------- Import features (.fea) ----------
   const [featureDialog, setFeatureDialog] = useState<{ path: string; preview: FeatureImportPreview } | null>(null);
 
-  const importFeatures = useCallback(async () => {
+  const importFeatures = useCallback(async (given?: unknown) => {
     if (!font) return;
-    const path = await pickFeaFile();
+    const path = typeof given === "string" ? given : await pickFeaFile();
     if (!path) return;
     try {
       const preview = await backend.previewFeatureImport(path);
@@ -1158,9 +1267,10 @@ export default function App() {
   /** The one section Masters' Compare asked the report to open at. */
   const [compareOnly, setCompareOnly] = useState<CompareSection>();
   // S42 · Compare the open font with another one; the report changes nothing.
-  const compareFont = useCallback(async () => {
+  // A menu may hand this a click event, so only a string is a path.
+  const compareFont = useCallback(async (given?: unknown) => {
     if (!font) return;
-    const path = await pickFontSource(pickCompareSource);
+    const path = typeof given === "string" ? given : await pickFontSource(pickCompareSource);
     if (!path) return;
     try {
       comparedPath.current = path;
@@ -1229,6 +1339,7 @@ export default function App() {
     if (!font || !featureDialog) return;
     const r = await backend.importFeatures(featureDialog.path);
     setFeatureDialog(null);
+    setImportRequest(null);
     onCommitted(r.status);
     setToast({ kind: "info", text: t("Imported features.") });
   }, [font, featureDialog, onCommitted]);
@@ -1237,12 +1348,15 @@ export default function App() {
 
   /** Runs a macro or script file against the open font; one run is one undo step.
    *  Resolves true when it ran without an error. */
-  const doRun = useCallback(async (opts: { code?: string; path?: string }) => {
+  const doRun = useCallback(async (opts: { code?: string; path?: string; glyphs?: string[] }) => {
     if (!font) return false;
     setScriptRunning(true);
     setScriptError(null);
+    setScriptChanged(null);
     try {
-      const r = await backend.runScript({ ...opts, current: currentGlyph, masterId: font.masterId, glyphs: glyphTargets, log: logScripts() });
+      const before = beforeScripts.current;
+      const r = await backend.runScript({ ...opts, current: before.current, masterId: font.masterId, glyphs: opts.glyphs ?? before.glyphs, log: logScripts() });
+      setScriptChanged(r.applied);
       if (r.error) setScriptError(translateMessage(r.error));
       if (r.applied) onStructureChanged((await backend.fontView(font.masterId)).status);
       openTexts(r.tabs);
@@ -1253,7 +1367,7 @@ export default function App() {
     } finally {
       setScriptRunning(false);
     }
-  }, [font, currentGlyph, glyphTargets, onStructureChanged, openTexts]);
+  }, [font, onStructureChanged, openTexts]);
 
   /** A script running with its console still closed; it opens on output or an error. */
   const unseenScript = useRef<{ name?: string } | null>(null);
@@ -1265,9 +1379,11 @@ export default function App() {
     setScriptOutput([]);
     setScriptError(null);
     scriptPrinted.current = false;
-    const quiet = quietScripts();
+    // The Scripts page shows the output itself.
+    const onPage = activeRef.current === "scripts";
+    const quiet = !onPage && quietScripts();
     unseenScript.current = quiet ? { name } : null;
-    if (!quiet) setScriptDialog({ mode: "script", name });
+    if (!quiet && !onPage) setScriptDialog({ mode: "script", name });
     lastScript.current = path;
     saveLastScript(path);
     doRun({ path }).then((ok) => {
@@ -1294,11 +1410,20 @@ export default function App() {
     return () => window.removeEventListener("kernest:script", onRun);
   }, [runScriptPath]);
 
-  const openMacro = useCallback(() => {
+  /** The Scripts page in the new layout; the Macro Panel window otherwise. */
+  const openMacro = useStable(() => {
+    if (newLayout && font) { openTab("scripts"); return; }
     setScriptOutput([]);
     setScriptError(null);
     setScriptDialog({ mode: "macro" });
-  }, []);
+  });
+
+  const runFromPage = useStable((run: { code?: string; path?: string }, glyphs: string[]) => {
+    if (scriptBusy.current) return;
+    scriptBusy.current = true;
+    setScriptOutput([]);
+    doRun({ ...run, glyphs }).finally(() => { scriptBusy.current = false; });
+  });
 
   const runLastScript = useCallback(() => {
     if (lastScript.current) runScriptPath(lastScript.current);
@@ -1335,9 +1460,10 @@ export default function App() {
     setScriptRunning(true);
     setScriptOutput([]);
     setScriptError(null);
-    setScriptDialog({ mode: "script", name: p.name });
+    if (activeRef.current !== "scripts") setScriptDialog({ mode: "script", name: p.name });
+    setScriptChanged(null);
     try {
-      const r = await backend.runFilterPlugin({ name: p.name, params, apply, current: currentGlyph, masterId: font.masterId, glyphs: glyphTargets, log: logScripts() });
+      const r = await backend.runFilterPlugin({ name: p.name, params, apply, current: behindCurrent, masterId: font.masterId, glyphs: behindTargets, log: logScripts() });
       if (r.error) setScriptError(translateMessage(r.error));
       if (r.applied) onStructureChanged((await backend.fontView(font.masterId)).status);
       openTexts(r.tabs);
@@ -1622,7 +1748,7 @@ export default function App() {
   const addImages = async () => {
     try {
       const paths = await pickImages();
-      if (paths.length) await placeImages(paths, activeGlyph ?? (glyphTargets.length === 1 ? glyphTargets[0] : null));
+      if (paths.length) await placeImages(paths, behindGlyph ?? (behindTargets.length === 1 ? behindTargets[0] : null));
     } catch (e) {
       fail(e);
     }
@@ -1673,8 +1799,12 @@ export default function App() {
     }
     const plan = imageDropPlan(paths, font.glyphs.map((g) => g.name), target);
     const unmatched = plan.unmatched.map((p) => t("{file}: no glyph has that name; drop a single image on a cell to choose one.", { file: fileName(p) }));
+    await placeDrops(plan.drops, unmatched);
+  };
+  const placeDrops = async (drops: { glyph: string; file: string }[], unmatched: string[] = []) => {
+    if (!font) return;
     try {
-      const r = plan.drops.length ? await backend.dropImagesOnGlyphs(font.masterId, plan.drops) : null;
+      const r = drops.length ? await backend.dropImagesOnGlyphs(font.masterId, drops) : null;
       if (r) {
         onStructureChanged(r.status);
         bumpVersions(r.placed);
@@ -1687,6 +1817,16 @@ export default function App() {
     } catch (e) {
       fail(e);
     }
+  };
+  const importedDrawings = async (r: DrawingsResult) => {
+    if (!font) return;
+    setImportRequest(null);
+    onStructureChanged(r.status);
+    const notes = r.warnings.map((w) => translateMessage(w));
+    if (r.changed.length) notes.unshift(tn(r.changed.length, "Imported outlines into {n} glyph.", "Imported outlines into {n} glyphs."));
+    if (notes.length) setToast({ kind: "info", text: notes.join(" ") });
+    bumpVersions(r.changed);
+    await refreshAll(font.masterId);
   };
   // The drag listener is set up once; after each render it reads the current handler.
   useEffect(() => {
@@ -1754,7 +1894,7 @@ export default function App() {
   }, [onStructureChanged, fail]);
 
   const undoRedo = useCallback(async (redo: boolean) => {
-    if (!font) return;
+    if (!font || covered) return;
     try {
       const r = redo ? await backend.redo() : await backend.undo();
       if (!r) return;
@@ -1768,7 +1908,7 @@ export default function App() {
     } catch (e) {
       fail(e);
     }
-  }, [font, active, show, fail, refreshAll]);
+  }, [font, active, show, fail, refreshAll, covered]);
 
   // Undo history in use (SMO-83): the glyph's own in its Edit View tab, the font's elsewhere.
   const undoGlyph = font ? activeGlyph : null;
@@ -1828,7 +1968,7 @@ export default function App() {
   const run = shortcutCommands({
     showNewFont,
     open,
-    importSource,
+    importSource: showImport,
     save,
     saveAs,
     active,
@@ -1853,7 +1993,7 @@ export default function App() {
     openMacro,
     togglePreview,
     openPreviewWindow,
-    setSettingsOpen,
+    openSettings: () => openSettingsAt(),
   });
   const runRef = useRef(run);
   useEffect(() => { runRef.current = run; });
@@ -1943,7 +2083,7 @@ export default function App() {
   // Long names would crowd the tabs off the bar.
   const masterNames = font?.masters.map((m) => m.name) ?? [];
   const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
-  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "info" ? t("Font settings")
+  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "settings" ? t("Settings") : id === "files" ? t("Files") : id === "plugins" ? t("Plug-ins") : id === "scripts" ? t("Scripts") : id === "help" ? t("Help") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
@@ -1967,7 +2107,7 @@ export default function App() {
     if (!font) return;
     const order: (string | null)[] = [null, ...tabs];
     const i = Math.max(0, order.indexOf(active));
-    setActive(order[(i + dir + order.length) % order.length]);
+    showTab(order[(i + dir + order.length) % order.length]);
   };
   const revertToSaved = async () => {
     if (!font?.path) return;
@@ -2025,10 +2165,24 @@ export default function App() {
     const w = getCurrentWindow();
     await w.setFullscreen(!(await w.isFullscreen()));
   };
-  const openSettingsAt = (tab?: SettingsTab) => { setSettingsTab(tab); setSettingsOpen(true); };
+  // The new layout shows a page of its own (on the one last open); the old one, and a window
+  // with no font, show the dialog.
+  const pluginManagerProps = {
+    plugins,
+    scripts,
+    repositories: settings.repositories ?? [],
+    onChanged: () => { reloadPlugins(); reloadScripts(); },
+    onSetEnabled: setPluginEnabled,
+    onSetRepositories: async (list: string[]) => { setSettings(await backend.setRepositories(list)); },
+    onOpenPluginsFolder: openPluginsFolder,
+  };
+  const openSettingsAt = (tab?: SettingsTab) => {
+    if (newLayout && font) { if (tab) setSettingsTab(tab); openTab("settings"); }
+    else { setSettingsTab(tab === "editor" ? "appearance" : tab); setSettingsOpen(true); }
+  };
   // The settings pages search can open: the app's own, and the font's when one is open.
   const searchPlaces = (): SettingsPlace[] => [
-    ...settingsTabs().map(({ id, label }) => ({ path: t("Settings"), label, onSelect: () => openSettingsAt(id) })),
+    ...settingsTabs(newLayout && !!font).map(({ id, label }) => ({ path: t("Settings"), label, onSelect: () => openSettingsAt(id) })),
     // The new name, with the old one still findable.
     ...(font ? infoGroups(newLayout).map(({ id, label }) => ({ path: t("Font settings"), label, oldNames: newLayout ? formerNames(id) : [], onSelect: () => openInfoAt(id) })) : []),
     // The new layout's search also goes straight to a field, with the page filtered to it.
@@ -2065,7 +2219,7 @@ export default function App() {
     newProject,
     fail,
     openProject,
-    importSource,
+    importSource: showImport,
     font,
     importSvgFiles,
     importMetrics,
@@ -2084,6 +2238,9 @@ export default function App() {
     setFamily,
     setPickMasters,
     openSettingsAt,
+    openFiles: newLayout ? () => openTab("files") : undefined,
+    openPlugins: newLayout && font ? () => openTab("plugins") : undefined,
+    openHelp: newLayout && font ? () => openTab("help") : undefined,
     status,
     inGlyph,
     pasteSvg,
@@ -2094,7 +2251,7 @@ export default function App() {
     selectCommand,
     toggleSelectionSync,
     keepSelectionSync,
-    setActive,
+    setActive: showTab,
     fontViewCommand,
     setRenameOpen: () => askOrganise("rename"),
     active,
@@ -2225,6 +2382,34 @@ export default function App() {
     ];
   };
 
+  /** What the Settings dialog and the new layout's Settings page both take. */
+  const settingsProps = {
+    settings: settings,
+    theme: theme,
+    language: lang,
+    updateInfo: updateInfo,
+    onAppearance: changeAppearance,
+    onUser: changeUser,
+    onToggleUpdates: toggleUpdates,
+    onToggleBeta: async (beta: boolean) => { setSettings(await backend.setUpdateBeta(beta)); },
+    onCheckUpdates: checkForUpdates,
+    plugins: plugins,
+    scripts: scripts,
+    onSetPluginEnabled: setPluginEnabled,
+    onSetShortcut: setShortcut,
+    onResetShortcuts: resetShortcuts,
+    menuActions: actions,
+    onSetPythonPath: setPythonPath,
+    onOpenPluginsFolder: openPluginsFolder,
+    onReloadPlugins: reloadPlugins,
+    onGlyphDataReloaded: () => { if (font) refreshAll(font.masterId).catch(fail); },
+  };
+
+  const createFont = async (setup: NewFontSetup) => {
+    loadDocument(await backend.newFont(setup));
+    setGlyphSets(null);
+  };
+
   return (
     <div className={`app${viewClasses}`}>
       <TitleBar title={title} menus={withShortcuts(menus, settings.shortcuts)} onSearch={() => setMenuSearch(true)} />
@@ -2253,6 +2438,24 @@ export default function App() {
             }}>{updating ? t("Downloading…") : t("Download & install")}</button>
         </div>
       )}
+      {welcoming && newLayout && <WelcomePage appearance={settings.appearance} theme={theme} language={lang} onAppearance={changeAppearance} onComplete={finishWelcome} />}
+      {/* Kept, but hidden and out of the keyboard's reach, while the Welcome page is up. */}
+      {glyphSets && !welcoming && newLayout && (
+        <NewFontDialog page sets={glyphSets} onCancel={() => setGlyphSets(null)} onCreate={createFont} />
+      )}
+      {importRequest && !glyphSets && !welcoming && newLayout && (
+        <ImportPage request={importRequest} font={font} glyph={comparing ? null : tabGlyph} plugins={plugins.filter((p) => p.imports)} drop={importDropRef}
+          onCancel={() => setImportRequest(null)}
+          onChooseFont={(folder) => { importSource(folder); }}
+          onFontPath={(path) => { openAny(path); }}
+          onMetrics={importMetrics}
+          onFeatures={importFeatures}
+          onPlugin={(p) => { setImportRequest(null); pluginFile(p, "import").catch(fail); }}
+          onDrawings={(r) => { importedDrawings(r).catch(fail); }}
+          onPictures={async (drops) => { await placeDrops(drops); setImportRequest(null); }}
+        />
+      )}
+      <div className="app-body" hidden={covered}>
       {font ? (
         <>
           <div className={`commandbar${newLayout ? " has-workspaces" : ""}`}>
@@ -2358,22 +2561,50 @@ export default function App() {
                 <ExportScreen key={font.path ?? font.familyName} fontPath={font.path} version={docVersion} masterId={font.masterId} visible={active === id && !comparing} onChanged={onStructureChanged}
                   onExported={() => recordMilestone("exported")} onFontInfo={() => openTab("info")} onGlyph={openGlyph} onExportUfo={() => setExportingUfo(true)} onSaveGlyphs={() => { saveAsGlyphs(); }}
                   onUpdateSpacing={() => { updateMetrics(); }} onAddDesigner={() => openInfoAt("general", t("Designer"))} />
+              ) : id === "plugins" ? (
+                // Drawn only while in front: the catalogue is read only while the page is open.
+                active === id && !comparing && <PluginManagerDialog {...pluginManagerProps} onClose={() => closeTabRemembered(id)}
+                  page={{ view: extrasView, onView: setExtrasView, onScripts: () => openTab("scripts"), onInstallFile: () => { pickPluginPackage().then((path) => path ? installDropped(path).then((handled) => { if (!handled) fail(t("That isn't a plug-in package.")); }) : undefined).catch(fail); } }} />
+              ) : id === "help" ? (
+                <HelpPage visible={active === id && !comparing} onboarding={settings.onboarding}
+                  onStartAgain={() => changeOnboarding({ ...settings.onboarding, completed: [], tourStep: 0, tourEnabled: true })} onShow={navigateTour}
+                  updates={settings.updates} info={updateInfo} onToggle={toggleUpdates} onBeta={settingsProps.onToggleBeta} onCheck={checkUpdatesNow}
+                  onHandbook={(anchor) => { openExternal(anchor ? `${HANDBOOK_URL}#${anchor}` : HANDBOOK_URL).catch(fail); }}
+                  onShortcuts={() => openSettingsAt("shortcuts")} onWhatsNew={() => { openExternal(`${REPO_URL}/releases/latest`).catch(fail); }}
+                  onReport={() => { openExternal(`${REPO_URL}/issues/new`).catch(fail); }} onAbout={() => setAbout(true)} />
+              ) : id === "scripts" ? (
+                <ScriptsPage visible={active === id && !comparing} scripts={scripts} shortcuts={settings.shortcuts} output={scriptOutput} running={scriptRunning} error={scriptError} changed={scriptChanged}
+                  allGlyphs={font.glyphs.map((g) => g.name)} selected={beforeScripts.current.glyphs} onRun={runFromPage} onStop={cancelScriptRun} onReload={reloadScripts} onOpenFolder={openScriptsFolder}
+                  onShortcuts={() => openSettingsAt("shortcuts")} onPythonSettings={() => openSettingsAt("python")} onPlugins={(view) => { setExtrasView(view); openTab("plugins"); }} />
+              ) : id === "files" ? (
+                <FilesPage visible={active === id && !comparing} font={font} dirty={status.dirty} user={settings.user ?? DEFAULT_USER} onUser={changeUser}
+                  onSaveAs={() => { saveAs(); }} onSaved={(path) => setToast({ kind: "info", text: t("Saved a copy: {path}", { path }) })}
+                  confirm={(title, message, okLabel) => askUser({ title, message, okLabel, danger: true })}
+                  onLook={compareFont} onRestored={restoreBackup}
+                  onOpenFolder={(which) => { backend.openKernestFolder(which).catch(fail); }}
+                  onNewProject={() => { newProject().catch(fail); }}
+                  onOpenProject={(path) => { (path ? openProjectAt(path) : openProject()).catch(fail); }}
+                  onExportProject={exportProject} onCompare={() => { compareFont(); }} />
+              ) : id === "settings" ? (
+                // Drawn only while in front, so a shortcut being recorded never takes keys elsewhere.
+                active === id && !comparing && <SettingsDialog {...settingsProps} initialTab={settingsTab} onClose={() => closeTabRemembered(id)}
+                  page={{ onTab: setSettingsTab, onboarding: settings.onboarding, onOnboarding: changeOnboarding }} />
               ) : id === "preview" ? (
-                <PreviewScreen visible={active === id} source={previewSource} masterId={font.masterId} version={docVersion} glyph={lastGlyph} paragraph={paragraphAsked} onOpenGlyph={openGlyph}
+                <PreviewScreen visible={active === id} onStyleShown={() => recordMilestone("instance")} source={previewSource} masterId={font.masterId} version={docVersion} glyph={lastGlyph} paragraph={paragraphAsked} onOpenGlyph={openGlyph}
                   onOpenWindow={isTauri ? openPreviewWindow : undefined} />
               ) : id === "groups" ? (
                 <GroupsView modes={spaceModes("groups")} masterId={font.masterId} version={docVersion} onChanged={onRegrouped} onError={fail} />
               ) : id === "kerning" ? (
                 <KerningView previewText={textTitles[[...tabs].reverse().find((tab) => tab.startsWith("text:")) ?? ""] ?? ""} modes={spaceModes("pairs")} masterId={font.masterId} masterName={font.masters.find((m) => m.id === font.masterId)?.name ?? ""} version={docVersion} onChanged={s => { onCommitted(s); recordMilestone("kerned"); }} onError={fail} fontSelection={fontSelection} onOpenText={newTextTab} focus={kerningFocus} />
               ) : (
-                <LineTab active={active === id && !comparing} startEditing={openedFor.current[id] !== undefined} onEditing={(name) => setEditing(id, name)}
+                <LineTab active={active === id && !comparing && !covered} startEditing={openedFor.current[id] !== undefined} onEditing={(name) => setEditing(id, name)}
                   text={(line) => (
                     <TextView onRegrouped={onRegrouped} onOpenPairs={openKerning} onHelp={() => openSettingsAt("shortcuts")} modes={spaceModes("words")} masterId={font.masterId} version={docVersion} active={line.active} editing={line.editing} onEdit={line.onEdit} onPlaced={line.onPlaced} startText={openedText.current[id] ?? (openedFor.current[id] === undefined ? undefined : glyphText(openedFor.current[id]))} glyphs={font.glyphs} onChanged={onCommitted} onError={fail} onOpenGlyph={openGlyph} onOpenKerning={openKerningPair} shortcuts={settings.shortcuts} textWidth={settings.appearance.textWidth} autoDirection={settings.appearance.autoDirection} onMilestone={recordMilestone} onTitle={textTitleSetter(id)} />
                   )}
                   editor={(line) => {
                     const glyph = line.placed.name;
                     return (
-                      <EditView sideBySide={newLayout && sideBySide ? { onView: setMastersView, onSettings: () => openInfoAt("masters"), onStyleSaved: (name, already) => { if (!already) { setDocVersion((v) => v + 1); refreshStatusAfterSave().catch(fail); } setToast({ kind: "info", text: already ? t("Already a style: {name}", { name }) : t("Style saved: {name}", { name }) }); } } : undefined} masterCount={font.masters.length} glyph={glyph} masterId={layerOf[glyph] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [glyph]: key === font.masterId ? undefined : key }))} version={versions[glyph] ?? 0} active={active === id} around={line.placed.around} startView={line.startView} startTool={line.startTool} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} showHints={showHints} showInfo={showInfo} fillPreview={fillPreview} showBackgroundNodes={showBackgroundNodes} snapToBackground={snapToBackground} onAssignBackground={assignBackgrounds} onClearBackgrounds={clearBackgrounds} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones, backgroundNodes: toggleBackgroundNodes, snapBackground: toggleSnapToBackground })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters} palettes={palettePlugins} pluginTools={pluginToolNames} onPluginRun={runPluginOnGlyph}
+                      <EditView sideBySide={newLayout && sideBySide ? { onView: setMastersView, onSettings: () => openInfoAt("masters"), onStyleSaved: (name, already) => { if (!already) { setDocVersion((v) => v + 1); refreshStatusAfterSave().catch(fail); } setToast({ kind: "info", text: already ? t("Already a style: {name}", { name }) : t("Style saved: {name}", { name }) }); } } : undefined} masterCount={font.masters.length} glyph={glyph} masterId={layerOf[glyph] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [glyph]: key === font.masterId ? undefined : key }))} version={versions[glyph] ?? 0} active={active === id && !comparing && !covered} around={line.placed.around} startView={line.startView} startTool={line.startTool} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} showHints={showHints} showInfo={showInfo} fillPreview={fillPreview} showBackgroundNodes={showBackgroundNodes} snapToBackground={snapToBackground} onAssignBackground={assignBackgrounds} onClearBackgrounds={clearBackgrounds} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones, backgroundNodes: toggleBackgroundNodes, snapBackground: toggleSnapToBackground })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters} palettes={palettePlugins} pluginTools={pluginToolNames} onPluginRun={runPluginOnGlyph}
                         onAligned={(text) => setToast({ kind: "info", text, action: { label: t("Undo"), run: () => { undoRedo(false); } } })}
                         glyphSection={glyphSection(glyph)}
                         showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[glyph]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [glyph]: text }))}
@@ -2387,6 +2618,28 @@ export default function App() {
             </div>
           ))}
         </>
+      ) : newLayout ? (
+        <HomePage
+          recents={recents}
+          onNew={showNewFont}
+          onOpen={open}
+          onOpenGlyphs={openGlyphsFile}
+          onOpenPackage={openGlyphsPackage}
+          onOpenUfo={openUfo}
+          onOpenProject={() => { openProject().catch(fail); }}
+          onOpenRecent={openAny}
+          onContinue={(path, glyph) => { openAny(path).then((view) => { if (glyph && view && view.glyphs.some((g) => g.name === glyph)) openGlyph(glyph); }, fail); }}
+          onForgetRecent={(p) => setRecents(forgetRecent(p))}
+          onSample={openSample}
+          onTour={() => { changeOnboarding({ ...settings.onboarding, tourEnabled: true, tourStep: 0 }).then(openSample, fail); }}
+          onImport={() => { showImport(); }}
+          updateInfo={settings.updates.enabled || manualUpdateCheck ? updateInfo : null}
+          onHandbook={(section) => { openExternal(section ? `${HANDBOOK_URL}#${section}` : HANDBOOK_URL).catch(fail); }}
+          onShortcuts={() => openSettingsAt("shortcuts")}
+          onWhatsNew={() => { openExternal(`${REPO_URL}/releases/latest`).catch(fail); }}
+          onSettings={() => openSettingsAt()}
+          onPlugins={() => openSettingsAt("plugins")}
+        />
       ) : (
         <StartWindow
           recents={recents}
@@ -2405,6 +2658,7 @@ export default function App() {
           onWhatsNew={() => { openExternal(`${REPO_URL}/releases/latest`).catch(fail); }}
         />
       )}
+      </div>
       {about && <AboutDialog onClose={() => setAbout(false)} />}
       {family && <FamilyDialog report={family} onClose={() => setFamily(null)} />}
       {savePrompt && (
@@ -2471,7 +2725,7 @@ export default function App() {
         <MetricsImportDialog
           path={metricsDialog.path}
           info={metricsDialog.info}
-          selected={glyphTargets.length}
+          selected={behindTargets.length}
           onCancel={() => setMetricsDialog(null)}
           onApply={applyMetrics}
         />
@@ -2484,16 +2738,9 @@ export default function App() {
           onApply={applyFeatureImport}
         />
       )}
-      {settingsReady && !settings.onboarding.welcomeDone && <WelcomeDialog onComplete={finishWelcome} />}
-      {glyphSets && (
-        <NewFontDialog
-          sets={glyphSets}
-          onCancel={() => setGlyphSets(null)}
-          onCreate={async setup => {
-            loadDocument(await backend.newFont(setup));
-            setGlyphSets(null);
-          }}
-        />
+      {welcoming && !newLayout && <WelcomeDialog onComplete={finishWelcome} />}
+      {glyphSets && !newLayout && (
+        <NewFontDialog sets={glyphSets} onCancel={() => setGlyphSets(null)} onCreate={createFont} />
       )}
       {newLayout && (addGlyphSets || composites || glyphInfoOpen) && (
         <AddGlyphsScreen
@@ -2561,16 +2808,7 @@ export default function App() {
         />
       )}
       {pluginManager && (
-        <PluginManagerDialog
-          plugins={plugins}
-          scripts={scripts}
-          repositories={settings.repositories ?? []}
-          onChanged={() => { reloadPlugins(); reloadScripts(); }}
-          onSetEnabled={setPluginEnabled}
-          onSetRepositories={async (list) => { setSettings(await backend.setRepositories(list)); }}
-          onOpenPluginsFolder={openPluginsFolder}
-          onClose={() => setPluginManager(false)}
-        />
+        <PluginManagerDialog {...pluginManagerProps} onClose={() => setPluginManager(false)} />
       )}
       {pluginFilter && font && (
         <PluginFilterDialog
@@ -2593,29 +2831,7 @@ export default function App() {
       <FontSourceHost />
       <Tooltips />
       {settingsOpen && (
-        <SettingsDialog
-          initialTab={settingsTab}
-          settings={settings}
-          theme={theme}
-          language={lang}
-          updateInfo={updateInfo}
-          onAppearance={changeAppearance}
-          onUser={changeUser}
-          onToggleUpdates={toggleUpdates}
-          onToggleBeta={async (beta) => { setSettings(await backend.setUpdateBeta(beta)); }}
-          onCheckUpdates={checkForUpdates}
-          plugins={plugins}
-          scripts={scripts}
-          onClose={() => { setSettingsOpen(false); setSettingsTab(undefined); }}
-          onSetPluginEnabled={setPluginEnabled}
-          onSetShortcut={setShortcut}
-          onResetShortcuts={resetShortcuts}
-          menuActions={actions}
-          onSetPythonPath={setPythonPath}
-          onOpenPluginsFolder={openPluginsFolder}
-          onReloadPlugins={reloadPlugins}
-          onGlyphDataReloaded={() => { if (font) refreshAll(font.masterId).catch(fail); }}
-        />
+        <SettingsDialog {...settingsProps} initialTab={settingsTab} onClose={() => { setSettingsOpen(false); setSettingsTab(undefined); }} />
       )}
       {compare && (
         <CompareDialog report={compare} only={compareOnly} currentFamily={font?.familyName ?? ""} onClose={() => { setCompare(null); setCompareOnly(undefined); }} onOpenGlyph={openGlyph} onUse={useCompared} />

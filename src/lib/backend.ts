@@ -1793,6 +1793,9 @@ export interface Backend {
   saveAs(path: string, format: Exclude<SaveFormat, "kernest">, version: number, master: string): Promise<{ path: string; moved: boolean }>;
   /** Pastes SVG text into one glyph's layer as one undo step. */
   importSvgText(glyph: string, masterId: string, svg: string, placement: SvgPlacement): Promise<SvgTextResult>;
+  previewDrawings(drawings: Drawing[]): Promise<DrawingPreview[]>;
+  importDrawings(drawings: Drawing[], masterId: string, options: DrawingOptions): Promise<DrawingsResult>;
+  listImportFiles(folder: string): Promise<string[]>;
   /** Imports one SVG file per glyph, matched by file name, as one undo step. */
   /** SVG, PDF or EPS files, one per glyph by name; a single unmatched file goes to `target`. */
   importSvgFiles(paths: string[], masterId: string, placement: SvgPlacement, target?: string, addMissing?: boolean): Promise<SvgFilesResult>;
@@ -1965,6 +1968,12 @@ export interface Backend {
   openKernestFolder(which: "logs" | "backups"): Promise<void>;
   /** Backs up the open font if it has changes not yet saved or backed up; the backup's path. */
   backupFont(): Promise<string | null>;
+  /** The open font's backups, newest first. */
+  listBackups(): Promise<Backup[]>;
+  /** Puts a backup into the open font as one undoable step. */
+  restoreBackup(path: string): Promise<DocStatus>;
+  /** Writes a copy; `exists` means something was there and nothing was written. */
+  saveCopy(folder: string, name: string, format: SaveFormat, version: number, master: string, overwrite: boolean): Promise<{ path: string; exists: boolean }>;
   setOnboarding(onboarding: Onboarding): Promise<Settings>;
   recordMilestone(milestone: Milestone): Promise<Settings>;
   setUpdateCheck(enabled: boolean): Promise<Settings>;
@@ -2006,6 +2015,9 @@ export interface Backend {
   setRepositories(repositories: string[]): Promise<Settings>;
   openTemplatesFolder(): Promise<void>;
   openScriptsFolder(): Promise<void>;
+  scriptsFolder(): Promise<string>;
+  readScript(path: string): Promise<string>;
+  writeScript(path: string, code: string): Promise<void>;
   openPluginsFolder(): Promise<void>;
   /** Subscribes to streamed script output; resolves to an unsubscribe function. */
   onScriptOutput(cb: (line: OutputLine) => void): Promise<() => void>;
@@ -2128,6 +2140,46 @@ export interface FilterResult {
 
 /** How imported SVG outlines are placed in font units (S23). */
 export type SvgPlacement = "fit-cap-height" | "keep-size" | "keep-as-is";
+
+/** What the Import page does with a glyph that already has a drawing. */
+export type Existing = "replace" | "background" | "skip";
+
+export interface Backup {
+  path: string;
+  /** Seconds since 1970. */
+  time: number;
+  change: "first" | "glyphs" | "spacing" | "colour" | "features" | "other";
+  glyphs: number;
+}
+
+export interface Drawing {
+  path?: string;
+  text?: string;
+  glyph: string;
+  /** The bottom and top to scale between; null keeps the drawing's size. */
+  fit?: [number, number] | null;
+}
+
+export interface DrawingOptions {
+  asDrawn: boolean;
+  direction: boolean;
+  extremes: boolean;
+  existing: Existing;
+  backup: boolean;
+}
+
+export interface DrawingPreview {
+  d: string;
+  /** Left, bottom, width and height. */
+  bounds: [number, number, number, number];
+  error: string | null;
+}
+
+export interface DrawingsResult {
+  changed: string[];
+  warnings: string[];
+  status: DocStatus;
+}
 
 export interface SvgTextResult {
   warnings: string[];
@@ -2631,6 +2683,9 @@ const tauriBackend: Backend = {
   saveAsCheck: (format, version, master) => invoke("save_as_check", { format, version, master }),
   saveAs: (path, format, version, master) => invoke("save_as", { path, format, version, master }),
   importSvgText: (glyph, masterId, svg, placement) => invoke("import_svg_text", { glyph, masterId, svg, placement }),
+  previewDrawings: (drawings) => invoke("preview_drawings", { drawings }),
+  importDrawings: (drawings, masterId, options) => invoke("import_drawings", { drawings, masterId, options }),
+  listImportFiles: (folder) => invoke("list_import_files", { folder }),
   importSvgFiles: (paths, masterId, placement, target, addMissing) => invoke("import_svg_files", { paths, masterId, placement, target: target ?? null, addMissing }),
   pasteOutlines: (glyph, masterId, text, fit) => invoke("paste_outlines", { glyph, masterId, text, fit }),
   copyOutlines: (glyph, masterId) => invoke("copy_outlines", { glyph, masterId }),
@@ -2736,6 +2791,9 @@ const tauriBackend: Backend = {
   takeCrashLog: () => invoke("take_crash_log"),
   openKernestFolder: (which) => invoke("open_kernest_folder", { which }),
   backupFont: () => invoke("backup_font"),
+  listBackups: () => invoke("list_backups"),
+  restoreBackup: (path) => invoke("restore_backup", { path }),
+  saveCopy: (folder, name, format, version, master, overwrite) => invoke("save_copy", { folder, name, format, version, master, overwrite }),
   setOnboarding: (onboarding) => invoke("set_onboarding", { onboarding }),
   recordMilestone: (milestone) => invoke("record_milestone", { milestone }),
   setUpdateCheck: (enabled) => invoke("set_update_check", { enabled }),
@@ -2764,6 +2822,9 @@ const tauriBackend: Backend = {
   openTemplatesFolder: () => invoke("open_templates_folder"),
   reporterDraw: (name, glyph, masterId) => invoke("reporter_draw", { name, glyph, masterId }),
   openScriptsFolder: () => invoke("open_scripts_folder"),
+  scriptsFolder: () => invoke("scripts_folder"),
+  readScript: (path) => invoke("read_script", { path }),
+  writeScript: (path, code) => invoke("write_script", { path, code }),
   openPluginsFolder: () => invoke("open_plugins_folder"),
   onScriptOutput: (cb) => getCurrentWindow().listen<OutputLine>("script-output", (e) => cb(e.payload)),
   pythonInfo: () => invoke("python_info"),
@@ -3659,6 +3720,15 @@ const mockBackend: Backend = {
   async saveAs() {
     throw "Saving .glyphs needs the desktop app (npm run tauri dev).";
   },
+  async previewDrawings() {
+    return [];
+  },
+  async importDrawings() {
+    throw new Error("Importing drawings needs the desktop app.");
+  },
+  async listImportFiles() {
+    return [];
+  },
   async importSvgText() {
     throw "Importing SVG needs the desktop app (npm run tauri dev).";
   },
@@ -4229,6 +4299,15 @@ const mockBackend: Backend = {
   async openKernestFolder() {
     throw "Opening folders needs the desktop app (npm run tauri dev).";
   },
+  async listBackups() {
+    return [];
+  },
+  async restoreBackup(): Promise<DocStatus> {
+    throw "Backups need the desktop app (npm run tauri dev).";
+  },
+  async saveCopy(): Promise<{ path: string; exists: boolean }> {
+    throw "Saving needs the desktop app (npm run tauri dev).";
+  },
   async backupFont() {
     return null;
   },
@@ -4312,6 +4391,15 @@ const mockBackend: Backend = {
     return mockSettingsView();
   },
   async openTemplatesFolder() {},
+  async scriptsFolder() {
+    return "";
+  },
+  async readScript(): Promise<string> {
+    throw "Scripts need the desktop app (npm run tauri dev).";
+  },
+  async writeScript(): Promise<void> {
+    throw "Scripts need the desktop app (npm run tauri dev).";
+  },
   async openScriptsFolder() {
     throw "Opening folders needs the desktop app (npm run tauri dev).";
   },

@@ -15,7 +15,7 @@ interface Props {
 
 const FORMATS_KEY = "kernest.projectFormats";
 
-function savedFormats(): ProjectFormats {
+export function savedFormats(): ProjectFormats {
   try {
     const f = JSON.parse(localStorage.getItem(FORMATS_KEY) ?? "null");
     if (f && typeof f === "object") return { ttf: !!f.ttf, otf: !!f.otf, woff2: !!f.woff2, variable: !!f.variable };

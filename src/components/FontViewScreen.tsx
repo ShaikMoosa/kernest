@@ -622,7 +622,8 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
     const pasteOutside = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       const wanted = key === "v" || (e.target === document.body && (key === "a" || key === "escape" || key === "f6"));
-      if (!wanted || e.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
+      // Nor while a page covers the grid.
+      if (!wanted || e.defaultPrevented || el.closest("[hidden]") || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
       onKeys(e);
     };
     window.addEventListener("keydown", pasteOutside);

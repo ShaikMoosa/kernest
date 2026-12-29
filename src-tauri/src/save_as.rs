@@ -130,6 +130,65 @@ fn after_move(current: &Font, written: Font, unedited: bool, kept: &Kept) -> Fon
     next
 }
 
+#[derive(Debug, Serialize)]
+pub struct SavedCopy {
+    path: String,
+    /// Something is there already and nothing was written.
+    exists: bool,
+}
+
+/// Writes a copy and leaves the open font as it is: `format` is "kernest" or one of
+/// Save As's.
+#[tauri::command]
+pub async fn save_copy(
+    state: Doc,
+    folder: String,
+    name: String,
+    format: String,
+    version: u8,
+    master: String,
+    overwrite: bool,
+) -> CmdResult<SavedCopy> {
+    let other = match format.as_str() {
+        "kernest" => None,
+        "glyphs" => Some(Format::Glyphs),
+        "glyphspackage" => Some(Format::Glyphspackage),
+        "ufo" => Some(Format::Ufo),
+        _ => return Err(format!("Unknown format \"{format}\"")),
+    };
+    let name = name.trim();
+    if name.is_empty() || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) {
+        return Err(format!("\"{name}\" can't be used as a file name."));
+    }
+    let out = Path::new(&folder).join(format!("{name}.{format}"));
+    if !out.is_absolute() {
+        return Err("Choose a folder to save the copy in.".into());
+    }
+    let (open, _) = snapshot(&state)?;
+    let same = |p: &Path| {
+        p.to_string_lossy()
+            .replace('/', "\\")
+            .eq_ignore_ascii_case(&out.to_string_lossy().replace('/', "\\"))
+    };
+    if open.path.as_deref().is_some_and(same) {
+        return Err("That is the font you have open. Give the copy another name.".into());
+    }
+    let path = out.display().to_string();
+    if out.exists() && !overwrite {
+        return Ok(SavedCopy { path, exists: true });
+    }
+    tauri::async_runtime::spawn_blocking(move || match other {
+        None => kernest_core::package::save(&open.font, &out).map_err(|e| e.to_string()),
+        Some(f) => write(&open, &out, f, version, &master).map(|_| ()),
+    })
+    .await
+    .map_err(|e| format!("Saving stopped unexpectedly: {e}"))??;
+    Ok(SavedCopy {
+        path,
+        exists: false,
+    })
+}
+
 /// `path` with the format's extension.
 fn target(path: &str, format: Format) -> CmdResult<PathBuf> {
     let mut out = PathBuf::from(path.trim());

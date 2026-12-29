@@ -1,6 +1,6 @@
 // Simple mode (SMO-515): expert controls stay out of the way until they're asked for,
 // or until the font already uses them.
-// New layout (SMO-532): the redesigned screens, off until asked for (docs/redesign-plan.md).
+// New layout (SMO-532): the redesigned screens, on unless switched off (docs/redesign-plan.md).
 
 import { useSyncExternalStore } from "react";
 
@@ -24,7 +24,7 @@ export function useSimpleMode(): boolean {
 }
 
 export function newLayout(): boolean {
-  try { return localStorage.getItem(LAYOUT_KEY) === "1"; } catch { return false; }
+  try { return localStorage.getItem(LAYOUT_KEY) !== "0"; } catch { return true; }
 }
 
 export function setNewLayout(on: boolean): void {

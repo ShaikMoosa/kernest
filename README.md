@@ -76,7 +76,7 @@ npm install
 npm run tauri dev        # run the app with hot reload
 cargo test --workspace   # run the Rust tests
 npm run test:ui:build     # build the app used by the interface tests
-npm run test:ui           # drive that app: draw, undo, kern, export
+npm run test:ui           # drive that app in both layouts: draw, undo, kern, export
 npm run tauri build      # build the setup installer into target/release/bundle/nsis/
 ```
 

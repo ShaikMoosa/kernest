@@ -78,7 +78,7 @@ export interface CommandContext {
   openMacro: () => void;
   togglePreview: () => void;
   openPreviewWindow: () => void;
-  setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  openSettings: () => void;
 }
 
 /** What each command with a shortcut id does. */
@@ -110,7 +110,7 @@ export function shortcutCommands({
   openMacro,
   togglePreview,
   openPreviewWindow,
-  setSettingsOpen,
+  openSettings,
 }: CommandContext): Record<string, () => void> {
   return {
     "new-font": showNewFont,
@@ -149,7 +149,7 @@ export function shortcutCommands({
     "select-sample": () => sendSampleCommand(0),
     "next-sample": () => sendSampleCommand(1),
     "previous-sample": () => sendSampleCommand(-1),
-    "settings": () => setSettingsOpen(true),
+    "settings": () => openSettings(),
     "duplicate": () => sendEditCommand("duplicate"),
   };
 }
@@ -184,6 +184,12 @@ export interface MenuContext {
   setFamily: React.Dispatch<React.SetStateAction<FamilyReport | null>>;
   setPickMasters: React.Dispatch<React.SetStateAction<boolean>>;
   openSettingsAt: (tab?: Tab | undefined) => void;
+  /** The new layout's Files page; absent in the old layout. */
+  openFiles?: () => void;
+  /** The new layout's Plug-ins page; absent when the window is used instead. */
+  openPlugins?: () => void;
+  /** The new layout's Help page; absent in the old layout. */
+  openHelp?: () => void;
   status: DocStatus;
   inGlyph: boolean;
   pasteSvg: () => void;
@@ -317,6 +323,9 @@ export function appMenus({
   setFamily,
   setPickMasters,
   openSettingsAt,
+  openFiles,
+  openPlugins,
+  openHelp,
   status,
   inGlyph,
   pasteSvg,
@@ -448,6 +457,7 @@ export function appMenus({
         { label: t("Save"), shortcut: shortcutText("save"), onSelect: font ? run["save"] : undefined, separatorBefore: true },
         { label: t("Save As…"), shortcut: shortcutText("save-as"), onSelect: font ? run["save-as"] : undefined },
         { label: t("Save As .glyphs…"), onSelect: font ? saveAsGlyphs : undefined },
+        ...(openFiles ? [{ label: t("Copies, Backups and Projects…"), onSelect: font ? openFiles : undefined }] : []),
         { label: t("Revert to Saved"), onSelect: font?.path ? () => { revertToSaved().catch(fail); } : undefined },
         { label: t("Close Font"), onSelect: font ? closeFont : undefined },
         { label: t("Export"), separatorBefore: true, submenu: [
@@ -618,7 +628,7 @@ export function appMenus({
         { label: t("Text Preview"), onSelect: font && isTauri ? openTextPreview : undefined },
         { label: t("Glyph Info…"), onSelect: font ? () => setGlyphInfoOpen(true) : undefined },
         { label: t("Macro Panel"), shortcut: shortcutText("macro-panel"), onSelect: run["macro-panel"] },
-        { label: t("Plugin Manager"), onSelect: () => setPluginManager(true), separatorBefore: true },
+        { label: t("Plugin Manager"), onSelect: openPlugins ?? (() => setPluginManager(true)), separatorBefore: true },
         { label: t("Settings…"), shortcut: shortcutText("settings"), onSelect: () => openSettingsAt() },
       ],
     },
@@ -643,7 +653,8 @@ export function appMenus({
       label: t("Help"),
       items: [
         { label: t("Search Menus…"), shortcut: "Alt+Q", onSelect: () => setMenuSearch(true) },
-        { label: t("Kernest Handbook"), shortcut: "F1", onSelect: openHandbook, separatorBefore: true },
+        ...(openHelp ? [{ label: t("Help and First Steps"), onSelect: openHelp, separatorBefore: true }] : []),
+        { label: t("Kernest Handbook"), shortcut: "F1", onSelect: openHandbook, separatorBefore: !openHelp },
         { label: t("Keyboard Shortcuts"), onSelect: () => openSettingsAt("shortcuts") },
         { label: t("Welcome to Kernest"), onSelect: () => changeOnboarding({ ...settings.onboarding, welcomeDone: false }).catch(fail) },
         { label: t("Restart guided tour"), onSelect: font ? () => changeOnboarding({ ...settings.onboarding, tourEnabled: true, tourStep: 0 }).then(() => navigateTour(0)).catch(fail) : undefined },

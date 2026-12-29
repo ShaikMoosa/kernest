@@ -168,3 +168,24 @@ export function shortcutFromEvent(e: KeyboardEvent): string | null {
   if (!e.ctrlKey && !e.altKey) return null;
   return parts.join("+");
 }
+/** The keys a press stands for when searching the list: a combination, or a key that types nothing. */
+export function searchKeys(e: KeyboardEvent): string | null {
+  // AltGr types characters on many layouts.
+  if (e.getModifierState?.("AltGraph")) return null;
+  if (e.ctrlKey || e.altKey) return shortcutFromEvent(e);
+  return /^(F\d{1,2}|PageUp|PageDown)$/.test(e.key) ? `${e.shiftKey ? "Shift+" : ""}${e.key}` : null;
+}
+
+/** Whether two shortcut texts name the same keys, however they are written. */
+export function sameKeys(a: string, b: string): boolean {
+  const x = parseShortcut(a), y = parseShortcut(b);
+  return !!x && !!y && x.ctrl === y.ctrl && x.shift === y.shift && x.alt === y.alt && x.key === y.key;
+}
+
+/** Typed text against one row: a single character is a key, anything longer a name or keys. */
+export function rowMatches(row: { label: string; where: string; current: string }, text: string): boolean {
+  const q = text.trim().toLowerCase();
+  if (!q) return true;
+  if (q.length === 1) return parseShortcut(row.current)?.key === q;
+  return [row.label, row.where, row.current].some((s) => s.toLowerCase().includes(q));
+}

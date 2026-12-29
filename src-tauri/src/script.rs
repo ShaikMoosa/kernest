@@ -834,6 +834,38 @@ pub fn open_scripts_folder(app: AppHandle) -> CmdResult<()> {
         .map_err(|e| format!("Could not open the Scripts folder: {e}"))
 }
 
+/// The script editor reads and writes `.py` files only.
+fn py_file(path: &str) -> CmdResult<&Path> {
+    let p = Path::new(path);
+    if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("py")) {
+        Ok(p)
+    } else {
+        Err("A script's file name ends in .py.".into())
+    }
+}
+
+#[tauri::command]
+pub fn scripts_folder(app: AppHandle) -> CmdResult<String> {
+    seed_samples(&app);
+    let dir = scripts_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create Scripts folder: {e}"))?;
+    Ok(dir.display().to_string())
+}
+
+#[tauri::command]
+pub fn read_script(path: String) -> CmdResult<String> {
+    let file = py_file(&path)?;
+    if std::fs::metadata(file).is_ok_and(|m| m.len() > 1_000_000) {
+        return Err("That script is too big to edit.".into());
+    }
+    std::fs::read_to_string(file).map_err(|e| format!("Could not read the script: {e}"))
+}
+
+#[tauri::command]
+pub fn write_script(path: String, code: String) -> CmdResult<()> {
+    std::fs::write(py_file(&path)?, code).map_err(|e| format!("Could not save the script: {e}"))
+}
+
 /// Opens the folder of starting points for new plug-ins, one for each type.
 #[tauri::command]
 pub fn open_templates_folder(app: AppHandle) -> CmdResult<()> {

@@ -143,7 +143,7 @@ fn path_tag(path: &Path) -> String {
 
 /// A name for a font's backup folder: its file name and a tag for its full path, or
 /// its family name when unsaved.
-fn folder_name(path: Option<&Path>, family: &str) -> String {
+pub(crate) fn folder_name(path: Option<&Path>, family: &str) -> String {
     let raw = path
         .and_then(|p| p.file_stem())
         .map(|s| s.to_string_lossy().into_owned())
@@ -172,7 +172,7 @@ fn folder_name(path: Option<&Path>, family: &str) -> String {
 
 /// Writes a backup copy of `font` into `root/<folder>/` and deletes all but the
 /// `keep` newest there. Returns the new backup's path.
-fn write_backup(
+pub(crate) fn write_backup(
     root: &Path,
     folder: &str,
     font: &kernest_core::Font,

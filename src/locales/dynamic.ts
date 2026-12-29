@@ -541,4 +541,17 @@ export const DYNAMIC_KEYS = [
   "Groups",
   "starts with",
   "ends with",
+  // The new layout's guided tour (SMO-542).
+  "Open a letter",
+  "Glyphs shows every letter in your font. Double-click one and you are in Draw.",
+  "Draw it",
+  "The tools float at the bottom of the canvas, and the panel on the right shows what you have selected. In the sample font, A and V have a shape behind them to trace.",
+  "Space a word",
+  "In Space › Words, type a word and click a letter: its spacing is on the right. In the sample font, try HIT: the I sits too far from the T.",
+  "In Space › Pairs, press Pair and enter two letters, such as A and V, and a value.",
+  "Add a style and preview it",
+  "Font › Styles lists the fonts people will choose from. Add one, then pick it in Preview. Styles need a second weight: with one, as in the sample font, press Next.",
+  "Export, in the top bar, checks the font and then makes files you can install.",
+  "Space letters in Words",
+  "Add a style and preview it",
 ];

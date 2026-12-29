@@ -9,6 +9,7 @@ test("every screen belongs to a workspace", () => {
   assert.equal(workspaceOf("kerning", false, "general"), "space");
   assert.equal(workspaceOf("info", false, "masters"), "masters");
   assert.equal(workspaceOf("info", false, "exports"), "font");
+  assert.equal(workspaceOf("settings", false, "general"), null);
 });
 
 test("Draw picks the selected glyph, else n, else the first", () => {

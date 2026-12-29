@@ -2,9 +2,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod anchors;
+mod backups;
 mod clipboard;
 mod commands;
 mod docs;
+mod drawings;
 mod explorer;
 mod export;
 mod features;
@@ -220,6 +222,12 @@ fn main() {
             import::save_glyphs,
             import::import_svg_text,
             import::import_svg_files,
+            drawings::preview_drawings,
+            backups::list_backups,
+            backups::restore_backup,
+            save_as::save_copy,
+            drawings::import_drawings,
+            drawings::list_import_files,
             import::read_metrics_source,
             import::import_metrics,
             glyphs::add_glyphs,
@@ -368,6 +376,9 @@ fn main() {
             script::open_scripts_folder,
             script::open_plugins_folder,
             script::open_templates_folder,
+            script::scripts_folder,
+            script::read_script,
+            script::write_script,
             plugins::inspect_plugin,
             plugins::install_plugin,
             plugins::remove_plugin,
