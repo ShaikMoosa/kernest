@@ -53,6 +53,19 @@ export interface Metrics {
 /** Which strokes a shared change is about. */
 export type Stroke = "upright" | "flat";
 
+export interface GuideOutline {
+  svg: string;
+  width: number;
+}
+
+export interface GuideReport {
+  /** Why nothing can be made from n yet. */
+  problem: string | null;
+  n: GuideOutline | null;
+  o: GuideOutline | null;
+  letters: { name: string; drawn: boolean; svg: string; width: number }[];
+}
+
 export interface StemReport {
   current: number;
   thinnest: number;
@@ -1776,6 +1789,12 @@ export interface Backend {
   /** Font View › Batch: applies a path operation to every selected glyph (one undo step);
    *  `allMasters` reaches every master and brace layer, compatible or not. */
   batchPathOperation(glyphs: string[], masterId: string, operation: BatchOperation, allMasters?: boolean): Promise<{ status: DocStatus }>;
+  /** n, and the letters that can be made from it. */
+  guideFromN(masterId: string): Promise<GuideReport>;
+  /** Makes these letters from n in every master (one undo step). */
+  makeFromN(letters: string[]): Promise<{ status: DocStatus }>;
+  /** Makes n wider or narrower between its stems. */
+  widenN(masterId: string, width: number): Promise<{ status: DocStatus }>;
   /** The glyphs with an upright stem as thick as the commonest one in `glyphs`. */
   similarStems(glyphs: string[], masterId: string): Promise<string[]>;
   /** Upright stems: what a change to these glyphs would touch; `width` adds before and after. */
@@ -2687,6 +2706,9 @@ const tauriBackend: Backend = {
     invoke("batch_path_operation", { glyphs, masterId, operation, allMasters: allMasters ?? false }),
   batchTransform: (glyphs, masterId, affine, origin, allMasters) =>
     invoke("batch_transform", { glyphs, masterId, affine, origin, allMasters }),
+  guideFromN: (masterId) => invoke("guide_from_n", { masterId }),
+  makeFromN: (letters) => invoke("make_from_n", { letters }),
+  widenN: (masterId, width) => invoke("widen_n", { masterId, width }),
   similarStems: (glyphs, masterId) => invoke("similar_stems", { glyphs, masterId }),
   stemPlan: (stroke, pick, glyphs, masterId, width, allMasters) => invoke("stem_plan", { stroke, pick, glyphs, masterId, width, allMasters }),
   applyStems: (stroke, pick, glyphs, masterId, width, allMasters) => invoke("apply_stems", { stroke, pick, glyphs, masterId, width, allMasters }),
@@ -3698,6 +3720,15 @@ const mockBackend: Backend = {
   },
   async updateMetrics() {
     throw "Metrics keys need the desktop app (npm run tauri dev).";
+  },
+  async guideFromN() {
+    throw "Shared shapes need the desktop app (npm run tauri dev).";
+  },
+  async makeFromN() {
+    throw "Shared shapes need the desktop app (npm run tauri dev).";
+  },
+  async widenN() {
+    throw "Shared shapes need the desktop app (npm run tauri dev).";
   },
   async similarStems() {
     throw "Shared shapes need the desktop app (npm run tauri dev).";

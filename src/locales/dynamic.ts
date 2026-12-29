@@ -560,4 +560,14 @@ export const DYNAMIC_KEYS = [
   "No flat bars were found in these glyphs.",
   "That thickness would fold the outline of \"{name}\" over itself. Try another.",
   "\"{name}\" isn't drawn the same way in every master. Change this master only.",
+  // Glyphs › Guide (SMO-541).
+  "Taller stem",
+  "Arch twice",
+  "Turned round",
+  "Half arch",
+  "Draw n first, with two upright stems.",
+  "Draw n first in the master \"{master}\", with two upright stems.",
+  "n is built from components. Decompose it first.",
+  "The ascender must be above the x-height.",
+  "That width leaves no room between the stems of n. Try another.",
 ];
