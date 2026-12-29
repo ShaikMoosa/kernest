@@ -1673,6 +1673,9 @@ export interface Backend {
   /** Builds the chosen fonts aside, checks them and throws them away. */
   fullCheck(variable: boolean, statics: boolean, options: ExportFormats, instances: string[], leaveEmpty: boolean, profile: string | null): Promise<FullCheck>;
   fixCheck(fix: "direction" | "notdef"): Promise<DocStatus>;
+  /** Family, weight and slant of each written font file. */
+  exportedFaces(files: string[]): Promise<{ family: string; weight: string; italic: boolean }[]>;
+  readFontFile(path: string): Promise<ArrayBuffer>;
   exitApp(): Promise<void>;
   componentBases(names: string[]): Promise<ClipGlyph[]>;
   /** The copied glyphs, shared by all font windows. */
@@ -2548,6 +2551,8 @@ const tauriBackend: Backend = {
   quickCheck: () => invoke("quick_check"),
   fullCheck: (variable, statics, options, instances, leaveEmpty, profile) => invoke("full_check", { variable, statics, ...options, instances, leaveEmpty, profile }),
   fixCheck: (fix) => invoke("fix_check", { fix }),
+  exportedFaces: (files) => invoke("exported_faces", { files }),
+  readFontFile: (path) => invoke("read_font_file", { path }),
   exitApp: () => invoke("exit_app"),
   componentBases: (names) => invoke("component_bases", { names }),
   setGlyphClipboard: (text) => invoke("set_glyph_clipboard", { text }),
@@ -3563,6 +3568,12 @@ const mockBackend: Backend = {
   },
   async fullCheck() {
     return { source: await this.quickCheck(), problems: [], report: null };
+  },
+  async exportedFaces() {
+    return [];
+  },
+  async readFontFile(): Promise<ArrayBuffer> {
+    throw new Error("Font files need the desktop app.");
   },
   async fixCheck(): Promise<DocStatus> {
     throw new Error("Fixes need the desktop app.");

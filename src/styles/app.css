@@ -2782,6 +2782,19 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
   .fck-columns { display: flex; flex-direction: column; overflow: auto; }
   .fck-side, .fck-main, .fck-detail { flex: none; overflow: visible; border-inline: 0; }
 }
+.rdy { overflow: auto; gap: var(--k-space-16); padding: var(--k-space-16); }
+.rdy > * { flex: none; }
+.rdy-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--k-space-8); }
+.rdy-head p { margin: 0; overflow-wrap: anywhere; }
+.rdy-tick { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--k-status-success-subtle); color: var(--k-text-success); font-size: 20px; font-weight: 700; }
+.rdy-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--k-space-16); }
+.rdy-cards > section { display: flex; flex-direction: column; align-items: flex-start; gap: var(--k-space-8); min-width: 0; }
+.rdy-css { align-self: stretch; height: 136px; resize: vertical; white-space: pre; padding: var(--k-space-8); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-sm); background: var(--k-bg-hover); color: var(--k-text-primary); font: 12px/1.5 var(--k-font-code); }
+.rdy-sizes .btn[aria-pressed="true"] { border-color: var(--k-text-primary); background: var(--k-bg-hover); }
+.rdy-paper { margin-top: var(--k-space-8); padding: var(--k-space-16); border-radius: var(--k-radius-sm); background: #fff; color: #0b0d17; }
+.rdy-paper.is-dark { background: #111318; color: #eef0f6; }
+.rdy-line { display: flex; align-items: baseline; gap: var(--k-space-8); white-space: nowrap; overflow: hidden; line-height: 1.3; }
+.rdy-size { flex: none; width: 32px; font: 11px var(--k-font-code); opacity: 0.6; }
 .exs-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-8); padding: var(--k-space-12) var(--k-space-24); border-top: 1px solid var(--k-border-default); }
 @container (max-width: 1100px) {
   .exs-columns { overflow: auto; grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: auto auto; align-content: start; }

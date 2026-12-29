@@ -289,6 +289,85 @@ fn font_names(path: &Path) -> Result<(String, String), String> {
     ))
 }
 
+/// What a website's `@font-face` rule needs to know about a font file.
+#[derive(Serialize, Default, Debug, PartialEq)]
+pub struct Face {
+    family: String,
+    /// "400", or "100 900" for a variable font.
+    weight: String,
+    italic: bool,
+}
+
+/// The weight and slant of a TTF, OTF or WOFF2 file. A file that can't be read for
+/// them (WOFF 1.0 is one) is taken as a plain upright.
+fn face_of(path: &Path) -> Face {
+    let plain = Face {
+        weight: "400".into(),
+        ..Face::default()
+    };
+    let Ok(bytes) = std::fs::read(path) else {
+        return plain;
+    };
+    let bytes = if bytes.starts_with(b"wOF2") {
+        match kernest_import::decode_woff2(&bytes) {
+            Ok(decoded) => decoded,
+            Err(_) => return plain,
+        }
+    } else {
+        bytes
+    };
+    let Ok(font) = skrifa::FontRef::new(&bytes) else {
+        return plain;
+    };
+    let attributes = font.attributes();
+    let weight = font
+        .axes()
+        .iter()
+        .find(|a| a.tag() == skrifa::Tag::new(b"wght"))
+        .map(|a| format!("{} {}", a.min_value(), a.max_value()))
+        .unwrap_or_else(|| attributes.weight.value().to_string());
+    Face {
+        family: font
+            .localized_strings(StringId::TYPOGRAPHIC_FAMILY_NAME)
+            .english_or_first()
+            .or_else(|| {
+                font.localized_strings(StringId::FAMILY_NAME)
+                    .english_or_first()
+            })
+            .map(|s| s.to_string())
+            .unwrap_or_default(),
+        weight,
+        italic: attributes.style != skrifa::attribute::Style::Normal,
+    }
+}
+
+/// One [`Face`] for each file, in order, for the ready screen's website code.
+#[tauri::command]
+pub async fn exported_faces(files: Vec<String>) -> CmdResult<Vec<Face>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        files.iter().map(|f| face_of(Path::new(f))).collect()
+    })
+    .await
+    .map_err(|e| format!("Reading the fonts stopped unexpectedly: {e}"))
+}
+
+/// The bytes of a written font, so the ready screen can show the file itself.
+#[tauri::command]
+pub async fn read_font_file(path: String) -> CmdResult<tauri::ipc::Response> {
+    let path = PathBuf::from(path);
+    let font = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        ["ttf", "otf", "woff", "woff2"]
+            .iter()
+            .any(|known| e.eq_ignore_ascii_case(known))
+    });
+    if !font {
+        return Err(format!("{} isn't a font file.", path.display()));
+    }
+    let bytes =
+        std::fs::read(&path).map_err(|e| format!("Couldn't read {}: {e}", path.display()))?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// Installs TTF and OTF files an export has just written, for the current user:
 /// the Export screen's "Install it for me" installs what was chosen, not a build
 /// of its own.
@@ -723,5 +802,21 @@ mod tests {
         assert!(route(&dir, "/secret.txt").is_none());
         assert_eq!(route(&dir, "/").unwrap().0, "text/html; charset=utf-8");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_weight_and_slant_for_website_code() {
+        let dir = tempfile::tempdir().unwrap();
+        let font = kernest_core::sample::sample_font();
+        let mut opts = ExportOptions::ttf(false, true, dir.path());
+        opts.woff2 = true;
+        let report = export(&font, &opts).unwrap();
+        for file in &report.files {
+            let face = face_of(Path::new(&file.path));
+            assert_eq!(face.weight, "400", "{}", file.path);
+            assert_eq!(face.family, font.info.family_name);
+            assert!(!face.italic);
+        }
+        assert_eq!(face_of(&dir.path().join("missing.ttf")).weight, "400");
     }
 }
