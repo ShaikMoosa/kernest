@@ -4733,4 +4733,13 @@ export const es: Dict = {
   "Save over the outside change?": "¿Guardar encima del cambio externo?",
   "{file} changed outside Kernest since you opened it.": "{file} cambió fuera de Kernest desde que lo abriste.",
   "Save over it": "Guardar encima",
+  "Shared shapes": "Formas compartidas",
+  "Upright stems": "Astas verticales",
+  "Before": "Antes",
+  "No upright stems in these glyphs.": "Estos glifos no tienen astas verticales.",
+  "No upright stems were found in these glyphs.": "No se encontraron astas verticales en estos glifos.",
+  "Type a stem thickness between 1 and half the font's size.": "Escribe un grosor de asta entre 1 y la mitad del tamaño de la fuente.",
+  "{n} matching stems move together. Spacing stays.": { one: "{n} asta coincidente. El espaciado se mantiene.", other: "{n} astas coincidentes se mueven juntas. El espaciado se mantiene." },
+  "{n} glyphs have no matching stem and stay as they are.": { one: "{n} glifo no tiene un asta coincidente y se queda igual.", other: "{n} glifos no tienen un asta coincidente y se quedan igual." },
+  "Apply to {n} glyphs": { one: "Aplicar a {n} glifo", other: "Aplicar a {n} glifos" },
 };

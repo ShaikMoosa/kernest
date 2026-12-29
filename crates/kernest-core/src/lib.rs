@@ -74,6 +74,7 @@ pub mod sample;
 pub mod scope;
 pub mod smart;
 pub mod smartfilter;
+pub mod stems;
 pub mod stroke;
 pub mod structure;
 pub mod text;

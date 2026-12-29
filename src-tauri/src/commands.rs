@@ -3109,6 +3109,91 @@ fn apply_batch(doc: &mut Document, next: kernest_core::Font) -> CmdResult<BatchR
     })
 }
 
+/// A glyph with stems to change, and how it looks before and after.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StemPreview {
+    name: String,
+    before: String,
+    after: String,
+    before_width: f64,
+    after_width: f64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StemReport {
+    /// The commonest upright stem among the chosen glyphs; 0 when there is none.
+    current: f64,
+    /// How many stems would move, and in how many glyphs.
+    stems: usize,
+    glyphs: usize,
+    unmatched: Vec<String>,
+    /// The first few changed glyphs, when a thickness was given.
+    previews: Vec<StemPreview>,
+}
+
+/// Glyphs › Upright stems: what a change would touch, without changing anything.
+#[tauri::command]
+pub fn stem_plan(
+    state: Doc,
+    glyphs: Vec<String>,
+    master_id: String,
+    width: Option<f64>,
+    all_masters: bool,
+) -> CmdResult<StemReport> {
+    let mut guard = lock(&state)?;
+    let font = &doc_mut(&mut guard)?.font;
+    let plan = kernest_core::stems::plan(font, &glyphs, &master_id)?;
+    let mut previews = Vec::new();
+    if let Some(width) = width.filter(|_| !plan.matched.is_empty()) {
+        let next = kernest_core::stems::change(font, &glyphs, &master_id, width, all_masters)?;
+        for (name, _) in plan.matched.iter().take(12) {
+            let layer = |f: &kernest_core::Font| {
+                f.glyph(name)
+                    .and_then(|g| g.layer(&master_id))
+                    .map(|l| (kernest_core::geometry::svg_path(f, l), l.width))
+            };
+            if let (Some((before, before_width)), Some((after, after_width))) =
+                (layer(font), layer(&next))
+            {
+                previews.push(StemPreview {
+                    name: name.clone(),
+                    before,
+                    after,
+                    before_width,
+                    after_width,
+                });
+            }
+        }
+    }
+    Ok(StemReport {
+        current: plan.current,
+        stems: plan.matched.iter().map(|(_, n)| n).sum(),
+        glyphs: plan.matched.len(),
+        unmatched: plan.unmatched,
+        previews,
+    })
+}
+
+/// Glyphs › Upright stems: makes the matching stems `width` thick, as one undo step.
+#[tauri::command]
+pub fn apply_stems(
+    state: Doc,
+    glyphs: Vec<String>,
+    master_id: String,
+    width: f64,
+    all_masters: bool,
+) -> CmdResult<BatchResult> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    for (name, _) in kernest_core::stems::plan(&doc.font, &glyphs, &master_id)?.matched {
+        ensure_glyph_unlocked(&doc.font, &name)?;
+    }
+    let next = kernest_core::stems::change(&doc.font, &glyphs, &master_id, width, all_masters)?;
+    apply_batch(doc, next)
+}
+
 /// Font View palette › Transformations: scales, rotates, skews or mirrors every
 /// selected glyph around a point of its own box (one undoable step).
 #[tauri::command]

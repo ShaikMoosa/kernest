@@ -4569,4 +4569,13 @@ export const zh: Dict = {
   "Save over the outside change?": "要覆盖外部所做的修改吗？",
   "{file} changed outside Kernest since you opened it.": "{file} 在打开后已于 Kernest 之外被修改。",
   "Save over it": "覆盖保存",
+  "Shared shapes": "共有形状",
+  "Upright stems": "竖直笔画",
+  "Before": "之前",
+  "No upright stems in these glyphs.": "这些字形中没有竖直笔画。",
+  "No upright stems were found in these glyphs.": "在这些字形中未找到竖直笔画。",
+  "Type a stem thickness between 1 and half the font's size.": "请输入介于 1 与字体尺寸一半之间的笔画粗细。",
+  "{n} matching stems move together. Spacing stays.": "{n} 个匹配的笔画一起变化。间距保持不变。",
+  "{n} glyphs have no matching stem and stay as they are.": "{n} 个字形没有匹配的笔画，保持原样。",
+  "Apply to {n} glyphs": "应用到 {n} 个字形",
 };

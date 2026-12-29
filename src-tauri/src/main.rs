@@ -302,6 +302,8 @@ fn main() {
             commands::update_metrics,
             commands::batch_path_operation,
             commands::batch_transform,
+            commands::stem_plan,
+            commands::apply_stems,
             commands::batch_set_metrics,
             commands::update_metrics_for,
             commands::copy_glyphs,

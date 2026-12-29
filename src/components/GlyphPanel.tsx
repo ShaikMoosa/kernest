@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { ColorLabel, FontView, GlyphProperty, GlyphSummary } from "../lib/backend";
+import type { ColorLabel, DocStatus, FontView, GlyphProperty, GlyphSummary } from "../lib/backend";
 import { fitOperation } from "../lib/fitTension";
 import type { FitRange } from "../lib/fitRange";
 import { t, tn } from "../lib/i18n";
@@ -8,6 +8,7 @@ import { FitCurveControls } from "./FitCurveControls";
 import { FontPalette, paletteAffine } from "./FontPalette";
 import { ColorLabelPicker, GlyphPropertiesFields } from "./GlyphPropertiesFields";
 import { PanelSection } from "./ui/PanelSection";
+import { UprightStems } from "./UprightStems";
 import { Segmented } from "./ui/Segmented";
 import { Switch } from "./ui/Switch";
 
@@ -24,6 +25,8 @@ export interface GlyphPanelProps {
   onOpen: (name: string) => void;
   onBatch?: (operation: string, allMasters?: boolean) => void;
   onBatchTransform?: (names: string[], affine: number[], origin: number, allMasters: boolean) => Promise<void>;
+  /** A change to the stems the selected glyphs share was applied. */
+  onStems?: (status: DocStatus) => void;
   onBatchMetrics?: (names: string[], metrics: Metrics, allMasters: boolean) => Promise<void>;
   onSetMetric?: (glyph: string, metric: Metric, value: number) => Promise<void>;
   /** A null side is kept as it is on each glyph. */
@@ -128,6 +131,12 @@ export function GlyphPanel(p: GlyphPanelProps) {
           })}
         </div>
       </Section>
+
+      {p.onStems && (
+        <Section title={t("Shared shapes")}>
+          <UprightStems font={font} names={names} allMasters={all} onChanged={p.onStems} />
+        </Section>
+      )}
 
       {p.onBatchTransform && (
         <Section title={t("Transform")}>

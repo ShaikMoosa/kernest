@@ -37,7 +37,7 @@ fn pt(t: &[f64; 6], n: &Node) -> Point {
 }
 
 /// The kurbo segments of one outline segment, in the component's transform `t`.
-fn segs_of(a: &Node, offs: &[Node], b: &Node, t: &[f64; 6]) -> Vec<PathSeg> {
+pub(crate) fn segs_of(a: &Node, offs: &[Node], b: &Node, t: &[f64; 6]) -> Vec<PathSeg> {
     let (p0, p1) = (pt(t, a), pt(t, b));
     match offs.len() {
         0 => vec![PathSeg::Line(Line::new(p0, p1))],
