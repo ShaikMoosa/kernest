@@ -18,8 +18,16 @@ export function UprightStems({ font, names, allMasters, onChanged }: Props) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const chosen = names.join("\n");
-  const width = text.trim() === "" || !Number.isFinite(Number(text)) || Number(text) <= 0 ? null : Number(text);
-  const wanted = preview ? width : null;
+  // A decimal comma is how many people write it.
+  const typed = text.trim().replace(",", ".");
+  const width = typed === "" || !(Number(typed) > 0) || !Number.isFinite(Number(typed)) ? null : Number(typed);
+  const unreadable = typed !== "" && width === null;
+  // Preview waits for a pause in typing.
+  const [wanted, setWanted] = useState<number | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setWanted(preview ? width : null), 250);
+    return () => clearTimeout(timer);
+  }, [preview, width]);
 
   // Read again when the selection, the master or the font itself changes.
   useEffect(() => {
@@ -31,7 +39,8 @@ export function UprightStems({ font, names, allMasters, onChanged }: Props) {
     return () => { old = true; };
   }, [chosen, font, wanted, allMasters]);
 
-  const changed = width !== null && report !== null && width !== report.current;
+  // Stems a little off the shared thickness can be evened up to it.
+  const changed = width !== null && report !== null && (width !== report.thinnest || width !== report.thickest);
   const apply = async () => {
     if (!changed || busy) return;
     setBusy(true);
@@ -62,6 +71,7 @@ export function UprightStems({ font, names, allMasters, onChanged }: Props) {
       {report.unmatched.length > 0 && (
         <p className="k-caption muted" title={report.unmatched.join(" ")}>{tn(report.unmatched.length, "{n} glyph has no matching stem and stays as it is.", "{n} glyphs have no matching stem and stay as they are.")}</p>
       )}
+      {unreadable && <p className="notice notice-danger k-label" role="alert">{translateMessage("Type a stem thickness between 1 and half the font's size.")}</p>}
       {problem && <p className="notice notice-danger k-label" role="alert">{problem}</p>}
       {preview && report.previews.length > 0 && (
         <ul className="stem-previews" dir="ltr">

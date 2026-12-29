@@ -4,7 +4,7 @@
 //! outside. Making one thicker moves everything to its right, so counters,
 //! serifs and sidebearings keep their sizes and the glyph's width grows instead.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use kurbo::{BezPath, Point, Shape as _};
 
@@ -26,7 +26,14 @@ pub struct Plan {
     pub current: f64,
     /// Glyphs with matching stems, and how many each has.
     pub matched: Vec<(String, usize)>,
-    /// Glyphs left alone: no matching stem in their own outlines.
+    /// The thinnest and thickest of those stems.
+    pub range: (f64, f64),
+    /// Glyphs whose own outlines the change edits, in any master it covers:
+    /// the ones that must be unlocked.
+    pub edited: Vec<String>,
+    /// Chosen glyphs that change only because a part of theirs does.
+    pub followers: Vec<String>,
+    /// Glyphs left alone.
     pub unmatched: Vec<String>,
 }
 
@@ -203,9 +210,38 @@ fn found(font: &Font, glyphs: &[String], master_id: &str) -> Result<Found, Strin
 }
 
 /// Which stems a change to these glyphs would move.
-pub fn plan(font: &Font, glyphs: &[String], master_id: &str) -> Result<Plan, String> {
+pub fn plan(
+    font: &Font,
+    glyphs: &[String],
+    master_id: &str,
+    all_masters: bool,
+) -> Result<Plan, String> {
     let (current, all) = found(font, glyphs, master_id)?;
     let count = |name: &String| all.get(name).map_or(0, Vec::len);
+    let mut own: BTreeSet<&str> = glyphs
+        .iter()
+        .filter(|n| count(n) > 0)
+        .map(String::as_str)
+        .collect();
+    if all_masters && current.is_some() {
+        for master in font.masters.iter().filter(|m| m.id != master_id) {
+            let there = found(font, glyphs, &master.id)?.1;
+            own.extend(
+                glyphs
+                    .iter()
+                    .filter(|n| there.get(*n).is_some_and(|s| !s.is_empty()))
+                    .map(String::as_str),
+            );
+        }
+    }
+    let roots: Vec<&str> = own.iter().copied().collect();
+    let built: HashSet<String> = crate::anchors::with_users(font, &roots, true)
+        .into_iter()
+        .collect();
+    let range = all.values().flatten().fold(None, |r, s| {
+        let (low, high) = r.unwrap_or((s.width, s.width));
+        Some((f64::min(low, s.width), f64::max(high, s.width)))
+    });
     Ok(Plan {
         current: current.unwrap_or(0.0),
         matched: glyphs
@@ -213,7 +249,22 @@ pub fn plan(font: &Font, glyphs: &[String], master_id: &str) -> Result<Plan, Str
             .filter(|n| count(n) > 0)
             .map(|n| (n.clone(), count(n)))
             .collect(),
-        unmatched: glyphs.iter().filter(|n| count(n) == 0).cloned().collect(),
+        range: range.unwrap_or((0.0, 0.0)),
+        edited: glyphs
+            .iter()
+            .filter(|n| own.contains(n.as_str()))
+            .cloned()
+            .collect(),
+        followers: glyphs
+            .iter()
+            .filter(|n| !own.contains(n.as_str()) && built.contains(*n))
+            .cloned()
+            .collect(),
+        unmatched: glyphs
+            .iter()
+            .filter(|n| !own.contains(n.as_str()) && !built.contains(*n))
+            .cloned()
+            .collect(),
     })
 }
 
@@ -316,9 +367,8 @@ pub fn change(
     changed.sort();
     changed.dedup();
     // Accented letters and other composites follow their parts.
-    for name in changed {
-        next = crate::anchors::align_dependents(&next, name)?;
-    }
+    let changed: Vec<&str> = changed.iter().map(|n| n.as_str()).collect();
+    crate::anchors::align_dependents_in_place(&mut next, &changed)?;
     Ok(next)
 }
 
@@ -348,7 +398,7 @@ mod tests {
     #[test]
     fn finds_the_stems_of_h_and_not_its_crossbar() {
         let font = sample_font();
-        let plan = plan(&font, &names(&["H"]), &font.masters[0].id).unwrap();
+        let plan = plan(&font, &names(&["H"]), &font.masters[0].id, false).unwrap();
         assert_eq!(plan.current, 90.0);
         assert_eq!(plan.matched, vec![("H".to_string(), 2)]);
         assert!(plan.unmatched.is_empty());
@@ -363,7 +413,10 @@ mod tests {
         assert_eq!(after.0, before.0);
         assert_eq!(after.1, before.1);
         assert_eq!(after.2, before.2 + 40.0);
-        assert_eq!(plan(&next, &names(&["H"]), &id).unwrap().current, 110.0);
+        assert_eq!(
+            plan(&next, &names(&["H"]), &id, false).unwrap().current,
+            110.0
+        );
     }
 
     #[test]
@@ -382,7 +435,7 @@ mod tests {
         let id = font.masters[0].id.clone();
         let chosen = names(&["H", "space"]);
         assert_eq!(
-            plan(&font, &chosen, &id).unwrap().unmatched,
+            plan(&font, &chosen, &id, false).unwrap().unmatched,
             names(&["space"])
         );
         let next = change(&font, &chosen, &id, 100.0, false).unwrap();
@@ -411,7 +464,10 @@ mod tests {
         font = change(&font, &names(&["H"]), &id, 100.0, true).unwrap();
         assert_eq!(width(&font, &id), light + 20.0);
         assert_eq!(width(&font, &bold), heavy + 20.0);
-        assert_eq!(plan(&font, &names(&["H"]), &bold).unwrap().current, 140.0);
+        assert_eq!(
+            plan(&font, &names(&["H"]), &bold, false).unwrap().current,
+            140.0
+        );
     }
 
     #[test]
@@ -428,8 +484,55 @@ mod tests {
                 }
             }
         }
-        let found = plan(&font, &names(&["H"]), &id).unwrap();
+        let found = plan(&font, &names(&["H"]), &id, false).unwrap();
         assert_eq!(found.matched, vec![("H".to_string(), 2)]);
         assert!((found.current - 90.0).abs() <= 1.0);
+    }
+
+    #[test]
+    fn a_stem_in_another_master_only_still_counts_as_edited() {
+        let font = sample_font();
+        let id = font.masters[0].id.clone();
+        let (mut font, bold) =
+            crate::structure::add_master(&font, &id, "Bold", &Default::default()).unwrap();
+        let shapes = font
+            .glyph("H")
+            .unwrap()
+            .layer(&bold)
+            .unwrap()
+            .shapes
+            .clone();
+        let layer = font.glyph_mut("o").unwrap().layer_mut(&bold).unwrap();
+        layer.shapes = shapes;
+        let chosen = names(&["H", "o"]);
+        assert_eq!(
+            plan(&font, &chosen, &id, false).unwrap().edited,
+            names(&["H"])
+        );
+        assert_eq!(plan(&font, &chosen, &id, true).unwrap().edited, chosen);
+    }
+
+    #[test]
+    fn a_composite_follows_its_base_and_is_not_called_unmatched() {
+        let mut font = sample_font();
+        let id = font.masters[0].id.clone();
+        let mut glyph = font.glyph("H").unwrap().clone();
+        glyph.name = "H.built".into();
+        glyph.unicodes.clear();
+        glyph.layer_mut(&id).unwrap().shapes = vec![Shape::Component {
+            base: "H".into(),
+            transform: crate::model::IDENTITY,
+            smart: Default::default(),
+            align: true,
+            anchor: None,
+            locked: false,
+        }];
+        font.glyphs.push(glyph);
+        let found = plan(&font, &names(&["H", "H.built"]), &id, false).unwrap();
+        assert_eq!(found.followers, names(&["H.built"]));
+        assert!(found.unmatched.is_empty());
+        let next = change(&font, &names(&["H"]), &id, 130.0, false).unwrap();
+        let width = |f: &Font, g: &str| f.glyph(g).unwrap().layer(&id).unwrap().width;
+        assert_eq!(width(&next, "H.built"), width(&next, "H"));
     }
 }

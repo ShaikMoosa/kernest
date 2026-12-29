@@ -209,7 +209,7 @@ With glyphs selected, the **Palette** under the glyph info (at the bottom of the
 
 In the new layout, select glyphs on the Glyphs screen and look under **Shared shapes** on the right. Kernest finds the thickness most of their upright stems share (a straight upright edge on each side, ink between). Type a new thickness, press **Preview** to compare before and after, then **Apply**. It is one undo step.
 
-Each matching stem gets thicker or thinner and everything to its right moves along, so sidebearings, counters and serifs keep their sizes and the glyph gets wider or narrower. Composites follow their parts. **This master** changes the current master; **All masters** changes each master's own matching stems by the same amount.
+Each matching stem gets thicker or thinner and everything to its right moves along, so sidebearings, counters and serifs keep their sizes and the glyph gets wider or narrower. Composites follow their parts: accented letters built with automatic alignment get the new width too, while parts you placed by hand take the new shape but keep the glyph's width, so check their spacing. **This master** changes the current master; **All masters** changes each master's own matching stems by the same amount.
 
 Only straight stems are changed. Round strokes, slanted strokes such as those of V, stems of a clearly different thickness, and stems whose edge is hidden by an overlapping shape are left alone, and Kernest says how many glyphs had no matching stem.
 

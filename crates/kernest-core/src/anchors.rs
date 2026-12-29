@@ -5,6 +5,7 @@
 //! separate from the edits so a command can do both in one undo step.
 
 use std::collections::BTreeMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::geometry::bounds;
 use crate::glyphdata::{self, Category};
@@ -859,34 +860,83 @@ pub fn align_glyph(font: &Font, glyph: &str) -> R<Font> {
 /// Aligns a glyph and every glyph that uses it as a component, however deeply nested.
 /// Call this after editing a glyph's outlines or anchors.
 pub fn align_dependents(font: &Font, changed: &str) -> R<Font> {
-    if font.glyph(changed).is_none() {
-        return Err(no_glyph(changed));
+    let mut out = font.clone();
+    align_dependents_in_place(&mut out, &[changed])?;
+    Ok(out)
+}
+
+/// The same for many changed glyphs at once, visiting each dependent once.
+pub(crate) fn align_dependents_in_place(font: &mut Font, changed: &[&str]) -> R<()> {
+    if let Some(missing) = changed.iter().find(|n| font.glyph(n).is_none()) {
+        return Err(no_glyph(missing));
     }
-    let mut names = vec![changed.to_string()];
+    // Locked glyphs keep their outlines even when a base they use moves.
+    let mut names = with_users(font, changed, false);
+    // Parts before what is built from them.
+    let mut depths = HashMap::new();
+    let bases: HashMap<&str, Vec<&str>> = font
+        .glyphs
+        .iter()
+        .map(|g| (g.name.as_str(), bases_of(g).collect()))
+        .collect();
+    names.sort_by_cached_key(|n| depth(n, &bases, &mut depths));
+    for name in &names {
+        align_glyph_in_place(font, name)?;
+    }
+    Ok(())
+}
+
+fn bases_of(glyph: &Glyph) -> impl Iterator<Item = &str> {
+    glyph
+        .layers
+        .iter()
+        .flat_map(|l| &l.shapes)
+        .filter_map(|s| match s {
+            Shape::Component { base, .. } => Some(base.as_str()),
+            _ => None,
+        })
+}
+
+/// How many components deep a glyph goes. A glyph that uses itself stops there.
+fn depth<'a>(
+    name: &str,
+    bases: &HashMap<&'a str, Vec<&'a str>>,
+    known: &mut HashMap<String, usize>,
+) -> usize {
+    if let Some(&d) = known.get(name) {
+        return d;
+    }
+    known.insert(name.to_string(), 0);
+    let d = bases.get(name).map_or(0, |b| {
+        b.iter()
+            .map(|b| 1 + depth(b, bases, known))
+            .max()
+            .unwrap_or(0)
+    });
+    known.insert(name.to_string(), d);
+    d
+}
+
+/// `roots`, then every glyph built from them, however deeply.
+pub(crate) fn with_users(font: &Font, roots: &[&str], locked_too: bool) -> Vec<String> {
+    let mut users: HashMap<&str, Vec<&Glyph>> = HashMap::new();
+    for g in &font.glyphs {
+        for base in bases_of(g) {
+            users.entry(base).or_default().push(g);
+        }
+    }
+    let mut names: Vec<String> = roots.iter().map(|n| n.to_string()).collect();
+    let mut seen: HashSet<String> = names.iter().cloned().collect();
     let mut i = 0;
     while i < names.len() {
-        let current = names[i].clone();
-        for g in &font.glyphs {
-            // Locked glyphs keep their outlines even when a base they use moves.
-            if names.contains(&g.name) || g.locked {
-                continue;
-            }
-            let uses = g.layers.iter().any(|l| {
-                l.shapes
-                    .iter()
-                    .any(|s| matches!(s, Shape::Component { base, .. } if *base == current))
-            });
-            if uses {
+        for g in users.get(names[i].as_str()).into_iter().flatten() {
+            if (locked_too || !g.locked) && seen.insert(g.name.clone()) {
                 names.push(g.name.clone());
             }
         }
         i += 1;
     }
-    let mut out = font.clone();
-    for name in &names {
-        align_glyph_in_place(&mut out, name)?;
-    }
-    Ok(out)
+    names
 }
 
 /// Aligns every glyph; used before export so saved positions are always current.

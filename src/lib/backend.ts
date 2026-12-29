@@ -52,6 +52,8 @@ export interface Metrics {
 
 export interface StemReport {
   current: number;
+  thinnest: number;
+  thickest: number;
   stems: number;
   glyphs: number;
   unmatched: string[];
