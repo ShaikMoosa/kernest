@@ -3071,6 +3071,14 @@ pub struct BatchResult {
     status: DocStatus,
 }
 
+/// Glyphs › Select similar › Same stem (SMO-541).
+#[tauri::command]
+pub fn similar_stems(state: Doc, glyphs: Vec<String>, master_id: String) -> CmdResult<Vec<String>> {
+    let mut guard = lock(&state)?;
+    let font = &doc_mut(&mut guard)?.font;
+    kernest_core::stems::alike(font, &glyphs, &master_id)
+}
+
 /// Font View › Batch: applies a path operation to every selected glyph in one undoable
 /// step, across compatible masters just like the single-glyph command.
 #[tauri::command]

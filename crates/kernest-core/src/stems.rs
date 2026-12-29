@@ -187,7 +187,23 @@ pub(crate) fn matches(width: f64, current: f64) -> bool {
 }
 
 /// The commonest stem width, if any, and each glyph's matching stems.
-type Found = (Option<f64>, BTreeMap<String, Vec<Span>>);
+type Found = (
+    Option<f64>,
+    BTreeMap<String, Vec<Span>>,
+    BTreeMap<String, Vec<Span>>,
+);
+
+/// The glyphs with an upright stem as thick as the commonest one in `from`,
+/// in the font's order. None when `from` has no stem (SMO-541, Select similar).
+pub fn alike(font: &Font, from: &[String], master_id: &str) -> Result<Vec<String>, String> {
+    let Some(current) = found(font, from, master_id)?.0 else {
+        return Ok(Vec::new());
+    };
+    let every: Vec<String> = font.glyphs.iter().map(|g| g.name.clone()).collect();
+    let mut all = found(font, &every, master_id)?.2;
+    all.retain(|_, spans| spans.iter().any(|s| matches(s.width, current)));
+    Ok(every.into_iter().filter(|n| all.contains_key(n)).collect())
+}
 
 /// The commonest stem in the glyphs' layers for one master, and each glyph's matching stems.
 fn found(font: &Font, glyphs: &[String], master_id: &str) -> Result<Found, String> {
@@ -225,13 +241,14 @@ fn found(font: &Font, glyphs: &[String], master_id: &str) -> Result<Found, Strin
         .into_iter()
         .max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))
         .map(|(_, width)| width);
+    let every = all.clone();
     if let Some(current) = current {
         for spans in all.values_mut() {
             spans.retain(|s| matches(s.width, current));
             *spans = merge(std::mem::take(spans));
         }
     }
-    Ok((current, all))
+    Ok((current, all, every))
 }
 
 /// Which stems a change to these glyphs would move.
@@ -241,7 +258,7 @@ pub fn plan(
     master_id: &str,
     all_masters: bool,
 ) -> Result<Plan, String> {
-    let (current, all) = found(font, glyphs, master_id)?;
+    let (current, all, _) = found(font, glyphs, master_id)?;
     let mut others = Vec::new();
     if all_masters && current.is_some() {
         for master in font.masters.iter().filter(|m| m.id != master_id) {
@@ -361,7 +378,7 @@ pub fn change(
     if !width.is_finite() || width < 1.0 || width > upm * 0.5 {
         return Err("Type a thickness between 1 and half the font's size.".into());
     }
-    let (Some(current), shown) = found(font, glyphs, master_id)? else {
+    let (Some(current), shown, _) = found(font, glyphs, master_id)? else {
         return Err("No upright stems were found in these glyphs.".into());
     };
     let difference = width - current;
@@ -428,6 +445,29 @@ mod tests {
         let l = layer(font, name);
         let b = crate::geometry::bounds(font, l).unwrap();
         (b.min_x, l.width - b.max_x, l.width)
+    }
+
+    #[test]
+    fn finds_every_glyph_with_the_same_stem() {
+        let mut font = sample_font();
+        let id = font.masters[0].id.clone();
+        let found = alike(&font, &names(&["H"]), &id).unwrap();
+        assert!(found.contains(&"H".to_string()));
+        assert!(found.len() > 1);
+        // Exactly the glyphs a change to all of them would call matching.
+        let all: Vec<String> = font.glyphs.iter().map(|g| g.name.clone()).collect();
+        for name in &all {
+            let layer = font.glyph(name).and_then(|g| g.layer(&id)).unwrap();
+            let x = font.masters[0].metrics.x_height;
+            let has = spans(&font, layer, 0.0, x * 0.15, x * 0.1)
+                .iter()
+                .any(|s| matches(s.width, 90.0));
+            assert_eq!(found.contains(name), has, "{name}");
+        }
+        // A thinner H is like none of the others.
+        font = change(&font, &names(&["H"]), &id, 40.0, false).unwrap();
+        assert_eq!(alike(&font, &names(&["H"]), &id).unwrap(), names(&["H"]));
+        assert!(alike(&font, &names(&["space"]), &id).unwrap().is_empty());
     }
 
     #[test]

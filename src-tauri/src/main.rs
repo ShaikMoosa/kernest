@@ -302,6 +302,7 @@ fn main() {
             commands::update_metrics,
             commands::batch_path_operation,
             commands::batch_transform,
+            commands::similar_stems,
             commands::stem_plan,
             commands::apply_stems,
             commands::batch_set_metrics,
