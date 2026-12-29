@@ -78,9 +78,13 @@ export function GuidedTour({ onboarding, onChange, onNavigate, editing }: { onbo
 
   const show = (index: number) => {
     setOpen(false);
+    // The first step points at a glyph, which Glyphs' Guide doesn't show. Elsewhere
+    // Glyphs isn't loaded, so change the view it will open in too.
+    if (index === 0) {
+      if (localStorage.getItem("kernest.fontViewMode") === "guide") localStorage.setItem("kernest.fontViewMode", "grid");
+      window.dispatchEvent(new CustomEvent("kernest:fontview", { detail: "show-glyphs" }));
+    }
     onNavigate(index);
-    // The first step points at a glyph, which Glyphs' Guide doesn't show.
-    if (index === 0) window.dispatchEvent(new CustomEvent("kernest:fontview", { detail: "show-glyphs" }));
     onChange({ ...onboarding, tourStep: index }).catch((e) => setError(errorMessage(e)));
     // Once the view it points at has had time to open.
     window.setTimeout(() => {
