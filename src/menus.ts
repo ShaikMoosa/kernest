@@ -188,6 +188,8 @@ export interface MenuContext {
   openFiles?: () => void;
   /** The new layout's Plug-ins page; absent when the window is used instead. */
   openPlugins?: () => void;
+  /** The new layout's Help page; absent in the old layout. */
+  openHelp?: () => void;
   status: DocStatus;
   inGlyph: boolean;
   pasteSvg: () => void;
@@ -323,6 +325,7 @@ export function appMenus({
   openSettingsAt,
   openFiles,
   openPlugins,
+  openHelp,
   status,
   inGlyph,
   pasteSvg,
@@ -650,7 +653,8 @@ export function appMenus({
       label: t("Help"),
       items: [
         { label: t("Search Menus…"), shortcut: "Alt+Q", onSelect: () => setMenuSearch(true) },
-        { label: t("Kernest Handbook"), shortcut: "F1", onSelect: openHandbook, separatorBefore: true },
+        ...(openHelp ? [{ label: t("Help and First Steps"), onSelect: openHelp, separatorBefore: true }] : []),
+        { label: t("Kernest Handbook"), shortcut: "F1", onSelect: openHandbook, separatorBefore: !openHelp },
         { label: t("Keyboard Shortcuts"), onSelect: () => openSettingsAt("shortcuts") },
         { label: t("Welcome to Kernest"), onSelect: () => changeOnboarding({ ...settings.onboarding, welcomeDone: false }).catch(fail) },
         { label: t("Restart guided tour"), onSelect: font ? () => changeOnboarding({ ...settings.onboarding, tourEnabled: true, tourStep: 0 }).then(() => navigateTour(0)).catch(fail) : undefined },

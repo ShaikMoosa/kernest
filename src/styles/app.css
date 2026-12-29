@@ -3187,3 +3187,21 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
   .scripts-page .extras-nav { grid-row: 1 / 3; }
   .scripts-side { border-top: 1px solid var(--k-border-default); }
 }
+
+/* The new layout's Help page (SMO-542). */
+.help-page { flex: 1; min-height: 0; min-width: 0; display: grid; grid-template-columns: 216px minmax(0, 1fr); }
+.help-page[hidden] { display: none; }
+.help-page h1, .help-page h2, .help-page p { margin: 0; }
+.help-page h2 { font-size: 14px; }
+.help-version { margin-top: auto !important; font-size: 12px; color: var(--k-text-muted); }
+.help-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--k-space-12); }
+.help-steps .btn { margin-top: auto; }
+.help-steps .btn-link { align-self: flex-start; }
+.help-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--k-space-12); }
+.help-found { list-style: none; margin: var(--k-space-12) 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.help-found .list-item { width: 100%; justify-content: space-between; text-align: start; }
+@media (max-width: 900px) {
+  .help-page { grid-template-columns: 160px minmax(0, 1fr); }
+  .help-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .help-columns { grid-template-columns: minmax(0, 1fr); }
+}

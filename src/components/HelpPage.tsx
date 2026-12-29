@@ -1,0 +1,124 @@
+import { useEffect, useState } from "react";
+import { errorMessage, type Milestone, type Onboarding, type UpdateInfo } from "../lib/backend";
+import { handbookPages, type HelpPage as Heading } from "../lib/search";
+import { matching } from "../lib/menuFilter";
+import { t, translateMessage } from "../lib/i18n";
+
+interface Props {
+  visible: boolean;
+  onboarding: Onboarding;
+  onStartAgain: () => Promise<void>;
+  /** Takes you to where a checklist step is done. */
+  onShow: (step: number) => void;
+  updates: { enabled: boolean; beta: boolean };
+  info: UpdateInfo | null;
+  onToggle: (enabled: boolean) => Promise<void>;
+  onBeta: (beta: boolean) => Promise<void>;
+  onCheck: () => Promise<void>;
+  onHandbook: (anchor?: string) => void;
+  onShortcuts: () => void;
+  onWhatsNew: () => void;
+  onReport: () => void;
+  onAbout: () => void;
+}
+
+/** The checklist, in the order of the tour's steps. */
+const steps = (): { id: Milestone; title: string; hint: string }[] => [
+  { id: "created", title: t("Make a font"), hint: t("Create or open a font") },
+  { id: "drawn", title: t("Draw a letter"), hint: t("Draw your first glyph") },
+  { id: "spaced", title: t("Space a word"), hint: t("Space glyphs in the Text tab") },
+  { id: "kerned", title: t("Kern a pair"), hint: t("Bring A and V closer") },
+  { id: "instance", title: t("Add a style"), hint: t("Add an instance and preview it") },
+  { id: "exported", title: t("Export"), hint: t("Export your font") },
+];
+
+/** The new layout's Help page: first steps, the Handbook and updates (SMO-542). */
+export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, info, onToggle, onBeta, onCheck, onHandbook, onShortcuts, onWhatsNew, onReport, onAbout }: Props) {
+  const [query, setQuery] = useState("");
+  const [headings, setHeadings] = useState<Heading[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    import("../../docs/HANDBOOK.md?raw").then((m) => { if (live) setHeadings(handbookPages(m.default)); }, () => {});
+    return () => { live = false; };
+  }, []);
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try { await action(); } catch (e) { setError(translateMessage(errorMessage(e))); } finally { setBusy(false); }
+  };
+  const list = steps();
+  const done = list.filter((s) => onboarding.completed.includes(s.id)).length;
+  const next = list.findIndex((s) => !onboarding.completed.includes(s.id));
+  const found = query.trim() ? matching(headings, query).slice(0, 20) : null;
+  const nav = (label: string, onClick: () => void, on = false) => <button type="button" className={`list-item${on ? " is-selected" : ""}`} aria-current={on ? "true" : undefined} onClick={onClick}>{label}</button>;
+  const status = info?.available && info.latestVersion ? t("Kernest {version} is available.", { version: info.latestVersion })
+    : info && !info.error ? t("You have the latest version.")
+      : t("Kernest {version}", { version: __APP_VERSION__ });
+
+  return (
+    <div className="help-page" hidden={!visible}>
+      <nav className="extras-nav" aria-label={t("Help")}>
+        <h1>{t("Help")}</h1>
+        <input className="text-input" type="search" placeholder={t("Search help")} aria-label={t("Search help")} value={query} onChange={(e) => setQuery(e.target.value)} />
+        {nav(t("Start here"), () => setQuery(""), !found)}
+        {nav(t("Handbook"), () => onHandbook())}
+        {nav(t("Shortcuts"), onShortcuts)}
+        {nav(t("What's New"), onWhatsNew)}
+        {nav(t("Report a problem"), onReport)}
+        {nav(t("About Kernest"), onAbout)}
+        <p className="help-version">{t("Version {version} · Apache License 2.0", { version: __APP_VERSION__ })}</p>
+      </nav>
+      <div className="extras-main">
+        {found ? (
+          <section aria-labelledby="help-found">
+            <h2 id="help-found">{t("In the Handbook")}</h2>
+            {found.length === 0 && <p className="muted">{t("Nothing here.")}</p>}
+            <ul className="help-found">
+              {found.map((h) => <li key={h.anchor}><button type="button" className="list-item" onClick={() => onHandbook(h.anchor)}><span dir="ltr">{h.label}</span>{h.path && <span className="muted" dir="ltr">{h.path}</span>}</button></li>)}
+            </ul>
+          </section>
+        ) : (
+          <>
+            <header className="extras-head">
+              <div><h1>{t("Your first font")}</h1><p className="k-caption muted">{t("{n} of 6 done", { n: done })}</p></div>
+              <span className="spacer" />
+              <button type="button" className="btn btn-secondary" disabled={busy || done === 0} onClick={() => run(onStartAgain)}>{t("Start again")}</button>
+            </header>
+            <ol className="help-steps">
+              {list.map((s, i) => {
+                const ok = onboarding.completed.includes(s.id);
+                return (
+                  <li key={s.id} className="extras-card">
+                    <div className="extras-card-title">
+                      <span className={`extras-badge${ok ? " is-ready" : ""}`}>{i + 1}</span><h2>{s.title}</h2>
+                      {ok && <span className="extras-badge is-ready">{t("Done")}</span>}
+                    </div>
+                    <p className="k-caption muted">{s.hint}</p>
+                    {!ok && <button type="button" className={i === next ? "btn btn-primary" : "btn btn-link"} aria-label={`${t("Show me")} — ${s.title}`} onClick={() => onShow(i)}>{t("Show me")}</button>}
+                  </li>
+                );
+              })}
+            </ol>
+            <div className="help-columns">
+              <section className="extras-box" aria-labelledby="help-new">
+                <h2 id="help-new">{t("What's new in {version}", { version: __APP_VERSION__ })}</h2>
+                <p className="k-caption muted">{t("The release notes are on GitHub.")}</p>
+                <button type="button" className="btn btn-secondary" onClick={onWhatsNew}>{t("Read")}</button>
+              </section>
+              <section className="extras-box" aria-labelledby="help-updates">
+                <h2 id="help-updates">{t("Updates")}</h2>
+                <div className="scripts-row"><span className="k-caption">{status}</span><button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(onCheck)}>{busy ? t("Checking…") : t("Check now")}</button></div>
+                <label className="scripts-row"><span className="k-caption">{t("Look for updates once a day")}</span><input type="checkbox" role="switch" className="switch" checked={updates.enabled} disabled={busy} onChange={(e) => { const on = e.target.checked; run(() => onToggle(on)); }} /></label>
+                <label className="scripts-row"><span className="k-caption">{t("Offer test versions")}</span><input type="checkbox" role="switch" className="switch" checked={updates.beta} disabled={busy} onChange={(e) => { const on = e.target.checked; run(() => onBeta(on)); }} /></label>
+                {(error || info?.error) && <p role="alert" className="notice notice-warning k-label">{error ?? translateMessage(info!.error!)}</p>}
+              </section>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

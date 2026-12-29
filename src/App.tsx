@@ -69,6 +69,7 @@ import { WelcomePage } from "./components/WelcomePage";
 import { HomePage } from "./components/HomePage";
 import { FilesPage } from "./components/FilesPage";
 import { ScriptsPage } from "./components/ScriptsPage";
+import { HelpPage } from "./components/HelpPage";
 import { rememberProject } from "./lib/recentProjects";
 import { ImportPage, type ImportRequest } from "./components/ImportPage";
 import { saveHomeCard } from "./lib/homeCards";
@@ -2046,7 +2047,7 @@ export default function App() {
   // Long names would crowd the tabs off the bar.
   const masterNames = font?.masters.map((m) => m.name) ?? [];
   const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
-  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "settings" ? t("Settings") : id === "files" ? t("Files") : id === "plugins" ? t("Plug-ins") : id === "scripts" ? t("Scripts") : id === "info" ? t("Font settings")
+  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "settings" ? t("Settings") : id === "files" ? t("Files") : id === "plugins" ? t("Plug-ins") : id === "scripts" ? t("Scripts") : id === "help" ? t("Help") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
@@ -2203,6 +2204,7 @@ export default function App() {
     openSettingsAt,
     openFiles: newLayout ? () => openTab("files") : undefined,
     openPlugins: newLayout && font ? () => openTab("plugins") : undefined,
+    openHelp: newLayout && font ? () => openTab("help") : undefined,
     status,
     inGlyph,
     pasteSvg,
@@ -2528,6 +2530,15 @@ export default function App() {
                 // Drawn only while in front: the catalogue is read only while the page is open.
                 active === id && !comparing && <PluginManagerDialog {...pluginManagerProps} onClose={() => closeTabRemembered(id)}
                   page={{ view: extrasView, onView: setExtrasView, onScripts: () => openTab("scripts"), onInstallFile: () => { pickPluginPackage().then((path) => path ? installDropped(path).then((handled) => { if (!handled) fail(t("That isn't a plug-in package.")); }) : undefined).catch(fail); } }} />
+              ) : id === "help" ? (
+                <HelpPage visible={active === id && !comparing} onboarding={settings.onboarding}
+                  onStartAgain={() => changeOnboarding({ ...settings.onboarding, completed: [], tourStep: 0 })} 
+                  // Styles and Export have screens of their own here.
+                  onShow={(step) => { if (step === 4) openInfoAt("exports"); else if (step === 5) openTab("export"); else navigateTour(step); }}
+                  updates={settings.updates} info={updateInfo} onToggle={toggleUpdates} onBeta={settingsProps.onToggleBeta} onCheck={checkUpdatesNow}
+                  onHandbook={(anchor) => { openExternal(anchor ? `${HANDBOOK_URL}#${anchor}` : HANDBOOK_URL).catch(fail); }}
+                  onShortcuts={() => openSettingsAt("shortcuts")} onWhatsNew={() => { openExternal(`${REPO_URL}/releases/latest`).catch(fail); }}
+                  onReport={() => { openExternal(`${REPO_URL}/issues/new`).catch(fail); }} onAbout={() => setAbout(true)} />
               ) : id === "scripts" ? (
                 <ScriptsPage visible={active === id && !comparing} scripts={scripts} shortcuts={settings.shortcuts} output={scriptOutput} running={scriptRunning} error={scriptError} changed={scriptChanged}
                   allGlyphs={font.glyphs.map((g) => g.name)} selected={beforeScripts.current.glyphs} onRun={runFromPage} onStop={cancelScriptRun} onReload={reloadScripts} onOpenFolder={openScriptsFolder}
