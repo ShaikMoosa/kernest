@@ -1968,6 +1968,12 @@ export interface Backend {
   openKernestFolder(which: "logs" | "backups"): Promise<void>;
   /** Backs up the open font if it has changes not yet saved or backed up; the backup's path. */
   backupFont(): Promise<string | null>;
+  /** The open font's backups, newest first. */
+  listBackups(): Promise<Backup[]>;
+  /** Puts a backup into the open font as one undoable step. */
+  restoreBackup(path: string): Promise<DocStatus>;
+  /** Writes a copy; `exists` means something was there and nothing was written. */
+  saveCopy(folder: string, name: string, format: SaveFormat, version: number, master: string, overwrite: boolean): Promise<{ path: string; exists: boolean }>;
   setOnboarding(onboarding: Onboarding): Promise<Settings>;
   recordMilestone(milestone: Milestone): Promise<Settings>;
   setUpdateCheck(enabled: boolean): Promise<Settings>;
@@ -2134,6 +2140,14 @@ export type SvgPlacement = "fit-cap-height" | "keep-size" | "keep-as-is";
 
 /** What the Import page does with a glyph that already has a drawing. */
 export type Existing = "replace" | "background" | "skip";
+
+export interface Backup {
+  path: string;
+  /** Seconds since 1970. */
+  time: number;
+  change: "first" | "glyphs" | "spacing" | "colour" | "features" | "other";
+  glyphs: number;
+}
 
 export interface Drawing {
   path?: string;
@@ -2774,6 +2788,9 @@ const tauriBackend: Backend = {
   takeCrashLog: () => invoke("take_crash_log"),
   openKernestFolder: (which) => invoke("open_kernest_folder", { which }),
   backupFont: () => invoke("backup_font"),
+  listBackups: () => invoke("list_backups"),
+  restoreBackup: (path) => invoke("restore_backup", { path }),
+  saveCopy: (folder, name, format, version, master, overwrite) => invoke("save_copy", { folder, name, format, version, master, overwrite }),
   setOnboarding: (onboarding) => invoke("set_onboarding", { onboarding }),
   recordMilestone: (milestone) => invoke("record_milestone", { milestone }),
   setUpdateCheck: (enabled) => invoke("set_update_check", { enabled }),
@@ -4275,6 +4292,15 @@ const mockBackend: Backend = {
   },
   async openKernestFolder() {
     throw "Opening folders needs the desktop app (npm run tauri dev).";
+  },
+  async listBackups() {
+    return [];
+  },
+  async restoreBackup(): Promise<DocStatus> {
+    throw "Backups need the desktop app (npm run tauri dev).";
+  },
+  async saveCopy(): Promise<{ path: string; exists: boolean }> {
+    throw "Saving needs the desktop app (npm run tauri dev).";
   },
   async backupFont() {
     return null;

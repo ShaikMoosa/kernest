@@ -3033,7 +3033,7 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
 .import-main > * { flex: none; }
 .import-choose { display: flex; flex-direction: column; gap: var(--k-space-12); max-width: 560px; padding: var(--k-space-24); border: 2px dashed var(--k-border-strong); border-radius: 12px; }
 .import-paste { display: flex; flex-direction: column; align-items: flex-end; gap: var(--k-space-8); }
-.import-paste textarea { width: 100%; }
+.import-paste textarea { flex: none; width: 100%; height: 120px; }
 .import-table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); font-size: 12px; }
 .import-table th, .import-table td { padding: var(--k-space-8) var(--k-space-12); text-align: start; border-bottom: 1px solid var(--k-border-default); }
 .import-table tbody tr:last-child > * { border-bottom: 0; }
@@ -3061,4 +3061,37 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
   .import-page { grid-template-columns: 220px minmax(0, 1fr); }
   .import-main { padding: var(--k-space-12); }
   .import-options { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The new layout's Files page: copies, backups and projects (SMO-542). */
+.files-page { flex: 1; min-height: 0; display: grid; grid-template-columns: 216px minmax(0, 1fr); }
+.files-page[hidden] { display: none; }
+.files-page h1 { margin: 0; padding: 0 var(--k-space-8); font-size: 15px; }
+.files-page h2 { margin: 0; font-size: 14px; }
+.files-page p { margin: 0; }
+.files-nav { display: flex; flex-direction: column; gap: var(--k-space-4); padding: var(--k-space-16) var(--k-space-8); overflow: auto; background: var(--k-bg-surface); border-inline-end: 1px solid var(--k-border-default); }
+.files-nav .list-item { flex: none; width: 100%; text-align: start; }
+.files-main { display: flex; flex-direction: column; gap: var(--k-space-16); min-width: 0; overflow: auto; padding: var(--k-space-24); background: var(--k-bg-app); }
+.files-main > * { flex: none; }
+.files-copy { display: flex; flex-direction: column; gap: var(--k-space-12); }
+.files-copy > h2 { font-size: 20px; line-height: 28px; }
+.files-formats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--k-space-12); }
+.files-version { display: flex; align-items: center; gap: var(--k-space-8); }
+.files-target { display: flex; align-items: flex-end; gap: var(--k-space-8); }
+.files-target label { flex: 1; display: flex; flex-direction: column; gap: var(--k-space-4); min-width: 0; }
+.files-target input { flex: none; width: 100%; }
+.files-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--k-space-12); }
+.files-card { display: flex; flex-direction: column; align-items: stretch; gap: var(--k-space-12); padding: var(--k-space-16); border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); }
+.files-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--k-space-8); }
+.files-list li { display: flex; align-items: center; gap: var(--k-space-8); min-height: 32px; }
+.files-list li > :first-child { flex: 1; min-width: 0; text-align: start; font-size: 12px; }
+.files-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-8); }
+.files-setting { flex: 1; display: flex; align-items: center; gap: var(--k-space-8); padding-inline: var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-subtle); font-size: 12px; color: var(--k-text-muted); }
+.files-setting input { width: 44px; height: var(--k-control-md); border: 0; background: transparent; color: var(--k-text-primary); font-weight: 600; direction: ltr; }
+.files-logs { align-self: flex-end; }
+@media (max-width: 900px) {
+  .files-page { grid-template-columns: 160px minmax(0, 1fr); }
+  .files-main { padding: var(--k-space-12); }
+  .files-formats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .files-columns { grid-template-columns: minmax(0, 1fr); }
 }

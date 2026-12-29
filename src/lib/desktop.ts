@@ -157,9 +157,9 @@ export async function pickImages(): Promise<string[]> {
 }
 
 /** A folder whose drawings and pictures the Import page lists. */
-export async function pickImportFolder(): Promise<string | null> {
+export async function pickImportFolder(title?: string): Promise<string | null> {
   if (!isTauri) return null;
-  const picked = await open({ directory: true, title: t("Import Folder…") });
+  const picked = await open({ directory: true, title: title ?? t("Import Folder…") });
   return typeof picked === "string" ? picked : null;
 }
 

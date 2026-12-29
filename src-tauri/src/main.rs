@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod anchors;
+mod backups;
 mod clipboard;
 mod commands;
 mod docs;
@@ -222,6 +223,9 @@ fn main() {
             import::import_svg_text,
             import::import_svg_files,
             drawings::preview_drawings,
+            backups::list_backups,
+            backups::restore_backup,
+            save_as::save_copy,
             drawings::import_drawings,
             drawings::list_import_files,
             import::read_metrics_source,

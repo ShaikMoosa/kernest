@@ -184,6 +184,8 @@ export interface MenuContext {
   setFamily: React.Dispatch<React.SetStateAction<FamilyReport | null>>;
   setPickMasters: React.Dispatch<React.SetStateAction<boolean>>;
   openSettingsAt: (tab?: Tab | undefined) => void;
+  /** The new layout's Files page; absent in the old layout. */
+  openFiles?: () => void;
   status: DocStatus;
   inGlyph: boolean;
   pasteSvg: () => void;
@@ -317,6 +319,7 @@ export function appMenus({
   setFamily,
   setPickMasters,
   openSettingsAt,
+  openFiles,
   status,
   inGlyph,
   pasteSvg,
@@ -448,6 +451,7 @@ export function appMenus({
         { label: t("Save"), shortcut: shortcutText("save"), onSelect: font ? run["save"] : undefined, separatorBefore: true },
         { label: t("Save As…"), shortcut: shortcutText("save-as"), onSelect: font ? run["save-as"] : undefined },
         { label: t("Save As .glyphs…"), onSelect: font ? saveAsGlyphs : undefined },
+        ...(openFiles ? [{ label: t("Copies, Backups and Projects…"), onSelect: font ? openFiles : undefined }] : []),
         { label: t("Revert to Saved"), onSelect: font?.path ? () => { revertToSaved().catch(fail); } : undefined },
         { label: t("Close Font"), onSelect: font ? closeFont : undefined },
         { label: t("Export"), separatorBefore: true, submenu: [

@@ -9,7 +9,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
 import { defaultPreviewText } from "./lib/previewPane";
-import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type NewFontSetup, type DrawingsResult, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
+import { backend, DEFAULT_USER, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type NewFontSetup, type DrawingsResult, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
 import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
 import { TitleBar } from "./components/TitleBar";
 import { menuActions, withShortcuts, type MenuAction } from "./lib/menuActions";
@@ -67,13 +67,15 @@ import { PluginManagerDialog } from "./components/PluginManagerDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { WelcomePage } from "./components/WelcomePage";
 import { HomePage } from "./components/HomePage";
+import { FilesPage } from "./components/FilesPage";
+import { rememberProject } from "./lib/recentProjects";
 import { ImportPage, type ImportRequest } from "./components/ImportPage";
 import { saveHomeCard } from "./lib/homeCards";
 import { CompareDialog, type CompareValue, CompareMastersDialog, type Section as CompareSection } from "./components/CompareDialog";
 import { MastersCompare } from "./components/MastersCompare";
 import { MastersMap } from "./components/MastersMap";
 import type { MastersView } from "./components/MastersSwitch";
-import { ProjectDialog } from "./components/ProjectDialog";
+import { ProjectDialog, savedFormats } from "./components/ProjectDialog";
 import { isProjectPath, project, type ProjectView } from "./lib/project";
 import { language, saveLanguage, t, tn, translateMessage, type Lang } from "./lib/i18n";
 import { copyGlyphsToClipboard, readGlyphClipboard } from "./lib/glyphClipboard";
@@ -461,6 +463,38 @@ export default function App() {
       fail(t("Couldn't open the project: {reason}", { reason: translateMessage(errorMessage(e)) }));
     }
   }, [fail]);
+
+  // The Files page lists the projects you have had open.
+  useEffect(() => {
+    if (projectView?.path) rememberProject({ path: projectView.path, styles: projectView.instances.length });
+  }, [projectView]);
+
+  /** Exports a listed project without opening its window, unless it still needs a folder. */
+  const exportProject = useStable(async (path: string) => {
+    try {
+      const view = await project.open(path);
+      const formats = savedFormats();
+      if (!view.exportFolder || !(formats.ttf || formats.otf || formats.woff2 || formats.variable)) { setProjectView(view); return; }
+      const report = await project.export(formats);
+      await project.close().catch(() => {});
+      const problems = report.problems.map((p) => translateMessage(p));
+      setToast(problems.length
+        ? { kind: "danger", text: problems.slice(0, 3).join(" ") }
+        : { kind: "info", text: tn(report.files.length, "Exported 1 font to {folder}.", "Exported {n} fonts to {folder}.", { folder: view.exportFolder }) });
+    } catch (e) {
+      fail(e);
+    }
+  });
+
+  /** The Files page's Restore: the backup's content, as one undoable step. */
+  const restoreBackup = useStable(async (path: string) => {
+    const restored = await backend.restoreBackup(path);
+    onStructureChanged(restored);
+    const view = await backend.fontView();
+    await refreshAll(view.masterId);
+    bumpVersions(view.glyphs.map((g) => g.name));
+    setToast({ kind: "info", text: t("Restored the backup. Undo brings the newer version back.") });
+  });
 
   const closeProject = useCallback(async () => {
     if (projectView?.dirty) {
@@ -1188,9 +1222,10 @@ export default function App() {
   /** The one section Masters' Compare asked the report to open at. */
   const [compareOnly, setCompareOnly] = useState<CompareSection>();
   // S42 · Compare the open font with another one; the report changes nothing.
-  const compareFont = useCallback(async () => {
+  // A menu may hand this a click event, so only a string is a path.
+  const compareFont = useCallback(async (given?: unknown) => {
     if (!font) return;
-    const path = await pickFontSource(pickCompareSource);
+    const path = typeof given === "string" ? given : await pickFontSource(pickCompareSource);
     if (!path) return;
     try {
       comparedPath.current = path;
@@ -1988,7 +2023,7 @@ export default function App() {
   // Long names would crowd the tabs off the bar.
   const masterNames = font?.masters.map((m) => m.name) ?? [];
   const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
-  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "settings" ? t("Settings") : id === "info" ? t("Font settings")
+  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "settings" ? t("Settings") : id === "files" ? t("Files") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
@@ -2134,6 +2169,7 @@ export default function App() {
     setFamily,
     setPickMasters,
     openSettingsAt,
+    openFiles: newLayout ? () => openTab("files") : undefined,
     status,
     inGlyph,
     pasteSvg,
@@ -2455,6 +2491,15 @@ export default function App() {
                 <ExportScreen key={font.path ?? font.familyName} fontPath={font.path} version={docVersion} masterId={font.masterId} visible={active === id && !comparing} onChanged={onStructureChanged}
                   onExported={() => recordMilestone("exported")} onFontInfo={() => openTab("info")} onGlyph={openGlyph} onExportUfo={() => setExportingUfo(true)} onSaveGlyphs={() => { saveAsGlyphs(); }}
                   onUpdateSpacing={() => { updateMetrics(); }} onAddDesigner={() => openInfoAt("general", t("Designer"))} />
+              ) : id === "files" ? (
+                <FilesPage visible={active === id && !comparing} font={font} dirty={status.dirty} user={settings.user ?? DEFAULT_USER} onUser={changeUser}
+                  onSaveAs={() => { saveAs(); }} onSaved={(path) => setToast({ kind: "info", text: t("Saved a copy: {path}", { path }) })}
+                  confirm={(title, message, okLabel) => askUser({ title, message, okLabel, danger: true })}
+                  onLook={compareFont} onRestored={restoreBackup}
+                  onOpenFolder={(which) => { backend.openKernestFolder(which).catch(fail); }}
+                  onNewProject={() => { newProject().catch(fail); }}
+                  onOpenProject={(path) => { (path ? openProjectAt(path) : openProject()).catch(fail); }}
+                  onExportProject={exportProject} onCompare={() => { compareFont(); }} />
               ) : id === "settings" ? (
                 // Drawn only while in front, so a shortcut being recorded never takes keys elsewhere.
                 active === id && !comparing && <SettingsDialog {...settingsProps} initialTab={settingsTab} onClose={() => closeTabRemembered(id)}
