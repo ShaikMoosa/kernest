@@ -14,7 +14,7 @@ import { BatchMenu } from "./BatchMenu";
 import { GlyphSelectionBar } from "./GlyphSelectionBar";
 import { GlyphPanel } from "./GlyphPanel";
 import { GlyphBoard } from "./GlyphBoard";
-import { boardGroups } from "../lib/board";
+import { boardGroups, sameGroup } from "../lib/board";
 import { notDrawn, sameWidth, usesPart } from "../lib/similar";
 import type { EffectsHost } from "./editor/EffectsPanel";
 import { useNewLayout } from "../lib/mode";
@@ -577,7 +577,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
       draggable: true,
       onDragStart: (e) => { e.dataTransfer.setData("text/plain", name); e.dataTransfer.effectAllowed = "move"; setDragName(name); },
       onDragEnd: () => { setDragName(null); setDropName(null); },
-      onDragOver: (e) => { if (!dragName) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dropName !== name) setDropName(name); },
+      onDragOver: (e) => { if (!dragName || (mode === "board" && !sameGroup(font.glyphs, dragName, name))) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dropName !== name) setDropName(name); },
       onDragLeave: () => { if (dropName === name) setDropName(null); },
       onDrop: (e) => {
         e.preventDefault();

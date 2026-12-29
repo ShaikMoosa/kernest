@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { notDrawn, sameWidth, usesPart } from "../src/lib/similar.ts";
-import { boardGroups, boardRows, visibleRows } from "../src/lib/board.ts";
+import { boardGroups, boardRows, sameGroup, visibleRows } from "../src/lib/board.ts";
 
 const g = (name, width = 500, extra = {}) => ({ name, width, svg: "M0 0", category: "Uppercase", ...extra });
 
@@ -45,4 +45,11 @@ test("Only rows near the view are drawn, and the spacers keep the height", () =>
   const short = visibleRows([100, 100], 9000, 500, 0);
   assert.deepEqual([short.first, short.last], [0, 2]);
   assert.deepEqual(visibleRows([], 0, 500), { first: 0, last: 0, above: 0, below: 0 });
+});
+
+test("A card can be dropped only within its own group", () => {
+  const glyphs = [g("A"), g("one", 500, { category: "Number" }), g("B")];
+  assert.equal(sameGroup(glyphs, "B", "A"), true);
+  assert.equal(sameGroup(glyphs, "one", "A"), false);
+  assert.equal(sameGroup(glyphs, "gone", "also gone"), false);
 });

@@ -6,7 +6,7 @@ import { t } from "../lib/i18n";
 import { useNewLayout } from "../lib/mode";
 
 const STEPS = [
-  { title: "Double-click a glyph to start drawing", text: "Every glyph lives in the Glyphs tab. Open a glyph to work on its outline.", target: '.glyph-cell[data-glyph="A"], .glyph-cell[data-glyph="n"], .glyph-cell, .glyph-list-row', view: "Glyphs" },
+  { title: "Double-click a glyph to start drawing", text: "Every glyph lives in the Glyphs tab. Open a glyph to work on its outline.", target: '.glyph-cell[data-glyph="A"], .glyph-cell[data-glyph="n"], .glyph-cell, .glyph-list-row, .board-card[data-glyph="A"], .board-card[data-glyph="n"], .board-card', view: "Glyphs" },
   { title: "Draw your first glyph", text: "Choose the Rectangle or Pen tool and draw on the canvas. In the sample font, A and V have a shape behind them to trace.", target: ".tab-panel:not([hidden]) .editor .edit-toolbar", view: "Editing" },
   { title: "Check spacing in real words", text: "Type a word, click a letter and change its spacing on the right. In the sample font, try HIT: the I sits too far from the T.", target: ".tab-panel:not([hidden]) .textview .text-input", view: "Text" },
   { title: "Kern a pair", text: "Enter two glyph names, such as A and V, and a kerning value. Add the pair to see it in text.", target: ".tab-panel:not([hidden]) .kern-table .add-row", view: "Kerning" },

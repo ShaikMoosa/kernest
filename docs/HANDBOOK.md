@@ -207,7 +207,7 @@ With glyphs selected, the **Palette** under the glyph info (at the bottom of the
 
 ### Board and Select similar
 
-In the new layout, **Board** sits beside **Grid** and **List**. It shows each glyph large, with its baseline, x-height, cap height and width lines, grouped by kind. **−** and **+** at the top change the size. Click, Ctrl+click and Shift+click select, double-click or Enter opens, and the right-click menu and the bar of actions work as in the grid.
+In the new layout, **Board** sits beside **Grid** and **List**. It shows each glyph large, with its baseline, x-height, cap height and width lines, grouped by kind. **−** and **+** at the top change the size. Click, Ctrl+click and Shift+click select, double-click or Enter opens, and the right-click menu and the bar of actions work as in the grid. Drag a card onto another in the same group to move it before that one in the glyph order; to move a glyph past another group, use the grid or list.
 
 **Select similar**, in the sidebar, adds to the selection from the whole font:
 
