@@ -53,6 +53,12 @@ export interface Metrics {
 /** Which strokes a shared change is about. */
 export type Stroke = "upright" | "flat";
 
+export interface GroupSuggestion {
+  group: string;
+  /** The glyphs that would join it. */
+  names: string[];
+}
+
 export interface GuideOutline {
   svg: string;
   width: number;
@@ -1869,6 +1875,10 @@ export interface Backend {
   /** Tags or kerning groups on several glyphs, as one undo step. A null group side is kept. */
   setGlyphsTags(names: string[], tags: string[]): Promise<DocStatus>;
   setGlyphsGroups(names: string[], leftGroup: string | null, rightGroup: string | null): Promise<DocStatus>;
+  /** Groups the ungrouped letters could join or form, from how alike a side looks. */
+  suggestGroups(side: "left" | "right"): Promise<GroupSuggestion[]>;
+  /** Puts them in those groups (one undo step). */
+  acceptGroupSuggestions(side: "left" | "right", suggestions: GroupSuggestion[]): Promise<DocStatus>;
   browseGlyphs(text: string, glyphSets: string[]): Promise<Browse>;
   /** Glyph › Duplicate Glyph: copies named a.001 after each glyph. */
   duplicateGlyphs(names: string[]): Promise<{ added: string[]; status: DocStatus }>;
@@ -2755,6 +2765,8 @@ const tauriBackend: Backend = {
   addGlyphs: (text, glyphSets, replace, without, compose) => invoke("add_glyphs", { text, glyphSets, replace, without, compose }),
   setGlyphsTags: (names, tags) => invoke("set_glyphs_tags", { names, tags }),
   setGlyphsGroups: (names, leftGroup, rightGroup) => invoke("set_glyphs_groups", { names, leftGroup, rightGroup }),
+  suggestGroups: (side) => invoke("suggest_groups", { side }),
+  acceptGroupSuggestions: (side, suggestions) => invoke("accept_group_suggestions", { side, suggestions }),
   browseGlyphs: (text, glyphSets) => invoke("browse_glyphs", { text, glyphSets }),
   removeGlyphs: (names, decompose, unlinkKeys) => invoke("remove_glyphs", { names, decompose: decompose ?? null, unlinkKeys: unlinkKeys ?? null }),
   duplicateGlyphs: (names) => invoke("duplicate_glyphs", { names }),
@@ -3841,6 +3853,12 @@ const mockBackend: Backend = {
   },
   async setGlyphsTags() {
     throw "Tags need the desktop app (npm run tauri dev).";
+  },
+  async suggestGroups() {
+    throw "Kerning groups need the desktop app (npm run tauri dev).";
+  },
+  async acceptGroupSuggestions() {
+    throw "Kerning groups need the desktop app (npm run tauri dev).";
   },
   async setGlyphsGroups() {
     throw "Kerning groups for several glyphs need the desktop app (npm run tauri dev).";
