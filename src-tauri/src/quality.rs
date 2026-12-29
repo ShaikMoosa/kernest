@@ -1,3 +1,17 @@
+use kernest_core::quickcheck::QuickCheck;
+
+/// The Export screen's quick check of the open font (SMO-540).
+#[tauri::command]
+pub async fn quick_check(state: crate::docs::Doc) -> Result<QuickCheck, String> {
+    let font = {
+        let mut guard = crate::commands::lock(&state)?;
+        crate::commands::doc_mut(&mut guard)?.font.clone()
+    };
+    tauri::async_runtime::spawn_blocking(move || kernest_core::quickcheck::quick_check(&font))
+        .await
+        .map_err(|e| format!("The quick check stopped unexpectedly: {e}"))
+}
+
 #[tauri::command]
 pub async fn check_fonts(
     paths: Vec<String>,

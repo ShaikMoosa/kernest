@@ -182,7 +182,7 @@ export function useExport({ fontPath, version, onChanged, onExported, variableAl
   }
 
   /** Builds the fonts, leaving out the files named in `skip`. Resolves to what was written. */
-  async function run(skip: string[] = []): Promise<ExportReport | null> {
+  async function run(skip: string[] = [], leaveEmpty = false): Promise<ExportReport | null> {
     if (!dir.trim()) { setError(t("Choose a folder to export to.")); return null; }
     setBusy(true);
     setError(null);
@@ -192,8 +192,8 @@ export function useExport({ fontPath, version, onChanged, onExported, variableAl
       saveDir(dir.trim());
       saveFormats(formats);
       const result = everyFont
-        ? await backend.exportAll(variable, usedStatics, dir.trim(), used)
-        : await backend.exportFont(wantVariable, usedStatics, dir.trim(), used, allInstances ? [] : selectedInstances, skip);
+        ? await backend.exportAll(variable, usedStatics, dir.trim(), used, leaveEmpty)
+        : await backend.exportFont(wantVariable, usedStatics, dir.trim(), used, allInstances ? [] : selectedInstances, skip, leaveEmpty);
       setReport(result);
       if (result.files.length) onExported?.();
       return result;

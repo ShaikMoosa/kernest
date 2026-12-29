@@ -1667,7 +1667,9 @@ export interface Backend {
   /** Whether this window is the font window used last (it drives the previews). */
   isActiveDocument(): Promise<boolean>;
   compareFamily(): Promise<FamilyReport>;
-  exportAll(variable: boolean, statics: boolean, outDir: string, options?: ExportFormats): Promise<ExportReport>;
+  exportAll(variable: boolean, statics: boolean, outDir: string, options?: ExportFormats, leaveEmpty?: boolean): Promise<ExportReport>;
+  /** The Export screen's quick check of the open font. */
+  quickCheck(): Promise<QuickCheck>;
   exitApp(): Promise<void>;
   componentBases(names: string[]): Promise<ClipGlyph[]>;
   /** The copied glyphs, shared by all font windows. */
@@ -1726,7 +1728,7 @@ export interface Backend {
   /** The glyph's stem and width in each master (Masters › "Stem and width"). */
   masterFigures(glyph: string): Promise<MasterFigures[]>;
   /** Compiles a variable font and/or static fonts (TrueType) into `outDir`. */
-  exportFont(variable: boolean, statics: boolean, outDir: string, options?: ExportFormats, instances?: string[], skip?: string[]): Promise<ExportReport>;
+  exportFont(variable: boolean, statics: boolean, outDir: string, options?: ExportFormats, instances?: string[], skip?: string[], leaveEmpty?: boolean): Promise<ExportReport>;
   /** The files an export with these choices would write. */
   exportPlan(variable: boolean, statics: boolean, options: ExportFormats, instances?: string[], everyFont?: boolean): Promise<PlannedFile[]>;
   /** Installs TTF and OTF files an export has just written. */
@@ -2176,6 +2178,17 @@ export interface WebFile {
   variable: boolean;
 }
 
+export interface QuickCheck {
+  /** Glyph names, for each thing found. */
+  wrongDirection: string[];
+  openPaths: string[];
+  outOfSync: string[];
+  empty: string[];
+  /** How many glyphs export. */
+  total: number;
+  hasDesigner: boolean;
+}
+
 export interface PlannedFile {
   file: string;
   format: string;
@@ -2520,7 +2533,8 @@ const tauriBackend: Backend = {
   openFonts: () => invoke("open_fonts"),
   isActiveDocument: () => invoke("is_active_document"),
   compareFamily: () => invoke("compare_family"),
-  exportAll: (variable, statics, outDir, options) => invoke("export_all", { variable, statics, outDir, ...options }),
+  exportAll: (variable, statics, outDir, options, leaveEmpty) => invoke("export_all", { variable, statics, outDir, ...options, leaveEmpty }),
+  quickCheck: () => invoke("quick_check"),
   exitApp: () => invoke("exit_app"),
   componentBases: (names) => invoke("component_bases", { names }),
   setGlyphClipboard: (text) => invoke("set_glyph_clipboard", { text }),
@@ -2563,7 +2577,7 @@ const tauriBackend: Backend = {
   shapeMatches: (glyph, from, to) => invoke("shape_matches", { glyph, from, to }),
   copyMasterShapes: (glyph, from, to) => invoke("copy_master_shapes", { glyph, from, to }),
   masterFigures: (glyph) => invoke("master_figures", { glyph }),
-  exportFont: (variable, statics, outDir, options, instances, skip) => invoke("export_font", { variable, statics, outDir, ...options, instances, skip }),
+  exportFont: (variable, statics, outDir, options, instances, skip, leaveEmpty) => invoke("export_font", { variable, statics, outDir, ...options, instances, skip, leaveEmpty }),
   exportPlan: (variable, statics, options, instances, everyFont) => invoke("export_plan", { variable, statics, ...options, woff: options.woff === true, instances, everyFont }),
   installExported: (files) => invoke("install_exported", { files }),
   testInstall: (instances) => invoke("test_install", { instances }),
@@ -3530,6 +3544,9 @@ const mockBackend: Backend = {
   },
   async exportPlan() {
     return [];
+  },
+  async quickCheck() {
+    return { wrongDirection: [], openPaths: [], outOfSync: [], empty: [], total: 0, hasDesigner: true };
   },
   async installExported() {
     throw "Installing fonts needs the desktop app (npm run tauri dev).";

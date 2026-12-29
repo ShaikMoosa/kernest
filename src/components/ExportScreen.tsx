@@ -8,6 +8,7 @@ import { useFace } from "../lib/useFace";
 import { kb, useExport, WOFF_LABEL } from "../lib/useExport";
 import { FolderIcon } from "./Icons";
 import { QualityDialog } from "./QualityDialog";
+import { QuickCheckCard } from "./QuickCheckCard";
 import { Switch } from "./ui/Switch";
 
 const SOURCE_KEY = "kernest.exportSource";
@@ -67,9 +68,11 @@ interface Props {
   onGlyph: (name: string) => void;
   onExportUfo: () => void;
   onSaveGlyphs: () => void;
+  onUpdateSpacing: () => void;
+  onAddDesigner: () => void;
 }
 
-export function ExportScreen({ fontPath, version, masterId, visible, onChanged, onExported, onFontInfo, onGlyph, onExportUfo, onSaveGlyphs }: Props) {
+export function ExportScreen({ fontPath, version, masterId, visible, onChanged, onExported, onFontInfo, onGlyph, onExportUfo, onSaveGlyphs, onUpdateSpacing, onAddDesigner }: Props) {
   const x = useExport({ fontPath, version, onChanged, onExported, variableAlone: true });
   const { info, formats, setFormat, used, usedStatics, wantVariable, allInstances, selectedInstances, busy, report, everyFont } = x;
   const [source, setSource] = useState(() => load(SOURCE_KEY, false));
@@ -79,6 +82,8 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
   const [ufo, setUfo] = useState<UfoExportReport | null>(null);
   const [checking, setChecking] = useState(false);
   const [naming, setNaming] = useState(false);
+  // For this export only, so it isn't remembered.
+  const [leaveEmpty, setLeaveEmpty] = useState(false);
   const [sample, setSample] = useState<string[]>([]);
   const [faceError, setFaceError] = useState("");
   const family = useFace(masterId, undefined, version, visible, setFaceError);
@@ -128,7 +133,7 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
   async function exportAll() {
     setUfo(null);
     x.reset();
-    const result = chosen.length ? await x.run([...skipped]) : null;
+    const result = chosen.length ? await x.run([...skipped], leaveEmpty) : null;
     if (chosen.length && !result) return;
     let first = result?.files[0]?.path;
     if (source) {
@@ -228,6 +233,8 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
               {count === 0 && plan.length === 0 && <tr><td colSpan={3} className="muted">{t("Nothing to create yet.")}</td></tr>}
             </tbody>
           </table>
+
+          <QuickCheckCard version={version} visible={visible} leaveEmpty={leaveEmpty} disabled={busy} onLeaveEmpty={setLeaveEmpty} onGlyph={onGlyph} onUpdateSpacing={onUpdateSpacing} onAddDesigner={onAddDesigner} />
 
           <section className="exs-card" aria-labelledby="exs-will">
             <h3 id="exs-will" className="k-body-strong">{t("Kernest will")}</h3>

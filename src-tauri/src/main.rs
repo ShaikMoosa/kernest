@@ -190,6 +190,7 @@ fn main() {
             features::shape_text,
             export::export_font,
             export::export_plan,
+            quality::quick_check,
             install::install_exported,
             project::project_new,
             project::project_open,

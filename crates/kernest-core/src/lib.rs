@@ -68,6 +68,7 @@ pub mod pathops;
 pub mod pixel;
 pub mod presets;
 pub mod processing;
+pub mod quickcheck;
 pub mod rename;
 pub mod sample;
 pub mod scope;

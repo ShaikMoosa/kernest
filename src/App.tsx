@@ -2356,7 +2356,8 @@ export default function App() {
                 <FontInfoView version={docVersion} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} askedFind={infoFind} onFound={setInfoFind} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} onImportFeatures={importFeatures} glyphs={font.glyphs} />
               ) : id === "export" ? (
                 <ExportScreen key={font.path ?? font.familyName} fontPath={font.path} version={docVersion} masterId={font.masterId} visible={active === id && !comparing} onChanged={onStructureChanged}
-                  onExported={() => recordMilestone("exported")} onFontInfo={() => openTab("info")} onGlyph={openGlyph} onExportUfo={() => setExportingUfo(true)} onSaveGlyphs={() => { saveAsGlyphs(); }} />
+                  onExported={() => recordMilestone("exported")} onFontInfo={() => openTab("info")} onGlyph={openGlyph} onExportUfo={() => setExportingUfo(true)} onSaveGlyphs={() => { saveAsGlyphs(); }}
+                  onUpdateSpacing={() => { updateMetrics(); }} onAddDesigner={() => openInfoAt("general", t("Designer"))} />
               ) : id === "preview" ? (
                 <PreviewScreen visible={active === id} source={previewSource} masterId={font.masterId} version={docVersion} glyph={lastGlyph} paragraph={paragraphAsked} onOpenGlyph={openGlyph}
                   onOpenWindow={isTauri ? openPreviewWindow : undefined} />

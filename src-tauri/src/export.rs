@@ -73,6 +73,7 @@ pub async fn export_font(
     afm: Option<bool>,
     instances: Option<Vec<String>>,
     skip: Option<Vec<String>>,
+    leave_empty: Option<bool>,
 ) -> CmdResult<ExportReport> {
     let mut opts = options(
         variable,
@@ -92,7 +93,11 @@ pub async fn export_font(
             .map(|p| p.to_path_buf());
         (doc.font.clone(), dir)
     };
-    let font = kernest_core::presets::select_instances(&font, &instances.unwrap_or_default())?;
+    let mut font = kernest_core::presets::select_instances(&font, &instances.unwrap_or_default())?;
+    // The quick check's "Leave them out": only this export goes without them.
+    if leave_empty == Some(true) {
+        font = kernest_core::quickcheck::without_empty(&font)?;
+    }
     opts.assets_dir = assets_dir;
     tauri::async_runtime::spawn_blocking(move || {
         crate::plugins::with_plugin_filters(&app, &font, || {
