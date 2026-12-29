@@ -874,7 +874,8 @@ export default function App() {
     if (!isTauri) return fail(t("The preview window needs the desktop app (npm run tauri dev)."));
     backend.openPreviewWindow().catch(fail);
   }, [fail]);
-  const navigateTour = useCallback((step: number) => {
+  // Stable, so it can use the screens named further down: they run only on a click.
+  const navigateTour = useStable((step: number) => {
     if (!font) return;
     if (step !== 5) setExporting(false);
     if (step === 0) setActive(null);
@@ -890,11 +891,12 @@ export default function App() {
       if (glyph) openGlyph(glyph.name);
       else setToast({ kind: "info", text: t("Add a glyph before starting to draw.") });
     }
-    if (step === 2) { const text = tabs.find(id => id.startsWith("text:") && !editingRef.current[id]); if (text) setActive(text); else newTextTab(); }
+    if (step === 2) openTextWorkspace();
     if (step === 3) openKerning();
-    if (step === 4) openTab("info");
-    if (step === 5) setExporting(true);
-  }, [font, tabs, activeGlyph, openGlyph, newTextTab, openKerning, openTab, setToast]);
+    // The new layout has screens of its own for styles and export.
+    if (step === 4) { if (newLayout) openInfoAt("exports"); else openTab("info"); }
+    if (step === 5) showExport();
+  });
 
   const closeTab = useCallback((name: string) => {
     setTabs((t) => {
@@ -2532,9 +2534,7 @@ export default function App() {
                   page={{ view: extrasView, onView: setExtrasView, onScripts: () => openTab("scripts"), onInstallFile: () => { pickPluginPackage().then((path) => path ? installDropped(path).then((handled) => { if (!handled) fail(t("That isn't a plug-in package.")); }) : undefined).catch(fail); } }} />
               ) : id === "help" ? (
                 <HelpPage visible={active === id && !comparing} onboarding={settings.onboarding}
-                  onStartAgain={() => changeOnboarding({ ...settings.onboarding, completed: [], tourStep: 0 })} 
-                  // Styles and Export have screens of their own here.
-                  onShow={(step) => { if (step === 4) openInfoAt("exports"); else if (step === 5) openTab("export"); else navigateTour(step); }}
+                  onStartAgain={() => changeOnboarding({ ...settings.onboarding, completed: [], tourStep: 0, tourEnabled: true })} onShow={navigateTour}
                   updates={settings.updates} info={updateInfo} onToggle={toggleUpdates} onBeta={settingsProps.onToggleBeta} onCheck={checkUpdatesNow}
                   onHandbook={(anchor) => { openExternal(anchor ? `${HANDBOOK_URL}#${anchor}` : HANDBOOK_URL).catch(fail); }}
                   onShortcuts={() => openSettingsAt("shortcuts")} onWhatsNew={() => { openExternal(`${REPO_URL}/releases/latest`).catch(fail); }}
@@ -2557,7 +2557,7 @@ export default function App() {
                 active === id && !comparing && <SettingsDialog {...settingsProps} initialTab={settingsTab} onClose={() => closeTabRemembered(id)}
                   page={{ onTab: setSettingsTab, onboarding: settings.onboarding, onOnboarding: changeOnboarding }} />
               ) : id === "preview" ? (
-                <PreviewScreen visible={active === id} source={previewSource} masterId={font.masterId} version={docVersion} glyph={lastGlyph} paragraph={paragraphAsked} onOpenGlyph={openGlyph}
+                <PreviewScreen visible={active === id} onStyleShown={() => recordMilestone("instance")} source={previewSource} masterId={font.masterId} version={docVersion} glyph={lastGlyph} paragraph={paragraphAsked} onOpenGlyph={openGlyph}
                   onOpenWindow={isTauri ? openPreviewWindow : undefined} />
               ) : id === "groups" ? (
                 <GroupsView modes={spaceModes("groups")} masterId={font.masterId} version={docVersion} onChanged={onRegrouped} onError={fail} />

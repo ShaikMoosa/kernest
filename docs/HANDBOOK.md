@@ -46,6 +46,8 @@ With **New layout (preview)** switched on and a font open, **Help › Help and F
 
 If you chose the guided tour, a short six-step overlay walks the real screens: the Glyphs tab, a glyph tab, a text tab, kerning, instances and export. Each step points at the control to use; **Next** moves on without doing the work for you. A **Getting started** checklist ticks itself off as you actually create a font, draw a glyph, space glyphs, kern a pair, preview an instance and export. **Show me** jumps to the relevant screen; **End tour** hides the overlay. Restart or reset both from the **Help** menu.
 
+With **New layout (preview)** switched on, the six steps are named after the workspaces and point at their screens: open a letter in **Glyphs**, draw it in **Draw**, space a word in **Space › Words**, kern a pair in **Space › Pairs**, add a style in **Font › Styles** and pick it in **Preview**, then **Export**. A font with one weight has no styles yet, so press **Next** on that step. **Start again** on the Help page turns the tour back on.
+
 ## Fonts and files
 
 A Kernest font is a **`.kernest` folder**. Inside it, `font.json` holds the font's info, masters, kerning and features, and the `glyphs` folder holds one readable JSON file per glyph. That makes fonts easy to keep in Git and to compare between versions.

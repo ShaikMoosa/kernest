@@ -26,9 +26,9 @@ interface Props {
 const steps = (): { id: Milestone; title: string; hint: string }[] => [
   { id: "created", title: t("Make a font"), hint: t("Create or open a font") },
   { id: "drawn", title: t("Draw a letter"), hint: t("Draw your first glyph") },
-  { id: "spaced", title: t("Space a word"), hint: t("Space glyphs in the Text tab") },
+  { id: "spaced", title: t("Space a word"), hint: t("Space letters in Words") },
   { id: "kerned", title: t("Kern a pair"), hint: t("Bring A and V closer") },
-  { id: "instance", title: t("Add a style"), hint: t("Add an instance and preview it") },
+  { id: "instance", title: t("Add a style"), hint: t("Add a style and preview it") },
   { id: "exported", title: t("Export"), hint: t("Export your font") },
 ];
 
@@ -85,7 +85,7 @@ export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, i
             <header className="extras-head">
               <div><h1>{t("Your first font")}</h1><p className="k-caption muted">{t("{n} of 6 done", { n: done })}</p></div>
               <span className="spacer" />
-              <button type="button" className="btn btn-secondary" disabled={busy || done === 0} onClick={() => run(onStartAgain)}>{t("Start again")}</button>
+              <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(onStartAgain)}>{t("Start again")}</button>
             </header>
             <ol className="help-steps">
               {list.map((s, i) => {

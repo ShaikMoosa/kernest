@@ -72,6 +72,8 @@ interface Props {
   /** Text to start with instead of following, such as one glyph's window. */
   startText?: string;
   onOpenGlyph?: (name: string) => void;
+  /** A style (instance) was chosen to look at. */
+  onStyleShown?: () => void;
   /** Not given inside the preview window itself. */
   onOpenWindow?: () => void;
   /** Extra controls at the end of the bar (the window's pin button). */
@@ -80,7 +82,7 @@ interface Props {
   visible?: boolean;
 }
 
-export function PreviewScreen({ source, masterId, version: latest, glyph, paragraph, startText, onOpenGlyph, onOpenWindow, extra, visible = true }: Props) {
+export function PreviewScreen({ source, masterId, version: latest, glyph, paragraph, startText, onOpenGlyph, onOpenWindow, extra, visible = true, onStyleShown }: Props) {
   // Building the font after every edit is only worth it while the preview is on screen.
   const [version, setVersion] = useState(latest);
   if (visible && version !== latest) setVersion(latest);
@@ -231,7 +233,7 @@ export function PreviewScreen({ source, masterId, version: latest, glyph, paragr
         <aside className="preview-options" aria-label={t("Preview options")}>
           <section>
             <h3 className="k-body-strong">{t("Style")}</h3>
-            <select className="select" aria-label={t("Style")} value={styleId} onChange={(e) => setStyleId(e.target.value)}>
+            <select className="select" aria-label={t("Style")} value={styleId} onChange={(e) => { setStyleId(e.target.value); if (e.target.value === "all" || e.target.value.startsWith("i:")) onStyleShown?.(); }}>
               <option value="">{t("Master being edited")}</option>
               <optgroup label={t("Masters")}>{info?.masters.map((m) => <option key={m.id} value={`m:${m.id}`}>{m.name}</option>)}</optgroup>
               {instances.length > 0 && <optgroup label={t("Instances")}>{instances.map((i) => <option key={i.name} value={`i:${i.name}`}>{i.name}</option>)}</optgroup>}
