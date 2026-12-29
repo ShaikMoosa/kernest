@@ -2,12 +2,15 @@
 // makes, and what happens afterwards. It does what the Export dialog does, through useExport.
 import { useEffect, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { backend, errorMessage, isTauri, type DocStatus, type ExportFormats, type PlannedFile, type UfoExportReport } from "../lib/backend";
+import { backend, errorMessage, isTauri, type DocStatus, type ExportedFile, type ExportFormats, type PlannedFile, type UfoExportReport } from "../lib/backend";
 import { t, tn, translateMessage } from "../lib/i18n";
 import { useFace } from "../lib/useFace";
 import { kb, useExport, WOFF_LABEL } from "../lib/useExport";
 import { FolderIcon } from "./Icons";
 import { QualityDialog } from "./QualityDialog";
+import { QuickCheckCard } from "./QuickCheckCard";
+import { FullCheckScreen } from "./FullCheckScreen";
+import { ReadyScreen } from "./ReadyScreen";
 import { Switch } from "./ui/Switch";
 
 const SOURCE_KEY = "kernest.exportSource";
@@ -67,9 +70,13 @@ interface Props {
   onGlyph: (name: string) => void;
   onExportUfo: () => void;
   onSaveGlyphs: () => void;
+  onUpdateSpacing: () => void;
+  onAddDesigner: () => void;
 }
 
-export function ExportScreen({ fontPath, version, masterId, visible, onChanged, onExported, onFontInfo, onGlyph, onExportUfo, onSaveGlyphs }: Props) {
+const NONE: string[] = [];
+
+export function ExportScreen({ fontPath, version, masterId, visible, onChanged, onExported, onFontInfo, onGlyph, onExportUfo, onSaveGlyphs, onUpdateSpacing, onAddDesigner }: Props) {
   const x = useExport({ fontPath, version, onChanged, onExported, variableAlone: true });
   const { info, formats, setFormat, used, usedStatics, wantVariable, allInstances, selectedInstances, busy, report, everyFont } = x;
   const [source, setSource] = useState(() => load(SOURCE_KEY, false));
@@ -79,6 +86,11 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
   const [ufo, setUfo] = useState<UfoExportReport | null>(null);
   const [checking, setChecking] = useState(false);
   const [naming, setNaming] = useState(false);
+  // For this export only, so it isn't remembered.
+  const [leaveEmpty, setLeaveEmpty] = useState(false);
+  const [fullCheck, setFullCheck] = useState(false);
+  // What the last export wrote, while the ready screen shows it.
+  const [ready, setReady] = useState<{ files: ExportedFile[]; own: ExportedFile[]; web: ExportedFile[]; sources: number; warnings: string[]; folder: string } | null>(null);
   const [sample, setSample] = useState<string[]>([]);
   const [faceError, setFaceError] = useState("");
   const family = useFace(masterId, undefined, version, visible, setFaceError);
@@ -127,14 +139,19 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
 
   async function exportAll() {
     setUfo(null);
+    setReady(null);
     x.reset();
-    const result = chosen.length ? await x.run([...skipped]) : null;
+    const result = chosen.length ? await x.run([...skipped], leaveEmpty) : null;
     if (chosen.length && !result) return;
     let first = result?.files[0]?.path;
+    let written = 0;
+    let complete = !result?.problems.length;
     if (source) {
       // A failure here is shown; fonts already written still get the steps below.
       const sourceResult = await x.runSource();
+      complete &&= !!sourceResult && !sourceResult.problems.length;
       if (sourceResult) {
+        written = sourceResult.files.length;
         setUfo(sourceResult);
         first ??= sourceResult.files[sourceResult.files.length - 1];
       }
@@ -142,12 +159,16 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
     if (!first) return;
     if (result) {
       // The preview is named after one font: with all open fonts exported, it shows this one.
-      let shown = after.browser && web ? result.files : [];
-      if (everyFont && shown.length) {
+      let shown = web ? result.files.filter((f) => f.format === "woff2" || f.format === "woff") : [];
+      let mine = result.files;
+      if (everyFont) {
         const own = await backend.exportPlan(variable, usedStatics, used).then((files) => new Set(files.map((f) => f.file)), (e) => { x.setError(errorMessage(e)); return new Set<string>(); });
         shown = shown.filter((f) => own.has(inside(f.path)));
+        mine = mine.filter((f) => own.has(inside(f.path)));
       }
-      await x.after(result.files, { install: after.install && desktop, preview: shown });
+      await x.after(result.files, { install: after.install && desktop, preview: after.browser ? shown : [] });
+      // A font that couldn't be built is reported on the Export screen, not called ready.
+      if (complete && result.files.length) setReady({ files: result.files, own: mine, web: shown, sources: written, warnings: result.warnings, folder: x.dir.trim() });
     }
     if (after.folder) revealItemInDir(first).catch((e) => x.setError(errorMessage(e)));
   }
@@ -159,6 +180,14 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
   );
 
   if (checking && report && info) return <QualityDialog files={report.files} familyName={info.familyName} glyphNames={info.glyphOrder} onClose={() => setChecking(false)} onFontInfo={onFontInfo} onGlyph={onGlyph} />;
+  if (fullCheck && info) return <FullCheckScreen version={version} visible={visible} variable={x.wantVariable} statics={x.usedStatics} formats={x.used} instances={x.allInstances ? NONE : x.selectedInstances}
+    leaveEmpty={leaveEmpty} familyName={info.familyName} glyphNames={info.glyphOrder} onLeaveEmpty={setLeaveEmpty} onChanged={onChanged} onGlyph={onGlyph} onAddDesigner={onAddDesigner} onBack={() => setFullCheck(false)} />;
+
+  if (ready && info) return <ReadyScreen familyName={info.familyName} sampleOwn={info.names.sampleText} folder={ready.folder} files={ready.files} ownFiles={ready.own} webFiles={ready.web} sources={ready.sources} masterId={masterId}
+    busy={busy} error={x.error} note={x.installNote} warnings={ready.warnings} onCheck={() => setChecking(true)} onError={x.setError} onBack={() => setReady(null)}
+    onInstall={() => { x.setError(null); if (ready.files.some((f) => f.format === "ttf" || f.format === "otf")) x.after(ready.files, { install: true, preview: [] }); else x.trial("user", true); }}
+    onTestInstall={() => { x.trial("test", true); }}
+    onTestPage={() => { x.setError(null); if (ready.web.length) x.after([], { install: false, preview: ready.web }); else x.trial("web", true); }} />;
 
   return (
     <div className="export-screen">
@@ -228,6 +257,8 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
               {count === 0 && plan.length === 0 && <tr><td colSpan={3} className="muted">{t("Nothing to create yet.")}</td></tr>}
             </tbody>
           </table>
+
+          <QuickCheckCard version={version} visible={visible} leaveEmpty={leaveEmpty} disabled={busy} everyFont={everyFont} onLeaveEmpty={setLeaveEmpty} onGlyph={onGlyph} onUpdateSpacing={onUpdateSpacing} onAddDesigner={onAddDesigner} onFullCheck={() => setFullCheck(true)} />
 
           <section className="exs-card" aria-labelledby="exs-will">
             <h3 id="exs-will" className="k-body-strong">{t("Kernest will")}</h3>

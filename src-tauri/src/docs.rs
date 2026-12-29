@@ -295,6 +295,7 @@ pub async fn export_all(
     autohint: Option<bool>,
     production_names: Option<bool>,
     afm: Option<bool>,
+    leave_empty: Option<bool>,
 ) -> CmdResult<ExportReport> {
     let opts = crate::export::options(
         variable,
@@ -304,7 +305,7 @@ pub async fn export_all(
         [remove_overlaps, apply_metrics_keys, autohint],
         [production_names, afm],
     )?;
-    let fonts: Vec<(Font, ExportOptions)> = docs
+    let mut fonts: Vec<(Font, ExportOptions)> = docs
         .with_fonts()
         .into_iter()
         .map(|(_, font, path)| {
@@ -313,6 +314,11 @@ pub async fn export_all(
             (font, opts)
         })
         .collect();
+    if leave_empty == Some(true) {
+        for (font, _) in &mut fonts {
+            *font = kernest_core::quickcheck::without_empty(font)?;
+        }
+    }
     tauri::async_runtime::spawn_blocking(move || kernest_export::export_all(&fonts))
         .await
         .map_err(|e| format!("Export stopped unexpectedly: {e}"))?

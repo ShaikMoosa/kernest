@@ -1,3 +1,40 @@
+use kernest_core::quickcheck::QuickCheck;
+
+/// The Export screen's quick check of the open font (SMO-540).
+#[tauri::command]
+pub async fn quick_check(state: crate::docs::Doc) -> Result<QuickCheck, String> {
+    let font = {
+        let mut guard = crate::commands::lock(&state)?;
+        crate::commands::doc_mut(&mut guard)?.font.clone()
+    };
+    tauri::async_runtime::spawn_blocking(move || kernest_core::quickcheck::quick_check(&font))
+        .await
+        .map_err(|e| format!("The quick check stopped unexpectedly: {e}"))
+}
+
+/// The Full check screen's safe fixes, one undoable step each.
+#[tauri::command]
+pub fn fix_check(
+    state: crate::docs::Doc,
+    fix: String,
+) -> Result<crate::commands::DocStatus, String> {
+    let mut guard = crate::commands::lock(&state)?;
+    let doc = crate::commands::doc_mut(&mut guard)?;
+    let next = match fix.as_str() {
+        "direction" => kernest_core::quickcheck::fix_direction(&doc.font),
+        "notdef" => kernest_core::quickcheck::draw_notdef(&doc.font),
+        _ => return Err(format!("There is no fix named \"{fix}\".")),
+    };
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(crate::commands::status(doc))
+}
+
 #[tauri::command]
 pub async fn check_fonts(
     paths: Vec<String>,

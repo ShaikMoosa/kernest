@@ -73,6 +73,7 @@ pub async fn export_font(
     afm: Option<bool>,
     instances: Option<Vec<String>>,
     skip: Option<Vec<String>>,
+    leave_empty: Option<bool>,
 ) -> CmdResult<ExportReport> {
     let mut opts = options(
         variable,
@@ -92,7 +93,11 @@ pub async fn export_font(
             .map(|p| p.to_path_buf());
         (doc.font.clone(), dir)
     };
-    let font = kernest_core::presets::select_instances(&font, &instances.unwrap_or_default())?;
+    let mut font = kernest_core::presets::select_instances(&font, &instances.unwrap_or_default())?;
+    // The quick check's "Leave them out": only this export goes without them.
+    if leave_empty == Some(true) {
+        font = kernest_core::quickcheck::without_empty(&font)?;
+    }
     opts.assets_dir = assets_dir;
     tauri::async_runtime::spawn_blocking(move || {
         crate::plugins::with_plugin_filters(&app, &font, || {
@@ -101,6 +106,113 @@ pub async fn export_font(
     })
     .await
     .map_err(|e| format!("Export stopped unexpectedly: {e}"))?
+}
+
+/// What the Full check screen is told: the source's own findings, what stopped the
+/// build and what Fontspector says about the built files.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FullCheck {
+    source: kernest_core::quickcheck::QuickCheck,
+    problems: Vec<String>,
+    report: Option<kernest_check::QualityReport>,
+    /// Why the built fonts couldn't be checked, when it isn't the export's fault.
+    check_error: Option<String>,
+}
+
+/// Builds the chosen fonts into a folder of their own, checks them and throws them
+/// away: nothing of the user's is written.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn full_check(
+    app: tauri::AppHandle,
+    state: Doc,
+    variable: bool,
+    statics: bool,
+    ttf: Option<bool>,
+    otf: Option<bool>,
+    woff2: Option<bool>,
+    remove_overlaps: Option<bool>,
+    apply_metrics_keys: Option<bool>,
+    autohint: Option<bool>,
+    production_names: Option<bool>,
+    instances: Option<Vec<String>>,
+    leave_empty: Option<bool>,
+    profile: Option<String>,
+) -> CmdResult<FullCheck> {
+    let (font, assets_dir) = {
+        let mut guard = lock(&state)?;
+        let doc = doc_mut(&mut guard)?;
+        let dir = doc
+            .path
+            .as_deref()
+            .and_then(|p| p.parent())
+            .map(|p| p.to_path_buf());
+        (doc.font.clone(), dir)
+    };
+    let dir = scratch_dir("check");
+    // Something the checker reads has to be built, whatever is chosen for the export.
+    let none = ![ttf, otf, woff2].contains(&Some(true));
+    let mut opts = options(
+        variable,
+        statics || !variable,
+        &dir.to_string_lossy(),
+        [Some(none || ttf == Some(true)), otf, woff2, Some(false)],
+        [remove_overlaps, apply_metrics_keys, autohint],
+        [production_names, None],
+    )?;
+    opts.assets_dir = assets_dir;
+    tauri::async_runtime::spawn_blocking(move || {
+        let source = kernest_core::quickcheck::quick_check(&font);
+        let built = kernest_core::presets::select_instances(&font, &instances.unwrap_or_default())
+            .and_then(|font| match leave_empty {
+                Some(true) => kernest_core::quickcheck::without_empty(&font),
+                _ => Ok(font),
+            })
+            .and_then(|font| {
+                crate::plugins::with_plugin_filters(&app, &font, || export(&font, &opts))
+            });
+        let (problems, any) = match built {
+            Ok(report) => (report.problems.clone(), !report.files.is_empty()),
+            Err(e) => (vec![e], false),
+        };
+        let mut report = None;
+        let mut check_error = None;
+        if let (true, Some(profile)) = (any, profile) {
+            match kernest_check::check_paths(std::slice::from_ref(&dir), &profile) {
+                Ok(mut checked) => {
+                    // The folder is about to go, so keep only the files' names.
+                    for check in &mut checked.checks {
+                        check.file = check.file.take().map(|f| {
+                            Path::new(&f)
+                                .file_name()
+                                .map_or(f.clone(), |n| n.to_string_lossy().into_owned())
+                        });
+                    }
+                    report = Some(checked);
+                }
+                Err(e) => check_error = Some(e),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        FullCheck {
+            source,
+            problems,
+            report,
+            check_error,
+        }
+    })
+    .await
+    .map_err(|e| format!("The check stopped unexpectedly: {e}"))
+}
+
+/// A path in the temporary folder that nothing else is using.
+fn scratch_dir(what: &str) -> PathBuf {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    std::env::temp_dir().join(format!("kernest-{what}-{stamp}"))
 }
 
 /// `export`, leaving out the files named in `skip`. Those are built elsewhere and
@@ -114,11 +226,7 @@ fn export_without(
         return export(font, &opts);
     }
     let dir = std::mem::take(&mut opts.out_dir);
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let temp = std::env::temp_dir().join(format!("kernest-export-{stamp}"));
+    let temp = scratch_dir("export");
     opts.out_dir = temp.clone();
     let result = export(font, &opts).and_then(|report| keep_chosen(report, &temp, &dir, skip));
     let _ = std::fs::remove_dir_all(&temp);

@@ -4,9 +4,9 @@ import { pickQualityReportPath } from "../lib/desktop";
 import { t, tn } from "../lib/i18n";
 import { CloseIcon } from "./Icons";
 
-const CATEGORIES = [["all", "All"], ["names", "Names & metadata"], ["metrics", "Vertical metrics"], ["outlines", "Outlines"], ["features", "OpenType features"], ["hinting", "Hinting"], ["variable", "Variable font"]] as const;
+export const CATEGORIES = [["all", "All"], ["names", "Names & metadata"], ["metrics", "Vertical metrics"], ["outlines", "Outlines"], ["features", "OpenType features"], ["hinting", "Hinting"], ["variable", "Variable font"]] as const;
 const SEVERITY_ORDER: Record<CheckSeverity, number> = { ERROR: 0, FAIL: 1, WARN: 2, INFO: 3, PASS: 4, SKIP: 5 };
-function category(check: QualityCheck): string {
+export function category(check: QualityCheck): string {
   const id = check.id.toLowerCase();
   if (/fvar|avar|stat|varfont|axis|axes|interpolation/.test(id)) return "variable";
   if (/hint|gasp|dropout|ppem/.test(id)) return "hinting";
@@ -15,7 +15,7 @@ function category(check: QualityCheck): string {
   if (/gdef|gpos|gsub|layout|feature|kern|ligature/.test(id)) return "features";
   return "outlines";
 }
-function explanation(check: QualityCheck) {
+export function explanation(check: QualityCheck) {
   if (check.status === "PASS") return t("No problem was found by this check.");
   if (check.status === "SKIP") return t("This check was skipped because it does not apply or requires network access.");
   if (check.status === "ERROR") return t("This check could not finish. Its result is unknown.");
