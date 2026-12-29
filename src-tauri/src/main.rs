@@ -5,6 +5,7 @@ mod anchors;
 mod clipboard;
 mod commands;
 mod docs;
+mod drawings;
 mod explorer;
 mod export;
 mod features;
@@ -220,6 +221,9 @@ fn main() {
             import::save_glyphs,
             import::import_svg_text,
             import::import_svg_files,
+            drawings::preview_drawings,
+            drawings::import_drawings,
+            drawings::list_import_files,
             import::read_metrics_source,
             import::import_metrics,
             glyphs::add_glyphs,

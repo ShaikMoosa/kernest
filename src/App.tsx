@@ -9,7 +9,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
 import { defaultPreviewText } from "./lib/previewPane";
-import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type NewFontSetup, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
+import { backend, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type NewFontSetup, type DrawingsResult, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
 import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
 import { TitleBar } from "./components/TitleBar";
 import { menuActions, withShortcuts, type MenuAction } from "./lib/menuActions";
@@ -67,6 +67,7 @@ import { PluginManagerDialog } from "./components/PluginManagerDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { WelcomePage } from "./components/WelcomePage";
 import { HomePage } from "./components/HomePage";
+import { ImportPage, type ImportRequest } from "./components/ImportPage";
 import { saveHomeCard } from "./lib/homeCards";
 import { CompareDialog, type CompareValue, CompareMastersDialog, type Section as CompareSection } from "./components/CompareDialog";
 import { MastersCompare } from "./components/MastersCompare";
@@ -156,6 +157,9 @@ export default function App() {
   const [showBackgroundNodes, toggleBackgroundNodes] = useViewToggle("kernest.showBackgroundNodes", false);
   const [snapToBackground, toggleSnapToBackground] = useViewToggle("kernest.snapToBackground", true);
   const [showPreview, togglePreview] = useViewToggle("kernest.showPreview", false);
+  /** The new layout's Import page, when it is up (SMO-542), and where drops go while it is. */
+  const [importRequest, setImportRequest] = useState<ImportRequest | null>(null);
+  const importDropRef = useRef<((paths: string[]) => void) | null>(null);
   const [importNotes, setImportNotes] = useState<{ source: string; familyName: string; warnings: string[]; inPlace?: boolean } | null>(null);
   const [toast, setToast] = useState<{ kind: "info" | "danger"; text: string; action?: { label: string; run: () => void } } | null>(null);
   // ---------- Scripts, plug-ins and settings (phase 6) ----------
@@ -298,6 +302,7 @@ export default function App() {
     setVersions({});
     // Another font opened from the menus or a drop closes the New font page.
     setGlyphSets(null);
+    setImportRequest(null);
     recordMilestone("created");
   }, [show, recordMilestone]);
 
@@ -424,6 +429,12 @@ export default function App() {
     if (path && !(await elsewhere(path)) && (await confirmDiscard())) await importPath(path, true);
   });
 
+  /** Import… is a page in the new layout; a folder still goes straight to its picker. */
+  const showImport = useStable(async (folder: boolean = false) => {
+    if (newLayout && !folder) setImportRequest({ kind: "font" });
+    else await importSource(folder);
+  });
+
   /** SMO-67: opens a .glyphsproject in the Project window. */
   const openProjectAt = useCallback(async (path: string) => {
     try {
@@ -524,6 +535,12 @@ export default function App() {
     let vectors = false;
     const offDrop = getCurrentWebview().onDragDropEvent((e) => {
       const p = e.payload;
+      // The Import page sorts what is dropped on it by its kind.
+      if (importDropRef.current) {
+        setDropping(p.type === "enter" || p.type === "over");
+        if (p.type === "drop") importDropRef.current(p.paths);
+        return;
+      }
       if (p.type === "enter") {
         images = imageDropRef.current.enabled && isImageDrop(p.paths);
         vectors = vectorDropRef.current.enabled && isVectorDrop(p.paths);
@@ -1085,8 +1102,10 @@ export default function App() {
   const importSvgFiles = useCallback(async () => {
     if (!font) return;
     const files = await pickSvgFiles();
-    if (files.length) setSvgDialog({ mode: "files", files });
-  }, [font]);
+    if (!files.length) return;
+    if (newLayout) setImportRequest({ kind: "drawings", paths: files });
+    else setSvgDialog({ mode: "files", files });
+  }, [font, newLayout]);
 
   const pasteSvg = () => {
     if (activeGlyph) setSvgDialog({ mode: "paste", glyph: activeGlyph });
@@ -1121,9 +1140,10 @@ export default function App() {
   // ---------- Import metrics (S24) ----------
   const [metricsDialog, setMetricsDialog] = useState<{ path: string; info: MetricsSourceInfo } | null>(null);
 
-  const importMetrics = useCallback(async () => {
+  // A menu may hand these a click event, so only a string is a path.
+  const importMetrics = useCallback(async (given?: unknown) => {
     if (!font) return;
-    const path = await pickMetricsSource();
+    const path = typeof given === "string" ? given : await pickMetricsSource();
     if (!path) return;
     try {
       const info = await backend.readMetricsSource(path);
@@ -1137,6 +1157,7 @@ export default function App() {
     if (!font || !metricsDialog) return;
     const r = await backend.importMetrics(metricsDialog.path, font.masterId, sourceMasterId, keep, widths, kerning, selectedOnly ? glyphTargets : [], keepAligned);
     setMetricsDialog(null);
+    setImportRequest(null);
     onStructureChanged(r.status);
     const notes = r.warnings.map((w) => translateMessage(w));
     if (r.changed.length) notes.unshift(tn(r.changed.length, "Imported metrics for {n} glyph.", "Imported metrics for {n} glyphs."));
@@ -1152,9 +1173,9 @@ export default function App() {
   // ---------- Import features (.fea) ----------
   const [featureDialog, setFeatureDialog] = useState<{ path: string; preview: FeatureImportPreview } | null>(null);
 
-  const importFeatures = useCallback(async () => {
+  const importFeatures = useCallback(async (given?: unknown) => {
     if (!font) return;
-    const path = await pickFeaFile();
+    const path = typeof given === "string" ? given : await pickFeaFile();
     if (!path) return;
     try {
       const preview = await backend.previewFeatureImport(path);
@@ -1238,6 +1259,7 @@ export default function App() {
     if (!font || !featureDialog) return;
     const r = await backend.importFeatures(featureDialog.path);
     setFeatureDialog(null);
+    setImportRequest(null);
     onCommitted(r.status);
     setToast({ kind: "info", text: t("Imported features.") });
   }, [font, featureDialog, onCommitted]);
@@ -1682,8 +1704,12 @@ export default function App() {
     }
     const plan = imageDropPlan(paths, font.glyphs.map((g) => g.name), target);
     const unmatched = plan.unmatched.map((p) => t("{file}: no glyph has that name; drop a single image on a cell to choose one.", { file: fileName(p) }));
+    await placeDrops(plan.drops, unmatched);
+  };
+  const placeDrops = async (drops: { glyph: string; file: string }[], unmatched: string[] = []) => {
+    if (!font) return;
     try {
-      const r = plan.drops.length ? await backend.dropImagesOnGlyphs(font.masterId, plan.drops) : null;
+      const r = drops.length ? await backend.dropImagesOnGlyphs(font.masterId, drops) : null;
       if (r) {
         onStructureChanged(r.status);
         bumpVersions(r.placed);
@@ -1696,6 +1722,16 @@ export default function App() {
     } catch (e) {
       fail(e);
     }
+  };
+  const importedDrawings = async (r: DrawingsResult) => {
+    if (!font) return;
+    setImportRequest(null);
+    onStructureChanged(r.status);
+    const notes = r.warnings.map((w) => translateMessage(w));
+    if (r.changed.length) notes.unshift(tn(r.changed.length, "Imported outlines into {n} glyph.", "Imported outlines into {n} glyphs."));
+    if (notes.length) setToast({ kind: "info", text: notes.join(" ") });
+    bumpVersions(r.changed);
+    await refreshAll(font.masterId);
   };
   // The drag listener is set up once; after each render it reads the current handler.
   useEffect(() => {
@@ -1837,7 +1873,7 @@ export default function App() {
   const run = shortcutCommands({
     showNewFont,
     open,
-    importSource,
+    importSource: showImport,
     save,
     saveAs,
     active,
@@ -2079,7 +2115,7 @@ export default function App() {
     newProject,
     fail,
     openProject,
-    importSource,
+    importSource: showImport,
     font,
     importSvgFiles,
     importMetrics,
@@ -2301,7 +2337,19 @@ export default function App() {
       {glyphSets && !welcoming && newLayout && (
         <NewFontDialog page sets={glyphSets} onCancel={() => setGlyphSets(null)} onCreate={createFont} />
       )}
-      <div className="app-body" hidden={(welcoming || !!glyphSets) && newLayout}>
+      {importRequest && !glyphSets && !welcoming && newLayout && (
+        <ImportPage request={importRequest} font={font} glyph={activeGlyph} plugins={plugins.filter((p) => p.imports)} drop={importDropRef}
+          onCancel={() => setImportRequest(null)}
+          onChooseFont={(folder) => { importSource(folder); }}
+          onFontPath={(path) => { openAny(path); }}
+          onMetrics={importMetrics}
+          onFeatures={importFeatures}
+          onPlugin={(p) => { setImportRequest(null); pluginFile(p, "import").catch(fail); }}
+          onDrawings={(r) => { importedDrawings(r).catch(fail); }}
+          onPictures={async (drops) => { await placeDrops(drops); setImportRequest(null); }}
+        />
+      )}
+      <div className="app-body" hidden={(welcoming || !!glyphSets || !!importRequest) && newLayout}>
       {font ? (
         <>
           <div className={`commandbar${newLayout ? " has-workspaces" : ""}`}>
@@ -2454,7 +2502,7 @@ export default function App() {
           onForgetRecent={(p) => setRecents(forgetRecent(p))}
           onSample={openSample}
           onTour={() => { changeOnboarding({ ...settings.onboarding, tourEnabled: true, tourStep: 0 }).then(openSample, fail); }}
-          onImport={() => importSource(false)}
+          onImport={() => { showImport(); }}
           updateInfo={settings.updates.enabled || manualUpdateCheck ? updateInfo : null}
           onHandbook={(section) => { openExternal(section ? `${HANDBOOK_URL}#${section}` : HANDBOOK_URL).catch(fail); }}
           onShortcuts={() => openSettingsAt("shortcuts")}

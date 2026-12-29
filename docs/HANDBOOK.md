@@ -1174,6 +1174,8 @@ Glyphs files keep bitmaps as `iColor` layers and SVG drawings as `svg` layers, i
 
 ## Import
 
+With **New layout (preview)** switched on, **Import…** (from the menu or Home) is **one page**. Pick what you are bringing in, or drop files on the page: a whole font, **drawings** (SVG, PDF, EPS or pasted SVG), **pictures to trace**, **spacing and kerning**, **OpenType features**, or **a folder of files**. Drawings and pictures are listed first, matched by file name; change any match, and a name the font lacks is added. For drawings, **Fit to** scales each one to its letter's height (cap height, x-height, ascender or descender), keeps its size, or fills the em. A glyph that already has a drawing can have it replaced, moved to the background or skipped, with a backup layer; **Undo** takes the whole import back in one step.
+
 **File › Import…** (Ctrl+Shift+O) opens a font from another editor as a new, unsaved Kernest font. Kernest never changes the original file.
 
 - **Glyphs:** `.glyphs` (Glyphs 2 and 3) and `.glyphspackage`.

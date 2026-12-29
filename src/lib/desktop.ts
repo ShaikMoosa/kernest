@@ -156,6 +156,13 @@ export async function pickImages(): Promise<string[]> {
   return Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
 }
 
+/** A folder whose drawings and pictures the Import page lists. */
+export async function pickImportFolder(): Promise<string | null> {
+  if (!isTauri) return null;
+  const picked = await open({ directory: true, title: t("Import Folder…") });
+  return typeof picked === "string" ? picked : null;
+}
+
 /** Glyph › Add Image…: a picture to place on the layer. */
 export async function pickImage(): Promise<string | null> {
   if (!isTauri) return null;

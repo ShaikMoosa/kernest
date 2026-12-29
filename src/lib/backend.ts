@@ -1793,6 +1793,9 @@ export interface Backend {
   saveAs(path: string, format: Exclude<SaveFormat, "kernest">, version: number, master: string): Promise<{ path: string; moved: boolean }>;
   /** Pastes SVG text into one glyph's layer as one undo step. */
   importSvgText(glyph: string, masterId: string, svg: string, placement: SvgPlacement): Promise<SvgTextResult>;
+  previewDrawings(drawings: Drawing[]): Promise<DrawingPreview[]>;
+  importDrawings(drawings: Drawing[], masterId: string, options: DrawingOptions): Promise<DrawingsResult>;
+  listImportFiles(folder: string): Promise<string[]>;
   /** Imports one SVG file per glyph, matched by file name, as one undo step. */
   /** SVG, PDF or EPS files, one per glyph by name; a single unmatched file goes to `target`. */
   importSvgFiles(paths: string[], masterId: string, placement: SvgPlacement, target?: string, addMissing?: boolean): Promise<SvgFilesResult>;
@@ -2128,6 +2131,38 @@ export interface FilterResult {
 
 /** How imported SVG outlines are placed in font units (S23). */
 export type SvgPlacement = "fit-cap-height" | "keep-size" | "keep-as-is";
+
+/** What the Import page does with a glyph that already has a drawing. */
+export type Existing = "replace" | "background" | "skip";
+
+export interface Drawing {
+  path?: string;
+  text?: string;
+  glyph: string;
+  /** The bottom and top to scale between; null keeps the drawing's size. */
+  fit?: [number, number] | null;
+}
+
+export interface DrawingOptions {
+  asDrawn: boolean;
+  direction: boolean;
+  extremes: boolean;
+  existing: Existing;
+  backup: boolean;
+}
+
+export interface DrawingPreview {
+  d: string;
+  /** Left, bottom, width and height. */
+  bounds: [number, number, number, number];
+  error: string | null;
+}
+
+export interface DrawingsResult {
+  changed: string[];
+  warnings: string[];
+  status: DocStatus;
+}
 
 export interface SvgTextResult {
   warnings: string[];
@@ -2631,6 +2666,9 @@ const tauriBackend: Backend = {
   saveAsCheck: (format, version, master) => invoke("save_as_check", { format, version, master }),
   saveAs: (path, format, version, master) => invoke("save_as", { path, format, version, master }),
   importSvgText: (glyph, masterId, svg, placement) => invoke("import_svg_text", { glyph, masterId, svg, placement }),
+  previewDrawings: (drawings) => invoke("preview_drawings", { drawings }),
+  importDrawings: (drawings, masterId, options) => invoke("import_drawings", { drawings, masterId, options }),
+  listImportFiles: (folder) => invoke("list_import_files", { folder }),
   importSvgFiles: (paths, masterId, placement, target, addMissing) => invoke("import_svg_files", { paths, masterId, placement, target: target ?? null, addMissing }),
   pasteOutlines: (glyph, masterId, text, fit) => invoke("paste_outlines", { glyph, masterId, text, fit }),
   copyOutlines: (glyph, masterId) => invoke("copy_outlines", { glyph, masterId }),
@@ -3658,6 +3696,15 @@ const mockBackend: Backend = {
   },
   async saveAs() {
     throw "Saving .glyphs needs the desktop app (npm run tauri dev).";
+  },
+  async previewDrawings() {
+    return [];
+  },
+  async importDrawings() {
+    throw new Error("Importing drawings needs the desktop app.");
+  },
+  async listImportFiles() {
+    return [];
   },
   async importSvgText() {
     throw "Importing SVG needs the desktop app (npm run tauri dev).";
