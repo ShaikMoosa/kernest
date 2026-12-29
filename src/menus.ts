@@ -186,6 +186,8 @@ export interface MenuContext {
   openSettingsAt: (tab?: Tab | undefined) => void;
   /** The new layout's Files page; absent in the old layout. */
   openFiles?: () => void;
+  /** The new layout's Plug-ins page; absent when the window is used instead. */
+  openPlugins?: () => void;
   status: DocStatus;
   inGlyph: boolean;
   pasteSvg: () => void;
@@ -320,6 +322,7 @@ export function appMenus({
   setPickMasters,
   openSettingsAt,
   openFiles,
+  openPlugins,
   status,
   inGlyph,
   pasteSvg,
@@ -622,7 +625,7 @@ export function appMenus({
         { label: t("Text Preview"), onSelect: font && isTauri ? openTextPreview : undefined },
         { label: t("Glyph Info…"), onSelect: font ? () => setGlyphInfoOpen(true) : undefined },
         { label: t("Macro Panel"), shortcut: shortcutText("macro-panel"), onSelect: run["macro-panel"] },
-        { label: t("Plugin Manager"), onSelect: () => setPluginManager(true), separatorBefore: true },
+        { label: t("Plugin Manager"), onSelect: openPlugins ?? (() => setPluginManager(true)), separatorBefore: true },
         { label: t("Settings…"), shortcut: shortcutText("settings"), onSelect: () => openSettingsAt() },
       ],
     },

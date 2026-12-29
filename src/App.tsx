@@ -10,7 +10,7 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
 import { defaultPreviewText } from "./lib/previewPane";
 import { backend, DEFAULT_USER, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type NewFontSetup, type DrawingsResult, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
-import { classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
+import { pickPluginPackage, classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
 import { TitleBar } from "./components/TitleBar";
 import { menuActions, withShortcuts, type MenuAction } from "./lib/menuActions";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut, scriptActionId } from "./lib/shortcuts";
@@ -2023,7 +2023,7 @@ export default function App() {
   // Long names would crowd the tabs off the bar.
   const masterNames = font?.masters.map((m) => m.name) ?? [];
   const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
-  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "settings" ? t("Settings") : id === "files" ? t("Files") : id === "info" ? t("Font settings")
+  const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "settings" ? t("Settings") : id === "files" ? t("Files") : id === "plugins" ? t("Plug-ins") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
@@ -2107,6 +2107,15 @@ export default function App() {
   };
   // The new layout shows a page of its own (on the one last open); the old one, and a window
   // with no font, show the dialog.
+  const pluginManagerProps = {
+    plugins,
+    scripts,
+    repositories: settings.repositories ?? [],
+    onChanged: () => { reloadPlugins(); reloadScripts(); },
+    onSetEnabled: setPluginEnabled,
+    onSetRepositories: async (list: string[]) => { setSettings(await backend.setRepositories(list)); },
+    onOpenPluginsFolder: openPluginsFolder,
+  };
   const openSettingsAt = (tab?: SettingsTab) => {
     if (newLayout && font) { if (tab) setSettingsTab(tab); openTab("settings"); }
     else { setSettingsTab(tab === "editor" ? "appearance" : tab); setSettingsOpen(true); }
@@ -2170,6 +2179,7 @@ export default function App() {
     setPickMasters,
     openSettingsAt,
     openFiles: newLayout ? () => openTab("files") : undefined,
+    openPlugins: newLayout && font ? () => openTab("plugins") : undefined,
     status,
     inGlyph,
     pasteSvg,
@@ -2491,6 +2501,10 @@ export default function App() {
                 <ExportScreen key={font.path ?? font.familyName} fontPath={font.path} version={docVersion} masterId={font.masterId} visible={active === id && !comparing} onChanged={onStructureChanged}
                   onExported={() => recordMilestone("exported")} onFontInfo={() => openTab("info")} onGlyph={openGlyph} onExportUfo={() => setExportingUfo(true)} onSaveGlyphs={() => { saveAsGlyphs(); }}
                   onUpdateSpacing={() => { updateMetrics(); }} onAddDesigner={() => openInfoAt("general", t("Designer"))} />
+              ) : id === "plugins" ? (
+                // Drawn only while in front: the catalogue is read only while the page is open.
+                active === id && !comparing && <PluginManagerDialog {...pluginManagerProps} onClose={() => closeTabRemembered(id)}
+                  page={{ onInstallFile: () => { pickPluginPackage().then((path) => path ? installDropped(path).then((handled) => { if (!handled) fail(t("That isn't a plug-in package.")); }) : undefined).catch(fail); } }} />
               ) : id === "files" ? (
                 <FilesPage visible={active === id && !comparing} font={font} dirty={status.dirty} user={settings.user ?? DEFAULT_USER} onUser={changeUser}
                   onSaveAs={() => { saveAs(); }} onSaved={(path) => setToast({ kind: "info", text: t("Saved a copy: {path}", { path }) })}
@@ -2723,16 +2737,7 @@ export default function App() {
         />
       )}
       {pluginManager && (
-        <PluginManagerDialog
-          plugins={plugins}
-          scripts={scripts}
-          repositories={settings.repositories ?? []}
-          onChanged={() => { reloadPlugins(); reloadScripts(); }}
-          onSetEnabled={setPluginEnabled}
-          onSetRepositories={async (list) => { setSettings(await backend.setRepositories(list)); }}
-          onOpenPluginsFolder={openPluginsFolder}
-          onClose={() => setPluginManager(false)}
-        />
+        <PluginManagerDialog {...pluginManagerProps} onClose={() => setPluginManager(false)} />
       )}
       {pluginFilter && font && (
         <PluginFilterDialog

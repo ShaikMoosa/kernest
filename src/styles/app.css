@@ -3095,3 +3095,43 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
   .files-formats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .files-columns { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* The new layout's Plug-ins page (SMO-542). */
+.extras-page { flex: 1; min-height: 0; display: grid; grid-template-columns: 216px minmax(0, 1fr); }
+.extras-page h1, .extras-page h2, .extras-page p, .extras-page dl, .extras-page dd { margin: 0; }
+.extras-page h2 { font-size: 14px; }
+.extras-nav { display: flex; flex-direction: column; gap: var(--k-space-4); padding: var(--k-space-16) var(--k-space-8); overflow: auto; background: var(--k-bg-surface); border-inline-end: 1px solid var(--k-border-default); }
+.extras-nav h1 { font-size: 15px; padding: 0 var(--k-space-8); }
+.extras-nav p { padding: var(--k-space-8) var(--k-space-8) 0; }
+.extras-nav .text-input { flex: none; min-width: 0; margin-block: var(--k-space-4); }
+.extras-nav .list-item { flex: none; width: 100%; justify-content: space-between; text-align: start; }
+.extras-folder { margin-top: auto; align-self: flex-start; }
+.extras-main { display: flex; flex-direction: column; gap: var(--k-space-16); min-width: 0; overflow: auto; padding: var(--k-space-24); background: var(--k-bg-app); }
+.extras-main > * { flex: none; }
+.extras-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-8); }
+.extras-head h1 { font-size: 20px; line-height: 28px; }
+.extras-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--k-space-12); }
+.extras-card, .extras-box { display: flex; flex-direction: column; gap: var(--k-space-8); padding: var(--k-space-16); border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); min-width: 0; }
+.extras-card-title { display: flex; align-items: center; gap: var(--k-space-8); }
+.extras-card-title h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.extras-card-title > svg { flex: none; color: var(--k-accent-default); }
+.extras-card-foot { display: flex; align-items: center; gap: var(--k-space-8); margin-top: auto; }
+.extras-badge { padding: 2px var(--k-space-8); border-radius: 6px; background: var(--k-bg-subtle); font-size: 12px; white-space: nowrap; }
+.extras-switch { display: flex; align-items: center; gap: var(--k-space-8); font-size: 12px; }
+.extras-more { position: relative; }
+.extras-more summary { list-style: none; cursor: pointer; }
+.extras-more summary::-webkit-details-marker { display: none; }
+.extras-more > div { position: absolute; z-index: 5; inset-inline-end: 0; top: 100%; display: flex; flex-direction: column; gap: var(--k-space-4); padding: var(--k-space-8); border: 1px solid var(--k-border-default); border-radius: 8px; background: var(--k-bg-surface); box-shadow: 0 8px 24px rgb(0 0 0 / 18%); white-space: nowrap; }
+.extras-drop { display: grid; place-items: center; min-height: 112px; padding: var(--k-space-16); border: 2px dashed var(--k-border-strong); border-radius: 12px; color: var(--k-text-muted); font-size: 12px; text-align: center; }
+.extras-places { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--k-space-12); }
+.extras-places div { display: flex; align-items: center; gap: var(--k-space-8); font-size: 12px; }
+.extras-places dd { color: var(--k-text-muted); }
+.extras-source { display: flex; align-items: center; gap: var(--k-space-8); }
+.extras-source bdi { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.extras-add, .extras-own { display: flex; align-items: center; gap: var(--k-space-8); }
+.extras-add .text-input { flex: 1; }
+.extras-own p { flex: 1; }
+@media (max-width: 900px) {
+  .extras-page { grid-template-columns: 160px minmax(0, 1fr); }
+  .extras-main { padding: var(--k-space-12); }
+}

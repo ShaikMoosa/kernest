@@ -3,7 +3,7 @@ import { backend, errorMessage, isTauri, type CatalogueEntry, type PluginInfo, t
 import { askUser } from "../lib/confirm";
 import { openExternal } from "../lib/desktop";
 import { logScripts, setLogScripts } from "../lib/scriptConsole";
-import { CloseIcon } from "./Icons";
+import { CloseIcon, SparkIcon } from "./Icons";
 import { t, translateMessage } from "../lib/i18n";
 
 interface Props {
@@ -16,9 +16,12 @@ interface Props {
   onSetRepositories: (repositories: string[]) => Promise<void>;
   onOpenPluginsFolder: () => void;
   onClose: () => void;
+  /** The new layout shows this as a page, and can pick a package to install. */
+  page?: { onInstallFile: () => void };
 }
 
 type Shown = "all" | "installed" | "not";
+type View = "installed" | "browse" | "script" | "module";
 type Kind = "plugin" | "script" | "module";
 
 /** A row: something the catalogue offers, something installed, or both. */
@@ -45,6 +48,23 @@ export function pluginType(type: string): string {
   }
 }
 
+/** The page's names for the kinds, after what a plug-in does. */
+function kindName(type: string): string {
+  switch (type) {
+    case "filter": return t("Effect");
+    case "reporter": return t("Overlay");
+    case "palette": return t("Panel");
+    case "general": return t("Command");
+    case "fileformat": return t("File type");
+    default: return pluginType(type);
+  }
+}
+
+const KINDS = ["filter", "reporter", "palette", "tool", "general", "fileformat"];
+const kindsName = (type: string) => ({ filter: t("Effects"), reporter: t("Overlays"), palette: t("Panels"), tool: t("Tools"), general: t("Commands"), fileformat: t("File types") })[type] ?? type;
+/** Where each kind turns up once it is on. */
+const kindPlace = (type: string) => ({ filter: t("Filter menu"), reporter: t("View menu"), palette: t("Right panel"), tool: t("Drawing toolbar"), general: t("Script menu"), fileformat: t("File menu, Import and Export") })[type] ?? "";
+
 /** Whether version `a` is later than `b`, part by part. */
 const newer = (a: string, b: string) => {
   const [x, y] = [a, b].map((v) => v.split(/[.-]/).map((n) => Number.parseInt(n, 10) || 0));
@@ -58,7 +78,11 @@ const newer = (a: string, b: string) => {
  * SMO-74 · Plug-ins, scripts and Python modules: what is installed and what the
  * catalogues offer. The catalogues are read only while this window is open.
  */
-export function PluginManagerDialog({ plugins, scripts, repositories, onChanged, onSetEnabled, onSetRepositories, onOpenPluginsFolder, onClose }: Props) {
+export function PluginManagerDialog({ plugins, scripts, repositories, onChanged, onSetEnabled, onSetRepositories, onOpenPluginsFolder, onClose, page }: Props) {
+  const [view, setView] = useState<View>("installed");
+  const [only, setOnly] = useState<string | null>(null);
+  const [source, setSource] = useState("");
+  const [sourceError, setSourceError] = useState<string | null>(null);
   const [shown, setShown] = useState<Shown>("all");
   const [kind, setKind] = useState<Kind>("plugin");
   const [query, setQuery] = useState("");
@@ -83,11 +107,13 @@ export function PluginManagerDialog({ plugins, scripts, repositories, onChanged,
     ).finally(() => setLoading(false));
   }, []);
   useEffect(load, [load]);
+  const isPage = !!page;
   useEffect(() => {
+    if (isPage) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, isPage]);
 
   const offered = (k: Kind, name: string) => entries.find((e) => e.kind === k && e.name === name);
   const items: Item[] = [
@@ -154,6 +180,112 @@ export function PluginManagerDialog({ plugins, scripts, repositories, onChanged,
     }
     return <span className="k-caption muted">{t("Installed")} ✓</span>;
   };
+
+  const saveSources = (list: string[]) => onSetRepositories(list).then(() => { setSourceError(null); setLoading(true); load(); return true; }, (e) => { setSourceError(translateMessage(errorMessage(e))); return false; });
+
+  if (page) {
+    const installedCount = items.filter((i) => i.kind === "plugin" && i.installed !== null).length;
+    const cards = items
+      .filter((i) => view === "browse" ? !!i.entry : view === "installed" ? i.kind === "plugin" && i.installed !== null : i.kind === view)
+      .filter((i) => !only || (i.kind === "plugin" && i.type === only))
+      .filter((i) => !wanted || `${i.name} ${i.description}`.toLowerCase().includes(wanted))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const heading = { installed: t("Installed"), browse: t("Browse"), script: t("Scripts"), module: t("Modules") }[view];
+    const nav = (id: View, label: string, count?: number) => (
+      <button type="button" className={`list-item${view === id ? " is-selected" : ""}`} aria-current={view === id ? "true" : undefined} onClick={() => { setView(id); if (id === "script" || id === "module") setOnly(null); }}>
+        <span>{label}</span>{count !== undefined && <span className="muted">{count}</span>}
+      </button>
+    );
+    const card = (item: Item) => {
+      const plugin = item.plugin;
+      const update = item.installed !== null && !!item.installed && item.kind !== "module" && !!item.entry?.version && newer(item.entry.version, item.installed);
+      const removable = item.installed !== null && (item.kind === "plugin" || (item.kind === "script" && !!item.entry && item.installed !== ""));
+      return (
+        <li key={`${item.kind} ${item.name}`} className="extras-card">
+          <div className="extras-card-title">
+            <SparkIcon /><h2><bdi>{item.name}</bdi></h2>
+            {item.type && <span className="extras-badge">{item.kind === "plugin" ? kindName(item.type) : item.type}</span>}
+          </div>
+          <p className="k-caption muted" dir="auto">{item.description || t("No description.")}</p>
+          <p className="k-caption muted">{[item.installed ? t("Installed version {version}", { version: item.installed }) : "", update ? t("Catalogue version {version}", { version: item.entry!.version }) : "", item.entry?.minKernest ? t("Needs Kernest {version} or newer.", { version: item.entry.minKernest }) : ""].filter(Boolean).join(" · ")}</p>
+          <div className="extras-card-foot">
+            {plugin && <label className="extras-switch"><input type="checkbox" role="switch" className="switch" checked={plugin.enabled} aria-label={t("Use {name}", { name: item.name })} onChange={(e) => onSetEnabled(item.name, e.target.checked)} /><span>{plugin.enabled ? t("On") : t("Off")}</span></label>}
+            {(item.installed === null || update) && <button type="button" className="btn btn-secondary btn-sm" disabled={busy !== null} onClick={() => void install(item)}>{busy === item.name ? t("Installing…") : update ? t("Update") : t("Install")}</button>}
+            {!plugin && item.installed !== null && !update && <span className="k-caption muted">{t("Installed")} ✓</span>}
+            <span className="spacer" />
+            {(removable || item.entry?.homepage) && (
+              <details className="extras-more" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+                <summary className="icon-btn" aria-label={t("More for {name}", { name: item.name })}>⋯</summary>
+                <div>
+                  {item.entry?.homepage && <button type="button" className="btn btn-secondary btn-sm" onClick={() => openExternal(item.entry!.homepage).catch(fail)}>{t("Website")}</button>}
+                  {removable && <button type="button" className="btn btn-secondary btn-sm" disabled={busy !== null} onClick={() => void remove(item)}>{t("Remove")}</button>}
+                </div>
+              </details>
+            )}
+          </div>
+        </li>
+      );
+    };
+    return (
+      <div className="extras-page">
+        <nav className="extras-nav" aria-label={t("Extras")}>
+          <h1>{t("Extras")}</h1>
+          <input className="text-input" type="search" placeholder={t("Find a plug-in")} aria-label={t("Find a plug-in")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          {nav("installed", t("Installed"), installedCount)}
+          {nav("browse", t("Browse"))}
+          {nav("script", t("Scripts"))}
+          {nav("module", t("Modules"))}
+          <p className="k-caption muted">{t("Show only")}</p>
+          {KINDS.map((k) => <button key={k} type="button" className={`list-item${only === k ? " is-selected" : ""}`} aria-pressed={only === k} onClick={() => { setOnly(only === k ? null : k); if (view === "script" || view === "module") setView("installed"); }}>{kindsName(k)}</button>)}
+          <button type="button" className="btn btn-link extras-folder" disabled={!isTauri} onClick={onOpenPluginsFolder}>{t("Open folder")}</button>
+        </nav>
+        <div className="extras-main">
+          <header className="extras-head">
+            <div><h1>{heading}</h1><p className="k-caption muted">{t("Add to what Kernest can do")}</p></div>
+            <span className="spacer" />
+            <button type="button" className="btn btn-secondary" disabled={!isTauri} onClick={page.onInstallFile}>{t("Install from file…")}</button>
+            <button type="button" className="btn btn-primary" onClick={() => setView("browse")}>{t("Browse")}</button>
+          </header>
+          {loading && <output className="k-caption muted">{t("Reading the catalogue…")}</output>}
+          {problems.map((p) => <p key={p} className="notice notice-warning k-label">⚠ {translateMessage(p)}</p>)}
+          {error && <p className="notice notice-danger k-label" role="alert">{error}</p>}
+          <ul className="extras-grid" aria-label={heading}>
+            {cards.map(card)}
+            {view === "installed" && <li className="extras-drop">{t("Drop a plug-in here")}</li>}
+            {view !== "installed" && cards.length === 0 && !loading && <li className="k-caption muted">{t("Nothing here.")}</li>}
+          </ul>
+          <section className="extras-box" aria-labelledby="extras-where">
+            <h2 id="extras-where">{t("Where they appear")}</h2>
+            <dl className="extras-places">{KINDS.map((k) => <div key={k}><dt className="extras-badge">{kindName(k)}</dt><dd>{kindPlace(k)}</dd></div>)}</dl>
+          </section>
+          <section className="extras-box" aria-labelledby="extras-sources">
+            <h2 id="extras-sources">{t("Sources")}</h2>
+            <p className="k-caption muted">{t("Add only sources you trust. A plug-in can change your font and run code.")}</p>
+            {repositories.map((r) => (
+              <div key={r} className="extras-source"><bdi dir="ltr" className="k-code">{r}</bdi><button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: r })} title={t("Remove from list")} onClick={() => void saveSources(repositories.filter((x) => x !== r))}><CloseIcon size={12} /></button></div>
+            ))}
+            <form className="extras-add" onSubmit={(e) => { e.preventDefault(); if (source.trim()) void saveSources([...repositories, source.trim()]).then((ok) => { if (ok) setSource(""); }); }}>
+              <input className="text-input k-code" dir="ltr" placeholder="https://" aria-label={t("Source address")} value={source} spellCheck={false} onChange={(e) => setSource(e.target.value)} />
+              <button type="submit" className="btn btn-secondary" disabled={!source.trim()}>{t("Add source")}</button>
+            </form>
+            {sourceError && <p className="notice notice-danger k-label" role="alert">{sourceError}</p>}
+            <p className="k-caption muted">{t("Kernest goes online for the list only while this page is open.")}</p>
+          </section>
+          <section className="extras-box" aria-labelledby="extras-own">
+            <h2 id="extras-own">{t("Make your own")}</h2>
+            <div className="extras-own">
+              <p className="k-caption muted">{t("Start from a template for each kind.")}</p>
+              <button type="button" className="btn btn-secondary" disabled={!isTauri} onClick={() => backend.openTemplatesFolder().catch(fail)}>{t("Templates")}</button>
+            </div>
+            <label className="check-row">
+              <input type="checkbox" checked={log} onChange={(e) => { setLog(e.target.checked); setLogScripts(e.target.checked); }} />
+              <span className="k-body">{t("Also write script and plug-in output to the log file")}</span>
+            </label>
+          </section>
+        </div>
+      </div>
+    );
+  }
 
   const segment = <T extends string>(value: T, current: T, pick: (v: T) => void, label: string) => (
     <button key={value} type="button" aria-pressed={current === value} className={`segment${current === value ? " is-selected" : ""}`} onClick={() => pick(value)}>{label}</button>

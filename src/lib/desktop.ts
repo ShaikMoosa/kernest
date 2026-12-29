@@ -163,6 +163,13 @@ export async function pickImportFolder(title?: string): Promise<string | null> {
   return typeof picked === "string" ? picked : null;
 }
 
+/** A plug-in package to install: a zip, or the plugin.json in its folder. */
+export async function pickPluginPackage(): Promise<string | null> {
+  if (!isTauri) return null;
+  const picked = await open({ title: t("Install from file…"), filters: [{ name: t("Plug-ins"), extensions: ["zip", "json"] }] });
+  return typeof picked === "string" ? picked : null;
+}
+
 /** Glyph › Add Image…: a picture to place on the layer. */
 export async function pickImage(): Promise<string | null> {
   if (!isTauri) return null;

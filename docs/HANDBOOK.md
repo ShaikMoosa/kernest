@@ -1265,6 +1265,8 @@ the network for the catalogue only while this window is open. You can add more
 repositories there, one address each; add only ones you trust. You can also drag a
 plug-in's folder, `plugin.json` or `.zip` onto the window to install it.
 
+With **New layout (preview)** switched on and a font open, **Plugin Manager** is a page in a tab of its own. Installed plug-ins are cards with an on/off switch, and **⋯** removes one or opens its website. Down the side are **Installed**, **Browse**, **Scripts**, **Modules** and a filter for each kind. **Install from file…** takes a `.zip` or a `plugin.json`. Below are where each kind appears, your **Sources**, and the plug-in **Templates**.
+
 ### Settings
 
 With **New layout (preview)** switched on and a font open, Settings is a page in a tab of its own instead of a window. Its pages are down the side: **Look**, **Glyph editor**, **Files and backups**, **Shortcuts**, **Sample texts**, **Plug-ins and scripts** and **Updates**, then **Python** and **Glyph data** under **For experts**. **Find a setting** lists the pages and settings that match what you type; click a setting to go to it. **Look** has pictures for the theme (**Follow Windows**, **Light**, **Dark**), then the interface size, the handle size (**Points**), the language, **Simple** or **Everything**, Unicode under letters, **Show tips while I work** (the guided tour), the main canvas colours, the dark-mode choices, your sample text groups, snapping and text width. **Glyph editor** has the handle size, snapping and text width again, with every canvas colour and **Restore standard appearance**. Changes apply straight away. Close the page like any tab. With no font open, Settings is still a window.
