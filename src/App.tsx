@@ -66,6 +66,8 @@ import { PluginFilterDialog } from "./components/PluginFilterDialog";
 import { PluginManagerDialog } from "./components/PluginManagerDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { WelcomePage } from "./components/WelcomePage";
+import { HomePage } from "./components/HomePage";
+import { saveHomeCard } from "./lib/homeCards";
 import { CompareDialog, type CompareValue, CompareMastersDialog, type Section as CompareSection } from "./components/CompareDialog";
 import { MastersCompare } from "./components/MastersCompare";
 import { MastersMap } from "./components/MastersMap";
@@ -931,6 +933,10 @@ export default function App() {
   }, [docVersion, versions, font?.path, sendFontState]);
   const [lastGlyph, setLastGlyph] = useState<string | null>(null);
   if (activeGlyph && activeGlyph !== lastGlyph) setLastGlyph(activeGlyph);
+  // Home's card for this font: noted while it is open, so Home never opens a font to draw it.
+  useEffect(() => {
+    if (font?.path) saveHomeCard(font.path, font, recents.map((r) => r.path), activeGlyph ?? undefined);
+  }, [font, activeGlyph, recents]);
   // /Placeholder in a sample string there stands for the glyph last edited.
   useEffect(() => {
     if (!activeGlyph) return;
@@ -2425,6 +2431,28 @@ export default function App() {
             </div>
           ))}
         </>
+      ) : newLayout ? (
+        <HomePage
+          recents={recents}
+          onNew={showNewFont}
+          onOpen={open}
+          onOpenGlyphs={openGlyphsFile}
+          onOpenPackage={openGlyphsPackage}
+          onOpenUfo={openUfo}
+          onOpenProject={() => { openProject().catch(fail); }}
+          onOpenRecent={openAny}
+          onContinue={(path, glyph) => { openAny(path).then((view) => { if (glyph && view && view.glyphs.some((g) => g.name === glyph)) openGlyph(glyph); }, fail); }}
+          onForgetRecent={(p) => setRecents(forgetRecent(p))}
+          onSample={openSample}
+          onTour={() => { changeOnboarding({ ...settings.onboarding, tourEnabled: true, tourStep: 0 }).then(openSample, fail); }}
+          onImport={() => importSource(false)}
+          updateInfo={settings.updates.enabled || manualUpdateCheck ? updateInfo : null}
+          onHandbook={(section) => { openExternal(section ? `${HANDBOOK_URL}#${section}` : HANDBOOK_URL).catch(fail); }}
+          onShortcuts={() => openSettingsAt("shortcuts")}
+          onWhatsNew={() => { openExternal(`${REPO_URL}/releases/latest`).catch(fail); }}
+          onSettings={() => openSettingsAt()}
+          onPlugins={() => openSettingsAt("plugins")}
+        />
       ) : (
         <StartWindow
           recents={recents}

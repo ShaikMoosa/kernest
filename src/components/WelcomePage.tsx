@@ -74,7 +74,7 @@ export function WelcomePage({ appearance, theme, language, onAppearance, onCompl
         </div>
         {error && <p role="alert" className="notice notice-danger">{error}</p>}
         <footer>
-          <label className="check-row" title={t("You can restart the tour from Help at any time.")}><input type="checkbox" checked={atLaunch} onChange={(e) => { setAtLaunch(e.target.checked); setShowStartAtLaunch(e.target.checked); }} /><span className="k-body">{t("Show Start Window at launch")}</span></label>
+          <label className="check-row" title={t("You can restart the tour from Help at any time.")}><input type="checkbox" checked={atLaunch} onChange={(e) => { setAtLaunch(e.target.checked); setShowStartAtLaunch(e.target.checked); }} /><span className="k-body">{t("Show Home when Kernest opens")}</span></label>
           <span className="spacer" />
           <button type="button" className="btn btn-link" disabled={busy} onClick={() => complete(null)}>{t("Skip")}</button>
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t("Opening…") : t("Continue")}</button>

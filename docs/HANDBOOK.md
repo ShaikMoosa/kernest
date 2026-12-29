@@ -27,6 +27,8 @@ With **New layout (preview)** switched on, Welcome is one page under the menu ba
 
 The **Start window** lists your recent fonts by file name and folder; type in the search box and use ↑/↓ and Enter to open one. Its side panel links to this Handbook, the keyboard shortcuts and what's new, and shows "Up to date" when update checks are on. Untick **Show at launch** (here or in the Welcome window) and Kernest reopens your most recent font when it starts instead. Right-click a font to open it, show it in Explorer or remove it from the list.
 
+With **New layout (preview)** switched on, the Start window is **Home**. Each recent font is a card with a few of its letters; its **···** menu (or a right-click) has **Open**, **Show in Explorer** and **Remove from list**. **Continue where you stopped** says which glyph you were drawing and which are still empty, shows how many are drawn, and **Continue** opens the font at that glyph. A card gets its letters and its line once you have opened the font with the new layout on. **Find a font** filters the cards, and Enter opens the first. Down the side are **Projects**, **Sample font**, **First font in 6 steps**, the Handbook, shortcuts, what is new and **Settings**. Drop a font anywhere on the window to open it.
+
 ### The New Font wizard
 
 **New Font** opens a four-step setup:
