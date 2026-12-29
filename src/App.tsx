@@ -740,7 +740,12 @@ export default function App() {
     if (!newLayout) return;
     setImportRequest(null);
     setGlyphSets(null);
-    if (welcoming) changeOnboarding({ ...settings.onboarding, welcomeDone: true }).catch(fail);
+    if (!welcoming) return;
+    // Leaving a first launch's Welcome this way is Skip: its defaults apply. A Welcome
+    // reopened from Help has been answered before, so those answers stay.
+    const first = !settings.onboarding.experience;
+    if (first) setSimpleMode(true);
+    changeOnboarding({ ...settings.onboarding, welcomeDone: true, ...(first && { experience: "beginner" as const, tourEnabled: false, tourStep: 0 }) }).catch(fail);
   });
   /** A menu's switch to the grid or a tab: it shows, not behind a page. */
   const showTab = useCallback((tab: SetStateAction<string | null>) => { uncover(); setActive(tab); }, [uncover]);
