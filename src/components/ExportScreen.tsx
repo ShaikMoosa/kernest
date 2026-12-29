@@ -5,7 +5,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { backend, errorMessage, isTauri, type DocStatus, type ExportFormats, type PlannedFile, type UfoExportReport } from "../lib/backend";
 import { t, tn, translateMessage } from "../lib/i18n";
 import { useFace } from "../lib/useFace";
-import { fileName, kb, useExport, WOFF_LABEL } from "../lib/useExport";
+import { kb, useExport, WOFF_LABEL } from "../lib/useExport";
 import { FolderIcon } from "./Icons";
 import { QualityDialog } from "./QualityDialog";
 import { Switch } from "./ui/Switch";
@@ -85,12 +85,14 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
 
   const instances = allInstances ? "" : JSON.stringify(selectedInstances);
   const empty = x.nothing;
+  // Export all asks each font for its own variable font, as the export does.
+  const variable = everyFont ? x.variable : wantVariable;
   useEffect(() => {
     if (!visible || empty) return;
     let live = true;
-    backend.exportPlan(wantVariable, usedStatics, used, instances ? JSON.parse(instances) : []).then((files) => { if (live) setPlan(files); }, () => { if (live) setPlan([]); });
+    backend.exportPlan(variable, usedStatics, used, instances ? JSON.parse(instances) : [], everyFont).then((files) => { if (live) setPlan(files); }, () => { if (live) setPlan([]); });
     return () => { live = false; };
-  }, [visible, version, empty, wantVariable, usedStatics, used.ttf, used.otf, used.woff2, used.woff, used.afm, instances]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible, version, empty, variable, usedStatics, used.ttf, used.otf, used.woff2, used.woff, used.afm, instances, everyFont, x.others, x.seen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A few of the font's own letters: a missing one would be drawn by another font.
   useEffect(() => {
@@ -114,7 +116,9 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
   const count = chosen.length + sources;
   const desktop = chosen.some((f) => f.format === "ttf" || f.format === "otf");
   const web = chosen.some((f) => f.format === "woff2" || f.format === "woff");
-  const sizes = new Map((report?.files ?? []).map((f) => [fileName(f.path), f.bytes]));
+  // By path inside the export folder, as the list names them.
+  const folder = x.dir.trim().replace(/\\/g, "/").replace(/\/+$/, "");
+  const sizes = new Map((report?.files ?? []).map((f) => [f.path.replace(/\\/g, "/").slice(folder.length + 1), f.bytes]));
   const written = (report?.files.length ?? 0) + (ufo?.files.length ? 1 : 0);
   const styles = usedStatics ? x.staticStyles : [];
 
@@ -122,26 +126,18 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
 
   async function exportAll() {
     setUfo(null);
-    let first: string | undefined;
-    if (chosen.length) {
-      const result = await x.run([...skipped]);
-      if (!result) return;
-      first = result.files[0]?.path;
-    }
+    x.reset();
+    const result = chosen.length ? await x.run([...skipped]) : null;
+    if (chosen.length && !result) return;
+    let first = result?.files[0]?.path;
     if (source) {
-      if (!x.dir.trim()) return x.setError(t("Choose a folder to export to."));
-      try {
-        const result = await backend.exportUfo(x.dir.trim());
-        setUfo(result);
-        first ??= result.files[result.files.length - 1];
-        if (result.files.length) onExported();
-      } catch (e) {
-        return x.setError(errorMessage(e));
-      }
+      const sourceResult = await x.runSource();
+      if (!sourceResult) return;
+      setUfo(sourceResult);
+      first ??= sourceResult.files[sourceResult.files.length - 1];
     }
     if (!first) return;
-    if (after.install && desktop) await x.trial("user", true);
-    if (after.browser && web) await x.trial("web", true);
+    if (result) await x.after(result.files, { install: after.install && desktop, browser: after.browser && web });
     if (after.folder) revealItemInDir(first).catch((e) => x.setError(errorMessage(e)));
   }
 

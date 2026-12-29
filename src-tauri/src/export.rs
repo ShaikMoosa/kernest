@@ -6,9 +6,10 @@ use kernest_export::{
     export, planned_files, ExportOptions, ExportReport, PlannedFile, UfoExportOptions,
     UfoExportReport,
 };
+use tauri::State;
 
 use crate::commands::{doc_mut, lock, CmdResult};
-use crate::docs::Doc;
+use crate::docs::{Doc, Documents};
 
 /// The options of an export from the Export dialog; `assets_dir` is left to the
 /// caller, as each font has its own.
@@ -119,27 +120,35 @@ fn export_without(
         .unwrap_or(0);
     let temp = std::env::temp_dir().join(format!("kernest-export-{stamp}"));
     opts.out_dir = temp.clone();
-    let result = export(font, &opts).and_then(|report| keep_chosen(report, &dir, skip));
+    let result = export(font, &opts).and_then(|report| keep_chosen(report, &temp, &dir, skip));
     let _ = std::fs::remove_dir_all(&temp);
     result
 }
 
-/// Copies the files of `report` that aren't in `skip` into `dir`.
-fn keep_chosen(mut report: ExportReport, dir: &Path, skip: &[String]) -> CmdResult<ExportReport> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
+/// Copies the files of `report`, built in `built`, that aren't in `skip` into `dir`.
+/// Both name files by their path inside the folder, as `planned_files` does, so
+/// the folders an "Export Folder" parameter makes are kept.
+fn keep_chosen(
+    mut report: ExportReport,
+    built: &Path,
+    dir: &Path,
+    skip: &[String],
+) -> CmdResult<ExportReport> {
     let mut kept = Vec::new();
     for mut file in std::mem::take(&mut report.files) {
         let from = PathBuf::from(&file.path);
-        let Some(name) = from.file_name() else {
-            continue;
-        };
-        if skip
-            .iter()
-            .any(|s| name.to_string_lossy().eq_ignore_ascii_case(s))
-        {
+        let inside = from
+            .strip_prefix(built)
+            .map_err(|_| format!("{} was built outside the export", from.display()))?;
+        let name = inside.to_string_lossy().replace('\\', "/");
+        if skip.iter().any(|s| name.eq_ignore_ascii_case(s)) {
             continue;
         }
-        let to = dir.join(name);
+        let to = dir.join(inside);
+        if let Some(folder) = to.parent() {
+            std::fs::create_dir_all(folder)
+                .map_err(|e| format!("Couldn't create {}: {e}", folder.display()))?;
+        }
         std::fs::copy(&from, &to).map_err(|e| format!("could not write {}: {e}", to.display()))?;
         file.path = to.display().to_string();
         kept.push(file);
@@ -149,10 +158,13 @@ fn keep_chosen(mut report: ExportReport, dir: &Path, skip: &[String]) -> CmdResu
 }
 
 /// The files an export with these choices would write, for the Export screen.
+/// With `every_font`, those of every open font, as Export all writes them.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub fn export_plan(
     state: Doc,
+    docs: State<Documents>,
+    every_font: Option<bool>,
     variable: bool,
     statics: bool,
     ttf: bool,
@@ -162,11 +174,19 @@ pub fn export_plan(
     afm: bool,
     instances: Option<Vec<String>>,
 ) -> CmdResult<Vec<PlannedFile>> {
-    let font = {
-        let mut guard = lock(&state)?;
-        doc_mut(&mut guard)?.font.clone()
+    let fonts = if every_font == Some(true) {
+        docs.with_fonts()
+            .into_iter()
+            .map(|(_, font, _)| font)
+            .collect()
+    } else {
+        let font = {
+            let mut guard = lock(&state)?;
+            doc_mut(&mut guard)?.font.clone()
+        };
+        let instances = instances.unwrap_or_default();
+        vec![kernest_core::presets::select_instances(&font, &instances)?]
     };
-    let font = kernest_core::presets::select_instances(&font, &instances.unwrap_or_default())?;
     let opts = ExportOptions {
         ttf,
         otf,
@@ -175,7 +195,7 @@ pub fn export_plan(
         afm,
         ..ExportOptions::ttf(variable, statics, PathBuf::new())
     };
-    Ok(planned_files(&font, &opts))
+    Ok(fonts.iter().flat_map(|f| planned_files(f, &opts)).collect())
 }
 
 #[tauri::command]
@@ -271,5 +291,29 @@ mod tests {
             .files
             .iter()
             .all(|f| Path::new(&f.path).starts_with(dir.path())));
+    }
+
+    #[test]
+    fn leaving_a_file_out_keeps_the_export_folder() {
+        let mut font = kernest_core::sample::sample_font();
+        font.info
+            .custom_parameters
+            .push(kernest_core::CustomParameter {
+                name: "Export Folder".into(),
+                value: "Fonts".into(),
+                disabled: false,
+            });
+        let dir = tempfile::tempdir().unwrap();
+        let mut opts = ExportOptions::ttf(false, true, dir.path());
+        opts.woff2 = true;
+        let names: Vec<String> = planned_files(&font, &opts)
+            .into_iter()
+            .map(|f| f.file)
+            .collect();
+        assert!(names[0].starts_with("Fonts/"), "{names:?}");
+        let report = export_without(&font, opts, &names[..1]).unwrap();
+        assert!(!dir.path().join(&names[0]).exists());
+        assert!(dir.path().join(&names[1]).exists());
+        assert_eq!(report.files.len(), names.len() - 1);
     }
 }

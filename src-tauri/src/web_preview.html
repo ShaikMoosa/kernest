@@ -67,11 +67,11 @@
     if (!list.length) return;
     current = Math.min(current, list.length - 1);
     const c = list[current];
-    $("faces").textContent = `@font-face { font-family: "KernestPreview"; src: url("fonts/${c.file}?v=${version}") format("woff2"); }\n` +
+    $("faces").textContent = `@font-face { font-family: "KernestPreview"; src: url("fonts/${c.file}?v=${version}") format("${c.file.split(".").pop()}"); }\n` +
       `.sample, .waterfall .text, .para { font-variation-settings: ${c.css}; }`;
     $("styles").innerHTML = list.map((x, i) => `<button type="button" aria-pressed="${i === current}" data-i="${i}">${esc(x.name)}</button>`).join("");
     const fam = data.family.replace(/"/g, "");
-    $("css").textContent = `@font-face { font-family: "${fam}";\n  src: url("fonts/${c.file}") format("woff2"); }\nbody { font-family: "${fam}";${c.css !== "normal" ? ` font-variation-settings: ${c.css};` : ""} }  /* Shift+reload bypasses the cache */`;
+    $("css").textContent = `@font-face { font-family: "${fam}";\n  src: url("fonts/${c.file}") format("${c.file.split(".").pop()}"); }\nbody { font-family: "${fam}";${c.css !== "normal" ? ` font-variation-settings: ${c.css};` : ""} }  /* Shift+reload bypasses the cache */`;
   }
   async function poll() {
     try {

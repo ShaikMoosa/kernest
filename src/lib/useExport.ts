@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { documentDir } from "@tauri-apps/api/path";
-import { backend, errorMessage, isTauri, type DocStatus, type ExportDestination, type ExportFormats, type ExportPreset, type ExportReport, type FontInfo } from "./backend";
+import { backend, errorMessage, isTauri, type DocStatus, type ExportDestination, type ExportedFile, type ExportFormats, type ExportPreset, type ExportReport, type FontInfo, type UfoExportReport } from "./backend";
 import { openExternal } from "./desktop";
 import { t, tn } from "./i18n";
 
@@ -48,6 +48,24 @@ function saveFormats(f: ExportFormats) {
 export const kb = (n: number) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`);
 export const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
+/** One file for each name, the `best` format when there are two. */
+function oneEach(files: ExportedFile[], best: string, other: string): ExportedFile[] {
+  const picked = new Map<string, ExportedFile>();
+  for (const format of [best, other]) {
+    for (const file of files.filter((f) => f.format === format)) {
+      const name = file.path.slice(0, -format.length);
+      if (!picked.has(name)) picked.set(name, file);
+    }
+  }
+  return [...picked.values()];
+}
+
+/** Static fonts where there are any: beside them, a variable font of the same family clashes. */
+const staticFirst = (files: ExportedFile[]) => (files.some((f) => f.kind === "static") ? files.filter((f) => f.kind === "static") : files);
+
+const webNote = (url: string) => t("The web preview is open at {url}. Use Preview in browser again after changes; the page reloads the fonts by itself.", { url });
+const installedNote = (styles: string[]) => t("Installed for you: {styles}. Restart apps that were already open to see them.", { styles: styles.join(", ") });
+
 interface Options {
   fontPath: string | null;
   version: number;
@@ -69,7 +87,17 @@ export function useExport({ fontPath, version, onChanged, onExported, variableAl
   // SMO-465: the fonts open in other windows can be exported in the same run.
   const [others, setOthers] = useState(0);
   const [everyFont, setEveryFont] = useState(false);
-  useEffect(() => { backend.openFonts().then((f) => setOthers(f.length), () => setOthers(0)); }, []);
+  // Asked again when this window comes back to the front: fonts may have been
+  // opened, closed or edited in the others meanwhile.
+  const [seen, setSeen] = useState(0);
+  useEffect(() => {
+    const look = () => setSeen((n) => n + 1);
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
+  }, []);
+  useEffect(() => {
+    backend.openFonts().then((f) => { setOthers(f.length); if (!f.length) setEveryFont(false); }, () => setOthers(0));
+  }, [seen]);
   const [report, setReport] = useState<ExportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedPreset, setSelectedPreset] = useState("");
@@ -188,13 +216,13 @@ export function useExport({ fontPath, version, onChanged, onExported, variableAl
       if (kind === "web") {
         const url = await backend.webPreview();
         await openExternal(url);
-        setInstallNote(t("The web preview is open at {url}. Use Preview in browser again after changes; the page reloads the fonts by itself.", { url }));
+        setInstallNote(webNote(url));
       } else {
         const r = kind === "test" ? await backend.testInstall(instances) : await backend.installForUser(instances);
         if (!keepReport) setReport(r.report);
         setInstallNote(kind === "test"
           ? t("Loaded for this session: {styles}. Other apps see them after they refresh their font list; they go away when Kernest quits.", { styles: r.installed.join(", ") })
-          : t("Installed for you: {styles}. Restart apps that were already open to see them.", { styles: r.installed.join(", ") }));
+          : installedNote(r.installed));
       }
     } catch (e) {
       setError(errorMessage(e));
@@ -203,7 +231,64 @@ export function useExport({ fontPath, version, onChanged, onExported, variableAl
     }
   }
 
+  /** Clears what the last export said. */
+  function reset() {
+    setError(null);
+    setReport(null);
+    setInstallNote(null);
+  }
+
+  /** Writes the UFO sources and designspace. Resolves to what was written. */
+  async function runSource(): Promise<UfoExportReport | null> {
+    if (!dir.trim()) { setError(t("Choose a folder to export to.")); return null; }
+    setBusy(true);
+    try {
+      saveDir(dir.trim());
+      const result = await backend.exportUfo(dir.trim());
+      if (result.files.length) onExported?.();
+      return result;
+    } catch (e) {
+      setError(errorMessage(e));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
+   * After an export: installs and shows in the browser the files it just wrote.
+   * A step that fails is reported beside what the other one says.
+   */
+  async function after(files: ExportedFile[], { install, browser }: { install: boolean; browser: boolean }) {
+    const desktop = install ? oneEach(staticFirst(files.filter((f) => f.format === "ttf" || f.format === "otf")), "ttf", "otf") : [];
+    const web = browser ? oneEach(files, "woff2", "woff") : [];
+    if (!desktop.length && !web.length) return;
+    setBusy(true);
+    const notes: string[] = [];
+    const errors: string[] = [];
+    if (desktop.length) {
+      try {
+        notes.push(installedNote((await backend.installExported(desktop.map((f) => f.path))).installed));
+      } catch (e) {
+        errors.push(errorMessage(e));
+      }
+    }
+    if (web.length) {
+      try {
+        const url = await backend.webPreview(web.map((f) => ({ path: f.path, style: f.style, variable: f.kind === "variable" })));
+        await openExternal(url);
+        notes.push(webNote(url));
+      } catch (e) {
+        errors.push(errorMessage(e));
+      }
+    }
+    setInstallNote(notes.join(" ") || null);
+    if (errors.length) setError(errors.join(" "));
+    setBusy(false);
+  }
+
   return {
+    seen, reset, runSource, after,
     info, others, everyFont, setEveryFont, variable, setVariable, statics, setStatics, formats, setFormat, setFormats,
     dir, setDir, setDirEdited, browse, busy, report, error, setError, installNote, destinations,
     selectedPreset, presetName, setPresetName, choosePreset, savePreset,

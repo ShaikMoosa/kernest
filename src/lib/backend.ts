@@ -1728,7 +1728,9 @@ export interface Backend {
   /** Compiles a variable font and/or static fonts (TrueType) into `outDir`. */
   exportFont(variable: boolean, statics: boolean, outDir: string, options?: ExportFormats, instances?: string[], skip?: string[]): Promise<ExportReport>;
   /** The files an export with these choices would write. */
-  exportPlan(variable: boolean, statics: boolean, options: ExportFormats, instances?: string[]): Promise<PlannedFile[]>;
+  exportPlan(variable: boolean, statics: boolean, options: ExportFormats, instances?: string[], everyFont?: boolean): Promise<PlannedFile[]>;
+  /** Installs TTF and OTF files an export has just written. */
+  installExported(files: string[]): Promise<InstallReport>;
   /** Writes editable UFO sources and a designspace into `outDir`. */
   exportUfo(outDir: string, options?: UfoExportOptions): Promise<UfoExportReport>;
   /** Builds static TTFs and loads them for this Windows session only. */
@@ -1739,8 +1741,9 @@ export interface Backend {
   installForUser(instances?: string[]): Promise<InstallReport>;
   /** Quick export destinations: the per-user Fonts folder, Adobe's and the web preview's. */
   exportDestinations(): Promise<ExportDestination[]>;
-  /** Exports WOFF2 into the web preview folder and returns the local page address. */
-  webPreview(): Promise<string>;
+  /** Exports WOFF2 into the web preview folder and returns the local page address.
+   *  With `files`, shows those web fonts instead of building its own. */
+  webPreview(files?: WebFile[]): Promise<string>;
   /** Sets (or clears, with null) a metrics key such as "=n" and applies it. */
   setMetricsKey(glyph: string, masterId: string, metric: MetricName, key: string | null): Promise<LayerView>;
   /** Renames a kerning group in every glyph and pair (`leftSide`: the group a glyph has as the left of a pair). */
@@ -2167,6 +2170,12 @@ export interface QualityReport {
   errors: number;
 }
 
+export interface WebFile {
+  path: string;
+  style: string;
+  variable: boolean;
+}
+
 export interface PlannedFile {
   file: string;
   format: string;
@@ -2555,12 +2564,13 @@ const tauriBackend: Backend = {
   copyMasterShapes: (glyph, from, to) => invoke("copy_master_shapes", { glyph, from, to }),
   masterFigures: (glyph) => invoke("master_figures", { glyph }),
   exportFont: (variable, statics, outDir, options, instances, skip) => invoke("export_font", { variable, statics, outDir, ...options, instances, skip }),
-  exportPlan: (variable, statics, options, instances) => invoke("export_plan", { variable, statics, ...options, woff: options.woff === true, instances }),
+  exportPlan: (variable, statics, options, instances, everyFont) => invoke("export_plan", { variable, statics, ...options, woff: options.woff === true, instances, everyFont }),
+  installExported: (files) => invoke("install_exported", { files }),
   testInstall: (instances) => invoke("test_install", { instances }),
   testUninstall: () => invoke("test_uninstall"),
   installForUser: (instances) => invoke("install_for_user", { instances }),
   exportDestinations: () => invoke("export_destinations"),
-  webPreview: () => invoke("web_preview"),
+  webPreview: (files) => invoke("web_preview", { files }),
   exportUfo: (outDir, options) => invoke("export_ufo", { outDir, ...options }),
   setMetricsKey: (glyph, masterId, metric, key) => invoke("set_metrics_key", { glyph, masterId, metric, key }),
   renameKerningGroup: (side, old, name) => invoke("rename_kerning_group", { side, old, new: name }),
@@ -3520,6 +3530,9 @@ const mockBackend: Backend = {
   },
   async exportPlan() {
     return [];
+  },
+  async installExported() {
+    throw "Installing fonts needs the desktop app (npm run tauri dev).";
   },
   async testInstall() {
     throw "Testing in other apps needs the desktop app (npm run tauri dev).";
