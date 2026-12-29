@@ -210,7 +210,7 @@ export function ImportPage({ request, font, glyph, plugins, drop, onCancel, onCh
         <div>
           <h2>{kind === "pictures"
             ? tn(rows.length, "{n} picture to trace", "{n} pictures to trace")
-            : tn(rows.length, "{n} drawing", "{n} drawings")}</h2>
+            : tn(rows.length, "{n} drawing", "{n} drawings")} → {tn(new Set(ready.map((r) => r.glyph)).size, "{n} glyph", "{n} glyphs")}</h2>
           <p className="k-caption muted">{t("Matched by file name. Change any match before you import.")}</p>
         </div>
         <span className="spacer" />
