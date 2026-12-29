@@ -158,8 +158,8 @@ pub fn draw_notdef(font: &Font) -> Font {
             let Some(&(_, top)) = heights.iter().find(|(id, _)| *id == layer.master_id) else {
                 continue;
             };
-            // Too narrow for both edges of the box would fold it over itself.
-            if layer.width < 200.0 {
+            // The hole is 200 units narrower than the glyph: under 250 it all but closes.
+            if layer.width < 250.0 {
                 layer.width = 500.0;
             }
             let right = layer.width - 50.0;
@@ -339,7 +339,7 @@ mod tests {
         notdef.name = ".notdef".into();
         notdef.unicodes.clear();
         for layer in &mut notdef.layers {
-            layer.width = 100.0;
+            layer.width = 200.0;
         }
         font.glyphs.push(notdef);
         let drawn = draw_notdef(&font);

@@ -64,7 +64,7 @@ export function ReadyScreen({ familyName, sampleOwn, folder, files, ownFiles, we
       setCss(webCss(list));
     }, (e) => { if (live) onError(errorMessage(e)); });
     return () => { live = false; };
-  }, [files, folder, familyName]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [files, folder, familyName, onError]);
 
   // The written file itself, not the drawing: an upright static one where there is one.
   useEffect(() => {
@@ -83,7 +83,7 @@ export function ReadyScreen({ familyName, sampleOwn, folder, files, ownFiles, we
       setFace(name);
     }, (e) => { if (live) onError(errorMessage(e)); });
     return () => { live = false; if (added) document.fonts.delete(added); };
-  }, [ownFiles]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ownFiles, onError]);
 
   useEffect(() => {
     let live = true;
@@ -143,10 +143,10 @@ export function ReadyScreen({ familyName, sampleOwn, folder, files, ownFiles, we
       <section className="exs-card rdy-sizes" aria-labelledby="rdy-sizes">
         <div className="exs-card-head">
           <h3 id="rdy-sizes" className="k-body-strong">{t("How it looks at real sizes")}</h3>
-          <div className="row" role="group" aria-label={t("Background")}>
+          <fieldset className="row rdy-bg" aria-label={t("Background")}>
             <button type="button" className="btn btn-secondary btn-sm" aria-pressed={!dark} onClick={() => setDark(false)}>{t("Light")}</button>
             <button type="button" className="btn btn-secondary btn-sm" aria-pressed={dark} onClick={() => setDark(true)}>{t("Dark")}</button>
-          </div>
+          </fieldset>
         </div>
         <div className={`rdy-paper${dark ? " is-dark" : ""}`} style={{ fontFamily: face ? `"${face}"` : undefined, visibility: face ? "visible" : "hidden" }}>
           {SIZES.map((size) => (

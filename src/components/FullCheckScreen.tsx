@@ -84,6 +84,8 @@ export function FullCheckScreen(props: Props) {
   const [result, setResult] = useState<FullCheck | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Kept apart: the check that follows a fix must not wipe out why the fix failed.
+  const [fixError, setFixError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [selected, setSelected] = useState("");
   const [ignored, setIgnored] = useState<ReadonlySet<string>>(new Set());
@@ -112,14 +114,14 @@ export function FullCheckScreen(props: Props) {
   }, [visible, fixing, request, variable, statics, formats, instances, leaveEmpty, profile]);
 
   const fix = useCallback(async (kinds: ("direction" | "notdef" | "spacing")[]) => {
-    setBusy(true); setFixing(true); setError(null);
+    setBusy(true); setFixing(true); setError(null); setFixError(null);
     try {
       for (const kind of kinds) {
         // Waited for, so the next check reads the last fix too.
         await onChanged(kind === "spacing" ? (await backend.updateMetrics()).status : await backend.fixCheck(kind));
       }
     } catch (e) {
-      setError(errorMessage(e));
+      setFixError(errorMessage(e));
     } finally {
       setBusy(false);
       setFixing(false);
@@ -217,7 +219,7 @@ export function FullCheckScreen(props: Props) {
             <label className="check-row"><input type="checkbox" checked={opentype || general} disabled={general} onChange={(e) => setOpentype(e.target.checked)} /> <span className="k-body">{t("OpenType rules")}</span></label>
           </fieldset>
           <span className="spacer" />
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setAgain((n) => n + 1)}>{t("Check again")}</button>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { setFixError(null); setAgain((n) => n + 1); }}>{t("Check again")}</button>
           <button type="button" className="btn btn-secondary" disabled={busy || !result?.report || !isTauri} onClick={save}>{t("Save report…")}</button>
         </aside>
 
@@ -231,6 +233,7 @@ export function FullCheckScreen(props: Props) {
           </div>
           {busy && <progress className="busy-bar" aria-label={t("Checking…")} />}
           {error && <p role="alert" className="notice notice-danger k-label">{translateMessage(error)}</p>}
+          {fixError && <p role="alert" className="notice notice-danger k-label">{translateMessage(fixError)}</p>}
           {saved && <output className="notice k-label">{t("Saved to {path}", { path: saved })}</output>}
 
           {shown.length > 0 && (
@@ -267,7 +270,8 @@ export function FullCheckScreen(props: Props) {
               <h3 className="k-body-strong">{current.title}</h3>
               <span className={`fck-level is-${current.level}`}>{levelName(current.level)}</span>
               {current.id === "notdef" && !source?.notdefLocked && (
-                <svg className="fck-box" viewBox="0 0 120 160" role="img" aria-label={t("The box that would be drawn")}>
+                <svg className="fck-box" viewBox="0 0 120 160">
+                  <title>{t("The box that would be drawn")}</title>
                   <path fillRule="evenodd" d="M25 20h70v120H25z M33 28v104h54V28z" />
                 </svg>
               )}
