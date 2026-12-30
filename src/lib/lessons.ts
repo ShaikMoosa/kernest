@@ -34,7 +34,7 @@ export const lessons = (): Lesson[] => [
   { id: "colour", title: t("Colour fonts"), minutes: 3, tryIt: t("Open Colour palettes"), parts: [
     { heading: t("What they are"), text: t("A colour letter is made of layers, each filled with a colour or a gradient. Apps that can't show colour use the ordinary black outline instead.") },
     { heading: t("A palette first"), text: t("Open Colour palettes under Font and choose Add palette. Changing a colour in a palette changes every letter that uses it.") },
-    { heading: t("Then the layers"), text: t("Open a letter and add a colour layer from the + menu. The first starts as a copy of the outline. Draw each layer like any other; they stack from the bottom up.") },
+    { heading: t("Then the layers"), text: t("Open a letter, choose Add in the bar under it, then Colour layer. The first starts as a copy of the outline. Draw each layer like any other; they stack from the bottom up.") },
     { heading: t("Share it"), text: t("Copy colours to… gives other letters the same paint. Export as usual: the colours go into the font file. Look at it on a light and a dark background first.") },
   ] },
 ];

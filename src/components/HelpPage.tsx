@@ -51,8 +51,14 @@ export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, i
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState<LessonId | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  // For the keyboard and screen readers, a lesson starts at its title.
-  useEffect(() => { if (reading) titleRef.current?.focus(); }, [reading]);
+  const cards = useRef<Partial<Record<LessonId, HTMLButtonElement | null>>>({});
+  const back = useRef<LessonId | null>(null);
+  // For the keyboard and screen readers, a lesson starts at its title, and
+  // "All lessons" goes back to that lesson's card.
+  useEffect(() => {
+    if (reading) titleRef.current?.focus();
+    else if (back.current) { cards.current[back.current]?.focus(); back.current = null; }
+  }, [reading]);
   useEffect(() => {
     let live = true;
     import("../../docs/HANDBOOK.md?raw").then((m) => { if (live) setHeadings(handbookPages(m.default)); }, () => {});
@@ -101,7 +107,7 @@ export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, i
           </section>
         ) : lesson ? (
           <article className="help-lesson" aria-labelledby="help-lesson-title">
-            <button type="button" className="btn btn-link" onClick={() => setReading(null)}>{t("All lessons")}</button>
+            <button type="button" className="btn btn-link" onClick={() => { back.current = lesson.id; setReading(null); }}>{t("All lessons")}</button>
             <header>
               <h1 id="help-lesson-title" ref={titleRef} tabIndex={-1}>{lesson.title}</h1>
               <p className="k-caption muted">{t("{n} min", { n: lesson.minutes })}</p>
@@ -139,7 +145,7 @@ export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, i
               <ul className="help-lessons">
                 {all.map((l) => (
                   <li key={l.id}>
-                    <button type="button" className="extras-card" onClick={() => setReading(l.id)}>
+                    <button type="button" className="extras-card" ref={(el) => { cards.current[l.id] = el; }} onClick={() => setReading(l.id)}>
                       <span className="help-lesson-art"><svg viewBox="0 0 70 70" width="70" height="70" aria-hidden="true"><path d={art[l.id]} /></svg></span>
                       <strong>{l.title}</strong>
                       <span className="k-caption muted">{t("{n} min", { n: l.minutes })}</span>

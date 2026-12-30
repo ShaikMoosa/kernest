@@ -4927,7 +4927,7 @@ export const es: Dict = {
   "A palette first": "Primero una paleta",
   "Open Colour palettes under Font and choose Add palette. Changing a colour in a palette changes every letter that uses it.": "Abre Paletas de colores en Fuente y elige Añadir paleta. Al cambiar un color de una paleta cambian todas las letras que lo usan.",
   "Then the layers": "Luego las capas",
-  "Open a letter and add a colour layer from the + menu. The first starts as a copy of the outline. Draw each layer like any other; they stack from the bottom up.": "Abre una letra y añade una capa de color desde el menú +. La primera empieza como copia del contorno. Dibuja cada capa como cualquier otra; se apilan de abajo arriba.",
+  "Open a letter, choose Add in the bar under it, then Colour layer. The first starts as a copy of the outline. Draw each layer like any other; they stack from the bottom up.": "Abre una letra, elige Añadir en la barra que hay debajo y luego Capa de color. La primera empieza como copia del contorno. Dibuja cada capa como cualquier otra; se apilan de abajo arriba.",
   "Share it": "Compártela",
   "Copy colours to… gives other letters the same paint. Export as usual: the colours go into the font file. Look at it on a light and a dark background first.": "Copiar colores a… da a otras letras la misma pintura. Exporta como siempre: los colores van en el archivo de fuente. Antes míralo sobre fondo claro y oscuro.",
 };

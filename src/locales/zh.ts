@@ -4763,7 +4763,7 @@ export const zh: Dict = {
   "A palette first": "先建调色板",
   "Open Colour palettes under Font and choose Add palette. Changing a colour in a palette changes every letter that uses it.": "打开“字体”下的调色板，选择 添加调色板。改动调色板中的颜色，所有用到它的字母都会改变。",
   "Then the layers": "再加图层",
-  "Open a letter and add a colour layer from the + menu. The first starts as a copy of the outline. Draw each layer like any other; they stack from the bottom up.": "打开一个字母，从 + 菜单添加颜色图层。第一层是轮廓的副本。像其他图层一样绘制，自下而上叠放。",
+  "Open a letter, choose Add in the bar under it, then Colour layer. The first starts as a copy of the outline. Draw each layer like any other; they stack from the bottom up.": "打开一个字母，在其下方的工具栏中选择“添加”，然后选择“彩色图层”。第一层是轮廓的副本。像其他图层一样绘制，自下而上叠放。",
   "Share it": "分享",
   "Copy colours to… gives other letters the same paint. Export as usual: the colours go into the font file. Look at it on a light and a dark background first.": "将颜色复制到… 可让其他字母使用相同的填充。照常导出，颜色会写进字体文件。先在浅色和深色背景上看一看。",
 };

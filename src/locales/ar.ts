@@ -5127,7 +5127,7 @@ export const ar: Dict = {
   "A palette first": "لوحة ألوان أولًا",
   "Open Colour palettes under Font and choose Add palette. Changing a colour in a palette changes every letter that uses it.": "افتح لوحات الألوان ضمن الخط واختر إضافة لوحة. تغيير لون في اللوحة يغيّر كل حرف يستخدمه.",
   "Then the layers": "ثم الطبقات",
-  "Open a letter and add a colour layer from the + menu. The first starts as a copy of the outline. Draw each layer like any other; they stack from the bottom up.": "افتح حرفًا وأضف طبقة لون من قائمة +. تبدأ الأولى نسخة من المخطط. ارسم كل طبقة كغيرها؛ تتراكم من الأسفل إلى الأعلى.",
+  "Open a letter, choose Add in the bar under it, then Colour layer. The first starts as a copy of the outline. Draw each layer like any other; they stack from the bottom up.": "افتح حرفًا، واختر إضافة في الشريط أسفله، ثم طبقة لونية. تبدأ الأولى نسخة من المخطط. ارسم كل طبقة كغيرها؛ تتراكم من الأسفل إلى الأعلى.",
   "Share it": "شاركه",
   "Copy colours to… gives other letters the same paint. Export as usual: the colours go into the font file. Look at it on a light and a dark background first.": "انسخ الألوان إلى… يعطي حروفًا أخرى الطلاء نفسه. صدّر كالمعتاد: تدخل الألوان في ملف الخط. انظر إليه أولًا على خلفية فاتحة وأخرى داكنة.",
 };
