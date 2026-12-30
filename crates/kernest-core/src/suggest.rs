@@ -48,12 +48,21 @@ pub struct Report {
 
 /// Marked as fixed pitch, or, where the font doesn't say, every drawn letter, figure and
 /// punctuation mark has one width. Two letters alike, as n and o often are, don't count.
+/// Ligatures are left out: in a monospaced font they may span several cells.
 fn monospaced(font: &Font, master: &Master) -> bool {
     let (os2, _) = crate::os2params::at(font, &master.location, None);
     os2.is_fixed_pitch.unwrap_or_else(|| {
         let mut widths = font.glyphs.iter().filter_map(|g| {
             let category = g.category();
+            let name = g.name.as_str();
+            // A ligature is named by its parts, such as f_f, or ends in .liga.
+            let ligature = name
+                .split('.')
+                .next()
+                .is_some_and(|base| base.contains('_'))
+                || name.split('.').skip(1).any(|part| part == "liga");
             let counts = g.export
+                && !ligature
                 && (category.is_letter()
                     || matches!(category, Category::Number | Category::Punctuation));
             let layer = g.layer(&master.id).filter(|l| !l.shapes.is_empty())?;
@@ -455,6 +464,23 @@ mod tests {
         }
         let report = spacing(&font, &m);
         assert!(!report.monospaced && report.no_capitals, "{report:?}");
+    }
+
+    #[test]
+    fn a_wide_ligature_leaves_a_monospaced_font_monospaced() {
+        let m = master();
+        let mut font = sample_font();
+        for layer in font.glyphs.iter_mut().flat_map(|g| &mut g.layers) {
+            layer.width = 600.0;
+        }
+        for name in ["f_f.liga", "f_i", "ffi.liga"] {
+            let mut liga = font.glyph("I").unwrap().clone();
+            liga.name = name.into();
+            liga.unicodes.clear();
+            liga.layers.iter_mut().for_each(|l| l.width = 1200.0);
+            font.glyphs.push(liga);
+        }
+        assert!(spacing(&font, &m).monospaced);
     }
 
     #[test]
