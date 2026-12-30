@@ -277,6 +277,7 @@ fn main() {
             images::set_layer_image,
             images::drop_images_on_glyphs,
             images::add_layer_image,
+            images::trace_layer_image,
             images::layer_image_data,
             glyphs::duplicate_glyphs,
             install::test_install,

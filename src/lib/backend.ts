@@ -1981,6 +1981,8 @@ export interface Backend {
   setAnnotations(glyph: string, masterId: string, annotations: Annotation[]): Promise<LayerView>;
   setLayerImage(glyph: string, masterId: string, image: LayerImage | null): Promise<LayerView>;
   addLayerImage(glyph: string, masterId: string, file: string): Promise<LayerView>;
+  /** Adds outlines traced from the layer's picture; detail is 0 (smoothest) to 100. */
+  traceLayerImage(glyph: string, masterId: string, detail: number): Promise<LayerView>;
   layerImageData(glyph: string, masterId: string): Promise<ImageData | null>;
   /** sbix bitmaps (smallest first) and the SVG drawing of a glyph. */
   glyphPictures(glyph: string): Promise<GlyphPicture[]>;
@@ -2844,6 +2846,7 @@ const tauriBackend: Backend = {
   setAnnotations: (glyph, masterId, annotations) => invoke("set_annotations", { glyph, masterId, annotations }),
   setLayerImage: (glyph, masterId, image) => invoke("set_layer_image", { glyph, masterId, image }),
   addLayerImage: (glyph, masterId, file) => invoke("add_layer_image", { glyph, masterId, file }),
+  traceLayerImage: (glyph, masterId, detail) => invoke("trace_layer_image", { glyph, masterId, detail }),
   layerImageData: (glyph, masterId) => invoke("layer_image_data", { glyph, masterId }),
   glyphPictures: (glyph) => invoke("glyph_pictures", { glyph }),
   addGlyphBitmap: (glyph, file, ppem) => invoke("add_glyph_bitmap", { glyph, file, ppem }),
@@ -4000,6 +4003,9 @@ const mockBackend: Backend = {
     throw "Images need the desktop app (npm run tauri dev).";
   },
   async addLayerImage() {
+    throw "Images need the desktop app (npm run tauri dev).";
+  },
+  async traceLayerImage() {
     throw "Images need the desktop app (npm run tauri dev).";
   },
   async layerImageData() {
