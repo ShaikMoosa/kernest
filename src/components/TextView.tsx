@@ -18,6 +18,7 @@ import { glyphText, groupMates, pairGroups, placeAround } from "../lib/lineEdit"
 import type { LineText } from "./LineTab";
 import { useNewLayout } from "../lib/mode";
 import { PairsToCheck, useUnkerned, type CheckPair } from "./PairsToCheck";
+import { SuggestedSpacing } from "./SuggestedSpacing";
 import { Segmented } from "./ui/Segmented";
 import { EditToolbar, ViewControls, type Tool } from "./EditToolbar";
 import { loadPreset, subscribePreset } from "../lib/preset";
@@ -1358,7 +1359,8 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
         )}
         {newLayout && (
           <>
-            {!shapeOn && direction === "ltr" && <PairsToCheck pairs={unkerned} current={pairKey} metrics={{ ascender: asc, descender: desc }} onPick={pickPair} />}
+            {!shapeOn && direction === "ltr" && <PairsToCheck pairs={unkerned} current={pairKey} metrics={{ ascender: asc, descender: desc }} masterId={masterId} onPick={pickPair} onUse={(pairs) => run(() => backend.applyKerningSuggestions(masterId, pairs), "kerned")} />}
+            {!shapeOn && direction === "ltr" && <SuggestedSpacing key={masterId} masterId={masterId} version={version} metrics={{ ascender: asc, descender: desc }} onUse={(list) => run(() => backend.applySpacingSuggestions(masterId, list), "spaced")} />}
             <footer className="words-foot">
               <button type="button" className="link-btn" onClick={onOpenPairs}>{t("All kerning pairs")}</button>
               <button type="button" className="link-btn" onClick={onHelp}>? {t("Help")}</button>

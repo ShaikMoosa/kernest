@@ -80,6 +80,7 @@ pub mod smartfilter;
 pub mod stems;
 pub mod stroke;
 pub mod structure;
+pub mod suggest;
 pub mod text;
 pub mod tokens;
 pub mod transform;

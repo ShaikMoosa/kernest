@@ -4656,4 +4656,13 @@ export const zh: Dict = {
   "Dismiss group {name}": "忽略分组 {name}",
   "Dismiss": "忽略",
   "Adds to a group of {n}": { one: "加入现有分组（{n} 个）", other: "加入现有分组（{n} 个）" },
+  "Use {value} for {left} {right}": "将 {value} 用于 {left} {right}",
+  "Use": "使用",
+  "Use all {count}": "全部使用（{count}）",
+  "Suggested spacing": "建议的间距",
+  "Work out sidebearings for the rest from n, o, H and O.": "根据 n、o、H 和 O 推算其余字母的侧边距。",
+  "Review suggestions": "查看建议",
+  "No spacing to suggest.": "没有可建议的间距。",
+  "Use the spacing for {glyph}": "使用 {glyph} 的间距",
+  "Dismiss the spacing for {glyph}": "忽略 {glyph} 的间距",
 };

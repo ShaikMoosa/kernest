@@ -4820,4 +4820,13 @@ export const es: Dict = {
   "Dismiss group {name}": "Descartar el grupo {name}",
   "Dismiss": "Descartar",
   "Adds to a group of {n}": { one: "Se añade a un grupo de {n}", other: "Se añade a un grupo de {n}" },
+  "Use {value} for {left} {right}": "Usar {value} para {left} {right}",
+  "Use": "Usar",
+  "Use all {count}": "Usar los {count}",
+  "Suggested spacing": "Espaciado sugerido",
+  "Work out sidebearings for the rest from n, o, H and O.": "Calcular los márgenes laterales del resto a partir de n, o, H y O.",
+  "Review suggestions": "Revisar sugerencias",
+  "No spacing to suggest.": "No hay espaciado que sugerir.",
+  "Use the spacing for {glyph}": "Usar el espaciado de {glyph}",
+  "Dismiss the spacing for {glyph}": "Descartar el espaciado de {glyph}",
 };

@@ -9,12 +9,15 @@ use kernest_core::interpolate::{default_master, Interpolator};
 use kernest_core::kerning::{
     edit_keys, pair_value, validate_side, with_pair, EditMode, GroupSide, PairKind,
 };
+use kernest_core::suggest::{self, Spacing};
 use kernest_core::text::{parse, Token};
 use kernest_core::vertical;
 use kernest_core::{Font, KernDirection, KernPair, Layer, Metrics, MetricsKeys, Shape};
 use serde::Serialize;
 
-use crate::commands::{doc_mut, lock, status, CmdResult, DocStatus, Document};
+use crate::commands::{
+    doc_mut, ensure_glyph_unlocked, lock, status, CmdResult, DocStatus, Document,
+};
 use crate::docs::Doc;
 
 #[derive(Serialize)]
@@ -649,6 +652,79 @@ pub fn set_kerning_pair(
         &right,
         value,
     )?;
+    Ok(status(doc))
+}
+
+/// Sidebearings suggested from n, o, H and O for one master (SMO-541).
+#[tauri::command]
+pub fn suggest_spacing(state: Doc, master_id: String) -> CmdResult<Vec<Spacing>> {
+    let mut guard = lock(&state)?;
+    Ok(suggest::spacing(&doc_mut(&mut guard)?.font, &master_id))
+}
+
+/// Takes spacing suggestions (one undoable step).
+#[tauri::command]
+pub fn apply_spacing_suggestions(
+    state: Doc,
+    master_id: String,
+    suggestions: Vec<Spacing>,
+) -> CmdResult<DocStatus> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    for s in &suggestions {
+        ensure_glyph_unlocked(&doc.font, &s.name)?;
+    }
+    let next = suggest::apply_spacing(&doc.font, &master_id, &suggestions)?;
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(status(doc))
+}
+
+/// A kerning value for each pair of glyph names that looks like it needs one.
+#[tauri::command]
+pub fn suggest_kerning(
+    state: Doc,
+    master_id: String,
+    pairs: Vec<(String, String)>,
+) -> CmdResult<Vec<Option<f64>>> {
+    let mut guard = lock(&state)?;
+    Ok(suggest::kerning(
+        &doc_mut(&mut guard)?.font,
+        &master_id,
+        &pairs,
+    ))
+}
+
+/// Takes left-to-right kerning suggestions (one undoable step).
+#[tauri::command]
+pub fn apply_kerning_suggestions(
+    state: Doc,
+    master_id: String,
+    pairs: Vec<KernPair>,
+) -> CmdResult<DocStatus> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    for p in &pairs {
+        validate_side(&doc.font, &p.left)?;
+        validate_side(&doc.font, &p.right)?;
+        if !p.value.is_finite() {
+            return Err("Enter a number.".into());
+        }
+    }
+    let existing = pairs_of(&doc.font, KernDirection::Ltr, &master_id);
+    let next = suggest::apply_kerning(&existing, &pairs);
+    if doc
+        .history
+        .apply_kerning(&mut doc.font, KernDirection::Ltr, &master_id, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
     Ok(status(doc))
 }
 

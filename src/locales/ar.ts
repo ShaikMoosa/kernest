@@ -5020,4 +5020,13 @@ export const ar: Dict = {
   "Dismiss group {name}": "تجاهل المجموعة {name}",
   "Dismiss": "تجاهل",
   "Adds to a group of {n}": { zero: "يُضاف إلى مجموعة من {n} حرف", one: "يُضاف إلى مجموعة من حرف واحد", two: "يُضاف إلى مجموعة من حرفين", few: "يُضاف إلى مجموعة من {n} حروف", many: "يُضاف إلى مجموعة من {n} حرفًا", other: "يُضاف إلى مجموعة من {n} حرف" },
+  "Use {value} for {left} {right}": "استخدم {value} لـ {left} {right}",
+  "Use": "استخدام",
+  "Use all {count}": "استخدام الكل ({count})",
+  "Suggested spacing": "المسافات المقترحة",
+  "Work out sidebearings for the rest from n, o, H and O.": "حساب الهوامش الجانبية لبقية الحروف من n وo وH وO.",
+  "Review suggestions": "مراجعة الاقتراحات",
+  "No spacing to suggest.": "لا توجد مسافات لاقتراحها.",
+  "Use the spacing for {glyph}": "استخدم مسافات {glyph}",
+  "Dismiss the spacing for {glyph}": "تجاهل مسافات {glyph}",
 };
