@@ -47,6 +47,8 @@ for (const layout of ["new", "previous"]) test(`${layout} layout: open the sampl
   await step("open the sample font", async () => {
     if (fresh) {
       await page.getByRole("button", { name: "Skip" }).click();
+      // Skipping leaves "New to type design", which hides Stroke on unstroked paths.
+      await page.evaluate(() => localStorage.setItem("kernest.simpleMode", "0"));
       await page.getByRole("button", { name: "Sample font" }).click();
     } else {
       await page.getByRole("button", { name: /Explore a sample font/ }).click();
@@ -113,6 +115,42 @@ for (const layout of ["new", "previous"]) test(`${layout} layout: open the sampl
       assert.equal(moved.length, 1, "exactly one point moved");
       assert.ok(moved[0][0] > before[after.indexOf(moved[0])][0], "it moved to the right");
     });
+  });
+
+  // Issue 210: a rectangle can start inside a shape that isn't selected.
+  await step("select inside a shape, then move it whole", async () => {
+    const box = await page.locator("svg.canvas").boundingBox();
+    const inside = { x: box.x + box.width * 0.46, y: box.y + box.height * 0.76 };
+    const moved = await paths();
+    const drag = async (from, to) => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 8 });
+      await page.mouse.up();
+    };
+    await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.9);
+    // Past the point that was moved: that one alone falls inside the rectangle.
+    await drag(inside, { x: corner.x + 60, y: corner.y + 10 });
+    await page.getByText(/\b1 of \d+ nodes selected/).waitFor({ timeout: 10_000 });
+    assert.deepEqual((await paths()).map(points), moved.map(points), "nothing moved");
+
+    // Deselect first: the bar above a selected point can lie over the shape.
+    await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.9);
+    await page.mouse.click(inside.x, inside.y);
+    await page.getByText(/\b4 of \d+ nodes selected/).waitFor({ timeout: 10_000 });
+    if (fresh) {
+      const stroke = await page.getByRole("button", { name: "Stroke", exact: true }).boundingBox();
+      assert.ok(stroke.y + stroke.height < await page.evaluate(() => innerHeight), "Stroke shows without scrolling");
+    }
+    // Away from the click, so the two presses aren't read as a double-click.
+    const grab = { x: inside.x - 30, y: inside.y };
+    await drag(grab, { x: grab.x + 40, y: grab.y });
+    await eventually(async () => {
+      const now = points((await paths()).at(-1));
+      assert.ok(now.every(([x], i) => x > points(moved.at(-1))[i][0]), "every point moved right");
+    });
+    await page.keyboard.press("Control+z");
+    await eventually(async () => assert.deepEqual((await paths()).map(points), moved.map(points)));
   });
 
   await step("undo the move, then the rectangle", async () => {

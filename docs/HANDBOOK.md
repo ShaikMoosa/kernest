@@ -488,7 +488,7 @@ Choose a filter from the **Filter** menu or the **Effects** section of the panel
 
 ### Strokes and pen points
 
-A path can be drawn with a pen instead of being filled: an open stroke for a monoline design, or a closed path drawn as a ring. Select a path (any of its nodes) and use **Stroke** in the panel on the right.
+A path can be drawn with a pen instead of being filled: an open stroke for a monoline design, or a closed path drawn as a ring. Select a path (any of its nodes) and use **Stroke** in the panel on the right. In the new layout **Stroke** is at the top of the panel when the whole path is selected or already has a stroke.
 
 - **Stroke this path** gives it a 40-unit stroke. The editor then draws the stroke's outline, with the path itself as a thin line through it that you edit as usual.
 - **Width** is how thick upright strokes are and **Height** how thick level ones are; **Height same as width** gives a round pen again.
@@ -619,7 +619,7 @@ With **New layout** turned off, there is no Parts tab, and the inspector shows t
 
 In both layouts, hovering an **Align** or **Distribute** button shows the result before you click. Values apply when you press Enter or leave the field. **View › Show Sidebar**, or **Side panels** in the **View** button, hides both side panels; Kernest remembers the choice. That button also switches what the canvas shows.
 
-**Picking whole shapes.** Click inside a shape to select it; it gets handles. Drag a handle to resize (Shift keeps the proportions, Alt resizes from the centre), or drag just outside a corner to rotate (Shift turns in 15° steps). Double-click inside the shape to go back to its points. Hold Alt over another shape to see the distances to it.
+**Picking whole shapes.** Click inside a shape to select it; it gets handles. Drag inside a selected shape to move it. Drag from inside a shape that isn't selected to draw a selection rectangle. Drag a handle to resize (Shift keeps the proportions, Alt resizes from the centre), or drag just outside a corner to rotate (Shift turns in 15° steps). Double-click inside the shape to go back to its points. Hold Alt over another shape to see the distances to it.
 
 **Right-click** a shape, node or empty canvas for cut, copy, paste, duplicate, delete, flip, align, join, lock, anchors and guides. Right-click a tab to close it or the others.
 
