@@ -2185,6 +2185,8 @@ export const ar: Dict = {
   "Stroke": "خط القلم",
   "Select a path to draw it with a pen instead of filling it.": "حدد مسارًا لرسمه بقلم بدلًا من تعبئته.",
   "Stroke this path": "رسم هذا المسار بقلم",
+  "Pen stroke": "خط أداة القلم",
+  "Draw new paths with a stroke": "رسم المسارات الجديدة بخط قلم",
   "Flat": "مسطح",
   "Round": "مستدير",
   "Square": "مربع",

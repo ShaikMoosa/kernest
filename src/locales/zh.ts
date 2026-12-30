@@ -768,6 +768,8 @@ export const zh: Dict = {
   "Stroke": "描边",
   "Select a path to draw it with a pen instead of filling it.": "选择一个路径，以笔画方式绘制而不是填充。",
   "Stroke this path": "描边此路径",
+  "Pen stroke": "钢笔描边",
+  "Draw new paths with a stroke": "新路径使用描边绘制",
   "Flat": "平头",
   "Round": "圆头",
   "Square": "方头",

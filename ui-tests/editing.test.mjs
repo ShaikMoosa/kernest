@@ -47,13 +47,13 @@ for (const layout of ["new", "previous"]) test(`${layout} layout: open the sampl
   await step("open the sample font", async () => {
     if (fresh) {
       await page.getByRole("button", { name: "Skip" }).click();
-      // Skipping leaves "New to type design", which hides Stroke on unstroked paths.
-      await page.evaluate(() => localStorage.setItem("kernest.simpleMode", "0"));
       await page.getByRole("button", { name: "Sample font" }).click();
     } else {
       await page.getByRole("button", { name: /Explore a sample font/ }).click();
       await page.getByRole("button", { name: /Continue/ }).click();
     }
+    // The first run leaves "New to type design", which hides the stroke controls.
+    await page.evaluate(() => localStorage.setItem("kernest.simpleMode", "0"));
   });
 
   // A saved filter comes back without its empty lists; editing it once blanked the window.
@@ -184,6 +184,90 @@ for (const layout of ["new", "previous"]) test(`${layout} layout: open the sampl
     await eventually(async () => assert.deepEqual((await paths()).map(points), drawn.map(points)));
     await page.keyboard.press("Control+z");
     await eventually(async () => assert.deepEqual((await paths()).map(points), original.map(points)));
+  });
+
+  // Issue 210: the pen can be given a stroke before anything is drawn.
+  await step("draw with a pen stroke", async () => {
+    const box = await page.locator("svg.canvas").boundingBox();
+    const at = (x, y) => page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+    const last = async (count) => eventually(async () => {
+      const now = await paths();
+      assert.equal(now.length, count);
+      return now.at(-1);
+    });
+    await page.keyboard.press("p");
+    await page.getByLabel("Draw new paths with a stroke").check();
+    const panel = page.getByRole("region", { name: "Pen stroke" });
+    await panel.getByRole("button", { name: "Bevel" }).click();
+    await panel.getByLabel("Start cap").selectOption("round");
+    // Typed and not entered: the click on the canvas still draws with it.
+    await panel.getByLabel("Width").fill("60");
+    await at(0.2, 0.73);
+    await at(0.3, 0.79);
+    await eventually(async () => {
+      const path = await last(original.length + 1);
+      assert.equal(path.nodes.length, 2);
+      assert.deepEqual([path.stroke.width, path.stroke.join, path.stroke.startCap, path.stroke.endCap], [60, "bevel", "round", "butt"]);
+    });
+    // The path still being drawn follows a change.
+    await panel.getByLabel("End cap").selectOption("square");
+    await eventually(async () => assert.equal((await paths()).at(-1).stroke.endCap, "square"));
+    await page.keyboard.press("Escape");
+
+    await page.getByLabel("Draw new paths with a stroke").uncheck();
+    await at(0.62, 0.73);
+    await at(0.72, 0.79);
+    await eventually(async () => assert.ok(!(await last(original.length + 2)).stroke, "off: an outline"));
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("v");
+  });
+
+  await step("the unfinished pen path keeps what was set on it, and reordering ends it", async () => {
+    const box = await page.locator("svg.canvas").boundingBox();
+    const at = (x, y) => page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+    const drawn = () => eventually(async () => {
+      const now = await paths();
+      assert.equal(now.length, original.length + 3);
+      return now.at(-1);
+    });
+    await page.keyboard.press("p");
+    await page.getByLabel("Draw new paths with a stroke").check();
+    const panel = page.getByRole("region", { name: "Pen stroke" });
+    await at(0.4, 0.86);
+    await at(0.5, 0.9);
+    await drawn();
+
+    // A width set in the Stroke panel survives the next click and another pen setting.
+    await page.locator(".shapes-panel .shape-name").last().click();
+    const width = page.locator(".stroke-panel:not(.pen-stroke)").getByLabel("Width", { exact: true });
+    await width.fill("120");
+    await width.press("Enter");
+    await eventually(async () => assert.equal((await drawn()).stroke.width, 120));
+    await at(0.6, 0.86);
+    await eventually(async () => assert.equal((await drawn()).nodes.length, 3));
+    assert.equal((await drawn()).stroke.width, 120);
+    await panel.getByLabel("End cap").selectOption("round");
+    await eventually(async () => assert.equal((await drawn()).stroke.endCap, "round"));
+    assert.equal((await drawn()).stroke.width, 120);
+    // A width typed mid-path and not entered counts for the next click.
+    await panel.getByLabel("Width").fill("70");
+    await at(0.65, 0.9);
+    await eventually(async () => assert.equal((await drawn()).nodes.length, 4));
+    assert.equal((await drawn()).stroke.width, 70);
+
+    // Moving it up the list ends it: a pen setting no longer touches any path.
+    await page.getByRole("button", { name: "Move up" }).last().click();
+    await eventually(async () => assert.equal((await paths()).at(-2).stroke.width, 70));
+    const before = await paths();
+    await panel.getByLabel("Width").fill("90");
+    await panel.getByLabel("Width").press("Enter");
+    await at(0.7, 0.9);
+    await eventually(async () => assert.equal((await paths()).length, before.length + 1));
+    const after = await paths();
+    assert.deepEqual(after.slice(0, -1), before);
+    assert.equal(after.at(-1).stroke.width, 90);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("v");
   });
 
   await step("add a kerning pair", async () => {

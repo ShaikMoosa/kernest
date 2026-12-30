@@ -490,6 +490,7 @@ Choose a filter from the **Filter** menu or the **Effects** section of the panel
 
 A path can be drawn with a pen instead of being filled: an open stroke for a monoline design, or a closed path drawn as a ring. Select a path (any of its nodes) and use **Stroke** in the panel on the right. In the new layout **Stroke** is at the top of the panel when the whole path is selected.
 
+- **Draw with a stroke:** with the Pen tool on, turn on **Draw new paths with a stroke** in the right panel and set **Width**, **Height**, **Join** and the caps. Each new path is drawn with them, and changing them also changes the path you are still drawing. Turned off, the pen draws outlines as before. (Hidden for **New to type design**.)
 - **Stroke this path** gives it a 40-unit stroke. The editor then draws the stroke's outline, with the path itself as a thin line through it that you edit as usual.
 - **Width** is how thick upright strokes are and **Height** how thick level ones are; **Height same as width** gives a round pen again.
 - **Position:** where the path sits in the stroke: **Left** (the path is the stroke's left edge, as the path runs), **Centre**, **Right**, or any value from −100 to 100.
