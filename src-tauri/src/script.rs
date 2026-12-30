@@ -365,10 +365,12 @@ fn seed_plugins(from: &Path, to: &Path) {
             continue;
         }
         let dest = to.join(&name);
-        // A copy that failed is tried again next time.
-        if dest.exists() || copy_dir(&entry.path(), &dest).is_ok() {
-            seeded.push(name);
+        if !dest.exists() && copy_dir(&entry.path(), &dest).is_err() {
+            // Leave nothing half copied, so it is tried again next time.
+            let _ = std::fs::remove_dir_all(&dest);
+            continue;
         }
+        seeded.push(name);
     }
     if seeded.len() > before {
         let _ = std::fs::write(note, seeded.join("\n"));
@@ -894,6 +896,28 @@ mod tests {
         seed_plugins(&from, &to);
         assert!(!to.join("One").exists());
         assert!(to.join("Two").is_dir());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_sample_plug_in_that_fails_to_copy_is_tried_again() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let (from, to) = (root.path().join("samples"), root.path().join("Plugins"));
+        std::fs::create_dir_all(from.join("One")).unwrap();
+        std::fs::write(from.join("One").join("plugin.json"), "{}").unwrap();
+        // Held open with no sharing, so the copy fails after making the folder.
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(from.join("One").join("plugin.json"))
+            .unwrap();
+        seed_plugins(&from, &to);
+        assert!(!to.join("One").exists());
+
+        drop(lock);
+        seed_plugins(&from, &to);
+        assert!(to.join("One").join("plugin.json").is_file());
     }
 
     #[test]
