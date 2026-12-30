@@ -343,15 +343,38 @@ fn seed_samples(app: &AppHandle) {
     if scripts_from.is_dir() && !scripts_to.exists() {
         let _ = copy_dir(&scripts_from, &scripts_to);
     }
-    if plugins_from.is_dir() {
-        if let Ok(entries) = std::fs::read_dir(&plugins_from) {
-            for entry in entries.flatten() {
-                let dest = plugins_to.join(entry.file_name());
-                if entry.path().is_dir() && !dest.exists() {
-                    let _ = copy_dir(&entry.path(), &dest);
-                }
-            }
+    seed_plugins(&plugins_from, &plugins_to);
+}
+
+/// Copies each sample plug-in once, and notes it in `.seeded`: one the user has
+/// removed stays removed, and one that a later version adds still arrives.
+fn seed_plugins(from: &Path, to: &Path) {
+    let Ok(entries) = std::fs::read_dir(from) else {
+        return;
+    };
+    let note = to.join(".seeded");
+    let mut seeded: Vec<String> = std::fs::read_to_string(&note)
+        .unwrap_or_default()
+        .lines()
+        .map(String::from)
+        .collect();
+    let before = seeded.len();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !entry.path().is_dir() || seeded.contains(&name) {
+            continue;
         }
+        let dest = to.join(&name);
+        // Anything already there is the user's, a link to nowhere included.
+        if dest.symlink_metadata().is_err() && copy_dir(&entry.path(), &dest).is_err() {
+            // Leave nothing half copied, so it is tried again next time.
+            let _ = std::fs::remove_dir_all(&dest);
+            continue;
+        }
+        seeded.push(name);
+    }
+    if seeded.len() > before {
+        let _ = std::fs::write(note, seeded.join("\n"));
     }
 }
 
@@ -888,6 +911,70 @@ pub fn open_plugins_folder(app: AppHandle) -> CmdResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_removed_sample_plug_in_stays_removed() {
+        let root = tempfile::tempdir().unwrap();
+        let (from, to) = (root.path().join("samples"), root.path().join("Plugins"));
+        let sample = |name: &str| {
+            std::fs::create_dir_all(from.join(name)).unwrap();
+            std::fs::write(from.join(name).join("plugin.json"), "{}").unwrap();
+        };
+        sample("One");
+        seed_plugins(&from, &to);
+        assert!(to.join("One").join("plugin.json").is_file());
+
+        std::fs::remove_dir_all(to.join("One")).unwrap();
+        sample("Two");
+        seed_plugins(&from, &to);
+        assert!(!to.join("One").exists());
+        assert!(to.join("Two").is_dir());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_sample_plug_in_that_fails_to_copy_is_tried_again() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let (from, to) = (root.path().join("samples"), root.path().join("Plugins"));
+        std::fs::create_dir_all(from.join("One")).unwrap();
+        std::fs::write(from.join("One").join("plugin.json"), "{}").unwrap();
+        // Held open with no sharing, so the copy fails after making the folder.
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(from.join("One").join("plugin.json"))
+            .unwrap();
+        seed_plugins(&from, &to);
+        assert!(!to.join("One").exists());
+
+        drop(lock);
+        seed_plugins(&from, &to);
+        assert!(to.join("One").join("plugin.json").is_file());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_broken_link_in_a_sample_s_place_is_left_alone() {
+        let root = tempfile::tempdir().unwrap();
+        let (from, to) = (root.path().join("samples"), root.path().join("Plugins"));
+        std::fs::create_dir_all(from.join("One")).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        let (link, target) = (to.join("One"), root.path().join("elsewhere"));
+        std::fs::create_dir(&target).unwrap();
+        // A junction needs no special rights, unlike a symbolic link.
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&target)
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+        std::fs::remove_dir(&target).unwrap();
+
+        seed_plugins(&from, &to);
+        assert!(link.symlink_metadata().is_ok());
+    }
 
     #[test]
     fn manifest_parses_and_validates() {
