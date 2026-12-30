@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorMessage, type Milestone, type Onboarding, type UpdateInfo } from "../lib/backend";
 import { handbookPages, type HelpPage as Heading } from "../lib/search";
 import { matching } from "../lib/menuFilter";
 import { t, translateMessage } from "../lib/i18n";
+import { lessons, type LessonId } from "../lib/lessons";
 
 interface Props {
   visible: boolean;
@@ -20,7 +21,17 @@ interface Props {
   onWhatsNew: () => void;
   onReport: () => void;
   onAbout: () => void;
+  /** Goes to the screen a lesson talks about; nothing if the font can't, such as with no "O". */
+  onTry: (lesson: LessonId) => (() => void) | undefined;
 }
+
+/** The lesson cards' pictures: our own O, n, V and H. */
+const art: Record<LessonId, string> = {
+  overshoot: "M55.8 34.9C55.8 22.8 46.6 13.2 35 13.2S14.2 22.8 14.2 34.9 23.4 56.6 35 56.6 55.8 47.1 55.8 34.9ZM50.4 34.9C50.4 44.3 43.6 51.7 35 51.7S19.6 44.3 19.6 34.9 26.4 18.1 35 18.1 50.4 25.5 50.4 34.9Z",
+  arches: "M23.7 56H29.1V25.9H23.7ZM41.2 56H46.6V37.3C46.6 29.8 42.1 25.3 35.8 25.3 32.1 25.3 30.9 27.1 29.1 30.7V36.7C29.8 32.2 31.8 30.2 34.5 30.2 38.3 30.2 41.2 32.2 41.2 37.3Z",
+  kerning: "M16.9 13.8H22.8L37.9 56H32.1ZM53.1 13.8H47.2L32.1 56H37.9Z",
+  colour: "M19.3 56H24.8V13.8H19.3ZM45.2 56H50.7V13.8H45.2ZM24.8 37.4H45.2V32.5H24.8Z",
+};
 
 /** The checklist, in the order of the tour's steps. */
 const steps = (): { id: Milestone; title: string; hint: string }[] => [
@@ -33,11 +44,15 @@ const steps = (): { id: Milestone; title: string; hint: string }[] => [
 ];
 
 /** The new layout's Help page: first steps, the Handbook and updates (SMO-542). */
-export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, info, onToggle, onBeta, onCheck, onHandbook, onShortcuts, onWhatsNew, onReport, onAbout }: Props) {
+export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, info, onToggle, onBeta, onCheck, onHandbook, onShortcuts, onWhatsNew, onReport, onAbout, onTry }: Props) {
   const [query, setQuery] = useState("");
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reading, setReading] = useState<LessonId | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  // For the keyboard and screen readers, a lesson starts at its title.
+  useEffect(() => { if (reading) titleRef.current?.focus(); }, [reading]);
   useEffect(() => {
     let live = true;
     import("../../docs/HANDBOOK.md?raw").then((m) => { if (live) setHeadings(handbookPages(m.default)); }, () => {});
@@ -53,6 +68,10 @@ export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, i
   const done = list.filter((s) => onboarding.completed.includes(s.id)).length;
   const next = list.findIndex((s) => !onboarding.completed.includes(s.id));
   const found = query.trim() ? matching(headings, query).slice(0, 20) : null;
+  const all = lessons();
+  const lesson = all.find((l) => l.id === reading);
+  const after = lesson && all[all.indexOf(lesson) + 1];
+  const tryIt = lesson && onTry(lesson.id);
   const nav = (label: string, onClick: () => void, on = false) => <button type="button" className={`list-item${on ? " is-selected" : ""}`} aria-current={on ? "true" : undefined} onClick={onClick}>{label}</button>;
   const status = info?.available && info.latestVersion ? t("Kernest {version} is available.", { version: info.latestVersion })
     : info && !info.error ? t("You have the latest version.")
@@ -63,7 +82,7 @@ export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, i
       <nav className="extras-nav" aria-label={t("Help")}>
         <h1>{t("Help")}</h1>
         <input className="text-input" type="search" placeholder={t("Search help")} aria-label={t("Search help")} value={query} onChange={(e) => setQuery(e.target.value)} />
-        {nav(t("Start here"), () => setQuery(""), !found)}
+        {nav(t("Start here"), () => { setQuery(""); setReading(null); }, !found && !lesson)}
         {nav(t("Handbook"), () => onHandbook())}
         {nav(t("Shortcuts"), onShortcuts)}
         {nav(t("What's New"), onWhatsNew)}
@@ -80,6 +99,19 @@ export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, i
               {found.map((h) => <li key={h.anchor}><button type="button" className="list-item" onClick={() => onHandbook(h.anchor)}><span dir="ltr">{h.label}</span>{h.path && <span className="muted" dir="ltr">{h.path}</span>}</button></li>)}
             </ul>
           </section>
+        ) : lesson ? (
+          <article className="help-lesson" aria-labelledby="help-lesson-title">
+            <button type="button" className="btn btn-link" onClick={() => setReading(null)}>{t("All lessons")}</button>
+            <header>
+              <h1 id="help-lesson-title" ref={titleRef} tabIndex={-1}>{lesson.title}</h1>
+              <p className="k-caption muted">{t("{n} min", { n: lesson.minutes })}</p>
+            </header>
+            {lesson.parts.map((part) => <section key={part.heading}><h2>{part.heading}</h2><p>{part.text}</p></section>)}
+            <div className="help-lesson-foot">
+              {tryIt && <button type="button" className="btn btn-primary" onClick={tryIt}>{lesson.tryIt}</button>}
+              {after && <button type="button" className="btn btn-secondary" onClick={() => setReading(after.id)}>{t("Next lesson: {title}", { title: after.title })}</button>}
+            </div>
+          </article>
         ) : (
           <>
             <header className="extras-head">
@@ -102,6 +134,20 @@ export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, i
                 );
               })}
             </ol>
+            <section aria-labelledby="help-lessons-title">
+              <h2 id="help-lessons-title">{t("Short lessons")}</h2>
+              <ul className="help-lessons">
+                {all.map((l) => (
+                  <li key={l.id}>
+                    <button type="button" className="extras-card" onClick={() => setReading(l.id)}>
+                      <span className="help-lesson-art"><svg viewBox="0 0 70 70" width="70" height="70" aria-hidden="true"><path d={art[l.id]} /></svg></span>
+                      <strong>{l.title}</strong>
+                      <span className="k-caption muted">{t("{n} min", { n: l.minutes })}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
             <div className="help-columns">
               <section className="extras-box" aria-labelledby="help-new">
                 <h2 id="help-new">{t("What's new in {version}", { version: __APP_VERSION__ })}</h2>

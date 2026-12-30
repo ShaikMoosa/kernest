@@ -44,7 +44,7 @@ With it off, **New Font** opens a four-step setup:
 
 ### Guided tour and checklist
 
-In the new layout with a font open, **Help › Help and First Steps** is a page. It shows the six first steps as cards, with **Show me** on those still to do and **Start again** to clear them. **Search help** finds Handbook sections. The page also links to the Handbook, shortcuts, release notes, problem reports and About, and has the update settings.
+In the new layout with a font open, **Help › Help and First Steps** is a page. It shows the six first steps as cards, with **Show me** on those still to do and **Start again** to clear them. **Search help** finds Handbook sections. **Short lessons** holds four lessons, on overshoot, arches, kerning and colour fonts; each takes a few minutes, works offline and has a button to the screen it talks about. The page also links to the Handbook, shortcuts, release notes, problem reports and About, and has the update settings.
 
 If you chose the guided tour, a short six-step overlay walks the real screens: the Glyphs tab, a glyph tab, a text tab, kerning, instances and export. Each step points at the control to use; **Next** moves on without doing the work for you. A **Getting started** checklist ticks itself off as you actually create a font, draw a glyph, space glyphs, kern a pair, preview an instance and export. **Show me** jumps to the relevant screen; **End tour** hides the overlay. Restart or reset both from the **Help** menu.
 

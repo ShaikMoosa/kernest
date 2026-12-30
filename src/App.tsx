@@ -50,6 +50,7 @@ import { PreviewScreen } from "./components/PreviewScreen";
 import { HistoryActions } from "./components/HistoryActions";
 import { SearchPalette, type Place, type SettingsPlace } from "./components/SearchPalette";
 import { showFontView } from "./lib/fontView";
+import type { LessonId } from "./lib/lessons";
 import { glyphToDraw, workspaceOf, type Workspace } from "./lib/workspaces";
 import { formerNames, infoFields, infoGroups, settingsTabs } from "./lib/settingsPages";
 import { ExportDialog } from "./components/ExportDialog";
@@ -2200,12 +2201,18 @@ export default function App() {
       masters: { label: t("Add a Bold or Light master"), where: t("Masters"), onSelect: () => openInfoAt("masters") },
       board: { label: t("Change stems on many letters"), where: `${t("Glyphs")} › ${t("Board")}`, onSelect: () => showGlyphsAs("board") },
       guide: { label: t("Make letters from n, o and H"), where: `${t("Glyphs")} › ${t("Guide")}`, onSelect: () => showGlyphsAs("guide") },
-      space: { label: t("Check letter spacing"), where: t("Space"), onSelect: () => openWorkspace("space") },
-      groups: { label: t("Kerning groups"), where: `${t("Space")} › ${t("Groups")}`, onSelect: () => openTab("groups") },
+      space: { label: t("Check letter spacing"), where: t("Space|workspace"), onSelect: () => openWorkspace("space") },
+      groups: { label: t("Kerning groups"), where: `${t("Space|workspace")} › ${t("Groups")}`, onSelect: () => openTab("groups") },
       export: { label: t("Export the font"), where: t("Export"), onSelect: showExport },
       details: { label: t("Font name and credits"), where: t("Font settings"), onSelect: () => openInfoAt("general") },
     } : {}),
   });
+  const tryLesson = (lesson: LessonId): (() => void) | undefined => {
+    if (lesson === "kerning") return () => openWorkspace("space");
+    if (lesson === "colour") return () => openInfoAt("colours");
+    const name = lesson === "overshoot" ? "O" : "n";
+    return font?.glyphs.some((g) => g.name === name) ? () => openGlyph(name) : undefined;
+  };
   const checkUpdatesNow = async () => {
     try {
       const info = await backend.checkUpdates(true);
@@ -2586,7 +2593,7 @@ export default function App() {
                   updates={settings.updates} info={updateInfo} onToggle={toggleUpdates} onBeta={settingsProps.onToggleBeta} onCheck={checkUpdatesNow}
                   onHandbook={(anchor) => { openExternal(anchor ? `${HANDBOOK_URL}#${anchor}` : HANDBOOK_URL).catch(fail); }}
                   onShortcuts={() => openSettingsAt("shortcuts")} onWhatsNew={() => { openExternal(`${REPO_URL}/releases/latest`).catch(fail); }}
-                  onReport={() => { openExternal(`${REPO_URL}/issues/new`).catch(fail); }} onAbout={() => setAbout(true)} />
+                  onReport={() => { openExternal(`${REPO_URL}/issues/new`).catch(fail); }} onAbout={() => setAbout(true)} onTry={tryLesson} />
               ) : id === "scripts" ? (
                 <ScriptsPage visible={active === id && !comparing} scripts={scripts} shortcuts={settings.shortcuts} output={scriptOutput} running={scriptRunning} error={scriptError} changed={scriptChanged}
                   allGlyphs={font.glyphs.map((g) => g.name)} selected={beforeScripts.current.glyphs} onRun={runFromPage} onStop={cancelScriptRun} onReload={reloadScripts} onOpenFolder={openScriptsFolder}
