@@ -622,7 +622,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const fitted = useRef(!!startView);
-  const drag = useRef<null | { mode: string; startScreen: Pt; startWorld: Pt; base: EditPath[]; baseComps: Comp[]; baseAnchors: LayerView["anchors"]; moved: boolean; anchor?: string; selMode?: SelectMode; lasso?: LassoPt[]; stroke?: Pt[]; pi?: number; ni?: number; startView?: View; lastPaths?: EditPath[]; lastComps?: Comp[]; lastAnchors?: LayerView["anchors"]; scope?: GuideScope; gi?: number; angle?: number; baseLocal?: Guide[]; baseGlobal?: Guide[]; lastGuide?: Guide; lastIn?: Pt; lastWorld?: Pt; turn?: boolean }>(null);
+  const drag = useRef<null | { mode: string; startScreen: Pt; startWorld: Pt; base: EditPath[]; baseComps: Comp[]; baseAnchors: LayerView["anchors"]; moved: boolean; anchor?: string; selMode?: SelectMode; lasso?: LassoPt[]; pick?: Set<string>; stroke?: Pt[]; pi?: number; ni?: number; startView?: View; lastPaths?: EditPath[]; lastComps?: Comp[]; lastAnchors?: LayerView["anchors"]; scope?: GuideScope; gi?: number; angle?: number; baseLocal?: Guide[]; baseGlobal?: Guide[]; lastGuide?: Guide; lastIn?: Pt; lastWorld?: Pt; turn?: boolean }>(null);
   const pen = useRef<{ path: number | null; pendingOut: Pt | null }>({ path: null, pendingOut: null });
   // View › Show Master Compatibility / Show All Masters: every layer, fetched again
   // whenever the drawing changes.
@@ -2126,16 +2126,19 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         drag.current = { mode: "move", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
       } else if (!layer.glyphLocked && !e.altKey && !e.ctrlKey && selectShape === "rect" && showNodes && hitFill(wp) !== null) {
         // Clicking inside a shape picks the whole shape (SMO-510); Shift adds or removes it.
+        // Dragging moves a shape that is already picked. Inside any other shape the drag
+        // draws a selection rectangle, so points can be caught in a dense glyph.
         const keys = pathNodeKeys(paths, hitFill(wp)!);
         const has = [...keys].every((k) => selection.has(k));
-        let sel = selection;
-        if (e.shiftKey) sel = new Set(has ? [...selection].filter((k) => !keys.has(k)) : [...selection, ...keys]);
-        else if (!has) { sel = keys; setCompSel(new Set()); setAnchorSel(new Set()); }
-        else sel = new Set(selection);
-        setSelection(sel);
-        setBoxFor(sel);
         setGuideSel(null);
-        drag.current = { mode: "move", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
+        if (has) {
+          const sel = new Set(e.shiftKey ? [...selection].filter((k) => !keys.has(k)) : selection);
+          setSelection(sel);
+          setBoxFor(sel);
+          drag.current = { mode: "move", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
+        } else {
+          drag.current = { mode: "marquee", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false, selMode: selectModeFor(e), pick: keys };
+        }
       } else {
         setGuideSel(null);
         // Dragging out of the canvas edge pulls a new guide: vertical from the sides, horizontal from top/bottom.
@@ -2290,6 +2293,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
     if (!d.moved && Math.hypot(sp.x - d.startScreen.x, sp.y - d.startScreen.y) < 3) return;
+    // A rectangle begun inside a shape clears the old selection once it is a drag, not
+    // on the press, which may yet turn out to be a click.
+    if (!d.moved && d.pick && d.selMode === "replace") { setSelection(new Set()); setCompSel(new Set()); setAnchorSel(new Set()); }
     d.moved = true;
 
     if (d.mode === "image-handle") {
@@ -2600,6 +2606,13 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         })
         .filter((m) => m.dx !== 0 || m.dy !== 0);
       moveAnchorsBy(moves);
+    } else if (d.mode === "marquee" && !d.moved && d.pick) {
+      // Pressed inside a shape and let go without dragging: pick the shape.
+      const add = d.selMode === "add";
+      const sel = new Set(add ? [...selection, ...d.pick] : d.pick);
+      if (!add) { setCompSel(new Set()); setAnchorSel(new Set()); }
+      setSelection(sel);
+      setBoxFor(sel);
     } else if (d.mode === "marquee" && d.moved && !(d.lasso && isLassoClick(d.lasso))) {
       // Use the drag's own points: state may not have re-rendered yet on a fast drag.
       const mode = d.selMode ?? "replace";
@@ -3232,6 +3245,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const selectedPathSet = new Set([...selection].map((k) => parseKey(k)[0]));
   const strokePath = selectedPathSet.size === 1 ? [...selectedPathSet][0] : null;
   const strokeTarget = strokePath !== null ? paths[strokePath] : undefined;
+  // New layout: Stroke sits at the top of the panel when the whole path is picked. With
+  // only some points picked it stays lower, so the point fields are in reach.
+  const strokeFirst = !!strokeTarget && wholeShapes(paths, selection);
   // A single selected on-curve node of a stroked path: its pen point number.
   const penNode = (() => {
     if (!strokeTarget?.stroke || selection.size !== 1) return null;
@@ -4422,6 +4438,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           </div>
         )}
         {namedPath !== null && <ShapeName key={namedPath} name={paths[namedPath].name ?? ""} placeholder={t("Path {n}", { n: namedPath + 1 })} disabled={!!layer.glyphLocked} onRename={(name) => renamePath(namedPath, name)} />}
+        {strokeFirst && strokeSections}
         {pointMode && (
           <PointPanel paths={paths} selection={selection} locked={!!layer.glyphLocked} glyph={glyph} masterId={masterId} glyphNames={glyphNames}
             position={<>{showInfo && positionSection}{alignSection}</>} fit={fitSection} runCommand={runCommand}
@@ -4440,7 +4457,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         {transformSection}
         {!pointMode && fitSection}
         {dimensionsSection}
-        {strokeSections}
+        {!strokeFirst && strokeSections}
         <Fold id="spacing" title={t("Spacing")} summary={spacingSummary}>{spacingSection}</Fold>
         {glyphSection && <Fold id="glyph" title={t("Glyph")} summary={[layer.glyph, layer.unicode && `U+${layer.unicode}`].filter(Boolean).join(" · ")} defaultOpen={false}>{glyphSection}</Fold>}
         {!editingBackground && <Fold id="anchors" title={t("Anchors")} summary={anchors.length ? String(anchors.length) : t("none")} defaultOpen={false}>{anchorsSection}</Fold>}
