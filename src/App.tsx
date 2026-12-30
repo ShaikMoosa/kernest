@@ -48,7 +48,8 @@ import { SpaceModes, type SpaceMode } from "./components/SpaceModes";
 import { GroupsView } from "./components/GroupsView";
 import { PreviewScreen } from "./components/PreviewScreen";
 import { HistoryActions } from "./components/HistoryActions";
-import { SearchPalette, type SettingsPlace } from "./components/SearchPalette";
+import { SearchPalette, type Place, type SettingsPlace } from "./components/SearchPalette";
+import { showFontView } from "./lib/fontView";
 import { glyphToDraw, workspaceOf, type Workspace } from "./lib/workspaces";
 import { formerNames, infoFields, infoGroups, settingsTabs } from "./lib/settingsPages";
 import { ExportDialog } from "./components/ExportDialog";
@@ -2191,6 +2192,20 @@ export default function App() {
       return labels.map((label) => ({ path: `${t("Font settings")} › ${page}`, label, onSelect: () => openInfoAt(group, label) }));
     }) : []),
   ];
+  // Where search by meaning can send someone, beyond the menus (SMO-541).
+  const showGlyphsAs = (mode: "board" | "guide") => { setActive(null); showFontView(mode); };
+  const meaningPlaces = (): Record<string, Place | undefined> => ({
+    appearance: { label: t("Appearance"), where: t("Settings"), onSelect: () => openSettingsAt("appearance") },
+    ...(font ? {
+      masters: { label: t("Add a Bold or Light master"), where: t("Masters"), onSelect: () => openInfoAt("masters") },
+      board: { label: t("Change stems on many letters"), where: `${t("Glyphs")} › ${t("Board")}`, onSelect: () => showGlyphsAs("board") },
+      guide: { label: t("Make letters from n, o and H"), where: `${t("Glyphs")} › ${t("Guide")}`, onSelect: () => showGlyphsAs("guide") },
+      space: { label: t("Check letter spacing"), where: t("Space"), onSelect: () => openWorkspace("space") },
+      groups: { label: t("Kerning groups"), where: `${t("Space")} › ${t("Groups")}`, onSelect: () => openTab("groups") },
+      export: { label: t("Export the font"), where: t("Export"), onSelect: showExport },
+      details: { label: t("Font name and credits"), where: t("Font settings"), onSelect: () => openInfoAt("general") },
+    } : {}),
+  });
   const checkUpdatesNow = async () => {
     try {
       const info = await backend.checkUpdates(true);
@@ -2820,6 +2835,7 @@ export default function App() {
       )}
       {menuSearch && !newLayout && <MenuSearch menus={withShortcuts(menus, settings.shortcuts)} onClose={() => setMenuSearch(false)} />}
       {menuSearch && newLayout && <SearchPalette menus={withShortcuts(menus, settings.shortcuts)} glyphs={font?.glyphs ?? []} settings={searchPlaces()}
+        places={meaningPlaces()} onNeedsLetter={font && !inGlyph ? () => openWorkspace("draw") : undefined}
         onGlyph={openGlyph} onHandbook={(anchor) => { openExternal(`${HANDBOOK_URL}#${anchor}`).catch(fail); }} onClose={() => setMenuSearch(false)} />}
       {tabMenu && <ContextMenu x={tabMenu.x} y={tabMenu.y} label={t("Tab")} onClose={closeTabMenu} items={[
         { label: t("Close Tab"), shortcut: shortcutText("close"), onSelect: () => closeTabRemembered(tabMenu.id) },

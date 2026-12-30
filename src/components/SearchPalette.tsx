@@ -4,6 +4,8 @@ import { SearchIcon } from "./Icons";
 import { t } from "../lib/i18n";
 import type { Searchable } from "../lib/menuFilter";
 import { handbookPages, search, type HelpPage, type SearchGlyph } from "../lib/search";
+import { meant, namedBy } from "../lib/meaning";
+import { filler, intents } from "../lib/intents";
 
 interface Command extends Searchable {
   shortcut?: string;
@@ -12,6 +14,13 @@ interface Command extends Searchable {
 
 /** A page of the settings the search can open. */
 export interface SettingsPlace extends Searchable {
+  onSelect: () => void;
+}
+
+/** A screen or tool that isn't a menu command, which search by meaning can open. */
+export interface Place {
+  label: string;
+  where: string;
   onSelect: () => void;
 }
 
@@ -27,42 +36,42 @@ interface Props {
   menus: Menu[];
   glyphs: SearchGlyph[];
   settings: SettingsPlace[];
+  /** By the ids the word list uses; only those that can be opened now. */
+  places: Record<string, Place | undefined>;
+  /** Opens a letter, for a command that only works on one. */
+  onNeedsLetter?: () => void;
   onGlyph: (name: string) => void;
   onHandbook: (anchor: string) => void;
   onClose: () => void;
 }
 
-/** Words people use for a command that it is not named after. */
-const alsoCalled = (): Record<string, string> => ({
-  [t("Offset Curve…")]: t("make bolder thicker weight"),
-  [t("Remove Overlap")]: t("merge join shapes"),
-  [t("Transformations…")]: t("scale rotate slant mirror"),
-  [t("Round Corners…")]: t("soften"),
-});
-
-function flatten(items: MenuItem[], prefix: string, out: Command[], also: Record<string, string>) {
+function flatten(items: MenuItem[], prefix: string, out: Command[], unavailable: Set<string>) {
   for (const it of items) {
     if (it.submenu) {
-      flatten(it.submenu, `${prefix} › ${it.label}`, out, also);
+      flatten(it.submenu, `${prefix} › ${it.label}`, out, unavailable);
     } else if (it.onSelect && !it.disabled) {
-      const names = also[it.label] ? [...(it.oldNames ?? []), also[it.label]] : it.oldNames;
-      out.push({ path: prefix, label: it.label, oldNames: names, shortcut: it.shortcut, onSelect: it.onSelect });
+      out.push({ path: prefix, label: it.label, oldNames: it.oldNames, shortcut: it.shortcut, onSelect: it.onSelect });
+    } else {
+      unavailable.add(it.label);
     }
   }
 }
 
+/** How many answers by meaning lead the list. */
+const MOST_MEANT = 5;
+
 /** The new layout's search (SMO-533): find a command, a setting, a glyph or a Handbook page. */
-export function SearchPalette({ menus, glyphs, settings, onGlyph, onHandbook, onClose }: Props) {
+export function SearchPalette({ menus, glyphs, settings, places, onNeedsLetter, onGlyph, onHandbook, onClose }: Props) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [help, setHelp] = useState<HelpPage[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const commands = useMemo(() => {
+  const { commands, unavailable } = useMemo(() => {
     const out: Command[] = [];
-    const also = alsoCalled();
-    for (const m of menus) flatten(m.items, m.label, out, also);
-    return out;
+    const unavailable = new Set<string>();
+    for (const m of menus) flatten(m.items, m.label, out, unavailable);
+    return { commands: out, unavailable };
   }, [menus]);
   // The Handbook is long, so it loads only once search is opened.
   useEffect(() => {
@@ -72,17 +81,46 @@ export function SearchPalette({ menus, glyphs, settings, onGlyph, onHandbook, on
   }, []);
   const groups = useMemo(() => {
     const found = search({ commands, settings, glyphs, help }, query);
+    // Answers by meaning, taking turns between the intents so each gets a say.
+    const asked = meant(intents(), query, filler());
+    const best: Row[] = [];
+    // Commands called what was typed stay with the commands, ahead of any meaning.
+    const named = commands.filter((c) => namedBy(c.label, query));
+    const byName = named.length > 0 || [...unavailable].some((label) => namedBy(label, query));
+    const listed = new Set<string>(named.map((c) => c.label));
+    for (let i = 0; i < 4 && best.length < MOST_MEANT; i++) {
+      for (const intent of asked) {
+        const target = intent.targets[i];
+        if (!target || best.length >= MOST_MEANT) continue;
+        let row: Row | null = null;
+        if ("command" in target) {
+          const c = commands.find((x) => x.label === target.command);
+          if (c) row = { key: `m:${c.path}/${c.label}`, label: c.label, where: intent.why, shortcut: c.shortcut, onSelect: c.onSelect };
+          else if (target.letter && onNeedsLetter && unavailable.has(target.command)) row = { key: `m:${target.command}`, label: target.command, where: t("Open a letter first"), onSelect: onNeedsLetter };
+        } else if ("place" in target) {
+          const place = places[target.place];
+          if (place) row = { key: `m:${target.place}`, label: place.label, where: place.where, onSelect: place.onSelect };
+        } else {
+          const page = help.find((h) => h.anchor === target.help);
+          if (page) row = { key: `m:${page.anchor}`, label: page.label, where: t("Handbook"), onSelect: () => onHandbook(page.anchor) };
+        }
+        if (row && !listed.has(row.label)) { listed.add(row.label); best.push(row); }
+      }
+    }
     const rows: { name: string; rows: Row[] }[] = [
-      { name: t("Commands"), rows: found.commands.map((c) => ({ key: `c:${c.path}/${c.label}`, label: c.label, where: c.path, shortcut: c.shortcut, onSelect: c.onSelect })) },
+      { name: t("Best match"), rows: best },
+      { name: t("Commands"), rows: [...named, ...found.commands.filter((c) => !listed.has(c.label))].map((c) => ({ key: `c:${c.path}/${c.label}`, label: c.label, where: c.path, shortcut: c.shortcut, onSelect: c.onSelect })) },
       { name: t("Settings"), rows: found.settings.map((s) => ({ key: `s:${s.path}/${s.label}`, label: s.label, where: s.path, onSelect: s.onSelect })) },
       { name: t("Glyphs"), rows: found.glyphs.map((g) => ({ key: `g:${g.name}`, label: g.name, where: [g.character?.trim(), g.unicode && `U+${g.unicode}`].filter(Boolean).join(" · "), onSelect: () => onGlyph(g.name) })) },
       { name: t("Handbook"), rows: found.help.map((h) => ({ key: `h:${h.anchor}`, label: h.label, where: h.path, onSelect: () => onHandbook(h.anchor) })) },
     ].filter((g) => g.rows.length);
+    // Best match leads only when no command has that name.
+    if (byName && rows[0]?.name === t("Best match") && rows[1]?.name === t("Commands")) [rows[0], rows[1]] = [rows[1], rows[0]];
     // A glyph named exactly comes before the commands that merely contain the word.
     const exact = found.glyphs[0];
     if (exact && (exact.name === query.trim() || exact.character === query.trim())) rows.sort((a, b) => Number(b.name === t("Glyphs")) - Number(a.name === t("Glyphs")));
     return rows;
-  }, [commands, settings, glyphs, help, query, onGlyph, onHandbook]);
+  }, [commands, unavailable, settings, places, onNeedsLetter, glyphs, help, query, onGlyph, onHandbook]);
   const shown = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   useEffect(() => { inputRef.current?.focus(); }, []);
   useEffect(() => { listRef.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" }); }, [index]);

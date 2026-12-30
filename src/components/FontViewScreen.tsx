@@ -6,6 +6,7 @@ import { GlyphPropertiesFields, ColorLabelPicker } from "./GlyphPropertiesFields
 import { labelCss, labelKey, labelName } from "../lib/colorLabels";
 import { backend, errorMessage, type DocStatus, type FontView, type ColorLabel, type GlyphFilter, type GlyphProperty, type GlyphSummary, type LanguageCoverage, type MissingGlyph } from "../lib/backend";
 import { SearchIcon } from "./Icons";
+import { FONT_VIEW_EVENT } from "../lib/fontView";
 import { t, tn, translateMessage } from "../lib/i18n";
 import { ColorGlyph } from "./ColorGlyph";
 import { CellImage } from "./CellImage";
@@ -219,6 +220,12 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   const [menu, setMenu] = useState<{ x: number; y: number; names: string[]; copyOnly?: boolean; from?: HTMLElement } | null>(null);
   const closeMenu = useCallback(() => setMenu((m) => { m?.from?.focus(); return null; }), []);
   const newLayout = useNewLayout();
+  // Search can ask for the board or the guide while this screen is already showing.
+  useEffect(() => {
+    const show = (e: Event) => setMode((e as CustomEvent<"board" | "guide">).detail);
+    window.addEventListener(FONT_VIEW_EVENT, show);
+    return () => window.removeEventListener(FONT_VIEW_EVENT, show);
+  }, []);
   // The board and the guide belong to the new layout.
   const mode = (pickedMode === "board" || pickedMode === "guide") && !newLayout ? "grid" : pickedMode;
 

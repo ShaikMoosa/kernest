@@ -1388,6 +1388,8 @@ The notice offers **Later** and **Download & install**. Download & install fetch
 
 Every command is in the menu bar: File, Edit, Glyph, Path, Filter, View, Script, Window and Help. **Help › Search Menus…** (Ctrl+K, Ctrl+/ or Alt+Q, or **Search** in the title bar) finds any command by name: type a few letters and press Enter. A few worth knowing:
 
+In the new layout, search also goes by meaning, without a connection. Type what you want in everyday words, such as *bold*, *how do I make accents* or *trace a photo*, and **Best match** leads the list with the commands, screens and Handbook pages for it, each with a line saying what it does. When what you type is the start of a command's name, the commands come first, so Enter runs the one you named. It knows a fixed list of words in the app's language, so a word it doesn't know only finds names that contain it. A command that needs an open letter says so.
+
 - **File:** Open Recent, Revert to Saved, Generate Instances, Exit.
 - **Edit:** Select All, Deselect All and Invert Selection (nodes in the glyph editor, glyphs in the Glyphs tab); Find… jumps to the glyph search; Find and Replace… renames glyphs.
 - **Glyph:** New Glyph…, Duplicate Glyph (a copy named `a.001` right after the glyph), Decompose Components.
