@@ -312,7 +312,7 @@ fn fit(run: &[Point], out: Vec2, into: Vec2, within: f64, reach: usize, pieces: 
             break;
         }
     }
-    if worst.0 <= within || run.len() < reach * 2 {
+    if worst.0 <= within || run.len() <= reach * 2 {
         pieces.push(Piece {
             handles: Some((curve.p1, curve.p2)),
             end: p3,
@@ -492,9 +492,19 @@ pub fn trace(
     let [a, b, c, d, ..] = place.as_coeffs();
     let size = (a * d - b * c).abs().sqrt();
     let values: Vec<f64> = values.into_iter().map(f64::from).collect();
-    let mut paths: Vec<Path> = contours(&values, cw, ch, f64::from(cut))
+    let loops: Vec<Vec<Point>> = contours(&values, cw, ch, f64::from(cut))
         .into_iter()
-        .filter(|points| area(points).abs() >= speckle)
+        // The shortest shapes have no stretch of edge to judge a corner or heading by.
+        .filter(|points| points.len() > reach && area(points).abs() >= speckle)
+        .collect();
+    // Counted before fitting, so a busy photograph is refused at once.
+    if loops.len() > MOST_PATHS {
+        return Err(
+            "The picture has too many small shapes to trace. Crop it to one letter.".into(),
+        );
+    }
+    let mut paths: Vec<Path> = loops
+        .into_iter()
         .filter_map(|points| {
             // Corners are judged over a longer stretch, so grain isn't taken for them.
             let light = smooth(&points, (6.0 * unit * unit).ceil().min(50.0) as usize, &[]);
@@ -507,11 +517,6 @@ pub fn trace(
             outline(&points, &corners, within * size, reach)
         })
         .collect();
-    if paths.len() > MOST_PATHS {
-        return Err(
-            "The picture has too many small shapes to trace. Crop it to one letter.".into(),
-        );
-    }
     let mut layer = Layer::new("", 0.0);
     layer.shapes = paths.drain(..).map(Shape::Path).collect();
     pathops::correct_direction(&mut layer);
@@ -622,6 +627,50 @@ mod tests {
             // Four extremes or four corners, with a little room.
             assert!(on <= 6, "{on} points: {path:?}");
         }
+    }
+
+    #[test]
+    fn a_stretch_two_reaches_long_is_not_split() {
+        // Too bent for one curve, and no longer than two reaches.
+        let run: Vec<Point> = (0..8)
+            .map(|i| Point::new(f64::from(i), if i % 2 == 0 { 0.0 } else { 9.0 }))
+            .collect();
+        let right = Vec2::new(1.0, 0.0);
+        let mut pieces = Vec::new();
+        fit(&run, right, right, 0.5, 4, &mut pieces);
+        assert_eq!(pieces.len(), 1);
+    }
+
+    #[test]
+    fn small_shapes_and_busy_pictures_are_handled() {
+        let white = |side: u32| Picture {
+            width: side,
+            height: side,
+            rgba: vec![255; (side * side * 4) as usize],
+        };
+        let fill = |p: &mut Picture, x0: u32, y0: u32, size: u32| {
+            for y in y0..y0 + size {
+                for x in x0..x0 + size {
+                    let at = ((y * p.width + x) * 4) as usize;
+                    p.rgba[at..at + 3].fill(0);
+                }
+            }
+        };
+        // Specks of every small size, at full detail.
+        let mut specks = white(60);
+        for size in 1..5 {
+            fill(&mut specks, size * 10, 20, size);
+        }
+        assert!(trace(&specks, &placed(), (60.0, 60.0), 100).is_ok());
+
+        let mut busy = white(600);
+        for y in 0..20 {
+            for x in 0..20 {
+                fill(&mut busy, x * 30, y * 30, 20);
+            }
+        }
+        let refused = trace(&busy, &placed(), (600.0, 600.0), 60);
+        assert!(refused.unwrap_err().contains("too many"));
     }
 
     #[test]
