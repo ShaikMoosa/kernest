@@ -86,6 +86,8 @@ import { FitCurveSection } from "./editor/FitCurveSection";
 import { TransformSection } from "./editor/TransformSection";
 import { PartsSection } from "./editor/PartsSection";
 import { StrokeSection } from "./editor/StrokeSection";
+import { PenStrokeSection } from "./editor/PenStrokeSection";
+import { penPathStroke, storedPenStroke, storePenStroke, type PenStroke } from "../lib/penStroke";
 import { AnchorsSection } from "./editor/AnchorsSection";
 import { SpacingSection } from "./editor/SpacingSection";
 import { CombineSection } from "./editor/CombineSection";
@@ -610,6 +612,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   useEffect(() => setSelHints([]), [glyph, masterId]);
   useEffect(() => { if (selection.size) setSelHints((s) => (s.length ? [] : s)); }, [selection]);
   const [strokeOpen, setStrokeOpen] = useState(true);
+  const [penStroke, setPenStroke] = useState(storedPenStroke);
+  // Also in a ref: a click on the canvas reads it in the same event that commits a field.
+  const penStrokeNow = useRef(penStroke);
   // The pen point picked in the Stroke panel or on the canvas, by its place.
   const [penSel, setPenSel] = useState<number | null>(null);
   const penSelKey = `${glyph}/${[...selection].sort().join()}`;
@@ -2182,6 +2187,10 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     }
 
     if (activeTool === "pen") {
+      // A number still being typed in the pen stroke fields counts for this click: the
+      // field would otherwise commit only after it.
+      const typing = document.activeElement;
+      if (typing instanceof HTMLInputElement && typing.closest(".pen-stroke")) typing.blur();
       const p = round(wp);
       if (pen.current.path === null && !layer.glyphLocked) {
         // A click on the outline edits it: a node opens the path, a segment gets a point
@@ -2201,11 +2210,20 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         }
       }
       // Click the first point to close the path.
+      const before = base.length;
       const r = penDown(base, pen.current, p, (first) => {
         const fs = toScreen(first.x, first.y);
         return Math.hypot(fs.x - sp.x, fs.y - sp.y) <= HIT + 1;
       });
       pen.current = r.pen;
+      // A new path takes the pen tool's stroke, and the one being drawn keeps up with it.
+      // Stroke is an expert control.
+      const stroke = penStrokeNow.current;
+      const drawing = r.pen.path ?? -1;
+      if (stroke.on && !simple && !editingBackground) {
+        if (base.length > before) base[base.length - 1].stroke = penPathStroke(stroke);
+        else if (base[drawing]?.stroke) base[drawing].stroke = { ...base[drawing].stroke, ...penPathStroke(stroke), height: stroke.height };
+      }
       if (r.closed) {
         setPaths(base);
         commit(base);
@@ -3854,6 +3872,20 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           setMetricsKey={setMetricsKey}
         />
   </>);
+  const changePenStroke = (next: PenStroke) => {
+    penStrokeNow.current = next;
+    setPenStroke(next);
+    storePenStroke(next);
+    // The path being drawn follows its width, join and caps.
+    const i = pen.current.path;
+    if (next.on && i !== null && paths[i]?.stroke) {
+      const drawn = paths.map((path, pi) => (pi === i ? { ...path, stroke: { ...path.stroke, ...penPathStroke(next), height: next.height } } : path));
+      setPaths(drawn);
+      commit(drawn);
+    }
+  };
+  const penStrokeSection = tool === "pen" && !simple && !editingBackground && !layer.glyphLocked
+    ? <PenStrokeSection value={penStroke} onChange={changePenStroke} onError={onError} /> : null;
   const strokeSections = (<>
         {strokePath !== null && strokeTarget && (!simple || !!strokeTarget.stroke) && (
         <StrokeSection
@@ -4418,6 +4450,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : oneComp ? t("part in {glyph}", { glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
         </header>
         </>}
+        {penStrokeSection}
         {matchShown && !editingBackground && <MastersPoints glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} paths={paths} selection={selection} locked={!!layer.glyphLocked}
           onMove={moveMasterPoint} onTogether={setTogether} onError={onError} />}
         {matchShown && !editingBackground && <MastersStems glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} locked={!!layer.glyphLocked} onWidth={setMasterWidth} onError={onError} />}
@@ -4474,6 +4507,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         </header>
         {positionSection}
         </>}
+        {penStrokeSection}
         {alignSection}
         {combineSection}
         {spacingSection}

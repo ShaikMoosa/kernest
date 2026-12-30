@@ -1395,6 +1395,7 @@ hr.menu-separator { border: 0; }
 .stroke-body { display: flex; flex-direction: column; gap: var(--k-space-6); align-items: stretch; }
 .stroke-seg { display: flex; }
 .stroke-seg .segment { flex: 1; }
+.pen-stroke > .check-row { padding: var(--k-space-8) var(--k-space-12); }
 .stroke-note { padding: 0 var(--k-space-12) var(--k-space-8); }
 .pen-points { display: flex; flex-direction: column; gap: var(--k-space-6); border-top: 1px solid var(--k-border-default); padding-top: var(--k-space-6); }
 .pen-list { display: flex; flex-wrap: wrap; gap: var(--k-space-4); }

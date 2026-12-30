@@ -1988,6 +1988,8 @@ export const es: Dict = {
   "Stroke": "Trazo",
   "Select a path to draw it with a pen instead of filling it.": "Selecciona un trazado para dibujarlo con una pluma en lugar de rellenarlo.",
   "Stroke this path": "Trazar este trazado",
+  "Pen stroke": "Trazo de la pluma",
+  "Draw new paths with a stroke": "Dibujar los trazados nuevos con un trazo",
   "Flat": "Plano",
   "Round": "Redondo",
   "Square": "Cuadrado",

@@ -22,6 +22,10 @@ interface Props {
   penPoint: PenPoint | undefined;
 }
 
+/** The cap shapes a stroke can have, with their names. */
+export const strokeCaps = (): [StrokeCap, string][] => [["butt", t("Flat")], ["round", t("Round")], ["square", t("Square")], ["roundInset", t("Round inset")],
+  ["align", t("Aligned to axis")], ["alignX", t("Aligned level")], ["alignY", t("Aligned upright")]];
+
 export function StrokeSection({
   strokeOpen,
   setStrokeOpen,
@@ -70,8 +74,7 @@ export function StrokeSection({
           </fieldset>
         );
         const pos = s.position ?? 0;
-        const caps: [StrokeCap, string][] = [["butt", t("Flat")], ["round", t("Round")], ["square", t("Square")], ["roundInset", t("Round inset")],
-          ["align", t("Aligned to axis")], ["alignX", t("Aligned level")], ["alignY", t("Aligned upright")]];
+        const caps = strokeCaps();
         const capSelect = (value: StrokeCap, label: string, onPick: (v: StrokeCap) => void) => (
           <select className="select" value={value} disabled={disabled} aria-label={label} onChange={(e) => onPick(e.target.value as StrokeCap)}>
             {caps.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
