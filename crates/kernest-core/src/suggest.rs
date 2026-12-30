@@ -46,19 +46,23 @@ pub struct Report {
     pub no_capitals: bool,
 }
 
-/// Marked as fixed pitch, or, where the font doesn't say, n, o, H and O share a width.
+/// Marked as fixed pitch, or, where the font doesn't say, every drawn letter, figure and
+/// punctuation mark has one width. Two letters alike, as n and o often are, don't count.
 fn monospaced(font: &Font, master: &Master) -> bool {
     let (os2, _) = crate::os2params::at(font, &master.location, None);
     os2.is_fixed_pitch.unwrap_or_else(|| {
-        let widths: Vec<f64> = LOWER
-            .iter()
-            .chain(&UPPER)
-            .filter_map(|name| {
-                let layer = font.glyph(name)?.layer(&master.id)?;
-                (!layer.shapes.is_empty()).then_some(layer.width)
-            })
-            .collect();
-        widths.len() > 1 && widths.iter().all(|w| (w - widths[0]).abs() < 0.5)
+        let mut widths = font.glyphs.iter().filter_map(|g| {
+            let category = g.category();
+            let counts = g.export
+                && (category.is_letter()
+                    || matches!(category, Category::Number | Category::Punctuation));
+            let layer = g.layer(&master.id).filter(|l| !l.shapes.is_empty())?;
+            counts.then_some(layer.width)
+        });
+        let first = widths.next();
+        let mut others = widths.peekable();
+        first
+            .is_some_and(|first| others.peek().is_some() && others.all(|w| (w - first).abs() < 0.5))
     })
 }
 
@@ -438,6 +442,19 @@ mod tests {
             });
         assert!(spacing(&marked, &m).monospaced);
         assert_eq!(kerning(&marked, &m, &pair), [None]);
+    }
+
+    #[test]
+    fn n_and_o_of_one_width_dont_make_a_font_monospaced() {
+        let m = master();
+        let mut font = sample_font();
+        font.glyphs
+            .retain(|g| !["H", "O"].contains(&g.name.as_str()));
+        for name in ["n", "o"] {
+            font.glyph_mut(name).unwrap().layer_mut(&m).unwrap().width = 600.0;
+        }
+        let report = spacing(&font, &m);
+        assert!(!report.monospaced && report.no_capitals, "{report:?}");
     }
 
     #[test]
