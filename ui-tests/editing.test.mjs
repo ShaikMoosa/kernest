@@ -222,6 +222,54 @@ for (const layout of ["new", "previous"]) test(`${layout} layout: open the sampl
     await page.keyboard.press("v");
   });
 
+  await step("the unfinished pen path keeps what was set on it, and reordering ends it", async () => {
+    const box = await page.locator("svg.canvas").boundingBox();
+    const at = (x, y) => page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+    const drawn = () => eventually(async () => {
+      const now = await paths();
+      assert.equal(now.length, original.length + 3);
+      return now.at(-1);
+    });
+    await page.keyboard.press("p");
+    await page.getByLabel("Draw new paths with a stroke").check();
+    const panel = page.getByRole("region", { name: "Pen stroke" });
+    await at(0.4, 0.86);
+    await at(0.5, 0.9);
+    await drawn();
+
+    // A width set in the Stroke panel survives the next click and another pen setting.
+    await page.locator(".shapes-panel .shape-name").last().click();
+    const width = page.locator(".stroke-panel:not(.pen-stroke)").getByLabel("Width", { exact: true });
+    await width.fill("120");
+    await width.press("Enter");
+    await eventually(async () => assert.equal((await drawn()).stroke.width, 120));
+    await at(0.6, 0.86);
+    await eventually(async () => assert.equal((await drawn()).nodes.length, 3));
+    assert.equal((await drawn()).stroke.width, 120);
+    await panel.getByLabel("End cap").selectOption("round");
+    await eventually(async () => assert.equal((await drawn()).stroke.endCap, "round"));
+    assert.equal((await drawn()).stroke.width, 120);
+    // A width typed mid-path and not entered counts for the next click.
+    await panel.getByLabel("Width").fill("70");
+    await at(0.65, 0.9);
+    await eventually(async () => assert.equal((await drawn()).nodes.length, 4));
+    assert.equal((await drawn()).stroke.width, 70);
+
+    // Moving it up the list ends it: a pen setting no longer touches any path.
+    await page.getByRole("button", { name: "Move up" }).last().click();
+    await eventually(async () => assert.equal((await paths()).at(-2).stroke.width, 70));
+    const before = await paths();
+    await panel.getByLabel("Width").fill("90");
+    await panel.getByLabel("Width").press("Enter");
+    await at(0.7, 0.9);
+    await eventually(async () => assert.equal((await paths()).length, before.length + 1));
+    const after = await paths();
+    assert.deepEqual(after.slice(0, -1), before);
+    assert.equal(after.at(-1).stroke.width, 90);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("v");
+  });
+
   await step("add a kerning pair", async () => {
     await page.keyboard.press("Control+Shift+K");
     const kerning = async () => JSON.stringify(await app.invoke("kerning_list", { masterId, direction: "ltr" }));

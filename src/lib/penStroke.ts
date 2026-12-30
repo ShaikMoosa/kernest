@@ -29,3 +29,15 @@ export function storePenStroke(s: PenStroke): void {
 export function penPathStroke({ width, height, join, startCap, endCap }: PenStroke): PathStroke {
   return { width, ...(height === undefined ? {} : { height }), position: 0, join, startCap, endCap };
 }
+
+/** `stroke` with what changed in the pen settings from `was` to `now`. The rest stays, so
+ *  what was set on the path in the Stroke panel is kept. */
+export function withPenChange(stroke: PathStroke, was: PenStroke, now: PenStroke): PathStroke {
+  const next = { ...stroke };
+  if (now.width !== was.width) next.width = now.width;
+  if (now.height !== was.height) next.height = now.height;
+  if (now.join !== was.join) next.join = now.join;
+  if (now.startCap !== was.startCap) next.startCap = now.startCap;
+  if (now.endCap !== was.endCap) next.endCap = now.endCap;
+  return next;
+}

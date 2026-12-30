@@ -87,7 +87,7 @@ import { TransformSection } from "./editor/TransformSection";
 import { PartsSection } from "./editor/PartsSection";
 import { StrokeSection } from "./editor/StrokeSection";
 import { PenStrokeSection } from "./editor/PenStrokeSection";
-import { penPathStroke, storedPenStroke, storePenStroke, type PenStroke } from "../lib/penStroke";
+import { penPathStroke, storedPenStroke, storePenStroke, withPenChange, type PenStroke } from "../lib/penStroke";
 import { AnchorsSection } from "./editor/AnchorsSection";
 import { SpacingSection } from "./editor/SpacingSection";
 import { CombineSection } from "./editor/CombineSection";
@@ -1169,9 +1169,13 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     return chain.current;
   }, [accept, onError]);
 
+  /** The pen holds its path by place in the list: reordering shapes ends it. */
+  const endPenPath = useCallback(() => { pen.current = { path: null, pendingOut: null }; }, []);
+
   // Master Compatibility (SMO-494): edits to any layer of the glyph, then the layer
   // being edited is read again.
   const swapShapes = useCallback((key: string, a: number, b: number) => strokeCall(async () => {
+    endPenPath();
     const found = compat?.layers.find((l) => l.key === key);
     const count = (found?.paths.length ?? 0) + (found?.components.length ?? 0);
     const order = Array.from({ length: count }, (_, i) => (i === a ? b : i === b ? a : i));
@@ -1186,6 +1190,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const reorderLayer = useCallback((key: string, order: number[]) => new Promise<void>((done) => {
     strokeCall(async () => {
       try {
+        endPenPath();
         await backend.reorderShapes(glyph, key, order, false);
         return await backend.glyphLayer(glyph, masterId);
       } finally {
@@ -2189,6 +2194,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     if (activeTool === "pen") {
       // A number still being typed in the pen stroke fields counts for this click: the
       // field would otherwise commit only after it.
+      const settings = penStrokeNow.current;
       const typing = document.activeElement;
       if (typing instanceof HTMLInputElement && typing.closest(".pen-stroke")) typing.blur();
       const p = round(wp);
@@ -2216,13 +2222,13 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         return Math.hypot(fs.x - sp.x, fs.y - sp.y) <= HIT + 1;
       });
       pen.current = r.pen;
-      // A new path takes the pen tool's stroke, and the one being drawn keeps up with it.
-      // Stroke is an expert control.
+      // A new path takes the pen tool's stroke. Stroke is an expert control.
       const stroke = penStrokeNow.current;
-      const drawing = r.pen.path ?? -1;
       if (stroke.on && !simple && !editingBackground) {
+        const drawing = base[r.pen.path ?? -1];
         if (base.length > before) base[base.length - 1].stroke = penPathStroke(stroke);
-        else if (base[drawing]?.stroke) base[drawing].stroke = { ...base[drawing].stroke, ...penPathStroke(stroke), height: stroke.height };
+        // `base` was copied before the field above committed what was typed.
+        else if (drawing?.stroke) drawing.stroke = withPenChange(drawing.stroke, settings, stroke);
       }
       if (r.closed) {
         setPaths(base);
@@ -3641,6 +3647,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           setCompSel={setCompSel}
           setOrderAll={setOrderAll}
           strokeTarget={strokeTarget} onRename={newLayout ? renamePath : undefined}
+          onReorder={endPenPath}
         />
   </>);
   /** The hint tool's controls: floating over the canvas, or inside Small sizes. */
@@ -3873,13 +3880,15 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         />
   </>);
   const changePenStroke = (next: PenStroke) => {
+    const was = penStrokeNow.current;
     penStrokeNow.current = next;
     setPenStroke(next);
     storePenStroke(next);
-    // The path being drawn follows its width, join and caps.
+    // The path being drawn follows the setting that changed.
     const i = pen.current.path;
-    if (next.on && i !== null && paths[i]?.stroke) {
-      const drawn = paths.map((path, pi) => (pi === i ? { ...path, stroke: { ...path.stroke, ...penPathStroke(next), height: next.height } } : path));
+    const stroke = i === null ? undefined : paths[i]?.stroke;
+    if (next.on && was.on && stroke) {
+      const drawn = paths.map((path, pi) => (pi === i ? { ...path, stroke: withPenChange(stroke, was, next) } : path));
       setPaths(drawn);
       commit(drawn);
     }

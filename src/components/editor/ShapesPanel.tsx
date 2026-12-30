@@ -30,6 +30,8 @@ interface Props {
   strokeTarget: EditPath | undefined;
   /** Given in the new layout: double-click or F2 on a path renames it. */
   onRename?: (path: number, name: string) => void;
+  /** Called before the shapes are put in another order. */
+  onReorder: () => void;
 }
 
 export function ShapesPanel({
@@ -52,6 +54,7 @@ export function ShapesPanel({
   setOrderAll,
   strokeTarget,
   onRename,
+  onReorder,
 }: Props) {
   const [renaming, setRenaming] = useState<number | null>(null);
   return (
@@ -70,6 +73,7 @@ export function ShapesPanel({
           const ids = order.map((_, i) => i);
           const [x] = ids.splice(from, 1);
           ids.splice(to, 0, x);
+          onReorder();
           strokeCall(() => backend.reorderShapes(glyph, masterId, ids, orderAll));
         };
         return (
