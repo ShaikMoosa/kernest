@@ -83,6 +83,7 @@ pub mod structure;
 pub mod suggest;
 pub mod text;
 pub mod tokens;
+pub mod trace;
 pub mod transform;
 pub mod truetype;
 pub mod tthints;

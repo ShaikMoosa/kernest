@@ -26,6 +26,10 @@ export interface PictureActions {
   show: (next: LayerImage) => void;
   crop: () => void;
   replace: () => void;
+  /** How closely tracing follows the picture, 0 to 100. */
+  detail: number;
+  setDetail: (detail: number) => void;
+  trace: () => void;
   onError: (e: unknown) => void;
 }
 
@@ -73,6 +77,7 @@ export function PictureBar({ actions: a, view, size }: { actions: PictureActions
         { id: "crop", label: t("Crop"), pressed: a.cropping, disabled: fixed, onSelect: a.crop },
         { id: "lock", label: t("Lock"), pressed: !!a.image.locked, disabled: a.disabled, onSelect: () => a.put({ ...a.image, locked: !a.image.locked }) },
         { id: "fade", label: t("Fade"), onSelect: (b) => b.closest(".tab-panel")?.querySelector<HTMLInputElement>(".picture-fade")?.focus() },
+        { id: "trace", label: t("Trace to outline"), disabled: a.disabled, onSelect: a.trace },
         { id: "remove", label: t("Remove"), separatorBefore: true, disabled: fixed, onSelect: () => a.put(null) },
         { id: "more", label: "⋯", name: t("More actions"), menu: true, onSelect: (b) => { const r = b.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }); } },
       ]} />
@@ -154,6 +159,17 @@ export function PicturePanel({ actions: a, onNote, children }: { actions: Pictur
           <button type="button" className="btn btn-secondary btn-sm" disabled={fixed} onClick={() => a.put(null)}>{t("Remove")}</button>
         </div>
         <p className="k-caption muted">{t("Click the image to drag its corners; drag just outside a corner to turn it. Shift stretches freely or turns in 15° steps. Transform works on a picked image, without slant.")}</p>
+      </section>
+      <section className="inspector-section picture-section" aria-label={t("Trace")}>
+        <h3 className="inspector-title">{t("Trace")}</h3>
+        <label className="effect-field">
+          <span className="k-body">{t("Detail")}</span>
+          <span className="k-body-strong effect-number">{a.detail}</span>
+          <input type="range" min={0} max={100} step={5} value={a.detail} disabled={a.disabled}
+            onChange={(e) => a.setDetail(Number(e.target.value))} />
+        </label>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={a.disabled || !width} onClick={a.trace}>{t("Trace to outline")}</button>
+        <p className="k-caption muted">{t("Adds outlines of the picture's dark shapes to this layer. The picture stays; Undo takes the outlines away.")}</p>
       </section>
       <section className="inspector-section picture-section" aria-label={t("Note")}>
         <h3 className="inspector-title">{t("Note")}</h3>

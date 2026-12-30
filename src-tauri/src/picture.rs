@@ -1,6 +1,7 @@
 //! The picture formats a layer image can be. The web view draws PNG, JPEG and GIF
 //! itself; TIFF, PSD and PDF are turned into PNG first.
 
+use kernest_core::trace::Picture;
 use kernest_export::bitmap::{picture_info, tiff_to_png, PictureKind};
 
 use crate::images::image_size;
@@ -73,6 +74,71 @@ fn pdf(bytes: Vec<u8>, render: bool) -> Result<Viewable, String> {
         .join()
         .map_err(|_| "Couldn't read the PDF.".to_string())?
         .map_err(|e| format!("Couldn't read the PDF: {}", e.message()))
+}
+
+/// The most pixels along a side that tracing reads; larger pictures are scaled down.
+const MAX_TRACE_SIDE: f64 = 2000.0;
+
+/// The pixels of a picture the web view can draw, for tracing it.
+#[cfg(windows)]
+pub(crate) fn pixels(shown: Viewable) -> Result<Picture, String> {
+    // On another thread, for the same reason as PDF pages.
+    std::thread::spawn(move || decode(&shown.data))
+        .join()
+        .map_err(|_| "Couldn't read the picture.".to_string())?
+        .map_err(|e| format!("Couldn't read the picture: {}", e.message()))
+}
+
+#[cfg(not(windows))]
+pub(crate) fn pixels(_: Viewable) -> Result<Picture, String> {
+    Err("Tracing needs Windows.".into())
+}
+
+#[cfg(windows)]
+fn decode(bytes: &[u8]) -> windows::core::Result<Picture> {
+    use windows::Graphics::Imaging::{
+        BitmapAlphaMode, BitmapDecoder, BitmapPixelFormat, BitmapTransform, ColorManagementMode,
+        ExifOrientationMode,
+    };
+    use windows::Storage::Streams::{DataWriter, InMemoryRandomAccessStream};
+
+    let input = InMemoryRandomAccessStream::new()?;
+    let writer = DataWriter::CreateDataWriter(&input)?;
+    writer.WriteBytes(bytes)?;
+    writer.StoreAsync()?.join()?;
+    writer.DetachStream()?;
+    input.Seek(0)?;
+    let decoder = BitmapDecoder::CreateAsync(&input)?.join()?;
+    let (w, h) = (decoder.PixelWidth()?, decoder.PixelHeight()?);
+    let scale = (MAX_TRACE_SIDE / f64::from(w.max(h).max(1))).min(1.0);
+    let scaled = |v: u32| (f64::from(v) * scale).round().max(1.0) as u32;
+    let transform = BitmapTransform::new()?;
+    transform.SetScaledWidth(scaled(w))?;
+    transform.SetScaledHeight(scaled(h))?;
+    let data = decoder
+        .GetPixelDataTransformedAsync(
+            BitmapPixelFormat::Rgba8,
+            BitmapAlphaMode::Straight,
+            &transform,
+            // As the web view shows it, which follows a photo's orientation tag.
+            ExifOrientationMode::RespectExifOrientation,
+            ColorManagementMode::DoNotColorManage,
+        )?
+        .join()?
+        .DetachPixelData()?;
+    // A turned photo comes back with its sides swapped.
+    let turned = decoder.OrientedPixelWidth()? != w;
+    let (width, height) = (scaled(w), scaled(h));
+    let (width, height) = if turned {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    Ok(Picture {
+        width,
+        height,
+        rgba: data.to_vec(),
+    })
 }
 
 #[cfg(windows)]
@@ -335,5 +401,21 @@ mod tests {
         let shown = viewable(psd(4, 4, (1, 1), &body)).unwrap();
         assert_eq!(pixels(&shown.data), vec![255, 0, 255]);
         assert!(viewable(psd(3, 3, (2, 2), &[0, 0, 1])).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn pixels_are_read_for_tracing() {
+        let mut data = Vec::new();
+        let mut enc = png::Encoder::new(&mut data, 3, 2);
+        enc.set_color(png::ColorType::Grayscale);
+        let mut writer = enc.write_header().unwrap();
+        writer
+            .write_image_data(&[0, 128, 255, 255, 128, 0])
+            .unwrap();
+        writer.finish().unwrap();
+        let picture = super::pixels(viewable(data).unwrap()).unwrap();
+        assert_eq!((picture.width, picture.height), (3, 2));
+        assert_eq!(picture.rgba[..8], [0, 0, 0, 255, 128, 128, 128, 255]);
     }
 }

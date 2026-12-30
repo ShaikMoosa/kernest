@@ -471,6 +471,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const [imgSel, setImgSel] = useState(false);
   const [imgEdit, setImgEdit] = useState<LayerImage | null>(null);
   const [imgCropping, setImgCropping] = useState(false);
+  const [traceDetail, setTraceDetail] = useState(60);
   const [imageOpen, setImageOpen] = useState(true);
   const [backgroundOpen, setBackgroundOpen] = useState(true);
   const imgHandle = useRef<{ kind: "scale" | "rotate" | "crop"; corner: number } | null>(null);
@@ -3494,6 +3495,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
                   if (cw > 0 && ch > 0) put({ crop: [cx, cy, cw, ch] });
                 }}>{t("Crop to glyph")}</button>
               <button type="button" className="btn btn-secondary btn-sm" disabled={!imageData?.dataUrl} onClick={() => imageData && revealItemInDir(imageData.file).catch(onError)}>{t("Reveal")}</button>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={disabled || !imageData?.dataUrl} onClick={() => { void strokeCall(() => backend.traceLayerImage(glyph, masterId, traceDetail)); }}>{t("Trace to outline")}</button>
             </div>
             <p className="k-body section-note">{t("PNG, JPEG, GIF, TIFF, PSD, PDF. Drop onto the glyph.")}</p>
             <p className="k-caption muted section-note">{t("Click the image to drag its corners; drag just outside a corner to turn it. Shift stretches freely or turns in 15° steps. Transform works on a picked image, without slant.")}</p>
@@ -3701,6 +3703,8 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     show: setImgEdit,
     crop: () => { setImgCropping((c) => !c); setImgSel(true); },
     replace: addImage, onError,
+    detail: traceDetail, setDetail: setTraceDetail,
+    trace: () => { void strokeCall(() => backend.traceLayerImage(glyph, masterId, traceDetail)); },
   } : null;
   const addGroups = (): AddGroup[] => {
     const locked = layer.glyphLocked ? t("This glyph is locked. Unlock it to edit.") : undefined;

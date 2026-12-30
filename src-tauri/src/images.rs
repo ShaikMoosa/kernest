@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use kernest_core::{Annotation, GlyphBitmap, GlyphSvg, LayerImage};
+use kernest_core::{Annotation, GlyphBitmap, GlyphSvg, LayerImage, Shape};
 use kernest_export::bitmap::{picture_info, tiff_to_png, PictureKind};
 use serde::{Deserialize, Serialize};
 
@@ -302,6 +302,42 @@ pub fn layer_image_data(
         height,
         file: file.display().to_string(),
     }))
+}
+
+/// Traces the layer's picture and adds the outlines to the layer (SMO-541). The
+/// picture stays; `detail` runs from 0 (smoothest) to 100.
+#[tauri::command]
+pub fn trace_layer_image(
+    state: Doc,
+    glyph: String,
+    master_id: String,
+    detail: u8,
+) -> CmdResult<LayerView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    ensure_glyph_unlocked(&doc.font, &glyph)?;
+    let image = doc
+        .font
+        .glyph(&glyph)
+        .and_then(|g| g.layer(&master_id))
+        .and_then(|l| l.image.clone())
+        .ok_or("This layer has no picture to trace.")?;
+    let file = resolve(doc.path.as_deref(), &image.path);
+    // Reading and tracing a big scan doesn't hold up everything else.
+    drop(guard);
+    let bytes = std::fs::read(&file).map_err(|e| format!("Couldn't read the image: {e}"))?;
+    let shown = picture::viewable(bytes)?;
+    let points = (f64::from(shown.width), f64::from(shown.height));
+    let paths = kernest_core::trace::trace(&picture::pixels(shown)?, &image, points, detail)?;
+    if paths.is_empty() {
+        return Err("Nothing was found to trace. Try more detail, or a clearer picture.".into());
+    }
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    ensure_glyph_unlocked(&doc.font, &glyph)?;
+    edit_layer(doc, &glyph, &master_id, |l| {
+        l.shapes.extend(paths.into_iter().map(Shape::Path))
+    })
 }
 
 // --- sbix bitmaps and SVG drawings (S63) ----------------------------------------

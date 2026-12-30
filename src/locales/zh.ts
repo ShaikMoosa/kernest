@@ -4668,4 +4668,8 @@ export const zh: Dict = {
   "This font is monospaced, so nothing is suggested: it would break the even widths.": "这是等宽字体，因此不提供建议：否则会破坏统一的宽度。",
   "Draw n or o to get suggestions for small letters.": "绘制 n 或 o 后即可获得小写字母的建议。",
   "Draw H or O to get suggestions for capitals.": "绘制 H 或 O 后即可获得大写字母的建议。",
+  "Trace to outline": "描摹为轮廓",
+  "Trace": "描摹",
+  "Detail": "细节",
+  "Adds outlines of the picture's dark shapes to this layer. The picture stays; Undo takes the outlines away.": "将图片中深色形状的轮廓添加到此图层。图片保留；撤销可移除轮廓。",
 };

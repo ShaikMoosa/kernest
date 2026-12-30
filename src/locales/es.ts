@@ -4832,4 +4832,8 @@ export const es: Dict = {
   "This font is monospaced, so nothing is suggested: it would break the even widths.": "Esta fuente es monoespaciada, así que no se sugiere nada: se romperían los anchos iguales.",
   "Draw n or o to get suggestions for small letters.": "Dibuja n u o para recibir sugerencias para las minúsculas.",
   "Draw H or O to get suggestions for capitals.": "Dibuja H u O para recibir sugerencias para las mayúsculas.",
+  "Trace to outline": "Calcar el contorno",
+  "Trace": "Calcado",
+  "Detail": "Detalle",
+  "Adds outlines of the picture's dark shapes to this layer. The picture stays; Undo takes the outlines away.": "Añade a esta capa los contornos de las formas oscuras de la imagen. La imagen se queda; Deshacer quita los contornos.",
 };

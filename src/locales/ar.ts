@@ -5032,4 +5032,8 @@ export const ar: Dict = {
   "This font is monospaced, so nothing is suggested: it would break the even widths.": "هذا الخط ثابت العرض، لذلك لا يُقترح شيء: فذلك يكسر تساوي العروض.",
   "Draw n or o to get suggestions for small letters.": "ارسم n أو o للحصول على اقتراحات للحروف الصغيرة.",
   "Draw H or O to get suggestions for capitals.": "ارسم H أو O للحصول على اقتراحات للحروف الكبيرة.",
+  "Trace to outline": "تتبّع إلى مخطط",
+  "Trace": "التتبّع",
+  "Detail": "التفاصيل",
+  "Adds outlines of the picture's dark shapes to this layer. The picture stays; Undo takes the outlines away.": "يضيف إلى هذه الطبقة مخططات الأشكال الداكنة في الصورة. تبقى الصورة، والتراجع يزيل المخططات.",
 };
