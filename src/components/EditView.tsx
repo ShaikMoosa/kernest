@@ -1181,7 +1181,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const order = Array.from({ length: count }, (_, i) => (i === a ? b : i === b ? a : i));
     await backend.reorderShapes(glyph, key, order, false);
     return backend.glyphLayer(glyph, masterId);
-  }), [compat, glyph, masterId, strokeCall]);
+  }), [compat, glyph, masterId, strokeCall, endPenPath]);
   const setStartNode = useCallback((key: string, path: number, node: number) => strokeCall(async () => {
     await backend.pathEdit(glyph, key, "make-node-first", { nodes: [[path, node]] });
     return backend.glyphLayer(glyph, masterId);
@@ -1198,7 +1198,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
         setTimeout(done);
       }
     });
-  }), [glyph, masterId, strokeCall]);
+  }), [glyph, masterId, strokeCall, endPenPath]);
 
   // SMO-478 · Another app's outlines, added to the layer; ones that would land
   // outside the glyph can be moved to the origin first.
