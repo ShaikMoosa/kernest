@@ -5029,4 +5029,7 @@ export const ar: Dict = {
   "No spacing to suggest.": "لا توجد مسافات لاقتراحها.",
   "Use the spacing for {glyph}": "استخدم مسافات {glyph}",
   "Dismiss the spacing for {glyph}": "تجاهل مسافات {glyph}",
+  "This font is monospaced, so nothing is suggested: it would break the even widths.": "هذا الخط ثابت العرض، لذلك لا يُقترح شيء: فذلك يكسر تساوي العروض.",
+  "Draw n or o to get suggestions for small letters.": "ارسم n أو o للحصول على اقتراحات للحروف الصغيرة.",
+  "Draw H or O to get suggestions for capitals.": "ارسم H أو O للحصول على اقتراحات للحروف الكبيرة.",
 };

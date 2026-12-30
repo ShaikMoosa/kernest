@@ -1,7 +1,7 @@
 // Space › Words: sidebearings suggested from n, o, H and O (SMO-541). Nothing changes
 // until one is used.
 import { useEffect, useState } from "react";
-import { backend, type SpacingSuggestion } from "../lib/backend";
+import { backend, type SpacingReport, type SpacingSuggestion } from "../lib/backend";
 import { t } from "../lib/i18n";
 
 interface Props {
@@ -15,23 +15,33 @@ const shown = (v: number) => String(Math.round(v)).replace("-", "−");
 
 export function SuggestedSpacing({ masterId, version, metrics, onUse }: Props) {
   const [open, setOpen] = useState(false);
-  const [found, setFound] = useState<SpacingSuggestion[] | null>(null);
+  const [found, setFound] = useState<SpacingReport | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   // Worked out again after every edit, so what is used is what is shown.
   useEffect(() => {
     if (!open) return;
     let live = true;
-    backend.suggestSpacing(masterId).then((list) => { if (live) setFound(list); }, () => { if (live) setFound([]); });
+    backend.suggestSpacing(masterId).then(
+      (report) => { if (live) { setFound(report); setFailed(null); } },
+      (e) => { if (live) { setFound(null); setFailed(String(e)); } },
+    );
     return () => { live = false; };
   }, [open, masterId, version]);
-  const list = (found ?? []).filter((s) => !dismissed.has(s.name));
+  const list = (found?.list ?? []).filter((s) => !dismissed.has(s.name));
+  const notes = !found ? [] : found.monospaced ? [t("This font is monospaced, so nothing is suggested: it would break the even widths.")] : [
+    found.noSmall && t("Draw n or o to get suggestions for small letters."),
+    found.noCapitals && t("Draw H or O to get suggestions for capitals."),
+    list.length === 0 && !found.noSmall && !found.noCapitals && t("No spacing to suggest."),
+  ].filter((note): note is string => !!note);
   return (
     <section className="text-inspector-section spacing-offers">
       <h3 className="k-body-strong">{t("Suggested spacing")}</h3>
       <p className="k-caption muted">{t("Work out sidebearings for the rest from n, o, H and O.")}</p>
-      {!open ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setDismissed(new Set()); setFound(null); setOpen(true); }}>{t("Review suggestions")}</button> : (
+      {!open ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setDismissed(new Set()); setFound(null); setFailed(null); setOpen(true); }}>{t("Review suggestions")}</button> : (
         <>
-          {found !== null && list.length === 0 && <output className="k-caption muted">{t("No spacing to suggest.")}</output>}
+          {failed && <p role="alert" className="k-caption">{failed}</p>}
+          {notes.map((note) => <output key={note} className="k-caption muted">{note}</output>)}
           <ul>
             {list.map((s) => (
               <li key={s.name}>

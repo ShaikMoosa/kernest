@@ -4829,4 +4829,7 @@ export const es: Dict = {
   "No spacing to suggest.": "No hay espaciado que sugerir.",
   "Use the spacing for {glyph}": "Usar el espaciado de {glyph}",
   "Dismiss the spacing for {glyph}": "Descartar el espaciado de {glyph}",
+  "This font is monospaced, so nothing is suggested: it would break the even widths.": "Esta fuente es monoespaciada, así que no se sugiere nada: se romperían los anchos iguales.",
+  "Draw n or o to get suggestions for small letters.": "Dibuja n u o para recibir sugerencias para las minúsculas.",
+  "Draw H or O to get suggestions for capitals.": "Dibuja H u O para recibir sugerencias para las mayúsculas.",
 };

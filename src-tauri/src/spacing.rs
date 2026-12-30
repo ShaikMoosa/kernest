@@ -9,7 +9,7 @@ use kernest_core::interpolate::{default_master, Interpolator};
 use kernest_core::kerning::{
     edit_keys, pair_value, validate_side, with_pair, EditMode, GroupSide, PairKind,
 };
-use kernest_core::suggest::{self, Spacing};
+use kernest_core::suggest::{self, Report, Spacing};
 use kernest_core::text::{parse, Token};
 use kernest_core::vertical;
 use kernest_core::{Font, KernDirection, KernPair, Layer, Metrics, MetricsKeys, Shape};
@@ -657,7 +657,7 @@ pub fn set_kerning_pair(
 
 /// Sidebearings suggested from n, o, H and O for one master (SMO-541).
 #[tauri::command]
-pub fn suggest_spacing(state: Doc, master_id: String) -> CmdResult<Vec<Spacing>> {
+pub fn suggest_spacing(state: Doc, master_id: String) -> CmdResult<Report> {
     let mut guard = lock(&state)?;
     Ok(suggest::spacing(&doc_mut(&mut guard)?.font, &master_id))
 }

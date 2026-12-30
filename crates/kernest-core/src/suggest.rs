@@ -33,6 +33,52 @@ pub struct Spacing {
     pub width: f64,
 }
 
+/// What there is to suggest for a master's spacing, and why there may be nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Report {
+    pub list: Vec<Spacing>,
+    /// Every advance is meant to be the same, so nothing is suggested.
+    pub monospaced: bool,
+    /// Neither n nor o is drawn, so small letters have nothing to go by.
+    pub no_small: bool,
+    /// Neither H nor O is drawn.
+    pub no_capitals: bool,
+}
+
+/// Marked as fixed pitch, or, where the font doesn't say, n, o, H and O share a width.
+fn monospaced(font: &Font, master: &Master) -> bool {
+    let (os2, _) = crate::os2params::at(font, &master.location, None);
+    os2.is_fixed_pitch.unwrap_or_else(|| {
+        let widths: Vec<f64> = LOWER
+            .iter()
+            .chain(&UPPER)
+            .filter_map(|name| {
+                let layer = font.glyph(name)?.layer(&master.id)?;
+                (!layer.shapes.is_empty()).then_some(layer.width)
+            })
+            .collect();
+        widths.len() > 1 && widths.iter().all(|w| (w - widths[0]).abs() < 0.5)
+    })
+}
+
+/// Small capitals, superscripts and the like: letters by category that don't stand on
+/// the baseline at their case's height, so n, o, H and O say nothing about them.
+fn special_form(glyph: &Glyph) -> bool {
+    const SUFFIXES: [&str; 9] = [
+        "sc", "smcp", "c2sc", "sups", "subs", "sinf", "numr", "dnom", "superior",
+    ];
+    let name = glyph.name.as_str();
+    name.split('.')
+        .skip(1)
+        .any(|part| SUFFIXES.contains(&part) || part == "inferior")
+        || name.ends_with("superior")
+        || name.ends_with("inferior")
+        || glyph.unicodes.first().is_some_and(
+            |c| matches!(c.0, 0xAA | 0xBA | 0x02B0..=0x02FF | 0x1D2C..=0x1D6A | 0x2070..=0x209F),
+        )
+}
+
 fn upper(glyph: &Glyph) -> Option<bool> {
     match glyph.category() {
         Category::Uppercase => Some(true),
@@ -135,6 +181,7 @@ fn spaceable(font: &Font, glyph: &Glyph, master: &Master) -> bool {
     let own = layer.shapes.iter().all(|s| matches!(s, Shape::Path(_)));
     let keys = &layer.metrics_keys;
     !reference
+        && !special_form(glyph)
         && own
         && !layer.shapes.is_empty()
         && keys.left.is_none()
@@ -147,18 +194,30 @@ fn spaceable(font: &Font, glyph: &Glyph, master: &Master) -> bool {
 }
 
 /// New sidebearings for the letters that differ from what n, o, H and O suggest.
-pub fn spacing(font: &Font, master_id: &str) -> Vec<Spacing> {
-    let Some(master) = font.masters.iter().find(|m| m.id == master_id) else {
-        return Vec::new();
+pub fn spacing(font: &Font, master_id: &str) -> Report {
+    let mut report = Report {
+        list: Vec::new(),
+        monospaced: false,
+        no_small: false,
+        no_capitals: false,
     };
+    let Some(master) = font.masters.iter().find(|m| m.id == master_id) else {
+        return report;
+    };
+    if monospaced(font, master) {
+        report.monospaced = true;
+        return report;
+    }
     let upm = f64::from(font.info.units_per_em);
     let refs = [
         references(font, master, false),
         references(font, master, true),
     ];
+    (report.no_small, report.no_capitals) = (refs[0].is_empty(), refs[1].is_empty());
     // Smaller differences than this aren't worth a change.
     let worth = upm * 0.008;
-    font.glyphs
+    report.list = font
+        .glyphs
         .iter()
         .filter(|g| spaceable(font, g, master))
         .filter_map(|glyph| {
@@ -193,7 +252,8 @@ pub fn spacing(font: &Font, master_id: &str) -> Vec<Spacing> {
                 width: layer.width,
             })
         })
-        .collect()
+        .collect();
+    report
 }
 
 /// Gives the listed letters their suggested sidebearings; accented letters follow.
@@ -258,6 +318,10 @@ pub fn kerning(font: &Font, master_id: &str, pairs: &[(String, String)]) -> Vec<
     let Some(master) = font.masters.iter().find(|m| m.id == master_id) else {
         return vec![None; pairs.len()];
     };
+    // A pair would break the even widths a monospaced font is set on.
+    if monospaced(font, master) {
+        return vec![None; pairs.len()];
+    }
     let upm = f64::from(font.info.units_per_em);
     let reference = |name: &str| {
         let glyph = font.glyph(name)?;
@@ -323,7 +387,7 @@ mod tests {
         let mut far = font.clone();
         let layer = with_metric(&font, "I", &m, MetricEdit::Lsb(300.0)).unwrap();
         *far.glyph_mut("I").unwrap().layer_mut(&m).unwrap() = layer;
-        let found = spacing(&far, &m);
+        let found = spacing(&far, &m).list;
         let i = found
             .iter()
             .find(|s| s.name == "I")
@@ -347,7 +411,68 @@ mod tests {
         let mut font = sample_font();
         let layer = font.glyph_mut("I").unwrap().layer_mut(&m).unwrap();
         layer.metrics_keys.left = Some("=H".into());
-        assert!(spacing(&font, &m).iter().all(|s| s.name != "I"));
+        assert!(spacing(&font, &m).list.iter().all(|s| s.name != "I"));
+    }
+
+    #[test]
+    fn a_monospaced_font_is_left_alone() {
+        let m = master();
+        let pair = [("T".to_string(), "o".to_string())];
+        let mut even = sample_font();
+        for layer in even.glyphs.iter_mut().flat_map(|g| &mut g.layers) {
+            layer.width = 700.0;
+        }
+        let report = spacing(&even, &m);
+        assert!(report.monospaced && report.list.is_empty(), "{report:?}");
+        assert_eq!(kerning(&even, &m, &pair), [None]);
+
+        // Marked as fixed pitch, whatever the widths.
+        let mut marked = sample_font();
+        marked
+            .info
+            .custom_parameters
+            .push(crate::model::CustomParameter {
+                name: "isFixedPitch".into(),
+                value: "1".into(),
+                disabled: false,
+            });
+        assert!(spacing(&marked, &m).monospaced);
+        assert_eq!(kerning(&marked, &m, &pair), [None]);
+    }
+
+    #[test]
+    fn small_capitals_and_superscripts_are_not_spaced() {
+        let m = master();
+        let mut font = sample_font();
+        let base = font.glyph("I").unwrap().clone();
+        let forms = ["a.sc", "a.sups", "h.smcp", "asuperior", "ordfeminine"];
+        for name in forms {
+            let mut glyph = base.clone();
+            glyph.name = name.into();
+            glyph.unicodes = (name == "ordfeminine")
+                .then_some(crate::model::Codepoint(0xAA))
+                .into_iter()
+                .collect();
+            font.glyphs.push(glyph);
+        }
+        let report = spacing(&font, &m);
+        assert!(
+            report
+                .list
+                .iter()
+                .all(|s| !forms.contains(&s.name.as_str())),
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn missing_reference_letters_are_reported() {
+        let m = master();
+        let mut font = sample_font();
+        font.glyphs
+            .retain(|g| !["n", "o"].contains(&g.name.as_str()));
+        let report = spacing(&font, &m);
+        assert!(report.no_small && !report.no_capitals, "{report:?}");
     }
 
     #[test]

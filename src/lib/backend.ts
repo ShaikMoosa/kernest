@@ -64,6 +64,16 @@ export interface SpacingSuggestion {
   width: number;
 }
 
+export interface SpacingReport {
+  list: SpacingSuggestion[];
+  /** A monospaced font: nothing is suggested. */
+  monospaced: boolean;
+  /** Neither n nor o is drawn. */
+  noSmall: boolean;
+  /** Neither H nor O is drawn. */
+  noCapitals: boolean;
+}
+
 export interface GroupSuggestion {
   group: string;
   /** The glyphs that would join it. */
@@ -1889,7 +1899,7 @@ export interface Backend {
   /** Groups the ungrouped letters could join or form, from how alike a side looks. */
   suggestGroups(side: "left" | "right"): Promise<GroupSuggestion[]>;
   /** New sidebearings for letters that differ from what n, o, H and O suggest. */
-  suggestSpacing(masterId: string): Promise<SpacingSuggestion[]>;
+  suggestSpacing(masterId: string): Promise<SpacingReport>;
   applySpacingSuggestions(masterId: string, suggestions: SpacingSuggestion[]): Promise<DocStatus>;
   /** A value for each [left, right] pair of glyph names, or null where none is needed. */
   suggestKerning(masterId: string, pairs: [string, string][]): Promise<(number | null)[]>;
@@ -3877,7 +3887,7 @@ const mockBackend: Backend = {
     throw "Tags need the desktop app (npm run tauri dev).";
   },
   async suggestSpacing() {
-    return [];
+    return { list: [], monospaced: false, noSmall: false, noCapitals: false };
   },
   async applySpacingSuggestions() {
     throw "Spacing suggestions need the desktop app (npm run tauri dev).";
