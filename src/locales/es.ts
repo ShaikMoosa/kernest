@@ -4847,7 +4847,7 @@ export const es: Dict = {
   "Makes strokes thinner": "Adelgaza los trazos",
   "italic slant slanted oblique lean tilt scale resize bigger smaller rotate turn flip mirror reflect": "cursiva itálica inclinar inclinada escalar tamaño grande pequeño girar rotar voltear reflejar espejo",
   "Scales, turns, slants or mirrors": "Escala, gira, inclina o refleja",
-  "merge join combine unite weld overlap overlapping": "fusionar unir combinar juntar soldar solapamiento superposición",
+  "merge join combine unite weld overlap overlapping shape shapes": "fusionar unir combinar juntar soldar solapamiento superposición forma formas",
   "Makes overlapping shapes into one": "Convierte formas superpuestas en una",
   "hole cut subtract punch counter": "agujero hueco recortar restar perforar contraforma",
   "Cuts one shape out of another": "Recorta una forma con otra",

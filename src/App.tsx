@@ -2197,7 +2197,7 @@ export default function App() {
   const meaningPlaces = (): Record<string, Place | undefined> => ({
     appearance: { label: t("Appearance"), where: t("Settings"), onSelect: () => openSettingsAt("appearance") },
     ...(font ? {
-      masters: { label: t("Add a Bold or Light master"), where: t("Masters"), onSelect: () => openWorkspace("masters") },
+      masters: { label: t("Add a Bold or Light master"), where: t("Masters"), onSelect: () => openInfoAt("masters") },
       board: { label: t("Change stems on many letters"), where: `${t("Glyphs")} › ${t("Board")}`, onSelect: () => showGlyphsAs("board") },
       guide: { label: t("Make letters from n, o and H"), where: `${t("Glyphs")} › ${t("Guide")}`, onSelect: () => showGlyphsAs("guide") },
       space: { label: t("Check letter spacing"), where: t("Space"), onSelect: () => openWorkspace("space") },

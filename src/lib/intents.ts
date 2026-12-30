@@ -12,7 +12,7 @@ export const intents = (): Intent[] => [
     targets: [{ command: t("Offset Curve…"), letter: true }, { place: "masters" }, { place: "board" }] },
   { words: t("italic slant slanted oblique lean tilt scale resize bigger smaller rotate turn flip mirror reflect"), why: t("Scales, turns, slants or mirrors"),
     targets: [{ command: t("Transformations…"), letter: true }, { help: "transform-panel" }] },
-  { words: t("merge join combine unite weld overlap overlapping"), why: t("Makes overlapping shapes into one"),
+  { words: t("merge join combine unite weld overlap overlapping shape shapes"), why: t("Makes overlapping shapes into one"),
     targets: [{ command: t("Remove Overlap"), letter: true }, { command: t("Union"), letter: true }] },
   { words: t("hole cut subtract punch counter"), why: t("Cuts one shape out of another"),
     targets: [{ command: t("Subtract"), letter: true }, { command: t("Intersect"), letter: true }] },

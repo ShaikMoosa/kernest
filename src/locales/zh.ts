@@ -4683,7 +4683,7 @@ export const zh: Dict = {
   "Makes strokes thinner": "让笔画变细",
   "italic slant slanted oblique lean tilt scale resize bigger smaller rotate turn flip mirror reflect": "斜体 倾斜 缩放 大小 放大 缩小 旋转 翻转 镜像",
   "Scales, turns, slants or mirrors": "缩放、旋转、倾斜或镜像",
-  "merge join combine unite weld overlap overlapping": "合并 联合 连接 组合 重叠 焊接",
+  "merge join combine unite weld overlap overlapping shape shapes": "合并 联合 连接 组合 重叠 焊接 形状 图形",
   "Makes overlapping shapes into one": "将重叠的形状合为一个",
   "hole cut subtract punch counter": "挖空 镂空 打孔 减去 字怀",
   "Cuts one shape out of another": "用一个形状挖去另一个",

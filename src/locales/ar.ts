@@ -5047,7 +5047,7 @@ export const ar: Dict = {
   "Makes strokes thinner": "يجعل الخطوط أرفع",
   "italic slant slanted oblique lean tilt scale resize bigger smaller rotate turn flip mirror reflect": "مائل إمالة مائلة تحجيم حجم أكبر أصغر تدوير قلب انعكاس مرآة",
   "Scales, turns, slants or mirrors": "يحجّم أو يدوّر أو يميل أو يعكس",
-  "merge join combine unite weld overlap overlapping": "دمج ضم جمع توحيد لحم تداخل متداخلة",
+  "merge join combine unite weld overlap overlapping shape shapes": "دمج ضم جمع توحيد لحم تداخل متداخلة شكل أشكال",
   "Makes overlapping shapes into one": "يحوّل الأشكال المتداخلة إلى شكل واحد",
   "hole cut subtract punch counter": "ثقب فتحة قص طرح اقتطاع",
   "Cuts one shape out of another": "يقتطع شكلًا من آخر",

@@ -4,7 +4,7 @@ import { SearchIcon } from "./Icons";
 import { t } from "../lib/i18n";
 import type { Searchable } from "../lib/menuFilter";
 import { handbookPages, search, type HelpPage, type SearchGlyph } from "../lib/search";
-import { meant } from "../lib/meaning";
+import { meant, namedBy } from "../lib/meaning";
 import { filler, intents } from "../lib/intents";
 
 interface Command extends Searchable {
@@ -84,7 +84,10 @@ export function SearchPalette({ menus, glyphs, settings, places, onNeedsLetter, 
     // Answers by meaning, taking turns between the intents so each gets a say.
     const asked = meant(intents(), query, filler());
     const best: Row[] = [];
-    const listed = new Set<string>();
+    // Commands called what was typed stay with the commands, ahead of any meaning.
+    const named = commands.filter((c) => namedBy(c.label, query));
+    const byName = named.length > 0 || [...unavailable].some((label) => namedBy(label, query));
+    const listed = new Set<string>(named.map((c) => c.label));
     for (let i = 0; i < 4 && best.length < MOST_MEANT; i++) {
       for (const intent of asked) {
         const target = intent.targets[i];
@@ -106,11 +109,13 @@ export function SearchPalette({ menus, glyphs, settings, places, onNeedsLetter, 
     }
     const rows: { name: string; rows: Row[] }[] = [
       { name: t("Best match"), rows: best },
-      { name: t("Commands"), rows: found.commands.filter((c) => !listed.has(c.label)).map((c) => ({ key: `c:${c.path}/${c.label}`, label: c.label, where: c.path, shortcut: c.shortcut, onSelect: c.onSelect })) },
+      { name: t("Commands"), rows: [...named, ...found.commands.filter((c) => !listed.has(c.label))].map((c) => ({ key: `c:${c.path}/${c.label}`, label: c.label, where: c.path, shortcut: c.shortcut, onSelect: c.onSelect })) },
       { name: t("Settings"), rows: found.settings.map((s) => ({ key: `s:${s.path}/${s.label}`, label: s.label, where: s.path, onSelect: s.onSelect })) },
       { name: t("Glyphs"), rows: found.glyphs.map((g) => ({ key: `g:${g.name}`, label: g.name, where: [g.character?.trim(), g.unicode && `U+${g.unicode}`].filter(Boolean).join(" · "), onSelect: () => onGlyph(g.name) })) },
       { name: t("Handbook"), rows: found.help.map((h) => ({ key: `h:${h.anchor}`, label: h.label, where: h.path, onSelect: () => onHandbook(h.anchor) })) },
     ].filter((g) => g.rows.length);
+    // Best match leads only when no command has that name.
+    if (byName && rows[0]?.name === t("Best match") && rows[1]?.name === t("Commands")) [rows[0], rows[1]] = [rows[1], rows[0]];
     // A glyph named exactly comes before the commands that merely contain the word.
     const exact = found.glyphs[0];
     if (exact && (exact.name === query.trim() || exact.character === query.trim())) rows.sort((a, b) => Number(b.name === t("Glyphs")) - Number(a.name === t("Glyphs")));

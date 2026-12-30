@@ -39,6 +39,13 @@ function sameWord(typed: string, word: string): boolean {
   return word.length >= 3 && typed.includes(word);
 }
 
+/** Whether what was typed is the start of a command's own name. Those go first: Enter
+ *  after "Cut" must cut, whatever else the word can mean. */
+export function namedBy(label: string, query: string): boolean {
+  const typed = plain(query).trim();
+  return typed !== "" && plain(label).startsWith(typed);
+}
+
 /** The intents a query is about: every word that carries meaning has to fit. */
 export function meant(intents: Intent[], query: string, filler: string): Intent[] {
   if (UNSPACED.test(query)) {

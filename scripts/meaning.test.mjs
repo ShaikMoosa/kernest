@@ -1,7 +1,7 @@
 // Search by meaning (SMO-541).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { meant } from "../src/lib/meaning.ts";
+import { meant, namedBy } from "../src/lib/meaning.ts";
 
 const intents = [
   { words: "bold bolder thick weight", why: "bold", targets: [] },
@@ -43,4 +43,13 @@ test("Arabic keeps its hamza", () => {
 test("Chinese needs no spaces, and Arabic keeps its article", () => {
   assert.deepEqual(found("怎么把字母加粗"), ["粗"]);
   assert.deepEqual(found("العريض"), ["عريض"]);
+});
+
+test("a command's own name is told from its meaning", () => {
+  assert.ok(namedBy("Import…", "import"));
+  assert.ok(namedBy("Theme: Light", "theme: li"));
+  assert.ok(namedBy("Cut", " cut "));
+  assert.ok(!namedBy("Offset Curve…", "bold"));
+  assert.ok(!namedBy("Theme: Dark", "dark"));
+  assert.ok(!namedBy("Cut", ""));
 });

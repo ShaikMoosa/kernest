@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { handbookPages } from "../src/lib/search.ts";
+import { meant } from "../src/lib/meaning.ts";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const intents = read("src/lib/intents.ts");
@@ -27,4 +28,10 @@ test("commands, places and Handbook pages in the word list are real", () => {
     return !menus.includes(`label: t("${name}"),`) || menus.includes(`label: t("${name}"), submenu`);
   });
   assert.deepEqual(missing, []);
+});
+
+test("the old words for Remove Overlap still find it", () => {
+  const words = intents.match(/words: t\("(merge [^"]+)"\)/)[1];
+  const found = meant([{ words, why: "", targets: [] }], "join shapes", "");
+  assert.equal(found.length, 1);
 });
