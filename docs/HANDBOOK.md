@@ -230,7 +230,7 @@ With **New layout** turned off, these are the **Palette** under the glyph info (
 
 **Board** sits beside **Grid** and **List**. It shows each glyph large, with its baseline, x-height, cap height and width lines, grouped by kind. **−** and **+** at the top change the size. Click, Ctrl+click and Shift+click select, double-click or Enter opens, and the right-click menu and the bar of actions work as in the grid. Drag a card onto another in the same group to move it before that one in the glyph order; to move a glyph past another group, use the grid or list. With **New layout** turned off there is no Board.
 
-**Select similar**, in the sidebar, adds to the selection from the whole font:
+**Select similar**, in the sidebar, adds to the selection from the whole font (new layout only):
 
 - **Same stem:** glyphs with an upright stem as thick as the one most of the selected stems have, in the current master. Only a glyph's own outlines are looked at, so an accented letter built from parts isn't added; it follows its base when you change the stem.
 - **Same width:** glyphs as wide as any selected one.
@@ -298,7 +298,7 @@ Each glyph you open gets its own tab. The panel on the left has three tabs, **La
 - **Shape names:** with one whole shape selected, name it in the panel, such as Crossbar, or double-click it (or press F2) in the Shapes list. The name is the same in every master. A font with a named shape is saved in file format 49, which older versions of Kernest can't open; remove the names to save it as before. Join, Cut out and Remove overlap give each new outline the name of the shape most of its points came from. Names are not written to UFO or Glyphs files.
 - **View** has three presets. **Clean** leaves the filled letter and its neighbours, **Drawing** adds points, lines, guides, anchors, notes, background and picture, and **Everything** switches all of them on. Each single switch is still there.
 
-With **New layout** turned off, **Layers** and **Shapes** are on the left without the tabs, the zoom and **View** buttons are at the bottom right, and there is no **+ Add**, selection bar, shape naming or View presets.
+With **New layout** turned off, the left panel has no tabs: the glyph list is at its top, with **Layers** and **Shapes** under it. The zoom and **View** buttons are at the bottom right, and there is no **+ Add**, selection bar, **Points** panel, shape naming or View presets.
 
 Each tool has a one-letter shortcut:
 
@@ -582,7 +582,7 @@ Place a scan or a sketch behind a glyph to trace it.
 - **Glyph › Add Image…** picks a PNG, JPEG or GIF file. The image sits behind the outline at its own size; drag it to move it (unless it's locked).
 - **Drop image files on the Glyphs tab** to place many at once, in the current master. A file named after a glyph (`a.png`, `a.ss01.jpg`) goes to that glyph, wherever you drop it; a single file with any other name goes to the cell (or List row) you drop it on, which lights up as you drag. A picture more than twice the em tall or wide is scaled down to fit between the descender and the ascender. Files that aren't PNG, JPEG or GIF, are over 50 MB, or belong to locked glyphs are listed and left out. The whole drop is one undo step.
 - Click a placed picture, or its row under **Layers**, and it gets its own panel: position, size and angle, buttons that line it up with the glyph, **Fade** to make it fainter or stronger, **Lock in place**, crop, replace and remove, and the note tools. A bar above the picture has **Fit to cap height**, **Crop**, **Lock**, **Fade** and **Remove**. Under the layers, **Send shape**, **Swap**, **Edit** and **Clear** work on the background.
-- The panel sets position (X, Y), size (W, H, in font units), rotation and lock. **Crop to Layer Bounds** shows only the part inside the glyph's width, from descender to ascender; **Reset Crop** shows all of it again. **Reveal** opens the file's folder; **Replace…** picks another file; **Remove** takes the image away. With **New layout** turned off, this is the **Image** panel in the editor sidebar.
+- The panel sets position (X, Y), size (W, H, in font units), rotation and lock. **Crop to glyph** shows only the part inside the glyph's width, from descender to ascender; **Reset Crop** shows all of it again. **Reveal** opens the file's folder; **Replace…** picks another file; **Remove** takes the image away. With **New layout** turned off, this is the **Image** panel in the editor sidebar.
 - **Trace to outline**, in the **Image** section (and on the picture's bar and panel once the picture is selected), adds outlines of the picture's dark shapes to the layer. It traces the part you see (crop to one letter first), where the picture stands, with points at the leftmost, rightmost, top and bottom of curves and at corners. **Detail**, in the selected picture's panel, sets how closely it follows the picture: lower is smoother with fewer points, higher keeps more of the grain. The picture stays, anything already drawn stays, and **Undo** takes the traced outlines away. It suits dark ink on light paper; expect to tidy the result, and straighten a scan that leans before tracing it (turn the picture).
 - Each master and layer has its own image.
 - **View › Show Image** shows or hides every image.
@@ -613,11 +613,11 @@ With one part selected, the right panel shows **Swap**, **Sits on** (its anchor,
 With **New layout** turned off, there is no Parts tab, and the inspector shows this instead:
 
 - **Nothing selected:** spacing (Left, Width, Right), the glyph's name, Unicode, kerning groups and **Export this glyph**, and its anchors.
-- **Nodes, shapes, a component, an anchor or a guide selected:** **Position and size**, **Align** and **Distribute** (hover a button to see the result before you click), **Combine** (Join, Cut out, Overlap) and spacing. After aligning, **Undo** is offered at the bottom of the window.
+- **Nodes, shapes, a component, an anchor or a guide selected:** **Position and size**, **Align** and **Distribute**, **Combine** (Join, Cut out, Overlap) and spacing. After aligning, **Undo** is offered at the bottom of the window.
 - **Stroke** and **Corner components** appear when they apply.
 - **Advanced** holds the variation preview, Transform, Fit Curve, Dimensions, Image, Bitmaps and SVG, Hints and Pixel preview.
 
-Values apply when you press Enter or leave the field. **View › Show Sidebar**, or **Side panels** in the **View** button, hides both side panels; Kernest remembers the choice. That button also switches what the canvas shows.
+In both layouts, hovering an **Align** or **Distribute** button shows the result before you click. Values apply when you press Enter or leave the field. **View › Show Sidebar**, or **Side panels** in the **View** button, hides both side panels; Kernest remembers the choice. That button also switches what the canvas shows.
 
 **Picking whole shapes.** Click inside a shape to select it; it gets handles. Drag a handle to resize (Shift keeps the proportions, Alt resizes from the centre), or drag just outside a corner to rotate (Shift turns in 15° steps). Double-click inside the shape to go back to its points. Hold Alt over another shape to see the distances to it.
 
@@ -849,6 +849,8 @@ The pages **For experts** are **Font tech** (where each master's zones and stems
 
 **Styles** lists every style with a sample drawn from your font, its weight and width, and whether you **drew** it (a master sits there) or it is **made for you** by interpolation. **Suggest a full set** adds the standard weights your weight axis reaches, and italics with an italic axis; one **Undo** takes them back. Pick a style to move it along the axes, rename it, link it as a bold or italic and choose what export does with it; the less common settings are under **Expert**. **Add for each master**, **Generate as New Font**, **Instance as master** and reordering work as before.
 
+With **New layout** turned off, these pages are arranged as before: **General** holds the names, date, version and units per em; **Axes** and **Weights (masters)** are two pages, with each master's line spacing and metrics on its card; **Styles (instances)** is a list without samples or **Suggest a full set**; palettes are under **Other**, with **Custom parameters** on their own page; and there is no **Heights and lines** page.
+
 In **Font settings**:
 
 - The globe beside a name field holds that name in other languages; export writes them into the font's name table.
@@ -1044,6 +1046,8 @@ Font settings lists its pages on the left and shows one at a time. **Find a sett
 
 Font settings › **Features** shows each feature as a card with a switch: on, Kernest writes it from your glyph names. Pick a card to see its code; **Edit by hand** turns it into your own code, which replaces the generated one once you press **Apply features**. **Try it** shapes a line of your text, with switches that change only the preview. Drag the list under **Order**, or press Alt with the arrow keys, to change the order the features are written in. **Update all**, **Import .fea…** and, under **Code**, the whole editor with snippets and errors are all there. Beside the feature code, an outline lists its prefixes, classes and features. Click one to go to it; an entry with a compile error is marked.
 
+With **New layout** turned off, the page is **OpenType features**: a list of switches, one for each feature, with the feature code editor below them, and no cards or **Try it**.
+
 OpenType features are the substitutions and positioning rules that run when text is shaped: ligatures, stylistic alternates, mark placement and so on. That page is where they come from.
 
 - **Automatic features:** Kernest reads your glyph names and offers a card with a switch for each feature it can build: `liga` from ligature names like `f_i`, `ss01`…`ss20` from suffixes like `a.ss01`, and `aalt` gathering the alternates and referring to your other features. Glyphs that are set not to export are left out of the rules. For joining scripts, positional forms build `init`, `medi`, `fina` and `isol` (`beh-ar.init`, `beh-ar.fina`…) and, for Syriac, `med2`, `fin2` and `fin3`, under the right script, so Arabic letters join without hand-written code. `ccmp` swaps `i` and `j` for `idotless` and `jdotless` before a top mark (any mark with a `_top` anchor). Turn a switch on and the feature is generated for you; its card (the **Generated code** disclosure with **New layout** turned off) shows exactly what will be compiled. More features come from Glyphs' naming conventions:
@@ -1179,7 +1183,7 @@ The command line exports projects too: `kernest-cli export web.glyphsproject --f
 Kernest makes colour fonts in the **COLRv1** format: glyphs built from coloured layers, each filled with a palette colour or a gradient. Windows 11, current browsers and design apps show them in colour. The glyph's normal outline is the black-and-white fallback for apps that don't support colour.
 
 1. **Palettes:** in Font settings › Colour palettes, choose **Add palette**, then set its colours with the swatches or as `#rrggbb` / `#rrggbbaa` (the last two digits are the opacity). Extra palettes, for example one for dark backgrounds, have the same number of colours as palette 1, which is the default.
-2. **Colour layers:** in the glyph editor, **+ Colour layer** (from the **+** menu for the first one) adds a colour layer in every master. The first one starts as a copy of the glyph's outline; later ones start empty. Pick a colour layer in the **Layer** list and draw it like any other layer. Layers stack from Colour 1 at the bottom upwards; **↓** and **↑** change the order. A master's colour layers always share its width: change the width (or a sidebearing) on the master layer or on any of its colour layers, and the others follow, in one undo step.
+2. **Colour layers:** in the glyph editor, **+ Colour** in the **+** menu above the layer list adds a colour layer in every master (once a glyph has one, the **Colour layer** button under its colour layers does the same). The first one starts as a copy of the glyph's outline; later ones start empty. Pick a colour layer in the **Layer** list and draw it like any other layer. Layers stack from Colour 1 at the bottom upwards; **↓** and **↑** change the order. A master's colour layers always share its width: change the width (or a sidebearing) on the master layer or on any of its colour layers, and the others follow, in one undo step.
 3. **Paint…** chooses how the layer is filled:
    - **Solid colour:** a palette colour, with an opacity.
    - **Text colour (\*):** the swatch with the asterisk, on any solid colour or gradient stop, uses the colour of the surrounding text, as Glyphs' `*` does. Kernest previews it in the canvas's text colour. A Glyphs file keeps it on solid layers, without the opacity; a gradient stop set to it is written to Glyphs files as black.
@@ -1362,16 +1366,16 @@ In a window narrower than 1200 pixels the side panels are closed. Open them over
 
 ### Appearance
 
-**Window › Settings… › Look** and **Glyph editor** tune the editor beyond the theme (**Appearance** with **New layout** turned off):
+**Window › Settings… › Look** and **Glyph editor** tune the editor beyond the theme (**Appearance** with **New layout** turned off). The names below are those on **Look**; where **Glyph editor** or **Appearance** words one differently, that name follows in brackets.
 
-- **Handle size** (Small / Medium / Large) scales the node and anchor handles on the canvas.
+- **Points** (**Handle size**; Small / Medium / Large) scales the node and anchor handles on the canvas.
 - **Interface size** (90% to 150%) makes everything in the window larger or smaller.
-- **Simple mode** hides advanced tools: the extra layer kinds, Stroke, Hints, Bitmaps and SVG, interpolation curves, the TrueType Instructor, custom parameters and CID settings. Anything a glyph or font already uses stays visible. It is on if you chose **New to type design** on Welcome; switch it here or with **View › Simple Mode**.
-- **Text line width** (in 1/1000 em) sets how wide a line of text may run before it wraps in a text tab.
-- **Text direction follows the language** switches a text tab to right to left when its text starts with right-to-left letters, and back (on by default).
+- **Simple** or **Everything** (**Simple mode**): Simple hides advanced tools: the extra layer kinds, Stroke, Hints, Bitmaps and SVG, interpolation curves, the TrueType Instructor, custom parameters and CID settings. Anything a glyph or font already uses stays visible. Simple is on if you chose **New to type design** on Welcome; switch it here or with **View › Simple Mode**.
+- **Text width** (**Text line width**, in 1/1000 em) sets how wide a line of text may run before it wraps in a text tab.
+- **Text direction follows the language** (**Text tabs follow the writing direction of their text**) switches a text tab to right to left when its text starts with right-to-left letters, and back (on by default).
 - **Views:**
-  - **Show Unicode values in glyph cells** (on by default) shows each glyph's code point under its name.
-  - **Keep the glyph editor light in the dark theme** and **Keep text tabs light in the dark theme** keep those canvases light while the rest of Kernest is dark, using the Light canvas colours.
+  - **Show Unicode under letters** (**Show Unicode values in glyph cells**; on by default) shows each glyph's code point under its name.
+  - **Keep the glyph editor light** and **Keep text light** (**Keep the glyph editor light in the dark theme**, **Keep text tabs light in the dark theme**) keep those canvases light while the rest of Kernest is dark, using the Light canvas colours.
 - **Canvas colours** gives a Light and a Dark value for each drawing element — corner nodes, smooth nodes, hints and zones, foreground stroke, background layer, components, canvas, and negative/positive kerning. Changes apply immediately; **Restore standard appearance** resets them.
 
 ### User
