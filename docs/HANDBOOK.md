@@ -488,7 +488,7 @@ Choose a filter from the **Filter** menu or the **Effects** section of the panel
 
 ### Strokes and pen points
 
-A path can be drawn with a pen instead of being filled: an open stroke for a monoline design, or a closed path drawn as a ring. Select a path (any of its nodes) and use **Stroke** in the panel on the right. In the new layout **Stroke** is at the top of the panel when the whole path is selected or already has a stroke.
+A path can be drawn with a pen instead of being filled: an open stroke for a monoline design, or a closed path drawn as a ring. Select a path (any of its nodes) and use **Stroke** in the panel on the right. In the new layout **Stroke** is at the top of the panel when the whole path is selected.
 
 - **Stroke this path** gives it a 40-unit stroke. The editor then draws the stroke's outline, with the path itself as a thin line through it that you edit as usual.
 - **Width** is how thick upright strokes are and **Height** how thick level ones are; **Height same as width** gives a round pen again.

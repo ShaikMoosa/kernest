@@ -134,6 +134,29 @@ for (const layout of ["new", "previous"]) test(`${layout} layout: open the sampl
     await page.getByText(/\b1 of \d+ nodes selected/).waitFor({ timeout: 10_000 });
     assert.deepEqual((await paths()).map(points), moved.map(points), "nothing moved");
 
+    // Low in the shape, clear of the bar above the selected bottom points.
+    const low = { x: inside.x, y: corner.y - 12 };
+    const selected = (n) => page.getByText(new RegExp(`\\b${n} of \\d+ nodes selected`)).waitFor({ timeout: 10_000 });
+
+    // A plain drag clears the old selection as it starts, not only when let go.
+    await page.mouse.move(low.x, low.y);
+    await page.mouse.down();
+    await page.mouse.move(low.x, low.y - 6, { steps: 3 });
+    await selected(0);
+    await page.mouse.move(corner.x + 60, corner.y + 10, { steps: 8 });
+    await page.mouse.up();
+    await selected(1);
+
+    // Shift-drag adds what the rectangle holds; Shift-click adds the shape, then drops it.
+    await page.keyboard.down("Shift");
+    await drag(low, { x: box.x + box.width * 0.38 - 10, y: corner.y + 10 });
+    await selected(2);
+    await page.mouse.click(low.x + 25, low.y);
+    await selected(4);
+    await page.mouse.click(low.x - 25, low.y);
+    await selected(0);
+    await page.keyboard.up("Shift");
+
     // Deselect first: the bar above a selected point can lie over the shape.
     await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.9);
     await page.mouse.click(inside.x, inside.y);

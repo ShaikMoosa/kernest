@@ -2293,6 +2293,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
     if (!d.moved && Math.hypot(sp.x - d.startScreen.x, sp.y - d.startScreen.y) < 3) return;
+    // A rectangle begun inside a shape clears the old selection once it is a drag, not
+    // on the press, which may yet turn out to be a click.
+    if (!d.moved && d.pick && d.selMode === "replace") { setSelection(new Set()); setCompSel(new Set()); setAnchorSel(new Set()); }
     d.moved = true;
 
     if (d.mode === "image-handle") {
@@ -3242,9 +3245,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const selectedPathSet = new Set([...selection].map((k) => parseKey(k)[0]));
   const strokePath = selectedPathSet.size === 1 ? [...selectedPathSet][0] : null;
   const strokeTarget = strokePath !== null ? paths[strokePath] : undefined;
-  // New layout: Stroke sits at the top of the panel, unless points are picked on a path
-  // that has no stroke, where the point fields matter more.
-  const strokeFirst = !!strokeTarget && (!!strokeTarget.stroke || wholeShapes(paths, selection));
+  // New layout: Stroke sits at the top of the panel when the whole path is picked. With
+  // only some points picked it stays lower, so the point fields are in reach.
+  const strokeFirst = !!strokeTarget && wholeShapes(paths, selection);
   // A single selected on-curve node of a stroked path: its pen point number.
   const penNode = (() => {
     if (!strokeTarget?.stroke || selection.size !== 1) return null;
