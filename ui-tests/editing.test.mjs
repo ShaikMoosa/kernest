@@ -136,7 +136,10 @@ for (const layout of ["new", "previous"]) test(`${layout} layout: open the sampl
 
     // Low in the shape, clear of the bar above the selected bottom points.
     const low = { x: inside.x, y: corner.y - 12 };
-    const selected = (n) => page.getByText(new RegExp(`\\b${n} of \\d+ nodes selected`)).waitFor({ timeout: 10_000 });
+    const selected = (n) => eventually(async () => {
+      const count = /(\d+) of \d+ nodes selected/;
+      assert.equal((await page.getByText(count).first().textContent()).match(count)[1], String(n));
+    });
 
     // A plain drag clears the old selection as it starts, not only when let go.
     await page.mouse.move(low.x, low.y);
