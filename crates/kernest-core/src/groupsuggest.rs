@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::glyphdata::Category;
 use crate::kerning::GroupSide;
-use crate::model::{Font, Glyph, KernDirection, Master, Shape};
+use crate::model::{Font, Glyph, KernDirection, Layer, Master, Shape};
 
 /// Letters that make good names for a group, the plainest shapes first.
 const NAMES: [&str; 14] = [
@@ -45,49 +45,11 @@ fn side(font: &Font, glyph: &Glyph, master: &Master, side: GroupSide) -> Option<
     let upm = f64::from(font.info.units_per_em);
     let step = upm / ROWS_PER_EM;
     let rows = ((m.ascender - m.descender) / step).ceil().max(0.0) as usize;
-    let tan = m.italic_angle.to_radians().tan();
     // Off the whole numbers that outlines end on.
-    let height = |row: usize| m.descender + (row as f64 + 0.5) * step + 0.37;
-    let mut reach: Vec<Option<f64>> = vec![None; rows];
-    let right = side == GroupSide::Right;
-    let mut cross = |a: Point, b: Point| {
-        let (low, high) = (a.y.min(b.y), a.y.max(b.y));
-        for (row, kept) in reach.iter_mut().enumerate() {
-            let y = height(row);
-            if y < low || y > high || low == high {
-                continue;
-            }
-            let x = a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
-            let x = x - (y - m.x_height / 2.0) * tan;
-            let distance = if right { layer.width - x } else { x };
-            *kept = Some(kept.map_or(distance, |k: f64| k.min(distance)));
-        }
-    };
-    crate::geometry::for_each_path(
-        font,
-        &layer,
-        &[1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
-        0,
-        &mut |path, t| {
-            let mut path = path.clone();
-            for node in &mut path.nodes {
-                (node.x, node.y) = crate::geometry::apply(t, node.x, node.y);
-            }
-            let Some(outline) = crate::overlap::to_bez(&path) else {
-                return;
-            };
-            let (mut start, mut last) = (Point::ZERO, Point::ZERO);
-            kurbo::flatten(outline, 1.0, |el| match el {
-                PathEl::MoveTo(p) => (start, last) = (p, p),
-                PathEl::LineTo(p) => {
-                    cross(last, p);
-                    last = p;
-                }
-                PathEl::ClosePath => cross(last, start),
-                PathEl::QuadTo(..) | PathEl::CurveTo(..) => {}
-            });
-        },
-    );
+    let heights: Vec<f64> = (0..rows)
+        .map(|row| m.descender + (row as f64 + 0.5) * step + 0.37)
+        .collect();
+    let reach = reach(font, &layer, master, side == GroupSide::Right, &heights);
     let nearest = reach.iter().flatten().copied().reduce(f64::min)?;
     let deep = upm * DEEP;
     Some(
@@ -115,6 +77,58 @@ fn alike(a: &Side, b: &Side, upm: f64) -> bool {
     // A row or so may differ, for an overshoot or a serif.
     let spare = (rows / 25).max(1);
     a.len() == b.len() && rows > far && far <= spare && total / f64::from(rows - far) <= upm * 0.012
+}
+
+/// The distance from the advance's left or right edge to the nearest ink at each height,
+/// with the italic slant taken out. `None` where there's no ink.
+pub(crate) fn reach(
+    font: &Font,
+    layer: &Layer,
+    master: &Master,
+    right: bool,
+    heights: &[f64],
+) -> Vec<Option<f64>> {
+    let m = &master.metrics;
+    let tan = m.italic_angle.to_radians().tan();
+    let mut reach: Vec<Option<f64>> = vec![None; heights.len()];
+    let mut cross = |a: Point, b: Point| {
+        let (low, high) = (a.y.min(b.y), a.y.max(b.y));
+        for (&y, kept) in heights.iter().zip(&mut reach) {
+            if y < low || y > high || low == high {
+                continue;
+            }
+            let x = a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
+            let x = x - (y - m.x_height / 2.0) * tan;
+            let distance = if right { layer.width - x } else { x };
+            *kept = Some(kept.map_or(distance, |k: f64| k.min(distance)));
+        }
+    };
+    crate::geometry::for_each_path(
+        font,
+        layer,
+        &[1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+        0,
+        &mut |path, t| {
+            let mut path = path.clone();
+            for node in &mut path.nodes {
+                (node.x, node.y) = crate::geometry::apply(t, node.x, node.y);
+            }
+            let Some(outline) = crate::overlap::to_bez(&path) else {
+                return;
+            };
+            let (mut start, mut last) = (Point::ZERO, Point::ZERO);
+            kurbo::flatten(outline, 1.0, |el| match el {
+                PathEl::MoveTo(p) => (start, last) = (p, p),
+                PathEl::LineTo(p) => {
+                    cross(last, p);
+                    last = p;
+                }
+                PathEl::ClosePath => cross(last, start),
+                PathEl::QuadTo(..) | PathEl::CurveTo(..) => {}
+            });
+        },
+    );
+    reach
 }
 
 /// A glyph that can be grouped: what kind it is, and its side in every master.

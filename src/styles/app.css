@@ -3275,3 +3275,12 @@ button.guide-group:hover { background: var(--k-bg-hover); }
 .group-offers h3 { margin: 0; }
 .group-card.is-offered { border-style: dashed; border-color: var(--k-accent-default); }
 .group-tile.is-left-out { opacity: 0.3; }
+/* Space › Words › Suggested kerning and spacing (SMO-541). */
+.pairs-check li { display: flex; align-items: center; gap: var(--k-space-4); }
+.pairs-check li .list-item { flex: 1; min-width: 0; }
+.spacing-offers { display: flex; flex-direction: column; gap: var(--k-space-8); }
+.spacing-offers h3 { margin: 0; }
+.spacing-offers ul { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow: auto; }
+.spacing-offers li { display: flex; align-items: center; gap: var(--k-space-8); min-height: 40px; }
+.spacing-offers li svg { width: 36px; height: 28px; flex: none; fill: currentColor; }
+.spacing-offers li .k-caption { display: flex; flex-direction: column; align-items: flex-start; flex: 1; min-width: 0; }

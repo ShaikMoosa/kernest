@@ -53,6 +53,27 @@ export interface Metrics {
 /** Which strokes a shared change is about. */
 export type Stroke = "upright" | "flat";
 
+export interface SpacingSuggestion {
+  name: string;
+  lsb: number;
+  rsb: number;
+  newLsb: number;
+  newRsb: number;
+  /** The outline and advance as they are now. */
+  svg: string;
+  width: number;
+}
+
+export interface SpacingReport {
+  list: SpacingSuggestion[];
+  /** A monospaced font: nothing is suggested. */
+  monospaced: boolean;
+  /** Neither n nor o is drawn. */
+  noSmall: boolean;
+  /** Neither H nor O is drawn. */
+  noCapitals: boolean;
+}
+
 export interface GroupSuggestion {
   group: string;
   /** The glyphs that would join it. */
@@ -1877,6 +1898,13 @@ export interface Backend {
   setGlyphsGroups(names: string[], leftGroup: string | null, rightGroup: string | null): Promise<DocStatus>;
   /** Groups the ungrouped letters could join or form, from how alike a side looks. */
   suggestGroups(side: "left" | "right"): Promise<GroupSuggestion[]>;
+  /** New sidebearings for letters that differ from what n, o, H and O suggest. */
+  suggestSpacing(masterId: string): Promise<SpacingReport>;
+  applySpacingSuggestions(masterId: string, suggestions: SpacingSuggestion[]): Promise<DocStatus>;
+  /** A value for each [left, right] pair of glyph names, or null where none is needed. */
+  suggestKerning(masterId: string, pairs: [string, string][]): Promise<(number | null)[]>;
+  /** Adds left-to-right pairs that have no value yet (one undo step). */
+  applyKerningSuggestions(masterId: string, pairs: KernPair[]): Promise<DocStatus>;
   /** Puts them in those groups (one undo step). */
   acceptGroupSuggestions(side: "left" | "right", suggestions: GroupSuggestion[]): Promise<DocStatus>;
   browseGlyphs(text: string, glyphSets: string[]): Promise<Browse>;
@@ -2766,6 +2794,10 @@ const tauriBackend: Backend = {
   setGlyphsTags: (names, tags) => invoke("set_glyphs_tags", { names, tags }),
   setGlyphsGroups: (names, leftGroup, rightGroup) => invoke("set_glyphs_groups", { names, leftGroup, rightGroup }),
   suggestGroups: (side) => invoke("suggest_groups", { side }),
+  suggestSpacing: (masterId) => invoke("suggest_spacing", { masterId }),
+  applySpacingSuggestions: (masterId, suggestions) => invoke("apply_spacing_suggestions", { masterId, suggestions }),
+  suggestKerning: (masterId, pairs) => invoke("suggest_kerning", { masterId, pairs }),
+  applyKerningSuggestions: (masterId, pairs) => invoke("apply_kerning_suggestions", { masterId, pairs }),
   acceptGroupSuggestions: (side, suggestions) => invoke("accept_group_suggestions", { side, suggestions }),
   browseGlyphs: (text, glyphSets) => invoke("browse_glyphs", { text, glyphSets }),
   removeGlyphs: (names, decompose, unlinkKeys) => invoke("remove_glyphs", { names, decompose: decompose ?? null, unlinkKeys: unlinkKeys ?? null }),
@@ -3853,6 +3885,18 @@ const mockBackend: Backend = {
   },
   async setGlyphsTags() {
     throw "Tags need the desktop app (npm run tauri dev).";
+  },
+  async suggestSpacing() {
+    return { list: [], monospaced: false, noSmall: false, noCapitals: false };
+  },
+  async applySpacingSuggestions() {
+    throw "Spacing suggestions need the desktop app (npm run tauri dev).";
+  },
+  async suggestKerning(_masterId, pairs) {
+    return pairs.map(() => null);
+  },
+  async applyKerningSuggestions() {
+    throw "Kerning suggestions need the desktop app (npm run tauri dev).";
   },
   async suggestGroups() {
     throw "Kerning groups need the desktop app (npm run tauri dev).";
