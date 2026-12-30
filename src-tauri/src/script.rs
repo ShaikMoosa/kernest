@@ -365,7 +365,8 @@ fn seed_plugins(from: &Path, to: &Path) {
             continue;
         }
         let dest = to.join(&name);
-        if !dest.exists() && copy_dir(&entry.path(), &dest).is_err() {
+        // Anything already there is the user's, a link to nowhere included.
+        if dest.symlink_metadata().is_err() && copy_dir(&entry.path(), &dest).is_err() {
             // Leave nothing half copied, so it is tried again next time.
             let _ = std::fs::remove_dir_all(&dest);
             continue;
@@ -918,6 +919,29 @@ mod tests {
         drop(lock);
         seed_plugins(&from, &to);
         assert!(to.join("One").join("plugin.json").is_file());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_broken_link_in_a_sample_s_place_is_left_alone() {
+        let root = tempfile::tempdir().unwrap();
+        let (from, to) = (root.path().join("samples"), root.path().join("Plugins"));
+        std::fs::create_dir_all(from.join("One")).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        let (link, target) = (to.join("One"), root.path().join("elsewhere"));
+        std::fs::create_dir(&target).unwrap();
+        // A junction needs no special rights, unlike a symbolic link.
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&target)
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+        std::fs::remove_dir(&target).unwrap();
+
+        seed_plugins(&from, &to);
+        assert!(link.symlink_metadata().is_ok());
     }
 
     #[test]
