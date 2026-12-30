@@ -92,7 +92,7 @@ export function GroupsView({ modes, masterId, version, onChanged, onError }: Pro
   const [drag, setDrag] = useState<{ name: string; x: number; y: number } | null>(null);
   const [edits, setEdits] = useState(0);
   // Suggested groups not yet taken or refused, and the letters left out of them.
-  const [offered, setOffered] = useState<GroupSuggestion[] | null>(null);
+  const [offered, setOffered] = useState<(GroupSuggestion & { joins: boolean })[] | null>(null);
   const [leftOut, setLeftOut] = useState<Set<string>>(new Set());
   useEffect(() => {
     let live = true;
@@ -207,17 +207,18 @@ export function GroupsView({ modes, masterId, version, onChanged, onError }: Pro
     setLeftOut(new Set());
     try {
       const found = await backend.suggestGroups(side);
-      setOffered(found);
+      setOffered(found.map((s) => ({ ...s, joins: groups.has(s.group) })));
       if (!found.length) setNote(t("No more letters look alike enough to group."));
     } catch (e) {
       onError(e);
     }
   };
-  // What is still on offer: letters grouped since are not.
+  // What is still on offer: not letters grouped since, not additions to a group that has
+  // been renamed or deleted, and not a new group left with one letter.
   const open = (offered ?? []).map((s) => ({
-    group: s.group,
+    ...s,
     names: s.names.filter((n) => glyphs.some((g) => g.name === n && !groupOf(g, side))),
-  })).filter((s) => s.names.length);
+  })).filter((s) => (s.joins ? s.names.length > 0 && groups.has(s.group) : s.names.length > 1));
   const kept = (s: GroupSuggestion) => ({ group: s.group, names: s.names.filter((n) => !leftOut.has(n)) });
   const refuse = (group: string) => setOffered((list) => list?.filter((s) => s.group !== group) ?? null);
   const accept = (list: GroupSuggestion[]) => {

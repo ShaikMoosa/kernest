@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::glyphdata::Category;
 use crate::kerning::GroupSide;
-use crate::model::{Font, Glyph, Master, Shape};
+use crate::model::{Font, Glyph, KernDirection, Master, Shape};
 
 /// Letters that make good names for a group, the plainest shapes first.
 const NAMES: [&str; 14] = [
@@ -38,7 +38,8 @@ fn side(font: &Font, glyph: &Glyph, master: &Master, side: GroupSide) -> Option<
         Shape::Component { base, .. } => font
             .glyph(base)
             .is_none_or(|g| g.category() != Category::Mark),
-        Shape::Path(p) => p.closed,
+        // An open path draws nothing unless a pen strokes it.
+        Shape::Path(p) => p.closed || p.stroke.is_some(),
     });
     let m = &master.metrics;
     let upm = f64::from(font.info.units_per_em);
@@ -153,6 +154,24 @@ fn candidate<'a>(font: &Font, glyph: &'a Glyph, on: GroupSide) -> Option<Candida
     })
 }
 
+/// The group names kerning pairs still use for this side. A group that was deleted
+/// leaves its pairs behind, and a new one of that name would bring them back.
+fn kerned(font: &Font, on: GroupSide) -> impl Iterator<Item = &str> {
+    [KernDirection::Ltr, KernDirection::Rtl]
+        .into_iter()
+        .flat_map(move |direction| {
+            let first = GroupSide::first(direction) == on;
+            let second = GroupSide::second(direction) == on;
+            let tables = font.kerning_in(direction).values();
+            tables.flatten().flat_map(move |p| {
+                let left = first.then_some(p.left.as_str());
+                let right = second.then_some(p.right.as_str());
+                left.into_iter().chain(right)
+            })
+        })
+        .filter_map(|side| side.strip_prefix('@'))
+}
+
 /// The groups the font's ungrouped letters could join or form on one side.
 pub fn suggest(font: &Font, on: GroupSide) -> Vec<Suggestion> {
     if !matches!(on, GroupSide::Left | GroupSide::Right) {
@@ -196,7 +215,12 @@ pub fn suggest(font: &Font, on: GroupSide) -> Vec<Suggestion> {
             fresh.push((c, vec![name]));
         }
     }
-    let mut taken: HashSet<String> = grouped.keys().map(|g| g.to_string()).collect();
+    let mut taken: HashSet<String> = grouped
+        .keys()
+        .copied()
+        .chain(kerned(font, on))
+        .map(String::from)
+        .collect();
     let mut out: Vec<Suggestion> = joining
         .into_iter()
         .map(|(group, names)| Suggestion {
@@ -292,6 +316,48 @@ mod tests {
         assert_eq!(group_of(&right, "b"), Some("round"));
         // o has a group already, so it isn't offered again.
         assert_eq!(group_of(&right, "o"), None);
+    }
+
+    #[test]
+    fn stroked_letters_are_compared() {
+        let mut font = font();
+        for name in ["H", "I"] {
+            for layer in &mut font.glyph_mut(name).unwrap().layers {
+                let Some(Shape::Path(mut path)) = layer.shapes.first().cloned() else {
+                    panic!("{name} has no path");
+                };
+                path.nodes.truncate(2);
+                for node in &mut path.nodes {
+                    node.kind = crate::model::NodeKind::Line;
+                }
+                (path.nodes[0].x, path.nodes[0].y) = (100.0, 0.0);
+                (path.nodes[1].x, path.nodes[1].y) = (100.0, 700.0);
+                path.closed = false;
+                path.stroke = Some(serde_json::from_str(r#"{"width":80}"#).unwrap());
+                layer.shapes = vec![Shape::Path(path)];
+                layer.width = 240.0;
+            }
+        }
+        let right = suggest(&font, GroupSide::Right);
+        assert_eq!(group_of(&right, "I"), Some("H"), "{right:?}");
+    }
+
+    #[test]
+    fn a_new_group_avoids_names_kerning_still_uses() {
+        let mut font = font();
+        let pair = crate::model::KernPair {
+            left: "@o".into(),
+            right: "@h".into(),
+            value: -20.0,
+        };
+        let master = font.masters[0].id.clone();
+        font.kerning.insert(master, vec![pair]);
+        // "@o" first in a pair is a right-side group, "@h" second a left-side one.
+        let right = suggest(&font, GroupSide::Right);
+        assert_eq!(group_of(&right, "o"), Some("o.2"), "{right:?}");
+        let left = suggest(&font, GroupSide::Left);
+        assert_eq!(group_of(&left, "o"), Some("o"), "{left:?}");
+        assert_eq!(group_of(&left, "h"), Some("h.2"), "{left:?}");
     }
 
     #[test]
