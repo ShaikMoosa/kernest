@@ -302,3 +302,48 @@ for (const layout of ["new", "previous"]) test(`${layout} layout: open the sampl
 
   assert.deepEqual(app.errors, [], "no script errors in the app");
 });
+
+// Issue 210: the overview's spacing fields take sums, for one glyph or several.
+test("overview: spacing fields change what each selected glyph has", async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Sample font" }).click();
+  const tile = (name) => page.locator(`[data-glyph="${name}"]`);
+  await tile("n").waitFor();
+  const masterId = (await app.invoke("font_view", { masterId: null })).masterId;
+  const widths = async () => {
+    const out = [];
+    for (const glyph of ["n", "o"]) out.push((await app.invoke("glyph_layer", { glyph, masterId })).width);
+    return out;
+  };
+  const becomes = async (expected) => {
+    const until = Date.now() + 10_000;
+    for (;;) {
+      const now = await widths();
+      if (Date.now() > until || String(now) === String(expected)) return assert.deepEqual(now, expected);
+      await page.waitForTimeout(100);
+    }
+  };
+  const type = async (text) => {
+    const field = page.getByRole("region", { name: "Spacing" }).getByLabel("Width", { exact: true });
+    await field.fill(text);
+    await field.press("Enter");
+  };
+
+  await tile("n").click();
+  const [n, o] = await widths();
+  await type("+10");
+  await becomes([n + 10, o]);
+
+  await tile("o").click({ modifiers: ["Control"] });
+  await type("+10");
+  await becomes([n + 20, o + 10]);
+  await type("*2");
+  await becomes([2 * (n + 20), 2 * (o + 10)]);
+  await type("500+20");
+  await becomes([520, 520]);
+  assert.deepEqual(app.errors, []);
+});

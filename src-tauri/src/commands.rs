@@ -3438,9 +3438,9 @@ pub fn batch_set_metrics(
     state: Doc,
     glyphs: Vec<String>,
     master_id: String,
-    lsb: Option<f64>,
-    rsb: Option<f64>,
-    width: Option<f64>,
+    lsb: Option<kernest_core::batch::Change>,
+    rsb: Option<kernest_core::batch::Change>,
+    width: Option<kernest_core::batch::Change>,
     all_masters: bool,
 ) -> CmdResult<BatchMetricsResult> {
     let mut guard = lock(&state)?;
@@ -3448,7 +3448,7 @@ pub fn batch_set_metrics(
     for name in &glyphs {
         ensure_glyph_unlocked(&doc.font, name)?;
     }
-    let (next, skipped) = kernest_core::batch::set_metrics(
+    let (next, skipped) = kernest_core::batch::change_metrics(
         &doc.font,
         &glyphs,
         &master_id,

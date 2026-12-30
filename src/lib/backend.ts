@@ -7,6 +7,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type PathStroke, type PenPoint, clonePaths, pathsToSvg, pointBounds, rectPath, transformPaths, type EditPath } from "./outline";
 import { translateMessage } from "./i18n";
 import type { ColorLabel } from "./colorLabels";
+/** A metric's new value: a number, or `times × old + plus` from each layer's own value. */
+export type MetricValue = number | { times: number; plus: number };
+export type MetricChanges = { lsb?: MetricValue; rsb?: MetricValue; width?: MetricValue };
+
 export type { ColorLabel } from "./colorLabels";
 import { designBounds } from "./axisMap";
 
@@ -1844,7 +1848,7 @@ export interface Backend {
   /** Font View palette › Transformations: the affine around point `origin` (0–8) of each glyph's box. */
   batchTransform(glyphs: string[], masterId: string, affine: number[], origin: number, allMasters: boolean): Promise<{ status: DocStatus }>;
   /** Font View palette › Metrics: sets the given width and sidebearings on every selected glyph. */
-  batchSetMetrics(glyphs: string[], masterId: string, metrics: { lsb?: number; rsb?: number; width?: number }, allMasters: boolean): Promise<{ status: DocStatus; skipped: string[] }>;
+  batchSetMetrics(glyphs: string[], masterId: string, metrics: MetricChanges, allMasters: boolean): Promise<{ status: DocStatus; skipped: string[] }>;
   /** Font View: image files dropped on glyphs become their layer images (one undo step). */
   dropImagesOnGlyphs(masterId: string, drops: { glyph: string; file: string }[]): Promise<{ status: DocStatus; placed: string[]; problems: string[] }>;
   /** Font View › Batch › Update Metrics: applies metrics keys only to the selected glyphs. */

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import type { ColorLabel, DocStatus, FontView, GlyphProperty, GlyphSummary } from "../lib/backend";
+import type { ColorLabel, DocStatus, FontView, GlyphProperty, GlyphSummary, MetricChanges } from "../lib/backend";
+import { evalField } from "../lib/infoMeasure";
 import { fitOperation } from "../lib/fitTension";
 import type { FitRange } from "../lib/fitRange";
 import { t, tn } from "../lib/i18n";
@@ -13,8 +14,6 @@ import { Segmented } from "./ui/Segmented";
 import { Switch } from "./ui/Switch";
 
 type Metric = "lsb" | "width" | "rsb";
-type Metrics = { lsb?: number; rsb?: number; width?: number };
-
 export interface GlyphPanelProps {
   font: FontView;
   glyphs: GlyphSummary[];
@@ -27,7 +26,7 @@ export interface GlyphPanelProps {
   onBatchTransform?: (names: string[], affine: number[], origin: number, allMasters: boolean) => Promise<void>;
   /** A change to the stems the selected glyphs share was applied. */
   onStems?: (status: DocStatus) => void;
-  onBatchMetrics?: (names: string[], metrics: Metrics, allMasters: boolean) => Promise<void>;
+  onBatchMetrics?: (names: string[], metrics: MetricChanges, allMasters: boolean) => Promise<void>;
   onSetMetric?: (glyph: string, metric: Metric, value: number) => Promise<void>;
   /** A null side is kept as it is on each glyph. */
   onSetGroups?: (names: string[], left: string | null, right: string | null) => Promise<void>;
@@ -86,11 +85,20 @@ export function GlyphPanel(p: GlyphPanelProps) {
   const all = several && p.allMasters;
   const number = (v: string) => (v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
+  /** A number, a sum such as 300+20, or +10, *2 and /2 on what each glyph has. */
   const setMetric = (metric: Metric, text: string) => {
-    const v = number(text);
-    if (v === null || (metric === "width" && v < 0)) return;
-    if (one && !all && p.onSetMetric) p.onSetMetric(one.name, metric, v).catch(() => {});
-    else p.onBatchMetrics?.(names, { [metric]: v }, all).catch(() => {});
+    const plus = evalField(text, 0);
+    if (plus === null) return;
+    // What is typed is linear in the old value, so two tries give both parts of it.
+    const times = evalField(text, 1)! - plus;
+    if (one && !all && p.onSetMetric) {
+      const old = one[metric];
+      if (times !== 0 && old === null) return;
+      const v = times * (old ?? 0) + plus;
+      if (metric !== "width" || v >= 0) p.onSetMetric(one.name, metric, v).catch(() => {});
+    } else if (times !== 0 || metric !== "width" || plus >= 0) {
+      p.onBatchMetrics?.(names, { [metric]: times === 0 ? plus : { times, plus } }, all).catch(() => {});
+    }
   };
   const transform = (change: Partial<{ scale: number; rot: number; slant: number; mh: boolean; mv: boolean }>) => {
     const { scale = 100, rot = 0, slant = 0, mh = false, mv = false } = change;

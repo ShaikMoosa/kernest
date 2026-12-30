@@ -143,6 +143,8 @@ With **New layout** turned off, the categories are filtered on the left as **Cat
 
 The panel on the right edits one glyph or many at once: **Spacing**, **Transform** (**Scale %**, **Rotate °**, **Slant °** and **Flip**, each applied when you press Enter or leave the field; separate X and Y scales, both skews, the origin and keeping metrics are under **Separate scales, origin and metrics**), **Kerning groups** and **Details** (name, Unicode, tags, colour label and export). **Mixed** means the selected glyphs differ. With several masters, **Changes go to** picks **This master** or **All masters** for spacing, transforms and curves. **More details** holds the preview, writing direction, vertical metrics, production name, layer colour and glyph properties; **Effects** and **Curves** fold below. In the header, **⋯** has the batch commands, with **Alternates next to base**. **Update Glyph Info** is under **Details**. A kerning group or tags typed for several glyphs is one undo step.
 
+The **Spacing** fields take a number or a sum such as `300+20`. `+10`, `*2` and `/2` change what is there: with several glyphs selected, each one (and with **All masters**, each master) changes from its own value.
+
 The header of the grid shows how many glyphs are drawn. A cell is marked when the glyph's masters can't blend or may blend badly, or it isn't exported or has no Unicode value.
 
 With **New layout** turned off, the panel on the right shows the selected glyph: preview, **Edit glyph**, Spacing, its name, Unicode, tags and groups, and **Export this glyph**; **More** holds the rest.
