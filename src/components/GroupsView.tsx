@@ -1,6 +1,6 @@
 // The new layout's Groups screen (SMO-536): kerning groups as cards, one side at a time.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { backend, type DocStatus, type FontView, type GlyphSummary } from "../lib/backend";
+import { backend, type DocStatus, type FontView, type GlyphSummary, type GroupSuggestion } from "../lib/backend";
 import { t, tn } from "../lib/i18n";
 import { askUser } from "../lib/confirm";
 import { ContextMenu } from "./ContextMenu";
@@ -91,6 +91,9 @@ export function GroupsView({ modes, masterId, version, onChanged, onError }: Pro
   const [menu, setMenu] = useState<{ x: number; y: number; group: string } | null>(null);
   const [drag, setDrag] = useState<{ name: string; x: number; y: number } | null>(null);
   const [edits, setEdits] = useState(0);
+  // Suggested groups not yet taken or refused, and the letters left out of them.
+  const [offered, setOffered] = useState<(GroupSuggestion & { joins: boolean })[] | null>(null);
+  const [leftOut, setLeftOut] = useState<Set<string>>(new Set());
   useEffect(() => {
     let live = true;
     backend.fontView(masterId).then((view) => { if (live) setFont(view); }, onError);
@@ -199,6 +202,33 @@ export function GroupsView({ modes, masterId, version, onChanged, onError }: Pro
       return [];
     });
   };
+  const suggest = async () => {
+    setNote(null);
+    setLeftOut(new Set());
+    try {
+      const found = await backend.suggestGroups(side);
+      setOffered(found.map((s) => ({ ...s, joins: groups.has(s.group) })));
+      if (!found.length) setNote(t("No more letters look alike enough to group."));
+    } catch (e) {
+      onError(e);
+    }
+  };
+  // What is still on offer: not letters grouped since, not additions to a group that has
+  // been renamed or deleted, and not a new group left with one letter.
+  const open = (offered ?? []).map((s) => ({
+    ...s,
+    names: s.names.filter((n) => glyphs.some((g) => g.name === n && !groupOf(g, side))),
+  })).filter((s) => (s.joins ? s.names.length > 0 && groups.has(s.group) : s.names.length > 1));
+  const kept = (s: GroupSuggestion) => ({ group: s.group, names: s.names.filter((n) => !leftOut.has(n)) });
+  const refuse = (group: string) => setOffered((list) => list?.filter((s) => s.group !== group) ?? null);
+  const accept = (list: GroupSuggestion[]) => {
+    const taken = new Set(list.map((s) => s.group));
+    setOffered((rest) => rest?.filter((s) => !taken.has(s.group)) ?? null);
+    return run(async () => [await backend.acceptGroupSuggestions(side, list)]);
+  };
+  // A new group needs two letters; one already there takes any.
+  const ready = open.map(kept).filter((s) => s.names.length >= (groups.has(s.group) ? 1 : 2));
+
   const updateAll = () => run(async () => {
     const result = await backend.updateMetrics();
     setNote(result.problems.join(" · ") || null);
@@ -255,6 +285,10 @@ export function GroupsView({ modes, masterId, version, onChanged, onError }: Pro
       <aside className="pairs-sidebar" aria-label={t("Without a group")} data-drop="">
         {modes}
         <section>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={suggest}>{t("Suggest groups")}</button>
+          <p className="k-caption muted">{t("Based on how alike the sides look.")}</p>
+        </section>
+        <section>
           <h3 className="k-body-strong">{t("Without a group")}</h3>
           <label className="search"><SearchIcon /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Find a glyph")} aria-label={t("Find a glyph")} /></label>
           <div className="group-tiles">{loose.slice(0, LOOSE_SHOWN).map((g) => tile(g, ""))}</div>
@@ -280,11 +314,52 @@ export function GroupsView({ modes, masterId, version, onChanged, onError }: Pro
           </div>
           <span className="spacer" />
           <Segmented<Side> label={t("Which side")} value={side} options={[{ value: "right", label: t("Right sides") }, { value: "left", label: t("Left sides") }]}
-            onChange={(to) => { setSide(to); setPicked(null); setLetter(null); setDrafts([]); setAdding(null); }} />
+            onChange={(to) => { setSide(to); setPicked(null); setLetter(null); setDrafts([]); setAdding(null); setOffered(null); }} />
           <button type="button" className="btn btn-primary" onClick={newGroup}><AddIcon size={14} /> {t("Group")}</button>
         </header>
         {note && <output className="notice k-caption">{note} <button type="button" className="link-btn" onClick={() => setNote(null)}>{t("Close")}</button></output>}
-        {font && groups.size === 0 && <div className="empty"><p className="k-subtitle">{t("No groups on this side yet")}</p><p className="k-caption muted">{t("Pick a letter on the left and press + Group.")}</p></div>}
+        {font && groups.size === 0 && !open.length && <div className="empty"><p className="k-subtitle">{t("No groups on this side yet")}</p><p className="k-caption muted">{t("Pick a letter on the left and press + Group.")}</p></div>}
+        {open.length > 0 && (
+          <section className="group-offers" aria-label={t("Suggested groups")}>
+            <div className="pairs-row">
+              <h3 className="k-subtitle">{t("Suggested groups")}</h3>
+              <span className="k-caption muted">{t("Press a letter to leave it out. Letters take the kerning of the group they join.")}</span>
+              <span className="spacer" />
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOffered(null)}>{t("Dismiss all")}</button>
+              <button type="button" className="btn btn-primary btn-sm" disabled={!ready.length} onClick={() => accept(ready)}>{t("Accept all")}</button>
+            </div>
+            <div className="group-cards">
+              {open.map((s) => {
+                const there = groups.get(s.group);
+                const mine = kept(s);
+                return (
+                  <section key={s.group} className="group-card is-offered" aria-label={s.group}>
+                    <div>
+                      <span className="k-body-strong"><bdi>{s.group}</bdi></span>
+                      <span className="k-caption muted"> {there ? tn(there.length, "Adds to a group of {n}", "Adds to a group of {n}") : t("New group")}</span>
+                    </div>
+                    <div className="group-tiles">
+                      {s.names.map((name) => {
+                        const glyph = glyphs.find((g) => g.name === name)!;
+                        const out = leftOut.has(name);
+                        return (
+                          <button key={name} type="button" className={`group-tile${out ? " is-left-out" : ""}`} aria-pressed={!out} aria-label={name} title={name}
+                            onClick={() => setLeftOut((set) => { const next = new Set(set); if (!next.delete(name)) next.add(name); return next; })}>
+                            <Letter glyph={glyph} asc={asc} desc={desc} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="row">
+                      <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Accept group {name}", { name: s.group })} disabled={!ready.some((r) => r.group === s.group)} onClick={() => accept([mine])}>{t("Accept")}</button>
+                      <button type="button" className="btn btn-link" aria-label={t("Dismiss group {name}", { name: s.group })} onClick={() => refuse(s.group)}>{t("Dismiss")}</button>
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          </section>
+        )}
         <div className="group-cards">
           {[...groups].map(([name, list]) => (
             <section key={name} className={`group-card${current === name ? " is-selected" : ""}`} aria-label={name} data-drop={name}>

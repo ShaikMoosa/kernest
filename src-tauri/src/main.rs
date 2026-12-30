@@ -234,6 +234,8 @@ fn main() {
             glyphs::browse_glyphs,
             glyphs::set_glyphs_tags,
             glyphs::set_glyphs_groups,
+            glyphs::suggest_groups,
+            glyphs::accept_group_suggestions,
             glyphs::language_coverage,
             glyphs::missing_glyphs,
             glyphs::add_missing,

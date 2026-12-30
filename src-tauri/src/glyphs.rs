@@ -8,6 +8,8 @@ use kernest_core::glyphdata::{
 use kernest_core::glyphset::{
     add_glyphs as add, missing_glyphs as missing, parse_glyph_list, valid_name, NewGlyph, Recipe,
 };
+use kernest_core::groupsuggest::{self, Suggestion};
+use kernest_core::kerning::GroupSide;
 use kernest_core::model::{Codepoint, Font, Glyph};
 use kernest_core::rename;
 use kernest_core::smartfilter::{self, Filter};
@@ -438,6 +440,33 @@ pub fn set_glyphs_groups(
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
     let next = with_groups(&doc.font, &names, left_group, right_group)?;
+    if doc
+        .history
+        .apply_font(&mut doc.font, next)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    Ok(status(doc))
+}
+
+/// Space › Groups › Suggest groups (SMO-541): letters whose sides look alike.
+#[tauri::command]
+pub fn suggest_groups(state: Doc, side: GroupSide) -> CmdResult<Vec<Suggestion>> {
+    let mut guard = lock(&state)?;
+    Ok(groupsuggest::suggest(&doc_mut(&mut guard)?.font, side))
+}
+
+/// Puts the accepted suggestions' glyphs in their groups (one undoable step).
+#[tauri::command]
+pub fn accept_group_suggestions(
+    state: Doc,
+    side: GroupSide,
+    suggestions: Vec<Suggestion>,
+) -> CmdResult<DocStatus> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let next = groupsuggest::accept(&doc.font, side, &suggestions)?;
     if doc
         .history
         .apply_font(&mut doc.font, next)

@@ -44,6 +44,7 @@ pub mod geometry;
 pub mod glyphdata;
 pub mod glyphprops;
 pub mod glyphset;
+pub mod groupsuggest;
 pub mod guide;
 pub mod harmonize;
 pub mod hinting;

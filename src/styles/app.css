@@ -3269,3 +3269,9 @@ button.guide-group:hover { background: var(--k-bg-hover); }
 .guide-thumbs svg { width: 32px; height: 32px; fill: var(--k-editor-outline); }
 .guide-thumbs svg.is-preview { opacity: 0.35; }
 @media (max-width: 1199px) { .guide-list { width: 180px; } .guide-side { width: 220px; } }
+/* Space › Groups › Suggested groups (SMO-541). */
+.group-offers { display: flex; flex-direction: column; gap: var(--k-space-8); padding-bottom: var(--k-space-12); border-bottom: 1px solid var(--k-border-default); }
+.group-offers .pairs-row { flex-wrap: wrap; }
+.group-offers h3 { margin: 0; }
+.group-card.is-offered { border-style: dashed; border-color: var(--k-accent-default); }
+.group-tile.is-left-out { opacity: 0.3; }
