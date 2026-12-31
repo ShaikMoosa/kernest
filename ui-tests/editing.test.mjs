@@ -561,3 +561,39 @@ test("a kerning edit leaves hidden tabs alone until they are shown", async (t) =
   await eventually(async () => assert.ok(asked.includes("font_info")));
   assert.deepEqual(app.errors, []);
 });
+
+// Issue 234: a held-key tool stayed on when its release went elsewhere, so a
+// drag measured (or panned) instead of drawing the selection rectangle.
+test("a drag draws the selection rectangle after a key release was missed", async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.locator('[data-glyph="n"]').dblclick();
+  const canvas = page.locator(".canvas").first();
+  await canvas.waitFor();
+  await page.waitForTimeout(1000);
+  const box = await canvas.boundingBox();
+  const assertDrags = async (after) => {
+    await page.mouse.move(box.x + 60, box.y + 80);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 260, box.y + 300, { steps: 6 });
+    await eventually(async () => assert.equal(await page.locator(".canvas .marquee").count(), 1, after));
+    await page.mouse.up();
+  };
+  const press = (key, more) => page.evaluate(([key, more]) => window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...more })), [key, more]);
+
+  await press("Alt", { ctrlKey: true, altKey: true });
+  await assertDrags("after Ctrl+Alt whose release never came");
+
+  await press(" ", {});
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await assertDrags("after Space, then another window");
+
+  await press(" ", {});
+  await page.getByRole("button", { name: "Glyphs", exact: true }).first().click();
+  await page.getByRole("button", { name: "Draw", exact: true }).first().click();
+  await assertDrags("after Space, then another tab");
+  assert.deepEqual(app.errors, []);
+});
