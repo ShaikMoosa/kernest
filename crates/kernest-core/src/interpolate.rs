@@ -1,9 +1,11 @@
 //! Master compatibility and interpolating glyph layers at any design-space location.
 
+use crate::color::{ColorInfo, Paint};
 use crate::designspace::{design_bounds, normalize, normalize_unclamped, Location, VariationModel};
 use crate::model::{
     in_bracket, AxisRange, Font, KernDirection, KernPair, Layer, Master, Metrics, NodeKind, Shape,
 };
+use crate::structure::push_color_layers;
 
 /// The master at the default location of every axis, or the first master.
 pub fn default_master(font: &Font) -> &Master {
@@ -399,6 +401,65 @@ impl Interpolator {
                 sources.push((normalize(font, loc), l));
             }
         }
+        self.blend(glyph, &sources)
+    }
+
+    /// The glyph's colour layers at this location, bottom to top, each interpolated
+    /// (drawing, stroke width and gradient) from the same position in every master.
+    /// They come out as [`Interpolator::layer`]'s do: under the default master, without ids.
+    pub fn color_layers(&self, font: &Font, glyph: &str) -> Result<Vec<Layer>, String> {
+        let g = font
+            .glyph(glyph)
+            .ok_or_else(|| format!("no glyph named \"{glyph}\""))?;
+        let count = g.color_layers(&self.default_id).count();
+        (0..count)
+            .map(|i| {
+                let sources = self
+                    .master_ids
+                    .iter()
+                    .zip(&self.master_locs)
+                    .map(|(id, loc)| {
+                        let layer = g.color_layers(id).nth(i).ok_or_else(|| {
+                            format!("\"{glyph}\" is missing colour layer {}", i + 1)
+                        })?;
+                        Ok((loc.clone(), layer))
+                    })
+                    .collect::<Result<Vec<_>, String>>()?;
+                let mut out = self.blend(glyph, &sources)?;
+                let infos: Vec<&ColorInfo> = sources
+                    .iter()
+                    .filter_map(|(_, l)| l.color.as_ref())
+                    .collect();
+                if let Some(color) = &mut out.color {
+                    self.blend_color(color, &infos);
+                }
+                Ok(out)
+            })
+            .collect()
+    }
+
+    /// Interpolates the numbers of a colour layer's stroke and paint into `out`. A
+    /// paint that isn't built the same way in every master is left as it is.
+    fn blend_color(&self, out: &mut ColorInfo, masters: &[&ColorInfo]) {
+        if let Some(stroke) = &mut out.stroke {
+            let widths: Vec<Vec<f64>> = masters
+                .iter()
+                .map(|c| vec![c.stroke.map_or(stroke.width, |s| s.width)])
+                .collect();
+            stroke.width = self.values(&widths)[0].clamp(0.01, 10_000.0);
+        }
+        let numbers: Vec<Vec<f64>> = masters.iter().map(|c| paint_values(&c.paint)).collect();
+        let same = masters
+            .iter()
+            .all(|c| std::mem::discriminant(&c.paint) == std::mem::discriminant(&out.paint))
+            && numbers.windows(2).all(|w| w[0].len() == w[1].len());
+        if same {
+            set_paint_values(&mut out.paint, &self.values(&numbers));
+        }
+    }
+
+    /// One layer from `sources`: each master's (in master order), then any extra ones.
+    fn blend(&self, glyph: &str, sources: &[(Location, &Layer)]) -> Result<Layer, String> {
         let default_index = self
             .master_ids
             .iter()
@@ -447,6 +508,46 @@ impl Interpolator {
     }
 }
 
+/// A paint's numbers that can differ between masters, in [`set_paint_values`]' order.
+fn paint_values(paint: &Paint) -> Vec<f64> {
+    let mut v = Vec::new();
+    let mut p = paint.clone();
+    for_paint_values(&mut p, |x| v.push(*x));
+    v
+}
+
+fn set_paint_values(paint: &mut Paint, values: &[f64]) {
+    let mut values = values.iter();
+    for_paint_values(paint, |x| {
+        *x = *values.next().expect("one value per number")
+    });
+}
+
+fn for_paint_values(paint: &mut Paint, mut f: impl FnMut(&mut f64)) {
+    let stops = match paint {
+        Paint::Solid { alpha, .. } => return f(alpha),
+        Paint::Linear { start, end, stops } => {
+            start.iter_mut().chain(end).for_each(&mut f);
+            stops
+        }
+        Paint::Radial {
+            center,
+            radius,
+            focus,
+            stops,
+        } => {
+            center.iter_mut().for_each(&mut f);
+            f(radius);
+            focus.iter_mut().flatten().for_each(&mut f);
+            stops
+        }
+    };
+    for s in stops {
+        f(&mut s.offset);
+        f(&mut s.alpha);
+    }
+}
+
 /// Widens the axes to take in `location`, so a master made at an extrapolated
 /// place is inside them. A mapped axis can't be widened without a new mapping point.
 fn widen_axes(font: &mut Font, location: &Location) -> Result<(), String> {
@@ -471,7 +572,7 @@ fn widen_axes(font: &mut Font, location: &Location) -> Result<(), String> {
 }
 
 /// Adds a master interpolated at `location` (design units): its metrics, a layer for
-/// every glyph and its kerning. Cutting a variable font to a range that excludes the
+/// every glyph (with its colour layers) and its kerning. Cutting a variable font to a range that excludes the
 /// old default needs a master at the new default; this builds one.
 pub fn add_master_at(font: &Font, location: &Location, name: &str) -> Result<Font, String> {
     let it = Interpolator::new(font, location)?;
@@ -495,7 +596,9 @@ pub fn add_master_at(font: &Font, location: &Location, name: &str) -> Result<Fon
     for g in &mut f.glyphs {
         let mut layer = it.layer(font, &g.name)?;
         layer.master_id = id.clone();
+        let colors = it.color_layers(font, &g.name)?;
         g.layers.push(layer);
+        push_color_layers(g, colors, &id);
     }
     // Kerning, in each direction: every pair any master carries, interpolated across
     // the masters (a master without the pair contributes 0).
@@ -534,6 +637,9 @@ pub fn add_master_at(font: &Font, location: &Location, name: &str) -> Result<Fon
         }
     }
     let dflt = default_master(font);
+    if let Some(palettes) = font.master_palettes.get(&dflt.id) {
+        f.master_palettes.insert(id.clone(), palettes.clone());
+    }
     f.masters.push(Master {
         linked: None,
         id,
@@ -560,6 +666,7 @@ pub fn generate_instances(font: &Font) -> Result<Font, String> {
     }
     let mut out = font.clone();
     out.masters.clear();
+    out.master_palettes.clear();
     out.kerning_tables_mut().into_iter().for_each(|t| t.clear());
     out.instances.clear();
     out.variable_fonts.clear();
@@ -576,15 +683,20 @@ pub fn generate_instances(font: &Font) -> Result<Font, String> {
             .expect("add_master_at appends a master");
         let id = format!("m{:02}", out.masters.len() + 1);
         for (source_glyph, out_glyph) in font.glyphs.iter().zip(out.glyphs.iter_mut()) {
-            let layer = grown
-                .glyphs
-                .iter()
-                .find(|g| g.name == source_glyph.name)
-                .and_then(|g| g.layers.iter().find(|l| l.master_id == src.id))
-                .expect("add_master_at layers every glyph");
-            let mut layer = layer.clone();
+            let made = grown
+                .glyph(&source_glyph.name)
+                .expect("add_master_at keeps every glyph");
+            let mut layer = made
+                .layer(&src.id)
+                .expect("add_master_at layers every glyph")
+                .clone();
             layer.master_id = id.clone();
             out_glyph.layers.push(layer);
+            let colors = made.color_layers(&src.id).cloned().collect();
+            push_color_layers(out_glyph, colors, &id);
+        }
+        if let Some(palettes) = grown.master_palettes.get(&src.id) {
+            out.master_palettes.insert(id.clone(), palettes.clone());
         }
         out.kerning.insert(id.clone(), Vec::new());
         for direction in KernDirection::ALL {
