@@ -21,10 +21,11 @@ use kernest_core::{
 };
 use serde::{Deserialize, Serialize};
 
-/// A compiled preview font with the revision and location it was built from,
-/// plus the glyph order its ids map to.
+/// A compiled preview font with the revision, master and location it was built
+/// from, plus the glyph order its ids map to.
 pub(crate) type PreviewFont = (
     u64,
+    Option<String>,
     Option<kernest_core::designspace::Location>,
     Vec<u8>,
     Vec<String>,
@@ -43,8 +44,8 @@ pub struct Document {
     pub(crate) saved_revision: u64,
     /// The revision last written as an automatic backup (SMO-69).
     backup_revision: u64,
-    /// Compiled preview font for the text view's feature shaping, keyed by the
-    /// revision and design-space location it was built from so edits rebuild it.
+    /// Compiled preview font for the text view's feature shaping, keyed by what
+    /// it was built from so edits, another master or another location rebuild it.
     pub(crate) preview: Option<PreviewFont>,
     /// Tells this document from any other, for work done while it was unlocked.
     pub(crate) id: u64,
