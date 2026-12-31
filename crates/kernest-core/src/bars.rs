@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 
 use crate::model::{Font, Layer, Master, Path, Shape};
-use crate::stems::{slant, spans, summary, Plan, Span};
+use crate::stems::{each, layers, slant, spans, summary, Plan, Span};
 
 /// The glyph turned on its side, slant taken out, so a flat bar reads as a stem.
 fn turned(layer: &Layer, tan: f64) -> Layer {
@@ -95,15 +95,12 @@ fn found(
         .iter()
         .find(|m| m.id == master_id)
         .ok_or("That master doesn't exist.")?;
-    let mut all = BTreeMap::new();
-    for name in glyphs {
-        let glyph = font
-            .glyph(name)
-            .ok_or_else(|| format!("There is no glyph named \"{name}\"."))?;
-        if let Some(layer) = glyph.layer(master_id) {
-            all.insert(name.clone(), group(edge_pairs(font, master, layer)));
-        }
-    }
+    let mut all: BTreeMap<String, Vec<Bar>> =
+        each(&layers(font, glyphs, master_id)?, |(name, layer)| {
+            ((*name).clone(), group(edge_pairs(font, master, layer)))
+        })
+        .into_iter()
+        .collect();
     let widths: Vec<f64> = all.values().flatten().map(|b| b.width).collect();
     let upm = f64::from(font.info.units_per_em.max(1));
     let centres: Vec<f64> = crate::hinting::ranked(widths.clone(), upm)

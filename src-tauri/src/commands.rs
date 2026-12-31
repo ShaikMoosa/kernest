@@ -3321,7 +3321,8 @@ impl Stroke {
 }
 
 /// Glyphs › Shared shapes: what a change would touch, without changing anything.
-// Off the window's thread: a large selection takes a moment.
+// Off the window's thread, and on a copy of the font: a large selection takes
+// seconds, and holding the document that long would stall every other command.
 #[tauri::command(async)]
 pub fn stem_plan(
     state: Doc,
@@ -3332,8 +3333,7 @@ pub fn stem_plan(
     width: Option<f64>,
     all_masters: bool,
 ) -> CmdResult<StemReport> {
-    let mut guard = lock(&state)?;
-    let font = &doc_mut(&mut guard)?.font;
+    let font = &doc_mut(&mut lock(&state)?)?.font.clone();
     let plan = stroke.plan(font, &glyphs, &master_id, pick, all_masters)?;
     let mut previews = Vec::new();
     if let Some(width) = width.filter(|_| !plan.matched.is_empty()) {
