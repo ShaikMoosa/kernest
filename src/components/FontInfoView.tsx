@@ -23,6 +23,7 @@ import { FieldError, LINE_SPACING, num } from "../lib/fontFields";
 
 import { t, tn, translateMessage } from "../lib/i18n";
 import { infoGroups, namesPage } from "../lib/settingsPages";
+import { useShownVersion } from "../lib/useShownVersion";
 
 const AXIS_PRESETS: Axis[] = [
   { name: "Weight", tag: "wght", min: 100, default: 400, max: 900 },
@@ -412,6 +413,8 @@ interface Props {
   /** Said once that filter is in the box, so opening the page again starts unfiltered. */
   onFound: (find: string) => void;
   version: number;
+  /** False while its tab is hidden: the font isn't read again until it shows. */
+  onScreen?: boolean;
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
   onGenerateInstances: () => void;
@@ -753,7 +756,8 @@ function TtSettings({ params, masters, onSave }: { params: CustomParameter[]; ma
   );
 }
 
-export function FontInfoView({ version, group, onGroup: setGroup, asked, askedFind, onFound, onChanged, onError, onGenerateInstances, onImportFeatures, glyphs }: Props) {
+export function FontInfoView({ version: fontVersion, onScreen = true, group, onGroup: setGroup, asked, askedFind, onFound, onChanged, onError, onGenerateInstances, onImportFeatures, glyphs }: Props) {
+  const version = useShownVersion(fontVersion, onScreen);
   const simple = useSimpleMode();
   const newLayout = useNewLayout();
   const [picked, setPicked] = useState(0);

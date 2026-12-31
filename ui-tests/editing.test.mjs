@@ -529,3 +529,35 @@ test("zoom keys and Ctrl+wheel size the grid, the board, text and previews", asy
   await eventually(async () => assert.equal(await first.textContent(), "115"));
   assert.deepEqual(app.errors, []);
 });
+
+// Issue 229: hidden tabs read the whole font again after every kerning edit.
+test("a kerning edit leaves hidden tabs alone until they are shown", async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.locator('[data-glyph="n"]').waitFor();
+  const tab = (name) => page.getByRole("button", { name, exact: true }).first().click();
+  const asked = [];
+  page.on("request", (r) => { if (r.url().includes("ipc.localhost")) asked.push(r.url().split("/").pop()); });
+  await tab("Font");
+  await eventually(async () => assert.ok(asked.includes("font_info")));
+  await tab("Space");
+  await page.getByRole("button", { name: "Pairs", exact: true }).first().click();
+  await page.locator(".pairs-head").getByRole("button", { name: "Pair" }).click();
+  const row = page.locator(".kern-table .add-row");
+  await row.locator("input").nth(0).fill("n");
+  await row.locator("input").nth(2).fill("-37");
+  await row.locator("input").nth(1).fill("o");
+  await page.waitForTimeout(1000);
+  asked.length = 0;
+  await row.getByRole("button", { name: "Add pair" }).click();
+  await eventually(async () => assert.ok(asked.includes("kerning_list")));
+  await page.waitForTimeout(1000);
+  assert.ok(!asked.includes("font_info"), `the hidden Font tab was read again: ${asked}`);
+  // Shown again, it catches up.
+  await tab("Font");
+  await eventually(async () => assert.ok(asked.includes("font_info")));
+  assert.deepEqual(app.errors, []);
+});

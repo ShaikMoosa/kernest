@@ -8,6 +8,7 @@ import { ContextMenu } from "./ContextMenu";
 import { useUnkerned, type CheckPair } from "./PairsToCheck";
 import { AppliesTo, InWords, PairDrawing, PairsSidebar, SpaceControl, useDrawings, usePreviewPairs, type Show } from "./PairsScreen";
 import { useZoomKeys, ZOOM_FACTOR } from "../lib/useZoomKeys";
+import { useShownVersion } from "../lib/useShownVersion";
 
 function ValueField({ value, label, disabled, onCommit, onInvalid }: { value: number | null; label?: string; disabled?: boolean; onCommit: (v: number) => void; onInvalid: (message: string) => void }) {
   const shown = value === null ? "" : String(value);
@@ -130,6 +131,8 @@ interface Props {
   masterId: string;
   masterName: string;
   version: number;
+  /** False while its tab is hidden: the font isn't read again until it shows. */
+  onScreen?: boolean;
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
   /** Glyphs selected in the Font View, for "Only glyphs selected in the Glyphs tab". */
@@ -141,7 +144,8 @@ interface Props {
 }
 
 /** S07 · Kerning window: every pair in the current master, one direction at a time. */
-export function KerningView({ masterId, masterName, version, onChanged, onError, fontSelection = [], onOpenText, focus, modes, previewText = "" }: Props) {
+export function KerningView({ masterId, masterName, version: fontVersion, onScreen = true, onChanged, onError, fontSelection = [], onOpenText, focus, modes, previewText = "" }: Props) {
+  const version = useShownVersion(fontVersion, onScreen);
   const newLayout = useNewLayout();
   const [showing, setShowing] = useState<Show>("all");
   // A pair picked from Not kerned yet: shown at 0, stored once it gets a value.

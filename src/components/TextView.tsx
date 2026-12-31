@@ -23,6 +23,7 @@ import { SuggestedSpacing } from "./SuggestedSpacing";
 import { Segmented } from "./ui/Segmented";
 import { EditToolbar, ViewControls, type Tool } from "./EditToolbar";
 import { loadPreset, subscribePreset } from "../lib/preset";
+import { useShownVersion } from "../lib/useShownVersion";
 
 const FIRST_TEXT = allSamples(loadGroups())[0] ?? "";
 const MISSING_WIDTH = 500;
@@ -261,7 +262,8 @@ export function languagesIn(view: FeaturesView): string[] {
 }
 
 /** S06 · Text view for spacing and kerning. */
-export function TextView({ masterId, version, active, editing, onEdit, onPlaced, startText, glyphs = [], onChanged, onError, onOpenGlyph, onOpenKerning, textWidth = 16000, autoDirection = true, onMilestone, onTitle, shortcuts = NO_OVERRIDES, modes, onOpenPairs, onHelp, onRegrouped }: Props) {
+export function TextView({ masterId, version: fontVersion, active, editing, onEdit, onPlaced, startText, glyphs = [], onChanged, onError, onOpenGlyph, onOpenKerning, textWidth = 16000, autoDirection = true, onMilestone, onTitle, shortcuts = NO_OVERRIDES, modes, onOpenPairs, onHelp, onRegrouped }: Props) {
+  const version = useShownVersion(fontVersion, active);
   const preset = useSyncExternalStore(subscribePreset, loadPreset);
   const [text, setText] = useState(startText ?? FIRST_TEXT);
   const inputRef = useRef<HTMLInputElement>(null);

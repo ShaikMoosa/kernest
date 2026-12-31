@@ -4,6 +4,7 @@ import { backend, type FeaturesView, type FontInfo, type Location } from "../lib
 import { instancePreviewText } from "../lib/displayGrid";
 import { t } from "../lib/i18n";
 import { useFace } from "../lib/useFace";
+import { useShownVersion } from "../lib/useShownVersion";
 import { PREVIEW_BLURS, PREVIEW_SIZES } from "../lib/previewPane";
 import { DEFAULT_SCREEN, TEXT_KEY, WATERFALL, loadLongText, loadScreenSettings, saveLongText, saveScreenSettings, type PreviewDirection, type PreviewLayout, type ScreenSettings } from "../lib/previewScreen";
 import type { PreviewSource } from "../lib/previewEvents";
@@ -85,8 +86,7 @@ interface Props {
 
 export function PreviewScreen({ source, masterId, version: latest, glyph, paragraph, startText, onOpenGlyph, onOpenWindow, extra, visible = true, onStyleShown }: Props) {
   // Building the font after every edit is only worth it while the preview is on screen.
-  const [version, setVersion] = useState(latest);
-  if (visible && version !== latest) setVersion(latest);
+  const version = useShownVersion(latest, visible);
   const [settings, setSettings] = useState<ScreenSettings>(() => ({ ...loadScreenSettings(), ...(startText === undefined ? {} : { layout: "one" as const, size: 192, shaping: false }) }));
   const update = (patch: Partial<ScreenSettings>) => setSettings((s) => { const next = { ...s, ...patch }; if (startText === undefined) saveScreenSettings(next); return next; });
   const [asked, setAsked] = useState(0);

@@ -7,6 +7,7 @@ import { ContextMenu } from "./ContextMenu";
 import { AddIcon, CloseIcon, SearchIcon } from "./Icons";
 import { Segmented } from "./ui/Segmented";
 import { Switch } from "./ui/Switch";
+import { useShownVersion } from "../lib/useShownVersion";
 
 type Side = "right" | "left";
 /** How many ungrouped letters are listed before the search has to narrow them. */
@@ -73,11 +74,14 @@ interface Props {
   modes?: React.ReactNode;
   masterId: string;
   version: number;
+  /** False while its tab is hidden: the font isn't read again until it shows. */
+  onScreen?: boolean;
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
 }
 
-export function GroupsView({ modes, masterId, version, onChanged, onError }: Props) {
+export function GroupsView({ modes, masterId, version: fontVersion, onScreen = true, onChanged, onError }: Props) {
+  const version = useShownVersion(fontVersion, onScreen);
   const [font, setFont] = useState<FontView | null>(null);
   const [side, setSide] = useState<Side>("right");
   const [picked, setPicked] = useState<string | null>(null);
