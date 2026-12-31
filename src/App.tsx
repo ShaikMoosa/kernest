@@ -2092,7 +2092,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [settings.shortcuts, font, inGlyph, glyphTargets, openHandbook, undoRedo, show, fail, scripts, runScriptPath]);
+  }, [settings.shortcuts, font, active, inGlyph, glyphTargets, openHandbook, undoRedo, show, fail, scripts, runScriptPath]);
 
   /** The editor inspector's glyph properties (SMO-507). */
   const glyphSection = (name: string) => {
