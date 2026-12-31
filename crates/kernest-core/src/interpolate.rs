@@ -497,7 +497,9 @@ impl Interpolator {
             .all(|c| std::mem::discriminant(&c.paint) == std::mem::discriminant(&out.paint))
             && numbers.windows(2).all(|w| w[0].len() == w[1].len());
         if same {
+            let template = out.paint.clone();
             set_paint_values(&mut out.paint, &self.values(&numbers));
+            keep_paint_valid(&mut out.paint, &template);
         }
     }
 
@@ -591,6 +593,34 @@ fn for_paint_values(paint: &mut Paint, mut f: impl FnMut(&mut f64)) {
     }
 }
 
+/// Brings an extrapolated paint back within what a paint allows: opacities and stop
+/// positions from 0 to 1, a radius above 0, a gradient line with two different ends.
+fn keep_paint_valid(paint: &mut Paint, template: &Paint) {
+    let stops = match paint {
+        Paint::Solid { alpha, .. } => return *alpha = alpha.clamp(0.0, 1.0),
+        Paint::Linear { start, end, stops } => {
+            if let (
+                true,
+                Paint::Linear {
+                    start: s, end: e, ..
+                },
+            ) = (start == end, template)
+            {
+                (*start, *end) = (*s, *e);
+            }
+            stops
+        }
+        Paint::Radial { radius, stops, .. } => {
+            *radius = radius.max(0.01);
+            stops
+        }
+    };
+    for s in stops {
+        s.offset = s.offset.clamp(0.0, 1.0);
+        s.alpha = s.alpha.clamp(0.0, 1.0);
+    }
+}
+
 /// Widens the axes to take in `location`, so a master made at an extrapolated
 /// place is inside them. A mapped axis can't be widened without a new mapping point.
 fn widen_axes(font: &mut Font, location: &Location) -> Result<(), String> {
@@ -641,7 +671,11 @@ pub fn add_master_at(font: &Font, location: &Location, name: &str) -> Result<Fon
         // of the companion layers.
         let mut layer = it.layer_design(font, &g.name, None)?;
         layer.master_id = id.clone();
-        let extra = it.companions(font, &g.name)?;
+        let mut extra = it.companions(font, &g.name)?;
+        // Colour layers share the glyph's width, which intermediate layers may change.
+        for l in extra.iter_mut().filter(|l| l.color.is_some()) {
+            l.width = layer.width;
+        }
         g.layers.push(layer);
         push_layers(g, extra, &id);
     }

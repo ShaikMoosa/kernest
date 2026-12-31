@@ -1926,16 +1926,18 @@ mod color_master_tests {
             align: Default::default(),
         };
         f = set_stroke(&f, "O", &key, None, Some(stroke)).unwrap();
-        // Bold's first colour layer is wider, with a thicker stroke and longer gradient.
-        let l = f
-            .glyph_mut("O")
-            .unwrap()
+        // Bold's glyph is wider, and its first colour layer has a thicker stroke and a
+        // longer gradient.
+        let g = f.glyph_mut("O").unwrap();
+        for l in g.layers.iter_mut().filter(|l| l.master_id == bold) {
+            l.width += 100.0;
+        }
+        let width = g.layer(&bold).unwrap().width;
+        let l = g
             .layers
             .iter_mut()
             .find(|l| l.color.is_some() && l.master_id == bold)
             .unwrap();
-        l.width += 100.0;
-        let width = l.width;
         let color = l.color.as_mut().unwrap();
         color.stroke.as_mut().unwrap().width = 40.0;
         if let Paint::Linear { end, .. } = &mut color.paint {
@@ -1965,6 +1967,67 @@ mod color_master_tests {
         let g = generated.glyph("O").unwrap();
         assert_eq!(g.color_layers("m01").count(), 2);
         assert!(g.layer("m01").unwrap().color.is_none());
+    }
+
+    #[test]
+    fn extrapolated_paints_stay_valid() {
+        let f = color_font();
+        let (mut f, bold) = add_master(&f, "m01", "Bold", &at(700.0)).unwrap();
+        let paint = |json: &str| serde_json::from_str::<Paint>(json).unwrap();
+        let radial = |radius: u32, offset: f64| {
+            paint(&format!(
+                r#"{{"type":"radial","center":[0,0],"radius":{radius},
+                    "stops":[{{"offset":{offset},"color":0}},{{"offset":1,"color":1}}]}}"#
+            ))
+        };
+        for master in ["m01", bold.as_str()] {
+            let regular = master == "m01";
+            let paints = [
+                radial(
+                    if regular { 100 } else { 20 },
+                    if regular { 0.5 } else { 0.9 },
+                ),
+                Paint::Solid {
+                    color: 0,
+                    alpha: if regular { 1.0 } else { 0.2 },
+                },
+            ];
+            let g = f.glyph_mut("O").unwrap();
+            let layers = g
+                .layers
+                .iter_mut()
+                .filter(|l| l.color.is_some() && l.master_id == master);
+            for (l, paint) in layers.zip(paints) {
+                l.color.as_mut().unwrap().paint = paint;
+            }
+        }
+        // Far past Bold: the radius would go below 0, the offset over 1, the alpha below 0.
+        let out = add_master_at(&f, &at(1000.0), "Black").unwrap();
+        let id = out.masters.last().unwrap().id.clone();
+        let g = out.glyph("O").unwrap();
+        let paints: Vec<&Paint> = g
+            .color_layers(&id)
+            .map(|l| &l.color.as_ref().unwrap().paint)
+            .collect();
+        assert!(matches!(
+            paints[0],
+            Paint::Radial { radius, stops, .. } if *radius > 0.0 && stops[0].offset == 1.0
+        ));
+        assert!(matches!(paints[1], Paint::Solid { alpha, .. } if *alpha == 0.0));
+    }
+
+    #[test]
+    fn colour_layers_keep_the_width_of_the_interpolated_glyph() {
+        let f = color_font();
+        let (f, _) = add_master(&f, "m01", "Bold", &at(700.0)).unwrap();
+        let (mut f, key) = crate::layers::add_brace_layer(&f, "O", "m01", &at(550.0)).unwrap();
+        f.glyph_mut("O").unwrap().layer_mut(&key).unwrap().width += 80.0;
+        let out = add_master_at(&f, &at(625.0), "Semibold").unwrap();
+        let id = out.masters.last().unwrap().id.clone();
+        let g = out.glyph("O").unwrap();
+        let width = g.layer(&id).unwrap().width;
+        assert_ne!(width, g.layer("m01").unwrap().width);
+        assert!(g.color_layers(&id).all(|l| l.width == width));
     }
 
     #[test]
