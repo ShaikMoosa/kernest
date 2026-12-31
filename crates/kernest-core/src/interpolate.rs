@@ -1,11 +1,13 @@
 //! Master compatibility and interpolating glyph layers at any design-space location.
 
+use std::collections::BTreeMap;
+
 use crate::color::{ColorInfo, Paint};
 use crate::designspace::{design_bounds, normalize, normalize_unclamped, Location, VariationModel};
 use crate::model::{
     in_bracket, AxisRange, Font, KernDirection, KernPair, Layer, Master, Metrics, NodeKind, Shape,
 };
-use crate::structure::push_color_layers;
+use crate::structure::{companion_layers, push_layers};
 
 /// The master at the default location of every axis, or the first master.
 pub fn default_master(font: &Font) -> &Master {
@@ -404,6 +406,47 @@ impl Interpolator {
         self.blend(glyph, &sources)
     }
 
+    /// The layers that come with the glyph's master layer at this location: its
+    /// colour layers, alternates and smart poles, each interpolated from its
+    /// counterparts in the other masters.
+    fn companions(&self, font: &Font, glyph: &str) -> Result<Vec<Layer>, String> {
+        let g = font
+            .glyph(glyph)
+            .ok_or_else(|| format!("no glyph named \"{glyph}\""))?;
+        let mut out = self.color_layers(font, glyph)?;
+        for ranges in g.bracket_groups() {
+            let mut layer = self.layer_design(font, glyph, Some(&ranges))?;
+            layer.bracket = ranges;
+            out.push(layer);
+        }
+        let mut poles: Vec<&BTreeMap<String, f64>> = Vec::new();
+        for pole in g.smart_layers().filter_map(|l| l.smart.as_ref()) {
+            if !poles.contains(&pole) {
+                poles.push(pole);
+            }
+        }
+        for pole in poles {
+            // A master without this pole gives what its own poles make of it.
+            let layers = self
+                .master_ids
+                .iter()
+                .map(|id| {
+                    g.smart_layers()
+                        .find(|l| &l.master_id == id && l.smart.as_ref() == Some(pole))
+                        .cloned()
+                        .or_else(|| crate::smart::instance(font, glyph, id, pole))
+                        .ok_or_else(|| format!("\"{glyph}\" is missing a layer"))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            let sources: Vec<(Location, &Layer)> =
+                self.master_locs.iter().cloned().zip(&layers).collect();
+            let mut layer = self.blend(glyph, &sources)?;
+            layer.smart = Some(pole.clone());
+            out.push(layer);
+        }
+        Ok(out)
+    }
+
     /// The glyph's colour layers at this location, bottom to top, each interpolated
     /// (drawing, stroke width and gradient) from the same position in every master.
     /// They come out as [`Interpolator::layer`]'s do: under the default master, without ids.
@@ -572,7 +615,7 @@ fn widen_axes(font: &mut Font, location: &Location) -> Result<(), String> {
 }
 
 /// Adds a master interpolated at `location` (design units): its metrics, a layer for
-/// every glyph (with its colour layers) and its kerning. Cutting a variable font to a range that excludes the
+/// every glyph (with its colour layers, alternates and smart poles) and its kerning. Cutting a variable font to a range that excludes the
 /// old default needs a master at the new default; this builds one.
 pub fn add_master_at(font: &Font, location: &Location, name: &str) -> Result<Font, String> {
     let it = Interpolator::new(font, location)?;
@@ -594,11 +637,13 @@ pub fn add_master_at(font: &Font, location: &Location, name: &str) -> Result<Fon
         italic_angle: per(|m| m.italic_angle),
     };
     for g in &mut f.glyphs {
-        let mut layer = it.layer(font, &g.name)?;
+        // The normal design, also inside an alternate's ranges: the alternate is one
+        // of the companion layers.
+        let mut layer = it.layer_design(font, &g.name, None)?;
         layer.master_id = id.clone();
-        let colors = it.color_layers(font, &g.name)?;
+        let extra = it.companions(font, &g.name)?;
         g.layers.push(layer);
-        push_color_layers(g, colors, &id);
+        push_layers(g, extra, &id);
     }
     // Kerning, in each direction: every pair any master carries, interpolated across
     // the masters (a master without the pair contributes 0).
@@ -692,8 +737,8 @@ pub fn generate_instances(font: &Font) -> Result<Font, String> {
                 .clone();
             layer.master_id = id.clone();
             out_glyph.layers.push(layer);
-            let colors = made.color_layers(&src.id).cloned().collect();
-            push_color_layers(out_glyph, colors, &id);
+            let extra = companion_layers(made, &src.id).cloned().collect();
+            push_layers(out_glyph, extra, &id);
         }
         if let Some(palettes) = grown.master_palettes.get(&src.id) {
             out.master_palettes.insert(id.clone(), palettes.clone());
