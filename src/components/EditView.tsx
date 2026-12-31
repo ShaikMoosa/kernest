@@ -1884,8 +1884,29 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
 
   const activeTool: Tool = zoomDown ? "zoom" : spaceDown ? "hand" : rulerDown ? "measure" : tool;
 
+  // A tool held by a key ends when its release can't arrive: another window or
+  // tab took the keyboard. Stuck, Measure or Zoom would swallow every drag.
+  const releaseHeld = useCallback(() => {
+    setRulerDown(false);
+    setZoomDown(false);
+    setSpaceDown(false);
+    setAltDown(false);
+    // The temporary ruler goes with its keys.
+    if (tool !== "measure") { setMeasureLine(null); setMeasurement(null); }
+  }, [tool]);
+  useEffect(() => {
+    if (!active) { releaseHeld(); return; }
+    window.addEventListener("blur", releaseHeld);
+    return () => window.removeEventListener("blur", releaseHeld);
+  }, [active, releaseHeld]);
+
   function onPointerDown(e: React.PointerEvent<SVGSVGElement>) {
     if (!layer) return;
+    // Some overlays (screenshot hotkeys) swallow the release without taking focus,
+    // so the click's own modifiers have the last word.
+    const stale = (rulerDown && !(e.ctrlKey && e.altKey)) || (zoomDown && !e.ctrlKey);
+    if (stale) releaseHeld();
+    const clickTool: Tool = stale ? (spaceDown ? "hand" : tool) : activeTool;
     setCtxMenu(null);
     setSelHints((s) => (s.length ? [] : s));
     svgRef.current!.setPointerCapture(e.pointerId);
@@ -1894,11 +1915,11 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const base = clonePaths(paths);
     const baseComps = comps.map((c) => ({ ...c }));
     const baseAnchors = anchors.map((a) => ({ ...a }));
-    if (e.button === 1 || activeTool === "hand") {
+    if (e.button === 1 || clickTool === "hand") {
       drag.current = { mode: "pan", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false, startView: view };
       return;
     }
-    if (activeTool === "zoom" && e.button === 0) {
+    if (clickTool === "zoom" && e.button === 0) {
       // Zoom tool (SMO-49): a click zooms, a drag fits its rectangle.
       drag.current = { mode: "zoom", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
       return;
@@ -1910,7 +1931,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     }
 
     // A locked glyph refuses every edit; looking and measuring stay possible.
-    if (layer.glyphLocked && activeTool !== "measure") {
+    if (layer.glyphLocked && clickTool !== "measure") {
       onWarning?.(t("This glyph is locked. Unlock it to edit."));
       return;
     }
@@ -1922,12 +1943,12 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
     // Clicking away from the image also ends cropping it.
-    if (activeTool === "select") {
+    if (clickTool === "select") {
       setImgSel(false);
       if (!hitImage(wp)) setImgCropping(false);
     }
 
-    if (activeTool === "measure") {
+    if (clickTool === "measure") {
       const p = { x: Math.round(wp.x * 10) / 10, y: Math.round(wp.y * 10) / 10 };
       setMeasureLine({ p0: p, p1: p });
       setMeasurement(null);
@@ -1935,7 +1956,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
 
-    if (activeTool === "annotate") {
+    if (clickTool === "annotate") {
       const list = layer.annotations ?? [];
       if (annSub === "select") {
         // The canvas keeps the focus where it is, so a note being typed is left here and saved.
@@ -1963,7 +1984,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
 
-    if (activeTool === "tt") {
+    if (clickTool === "tt") {
       // A hint's marker selects the hint; a node joins the picked ones.
       for (const { hint } of hintsFor(layer.ttHints ?? [], ttAxis === "y")) {
         const ms = ttMarkerAt(hint);
@@ -1985,7 +2006,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
 
-    if (activeTool === "hoi") {
+    if (clickTool === "hoi") {
       // A midpoint knob starts a drag; a node chooses which curve the panel edits.
       for (const k of hoiKnobs()) {
         const s = toScreen(k.mid[0], k.mid[1]);
@@ -2000,7 +2021,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
 
-    if (activeTool === "pixel") {
+    if (clickTool === "pixel") {
       const size = layer.grid?.spacing ?? 0;
       if (size < 2) {
         onWarning?.(t("The pixel tool needs a grid spacing of 2 or more (Font settings › Grid)."));
@@ -2021,14 +2042,14 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
 
-    if (activeTool === "knife") {
+    if (clickTool === "knife") {
       const p = round(wp);
       setKnifeLine({ p0: p, p1: p });
       drag.current = { mode: "knife", startScreen: sp, startWorld: p, base, baseComps, baseAnchors, moved: false };
       return;
     }
 
-    if (activeTool === "select" && !editingBackground && !layer.glyphLocked) {
+    if (clickTool === "select" && !editingBackground && !layer.glyphLocked) {
       // Smart handles sit on top of everything else.
       for (const [ci, c] of comps.entries()) {
         for (const h of (c.handles ?? []).filter((h) => showHandle(h, compSel.has(ci), showBoundingBox))) {
@@ -2042,7 +2063,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       }
     }
 
-    if (activeTool === "select") {
+    if (clickTool === "select") {
       const ah = hitAnchor(sp);
       const shapeBox = boxFor === selection && !layer.glyphLocked ? selectedBounds(paths, selection) : null;
       if (shapeBox) {
@@ -2177,23 +2198,23 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
       return;
     }
 
-    if (activeTool === "rotate" || activeTool === "scale") {
+    if (clickTool === "rotate" || clickTool === "scale") {
       drag.current = { mode: "spin", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false };
       return;
     }
 
-    if (activeTool === "pencil") {
+    if (clickTool === "pencil") {
       drag.current = { mode: "pencil", startScreen: sp, startWorld: wp, base, baseComps, baseAnchors, moved: false, stroke: [wp] };
       setPencilPts([sp]);
       return;
     }
 
-    if (activeTool === "rect" || activeTool === "ellipse") {
+    if (clickTool === "rect" || clickTool === "ellipse") {
       drag.current = { mode: "shape", startScreen: sp, startWorld: round(wp), base, baseComps, baseAnchors, moved: false };
       return;
     }
 
-    if (activeTool === "pen") {
+    if (clickTool === "pen") {
       // A number still being typed in the pen stroke fields counts for this click: the
       // field would otherwise commit only after it.
       const settings = penStrokeNow.current;
@@ -3213,11 +3234,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     };
     window.addEventListener("keydown", onDown);
     window.addEventListener("keyup", onUp);
-    // A key released in another window never arrives here.
-    const release = () => setRulerDown(false);
-    window.addEventListener("blur", release);
     return () => {
-      window.removeEventListener("blur", release);
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
