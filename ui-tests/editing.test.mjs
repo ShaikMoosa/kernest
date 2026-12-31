@@ -450,3 +450,74 @@ test("overview: move the selected glyphs' outlines to their backgrounds and back
   assert.deepEqual(backgrounds(await layers()), outlines(before));
   assert.deepEqual(app.errors, []);
 });
+
+// Issue 231: Ctrl+= / Ctrl+- / Ctrl+0 and Ctrl+wheel size the overview, text and previews.
+test("zoom keys and Ctrl+wheel size the grid, the board, text and previews", async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.locator('[data-glyph="n"]').waitFor();
+  const ctrlWheel = async (target, up) => {
+    await target.hover();
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, up ? -100 : 100);
+    await page.keyboard.up("Control");
+  };
+
+  const slider = page.getByRole("slider", { name: "Cell size" });
+  const cell = async () => Math.round((await page.locator(".glyph-grid .glyph-cell").first().boundingBox()).width);
+  const start = await cell();
+  await page.keyboard.press("Control+=");
+  await eventually(async () => assert.equal(await slider.inputValue(), "100"));
+  await page.keyboard.press("Control+-");
+  await page.keyboard.press("Control+-");
+  await eventually(async () => assert.equal(await slider.inputValue(), "68"));
+  await page.keyboard.press("Control+0");
+  await eventually(async () => assert.equal(await slider.inputValue(), "84"));
+  for (let i = 0; i < 8; i++) await ctrlWheel(page.locator(".glyph-grid"), true);
+  await eventually(async () => assert.equal(await slider.inputValue(), "212"));
+  assert.ok((await cell()) > start * 1.8, "the cells grew");
+  await ctrlWheel(page.locator(".glyph-grid"), false);
+  await eventually(async () => assert.equal(await slider.inputValue(), "196"));
+  await page.keyboard.press("Control+0");
+
+  await page.getByRole("button", { name: "Board", exact: true }).click();
+  const percent = page.locator(".board-zoom output");
+  await page.keyboard.press("Control+=");
+  await eventually(async () => assert.equal(await percent.textContent(), "125%"));
+  await ctrlWheel(page.locator(".grid-area"), true);
+  await eventually(async () => assert.equal(await percent.textContent(), "150%"));
+  await page.keyboard.press("Control+0");
+  await eventually(async () => assert.equal(await percent.textContent(), "100%"));
+  await page.getByRole("button", { name: "Grid", exact: true }).click();
+
+  // Words: a text tab, typing in its field.
+  await page.getByRole("button", { name: "Space", exact: true }).click();
+  const words = page.locator(".text-canvas svg");
+  await words.waitFor();
+  // The line is drawn at the text size, so its width follows it.
+  const widest = async () => Number(await words.getAttribute("width"));
+  await eventually(async () => assert.ok((await widest()) > 3000));
+  const plain = await widest();
+  await page.keyboard.press("Control+-");
+  await page.keyboard.press("Control+-");
+  await eventually(async () => assert.ok((await widest()) < plain * 0.8, "smaller text"));
+  await page.keyboard.press("Control+0");
+  await eventually(async () => assert.equal(await widest(), plain));
+  await ctrlWheel(page.locator(".text-canvas"), false);
+  await eventually(async () => assert.ok((await widest()) < plain, "Ctrl+wheel"));
+
+  // Preview: the waterfall grows as a whole.
+  await page.getByRole("button", { name: "Preview", exact: true }).first().click();
+  const first = page.locator(".preview-screen .preview-row-size").first();
+  await eventually(async () => assert.equal(await first.textContent(), "144"));
+  await page.keyboard.press("Control+=");
+  await eventually(async () => assert.equal(await first.textContent(), "180"));
+  await page.keyboard.press("Control+0");
+  await eventually(async () => assert.equal(await first.textContent(), "144"));
+  await ctrlWheel(page.locator(".preview-stage"), false);
+  await eventually(async () => assert.equal(await first.textContent(), "115"));
+  assert.deepEqual(app.errors, []);
+});

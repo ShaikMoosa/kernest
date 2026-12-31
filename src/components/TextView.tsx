@@ -5,6 +5,7 @@ import { t } from "../lib/i18n";
 import { locationToDesign } from "../lib/axisMap";
 import { ColorGlyph } from "./ColorGlyph";
 import { TextGlyphList } from "./TextGlyphList";
+import { useZoomKeys, ZOOM_FACTOR } from "../lib/useZoomKeys";
 import { LeftRail } from "./LeftRail";
 import { wrapRows } from "../lib/onboarding";
 import { allSamples, loadGroups, onSamplesChanged, stepSample } from "../lib/samples";
@@ -319,6 +320,8 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
   const [drag, setDrag] = useState<Drag | null>(null);
   const layout = useMemo(() => (settled && drag ? { ...settled, lines: settled.lines.map((ln, li) => dragged(ln, li, drag)) } : settled), [settled, drag]);
   const [size, setSize] = useState(newLayout ? 240 : 140);
+  const resize = (factor: number) => setSize((s) => Math.round(Math.min(1000, Math.max(24, s * factor))));
+  const zoomRef = useZoomKeys((step) => (step ? resize(ZOOM_FACTOR ** step) : setSize(newLayout ? 240 : 140)), { enabled: active && !editing });
   // The new layout tucks the glyph list away until it is asked for (SMO-536).
   const [listOpen, setListOpen] = useState(() => localStorage.getItem("kernest.wordsGlyphs") === "1");
   const showList = (on: boolean) => { localStorage.setItem("kernest.wordsGlyphs", on ? "1" : "0"); setListOpen(on); };
@@ -922,7 +925,7 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
   );
 
   return (
-    <div className="textview">
+    <div className="textview" ref={zoomRef}>
       {!newLayout && <LeftRail parts={["glyphs"]} />}
       {active && (!newLayout || listOpen) && <TextGlyphList masterId={masterId} version={version} current={current?.name}
         onPick={(g) => { setText((old) => `${old}${g.character?.trim() && g.character !== "/" ? g.character : `/${g.name} `}`); setCursor({ line: Number.MAX_SAFE_INTEGER, pos: Number.MAX_SAFE_INTEGER }); }} />}
@@ -1031,7 +1034,7 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
       {newLayout && (
         <EditToolbar tool="select" selectShape="rect" preset={preset} onSelectShape={() => {}} onText={() => inputRef.current?.focus()}
           onTool={(tool) => { if (tool !== "select") editWith(tool); }}
-          extra={<ViewControls toggles={[]} showSidebar={false} showPreview={false} zoom={size / 1000} onZoom={(f) => setSize((s) => Math.round(Math.min(1000, Math.max(24, s * f))))} onFit={fitText}>{canvasChecks}</ViewControls>} />
+          extra={<ViewControls toggles={[]} showSidebar={false} showPreview={false} zoom={size / 1000} onZoom={resize} onFit={fitText}>{canvasChecks}</ViewControls>} />
       )}
       {!text.trim() && (
         <div className="empty text-empty">

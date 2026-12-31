@@ -112,7 +112,7 @@ Each font has its own window, with its own tabs and undo history. Once a window 
 
 ## Glyphs tab
 
-The **Glyphs** screen shows every glyph. Switch between **Grid**, **List** and **[Board](#board-and-select-similar)** at the top; in Grid, a slider sets the cell size. Both choices are remembered. **Text** tabs open from **Space** or **Window › New Text Tab**.
+The **Glyphs** screen shows every glyph. Switch between **Grid**, **List** and **[Board](#board-and-select-similar)** at the top; in Grid, a slider sets the cell size, as do **Ctrl+scroll**, **Ctrl+=** and **Ctrl+-**, with **Ctrl+0** for the default size. Both choices are remembered. **Text** tabs open from **Space** or **Window › New Text Tab**.
 
 - **Left side:** **Letters** (the categories), **To do** (**Not drawn**, **Masters don't match**, **Spacing out of date** and, when there are any, **Interpolation warnings**), **Languages** with **Add** for more glyphs, and **My filters**, whose **+** has **New Filter…** and **Save Selection as List**.
 - **Right panel:** edits the selected glyph or glyphs; see [The overview window](#the-overview-window).
@@ -1410,6 +1410,8 @@ Search also goes by meaning, without a connection. Type what you want in everyda
 - **Window:** the Glyphs tab, Plugin Manager. **Help:** Keyboard Shortcuts, What's New, Check for Updates…, Report a Problem on GitHub….
 
 ## Keyboard shortcuts
+
+**Zoom** works the same way wherever glyphs or text have a size: **Ctrl+scroll**, **Ctrl+=** and **Ctrl+-**, and **Ctrl+0** for the default. It covers the glyph editor (Ctrl+0 fits the glyph), the Grid and Board of the Glyphs screen, text tabs, Preview, the preview window and the pair drawing in kerning. In the preview under the editor the keys apply while the pointer is in it, or the focus is and the pointer is off the drawing; otherwise they zoom the drawing.
 
 Choose whose tool keys to follow on the first screen or in **Settings › Shortcuts**: **Figma** (rectangle R, ellipse O), **Glyphs** (rectangle F, ellipse Shift+F) or **Kernest** (rectangle F, ellipse Shift+E). The other keys are the same.
 

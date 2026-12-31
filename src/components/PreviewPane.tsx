@@ -4,7 +4,8 @@ import { backend, type FontInfo, type Location, type TextLayout } from "../lib/b
 import { instancePreviewText } from "../lib/displayGrid";
 import { t } from "../lib/i18n";
 import { visualOrder } from "../lib/bidi";
-import { PREVIEW_BLURS, PREVIEW_SIZES, clampPreviewHeight, loadPreviewHeight, loadPreviewSettings, placeLine, savePreviewHeight, savePreviewSettings, type PreviewPlace, type PreviewSettings } from "../lib/previewPane";
+import { useZoomKeys, ZOOM_FACTOR } from "../lib/useZoomKeys";
+import { DEFAULT_PREVIEW, PREVIEW_BLURS, PREVIEW_SIZES, clampPreviewHeight, loadPreviewHeight, loadPreviewSettings, placeLine, savePreviewHeight, savePreviewSettings, type PreviewPlace, type PreviewSettings } from "../lib/previewPane";
 
 /**
  * The preview pane docked under the Edit View, with a handle to drag its height
@@ -84,6 +85,8 @@ export function PreviewPane({ current, text, masterId, version, onTextChange, on
   // Instances left out of "All instances".
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const bodyRef = useRef<HTMLDivElement>(null);
+  // Under the Edit View the keys are the drawing's, unless the pointer or focus is here.
+  const zoomRef = useZoomKeys((step) => update({ size: step ? Math.round(Math.min(512, Math.max(8, settings.size * ZOOM_FACTOR ** step))) : startSize ?? DEFAULT_PREVIEW.size }), { shared: place === "pane" });
   const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   useEffect(() => { backend.fontInfo().then(setInfo, () => setInfo(null)); }, [version]);
 
@@ -103,7 +106,7 @@ export function PreviewPane({ current, text, masterId, version, onTextChange, on
   const sourceLabel = (v: string) => (v === "" ? t("Master being edited") : v.startsWith("m:") ? info?.masters.find((m) => m.id === v.slice(2))?.name ?? v : t("Instance: {name}", { name: v.slice(2) }));
 
   return (
-    <section className={`preview-pane${settings.invert ? " is-inverted" : ""}`} aria-label={t("Preview")}>
+    <section ref={zoomRef} className={`preview-pane${settings.invert ? " is-inverted" : ""}`} aria-label={t("Preview")}>
       <div className="preview-pane-bar">
         {onTextChange && (
           <input className="text-input preview-pane-text" value={text} dir="auto" spellCheck={false} aria-label={t("Preview text")}
