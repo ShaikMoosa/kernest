@@ -571,6 +571,12 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
         });
     }
 
+    // The compiler drops what a PostScript name can't hold, which for a name in
+    // another script is all of it.
+    if !(family.is_ascii() && src.style_name.is_ascii()) {
+        info.postscript_font_name = Some(crate::cff::ps_font_name(family, src.style_name));
+    }
+
     // Naming overrides (Glyphs naming parameters) and name table entries.
     if let Some(n) = inst.map(|i| &i.names) {
         if let Some(v) = &n.postscript_font_name {
@@ -1292,7 +1298,7 @@ pub fn designspace(font: &Font, sources: &[DsSource], rules: &[DsRule]) -> Strin
             "    <instance familyname=\"{}\" stylename=\"{}\" postscriptfontname=\"{}\"><location>",
             xml_escape(family),
             xml_escape(&i.name),
-            xml_escape(&crate::cff::ps_name(&format!("{family}-{}", i.name)))
+            xml_escape(&crate::cff::ps_font_name(family, &i.name))
         );
         for a in &font.axes {
             let d = i

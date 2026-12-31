@@ -158,11 +158,17 @@ pub fn export_preset(
     )
 }
 
-/// A file name part: letters, digits and hyphens only (e.g. "Kernest Sans" → "KernestSans").
+/// A file name part: no spaces or punctuation (e.g. "Kernest Sans" → "KernestSans").
+/// Letters of other writing systems stay, with their marks: a Chinese family keeps
+/// its name.
 pub fn file_stem(s: &str) -> String {
     let out: String = s
         .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .filter(|&c| {
+            c.is_ascii_alphanumeric()
+                || c == '-'
+                || !(c.is_ascii() || c.is_whitespace() || c.is_control())
+        })
         .collect();
     if out.is_empty() {
         "Untitled".into()
@@ -953,6 +959,24 @@ fn planned_stems(font: &Font, opts: &ExportOptions) -> Vec<(String, String)> {
     planned
 }
 
+/// Says that a PostScript name had to be made up, for the first font it happens to.
+fn stand_in_name_warning(font: &Font) -> Option<String> {
+    static_targets(font).iter().find_map(|(style, _, inst)| {
+        let family = inst.map_or(font.info.family_name.as_str(), |i| {
+            i.family(&font.info.family_name)
+        });
+        let chosen = inst.is_some_and(|i| i.names.postscript_font_name.is_some());
+        let part = [family, style.as_ref()]
+            .into_iter()
+            .find(|s| cff::lacks_latin(s))
+            .filter(|_| !chosen)?;
+        let name = cff::ps_font_name(family, style);
+        Some(format!(
+            "\"{part}\" has no Latin letters, and a PostScript name can hold no others, so it was written as \"{name}\". To choose that name, write the family and style names in Latin letters and add your own with the globe button beside Family name, or set the instance's PostScript name in Font settings › Exports."
+        ))
+    })
+}
+
 /// Checks that no two fonts of an export would be written to the same file (names
 /// are compared ignoring case, as Windows does). The error names the clashing fonts.
 fn check_file_clashes(font: &Font, opts: &ExportOptions) -> Result<(), String> {
@@ -1304,6 +1328,7 @@ fn build(
     }
     // OS/2 and post parameters with values that can't be used (SMO-27).
     report.warnings.extend(kernest_core::os2params::check(font));
+    report.warnings.extend(stand_in_name_warning(font));
     if opts.variable && font.masters.len() > 1 {
         let outside: Vec<String> = font
             .instances
@@ -2135,7 +2160,14 @@ fn build(
                             .and_then(|i| i.weight_class)
                             .map(u32::from)
                             .unwrap_or_else(|| ufo::weight_class(font, location, style));
-                        let font_name = format!("{}-{}", file_stem(inst_family), file_stem(style));
+                        // AFM names are PostScript names, which are ASCII only.
+                        let font_name =
+                            ufo.font_info
+                                .postscript_font_name
+                                .clone()
+                                .unwrap_or_else(|| {
+                                    format!("{}-{}", file_stem(inst_family), file_stem(style))
+                                });
                         let name_of = |n: &str| {
                             font.glyph(n)
                                 .and_then(|g| g.production_name.clone())
@@ -3851,10 +3883,64 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn names_in_another_script_reach_the_file_and_keep_a_usable_postscript_name() {
+        use write_fonts::read::{FontRef, TableProvider};
+        let mut f = sample_font();
+        f.info.family_name = "青橙文艺黑".into();
+        f.instances.clear();
+        let out = tempfile::tempdir().unwrap();
+        let mut opts = ExportOptions::ttf(false, true, out.path());
+        opts.otf = true;
+        let r = export(&f, &opts).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        assert!(
+            r.warnings.iter().any(|w| w.contains("no Latin letters")),
+            "{:?}",
+            r.warnings
+        );
+        let mut files = Vec::new();
+        for x in &r.files {
+            let path = Path::new(&x.path);
+            files.push(path.file_name().unwrap().to_string_lossy().into_owned());
+            let bytes = std::fs::read(path).unwrap();
+            let name = FontRef::new(&bytes).unwrap().name().unwrap();
+            let read = |id: u16| {
+                let data = name.string_data();
+                name.name_record()
+                    .iter()
+                    .find(|n| n.name_id().to_u16() == id)
+                    .map(|n| n.string(data).unwrap().chars().collect::<String>())
+            };
+            assert_eq!(read(1).as_deref(), Some("青橙文艺黑"));
+            assert_eq!(read(6).as_deref(), Some("uni97526A596587827A9ED1-Regular"));
+        }
+        files.sort();
+        assert_eq!(files, ["青橙文艺黑-Regular.otf", "青橙文艺黑-Regular.ttf"]);
+
+        // A long family gives way to the style, so styles stay apart.
+        let long = "黑".repeat(20);
+        let (a, b) = (
+            cff::ps_font_name(&long, "Regular"),
+            cff::ps_font_name(&long, "Bold"),
+        );
+        assert!(a.len() <= 63 && a.ends_with("-Regular"), "{a}");
+        assert!(b.ends_with("-Bold"), "{b}");
+        assert_eq!(cff::ps_font_name("黑2", "Bold"), "uni9ED12-Bold");
+        // Latin names are as they were.
+        assert_eq!(
+            cff::ps_font_name("Kernest Sans", "Bold"),
+            "KernestSans-Bold"
+        );
+    }
+
+    #[test]
     fn file_stems() {
         assert_eq!(file_stem("Kernest Sans"), "KernestSans");
         assert_eq!(file_stem("Semi Bold"), "SemiBold");
         assert_eq!(file_stem("   "), "Untitled");
+        assert_eq!(file_stem("青橙 文艺黑"), "青橙文艺黑");
+        assert_eq!(file_stem("青橙　Sans (Beta)"), "青橙SansBeta");
+        assert_eq!(file_stem("हिन्दी"), "हिन्दी");
     }
 
     #[test]
