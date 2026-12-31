@@ -2326,7 +2326,7 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 .colour-layers > .btn, .colour-layers > p { margin-block-start: var(--k-space-8); }
 .colour-bar { position: absolute; z-index: 5; inset-block-start: 40px; inset-inline: 0; display: flex; justify-content: center; pointer-events: none; }
 .colour-bar .ui-selection-bar { pointer-events: auto; flex-wrap: wrap; max-width: calc(100% - 16px); }
-.colour-scope { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); padding: var(--k-space-8) var(--k-space-16); }
+.colour-scope { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--k-space-8); padding: var(--k-space-8) var(--k-space-16); }
 .colour-swatches { display: flex; flex-wrap: wrap; gap: var(--k-space-4); margin: 0; padding: 0; border: 0; min-width: 0; }
 .colour-swatch { width: 28px; height: 28px; padding: 0; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); cursor: pointer; }
 .colour-swatch.is-text { background: linear-gradient(135deg, var(--k-text-primary) 50%, var(--k-bg-surface) 50%); }

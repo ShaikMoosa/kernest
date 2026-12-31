@@ -76,7 +76,7 @@ import { getVisibleOrder, neighbourGlyph } from "../lib/visibleOrder";
 import { glyphText, spacingControls, type LineGlyph } from "../lib/lineEdit";
 import { MetricField } from "./MetricField";
 import { linkHints } from "../lib/psHints";
-import { AnnotSub, Pt, View, Comp, GuideScope, GuideRef, SELECT_SHAPE_KEY, TOOLBAR_SPACE, storedSelectShape, ALIGN_BUTTONS, HIT, EDGE, EditCommand, clipboard, ownClip, writeClipboard, toEdit, movedByHand, fromView, middle, pixelCells, selectionLabel, hoiAt, hint } from "./editor/shared";
+import { AnnotSub, Pt, View, Comp, GuideScope, GuideRef, SELECT_SHAPE_KEY, TOOLBAR_SPACE, SPLIT_HEAD_SPACE, storedSelectShape, ALIGN_BUTTONS, HIT, EDGE, EditCommand, clipboard, ownClip, writeClipboard, toEdit, movedByHand, fromView, middle, pixelCells, selectionLabel, hoiAt, hint } from "./editor/shared";
 import { ComponentPicker } from "./editor/parts";
 import { ComponentFromSelectionDialog } from "./editor/ComponentFromSelectionDialog";
 import { PostScriptHintsSection } from "./editor/PostScriptHintsSection";
@@ -1645,13 +1645,15 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     if (!l || !m) return;
     const { ascender, descender } = l.metrics;
     // Fit above the floating tool bar, so the descender isn't behind it.
-    const free = Math.max(m.h - TOOLBAR_SPACE, 100);
+    // Side by side, the masters' headings and the status line are at the top: fit below them.
+    const top = splitAt.current.cols > 1 ? SPLIT_HEAD_SPACE : 0;
+    const free = Math.max(m.h - TOOLBAR_SPACE - top, 100);
     const h = (ascender - descender) * 1.15;
     const w = Math.max(l.width, 200) * 1.6;
     // Side by side, the glyph fits and centres in the column being edited.
     const colW = m.w / splitAt.current.cols;
     const s = Math.min(free / h, colW / w);
-    autoView.current = { s, ox: splitAt.current.col * colW + colW / 2 - (l.width * s) / 2, oy: free / 2 + ((ascender + descender) / 2) * s };
+    autoView.current = { s, ox: splitAt.current.col * colW + colW / 2 - (l.width * s) / 2, oy: top + free / 2 + ((ascender + descender) / 2) * s };
     setView(autoView.current);
   }, []);
 

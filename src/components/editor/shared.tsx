@@ -13,6 +13,8 @@ export interface GuideRef { scope: GuideScope; index: number }
 export const SELECT_SHAPE_KEY = "kernest.selectShape";
 /** Height the floating tool bar takes at the bottom of the canvas, with its margin (px). */
 export const TOOLBAR_SPACE = 88;
+/** Room for the headings over side-by-side masters. */
+export const SPLIT_HEAD_SPACE = 56;
 export function storedSelectShape(): "rect" | "lasso" {
   try { return localStorage.getItem(SELECT_SHAPE_KEY) === "lasso" ? "lasso" : "rect"; } catch { return "rect"; }
 }
