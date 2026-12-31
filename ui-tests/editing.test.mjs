@@ -293,6 +293,9 @@ for (const layout of ["new", "previous"]) test(`${layout} layout: open the sampl
     // A screen of its own in the new layout, a dialog in the previous one.
     const exporter = fresh ? page.locator(".tab-panel:not([hidden]) .export-screen") : page.getByRole("dialog");
     await exporter.locator(".dest-input").fill(app.exportDir);
+    // Only the new layout installs after exporting, and unless told not to it would
+    // put the sample font into the Windows account running the test.
+    if (fresh) await exporter.getByRole("switch", { name: "Install it for me" }).uncheck();
     await exporter.getByRole("button", { name: /^Export( \d+ (fonts?|files?))?$/ }).click();
     await eventually(async () => {
       const fonts = readdirSync(app.exportDir, { recursive: true }).filter((f) => /\.(ttf|otf|woff2?)$/i.test(f));

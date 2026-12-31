@@ -687,13 +687,45 @@ pub(crate) fn build_cff_noted(
     Ok((out, notes))
 }
 
+/// "Family-Style" as a PostScript name. A part written wholly in another script
+/// would vanish, leaving every such font "-Regular", so its letters are written as
+/// their code points ("uni9752…"). The family gives way to the style when long.
+pub(crate) fn ps_font_name(family: &str, style: &str) -> String {
+    let style = ps_part(style);
+    let mut family = ps_part(family);
+    family.truncate(62usize.saturating_sub(style.len()));
+    ps_name(&format!("{family}-{style}"))
+}
+
+/// Whether `s` is written in another script: it has no Latin letters to go by.
+pub(crate) fn lacks_latin(s: &str) -> bool {
+    !s.chars().any(|c| c.is_ascii_alphabetic())
+        && s.chars().any(|c| !c.is_ascii() && c.is_alphanumeric())
+}
+
+fn ps_part(s: &str) -> String {
+    if !lacks_latin(s) {
+        return s.chars().filter(|&c| ps_char(c)).collect();
+    }
+    // Digits and hyphens stay as they are, so "黑2" and "黑3" stay apart.
+    let mut out = String::from("uni");
+    for c in s.chars() {
+        if ps_char(c) {
+            out.push(c);
+        } else if !c.is_ascii() && c.is_alphanumeric() {
+            out.push_str(&format!("{:04X}", u32::from(c)));
+        }
+    }
+    out
+}
+
+fn ps_char(c: char) -> bool {
+    c.is_ascii_graphic() && !"[](){}<>/%".contains(c)
+}
+
 /// A PostScript name: printable ASCII without spaces or `[](){}<>/%`, at most 63 bytes.
 pub fn ps_name(s: &str) -> String {
-    let n: String = s
-        .chars()
-        .filter(|c| c.is_ascii_graphic() && !"[](){}<>/%".contains(*c))
-        .take(63)
-        .collect();
+    let n: String = s.chars().filter(|&c| ps_char(c)).take(63).collect();
     if n.is_empty() {
         "Untitled".into()
     } else {
@@ -740,7 +772,7 @@ pub fn ttf_to_otf(
     let ps = info
         .postscript_font_name
         .clone()
-        .unwrap_or_else(|| ps_name(&format!("{family}-{style}")));
+        .unwrap_or_else(|| ps_font_name(family, style));
     let full = info
         .open_type_name_records
         .as_ref()
