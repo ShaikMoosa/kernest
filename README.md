@@ -241,6 +241,7 @@ The rest of the plan, in order. Each phase is built, tested, checked in the app,
 | 2.13 | Screens matched to the hi-fi designs: start window, wizard, font, edit, text and kerning views | ✅ v2.13 |
 | 2.14 | Export fixes, Arabic and Syriac positional features, Disable Masters, feature-code tokens that compile | ✅ v2.14 |
 | 2.15 | Path tools (lasso, G2 nodes and Harmonize, align and distribute, Union/Subtract/Intersect, magnetic snapping), right-to-left and vertical text, vertical metrics | ✅ v2.15 |
+| 2.16–2.26 | Kerning and spacing tools; pencil, Fit Curve and TrueType hinting; several fonts at once; opening and saving `.glyphs` and UFO in place; Simplified Chinese; five task workspaces and tools that change many glyphs at once | ✅ v2.26.0 |
 
 Screen numbers refer to the [Figma design board](https://www.figma.com/design/bTAtzDRACL76IlFIgHefpF/Kernest?node-id=58-6432).
 
