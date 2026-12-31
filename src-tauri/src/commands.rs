@@ -21,10 +21,11 @@ use kernest_core::{
 };
 use serde::{Deserialize, Serialize};
 
-/// A compiled preview font with the revision and location it was built from,
-/// plus the glyph order its ids map to.
+/// A compiled preview font with the revision, master and location it was built
+/// from, plus the glyph order its ids map to.
 pub(crate) type PreviewFont = (
     u64,
+    Option<String>,
     Option<kernest_core::designspace::Location>,
     Vec<u8>,
     Vec<String>,
@@ -43,9 +44,14 @@ pub struct Document {
     pub(crate) saved_revision: u64,
     /// The revision last written as an automatic backup (SMO-69).
     backup_revision: u64,
-    /// Compiled preview font for the text view's feature shaping, keyed by the
-    /// revision and design-space location it was built from so edits rebuild it.
+    /// Compiled preview font for the text view's feature shaping, keyed by what
+    /// it was built from so edits, another master or another location rebuild it.
     pub(crate) preview: Option<PreviewFont>,
+    /// Tells this document from any other, for work done while it was unlocked.
+    pub(crate) id: u64,
+    /// The Font View's glyphs for one master at one revision: slow to work out
+    /// in a large font, and asked for each time a tab with a glyph list is shown.
+    summaries: Option<(u64, String, Vec<GlyphSummary>)>,
 }
 
 impl Document {
@@ -60,6 +66,11 @@ impl Document {
             saved_revision: 0,
             backup_revision: 0,
             preview: None,
+            id: {
+                static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            },
+            summaries: None,
         }
     }
     /// Changes that neither a save nor an automatic backup has kept yet (SMO-69).
@@ -152,7 +163,7 @@ fn master_icon(font: &Font, m: &kernest_core::Master) -> Option<MasterIcon> {
     })
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GlyphSummary {
     name: String,
@@ -306,6 +317,9 @@ pub(crate) fn css_palette_at(font: &Font, master_id: &str) -> Vec<String> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocStatus {
+    /// Goes up with every change, so an answer that was slow to make can be told
+    /// from a current one.
+    pub(crate) revision: u64,
     pub(crate) dirty: bool,
     pub(crate) can_undo: bool,
     pub(crate) can_redo: bool,
@@ -339,6 +353,7 @@ impl From<kernest_core::edit::StepInfo> for StepView {
 
 pub(crate) fn status(doc: &Document) -> DocStatus {
     DocStatus {
+        revision: doc.revision,
         dirty: doc.dirty(),
         can_undo: doc.history.can_undo(),
         can_redo: doc.history.can_redo(),
@@ -620,13 +635,22 @@ fn export_glyph_ids<'a>(font: &'a Font, master_id: &str) -> HashMap<&'a str, u32
 }
 
 fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> {
-    let font = &doc.font;
-    let master = match master_id {
+    let master = view_master(&doc.font, master_id)?;
+    let glyphs = glyph_summaries(&doc.font, master);
+    Ok(assemble_view(doc, &doc.font, master, glyphs))
+}
+
+fn view_master<'a>(font: &'a Font, master_id: Option<&str>) -> CmdResult<&'a kernest_core::Master> {
+    match master_id {
         Some(id) => font
             .master(id)
-            .ok_or_else(|| format!("No master with id \"{id}\""))?,
-        None => &font.masters[0],
-    };
+            .ok_or_else(|| format!("No master with id \"{id}\"")),
+        None => Ok(&font.masters[0]),
+    }
+}
+
+/// What the Font View shows of each glyph: the slow part of a view.
+fn glyph_summaries(font: &Font, master: &kernest_core::Master) -> Vec<GlyphSummary> {
     let ids = export_glyph_ids(font, &master.id);
     // Keys applied once, to see which glyphs they would change.
     let applied = font
@@ -637,8 +661,7 @@ fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> 
                 .is_some_and(|l| !l.metrics_keys.is_empty())
         })
         .then(|| kernest_core::metricskeys::apply_all(font).0);
-    let glyphs = font
-        .glyphs
+    font.glyphs
         .iter()
         .map(|g| {
             let layer = g.layer(&master.id);
@@ -717,8 +740,17 @@ fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> 
                 color: color_views(font, g, &master.id),
             }
         })
-        .collect();
-    Ok(FontView {
+        .collect()
+}
+
+/// `font` is `doc`'s, or a copy taken while working out `glyphs`.
+fn assemble_view(
+    doc: &Document,
+    font: &Font,
+    master: &kernest_core::Master,
+    glyphs: Vec<GlyphSummary>,
+) -> FontView {
+    FontView {
         link_warnings: Vec::new(),
         family_name: font.info.family_name.clone(),
         path: doc.path.as_ref().map(|p| p.display().to_string()),
@@ -738,7 +770,7 @@ fn font_view_of(doc: &Document, master_id: Option<&str>) -> CmdResult<FontView> 
         palette: css_palette(font),
         filters: font.filters.clone(),
         status: status(doc),
-    })
+    }
 }
 
 pub(crate) fn layer_view_of(doc: &Document, glyph: &str, master_id: &str) -> CmdResult<LayerView> {
@@ -1399,10 +1431,42 @@ pub fn close_font(state: Doc) -> CmdResult<()> {
     Ok(())
 }
 
-#[tauri::command]
+/// Off the main thread, and worked out from a copy, so the window and other
+/// commands don't wait for a large font (#228).
+#[tauri::command(async)]
 pub fn font_view(state: Doc, master_id: Option<String>) -> CmdResult<FontView> {
-    let mut guard = lock(&state)?;
-    font_view_of(doc_mut(&mut guard)?, master_id.as_deref())
+    font_view_unlocked(&state, master_id.as_deref())
+}
+
+fn font_view_unlocked(state: &AppState, master_id: Option<&str>) -> CmdResult<FontView> {
+    let mut guard = lock(state)?;
+    let doc = doc_mut(&mut guard)?;
+    let master = view_master(&doc.font, master_id)?;
+    if let Some((revision, id, glyphs)) = &doc.summaries {
+        if *revision == doc.revision && *id == master.id {
+            return Ok(assemble_view(doc, &doc.font, master, glyphs.clone()));
+        }
+    }
+    let (font, shown) = (doc.font.clone(), master.id.clone());
+    let (document, revision) = (doc.id, doc.revision);
+    drop(guard);
+    let master = view_master(&font, Some(&shown))?;
+    let glyphs = glyph_summaries(&font, master);
+    let mut guard = lock(state)?;
+    let doc = doc_mut(&mut guard)?;
+    // Another font was opened meanwhile: answer about that one.
+    if doc.id != document {
+        drop(guard);
+        return font_view_unlocked(state, master_id);
+    }
+    // Edited meanwhile: the answer is still the copy's, so it isn't kept, and it
+    // says which revision it shows.
+    if doc.revision == revision {
+        doc.summaries = Some((revision, shown, glyphs.clone()));
+    }
+    let mut view = assemble_view(doc, &font, master, glyphs);
+    view.status.revision = revision;
+    Ok(view)
 }
 
 #[tauri::command]
@@ -4193,6 +4257,30 @@ mod path_edit_tests {
         .is_err());
         assert!(path_edit_in(&mut doc, "O", "m01", "super-smooth", None, &[], &[]).is_err());
         path_edit_in(&mut doc, "O", "m01", "harmonize", None, &[], &[]).unwrap();
+    }
+
+    #[test]
+    fn the_font_view_is_kept_until_the_font_changes() {
+        let doc = Document::new(kernest_core::sample::sample_font(), None);
+        let state = AppState(Mutex::new(Some(doc)), Mutex::new(None));
+        let width = |state: &AppState| {
+            let view = font_view_unlocked(state, None).unwrap();
+            view.glyphs.iter().find(|g| g.name == "n").unwrap().width
+        };
+        let before = width(&state);
+        let edit = |changed: bool| {
+            let mut guard = lock(&state).unwrap();
+            let doc = doc_mut(&mut guard).unwrap();
+            let mid = doc.font.masters[0].id.clone();
+            let n = doc.font.glyph_mut("n").unwrap();
+            n.layer_mut(&mid).unwrap().width += 10.0;
+            doc.revision += u64::from(changed);
+        };
+        // Without a new revision the kept glyphs answer.
+        edit(false);
+        assert_eq!(width(&state), before);
+        edit(true);
+        assert_eq!(width(&state), before + 20.0);
     }
 
     #[test]

@@ -322,24 +322,38 @@ const SHAPER_DEFAULT: &[&str] = &[
     "rlig", "rphf", "rvrn", "stch", "tjmo", "vatu", "vert", "vjmo", "vkrn",
 ];
 
-/// The compiled preview font for this revision and location, compiling it if the
+/// The cached preview font, if it is of this revision, master and location. At a
+/// location the font is an instance, whichever master asked.
+fn cached_preview<'a>(
+    doc: &'a Document,
+    master_id: &str,
+    location: Option<&Location>,
+) -> Option<(&'a Vec<u8>, &'a Vec<String>)> {
+    let master = location.is_none().then_some(master_id);
+    doc.preview
+        .as_ref()
+        .filter(|(rev, of, loc, _, _)| {
+            *rev == doc.revision && of.as_deref() == master && loc.as_ref() == location
+        })
+        .map(|(_, _, _, bytes, order)| (bytes, order))
+}
+
+/// The compiled preview font for this revision, master and location, compiling it if the
 /// cache is stale. Returns the bytes and the glyph order they were built with.
 pub(crate) fn preview_font(
     doc: &mut Document,
     master_id: &str,
     location: Option<&Location>,
 ) -> CmdResult<(Vec<u8>, Vec<String>)> {
-    let cached = doc
-        .preview
-        .as_ref()
-        .filter(|(rev, loc, _, _)| *rev == doc.revision && loc.as_ref() == location)
-        .map(|(_, _, bytes, order)| (bytes.clone(), order.clone()));
+    let cached = cached_preview(doc, master_id, location)
+        .map(|(bytes, order)| (bytes.clone(), order.clone()));
     match cached {
         Some(hit) => Ok(hit),
         None => {
             let (bytes, order) = kernest_export::preview_ttf(&doc.font, master_id, location)?;
             doc.preview = Some((
                 doc.revision,
+                location.is_none().then(|| master_id.to_string()),
                 location.cloned(),
                 bytes.clone(),
                 order.clone(),
@@ -536,7 +550,9 @@ fn runs(line: &str, direction: Option<TextDirection>) -> Vec<(usize, usize, rust
 
 /// Shapes `text` with the given feature settings (e.g. "ss01=1", "liga=0") against a
 /// compiled preview of the current master, for the text view's feature preview.
-#[tauri::command]
+/// Off the main thread: a large font takes many seconds to compile, which is
+/// done from a copy so the window and other commands don't wait (#228).
+#[tauri::command(async)]
 pub fn shape_text(
     state: Doc,
     text: String,
@@ -546,16 +562,37 @@ pub fn shape_text(
     direction: Option<String>,
     language: Option<String>,
 ) -> CmdResult<ShapedView> {
+    let run = |doc: &mut Document| {
+        shape(
+            doc,
+            &text,
+            &master_id,
+            location.as_ref(),
+            &features,
+            direction.as_deref().and_then(TextDirection::parse),
+            language.as_deref(),
+        )
+    };
     let mut guard = lock(&state)?;
-    shape(
-        doc_mut(&mut guard)?,
-        &text,
-        &master_id,
-        location.as_ref(),
-        &features,
-        direction.as_deref().and_then(TextDirection::parse),
-        language.as_deref(),
-    )
+    let doc = doc_mut(&mut guard)?;
+    if cached_preview(doc, &master_id, location.as_ref()).is_some() {
+        return run(doc);
+    }
+    let mut copy = Document::new(doc.font.clone(), None);
+    let (document, revision) = (doc.id, doc.revision);
+    drop(guard);
+    preview_font(&mut copy, &master_id, location.as_ref())?;
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    if doc.id == document && doc.revision == revision {
+        doc.preview = copy
+            .preview
+            .map(|(_, of, loc, bytes, order)| (revision, of, loc, bytes, order));
+        return run(doc);
+    }
+    // Edited meanwhile: shape the copy; the view asks again for the new font.
+    drop(guard);
+    run(&mut copy)
 }
 
 /// An OpenType language tag, such as `TRK`, as the shaper takes it: a private-use
@@ -609,6 +646,33 @@ mod tests {
             ("Alt a", "sub a by a.alt;")
         );
         assert_eq!(files[2].title, "Alt b");
+    }
+
+    #[test]
+    fn the_preview_font_follows_the_master() {
+        let weight = kernest_core::Axis {
+            name: "Weight".into(),
+            tag: "wght".into(),
+            min: 400.0,
+            default: 400.0,
+            max: 700.0,
+            hidden: false,
+            map: Vec::new(),
+            labels: Vec::new(),
+        };
+        let f = kernest_core::structure::set_axes(&sample_font(), vec![weight]).unwrap();
+        let at = [("wght".to_string(), 700.0)].into_iter().collect();
+        let (mut f, bold) = kernest_core::structure::add_master(&f, "m01", "Bold", &at).unwrap();
+        f.glyph_mut("n").unwrap().layer_mut(&bold).unwrap().width += 100.0;
+        let widths: Vec<f64> = ["m01", &bold]
+            .iter()
+            .map(|m| f.glyph("n").unwrap().layer(m).unwrap().width)
+            .collect();
+        let mut doc = Document::new(f, None);
+        for (master, width) in [("m01", widths[0]), (bold.as_str(), widths[1])] {
+            let shown = shape(&mut doc, "n", master, None, &[], None, None).unwrap();
+            assert_eq!(shown.lines[0][0].advance, width, "{master}");
+        }
     }
 
     fn doc_with_alternates() -> Document {
