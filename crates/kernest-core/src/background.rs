@@ -273,7 +273,11 @@ fn edit_paths(layer: &mut Layer, edit: Edit) -> bool {
     }
     let drawn = layer.shapes.iter().any(|s| matches!(s, Shape::Path(_)));
     // Nothing to move must not replace a reference with an empty drawing.
-    if !drawn && !(edit == Edit::Swap && layer.background.is_some()) {
+    let behind = layer
+        .background
+        .as_ref()
+        .is_some_and(|b| !b.shapes.is_empty());
+    if !drawn && !(edit == Edit::Swap && behind) {
         return false;
     }
     let (paths, mut kept): (Vec<_>, Vec<_>) = std::mem::take(&mut layer.shapes)
@@ -293,11 +297,12 @@ fn edit_paths(layer: &mut Layer, edit: Edit) -> bool {
         Edit::Swap => {
             let back = layer.background.take().unwrap_or_default();
             kept.splice(0..0, back.shapes);
-            for anchor in back.anchors {
-                layer.anchors.retain(|a| a.name != anchor.name);
-                layer.anchors.push(anchor);
-            }
-            layer.background = Some(moved).filter(|b| !b.is_empty());
+            // The background's anchors stay with it, the glyph's with the glyph.
+            let back = Background {
+                anchors: back.anchors,
+                ..moved
+            };
+            layer.background = Some(back).filter(|b| !b.is_empty());
         }
         Edit::Clear => {}
     }
@@ -427,6 +432,30 @@ mod tests {
         });
         let (added, _) = edit_all(&both, &names, &id, Edit::AddToBackground);
         assert_eq!(drawing_of(&added, "H").background.unwrap().shapes.len(), 4);
+    }
+
+    #[test]
+    fn swapping_many_glyphs_leaves_anchors_where_they_are() {
+        let mut font = sample_font();
+        let id = font.masters[0].id.clone();
+        let mut reference = two_rects();
+        reference.anchors.truncate(1);
+        reference.anchors[0].x += 100.0;
+        let layer = font.glyph_mut("H").unwrap().layer_mut(&id).unwrap();
+        layer.anchors = two_rects().anchors;
+        layer.background = Some(Background {
+            shapes: reference.shapes,
+            anchors: reference.anchors.clone(),
+        });
+        let names = ["H".to_string()];
+
+        let (swapped, _) = edit_all(&font, &names, &id, Edit::Swap);
+        let h = drawing_of(&swapped, "H");
+        assert_eq!(h.anchors, two_rects().anchors);
+        assert_eq!(h.background.unwrap().anchors, reference.anchors);
+
+        let (back, _) = edit_all(&swapped, &names, &id, Edit::Swap);
+        assert_eq!(drawing_of(&back, "H"), drawing_of(&font, "H"));
     }
 
     #[test]
