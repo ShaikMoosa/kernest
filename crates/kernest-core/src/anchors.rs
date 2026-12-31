@@ -872,7 +872,15 @@ pub(crate) fn align_dependents_in_place(font: &mut Font, changed: &[&str]) -> R<
     }
     // Locked glyphs keep their outlines even when a base they use moves.
     let mut names = with_users(font, changed, false);
-    // Parts before what is built from them.
+    parts_first(font, &mut names);
+    for name in &names {
+        align_glyph_in_place(font, name)?;
+    }
+    Ok(())
+}
+
+/// Sorts glyph names so that parts come before what is built from them.
+pub(crate) fn parts_first(font: &Font, names: &mut [String]) {
     let mut depths = HashMap::new();
     let bases: HashMap<&str, Vec<&str>> = font
         .glyphs
@@ -880,10 +888,6 @@ pub(crate) fn align_dependents_in_place(font: &mut Font, changed: &[&str]) -> R<
         .map(|g| (g.name.as_str(), bases_of(g).collect()))
         .collect();
     names.sort_by_cached_key(|n| depth(n, &bases, &mut depths));
-    for name in &names {
-        align_glyph_in_place(font, name)?;
-    }
-    Ok(())
 }
 
 fn bases_of(glyph: &Glyph) -> impl Iterator<Item = &str> {

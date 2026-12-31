@@ -269,7 +269,10 @@ pub fn change_metrics(
     }
     let mut next = font.clone();
     let mut skipped = Vec::new();
-    for name in glyphs {
+    // A base glyph before its composites: changing it afterwards would move them again.
+    let mut ordered = glyphs.to_vec();
+    crate::anchors::parts_first(font, &mut ordered);
+    for name in &ordered {
         let g = font
             .glyph(name)
             .ok_or_else(|| format!("There is no glyph named \"{name}\"."))?;
@@ -301,11 +304,16 @@ pub fn change_metrics(
                     .and_then(|g| g.layer(key))
                     .cloned()
                     .ok_or_else(|| format!("{name}: that layer doesn't exist."))?;
-                let ink = crate::geometry::spacing_bounds(&next, &before);
+                // A sum starts from the value before this command: a composite has
+                // already moved with a base glyph changed earlier in the same one.
+                let original = g
+                    .layer(key)
+                    .ok_or_else(|| format!("{name}: that layer doesn't exist."))?;
+                let ink = crate::geometry::spacing_bounds(font, original);
                 let old = match make(0.0) {
                     MetricEdit::Lsb(_) => ink.map_or(0.0, |b| b.min_x),
-                    MetricEdit::Rsb(_) => ink.map_or(0.0, |b| before.width - b.max_x),
-                    _ => before.width,
+                    MetricEdit::Rsb(_) => ink.map_or(0.0, |b| original.width - b.max_x),
+                    _ => original.width,
                 };
                 let edit = make(change.of(old));
                 if let Some(f) = crate::anchors::auto_metric_edit(&next, name, key, edit)? {
@@ -615,6 +623,53 @@ mod tests {
             plus: -10_000.0,
         });
         assert!(change_metrics(&f, &names, "m01", None, None, shrink, false).is_err());
+    }
+
+    #[test]
+    fn relative_metrics_add_once_to_a_composite_and_its_base() {
+        let mut f = three_masters_with_overlap();
+        let mut comp = f.glyph("H").unwrap().clone();
+        comp.name = "comp".into();
+        comp.unicodes.clear();
+        for l in &mut comp.layers {
+            l.anchors.clear();
+            l.shapes = vec![Shape::component("H", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0])];
+        }
+        f.glyphs.push(comp);
+        let spacing = |f: &Font, name: &str| {
+            let l = f.glyph(name).unwrap().layer("m01").unwrap();
+            let b = crate::geometry::spacing_bounds(f, l).unwrap();
+            [b.min_x, l.width - b.max_x, l.width]
+        };
+        let add = Some(Change::Relative {
+            times: 1.0,
+            plus: 10.0,
+        });
+        for align in [false, true] {
+            for l in &mut f.glyph_mut("comp").unwrap().layers {
+                if let Shape::Component { align: a, .. } = &mut l.shapes[0] {
+                    *a = align;
+                }
+            }
+            for names in [["H", "comp"], ["comp", "H"]] {
+                let names = names.map(String::from);
+                for (side, lsb, rsb, width) in [
+                    (0, add, None, None),
+                    (1, None, add, None),
+                    (2, None, None, add),
+                ] {
+                    let (next, _) =
+                        change_metrics(&f, &names, "m01", lsb, rsb, width, false).unwrap();
+                    for name in ["H", "comp"] {
+                        let gain = spacing(&next, name)[side] - spacing(&f, name)[side];
+                        assert!(
+                            (gain - 10.0).abs() < 1e-9,
+                            "{align} {names:?} {name}: {gain}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
