@@ -2603,6 +2603,16 @@ export interface RunFilterPluginOptions {
   log?: boolean;
 }
 
+/** For commands that run off the main thread: one at a time, so answers arrive in the order asked. */
+function inOrder<A extends unknown[], R>(run: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  let last: Promise<unknown> = Promise.resolve();
+  return (...args) => {
+    const next = last.then(() => run(...args));
+    last = next.catch(() => {});
+    return next;
+  };
+}
+
 const tauriBackend: Backend = {
   glyphSets: () => invoke("glyph_sets"),
   newFont: (setup) => invoke("new_font", { setup }),
@@ -2610,7 +2620,7 @@ const tauriBackend: Backend = {
   openFont: (path) => invoke("open_font", { path }),
   saveFont: (path) => invoke("save_font", { path: path ?? null }),
   closeFont: () => invoke("close_font"),
-  fontView: (masterId) => invoke("font_view", { masterId: masterId ?? null }),
+  fontView: inOrder((masterId) => invoke("font_view", { masterId: masterId ?? null })),
   fixInterpolation: (glyph) => invoke("fix_interpolation", { glyph }),
   fixAllInterpolation: () => invoke("fix_all_interpolation"),
   glyphLayer: (glyph, masterId) => invoke("glyph_layer", { glyph, masterId }),
@@ -2645,7 +2655,7 @@ const tauriBackend: Backend = {
   checkGlyphProcessing: (renameGlyphs, removeGlyphs, processing) => invoke("check_glyph_processing", { renameGlyphs, removeGlyphs, processing }),
   previewFeatureImport: (path) => invoke("preview_feature_import", { path }),
   importFeatures: (path) => invoke("import_features", { path }),
-  shapeText: (text, masterId, location, features, direction, language) => invoke("shape_text", { text, masterId, location: location ?? null, features: features ?? [], direction: direction ?? null, language: language ?? null }),
+  shapeText: inOrder((text, masterId, location, features, direction, language) => invoke("shape_text", { text, masterId, location: location ?? null, features: features ?? [], direction: direction ?? null, language: language ?? null })),
   pixelPreview: (text, masterId, location, sizes) => invoke("pixel_preview", { text, masterId, location: location ?? null, sizes }),
   setHinting: (hinting) => invoke("set_hinting", { hinting }),
   setAlignmentZones: (masterId, zones) => invoke("set_alignment_zones", { masterId, zones }),

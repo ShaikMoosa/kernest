@@ -536,7 +536,9 @@ fn runs(line: &str, direction: Option<TextDirection>) -> Vec<(usize, usize, rust
 
 /// Shapes `text` with the given feature settings (e.g. "ss01=1", "liga=0") against a
 /// compiled preview of the current master, for the text view's feature preview.
-#[tauri::command]
+/// Off the main thread: a large font takes many seconds to compile, which is
+/// done from a copy so the window and other commands don't wait (#228).
+#[tauri::command(async)]
 pub fn shape_text(
     state: Doc,
     text: String,
@@ -546,16 +548,37 @@ pub fn shape_text(
     direction: Option<String>,
     language: Option<String>,
 ) -> CmdResult<ShapedView> {
+    let run = |doc: &mut Document| {
+        shape(
+            doc,
+            &text,
+            &master_id,
+            location.as_ref(),
+            &features,
+            direction.as_deref().and_then(TextDirection::parse),
+            language.as_deref(),
+        )
+    };
     let mut guard = lock(&state)?;
-    shape(
-        doc_mut(&mut guard)?,
-        &text,
-        &master_id,
-        location.as_ref(),
-        &features,
-        direction.as_deref().and_then(TextDirection::parse),
-        language.as_deref(),
-    )
+    let doc = doc_mut(&mut guard)?;
+    if matches!(&doc.preview, Some((rev, loc, _, _)) if *rev == doc.revision && *loc == location) {
+        return run(doc);
+    }
+    let mut copy = Document::new(doc.font.clone(), None);
+    let (document, revision) = (doc.id, doc.revision);
+    drop(guard);
+    preview_font(&mut copy, &master_id, location.as_ref())?;
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    if doc.id == document && doc.revision == revision {
+        doc.preview = copy
+            .preview
+            .map(|(_, loc, bytes, order)| (revision, loc, bytes, order));
+        return run(doc);
+    }
+    // Edited meanwhile: shape the copy; the view asks again for the new font.
+    drop(guard);
+    run(&mut copy)
 }
 
 /// An OpenType language tag, such as `TRK`, as the shaper takes it: a private-use
