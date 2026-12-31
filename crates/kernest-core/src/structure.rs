@@ -9,7 +9,8 @@ use serde::Serialize;
 
 use crate::designspace::{normalize, Location};
 use crate::model::{
-    Axis, Font, Instance, KernDirection, KernPair, Layer, Master, Metrics, VariableFontSetting,
+    Axis, Font, Glyph, Instance, KernDirection, KernPair, Layer, Master, Metrics,
+    VariableFontSetting,
 };
 
 type R<T> = Result<T, String>;
@@ -634,7 +635,41 @@ fn new_master_id(font: &Font) -> String {
         .expect("ids are unbounded")
 }
 
-/// Adds a master that starts as a copy of `copy_from` (outlines, metrics and kerning).
+/// The layers that come with a master besides its own: its colour layers, alternates
+/// and smart poles. Intermediate and backup layers stay with the master they were
+/// made from.
+pub(crate) fn companion_layers<'a>(
+    g: &'a Glyph,
+    master_id: &'a str,
+) -> impl Iterator<Item = &'a Layer> + 'a {
+    g.layers.iter().filter(move |l| {
+        l.master_id == master_id
+            && (l.color.is_some() || !l.bracket.is_empty() || l.smart.is_some())
+    })
+}
+
+/// Adds `layers` to `g`, in order, as extra layers of `master_id` with new ids.
+pub(crate) fn push_layers(g: &mut Glyph, layers: Vec<Layer>, master_id: &str) {
+    for mut l in layers {
+        l.master_id = master_id.into();
+        l.id = Some(g.new_layer_id(master_id));
+        g.layers.push(l);
+    }
+}
+
+/// Removes everything drawn in a layer; its width and paint stay.
+fn clear_drawing(l: &mut Layer) {
+    l.shapes.clear();
+    l.anchors.clear();
+    l.guides.clear();
+    l.hints.clear();
+    l.tt_hints.clear();
+    l.background = None;
+    l.annotations.clear();
+}
+
+/// Adds a master that starts as a copy of `copy_from` (outlines, colour layers,
+/// alternates, smart poles, metrics and kerning).
 /// Returns the new font and the new master's id.
 pub fn add_master(
     font: &Font,
@@ -654,11 +689,16 @@ pub fn add_master(
     let mut f = font.clone();
     let id = new_master_id(&f);
     for g in &mut f.glyphs {
+        let extra: Vec<Layer> = companion_layers(g, copy_from).cloned().collect();
         if let Some(l) = g.layer(copy_from).cloned() {
             let mut l = l;
             l.master_id = id.clone();
             g.layers.push(l);
         }
+        push_layers(g, extra, &id);
+    }
+    if let Some(palettes) = f.master_palettes.get(copy_from).cloned() {
+        f.master_palettes.insert(id.clone(), palettes);
     }
     for table in f.kerning_tables_mut() {
         if let Some(k) = table.get(copy_from).cloned() {
@@ -698,15 +738,11 @@ pub fn add_empty_master(
     let from = crate::interpolate::default_master(font).id.clone();
     let (mut f, id) = add_master(font, &from, name, location)?;
     for g in &mut f.glyphs {
-        if let Some(l) = g.layers.iter_mut().find(|l| l.key() == id) {
-            l.shapes.clear();
-            l.anchors.clear();
-            l.guides.clear();
-            l.hints.clear();
-            l.tt_hints.clear();
-            l.background = None;
-            l.annotations.clear();
-        }
+        // The new master's layers: its own and the ones that come with it.
+        g.layers
+            .iter_mut()
+            .filter(|l| l.master_id == id)
+            .for_each(clear_drawing);
     }
     for table in f.kerning_tables_mut() {
         table.remove(&id);
@@ -823,7 +859,9 @@ pub fn preview_foreign_master(
 
 /// Adds a master copied from another font's `master_id`, placed at `location` in this
 /// font's design space. Glyphs the source lacks become empty layers (returned as the
-/// warning list); kerning is kept only for pairs whose sides exist in this font.
+/// warning list). The new master gets this font's colour layers, alternates and smart
+/// poles, drawn as in the source where it has the same one (for colour, as many
+/// layers), else as in the default master; kerning is kept only for pairs whose sides exist in this font.
 /// Returns the new font and the names of the glyphs filled as empty layers.
 pub fn add_master_from(
     current: &Font,
@@ -845,18 +883,57 @@ pub fn add_master_from(
     let id = new_master_id(&f);
     let mut missing = Vec::new();
     for g in &mut f.glyphs {
-        match source.glyph(&g.name).and_then(|sg| sg.layer(master_id)) {
+        let theirs = source.glyph(&g.name);
+        let layer = theirs.and_then(|sg| sg.layer(master_id));
+        let width = layer.or_else(|| g.layer(&def.id)).map_or(0.0, |l| l.width);
+        // This font's colour layers, alternates and poles, so that every master has
+        // the same ones.
+        let mut extra: Vec<Layer> = companion_layers(g, &def.id).cloned().collect();
+        let drawn: Vec<&Layer> = theirs
+            .map(|sg| companion_layers(sg, master_id).collect())
+            .unwrap_or_default();
+        let count =
+            |all: &mut dyn Iterator<Item = &Layer>| all.filter(|l| l.color.is_some()).count();
+        let same_colors = count(&mut extra.iter()) == count(&mut drawn.iter().copied());
+        let mut colors = drawn.iter().filter(|l| l.color.is_some());
+        for own in &mut extra {
+            let from = if own.color.is_some() {
+                colors.next().filter(|_| same_colors)
+            } else {
+                drawn
+                    .iter()
+                    .find(|l| l.color.is_none() && l.bracket == own.bracket && l.smart == own.smart)
+            };
+            if layer.is_none() {
+                clear_drawing(own);
+            } else if let Some(from) = from {
+                // The source's drawing and stroke width; this font's paint.
+                let mut color = own.color.take();
+                if let (Some(c), Some(s)) = (
+                    color.as_mut().and_then(|c| c.stroke.as_mut()),
+                    from.color.as_ref().and_then(|c| c.stroke),
+                ) {
+                    c.width = s.width;
+                }
+                *own = (*from).clone();
+                own.color = color;
+            }
+            if own.color.is_some() {
+                own.width = width;
+            }
+        }
+        match layer {
             Some(layer) => {
                 let mut l = layer.clone();
                 l.master_id = id.clone();
                 g.layers.push(l);
             }
             None => {
-                let width = g.layer(&def.id).map_or(0.0, |l| l.width);
                 g.layers.push(Layer::new(id.clone(), width));
                 missing.push(g.name.clone());
             }
         }
+        push_layers(g, extra, &id);
     }
     // Keep kerning only for sides this font knows: a glyph name, or a group some glyph uses.
     let glyphs: HashSet<&str> = current.glyphs.iter().map(|g| g.name.as_str()).collect();
@@ -964,6 +1041,8 @@ pub fn remove_master(font: &Font, id: &str) -> R<Font> {
         table.remove(id);
     }
     f.info.dimensions.remove(id);
+    // Or the next master to get this id would take over its colours.
+    f.master_palettes.remove(id);
     Ok(f)
 }
 
@@ -1740,5 +1819,388 @@ mod master_tests {
 
         assert!(set_dimension(&f, Some("nope"), "latin", "H stem", Some("1")).is_err());
         assert!(set_dimension(&f, Some(&m), "latin", " ", Some("1")).is_err());
+    }
+}
+
+#[cfg(test)]
+mod color_master_tests {
+    use super::*;
+    use crate::color::{add_color_layer, set_paint, set_stroke, Color, ColorStroke, Paint};
+    use crate::interpolate::{add_master_at, check_glyph, generate_instances};
+
+    fn at(wght: f64) -> BTreeMap<String, f64> {
+        BTreeMap::from([("wght".into(), wght)])
+    }
+
+    /// A one-master font on a weight axis whose "O" has two colour layers.
+    fn color_font() -> Font {
+        let wght = Axis {
+            name: "Weight".into(),
+            tag: "wght".into(),
+            min: 400.0,
+            default: 400.0,
+            max: 700.0,
+            hidden: false,
+            map: Vec::new(),
+            labels: Vec::new(),
+        };
+        let f = set_axes(&crate::sample::sample_font(), vec![wght]).unwrap();
+        let palette = ["#ff0000", "#0000ff"].map(|c| Color::parse(c).unwrap());
+        let f = crate::color::set_palettes(&f, vec![palette.to_vec()]).unwrap();
+        let (f, _) = add_color_layer(&f, "O", "m01").unwrap();
+        add_color_layer(&f, "O", "m01").unwrap().0
+    }
+
+    /// The new master has the same colour layers as `like`: paint and order, new ids.
+    fn assert_matching(f: &Font, like: &str, id: &str) {
+        let g = f.glyph("O").unwrap();
+        let paints = |m: &str| -> Vec<Paint> {
+            g.color_layers(m)
+                .map(|l| l.color.as_ref().unwrap().paint.clone())
+                .collect()
+        };
+        assert_eq!(paints(id).len(), 2);
+        assert_eq!(paints(id), paints(like));
+        let mut keys: Vec<&str> = g.layers.iter().map(|l| l.key()).collect();
+        let count = keys.len();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), count, "layer ids are unique");
+        assert!(check_glyph(f, "O").is_empty(), "{:?}", check_glyph(f, "O"));
+    }
+
+    #[test]
+    fn copied_and_empty_masters_get_the_colour_layers() {
+        let f = color_font();
+        let (copy, id) = add_master(&f, "m01", "Bold", &at(700.0)).unwrap();
+        assert_matching(&copy, "m01", &id);
+        let g = copy.glyph("O").unwrap();
+        assert!(g
+            .color_layers("m01")
+            .zip(g.color_layers(&id))
+            .all(|(a, b)| a.shapes == b.shapes));
+
+        let (empty, id) = add_empty_master(&f, "Bold", &at(700.0)).unwrap();
+        let g = empty.glyph("O").unwrap();
+        assert_eq!(g.color_layers(&id).count(), 2);
+        assert!(g.color_layers(&id).all(|l| l.shapes.is_empty()));
+    }
+
+    #[test]
+    fn a_master_takes_its_palettes_along_and_removal_drops_them() {
+        let f = color_font();
+        let own = vec![vec![Color::BLACK, Color::BLACK]];
+        let f = crate::color::set_master_palettes(&f, "m01", Some(own.clone())).unwrap();
+        let (f, id) = add_master(&f, "m01", "Bold", &at(700.0)).unwrap();
+        assert_eq!(f.master_palettes[&id], own);
+        let f = remove_master(&f, &id).unwrap();
+        assert!(!f.master_palettes.contains_key(&id));
+        assert!(f
+            .glyphs
+            .iter()
+            .all(|g| g.color_layers(&id).next().is_none()));
+    }
+
+    #[test]
+    fn interpolated_masters_interpolate_the_colour_layers() {
+        let f = color_font();
+        let (mut f, bold) = add_master(&f, "m01", "Bold", &at(700.0)).unwrap();
+        let key = f
+            .glyph("O")
+            .unwrap()
+            .color_layers("m01")
+            .next()
+            .unwrap()
+            .key()
+            .to_string();
+        let gradient = serde_json::from_str::<Paint>(
+            r#"{"type":"linear","start":[0,0],"end":[100,0],
+                "stops":[{"offset":0,"color":0},{"offset":1,"color":1}]}"#,
+        )
+        .unwrap();
+        f = set_paint(&f, "O", &key, gradient).unwrap();
+        let stroke = ColorStroke {
+            color: 1,
+            alpha: 1.0,
+            width: 20.0,
+            align: Default::default(),
+        };
+        f = set_stroke(&f, "O", &key, None, Some(stroke)).unwrap();
+        // Bold's glyph is wider, and its first colour layer has a thicker stroke and a
+        // longer gradient.
+        let g = f.glyph_mut("O").unwrap();
+        for l in g.layers.iter_mut().filter(|l| l.master_id == bold) {
+            l.width += 100.0;
+        }
+        let width = g.layer(&bold).unwrap().width;
+        let l = g
+            .layers
+            .iter_mut()
+            .find(|l| l.color.is_some() && l.master_id == bold)
+            .unwrap();
+        let color = l.color.as_mut().unwrap();
+        color.stroke.as_mut().unwrap().width = 40.0;
+        if let Paint::Linear { end, .. } = &mut color.paint {
+            end[0] = 300.0;
+        }
+
+        let out = add_master_at(&f, &at(550.0), "Medium").unwrap();
+        let id = out.masters.last().unwrap().id.clone();
+        let g = out.glyph("O").unwrap();
+        assert_eq!(g.color_layers(&id).count(), 2);
+        let first = g.color_layers(&id).next().unwrap();
+        let base = g.color_layers("m01").next().unwrap();
+        assert_eq!(first.width, (base.width + width) / 2.0);
+        let color = first.color.as_ref().unwrap();
+        assert_eq!(color.stroke.unwrap().width, 30.0);
+        assert!(matches!(color.paint, Paint::Linear { end, .. } if end == [200.0, 0.0]));
+        assert!(
+            check_glyph(&out, "O").is_empty(),
+            "{:?}",
+            check_glyph(&out, "O")
+        );
+
+        let mut named = f.clone();
+        named.instances =
+            vec![serde_json::from_str(r#"{"name":"Medium","location":{"wght":550}}"#).unwrap()];
+        let generated = generate_instances(&named).unwrap();
+        let g = generated.glyph("O").unwrap();
+        assert_eq!(g.color_layers("m01").count(), 2);
+        assert!(g.layer("m01").unwrap().color.is_none());
+    }
+
+    #[test]
+    fn extrapolated_paints_stay_valid() {
+        let f = color_font();
+        let (mut f, bold) = add_master(&f, "m01", "Bold", &at(700.0)).unwrap();
+        let paint = |json: &str| serde_json::from_str::<Paint>(json).unwrap();
+        let radial = |radius: u32, offset: f64| {
+            paint(&format!(
+                r#"{{"type":"radial","center":[0,0],"radius":{radius},
+                    "stops":[{{"offset":{offset},"color":0}},{{"offset":1,"color":1}}]}}"#
+            ))
+        };
+        for master in ["m01", bold.as_str()] {
+            let regular = master == "m01";
+            let paints = [
+                radial(
+                    if regular { 100 } else { 20 },
+                    if regular { 0.5 } else { 0.9 },
+                ),
+                Paint::Solid {
+                    color: 0,
+                    alpha: if regular { 1.0 } else { 0.2 },
+                },
+            ];
+            let g = f.glyph_mut("O").unwrap();
+            let layers = g
+                .layers
+                .iter_mut()
+                .filter(|l| l.color.is_some() && l.master_id == master);
+            for (l, paint) in layers.zip(paints) {
+                l.color.as_mut().unwrap().paint = paint;
+            }
+        }
+        // Far past Bold: the radius would go below 0, the offset over 1, the alpha below 0.
+        let out = add_master_at(&f, &at(1000.0), "Black").unwrap();
+        let id = out.masters.last().unwrap().id.clone();
+        let g = out.glyph("O").unwrap();
+        let paints: Vec<&Paint> = g
+            .color_layers(&id)
+            .map(|l| &l.color.as_ref().unwrap().paint)
+            .collect();
+        assert!(matches!(
+            paints[0],
+            Paint::Radial { radius, stops, .. } if *radius > 0.0 && stops[0].offset == 1.0
+        ));
+        assert!(matches!(paints[1], Paint::Solid { alpha, .. } if *alpha == 0.0));
+    }
+
+    #[test]
+    fn colour_layers_keep_the_width_of_the_interpolated_glyph() {
+        let f = color_font();
+        let (f, _) = add_master(&f, "m01", "Bold", &at(700.0)).unwrap();
+        let (mut f, key) = crate::layers::add_brace_layer(&f, "O", "m01", &at(550.0)).unwrap();
+        f.glyph_mut("O").unwrap().layer_mut(&key).unwrap().width += 80.0;
+        let out = add_master_at(&f, &at(625.0), "Semibold").unwrap();
+        let id = out.masters.last().unwrap().id.clone();
+        let g = out.glyph("O").unwrap();
+        let width = g.layer(&id).unwrap().width;
+        assert_ne!(width, g.layer("m01").unwrap().width);
+        assert!(g.color_layers(&id).all(|l| l.width == width));
+    }
+
+    #[test]
+    fn masters_from_another_font_keep_this_fonts_colours() {
+        let f = color_font();
+        // A source without colour: the default master's colour layers are copied.
+        let plain = crate::sample::sample_font();
+        let (out, _) = add_master_from(&f, &plain, "m01", "Bold", &at(700.0)).unwrap();
+        let id = out.masters.last().unwrap().id.clone();
+        assert_matching(&out, "m01", &id);
+
+        // A source with as many colour layers: its drawings, with this font's paints.
+        let mut source = f.clone();
+        for l in &mut source.glyph_mut("O").unwrap().layers {
+            if let Some(color) = &mut l.color {
+                l.shapes.clear();
+                color.paint = Paint::Solid {
+                    color: 1,
+                    alpha: 0.5,
+                };
+            }
+        }
+        let (out, _) = add_master_from(&f, &source, "m01", "Bold", &at(700.0)).unwrap();
+        let g = out.glyph("O").unwrap();
+        assert_eq!(g.color_layers(&id).count(), 2);
+        assert!(g.color_layers(&id).all(|l| l.shapes.is_empty()));
+        assert!(g
+            .color_layers("m01")
+            .zip(g.color_layers(&id))
+            .all(|(a, b)| a.color == b.color));
+    }
+}
+
+#[cfg(test)]
+mod extra_layer_master_tests {
+    use super::*;
+    use crate::interpolate::{add_master_at, check_glyph, generate_instances};
+    use crate::model::{AxisRange, SmartAxis};
+
+    fn at(wght: f64) -> BTreeMap<String, f64> {
+        BTreeMap::from([("wght".into(), wght)])
+    }
+
+    fn part() -> BTreeMap<String, f64> {
+        BTreeMap::from([("Part".into(), 100.0)])
+    }
+
+    /// A one-master font whose "O" has an alternate from 600 up, and whose "H" is a
+    /// smart glyph with one pole. Both extra drawings are 50 units wider.
+    fn font() -> Font {
+        let wght = Axis {
+            name: "Weight".into(),
+            tag: "wght".into(),
+            min: 400.0,
+            default: 400.0,
+            max: 700.0,
+            hidden: false,
+            map: Vec::new(),
+            labels: Vec::new(),
+        };
+        let f = set_axes(&crate::sample::sample_font(), vec![wght]).unwrap();
+        let ranges = [AxisRange {
+            tag: "wght".into(),
+            min: Some(600.0),
+            max: None,
+        }];
+        let (f, key) = crate::layers::add_bracket_layers(&f, "O", "m01", &ranges).unwrap();
+        let axis = SmartAxis {
+            name: "Part".into(),
+            min: 0.0,
+            max: 100.0,
+        };
+        let f = crate::smart::set_smart_axes(&f, "H", vec![axis]).unwrap();
+        let (mut f, pole) = crate::smart::add_pole(&f, "H", "m01", &part()).unwrap();
+        for (glyph, key) in [("O", key), ("H", pole)] {
+            f.glyph_mut(glyph).unwrap().layer_mut(&key).unwrap().width += 50.0;
+        }
+        f
+    }
+
+    fn alternate<'a>(f: &'a Font, id: &str) -> &'a Layer {
+        let g = f.glyph("O").unwrap();
+        g.bracket_layers().find(|l| l.master_id == id).unwrap()
+    }
+
+    fn pole<'a>(f: &'a Font, id: &str) -> &'a Layer {
+        let g = f.glyph("H").unwrap();
+        g.smart_layers().find(|l| l.master_id == id).unwrap()
+    }
+
+    fn assert_compatible(f: &Font) {
+        for glyph in ["O", "H"] {
+            assert!(
+                check_glyph(f, glyph).is_empty(),
+                "{:?}",
+                check_glyph(f, glyph)
+            );
+        }
+    }
+
+    #[test]
+    fn copied_and_empty_masters_get_alternates_and_poles() {
+        let f = font();
+        let (copy, id) = add_master(&f, "m01", "Bold", &at(700.0)).unwrap();
+        assert_compatible(&copy);
+        assert_eq!(alternate(&copy, &id).shapes, alternate(&f, "m01").shapes);
+        assert_eq!(alternate(&copy, &id).width, alternate(&f, "m01").width);
+        assert_eq!(pole(&copy, &id).smart, Some(part()));
+        assert_eq!(pole(&copy, &id).width, pole(&f, "m01").width);
+        assert_ne!(pole(&copy, &id).key(), pole(&copy, "m01").key());
+
+        let (empty, id) = add_empty_master(&f, "Bold", &at(700.0)).unwrap();
+        assert!(alternate(&empty, &id).shapes.is_empty());
+        assert!(pole(&empty, &id).shapes.is_empty());
+    }
+
+    #[test]
+    fn interpolated_masters_interpolate_alternates_and_poles() {
+        let f = font();
+        let (mut f, bold) = add_master(&f, "m01", "Bold", &at(700.0)).unwrap();
+        for (glyph, key) in [
+            ("O", alternate(&f, &bold).key().to_string()),
+            ("H", pole(&f, &bold).key().to_string()),
+        ] {
+            f.glyph_mut(glyph).unwrap().layer_mut(&key).unwrap().width += 100.0;
+        }
+        let middle = |of: for<'a> fn(&'a Font, &str) -> &'a Layer| {
+            (of(&f, "m01").width + of(&f, &bold).width) / 2.0
+        };
+
+        // 640 is inside the alternate's range: the master layer stays the normal design.
+        let out = add_master_at(&f, &at(550.0), "Medium").unwrap();
+        let id = out.masters.last().unwrap().id.clone();
+        assert_compatible(&out);
+        assert_eq!(alternate(&out, &id).width, middle(alternate));
+        assert_eq!(pole(&out, &id).width, middle(pole));
+
+        let inside = add_master_at(&f, &at(640.0), "Semibold").unwrap();
+        let id = inside.masters.last().unwrap().id.clone();
+        let normal = |f: &Font, m: &str| f.glyph("O").unwrap().layer(m).unwrap().width;
+        assert_eq!(normal(&inside, &id), normal(&f, "m01"));
+        assert!(alternate(&inside, &id).width > normal(&inside, &id));
+
+        let mut named = f.clone();
+        named.instances =
+            vec![serde_json::from_str(r#"{"name":"Medium","location":{"wght":550}}"#).unwrap()];
+        let generated = generate_instances(&named).unwrap();
+        assert_eq!(alternate(&generated, "m01").width, middle(alternate));
+        assert_eq!(pole(&generated, "m01").width, middle(pole));
+    }
+
+    #[test]
+    fn masters_from_another_font_get_alternates_and_poles() {
+        let f = font();
+        // A source without them: the default master's are copied.
+        let plain = crate::sample::sample_font();
+        let (out, _) = add_master_from(&f, &plain, "m01", "Bold", &at(700.0)).unwrap();
+        let id = out.masters.last().unwrap().id.clone();
+        assert_compatible(&out);
+        assert_eq!(alternate(&out, &id).width, alternate(&f, "m01").width);
+        assert_eq!(pole(&out, &id).width, pole(&f, "m01").width);
+
+        // A source with them: its drawings.
+        let mut source = f.clone();
+        for glyph in ["O", "H"] {
+            for l in &mut source.glyph_mut(glyph).unwrap().layers {
+                if !l.is_master() {
+                    l.width += 25.0;
+                }
+            }
+        }
+        let (out, _) = add_master_from(&f, &source, "m01", "Bold", &at(700.0)).unwrap();
+        assert_eq!(alternate(&out, &id).width, alternate(&source, "m01").width);
+        assert_eq!(pole(&out, &id).width, pole(&source, "m01").width);
     }
 }
