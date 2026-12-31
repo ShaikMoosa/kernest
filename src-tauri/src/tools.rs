@@ -378,8 +378,9 @@ fn apply_backgrounds(
 
 /// Assign Background: the named glyphs' backgrounds become their drawings in another
 /// font (a file, or one that is open).
+// Async: reading a large reference font takes seconds, and the window stays live.
 #[tauri::command]
-pub fn assign_background(
+pub async fn assign_background(
     app: tauri::AppHandle,
     state: Doc,
     path: String,

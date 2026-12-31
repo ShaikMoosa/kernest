@@ -1,10 +1,12 @@
 //! Moving outline work aside into a layer's background: a reference drawing that
 //! is shown behind the outline but never exports.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::model::{Background, Font, Layer, Shape};
+use crate::model::{Background, Font, Glyph, Layer, Path, Shape};
 use crate::transform::Selection;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,7 +135,9 @@ pub fn updated(
 
 /// Puts another font's drawing of each named glyph into the background of this
 /// font's layer for `master_id`, from the master of the same name (else the first).
-/// Components are copied as outlines, so the background looks as it does there.
+/// A glyph is matched by its code point, else by its name. The drawing is scaled
+/// to this font's units-per-em, and components are copied as outlines, so the
+/// background looks as it does there.
 /// Returns the new font and how many glyphs got one; locked glyphs and glyphs the
 /// other font lacks or draws nothing for are left alone.
 pub fn assign_from(
@@ -151,19 +155,47 @@ pub fn assign_from(
         .find(|m| m.name == master.name)
         .or_else(|| source.masters.first())
         .ok_or_else(|| Error::Invalid("The other font has no masters.".into()))?;
+    let by_name: HashMap<&str, &Glyph> =
+        source.glyphs.iter().map(|g| (g.name.as_str(), g)).collect();
+    let mut by_code = HashMap::new();
+    for g in &source.glyphs {
+        for c in &g.unicodes {
+            by_code.entry(c.0).or_insert(g);
+        }
+    }
+    let scale = match source.info.units_per_em {
+        0 => 1.0,
+        theirs => f64::from(font.info.units_per_em) / f64::from(theirs),
+    };
     let mut next = font.clone();
     let mut count = 0;
+    let positions: HashMap<&str, usize> = font
+        .glyphs
+        .iter()
+        .enumerate()
+        .map(|(i, g)| (g.name.as_str(), i))
+        .collect();
     for name in glyphs {
-        let Some(layer) = source.glyph(name).and_then(|g| g.layer(&other.id)) else {
+        let Some(&i) = positions.get(name.as_str()) else {
             continue;
         };
-        let drawn = crate::smart::decompose_layer(source, layer);
+        let glyph = &mut next.glyphs[i];
+        if glyph.locked {
+            continue;
+        }
+        let found = glyph
+            .unicodes
+            .iter()
+            .find_map(|c| by_code.get(&c.0))
+            .or_else(|| by_name.get(name.as_str()));
+        let Some(layer) = found.and_then(|g| g.layer(&other.id)) else {
+            continue;
+        };
+        let mut drawn = crate::smart::decompose_layer(source, layer);
         if drawn.shapes.is_empty() {
             continue;
         }
-        let Some(glyph) = next.glyph_mut(name).filter(|g| !g.locked) else {
-            continue;
-        };
+        resize(&mut drawn, scale);
         if let Some(target) = glyph.layer_mut(master_id) {
             target.background = Some(Background {
                 shapes: drawn.shapes,
@@ -173,6 +205,36 @@ pub fn assign_from(
         }
     }
     Ok((next, count))
+}
+
+/// Scales another font's drawing, pen widths included, to this font's units.
+fn resize(layer: &mut Layer, scale: f64) {
+    if scale == 1.0 {
+        return;
+    }
+    crate::transform::apply(
+        layer,
+        &Selection::default(),
+        &crate::transform::scale(scale, scale),
+        (0.0, 0.0),
+    );
+    let k = |v: &mut Option<f64>| *v = v.map(|v| v * scale);
+    for shape in &mut layer.shapes {
+        let Shape::Path(Path {
+            stroke: Some(stroke),
+            ..
+        }) = shape
+        else {
+            continue;
+        };
+        stroke.width *= scale;
+        k(&mut stroke.height);
+        stroke.widths.values_mut().for_each(|w| *w *= scale);
+        for p in &mut stroke.points {
+            k(&mut p.width);
+            k(&mut p.height);
+        }
+    }
 }
 
 /// Removes the background from the named glyphs' layers for `master_id`. Returns the
@@ -194,7 +256,7 @@ pub fn clear_all(font: &Font, glyphs: &[String], master_id: &str) -> (Font, usiz
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Anchor, Node, NodeKind, Path};
+    use crate::model::{Anchor, Node, NodeKind};
     use crate::sample::sample_font;
 
     fn two_rects() -> Layer {
@@ -263,6 +325,56 @@ mod tests {
             .unwrap()
             .background
             .is_none());
+    }
+
+    #[test]
+    fn a_reference_is_scaled_to_the_fonts_units_per_em() {
+        let font = sample_font();
+        let id = font.masters[0].id.clone();
+        let mut source = font.clone();
+        source.info.units_per_em = font.info.units_per_em * 2;
+        let layer = source.glyph_mut("H").unwrap().layer_mut(&id).unwrap();
+        layer.shapes = two_rects().shapes;
+        layer.anchors = two_rects().anchors;
+        let (next, _) = assign_from(&font, &source, &["H".to_string()], &id).unwrap();
+        let bg = next
+            .glyph("H")
+            .unwrap()
+            .layer(&id)
+            .unwrap()
+            .background
+            .clone()
+            .unwrap();
+        let Shape::Path(p) = &bg.shapes[0] else {
+            panic!("a path");
+        };
+        assert_eq!((p.nodes[2].x, p.nodes[2].y), (85.0, 350.0));
+        assert_eq!((bg.anchors[0].x, bg.anchors[0].y), (62.5, 350.0));
+    }
+
+    #[test]
+    fn a_reference_is_matched_by_code_point_before_name() {
+        let font = sample_font();
+        let id = font.masters[0].id.clone();
+        let mut source = font.clone();
+        // A compiled font can name glyphs its own way, or reuse a name for another
+        // character.
+        source.glyph_mut("H").unwrap().name = "glyph00042".into();
+        let other = source.glyph_mut("I").unwrap();
+        other.name = "H".into();
+        let h = source.glyph_mut("glyph00042").unwrap();
+        h.layer_mut(&id).unwrap().shapes = two_rects().shapes;
+        let (next, count) = assign_from(&font, &source, &["H".to_string()], &id).unwrap();
+        assert_eq!(count, 1);
+        let bg = next
+            .glyph("H")
+            .unwrap()
+            .layer(&id)
+            .unwrap()
+            .background
+            .clone()
+            .unwrap();
+        assert_eq!(bg.shapes, two_rects().shapes);
     }
 
     #[test]

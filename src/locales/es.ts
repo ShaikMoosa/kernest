@@ -3688,6 +3688,8 @@ export const es: Dict = {
   "Snap to background": "Ajustar al fondo",
   "Assigned {n} backgrounds": { one: "{n} fondo asignado", other: "{n} fondos asignados" },
   "Cleared {n} backgrounds": { one: "{n} fondo borrado", other: "{n} fondos borrados" },
+  "Assign background from": "Asignar fondo desde",
+  "{n} glyphs got none": { one: "{n} glifo se quedó sin fondo", other: "{n} glifos se quedaron sin fondo" },
   "This PSD isn't supported. Save it as 8-bit RGB, grey or CMYK, or as PNG.": "Este PSD no es compatible. Guárdalo como RGB, gris o CMYK de 8 bits, o como PNG.",
   "This PSD file is cut short.": "Este archivo PSD está incompleto.",
   "PDF images can only be shown on Windows.": "Las imágenes PDF solo se pueden mostrar en Windows.",

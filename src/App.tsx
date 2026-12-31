@@ -1758,22 +1758,25 @@ export default function App() {
   /** The glyphs a background action changes: in the editor, the open one, or the
    *  whole Font View selection when the open one is part of it. */
   const backgroundTargets = () => (activeGlyph && fontSelection.length > 1 && fontSelection.includes(activeGlyph) ? fontSelection : glyphTargets);
-  const assignBackgrounds = async () => {
-    const names = backgroundTargets();
+  // A menu may hand these a click event, so only a list is a choice of glyphs.
+  const assignBackgrounds = async (given?: unknown) => {
+    const names = Array.isArray(given) ? (given as string[]) : backgroundTargets();
     if (!font || !names.length) return;
     try {
-      const path = await pickFontSource(pickMasterSource);
+      const path = await pickFontSource(() => pickMasterSource(t("Assign background from")));
       if (!path) return;
       const r = await backend.assignBackground(path, names, font.masterId);
       onStructureChanged(r.status);
       bumpVersions(names);
-      setToast({ kind: "info", text: r.count ? tn(r.count, "Assigned {n} background", "Assigned {n} backgrounds") : t("The other font has no drawing for the chosen glyphs.") });
+      const missed = names.length - r.count;
+      const done = r.count ? tn(r.count, "Assigned {n} background", "Assigned {n} backgrounds") : t("The other font has no drawing for the chosen glyphs.");
+      setToast({ kind: "info", text: r.count && missed ? `${done} · ${tn(missed, "{n} glyph got none", "{n} glyphs got none")}` : done });
     } catch (e) {
       fail(e);
     }
   };
-  const clearBackgrounds = async () => {
-    const names = backgroundTargets();
+  const clearBackgrounds = async (given?: unknown) => {
+    const names = Array.isArray(given) ? (given as string[]) : backgroundTargets();
     if (!font || !names.length) return;
     try {
       const r = await backend.clearBackgrounds(names, font.masterId);
@@ -2557,6 +2560,8 @@ export default function App() {
             duplicate: (names) => { duplicateGlyphs(names); },
             remove: (names) => { removeGlyphs(names); },
             toggleLocked: (names) => { toggleGlyphLocked(names); },
+            assignBackground: assignBackgrounds,
+            clearBackground: clearBackgrounds,
             copyNames: (names, format) => {
               const glyphs = names.map((n) => font.glyphs.find((g) => g.name === n)).filter((g) => g !== undefined);
               navigator.clipboard.writeText(formatGlyphNames(glyphs, format)).then(() => setToast({ kind: "info", text: tn(glyphs.length, "Copied {n} name", "Copied {n} names") }), fail);

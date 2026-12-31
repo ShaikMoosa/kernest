@@ -41,6 +41,9 @@ export interface GlyphActions {
   duplicate: (names: string[]) => void;
   remove: (names: string[]) => void;
   toggleLocked: (names: string[]) => void;
+  /** Their drawings in another font go behind these glyphs. */
+  assignBackground: (names: string[]) => void;
+  clearBackground: (names: string[]) => void;
   copyNames: (names: string[], format: NameFormat) => void;
   /** One line of these glyphs, edited in place. */
   editTogether: (names: string[]) => void;
@@ -480,6 +483,8 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
         { label: t("Duplicate"), shortcut: "Ctrl+D", onSelect: () => glyphActions.duplicate(names) },
         { label: t("Rename…"), shortcut: "F2", onSelect: () => rename(names) },
         { label: t("Copy Glyph Names"), submenu: NAME_FORMATS.map((f) => ({ label: t(f.label), onSelect: () => glyphActions.copyNames(names, f.id) })) },
+        { label: t("Assign Background from Another Font…"), onSelect: () => glyphActions.assignBackground(names), separatorBefore: true },
+        { label: t("Clear Background"), onSelect: () => glyphActions.clearBackground(names) },
       );
     }
     if (onSetColorLabel) {

@@ -203,11 +203,11 @@ export async function pickSvgDrawing(): Promise<string | null> {
   return typeof picked === "string" ? picked : null;
 }
 
-export async function pickMasterSource(): Promise<string | null> {
+export async function pickMasterSource(title = t("Add masters from")): Promise<string | null> {
   if (!isTauri) return null;
   const picked = await open({
     multiple: false,
-    title: t("Add masters from"),
+    title,
     filters: [
       { name: t("Kernest font"), extensions: ["kernest"] },
       { name: t("Font sources"), extensions: ["glyphs", "designspace", "plist"] },

@@ -3888,6 +3888,8 @@ export const ar: Dict = {
   "Snap to background": "الانجذاب إلى الخلفية",
   "Assigned {n} backgrounds": { zero: "عُيّنت {n} خلفية", one: "عُيّنت خلفية واحدة", two: "عُيّنت خلفيتان", few: "عُيّنت {n} خلفيات", many: "عُيّنت {n} خلفية", other: "عُيّنت {n} خلفية" },
   "Cleared {n} backgrounds": { zero: "مُسحت {n} خلفية", one: "مُسحت خلفية واحدة", two: "مُسحت خلفيتان", few: "مُسحت {n} خلفيات", many: "مُسحت {n} خلفية", other: "مُسحت {n} خلفية" },
+  "Assign background from": "تعيين الخلفية من",
+  "{n} glyphs got none": { zero: "{n} حرف بلا خلفية", one: "حرف واحد بلا خلفية", two: "حرفان بلا خلفية", few: "{n} أحرف بلا خلفية", many: "{n} حرفًا بلا خلفية", other: "{n} حرف بلا خلفية" },
   "This PSD isn't supported. Save it as 8-bit RGB, grey or CMYK, or as PNG.": "ملف PSD هذا غير مدعوم. احفظه بصيغة RGB أو رمادي أو CMYK بعمق 8 بت، أو بصيغة PNG.",
   "This PSD file is cut short.": "ملف PSD هذا مقطوع.",
   "PDF images can only be shown on Windows.": "لا يمكن عرض صور PDF إلا على Windows.",
