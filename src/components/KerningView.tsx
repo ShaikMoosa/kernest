@@ -7,6 +7,7 @@ import { askUser } from "../lib/confirm";
 import { ContextMenu } from "./ContextMenu";
 import { useUnkerned, type CheckPair } from "./PairsToCheck";
 import { AppliesTo, InWords, PairDrawing, PairsSidebar, SpaceControl, useDrawings, usePreviewPairs, type Show } from "./PairsScreen";
+import { useZoomKeys, ZOOM_FACTOR } from "../lib/useZoomKeys";
 
 function ValueField({ value, label, disabled, onCommit, onInvalid }: { value: number | null; label?: string; disabled?: boolean; onCommit: (v: number) => void; onInvalid: (message: string) => void }) {
   const shown = value === null ? "" : String(value);
@@ -28,6 +29,15 @@ function ValueField({ value, label, disabled, onCommit, onInvalid }: { value: nu
         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         if (e.key === "Escape") { setText(shown); (e.target as HTMLInputElement).blur(); }
       }} />
+  );
+}
+
+/** The box a pair is drawn in: Ctrl+wheel or the zoom keys enlarge the drawing. */
+function PairBox({ decorative, children }: { decorative?: boolean; children: React.ReactNode }) {
+  const [zoom, setZoom] = useState(1);
+  const zoomRef = useZoomKeys((step) => setZoom((z) => (step ? Math.min(6, Math.max(1, z * ZOOM_FACTOR ** step)) : 1)));
+  return (
+    <div ref={zoomRef} className={`kern-preview${zoom > 1 ? " is-zoomed" : ""}`} style={{ "--zoom": zoom } as React.CSSProperties} aria-hidden={decorative}>{children}</div>
   );
 }
 
@@ -58,9 +68,9 @@ function PairPreview({ masterId, left, right, value, direction, version }: { mas
     box = `${-60} ${-asc} ${moved + b.width + 120} ${asc - desc}`;
   }
   return (
-    <div className="kern-preview" aria-hidden="true">
+    <PairBox decorative>
       {box ? <svg viewBox={box}>{[first, second].map((g, i) => <path key={i} d={g.svg} transform={`${at[i]} scale(1 -1)`} />)}</svg> : <span className="k-caption muted">{t("Select a pair to preview it")}</span>}
-    </div>
+    </PairBox>
   );
 }
 
@@ -550,7 +560,7 @@ export function KerningView({ masterId, masterName, version, onChanged, onError,
           </div>
           {current ? (
             <>
-              <div className="kern-preview">{draw(current)}</div>
+              <PairBox>{draw(current)}</PairBox>
               <SpaceControl pair={current} label={t("Between {left} and {right}", { left: current.left, right: current.right })} onSet={(v) => change(current.left, current.right, v)} />
               {first && second && <AppliesTo pair={current} first={first} second={second} direction={direction} onApply={(l, r) => applyTo(current, l, r)} />}
               {direction !== "vertical" && firstName && secondName && (

@@ -6,6 +6,7 @@ import { GlyphPropertiesFields, ColorLabelPicker } from "./GlyphPropertiesFields
 import { labelCss, labelKey, labelName } from "../lib/colorLabels";
 import { backend, errorMessage, type DocStatus, type MetricChanges, type FontView, type ColorLabel, type GlyphFilter, type GlyphProperty, type GlyphSummary, type LanguageCoverage, type MissingGlyph } from "../lib/backend";
 import { SearchIcon } from "./Icons";
+import { useZoomKeys, type ZoomStep } from "../lib/useZoomKeys";
 import { FONT_VIEW_EVENT } from "../lib/fontView";
 import { t, tn, translateMessage } from "../lib/i18n";
 import { ColorGlyph } from "./ColorGlyph";
@@ -73,6 +74,9 @@ function SideHeading({ ruled, action, children }: { ruled: boolean; action?: Rea
   if (!ruled) return <p className="k-overline muted sidebar-heading">{children}</p>;
   return <div className="side-head"><h3 className="k-body-strong">{children}</h3>{action}</div>;
 }
+
+/** The overview grid's cell sizes, in pixels. */
+const MIN_CELL = 64, MAX_CELL = 256, DEFAULT_CELL = 84, CELL_STEP = 16;
 
 /** S03 · The glyph grid, drawing only the rows in view (large fonts have thousands
  *  of glyphs). Rows above and below are stood in for by two spacers. */
@@ -209,7 +213,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
     return kept === "list" || kept === "board" || kept === "guide" ? kept : "grid";
   });
   const [zoom, setZoom] = useState(() => Math.min(300, Math.max(50, Number(localStorage.getItem("kernest.boardZoom")) || 100)));
-  const [cellSize, setCellSize] = useState(() => Math.min(160, Math.max(64, Number(localStorage.getItem("kernest.cellSize")) || 84)));
+  const [cellSize, setCellSize] = useState(() => Math.min(MAX_CELL, Math.max(MIN_CELL, Number(localStorage.getItem("kernest.cellSize")) || DEFAULT_CELL)));
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
   const [filterMatch, setFilterMatch] = useState<Set<string> | null>(null);
   const [filterDialog, setFilterDialog] = useState<{ initial: GlyphFilter | null } | null>(null);
@@ -685,6 +689,12 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   // The grid and list get their menu and keys here rather than as props on a region
   // that isn't itself a control.
   const mainRef = useRef<HTMLElement>(null);
+  // Ctrl+wheel, Ctrl+=, Ctrl+- and Ctrl+0: the cells in the grid, the cards on the board.
+  const zoomRef = useZoomKeys((step: ZoomStep) => {
+    if (mode === "grid") resizeCells(step ? Math.min(MAX_CELL, Math.max(MIN_CELL, cellSize + step * CELL_STEP)) : DEFAULT_CELL);
+    else if (mode === "board") zoomBoard(step ? zoom + step * 25 : 100);
+  }, { enabled: !center });
+  const gridArea = useCallback((el: HTMLElement | null) => { mainRef.current = el; zoomRef(el); }, [zoomRef]);
   const onMenu = useEffectEvent(contextMenu);
   const onKeys = useEffectEvent(glyphKeys);
   useEffect(() => {
@@ -1071,7 +1081,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
         )}
         <span className="spacer" />
       </aside>
-      <main className="grid-area" ref={mainRef}>
+      <main className="grid-area" ref={gridArea}>
         {center ?? (<>
         <div className="grid-header">
           <div className="grid-title" title={newLayout ? [tn(shown.length, "{n} glyph", "{n} glyphs"), shownScript ? t(shownScript) : null].filter(Boolean).join(" · ") : undefined}>
@@ -1093,7 +1103,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
           {mode === "grid" && (
             <label className="cell-size">
               <span className="k-caption muted">{t("Size")}</span>
-              <input type="range" min={64} max={160} step={8} value={cellSize} onChange={(e) => resizeCells(Number(e.target.value))} aria-label={t("Cell size")} />
+              <input type="range" min={MIN_CELL} max={MAX_CELL} step={4} value={cellSize} onChange={(e) => resizeCells(Number(e.target.value))} aria-label={t("Cell size")} />
             </label>
           )}
           {!newLayout && (

@@ -5,10 +5,11 @@ import { instancePreviewText } from "../lib/displayGrid";
 import { t } from "../lib/i18n";
 import { useFace } from "../lib/useFace";
 import { PREVIEW_BLURS, PREVIEW_SIZES } from "../lib/previewPane";
-import { TEXT_KEY, WATERFALL, loadLongText, loadScreenSettings, saveLongText, saveScreenSettings, type PreviewDirection, type PreviewLayout, type ScreenSettings } from "../lib/previewScreen";
+import { DEFAULT_SCREEN, TEXT_KEY, WATERFALL, loadLongText, loadScreenSettings, saveLongText, saveScreenSettings, type PreviewDirection, type PreviewLayout, type ScreenSettings } from "../lib/previewScreen";
 import type { PreviewSource } from "../lib/previewEvents";
 import { loadGroups, onSamplesChanged, sampleText } from "../lib/samples";
 import { FindBar } from "./FindBar";
+import { useZoomKeys, ZOOM_FACTOR, type ZoomStep } from "../lib/useZoomKeys";
 import { PreviewLine } from "./PreviewPane";
 import { languagesIn } from "./TextView";
 import { Segmented } from "./ui/Segmented";
@@ -31,9 +32,9 @@ interface BlockProps {
 }
 
 /** One style's lines: every size of the waterfall, or one. */
-function Block({ target, settings, version, text, style, lang, center, onOpenGlyph, onError }: BlockProps) {
+function Block({ target, settings, version, text, style, lang, center, onOpenGlyph, onError, scale }: BlockProps & { scale: number }) {
   const family = useFace(target.masterId, target.location, version, settings.shaping, onError);
-  const sizes = settings.layout === "waterfall" ? WATERFALL : [settings.size];
+  const sizes = settings.layout === "waterfall" ? WATERFALL.map((s) => Math.round(s * scale)) : [settings.size];
   const shown = target.text ?? text;
   return (
     <section className="preview-block" aria-label={target.label ?? t("Preview")}>
@@ -89,6 +90,8 @@ export function PreviewScreen({ source, masterId, version: latest, glyph, paragr
   const [settings, setSettings] = useState<ScreenSettings>(() => ({ ...loadScreenSettings(), ...(startText === undefined ? {} : { layout: "one" as const, size: 192, shaping: false }) }));
   const update = (patch: Partial<ScreenSettings>) => setSettings((s) => { const next = { ...s, ...patch }; if (startText === undefined) saveScreenSettings(next); return next; });
   const [asked, setAsked] = useState(0);
+  // The waterfall keeps its steps and grows or shrinks as a whole.
+  const [scale, setScale] = useState(1);
   if (paragraph && paragraph.seq !== asked) {
     setAsked(paragraph.seq);
     setSettings((s) => ({ ...s, layout: "paragraph" }));
@@ -134,6 +137,12 @@ export function PreviewScreen({ source, masterId, version: latest, glyph, paragr
   const [sizeDraft, setSizeDraft] = useState<string | null>(null);
 
   const long_ = settings.layout === "paragraph";
+  const zoomRef = useZoomKeys((step: ZoomStep) => {
+    setSizeDraft(null);
+    if (settings.layout === "waterfall") return setScale((s) => (step ? Math.min(4, Math.max(0.5, s * ZOOM_FACTOR ** step)) : 1));
+    const key = long_ ? "paragraphSize" : "size";
+    update({ [key]: step ? Math.round(Math.min(400, Math.max(6, settings[key] * ZOOM_FACTOR ** step))) : DEFAULT_SCREEN[key] });
+  }, { enabled: visible });
   const tags = useMemo(() => (features ? [...new Set([...features.available, ...features.handwritten])].filter((tag) => tag !== "kern").sort() : []), [features]);
   const featureOn = (tag: string) => overrides[tag] ?? (tag !== "aalt" && !!(features?.automatic.includes(tag) || features?.handwritten.includes(tag)));
 
@@ -172,7 +181,7 @@ export function PreviewScreen({ source, masterId, version: latest, glyph, paragr
   };
 
   return (
-    <div className="preview-screen" role="presentation" onKeyDown={(e) => {
+    <div className="preview-screen" ref={zoomRef} role="presentation" onKeyDown={(e) => {
       if (long_ && e.ctrlKey && !e.altKey && e.key.toLowerCase() === "f") { e.preventDefault(); e.stopPropagation(); setSearching(true); }
       if (e.key === "Escape" && searching) setSearching(false);
     }}>
@@ -226,7 +235,7 @@ export function PreviewScreen({ source, masterId, version: latest, glyph, paragr
             <Paragraph target={one} settings={settings} version={version} text={long} onText={writeLong} area={area} style={{ ...style, ...stage }} lang={language || undefined} onError={setError} />
           ) : (
             <div style={stage}>
-              {targets.map((target) => <Block key={target.key} target={target} settings={{ ...settings, shaping }} version={version} text={shown} style={style} lang={language || undefined} center={centered ? glyph ?? undefined : undefined} onOpenGlyph={onOpenGlyph} onError={setError} />)}
+              {targets.map((target) => <Block key={target.key} target={target} settings={{ ...settings, shaping }} version={version} text={shown} style={style} lang={language || undefined} center={centered ? glyph ?? undefined : undefined} onOpenGlyph={onOpenGlyph} onError={setError} scale={scale} />)}
             </div>
           )}
         </div>
