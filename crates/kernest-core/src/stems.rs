@@ -4,11 +4,63 @@
 //! outside. Making one thicker moves everything to its right, so counters,
 //! serifs and sidebearings keep their sizes and the glyph's width grows instead.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use kurbo::{BezPath, Point, Shape as _};
 
 use crate::model::{Font, Layer, Node, NodeKind, Path, Shape};
+
+/// The named glyphs' layers for one master; a glyph without one is left out.
+pub(crate) fn layers<'a>(
+    font: &'a Font,
+    glyphs: &'a [String],
+    master_id: &str,
+) -> Result<Vec<(&'a String, &'a Layer)>, String> {
+    let by_name: HashMap<&str, _> = font.glyphs.iter().map(|g| (g.name.as_str(), g)).collect();
+    let mut out = Vec::with_capacity(glyphs.len());
+    for name in glyphs {
+        let glyph = by_name
+            .get(name.as_str())
+            .ok_or_else(|| format!("There is no glyph named \"{name}\"."))?;
+        if let Some(layer) = glyph.layer(master_id) {
+            out.push((name, layer));
+        }
+    }
+    Ok(out)
+}
+
+/// `items.map(f)` on every processor core, in order. Reading the strokes of a few
+/// thousand glyphs takes seconds on one.
+pub(crate) fn each<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    const BATCH: usize = 32;
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    if cores == 1 || items.len() <= BATCH {
+        return items.iter().map(f).collect();
+    }
+    // Small batches taken in turn, as some glyphs take far longer than others.
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut done = Vec::new();
+        loop {
+            let from = next.fetch_add(BATCH, Ordering::Relaxed);
+            if from >= items.len() {
+                return done;
+            }
+            let to = items.len().min(from + BATCH);
+            done.push((from, items[from..to].iter().map(&f).collect::<Vec<R>>()));
+        }
+    };
+    let mut batches: Vec<(usize, Vec<R>)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..cores).map(|_| scope.spawn(work)).collect();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+            .collect()
+    });
+    batches.sort_by_key(|(from, _)| *from);
+    batches.into_iter().flat_map(|(_, r)| r).collect()
+}
 
 /// One stem across the glyph, with the slant taken out.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -213,24 +265,14 @@ fn found(font: &Font, glyphs: &[String], master_id: &str) -> Result<Found, Strin
         .find(|m| m.id == master_id)
         .ok_or("That master doesn't exist.")?;
     let tan = slant(font, master_id);
-    let mut all = BTreeMap::new();
-    for name in glyphs {
-        let glyph = font
-            .glyph(name)
-            .ok_or_else(|| format!("There is no glyph named \"{name}\"."))?;
-        if let Some(layer) = glyph.layer(master_id) {
-            all.insert(
-                name.clone(),
-                spans(
-                    font,
-                    layer,
-                    tan,
-                    master.metrics.x_height * 0.15,
-                    master.metrics.x_height * 0.1,
-                ),
-            );
-        }
-    }
+    let x_height = master.metrics.x_height;
+    let mut all: BTreeMap<String, Vec<Span>> =
+        each(&layers(font, glyphs, master_id)?, |(name, layer)| {
+            let found = spans(font, layer, tan, x_height * 0.15, x_height * 0.1);
+            ((*name).clone(), found)
+        })
+        .into_iter()
+        .collect();
     // One vote for each stem of each glyph.
     let widths: Vec<f64> = all
         .values()
@@ -426,6 +468,15 @@ pub fn change(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn work_shared_between_cores_comes_back_in_order() {
+        let items: Vec<usize> = (0..1000).collect();
+        assert_eq!(
+            super::each(&items, |i| i * 2),
+            items.iter().map(|i| i * 2).collect::<Vec<_>>()
+        );
+    }
+
     use super::*;
     use crate::sample::sample_font;
 

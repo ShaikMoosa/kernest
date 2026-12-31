@@ -237,20 +237,77 @@ fn resize(layer: &mut Layer, scale: f64) {
     }
 }
 
-/// Removes the background from the named glyphs' layers for `master_id`. Returns the
-/// new font and how many had one; locked glyphs are left alone.
-pub fn clear_all(font: &Font, glyphs: &[String], master_id: &str) -> (Font, usize) {
+/// Applies a background edit to the named glyphs' layers for `master_id`. Returns the
+/// new font and how many glyphs changed; locked glyphs are left alone.
+///
+/// Across many glyphs only drawn paths move: components and anchors stay where they
+/// are, so accented letters keep their parts and marks keep their places.
+pub fn edit_all(font: &Font, glyphs: &[String], master_id: &str, edit: Edit) -> (Font, usize) {
     let mut next = font.clone();
     let mut count = 0;
+    let positions: HashMap<&str, usize> = font
+        .glyphs
+        .iter()
+        .enumerate()
+        .map(|(i, g)| (g.name.as_str(), i))
+        .collect();
     for name in glyphs {
-        let Some(glyph) = next.glyph_mut(name).filter(|g| !g.locked) else {
+        let Some(&i) = positions.get(name.as_str()) else {
             continue;
         };
+        let glyph = &mut next.glyphs[i];
+        if glyph.locked {
+            continue;
+        }
         if let Some(layer) = glyph.layer_mut(master_id) {
-            count += usize::from(layer.background.take().is_some());
+            count += usize::from(edit_paths(layer, edit));
         }
     }
     (next, count)
+}
+
+/// One layer's part of `edit_all`. Returns whether it changed.
+fn edit_paths(layer: &mut Layer, edit: Edit) -> bool {
+    if edit == Edit::Clear {
+        return layer.background.take().is_some();
+    }
+    let drawn = layer.shapes.iter().any(|s| matches!(s, Shape::Path(_)));
+    // Nothing to move must not replace a reference with an empty drawing.
+    let behind = layer
+        .background
+        .as_ref()
+        .is_some_and(|b| !b.shapes.is_empty());
+    if !drawn && !(edit == Edit::Swap && behind) {
+        return false;
+    }
+    let (paths, mut kept): (Vec<_>, Vec<_>) = std::mem::take(&mut layer.shapes)
+        .into_iter()
+        .partition(|s| matches!(s, Shape::Path(_)));
+    let moved = Background {
+        shapes: paths,
+        anchors: Vec::new(),
+    };
+    match edit {
+        Edit::ToBackground => layer.background = Some(moved),
+        Edit::AddToBackground => layer
+            .background
+            .get_or_insert_with(Background::default)
+            .shapes
+            .extend(moved.shapes),
+        Edit::Swap => {
+            let back = layer.background.take().unwrap_or_default();
+            kept.splice(0..0, back.shapes);
+            // The background's anchors stay with it, the glyph's with the glyph.
+            let back = Background {
+                anchors: back.anchors,
+                ..moved
+            };
+            layer.background = Some(back).filter(|b| !b.is_empty());
+        }
+        Edit::Clear => {}
+    }
+    layer.shapes = kept;
+    true
 }
 
 #[cfg(test)]
@@ -316,7 +373,7 @@ mod tests {
             layer.shapes,
             font.glyph("H").unwrap().layer(&id).unwrap().shapes
         );
-        let (cleared, count) = clear_all(&next, &names, &id);
+        let (cleared, count) = edit_all(&next, &names, &id, Edit::Clear);
         assert_eq!(count, 1);
         assert!(cleared
             .glyph("H")
@@ -325,6 +382,80 @@ mod tests {
             .unwrap()
             .background
             .is_none());
+    }
+
+    fn drawing_of(font: &Font, glyph: &str) -> Layer {
+        let id = &font.masters[0].id;
+        font.glyph(glyph).unwrap().layer(id).unwrap().clone()
+    }
+
+    #[test]
+    fn many_glyphs_move_their_outlines_and_keep_components_and_anchors() {
+        let mut font = sample_font();
+        let id = font.masters[0].id.clone();
+        let layer = font.glyph_mut("H").unwrap().layer_mut(&id).unwrap();
+        layer.shapes = two_rects().shapes;
+        layer.shapes.push(Shape::Component {
+            base: "I".into(),
+            transform: crate::model::IDENTITY,
+            smart: Default::default(),
+            align: false,
+            anchor: None,
+            locked: false,
+        });
+        layer.anchors = two_rects().anchors;
+        font.glyph_mut("I").unwrap().locked = true;
+        let names = ["H".to_string(), "I".to_string()];
+
+        let (next, count) = edit_all(&font, &names, &id, Edit::ToBackground);
+        assert_eq!(count, 1);
+        let h = drawing_of(&next, "H");
+        assert!(matches!(h.shapes[..], [Shape::Component { .. }]));
+        assert_eq!(h.anchors, two_rects().anchors);
+        assert_eq!(h.background.unwrap().shapes, two_rects().shapes);
+        assert_eq!(drawing_of(&next, "I"), drawing_of(&font, "I"));
+
+        // With no outline left, a second move keeps the reference.
+        let (again, count) = edit_all(&next, &names, &id, Edit::ToBackground);
+        assert_eq!(count, 0);
+        assert_eq!(drawing_of(&again, "H"), drawing_of(&next, "H"));
+
+        // Swap puts the outline back, and Add to Background piles onto what is there.
+        let (back, count) = edit_all(&next, &names, &id, Edit::Swap);
+        assert_eq!(count, 1);
+        assert_eq!(drawing_of(&back, "H"), drawing_of(&font, "H"));
+        let mut both = back.clone();
+        let layer = both.glyph_mut("H").unwrap().layer_mut(&id).unwrap();
+        layer.background = Some(Background {
+            shapes: two_rects().shapes,
+            anchors: Vec::new(),
+        });
+        let (added, _) = edit_all(&both, &names, &id, Edit::AddToBackground);
+        assert_eq!(drawing_of(&added, "H").background.unwrap().shapes.len(), 4);
+    }
+
+    #[test]
+    fn swapping_many_glyphs_leaves_anchors_where_they_are() {
+        let mut font = sample_font();
+        let id = font.masters[0].id.clone();
+        let mut reference = two_rects();
+        reference.anchors.truncate(1);
+        reference.anchors[0].x += 100.0;
+        let layer = font.glyph_mut("H").unwrap().layer_mut(&id).unwrap();
+        layer.anchors = two_rects().anchors;
+        layer.background = Some(Background {
+            shapes: reference.shapes,
+            anchors: reference.anchors.clone(),
+        });
+        let names = ["H".to_string()];
+
+        let (swapped, _) = edit_all(&font, &names, &id, Edit::Swap);
+        let h = drawing_of(&swapped, "H");
+        assert_eq!(h.anchors, two_rects().anchors);
+        assert_eq!(h.background.unwrap().anchors, reference.anchors);
+
+        let (back, _) = edit_all(&swapped, &names, &id, Edit::Swap);
+        assert_eq!(drawing_of(&back, "H"), drawing_of(&font, "H"));
     }
 
     #[test]

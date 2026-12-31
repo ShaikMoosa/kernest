@@ -1787,6 +1787,25 @@ export default function App() {
       fail(e);
     }
   };
+  /** Selection to / Add to / Swap with Background for every chosen glyph at once. */
+  const editBackgrounds = async (edit: "toBackground" | "addToBackground" | "swap", given?: string[]) => {
+    const names = given ?? backgroundTargets();
+    if (!font || !names.length) return;
+    try {
+      const r = await backend.editBackgrounds(names, font.masterId, edit);
+      onStructureChanged(r.status);
+      bumpVersions(names);
+      const done = !r.count
+        ? (edit === "swap" ? t("The chosen glyphs have nothing to swap.") : t("The chosen glyphs have no outlines to move."))
+        : edit === "swap"
+          ? tn(r.count, "Swapped {n} glyph with its background", "Swapped {n} glyphs with their backgrounds")
+          : tn(r.count, "Moved {n} outline to the background", "Moved {n} outlines to the background");
+      const missed = names.length - r.count;
+      setToast({ kind: "info", text: r.count && missed ? `${done} · ${tn(missed, "{n} glyph unchanged", "{n} glyphs unchanged")}` : done });
+    } catch (e) {
+      fail(e);
+    }
+  };
   const placeImages = async (paths: string[], target: string | null) => {
     if (!font) return;
     // With a glyph open, one picture goes onto it, on the layer being drawn; several
@@ -1999,6 +2018,8 @@ export default function App() {
     togglePreview,
     openPreviewWindow,
     openSettings: () => openSettingsAt(),
+    inGlyph,
+    editBackgrounds,
   });
   const runRef = useRef(run);
   useEffect(() => { runRef.current = run; });
@@ -2025,7 +2046,8 @@ export default function App() {
         // Text-tab shortcuts are handled by the text tab.
         if (a.scope === "text") continue;
         if (a.scope === "font" && !font) continue;
-        if (a.scope === "glyph" && !inGlyph) continue;
+        // Some glyph actions also work on the glyphs picked in the overview.
+        if (a.scope === "glyph" && !inGlyph && !(a.overview && active === null && glyphTargets.length && !inField)) continue;
         if (a.needsTargets && glyphTargets.length === 0) continue;
         if (a.allowInField === false && inField) continue;
         const fn = runRef.current[a.id];
@@ -2070,7 +2092,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [settings.shortcuts, font, inGlyph, glyphTargets, openHandbook, undoRedo, show, fail, scripts, runScriptPath]);
+  }, [settings.shortcuts, font, active, inGlyph, glyphTargets, openHandbook, undoRedo, show, fail, scripts, runScriptPath]);
 
   /** The editor inspector's glyph properties (SMO-507). */
   const glyphSection = (name: string) => {
@@ -2283,6 +2305,7 @@ export default function App() {
     activeGlyph,
     clearBackgrounds,
     assignBackgrounds,
+    editBackgrounds,
     setGlyphInfoOpen,
     onStructureChanged,
     refreshAll,
@@ -2562,6 +2585,7 @@ export default function App() {
             toggleLocked: (names) => { toggleGlyphLocked(names); },
             assignBackground: assignBackgrounds,
             clearBackground: clearBackgrounds,
+            editBackground: (names, edit) => { editBackgrounds(edit, names); },
             copyNames: (names, format) => {
               const glyphs = names.map((n) => font.glyphs.find((g) => g.name === n)).filter((g) => g !== undefined);
               navigator.clipboard.writeText(formatGlyphNames(glyphs, format)).then(() => setToast({ kind: "info", text: tn(glyphs.length, "Copied {n} name", "Copied {n} names") }), fail);

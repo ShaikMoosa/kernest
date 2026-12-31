@@ -44,6 +44,8 @@ export interface GlyphActions {
   /** Their drawings in another font go behind these glyphs. */
   assignBackground: (names: string[]) => void;
   clearBackground: (names: string[]) => void;
+  /** Their outlines move to, pile onto, or trade places with their backgrounds. */
+  editBackground: (names: string[], edit: "toBackground" | "addToBackground" | "swap") => void;
   copyNames: (names: string[], format: NameFormat) => void;
   /** One line of these glyphs, edited in place. */
   editTogether: (names: string[]) => void;
@@ -483,7 +485,10 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
         { label: t("Duplicate"), shortcut: "Ctrl+D", onSelect: () => glyphActions.duplicate(names) },
         { label: t("Rename…"), shortcut: "F2", onSelect: () => rename(names) },
         { label: t("Copy Glyph Names"), submenu: NAME_FORMATS.map((f) => ({ label: t(f.label), onSelect: () => glyphActions.copyNames(names, f.id) })) },
-        { label: t("Assign Background from Another Font…"), onSelect: () => glyphActions.assignBackground(names), separatorBefore: true },
+        { label: t("Selection to Background"), onSelect: () => glyphActions.editBackground(names, "toBackground"), separatorBefore: true },
+        { label: t("Add to Background"), onSelect: () => glyphActions.editBackground(names, "addToBackground") },
+        { label: t("Swap with Background"), onSelect: () => glyphActions.editBackground(names, "swap") },
+        { label: t("Assign Background from Another Font…"), onSelect: () => glyphActions.assignBackground(names) },
         { label: t("Clear Background"), onSelect: () => glyphActions.clearBackground(names) },
       );
     }

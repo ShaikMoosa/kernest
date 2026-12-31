@@ -364,6 +364,7 @@ fn main() {
             tools::background_edit,
             tools::assign_background,
             tools::clear_backgrounds,
+            tools::edit_backgrounds,
             tools::update_background,
             tools::measure,
             tools::measure_text_line,

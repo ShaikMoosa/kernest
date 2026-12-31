@@ -398,3 +398,52 @@ test("overview: assign a reference font to the selected glyphs' backgrounds", as
   await page.getByText("Cleared 1 background").waitFor({ timeout: 10_000 });
   assert.deepEqual(app.errors, []);
 });
+
+// Issue 230: outlines of many glyphs move to their backgrounds from the overview.
+test("overview: move the selected glyphs' outlines to their backgrounds and back", async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Sample font" }).click();
+  const tile = (name) => page.locator(`[data-glyph="${name}"]`);
+  await tile("n").waitFor();
+  const masterId = (await app.invoke("font_view", { masterId: null })).masterId;
+  const layers = () => Promise.all(["n", "o"].map((glyph) => app.invoke("glyph_layer", { glyph, masterId })));
+  const before = await layers();
+  const outlines = (list) => list.map((l) => l.paths.map(points));
+  const backgrounds = (list) => list.map((l) => l.background?.paths.map(points) ?? []);
+  const none = [[], []];
+
+  await tile("n").click();
+  await tile("o").click({ modifiers: ["Control"] });
+  await page.keyboard.press("Control+j");
+  await page.getByText("Moved 2 outlines to the background").waitFor({ timeout: 10_000 });
+  let now = await layers();
+  assert.deepEqual(outlines(now), none);
+  assert.deepEqual(backgrounds(now), outlines(before));
+
+  // Nothing is left to move, so the reference stays.
+  await page.keyboard.press("Control+j");
+  await page.getByText("The chosen glyphs have no outlines to move.").waitFor({ timeout: 10_000 });
+  assert.deepEqual(backgrounds(await layers()), outlines(before));
+
+  await tile("n").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Swap with Background" }).click();
+  await page.getByText("Swapped 2 glyphs with their backgrounds").waitFor({ timeout: 10_000 });
+  now = await layers();
+  assert.deepEqual(outlines(now), outlines(before));
+  assert.deepEqual(backgrounds(now), none);
+
+  // One undo takes back both glyphs.
+  await page.keyboard.press("Control+z");
+  await eventually(async () => assert.deepEqual(outlines(await layers()), none));
+  await page.keyboard.press("Control+z");
+  await eventually(async () => assert.deepEqual(outlines(await layers()), outlines(before)));
+
+  await page.locator(".menubar-item", { hasText: /^Edit$/ }).click();
+  await page.getByRole("menuitem", { name: /^Add to Background/ }).click();
+  await page.getByText("Moved 2 outlines to the background").waitFor({ timeout: 10_000 });
+  assert.deepEqual(backgrounds(await layers()), outlines(before));
+  assert.deepEqual(app.errors, []);
+});
