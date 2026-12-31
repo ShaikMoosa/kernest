@@ -198,6 +198,28 @@ pub fn transform(
     Ok(next)
 }
 
+/// A metric's new value: a number, or worked out from each layer's own old value, as
+/// typing `+10` or `*2` for several glyphs does.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(untagged)]
+pub enum Change {
+    Set(f64),
+    /// `times × old + plus`.
+    Relative {
+        times: f64,
+        plus: f64,
+    },
+}
+
+impl Change {
+    fn of(self, old: f64) -> f64 {
+        match self {
+            Change::Set(v) => v,
+            Change::Relative { times, plus } => times * old + plus,
+        }
+    }
+}
+
 /// Font View palette › Metrics: sets the width, then the left and then the right
 /// sidebearing of each selected glyph (those given). Sidebearings can't be set on a
 /// layer without outlines; such glyphs are returned as skipped.
@@ -210,21 +232,47 @@ pub fn set_metrics(
     width: Option<f64>,
     all_masters: bool,
 ) -> R<(Font, Vec<String>)> {
+    let set = |v: Option<f64>| v.map(Change::Set);
+    change_metrics(
+        font,
+        glyphs,
+        master_id,
+        set(lsb),
+        set(rsb),
+        set(width),
+        all_masters,
+    )
+}
+
+/// [`set_metrics`], where each metric can also be a change to the value a layer has.
+pub fn change_metrics(
+    font: &Font,
+    glyphs: &[String],
+    master_id: &str,
+    lsb: Option<Change>,
+    rsb: Option<Change>,
+    width: Option<Change>,
+    all_masters: bool,
+) -> R<(Font, Vec<String>)> {
     use crate::edit::{with_metric, MetricEdit};
-    if [lsb, rsb, width].iter().flatten().any(|v| !v.is_finite()) {
-        return Err("A metric has an invalid number.".into());
-    }
-    let edits: Vec<MetricEdit> = [
-        width.map(MetricEdit::Width),
-        lsb.map(MetricEdit::Lsb),
-        rsb.map(MetricEdit::Rsb),
+    type Edit = fn(f64) -> MetricEdit;
+    let edits: Vec<(Edit, Change)> = [
+        (MetricEdit::Width as Edit, width),
+        (MetricEdit::Lsb as Edit, lsb),
+        (MetricEdit::Rsb as Edit, rsb),
     ]
     .into_iter()
-    .flatten()
+    .filter_map(|(edit, change)| Some((edit, change?)))
     .collect();
+    if edits.iter().any(|(_, c)| !c.of(0.0).is_finite()) {
+        return Err("A metric has an invalid number.".into());
+    }
     let mut next = font.clone();
     let mut skipped = Vec::new();
-    for name in glyphs {
+    // A base glyph before its composites: changing it afterwards would move them again.
+    let mut ordered = glyphs.to_vec();
+    crate::anchors::parts_first(font, &mut ordered);
+    for name in &ordered {
         let g = font
             .glyph(name)
             .ok_or_else(|| format!("There is no glyph named \"{name}\"."))?;
@@ -239,8 +287,8 @@ pub fn set_metrics(
             {
                 continue;
             }
-            for edit in &edits {
-                let sidebearing = !matches!(edit, MetricEdit::Width(_));
+            for (make, change) in &edits {
+                let sidebearing = !matches!(make(0.0), MetricEdit::Width(_));
                 let empty = next
                     .glyph(name)
                     .and_then(|g| g.layer(key))
@@ -256,12 +304,24 @@ pub fn set_metrics(
                     .and_then(|g| g.layer(key))
                     .cloned()
                     .ok_or_else(|| format!("{name}: that layer doesn't exist."))?;
-                if let Some(f) = crate::anchors::auto_metric_edit(&next, name, key, *edit)? {
+                // A sum starts from the value before this command: a composite has
+                // already moved with a base glyph changed earlier in the same one.
+                let original = g
+                    .layer(key)
+                    .ok_or_else(|| format!("{name}: that layer doesn't exist."))?;
+                let ink = crate::geometry::spacing_bounds(font, original);
+                let old = match make(0.0) {
+                    MetricEdit::Lsb(_) => ink.map_or(0.0, |b| b.min_x),
+                    MetricEdit::Rsb(_) => ink.map_or(0.0, |b| original.width - b.max_x),
+                    _ => original.width,
+                };
+                let edit = make(change.of(old));
+                if let Some(f) = crate::anchors::auto_metric_edit(&next, name, key, edit)? {
                     next = f;
                     crate::linkmetrics::follow_shift(&mut next, name, key, &before);
                     continue;
                 }
-                let layer = with_metric(&next, name, key, *edit).map_err(|e| e.to_string())?;
+                let layer = with_metric(&next, name, key, edit).map_err(|e| e.to_string())?;
                 *next
                     .glyph_mut(name)
                     .and_then(|g| g.layer_mut(key))
@@ -518,6 +578,97 @@ mod tests {
                 "{id}"
             );
             assert_eq!(out.glyph("empty").unwrap().layer(id).unwrap().width, 500.0);
+        }
+    }
+
+    #[test]
+    fn relative_metrics_change_each_layer_from_its_own_value() {
+        let mut f = three_masters_with_overlap();
+        // A second glyph with other values than H's.
+        let mut other = f.glyph("H").unwrap().clone();
+        other.name = "wide".into();
+        other.unicodes.clear();
+        for l in &mut other.layers {
+            l.width += 100.0;
+        }
+        f.glyphs.push(other);
+        let names = ["H".to_string(), "wide".to_string()];
+        let spacing = |f: &Font, name: &str, id: &str| {
+            let l = f.glyph(name).unwrap().layer(id).unwrap();
+            let b = crate::geometry::spacing_bounds(f, l).unwrap();
+            [b.min_x, l.width - b.max_x, l.width]
+        };
+        let add = Some(Change::Relative {
+            times: 1.0,
+            plus: 10.0,
+        });
+        let (rsb, _) = change_metrics(&f, &names, "m01", None, add, None, true).unwrap();
+        let double = Some(Change::Relative {
+            times: 2.0,
+            plus: 0.0,
+        });
+        let (wide, _) = change_metrics(&f, &names, "m01", None, None, double, true).unwrap();
+        for name in ["H", "wide"] {
+            for id in ["m01", "m02", "m03"] {
+                let [lsb, right, width] = spacing(&f, name, id);
+                let after = spacing(&rsb, name, id);
+                assert!((after[0] - lsb).abs() < 1e-9, "{name} {id}");
+                assert!((after[1] - right - 10.0).abs() < 1e-9, "{name} {id}");
+                let doubled = wide.glyph(name).unwrap().layer(id).unwrap().width;
+                assert!((doubled - 2.0 * width).abs() < 1e-9, "{name} {id}");
+            }
+        }
+        let shrink = Some(Change::Relative {
+            times: 1.0,
+            plus: -10_000.0,
+        });
+        assert!(change_metrics(&f, &names, "m01", None, None, shrink, false).is_err());
+    }
+
+    #[test]
+    fn relative_metrics_add_once_to_a_composite_and_its_base() {
+        let mut f = three_masters_with_overlap();
+        let mut comp = f.glyph("H").unwrap().clone();
+        comp.name = "comp".into();
+        comp.unicodes.clear();
+        for l in &mut comp.layers {
+            l.anchors.clear();
+            l.shapes = vec![Shape::component("H", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0])];
+        }
+        f.glyphs.push(comp);
+        let spacing = |f: &Font, name: &str| {
+            let l = f.glyph(name).unwrap().layer("m01").unwrap();
+            let b = crate::geometry::spacing_bounds(f, l).unwrap();
+            [b.min_x, l.width - b.max_x, l.width]
+        };
+        let add = Some(Change::Relative {
+            times: 1.0,
+            plus: 10.0,
+        });
+        for align in [false, true] {
+            for l in &mut f.glyph_mut("comp").unwrap().layers {
+                if let Shape::Component { align: a, .. } = &mut l.shapes[0] {
+                    *a = align;
+                }
+            }
+            for names in [["H", "comp"], ["comp", "H"]] {
+                let names = names.map(String::from);
+                for (side, lsb, rsb, width) in [
+                    (0, add, None, None),
+                    (1, None, add, None),
+                    (2, None, None, add),
+                ] {
+                    let (next, _) =
+                        change_metrics(&f, &names, "m01", lsb, rsb, width, false).unwrap();
+                    for name in ["H", "comp"] {
+                        let gain = spacing(&next, name)[side] - spacing(&f, name)[side];
+                        assert!(
+                            (gain - 10.0).abs() < 1e-9,
+                            "{align} {names:?} {name}: {gain}"
+                        );
+                    }
+                }
+            }
         }
     }
 

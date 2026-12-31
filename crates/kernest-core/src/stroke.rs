@@ -835,7 +835,10 @@ fn offset_piece(g: &Seg, which: f64) -> Piece {
     if d0.hypot() < 1e-12 && d1.hypot() < 1e-12 && src.offset(0.5).hypot() < 1e-12 {
         return Piece::Cubic(g.c);
     }
-    match kurbo::fit_to_cubic(&src, 0.0..1.0, 1e12) {
+    // The best cubic, however far off, since the structure must not depend on the width.
+    // The tolerance has to stay under the chord: at or over it, kurbo answers with a
+    // straight line whatever the curve does.
+    match kurbo::fit_to_cubic(&src, 0.0..1.0, 0.99 * a.distance(b)) {
         Some((c, _)) => Piece::Cubic(CubicBez::new(a, c.p1, c.p2, b)),
         // Fallback: move the handles with their nodes.
         None => Piece::Cubic(CubicBez::new(a, g.c.p1 + d0, g.c.p2 + d1, b)),
@@ -1531,6 +1534,54 @@ mod tests {
         }
         .check()
         .is_err());
+    }
+
+    #[test]
+    fn curved_sides_follow_the_curve() {
+        let shapes = [
+            // Both handles out.
+            [(0.0, 0.0), (55.0, 0.0), (100.0, 45.0), (100.0, 100.0)],
+            // A handle left on its node, as the pen makes by clicking and then dragging.
+            [(0.0, 0.0), (0.0, 0.0), (90.0, 200.0), (250.0, 200.0)],
+            [(0.0, 0.0), (160.0, 200.0), (250.0, 200.0), (250.0, 200.0)],
+            // An S.
+            [(0.0, 0.0), (150.0, 0.0), (150.0, 200.0), (300.0, 200.0)],
+        ];
+        for points in shapes {
+            let [a, b, c, d] = points.map(|(x, y)| Point::new(x, y));
+            let path = Path {
+                name: String::new(),
+                closed: false,
+                nodes: vec![
+                    Node::new(a.x, a.y, NodeKind::Line),
+                    Node::new(b.x, b.y, NodeKind::OffCurve),
+                    Node::new(c.x, c.y, NodeKind::OffCurve),
+                    Node::new(d.x, d.y, NodeKind::Curve),
+                ],
+                locked: false,
+                mask: false,
+                stroke: Some(PathStroke {
+                    width: 40.0,
+                    ..Default::default()
+                }),
+            };
+            let centre = CubicBez::new(a, b, c, d);
+            let mut sides = 0;
+            for seg in to_bez(&expand(&path).unwrap()[0]).unwrap().segments() {
+                let PathSeg::Cubic(side) = seg else {
+                    continue;
+                };
+                sides += 1;
+                for i in 1..20 {
+                    let at = side.eval(i as f64 / 20.0);
+                    let gap = (0..=2000)
+                        .map(|k| centre.eval(k as f64 / 2000.0).distance(at))
+                        .fold(f64::MAX, f64::min);
+                    assert!((gap - 20.0).abs() < 4.0, "{points:?}: {gap} from the curve");
+                }
+            }
+            assert_eq!(sides, 2, "{points:?}");
+        }
     }
 
     #[test]
