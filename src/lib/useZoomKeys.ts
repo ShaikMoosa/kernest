@@ -8,8 +8,7 @@ export type ZoomStep = 1 | -1 | 0;
 /** How far one step takes a size that has no steps of its own. */
 export const ZOOM_FACTOR = 1.25;
 
-export const zoomStepFor = (key: string): ZoomStep | null =>
-  key === "=" || key === "+" ? 1 : key === "-" || key === "_" ? -1 : key === "0" ? 0 : null;
+const STEPS: Record<string, ZoomStep> = { "=": 1, "+": 1, "-": -1, _: -1, "0": 0 };
 
 /**
  * Returns the ref for the element that takes Ctrl+wheel. The keys work anywhere in
@@ -36,9 +35,9 @@ export function useZoomKeys(zoom: (step: ZoomStep) => void, { enabled = true, sh
     };
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return;
-      const step = zoomStepFor(e.key);
+      const step = STEPS[e.key];
       // Hidden views stay mounted.
-      if (step === null || !el.getClientRects().length) return;
+      if (step === undefined || !el.getClientRects().length) return;
       // Focus stays in the panel after a click on the drawing: the pointer decides.
       if (shared && !el.matches(":hover") && (document.querySelector(".canvas:hover") || !el.contains(document.activeElement))) return;
       // Not the page behind a dialog.

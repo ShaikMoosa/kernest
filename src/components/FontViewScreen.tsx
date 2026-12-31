@@ -75,11 +75,11 @@ function SideHeading({ ruled, action, children }: { ruled: boolean; action?: Rea
   return <div className="side-head"><h3 className="k-body-strong">{children}</h3>{action}</div>;
 }
 
-/** S03 · The glyph grid, drawing only the rows in view (large fonts have thousands
- *  of glyphs). Rows above and below are stood in for by two spacers. */
 /** The overview grid's cell sizes, in pixels. */
 const MIN_CELL = 64, MAX_CELL = 256, DEFAULT_CELL = 84, CELL_STEP = 16;
 
+/** S03 · The glyph grid, drawing only the rows in view (large fonts have thousands
+ *  of glyphs). Rows above and below are stood in for by two spacers. */
 function VirtualGrid({ glyphs, cellSize, onKeyDown, renderCell }: {
   glyphs: GlyphSummary[];
   cellSize: number;
@@ -693,7 +693,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   const zoomRef = useZoomKeys((step: ZoomStep) => {
     if (mode === "grid") resizeCells(step ? Math.min(MAX_CELL, Math.max(MIN_CELL, cellSize + step * CELL_STEP)) : DEFAULT_CELL);
     else if (mode === "board") zoomBoard(step ? zoom + step * 25 : 100);
-  });
+  }, { enabled: !center });
   const gridArea = useCallback((el: HTMLElement | null) => { mainRef.current = el; zoomRef(el); }, [zoomRef]);
   const onMenu = useEffectEvent(contextMenu);
   const onKeys = useEffectEvent(glyphKeys);

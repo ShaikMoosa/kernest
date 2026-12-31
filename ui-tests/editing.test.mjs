@@ -493,6 +493,14 @@ test("zoom keys and Ctrl+wheel size the grid, the board, text and previews", asy
   await eventually(async () => assert.equal(await percent.textContent(), "100%"));
   await page.getByRole("button", { name: "Grid", exact: true }).click();
 
+  // The keys leave the grid alone while Rename and organise stands in its place.
+  await page.locator(".menubar-item", { hasText: /^Edit$/ }).click();
+  await page.getByRole("menuitem", { name: /Find and Replace/ }).click();
+  await page.locator(".glyph-grid").waitFor({ state: "detached" });
+  await page.keyboard.press("Control+=");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await eventually(async () => assert.equal(await slider.inputValue(), "84"));
+
   // Words: a text tab, typing in its field.
   await page.getByRole("button", { name: "Space", exact: true }).click();
   const words = page.locator(".text-canvas svg");
