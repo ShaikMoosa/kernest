@@ -79,6 +79,8 @@ export interface CommandContext {
   togglePreview: () => void;
   openPreviewWindow: () => void;
   openSettings: () => void;
+  inGlyph: boolean;
+  editBackgrounds: (edit: "toBackground" | "addToBackground" | "swap") => void;
 }
 
 /** What each command with a shortcut id does. */
@@ -111,6 +113,8 @@ export function shortcutCommands({
   togglePreview,
   openPreviewWindow,
   openSettings,
+  inGlyph,
+  editBackgrounds,
 }: CommandContext): Record<string, () => void> {
   return {
     "new-font": showNewFont,
@@ -130,8 +134,8 @@ export function shortcutCommands({
     "set-anchors": () => setAnchors(glyphTargets),
     "add-component": () => sendEditCommand("add-component"),
     "edit-background": () => sendEditCommand("edit-background"),
-    "selection-to-background": () => sendEditCommand("to-background"),
-    "add-to-background": () => sendEditCommand("add-to-background"),
+    "selection-to-background": () => (inGlyph ? sendEditCommand("to-background") : editBackgrounds("toBackground")),
+    "add-to-background": () => (inGlyph ? sendEditCommand("add-to-background") : editBackgrounds("addToBackground")),
     "correct-direction": () => sendEditCommand("correct-direction"),
     "tidy-up": () => sendEditCommand("tidy-up"),
     "harmonize": () => sendEditCommand("harmonize"),
@@ -207,6 +211,7 @@ export interface MenuContext {
   activeGlyph: string | null;
   clearBackgrounds: () => Promise<void>;
   assignBackgrounds: () => Promise<void>;
+  editBackgrounds: (edit: "toBackground" | "addToBackground" | "swap") => Promise<void>;
   setGlyphInfoOpen: React.Dispatch<React.SetStateAction<boolean>>;
   onStructureChanged: (s: DocStatus) => Promise<void>;
   refreshAll: (masterId?: string | undefined) => Promise<void>;
@@ -343,6 +348,7 @@ export function appMenus({
   activeGlyph,
   clearBackgrounds,
   assignBackgrounds,
+  editBackgrounds,
   setGlyphInfoOpen,
   onStructureChanged,
   refreshAll,
@@ -499,9 +505,9 @@ export function appMenus({
         { label: t("Select Next Sample String"), shortcut: shortcutText("next-sample"), onSelect: active?.startsWith("text:") && !activeGlyph ? run["next-sample"] : undefined },
         { label: t("Select Previous Sample String"), shortcut: shortcutText("previous-sample"), onSelect: active?.startsWith("text:") && !activeGlyph ? run["previous-sample"] : undefined },
         { label: t("Edit Background"), shortcut: shortcutText("edit-background"), onSelect: inGlyph ? run["edit-background"] : undefined, separatorBefore: true },
-        { label: t("Selection to Background"), shortcut: shortcutText("selection-to-background"), onSelect: inGlyph ? run["selection-to-background"] : undefined },
-        { label: t("Add to Background"), shortcut: shortcutText("add-to-background"), onSelect: inGlyph ? run["add-to-background"] : undefined },
-        { label: t("Swap with Background"), onSelect: inGlyph ? () => sendEditCommand("swap-background") : undefined },
+        { label: t("Selection to Background"), shortcut: shortcutText("selection-to-background"), onSelect: inGlyph || (font && glyphTargets.length) ? run["selection-to-background"] : undefined },
+        { label: t("Add to Background"), shortcut: shortcutText("add-to-background"), onSelect: inGlyph || (font && glyphTargets.length) ? run["add-to-background"] : undefined },
+        { label: t("Swap with Background"), onSelect: inGlyph ? () => sendEditCommand("swap-background") : font && glyphTargets.length ? () => editBackgrounds("swap") : undefined },
         { label: t("Clear Background"), onSelect: inGlyph ? () => sendEditCommand("clear-background") : font && glyphTargets.length ? clearBackgrounds : undefined },
         { label: t("Assign Background from Another Font…"), onSelect: font && glyphTargets.length ? assignBackgrounds : undefined },
       ],

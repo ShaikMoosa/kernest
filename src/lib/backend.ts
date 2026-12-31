@@ -1696,6 +1696,8 @@ export interface Backend {
   assignBackground(path: string, glyphs: string[], masterId: string): Promise<{ status: DocStatus; count: number }>;
   /** Clears the named glyphs' backgrounds (one undo step). */
   clearBackgrounds(glyphs: string[], masterId: string): Promise<{ status: DocStatus; count: number }>;
+  /** Moves or swaps these glyphs' outlines with their backgrounds, as one undo step. */
+  editBackgrounds(glyphs: string[], masterId: string, edit: BackgroundEdit): Promise<{ status: DocStatus; count: number }>;
   /** Replaces the background's outlines and anchors (drawing in background edit mode). */
   updateBackground(glyph: string, masterId: string, paths: EditPath[], components: ComponentEdit[], anchors: { name: string; x: number; y: number }[]): Promise<LayerView>;
   /** Where the segment p0–p1 crosses the outline, and the gaps between crossings. */
@@ -2680,6 +2682,7 @@ const tauriBackend: Backend = {
   backgroundEdit: (glyph, masterId, edit, selection) => invoke("background_edit", { glyph, masterId, edit, selection }),
   assignBackground: (path, glyphs, masterId) => invoke("assign_background", { path, glyphs, masterId }),
   clearBackgrounds: (glyphs, masterId) => invoke("clear_backgrounds", { glyphs, masterId }),
+  editBackgrounds: (glyphs, masterId, edit) => invoke("edit_backgrounds", { glyphs, masterId, edit }),
   updateBackground: (glyph, masterId, paths, components, anchors) => invoke("update_background", { glyph, masterId, paths, components, anchors }),
   measure: (glyph, masterId, p0, p1, onBackground) => invoke("measure", { glyph, masterId, p0, p1, onBackground: onBackground ?? false }),
   measureTextLine: (glyphs, masterId, y) => invoke("measure_text_line", { glyphs, masterId, y }),
@@ -3581,6 +3584,9 @@ const mockBackend: Backend = {
     throw "The background layer needs the desktop app (npm run tauri dev).";
   },
   async clearBackgrounds() {
+    throw "The background layer needs the desktop app (npm run tauri dev).";
+  },
+  async editBackgrounds() {
     throw "The background layer needs the desktop app (npm run tauri dev).";
   },
   async backgroundEdit() {

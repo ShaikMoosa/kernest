@@ -404,7 +404,22 @@ pub fn clear_backgrounds(
 ) -> CmdResult<BackgroundsChanged> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    let (next, count) = background::clear_all(&doc.font, &glyphs, &master_id);
+    let (next, count) =
+        background::edit_all(&doc.font, &glyphs, &master_id, background::Edit::Clear);
+    apply_backgrounds(doc, next, count)
+}
+
+/// Selection to / Add to / Swap with Background for every named glyph at once.
+#[tauri::command]
+pub fn edit_backgrounds(
+    state: Doc,
+    glyphs: Vec<String>,
+    master_id: String,
+    edit: background::Edit,
+) -> CmdResult<BackgroundsChanged> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let (next, count) = background::edit_all(&doc.font, &glyphs, &master_id, edit);
     apply_backgrounds(doc, next, count)
 }
 

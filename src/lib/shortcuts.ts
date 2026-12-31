@@ -16,6 +16,8 @@ export interface ShortcutAction {
   allowInField?: boolean;
   /** Needs a glyph selection or open glyph tab. */
   needsTargets?: boolean;
+  /** A "glyph" action that also works on the overview's selected glyphs. */
+  overview?: boolean;
 }
 
 export const SHORTCUT_ACTIONS: ShortcutAction[] = [
@@ -40,8 +42,8 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: "add-component", label: "Add Component", default: "Ctrl+Shift+C", scope: "glyph" },
   { id: "duplicate", label: "Duplicate", default: "Ctrl+D", scope: "glyph", allowInField: false },
   { id: "edit-background", label: "Edit Background", default: "Ctrl+B", scope: "glyph" },
-  { id: "selection-to-background", label: "Selection to Background", default: "Ctrl+J", scope: "glyph" },
-  { id: "add-to-background", label: "Add to Background", default: "Ctrl+Shift+J", scope: "glyph" },
+  { id: "selection-to-background", label: "Selection to Background", default: "Ctrl+J", scope: "glyph", overview: true },
+  { id: "add-to-background", label: "Add to Background", default: "Ctrl+Shift+J", scope: "glyph", overview: true },
   { id: "correct-direction", label: "Correct Path Direction", default: "Ctrl+Shift+R", scope: "glyph" },
   { id: "tidy-up", label: "Tidy up Paths", default: "Ctrl+Shift+T", scope: "glyph" },
   { id: "harmonize", label: "Harmonize", default: "Ctrl+Shift+H", scope: "glyph" },
