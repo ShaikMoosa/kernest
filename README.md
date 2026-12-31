@@ -23,13 +23,58 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/font-view.png" alt="Kernest Font View: the uppercase glyphs of Inter in a grid, with categories, languages and the selected glyph's metrics in the sidebar" width="900">
+  <img src="docs/images/colour-space.png" alt="Kernest set in a gradient colour font, with the spacing figures of each letter and the kerning between K and e" width="900">
 </p>
+
+## Colour fonts
+
+Paint letters with solid colours or gradients, straight on the canvas. Kernest writes **COLRv1** with CPAL palettes, which Windows 11, current browsers and design apps show in colour; other apps get the plain one-colour letters. It can also add bitmap (sbix) and SVG layers.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/colour-draw.png" alt="Draw: the letter R filled with a purple to orange gradient, with gradient handles on the canvas and the fill, palette and preview panel"></td>
+    <td width="50%"><img src="docs/images/colour-palettes.png" alt="Colour palettes: a palette for light and one for dark backgrounds, the letters that use them and a contrast check"></td>
+  </tr>
+  <tr>
+    <td><b>Paint on the letter:</b> linear and radial gradients, colour stops, strokes, and a preview on light and dark.</td>
+    <td><b>Palettes:</b> change a colour once and every letter updates, with a warning when a colour is hard to read.</td>
+  </tr>
+</table>
+
+## One family, many styles
+
+<p align="center">
+  <img src="docs/images/masters.png" alt="Masters: the letter R in a regular and a wide master side by side, with a slider showing any width between them" width="900">
+</p>
+
+Draw two or more masters side by side, move points in all of them together and drag a slider to see any style in between. Export static styles and a variable font.
+
+## Less repetitive work
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/board.png" alt="Board: the uppercase letters as outlines on a board, with colour letters shown in colour"></td>
+    <td width="50%"><img src="docs/images/search.png" alt="Search: typing make bolder suggests Offset Curve, adding a Bold master and changing stems"></td>
+  </tr>
+  <tr>
+    <td><b>Board:</b> see letters together and change stems or flat bars on many of them at once.</td>
+    <td><b>Search by meaning:</b> type what you want to do, such as <i>make bolder</i>. It works offline.</td>
+  </tr>
+</table>
+
+- **Start letters from others:** make h, m, u and r from your n.
+- **Suggestions you can refuse:** spacing, kerning pairs and kerning groups. Nothing changes until you accept.
+- **Trace a scan or sketch** into outlines you can edit.
+- **Parts:** build an accent or stem once, stretch it and reuse it.
+- **Check and try before you share:** font checks in plain words, test in other apps, and preview in your browser with the CSS to use.
+- **Short lessons** on overshoot, arches, kerning and colour fonts.
 
 ## Features
 
+The window is arranged by task: **Glyphs**, **Draw**, **Space**, **Masters** and **Font**, with **Preview** and **Export** always at the top right and search on <kbd>Ctrl</kbd>+<kbd>K</kbd>.
+
 - **Draw:** pen, rectangle, ellipse, knife, lasso and point editing; components, smart components and corner/cap components; anchors and composites from recipes; guides, background layer, transform panel and measure tool; path filters such as Round Corners, Offset Curve and Remove Overlap.
-- **Space and kern:** text tabs, the kerning window, kerning groups and exceptions, metrics keys, right-to-left and vertical text.
+- **Space and kern:** words, a kerning pair list, kerning groups and exceptions, metrics keys, right-to-left and vertical text.
 - **Design families:** axes, masters and instances with live interpolation previews, brace and bracket layers, avar and STAT, compatibility checks and one-click fixes for interpolation problems.
 - **Export:** static and variable fonts as TTF, OTF (CFF and CFF2) and WOFF2, colour fonts (COLRv1, sbix, SVG), TrueType autohinting and PostScript hints, generated OpenType features with a features editor.
 - **Open your sources:** import Glyphs (`.glyphs`, `.glyphspackage`), UFO, designspace and compiled fonts; export UFO and save as `.glyphs`.
@@ -40,26 +85,30 @@ See the [Handbook](docs/HANDBOOK.md) for how to use each feature.
 
 ## Screenshots
 
+<p align="center">
+  <img src="docs/images/font-view.png" alt="Glyphs: the uppercase letters of Lato in a grid with R selected, categories and to-dos on the left and spacing and shared shapes on the right" width="900">
+</p>
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/edit-view.png" alt="Edit View: the letter R with its nodes, handles and metric lines, and a variation preview of the weight and optical size axes"></td>
-    <td width="50%"><img src="docs/images/text-view.png" alt="Text tab: the word Kernest set in the font with metric lines, and a preview of it in each master"></td>
+    <td width="50%"><img src="docs/images/edit-view.png" alt="Draw: the letter R with its nodes and handles, layers and shapes on the left, effects and spacing on the right and the toolbar below"></td>
+    <td width="50%"><img src="docs/images/text-view.png" alt="Space: the word Kernest with its spacing figures and the kerning between K and e, above a preview"></td>
   </tr>
   <tr>
-    <td><b>Edit View:</b> draw and edit outlines, with a live variation preview and every master's layer at hand.</td>
-    <td><b>Text tabs:</b> set text to space and kern, with kerning groups and exceptions and a preview in every master.</td>
+    <td><b>Draw:</b> edit outlines, with layers, effects and spacing beside the letter.</td>
+    <td><b>Space:</b> type words to space and kern, with pairs to check and suggested spacing.</td>
   </tr>
   <tr>
-    <td><img src="docs/images/font-info.png" alt="Font Info: the masters of a variable font on its optical size and weight axes, with their metrics"></td>
-    <td><img src="docs/images/export.png" alt="Export dialog: variable and static fonts as TTF, OTF and WOFF2, with overlap removal and metrics keys"></td>
+    <td><img src="docs/images/font-info.png" alt="Font: the ascender, cap height, x-height, baseline and descender drawn over the letters H, h and n"></td>
+    <td><img src="docs/images/export.png" alt="Export: a choice of where the font will be used, the files to be made and a quick check"></td>
   </tr>
   <tr>
-    <td><b>Font Info:</b> axes, masters and instances, with checks that keep masters compatible.</td>
-    <td><b>Export:</b> variable and static fonts as TTF, OTF (CFF/CFF2) and WOFF2.</td>
+    <td><b>Font:</b> names, heights, features, styles and colour palettes.</td>
+    <td><b>Export:</b> say where you will use the font and check it before the files are made.</td>
   </tr>
 </table>
 
-<sub>Screenshots show <a href="https://github.com/rsms/inter">Inter</a> by Rasmus Andersson, imported from its variable font (SIL Open Font License).</sub>
+<sub>Screenshots show <a href="https://www.latofonts.com">Lato</a> by Łukasz Dziedzic, imported from a WOFF2 file (SIL Open Font License).</sub>
 
 ## Install
 
@@ -114,7 +163,7 @@ Wireframes, the design system (built on SegmentUI Kit 3.0) and hi-fi screens liv
 
 ## Roadmap
 
-Kernest is at **2.15**. The 1.0 core editor and every planned phase after it have shipped; work now follows smaller tickets, one release at a time. Still unscheduled: manual TrueType instructions.
+Kernest is at **2.26**, which arranged the whole app by task. The 1.0 core editor and every planned phase after it have shipped; work now follows smaller tickets, one release at a time. Still unscheduled: manual TrueType instructions.
 
 <details>
 <summary>Release history by milestone</summary>
