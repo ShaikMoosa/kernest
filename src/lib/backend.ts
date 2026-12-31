@@ -123,6 +123,7 @@ export interface StemReport {
 }
 
 export interface DocStatus {
+  revision?: number;
   dirty: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -2620,7 +2621,13 @@ const tauriBackend: Backend = {
   openFont: (path) => invoke("open_font", { path }),
   saveFont: (path) => invoke("save_font", { path: path ?? null }),
   closeFont: () => invoke("close_font"),
-  fontView: inOrder((masterId) => invoke("font_view", { masterId: masterId ?? null })),
+  fontView: inOrder(async (masterId) => {
+    for (let again = 2; ; again--) {
+      const view = await invoke<FontView>("font_view", { masterId: masterId ?? null });
+      // A large font takes a while to read: an edit made meanwhile would be missing.
+      if (!again || (await invoke<DocStatus>("doc_status")).revision === view.status.revision) return view;
+    }
+  }),
   fixInterpolation: (glyph) => invoke("fix_interpolation", { glyph }),
   fixAllInterpolation: () => invoke("fix_all_interpolation"),
   glyphLayer: (glyph, masterId) => invoke("glyph_layer", { glyph, masterId }),

@@ -441,7 +441,17 @@ export function TextView({ masterId, version, active, editing, onEdit, onPlaced,
   const featSettings = useMemo(() => withKerning(featTags.map((tag) => `${tag}=${featChecked(tag) ? 1 : 0}`), kernPreview), [featTags, overrides, featView, kernPreview]);
 
   const reload = useCallback(() => backend.textLayout(text, masterId, location, direction).then(result => { setLayout(result); setDrag(null); if (preview.startsWith("i:")) onMilestone?.("instance"); }, onError), [text, masterId, location, direction, preview, onMilestone, onError]);
-  const reloadShaped = useCallback(() => backend.shapeText(text, masterId, location, featSettings, direction, language || undefined).then(result => { setShaped(result); if (preview.startsWith("i:")) onMilestone?.("instance"); }, onError), [text, masterId, location, featSettings, direction, language, preview, onMilestone, onError]);
+  // One at a time, and only the latest: compiling a large font takes long enough for
+  // several requests to go out of date while it runs.
+  const shaping = useRef(Promise.resolve());
+  const wanted = useRef(0);
+  const reloadShaped = useCallback(() => {
+    const asked = ++wanted.current;
+    shaping.current = shaping.current.then(() => {
+      if (asked !== wanted.current) return;
+      return backend.shapeText(text, masterId, location, featSettings, direction, language || undefined).then(result => { setShaped(result); if (preview.startsWith("i:")) onMilestone?.("instance"); }, onError);
+    });
+  }, [text, masterId, location, featSettings, direction, language, preview, onMilestone, onError]);
   useEffect(() => {
     if (!shapeOn) { reload(); return; }
     // Shaping compiles a preview font; don't do it on every keystroke.

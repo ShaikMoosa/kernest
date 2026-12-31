@@ -317,6 +317,9 @@ pub(crate) fn css_palette_at(font: &Font, master_id: &str) -> Vec<String> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocStatus {
+    /// Goes up with every change, so an answer that was slow to make can be told
+    /// from a current one.
+    pub(crate) revision: u64,
     pub(crate) dirty: bool,
     pub(crate) can_undo: bool,
     pub(crate) can_redo: bool,
@@ -350,6 +353,7 @@ impl From<kernest_core::edit::StepInfo> for StepView {
 
 pub(crate) fn status(doc: &Document) -> DocStatus {
     DocStatus {
+        revision: doc.revision,
         dirty: doc.dirty(),
         can_undo: doc.history.can_undo(),
         can_redo: doc.history.can_redo(),
@@ -1455,11 +1459,14 @@ fn font_view_unlocked(state: &AppState, master_id: Option<&str>) -> CmdResult<Fo
         drop(guard);
         return font_view_unlocked(state, master_id);
     }
-    // Edited meanwhile: the answer is still the copy's, but isn't kept.
+    // Edited meanwhile: the answer is still the copy's, so it isn't kept, and it
+    // says which revision it shows.
     if doc.revision == revision {
         doc.summaries = Some((revision, shown, glyphs.clone()));
     }
-    Ok(assemble_view(doc, &font, master, glyphs))
+    let mut view = assemble_view(doc, &font, master, glyphs);
+    view.status.revision = revision;
+    Ok(view)
 }
 
 #[tauri::command]
