@@ -3,7 +3,8 @@
 // what a user sees and check the result with the Rust side, not with the screen.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch } from "./app.mjs";
 
@@ -345,5 +346,55 @@ test("overview: spacing fields change what each selected glyph has", async (t) =
   await becomes([2 * (n + 20), 2 * (o + 10)]);
   await type("500+20");
   await becomes([520, 520]);
+  assert.deepEqual(app.errors, []);
+});
+
+/** A one-glyph UFO at 2000 units per em: the letter n's code point under another name. */
+function referenceUfo(dir) {
+  const ufo = join(dir, "Reference.ufo");
+  mkdirSync(join(ufo, "glyphs"), { recursive: true });
+  const plist = (body) => `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0">${body}</plist>`;
+  writeFileSync(join(ufo, "metainfo.plist"), plist("<dict><key>creator</key><string>test</string><key>formatVersion</key><integer>3</integer></dict>"));
+  writeFileSync(join(ufo, "fontinfo.plist"), plist("<dict><key>familyName</key><string>Reference</string><key>unitsPerEm</key><integer>2000</integer></dict>"));
+  writeFileSync(join(ufo, "layercontents.plist"), plist("<array><array><string>public.default</string><string>glyphs</string></array></array>"));
+  writeFileSync(join(ufo, "glyphs", "contents.plist"), plist("<dict><key>other</key><string>other.glif</string></dict>"));
+  const points = [[200, 0], [600, 0], [600, 1000], [200, 1000]].map(([x, y]) => `<point x="${x}" y="${y}" type="line"/>`).join("");
+  writeFileSync(join(ufo, "glyphs", "other.glif"), `<?xml version="1.0" encoding="UTF-8"?><glyph name="other" format="2"><unicode hex="006E"/><advance width="800"/><outline><contour>${points}</contour></outline></glyph>`);
+  return ufo;
+}
+
+// Issue 213: a reference font goes behind many glyphs from the overview.
+test("overview: assign a reference font to the selected glyphs' backgrounds", async (t) => {
+  const app = await launch();
+  const dir = mkdtempSync(join(tmpdir(), "kernest-ref-"));
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const { page } = app;
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Sample font" }).click();
+  const tile = (name) => page.locator(`[data-glyph="${name}"]`);
+  await tile("n").waitFor();
+  const masterId = (await app.invoke("font_view", { masterId: null })).masterId;
+  const layer = () => app.invoke("glyph_layer", { glyph: "n", masterId });
+  const before = await layer();
+
+  // Open in a second window, so it is offered without the system file picker.
+  await app.invoke("open_font_window", { request: referenceUfo(dir) });
+  await eventually(async () => assert.equal((await app.invoke("open_fonts")).length, 1), 60_000);
+  await tile("n").click();
+  await tile("o").click({ modifiers: ["Control"] });
+  await tile("n").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Assign Background from Another Font…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Reference/ }).click();
+  await page.getByText("Assigned 1 background · 1 glyph got none").waitFor({ timeout: 30_000 });
+  const after = await layer();
+  assert.deepEqual(points(after.background.paths[0]), [[100, 0], [300, 0], [300, 500], [100, 500]]);
+  assert.deepEqual(after.paths.map(points), before.paths.map(points), "the outline stays");
+
+  await tile("n").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Clear Background" }).click();
+  await page.getByText("Cleared 1 background").waitFor({ timeout: 10_000 });
   assert.deepEqual(app.errors, []);
 });

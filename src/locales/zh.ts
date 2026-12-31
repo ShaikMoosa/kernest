@@ -310,6 +310,8 @@ export const zh: Dict = {
   "Metrics set on {n} glyphs": "已在 {n} 个字形上设置度量",
   "Assigned {n} backgrounds": "已指定 {n} 个背景",
   "Cleared {n} backgrounds": "已清除 {n} 个背景",
+  "Assign background from": "背景来源",
+  "{n} glyphs got none": "{n} 个字形没有背景",
   "Placed {n} images": "已放置 {n} 张图片",
   "Copied {n} glyphs": "已复制 {n} 个字形",
   "Copied {n} names": "已复制 {n} 个名称",
