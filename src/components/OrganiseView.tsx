@@ -150,10 +150,10 @@ export function OrganiseView({ asked, allNames, selection, masterId, onClose, on
       ]} />
       {intoExisting && (
         <>
-          <div className="organise-bring" role="group" aria-label={t("Bring")}>
+          <fieldset className="organise-bring" aria-label={t("Bring")}>
             <span className="k-caption muted">{t("Bring")}</span>
             {BRING.map(bringRow)}
-          </div>
+          </fieldset>
           <Switch label={t("Only this master")} checked={thisMaster} onChange={setThisMaster} />
         </>
       )}

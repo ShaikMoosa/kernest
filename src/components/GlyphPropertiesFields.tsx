@@ -85,7 +85,7 @@ export function ColorLabelPicker({ caption, current, onPick, row }: { caption: s
   const only = keys.size === 1 ? [...keys][0] : null;
   const custom = current.find((c) => c !== undefined && typeof c !== "number");
   return (
-    <div className={`field info-field color-label-picker${row ? " is-row" : ""}${short ? "" : " is-open"}`} role="group" aria-label={t(caption)}>
+    <fieldset className={`field info-field color-label-picker${row ? " is-row" : ""}${short ? "" : " is-open"}`} aria-label={t(caption)}>
       <span className="k-caption muted">{t(caption)}{only === null ? ` · ${t("Mixed")}` : ""}</span>
       <div className="color-swatches">
         {!short && <button type="button" className={`color-swatch-btn is-none${only === "" ? " is-selected" : ""}`} aria-pressed={only === ""} title={t("No colour")} aria-label={t("No colour")} onClick={() => { onPick(null).catch(() => {}); }}>×</button>}
@@ -97,6 +97,6 @@ export function ColorLabelPicker({ caption, current, onPick, row }: { caption: s
         )}
         {row && <button type="button" className="link-btn k-caption" aria-expanded={more} onClick={() => setMore(!more)}>{t("More")}</button>}
       </div>
-    </div>
+    </fieldset>
   );
 }

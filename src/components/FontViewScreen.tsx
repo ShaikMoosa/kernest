@@ -76,6 +76,15 @@ function SideHeading({ action, children }: { action?: React.ReactNode; children:
   return <div className="side-head"><h3 className="k-body-strong">{children}</h3>{action}</div>;
 }
 
+/** The Board's Select similar buttons. */
+function SimilarButtons({ items }: { items: { label: string; disabled?: boolean; onSelect: () => void }[] }) {
+  return (
+    <div className="side-buttons">
+      {items.map((item) => <button key={item.label} type="button" className="btn btn-secondary btn-sm" disabled={item.disabled} onClick={item.onSelect}>{item.label}</button>)}
+    </div>
+  );
+}
+
 /** The overview grid's cell sizes, in pixels. */
 const CELL_STEP = 16;
 /** The List's row height (its Size slider). */
@@ -913,9 +922,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
         <SideHeading>{t("Show")}</SideHeading>
         {categoryList(tree.filter((n) => BOARD_SHOW.includes(n.category)), true)}
         <SideHeading>{t("Select similar")}</SideHeading>
-        <div className="side-buttons">
-          {similar.map((item) => <button key={item.label} type="button" className="btn btn-secondary btn-sm" disabled={item.disabled} onClick={item.onSelect}>{item.label}</button>)}
-        </div>
+        <SimilarButtons items={similar} />
         <SideHeading>{t("Master")}</SideHeading>
         <ul className="list board-masters">
           {font.masters.map((m) => {

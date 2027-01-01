@@ -750,6 +750,8 @@ test("on the Board, one Apply for stems and bars counts what changes and undoes 
     await card("H").click({ modifiers: ["Control"] });
     await card("O").click({ modifiers: ["Control"] });
     const before = await shapes();
+    // Before anything is typed it already says how many could change.
+    await p.getByRole("button", { name: "Apply to 2", exact: true }).waitFor();
     await p.getByRole("textbox", { name: "Upright stems" }).fill("100");
     await p.getByRole("textbox", { name: "Flat bars" }).fill("70");
     // O has no straight stem or bar, so it isn't counted.

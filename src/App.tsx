@@ -771,7 +771,7 @@ export default function App() {
     setEditing(id, name);
     openTab(id);
     return id;
-  }, [openTab, setEditing]);
+  }, [openTab, setEditing, uncover]);
   /** A tool the Board asked a glyph's tab to start with. */
   const [toolRequest, setToolRequest] = useState<{ tab: string; tool: Tool } | null>(null);
   const toolTaken = useCallback(() => setToolRequest(null), []);

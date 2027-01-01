@@ -102,7 +102,8 @@ function StrokeNotes({ stroke, font, s, preview }: { stroke: Stroke; font: FontV
         {report.previews.map((g) => (
           <li key={g.name}>
             {([[t("Before"), g.before, g.beforeWidth], [t("After"), g.after, g.afterWidth]] as const).map(([label, d, w]) => (
-              <svg key={label} viewBox={`0 ${-ascender} ${Math.max(w, 1)} ${height}`} role="img" aria-label={`${g.name}: ${label}`}>
+              <svg key={label} viewBox={`0 ${-ascender} ${Math.max(w, 1)} ${height}`}>
+                <title>{`${g.name}: ${label}`}</title>
                 <path d={d} transform="scale(1,-1)" />
               </svg>
             ))}
@@ -164,7 +165,8 @@ export function SharedShapes(props: Omit<Props, "stroke">) {
   const both = [["upright", upright], ["flat", flat]] as const;
   const changed = both.filter(([, s]) => s.changed);
   // A glyph with both a stem and a bar counts once.
-  const count = new Set(changed.flatMap(([, s]) => s.report?.names ?? [])).size;
+  // Until something is typed, those that could change.
+  const count = new Set((changed.length ? changed : both).flatMap(([, s]) => s.report?.names ?? [])).size;
   const [busy, setBusy] = useState(false);
   const apply = async () => {
     if (!changed.length || busy) return;

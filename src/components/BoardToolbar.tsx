@@ -38,11 +38,11 @@ export function BoardToolbar({ idle, onTool, onText, onMore, onView, zoom, onZoo
       ))}
       <button type="button" className="icon-btn" aria-label={t("More tools")} title={idle ? t("Select a glyph first") : t("More tools")} aria-haspopup="menu" disabled={idle} onClick={(e) => onMore(e.currentTarget)}>⋯</button>
       <span className="ui-selection-sep" aria-hidden="true" />
-      <div className="board-zoom" role="group" aria-label={t("Zoom")}>
+      <fieldset className="board-zoom" aria-label={t("Zoom")}>
         <button type="button" className="icon-btn" aria-label={t("Zoom out")} title={t("Zoom out")} disabled={zoom <= 50} onClick={() => onZoom(zoom - 25)}>−</button>
         <output className="k-caption">{zoom}%</output>
         <button type="button" className="icon-btn" aria-label={t("Zoom in")} title={t("Zoom in")} disabled={zoom >= 300} onClick={() => onZoom(zoom + 25)}>+</button>
-      </div>
+      </fieldset>
       <button type="button" className="btn btn-secondary btn-sm" aria-haspopup="menu" onClick={(e) => onView(e.currentTarget)}>{t("View")} ▾</button>
     </div>
   );

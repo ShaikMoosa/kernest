@@ -38,11 +38,11 @@ interface Props {
   lines: boolean;
   onSelect: (glyph: GlyphSummary, e: React.MouseEvent) => void;
   onOpen: (name: string) => void;
-  onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void;
+  onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void;
 }
 
 export function GlyphBoard({ groups, font, zoom, selection, showImage, imageDropTarget, ghosts, dragProps, dragName, dropName, bar, lines, onSelect, onOpen, onKeyDown }: Props) {
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLElement>(null);
   const [view, setView] = useState({ top: 0, height: 800, width: 800 });
   const measure = useCallback(() => {
     const el = box.current;
@@ -78,7 +78,7 @@ export function GlyphBoard({ groups, font, zoom, selection, showImage, imageDrop
 
   return (<>
     {bar && !inPlace && <div className="glyph-bar">{bar}</div>}
-    <div ref={box} className={`glyph-board${lines ? " is-lines" : ""}`} onScroll={measure} onKeyDown={onKeyDown}>
+    <section ref={box} className={`glyph-board${lines ? " is-lines" : ""}`} aria-label={t("Glyphs")} onScroll={measure} onKeyDown={onKeyDown}>
       <div style={{ height: above }} aria-hidden="true" />
       {rows.slice(first, last).map((row, i) => {
         if (row.kind === "bar") return <div key="bar" className="board-bar" style={{ height: BAR_H, width }}>{inPlace && <div className="glyph-bar">{bar}</div>}</div>;
@@ -109,7 +109,7 @@ export function GlyphBoard({ groups, font, zoom, selection, showImage, imageDrop
         );
       })}
       <div style={{ height: below }} aria-hidden="true" />
-    </div>
+    </section>
   </>);
 }
 
