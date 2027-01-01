@@ -36,8 +36,10 @@ function moved(paint: Paint, id: Knob["id"], to: Point): Paint {
  * Edit View's handles for the edited colour layer's gradient: the two ends of a linear
  * gradient, or a radial one's centre and radius. Drawn in screen units.
  */
-export function GradientKnobs({ paint, toScreen, toWorld, onPreview, onCommit }: {
+export function GradientKnobs({ paint, colours, toScreen, toWorld, onPreview, onCommit }: {
   paint: Paint;
+  /** The palette, so each knob shows the colour at its end. */
+  colours: string[];
   toScreen: (x: number, y: number) => { x: number; y: number };
   toWorld: (sx: number, sy: number) => { x: number; y: number };
   /** The paint as it is being dragged; `null` when the drag ends. */
@@ -60,6 +62,7 @@ export function GradientKnobs({ paint, toScreen, toWorld, onPreview, onCommit }:
       <line className="gradient-line" x1={screen[0].x} y1={screen[0].y} x2={screen[1].x} y2={screen[1].y} />
       {list.map((k, i) => (
         <circle key={k.id} className={`gradient-knob is-${k.id}`} cx={screen[i].x} cy={screen[i].y} r={6}
+          style={shown.type !== "solid" && shown.stops.length ? { fill: colours[shown.stops[i === 0 ? 0 : shown.stops.length - 1].color] } : undefined}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.stopPropagation();

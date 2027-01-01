@@ -1783,9 +1783,8 @@ fieldset.segmented { margin-block: 0; }
 .menu-item.is-danger:not(:disabled):hover { background: var(--k-status-danger-subtle); color: var(--k-text-danger); }
 
 /* ---------- Direct manipulation (SMO-510) ---------- */
-.gradient-line { stroke: var(--k-editor-selection); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
-.gradient-knob { fill: var(--k-bg-surface); stroke: var(--k-editor-selection); stroke-width: 2; cursor: grab; }
-.gradient-knob.is-end, .gradient-knob.is-radius { fill: var(--k-editor-selection); }
+.gradient-line { stroke: var(--k-editor-selection); stroke-width: 1.5; pointer-events: none; }
+.gradient-knob { fill: var(--k-bg-surface); stroke: var(--k-editor-selection); stroke-width: 2; r: 10px; cursor: grab; }
 .hover-outline { fill: none; stroke: var(--k-editor-selection); stroke-width: 2; opacity: 0.6; vector-effect: non-scaling-stroke; }
 .shape-box > rect { fill: none; stroke: var(--k-editor-selection); stroke-width: 1; stroke-dasharray: 4 3; }
 .shape-box > rect.shape-handle { stroke-dasharray: none; }
@@ -3506,3 +3505,21 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 .effect-settings .effect-field input[type="range"] { height: 16px; margin: 0; }
 .effect-settings .effect-row .segment { height: 24px; min-height: 0; }
 .effect-settings .effect-row .segment:disabled { opacity: 0.5; cursor: default; }
+/* The colour view, as drawn. */
+.colour-layer svg { flex: none; padding: 3px; box-sizing: border-box; background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); }
+.colour-layer svg.is-pale { background: #94a3b8; }
+.colour-layers .shape-name-field { flex: 1; min-width: 0; padding: var(--k-space-4) var(--k-space-8); }
+.colour-section { display: flex; flex-direction: column; gap: var(--k-space-8); }
+.colour-section p { margin: 0; }
+.colour-head { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
+.colour-head .inspector-title { margin: 0; }
+.colour-head-end { display: inline-flex; align-items: center; gap: var(--k-space-8); }
+.colour-palette-pick { border: 0; background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.colour-section .colour-row { align-items: center; flex-wrap: nowrap; }
+.colour-section .colour-row .colour-swatches { flex-wrap: wrap; }
+.colour-section .colour-row .info-field { flex: 1; flex-direction: row; align-items: center; gap: var(--k-space-8); min-width: 0; margin: 0; padding: 0 var(--k-space-8); height: 28px; background: var(--k-bg-sunken); border-radius: var(--k-radius-md); }
+.colour-section .colour-row .info-field:last-child { flex: 0 0 84px; }
+.colour-section .colour-row .info-field .metric-input { flex: 1; min-width: 0; width: 100%; height: 22px; border: 0; background: none; padding: 0; }
+.colour-section .colour-pick { height: 28px; }
+.colour-section .colour-swatch { width: 32px; height: 32px; }
+.colour-wide { width: 100%; justify-content: center; }

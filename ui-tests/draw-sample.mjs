@@ -21,6 +21,10 @@ export async function prepareDraw(invoke, dir) {
     paint: { type: "linear", start: [340, 700], end: [340, 0], stops: [{ offset: 0, color: 0 }, { offset: 1, color: 1 }] },
   });
 
+  for (const [key, name] of [[shadow.key, "Shadow"], [highlight.key, "Highlight"], [front.key, "Front"]]) {
+    await invoke("rename_color_layer", { glyph: "H", key, name });
+  }
+
   const acute = "acutecomb", eacute = "Eacute";
 
   await invoke("add_glyphs", { text: `${acute} ${eacute}`, glyphSets: [] });

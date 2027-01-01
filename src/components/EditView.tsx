@@ -319,6 +319,10 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
 
   // ---------- Colour layers ----------
   const [painting, setPainting] = useState(false);
+  /** Where the colour panel puts what its drawing leaves out. */
+  const [colourExtras, setColourExtras] = useState<HTMLDivElement | null>(null);
+  const [colourRenaming, setColourRenaming] = useState<string | null>(null);
+  const [colourMenu, setColourMenu] = useState<{ x: number; y: number } | null>(null);
   const addColorLayer = useCallback(async () => {
     try {
       const r = await backend.addColorLayer(glyph, master);
@@ -3713,9 +3717,11 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
               </ol>
             </div>
           )}
-          colour={layer && ((actions) => (
+          colour={layer && (() => (
             <ColourLayers layer={layer} current={masterId} hidden={hiddenColours ?? NONE_HIDDEN} locked={!!layer.glyphLocked} onPick={(key) => onPickLayer?.(key)} onAdd={addColorLayer}
-              shapes={drawingColour && !editingBackground ? <>{actions}{shapeTree}</> : null}
+              shapes={drawingColour && !editingBackground ? shapeTree : null}
+              renaming={colourRenaming} onRenaming={setColourRenaming}
+              onRename={(key, name) => { colourCall(() => backend.renameColorLayer(glyph, key, name)); }}
               onHide={(key) => setHiddenByGlyph((all) => { const next = new Set(all[glyph]); if (!next.delete(key)) next.add(key); return { ...all, [glyph]: next }; })}
               onDrag={(key, onto) => { colourCall(() => backend.dragColorLayer(glyph, key, onto)); }} />
           ))}
@@ -3750,8 +3756,6 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           setHideBackups={setHideBackups}
           currentLayer={currentLayer}
           useBackup={useBackup}
-          setPainting={setPainting}
-          moveColorLayer={moveColorLayer}
           removeCurrentLayer={removeCurrentLayer}
         >
           {underLayers}
@@ -4175,8 +4179,10 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
       { id: "text", label: t("Text colour"), pressed: paint.type === "solid" && textColoured(paint), disabled: locked, onSelect: () => { savePaint({ type: "solid", color: TEXT_COLOR, alpha: 1 }, layer.stroke ?? null, layer.paintVaries ? master : "all").catch(onError); } },
       { id: "copy", label: t("Copy colours to…"), separatorBefore: true, onSelect: () => setCopyingColours(true) },
       { id: "duplicate", label: t("Duplicate layer"), disabled: locked, onSelect: () => { colourCall(() => backend.duplicateColorLayer(glyph, masterId), true); } },
+      { id: "more", label: "⋯", name: t("More actions"), menu: true, onSelect: (button) => { const r = button.getBoundingClientRect(); setColourMenu({ x: r.left, y: r.bottom + 4 }); } },
     ];
   };
+  const colourName = layer.colorLayers?.[colourNumber - 1]?.name || t("Colour {n}", { n: colourNumber });
   /** The main panel with nothing picked, as the Add drawing has it. */
   const nothing = !hasSelection && !colourPaint && !editingBackground;
   const pickedPaths = [...new Set([...selection].map((k) => parseKey(k)[0]))];
@@ -4353,6 +4359,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           hoverPath={hoverPath}
           alignGhost={alignGhost}
           knobPaint={knobPaint}
+          bare={!!colourPaint}
           hiddenColours={hiddenColours}
           fullColour={!!colourPaint}
           currentLayer={currentLayer}
@@ -4428,7 +4435,14 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           ])}
           onScroll={(dx, dy) => setView((v) => ({ ...v, ox: v.ox + dx, oy: v.oy + dy }))} />
         {active && colourPaint && !painting && (
-          <div className="colour-bar"><SelectionBar label={t("Colour layer")} actions={colourActions(colourPaint)} /></div>
+          <div className="colour-bar"><SelectionBar label={t("Colour layer")} actions={colourActions(colourPaint)} />
+            {colourMenu && <ContextMenu x={colourMenu.x} y={colourMenu.y} label={t("More actions")} onClose={() => setColourMenu(null)} items={[
+              { label: t("Paint…"), onSelect: () => setPainting(true) },
+              { label: t("Move down"), onSelect: () => { void moveColorLayer(false); } },
+              { label: t("Move up"), onSelect: () => { void moveColorLayer(true); } },
+              { label: t("Remove"), onSelect: () => { void removeCurrentLayer(); }, separatorBefore: true },
+            ]} />}
+          </div>
         )}
         {!trying && active && activeTool === "select" && !pluginTool && !layer.glyphLocked && !editingBackground && !ctxMenu && !selGuide && !anchorSel.size && (
           <DrawSelectionBar paths={paths} selection={selection} comps={comps} compSel={compSel} view={view} size={size} runCommand={runCommand}
@@ -4525,7 +4539,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
             )}
           </div>
         )}
-        {paths.length === 0 && comps.length === 0 && !preview && (
+        {paths.length === 0 && comps.length === 0 && !preview && !layer.colorLayers?.length && (
           <div className="canvas-empty">
             <p className="k-subtitle">{t("Empty glyph")}</p>
             <p className="canvas-empty-keys k-caption muted">
@@ -4559,6 +4573,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           onSelectShape={setSelectShape} onAddComponent={() => setPicking(true)}
           extra={<>{addButton}<span className="toolbar-sep" aria-hidden="true" />{viewControls}</>} />
         {adding && <AddMenu groups={addGroups()} onClose={() => setAdding(false)} />}
+        {colourPaint && colourPaint.type !== "solid" && <p className="effect-mode k-caption muted">{t("{glyph} · {name} layer · drag the two dots to turn the gradient", { glyph, name: colourName })}</p>}
         <p className="k-caption canvas-status">
           <span className="status-first">
             <bdi className="status-layer" title={currentLayer?.label}>{currentLayer ? (currentLayer.kind === "master" ? currentLayer.label : `${currentLayer.masterName} · ${currentLayer.kind === "smart" ? poleName(currentLayer.label) : currentLayer.label}`) : master}</bdi>
@@ -4626,11 +4641,11 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
             </Fold>
           </TechPanel>
         ) : <>
-        {showInfo && <><header className={`inspector-head${colourPaint ? "" : " is-one-line"}`}>
+        {showInfo && <><header className="inspector-head is-one-line">
           {renaming !== null && renaming === namedPath
             ? <ShapeName autoFocus name={paths[namedPath].name ?? ""} placeholder={t("Path {n}", { n: namedPath + 1 })} disabled={!!layer.glyphLocked}
                 onRename={(name) => renamePath(namedPath, name)} onDone={() => setRenaming(null)} />
-            : <h2 className="k-title" title={namedPath !== null ? t("Double-click to rename") : undefined} onDoubleClick={() => { if (namedPath !== null && !layer.glyphLocked) setRenaming(namedPath); }}><bdi>{colourPaint ? t("Colour {n}", { n: colourNumber }) : namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : pointMode ? tn(selection.size, "{n} point", "{n} points") : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>}
+            : <h2 className="k-title" title={namedPath !== null ? t("Double-click to rename") : undefined} onDoubleClick={() => { if (namedPath !== null && !layer.glyphLocked) setRenaming(namedPath); }}><bdi>{colourPaint ? colourName : namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : pointMode ? tn(selection.size, "{n} point", "{n} points") : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>}
           <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : oneComp ? t("part in {glyph}", { glyph: layer.glyph }) : pointShape ? t("on the {shape} of {glyph}", { shape: pointShape.toLocaleLowerCase(), glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : [layer.unicode ? `U+${layer.unicode}` : t("unencoded"), nothing && t("nothing selected")].filter(Boolean).join(" · ")}</span>
         </header>
         {!colourPaint && !editingBackground && changesGoTo}
@@ -4641,7 +4656,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         {matchShown && !editingBackground && <MastersStems glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} locked={!!layer.glyphLocked} onWidth={setMasterWidth} onError={onError} />}
         {colourPaint && (
           <ColourPanel key={masterId} layer={layer} paint={colourPaint} glyph={glyph} masterId={master} glyphNames={glyphNames} masterCount={masterCount ?? 1} version={version} locked={!!layer.glyphLocked}
-            onSave={savePaint} onPalette={(s) => { onStructureChanged?.(s); backend.glyphLayer(glyph, masterId).then(setLayer, onError); }} onCopy={() => setCopyingColours(true)} onError={onError} />
+            extras={colourExtras} onSave={savePaint} onPalette={(s) => { onStructureChanged?.(s); backend.glyphLayer(glyph, masterId).then(setLayer, onError); }} onCopy={() => setCopyingColours(true)} onError={onError} />
         )}
         {oneComp && !editingBackground && (
           <ComponentSection glyph={glyph} version={version * 100000 + layerRev} component={oneComp}
@@ -4693,10 +4708,10 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
             </LineSection>
           )}
         </>}
-        {!shapeMode && <>{penStrokes}{!pointMode && cornerParts}</>}
-        {!pointMode && spacingSection}
-        {!pointMode && glyphSection && (nothing ? glyphSection : <Fold id="glyph" title={t("Glyph")} summary={[layer.glyph, layer.unicode && `U+${layer.unicode}`].filter(Boolean).join(" · ")} defaultOpen={false}>{glyphSection}</Fold>)}
-        {!pointMode && !editingBackground && (nothing ? anchorsSection : <Fold id="anchors" title={t("Anchors")} summary={anchors.length ? String(anchors.length) : t("none")} defaultOpen={false}>{anchorsSection}</Fold>)}
+        {!shapeMode && !colourPaint && <>{penStrokes}{!pointMode && cornerParts}</>}
+        {!pointMode && !colourPaint && spacingSection}
+        {!pointMode && !colourPaint && glyphSection && (nothing ? glyphSection : <Fold id="glyph" title={t("Glyph")} summary={[layer.glyph, layer.unicode && `U+${layer.unicode}`].filter(Boolean).join(" · ")} defaultOpen={false}>{glyphSection}</Fold>)}
+        {!pointMode && !colourPaint && !editingBackground && (nothing ? anchorsSection : <Fold id="anchors" title={t("Anchors")} summary={anchors.length ? String(anchors.length) : t("none")} defaultOpen={false}>{anchorsSection}</Fold>)}
         {nothing && <>
           <LineSection title={t("Colour")} summary={layer.colorLayers?.length ? t("colour layers: {n}", { n: layer.colorLayers.length }) : t("none")}
             onSummary={layer.colorLayers?.length ? openColour : undefined} addLabel={t("Add a colour layer")} onAdd={addColorLayer} disabled={!!layer.glyphLocked} />
@@ -4726,8 +4741,10 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           {picked && !editingBackground && selection.size > 0 && <Fold id="combine" title={t("Combine")}>{combineSection}</Fold>}
           {effects && !shapeMode && !hasSelection && !editingBackground && <Fold id="effects" title={t("Effects")}><EffectCards effects={effects} /></Fold>}
           {transformSection}
-          {pointMode && <>
-            {alignSection}
+          {colourPaint && <div ref={setColourExtras} />}
+          {colourPaint && cornerParts}
+          {(pointMode || !!colourPaint) && <>
+            {pointMode && alignSection}
             {spacingSection}
             {glyphSection && <Fold id="glyph" title={t("Glyph")} summary={[layer.glyph, layer.unicode && `U+${layer.unicode}`].filter(Boolean).join(" · ")} defaultOpen={false}>{glyphSection}</Fold>}
             <Fold id="anchors" title={t("Anchors")} summary={anchors.length ? String(anchors.length) : t("none")} defaultOpen={false}>{anchorsSection}</Fold>

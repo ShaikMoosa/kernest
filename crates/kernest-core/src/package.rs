@@ -81,11 +81,12 @@ const KERNING_FILES: [(KernDirection, &str); 3] = [
 /// the inset and axis-aligned stroke caps; version 45 adds the Dimensions notepad; version 46
 /// adds the TrueType instructions kept on glyphs from a compiled font; version 47 adds
 /// strokes on colour layers; version 48 adds node-linked PostScript hints and glyphs
-/// never autohinted; version 49 adds shape names.
+/// never autohinted; version 49 adds shape names; version
+/// 50 adds colour layer names.
 /// Fonts using none of these are still written as version 1, colour-only as 2,
 /// manual-component-only as 3 and naming/notes-only as 4, so older Kernest versions
 /// keep opening them.
-pub const FORMAT_VERSION: u32 = 49;
+pub const FORMAT_VERSION: u32 = 50;
 
 pub const EXTENSION: &str = "kernest";
 
@@ -411,6 +412,12 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
             })
         })
     });
+    // Named colour layers.
+    let has_v50 = font.glyphs.iter().any(|g| {
+        g.layers
+            .iter()
+            .any(|l| l.color.as_ref().is_some_and(|c| !c.name.is_empty()))
+    });
     // Named shapes (SMO-534).
     let has_v49 = font.glyphs.iter().any(|g| {
         g.layers.iter().any(|l| {
@@ -496,7 +503,9 @@ pub fn save(font: &Font, dir: &Path) -> Result<()> {
     let has_vertical =
         font.info.use_typo_metrics || font.masters.iter().any(|m| !m.vertical.is_empty());
     let file = FontFile {
-        format_version: if has_v49 {
+        format_version: if has_v50 {
+            50
+        } else if has_v49 {
             49
         } else if has_v48 {
             48
@@ -1456,6 +1465,25 @@ mod tests {
         save(&plain, dir.path()).unwrap();
         let saved: serde_json::Value = read_json(&dir.path().join("font.json")).unwrap();
         assert_eq!(saved["formatVersion"], 1);
+    }
+
+    #[test]
+    fn colour_layer_names_round_trip_at_version_50() {
+        use crate::color::{add_color_layer, rename_color_layer, set_palettes, Color};
+        let dir = tempfile::tempdir().unwrap();
+        let red = vec![vec![Color::parse("#ff0000").unwrap()]];
+        let font = set_palettes(&sample_font(), red).unwrap();
+        let (font, key) = add_color_layer(&font, "O", "m01").unwrap();
+        let named = rename_color_layer(&font, "O", &key, "  Shadow ").unwrap();
+        save(&named, dir.path()).unwrap();
+        let saved: serde_json::Value = read_json(&dir.path().join("font.json")).unwrap();
+        assert_eq!(saved["formatVersion"], 50);
+        let opened = open(dir.path()).unwrap();
+        assert_eq!(opened, named);
+        let layer = opened.glyph("O").unwrap().layer(&key).unwrap();
+        assert_eq!(layer.color.as_ref().unwrap().name, "Shadow");
+        // An empty name saves the font as older versions read it.
+        assert_eq!(rename_color_layer(&named, "O", &key, "").unwrap(), font);
     }
 
     #[test]

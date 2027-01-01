@@ -132,6 +132,8 @@ interface Props {
   hiddenColours?: ReadonlySet<string>;
   /** Draws the colours as they will look, with nothing faded. */
   fullColour?: boolean;
+  /** Only the letter: no points, sidebearing lines or outline fill (a colour layer with nothing picked). */
+  bare?: boolean;
   currentLayer: LayerInfo | undefined;
   altDown: boolean;
   pendingOut: Pt | null;
@@ -294,6 +296,7 @@ export function EditorCanvas({
   knobPaint,
   hiddenColours,
   fullColour,
+  bare,
   currentLayer,
   altDown,
   pendingOut,
@@ -476,7 +479,7 @@ export function EditorCanvas({
         );
       })}
       {/* A tried effect shows the letter and its old shape, nothing else. */}
-      {showMetrics && effectPreview == null && (
+      {showMetrics && effectPreview == null && !bare && (
         <SpacingHandles view={view} width={layer.width} lsb={layer.lsb} rsb={layer.rsb}
           // The sidebearings cross the advance's ends at half the x-height (SMO-467).
           lean={Math.tan(((layer.metrics.italicAngle ?? 0) * Math.PI) / 180)} xHeight={layer.metrics.xHeight} capHeight={layer.metrics.capHeight}
@@ -630,7 +633,7 @@ export function EditorCanvas({
         {focusPath !== null && paths[focusPath] ? <>
           <path d={pathsToSvg(paths.filter((p, i) => i !== focusPath && !p.stroke && !enginePaths.has(i)))} className="glyph-fill is-dimmed" fillRule="nonzero" pointerEvents="none" />
           {!paths[focusPath].stroke && !enginePaths.has(focusPath) && <path d={pathsToSvg([paths[focusPath]])} className="glyph-fill" fillRule="nonzero" />}
-        </> : <path d={outline} className="glyph-fill" fillRule="nonzero" style={{ fill: masterFill(masterId) }} />}
+        </> : <path d={outline} className="glyph-fill" fillRule="nonzero" style={{ fill: bare ? "none" : masterFill(masterId) }} />}
         {layer.engineAll && <path d={pathsToSvg(paths.filter((p) => !p.mask && !p.stroke))} className="glyph-fill is-masked-away" fillRule="nonzero" pointerEvents="none" />}
         {layer.strokeSvg && <path d={layer.strokeSvg} className="glyph-fill" fillRule="nonzero" pointerEvents="none" />}
         {/* Fill Preview: the glyph in the text colour while the Hand or Zoom tool is out. */}
@@ -730,7 +733,7 @@ export function EditorCanvas({
         return label || lock ? <g key={`cl${i}`}>{lock}{label}</g> : null;
       })}
       {/* Handles and nodes */}
-      {showNodes && effectPreview == null && <>
+      {showNodes && effectPreview == null && !bare && <>
         {paths.map((p, pi) => p.nodes.map((n, ni) => {
           if (isOn(n)) return null;
           const owner = handleOwner(p, ni);
@@ -1086,7 +1089,7 @@ export function EditorCanvas({
       {lassoPts && lassoPts.length > 1 && <polygon className="marquee" points={lassoPts.map((p) => `${p.x},${p.y}`).join(" ")} pointerEvents="none" />}
       {marquee && <rect className="marquee" x={Math.min(marquee.x0, marquee.x1)} y={Math.min(marquee.y0, marquee.y1)} width={Math.abs(marquee.x1 - marquee.x0)} height={Math.abs(marquee.y1 - marquee.y0)} />}
       {activeTool === "select" && currentLayer?.kind === "color" && layer?.paint && !layer.glyphLocked && (
-        <GradientKnobs key={masterId} paint={layer.paint} toScreen={toScreen} toWorld={toWorld} onPreview={setKnobPaint} onCommit={dragPaint} />
+        <GradientKnobs key={masterId} paint={layer.paint} colours={layer.palette ?? []} toScreen={toScreen} toWorld={toWorld} onPreview={setKnobPaint} onCommit={dragPaint} />
       )}
       {showHints && !editingBackground && tool !== "tt" && layer.hints.length > 0 && (
         <PsHintLayer hints={layer.hints} paths={paths} selected={selHints} onSelect={pickHints} onChange={setHints}

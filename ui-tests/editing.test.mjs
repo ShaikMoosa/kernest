@@ -10,6 +10,7 @@ import { launch } from "./app.mjs";
 import { openSample } from "./screens.mjs";
 
 /** Waits until `check` passes; edits reach the font a moment after the gesture. */
+import { prepareDraw } from "./draw-sample.mjs";
 async function eventually(check, timeout = 15_000) {
   const until = Date.now() + timeout;
   for (;;) {
@@ -1145,6 +1146,38 @@ test("the effect view is laid out as drawn", async () => {
     await eventually(async () => assert.notEqual((await measure()).d, before.d));
     const after = await measure();
     assert.deepEqual([after.width, after.left, after.right], [before.width, before.left, before.right]);
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the colour view is laid out as drawn, and a layer can be named", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    await prepareDraw(app.invoke, app.exportDir);
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+y");
+    await page.locator(".layers-panel:visible button[aria-expanded]", { hasText: "Colour" }).click();
+    const rows = page.locator(".colour-layers:visible li:not(.colour-under)");
+    assert.deepEqual(await rows.locator(".colour-layer").allInnerTexts(), ["Highlight", "Front", "Shadow"]);
+    await rows.nth(1).locator(".colour-layer").dblclick();
+    await page.locator(".colour-layers input").fill("Face");
+    await page.keyboard.press("Enter");
+    const side = page.locator(".edit-sidebar:visible");
+    await eventually(async () => assert.equal(await side.locator("h2").innerText(), "Face"));
+    assert.equal(await side.locator(".inspector-head > span").innerText(), "colour layer 2 of 3");
+    await side.locator('fieldset[aria-label="Changes go to"]').waitFor();
+    for (const name of ["Fill", "Font palette", "Stroke", "How it looks", "Use on more glyphs"]) await side.getByRole("heading", { name, exact: true }).waitFor();
+    await side.getByText("Dark backgrounds can use their own palette.").waitFor();
+    // Nothing on the canvas but the letter and its gradient.
+    assert.equal(await page.locator("svg.canvas circle.node-smooth, svg.canvas rect.node-corner").count(), 0);
+    assert.equal(await page.locator("svg.canvas text", { hasText: "wide" }).count(), 0);
+    await page.getByText("H · Face layer · drag the two dots to turn the gradient").waitFor();
+    await page.locator(".colour-bar").getByRole("button", { name: "More actions" }).click();
+    for (const name of ["Paint…", "Move down", "Move up", "Remove"]) await page.getByRole("menuitem", { name, exact: true }).waitFor();
     assert.deepEqual(app.errors, []);
   } finally {
     await app.close();

@@ -444,6 +444,22 @@ pub fn set_color_style(
     })
 }
 
+/// Names a colour layer, in every master.
+#[tauri::command]
+pub fn rename_color_layer(
+    state: Doc,
+    glyph: String,
+    key: String,
+    name: String,
+) -> CmdResult<LayerAdded> {
+    apply(&state, &glyph, |f| {
+        Ok((
+            color::rename_color_layer(f, &glyph, &key, &name)?,
+            key.clone(),
+        ))
+    })
+}
+
 /// Puts a copy of a colour layer just above it, in every master.
 #[tauri::command]
 pub fn duplicate_color_layer(state: Doc, glyph: String, key: String) -> CmdResult<LayerAdded> {

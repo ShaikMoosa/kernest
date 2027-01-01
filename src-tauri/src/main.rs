@@ -347,6 +347,7 @@ fn main() {
             layers::master_color_paint,
             layers::move_color_layer,
             layers::duplicate_color_layer,
+            layers::rename_color_layer,
             layers::copy_colors,
             layers::drag_color_layer,
             layers::set_smart_axes,

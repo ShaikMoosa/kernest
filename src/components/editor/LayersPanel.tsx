@@ -12,7 +12,7 @@ interface Props {
   /** While a colour layer is drawn: the one-colour version's shapes. */
   masterShapes?: ReactNode;
   /** The colour layers' list, under the Colour row. */
-  colour?: (actions: ReactNode) => ReactNode;
+  colour?: () => ReactNode;
   colourCount: number;
   /** The rows for the picture and the background. */
   children?: ReactNode;
@@ -46,8 +46,6 @@ interface Props {
   setHideBackups: React.Dispatch<React.SetStateAction<boolean>>;
   currentLayer: LayerInfo | undefined;
   useBackup: () => Promise<void>;
-  setPainting: React.Dispatch<React.SetStateAction<boolean>>;
-  moveColorLayer: (up: boolean) => Promise<void>;
   removeCurrentLayer: () => Promise<void>;
 }
 
@@ -93,8 +91,6 @@ export function LayersPanel({
   setHideBackups,
   currentLayer,
   useBackup,
-  setPainting,
-  moveColorLayer,
   removeCurrentLayer,
 }: Props) {
   const onColour = currentLayer?.kind === "color";
@@ -131,14 +127,6 @@ export function LayersPanel({
         <button className="btn btn-secondary btn-sm" onClick={removeCurrentLayer} title={currentLayer.kind === "bracket" ? t("Removes this alternate from every master") : currentLayer.kind === "smart" ? t("Removes this pole") : currentLayer.kind === "backup" ? t("Removes this backup") : t("Removes this intermediate layer")}>{t("Remove")}</button>
       </div>
     </div>
-  );
-  const colourActions = onColour && (
-          <div className="layer-actions">
-            <button className="btn btn-secondary btn-sm" onClick={() => setPainting(true)} title={t("Choose this layer's colour or gradient")}>{t("Paint…")}</button>
-            <button className="btn btn-secondary btn-sm" onClick={() => moveColorLayer(false)} title={t("Move this colour layer down (drawn earlier)")} aria-label={t("Move down")}>↓</button>
-            <button className="btn btn-secondary btn-sm" onClick={() => moveColorLayer(true)} title={t("Move this colour layer up (drawn later, on top)")} aria-label={t("Move up")}>↑</button>
-            <button className="btn btn-secondary btn-sm" onClick={removeCurrentLayer} title={t("Removes this colour layer from every master")}>{t("Remove")}</button>
-          </div>
   );
   const listed = layerList
     .filter((l) => !onlyMaster || (l.kind === "master" ? l.key === master : l.kind === "brace" || l.masterId === master))
@@ -202,7 +190,7 @@ export function LayersPanel({
         <span className="layer-name">{t("Colour")}</span>
         <span className="k-caption muted tree-note">{colourOpen ? t("drag to reorder") : tn(colourCount, "{n} layer", "{n} layers")}</span>
       </button>
-      {colourOpen && <div className="tree-colour">{colour?.(colourActions)}</div>}
+      {colourOpen && <div className="tree-colour">{colour?.()}</div>}
     </li>
   );
   const masters = listed.filter((l) => l.kind === "master");

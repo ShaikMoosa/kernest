@@ -267,6 +267,7 @@ pub struct VerticalView {
 #[serde(rename_all = "camelCase")]
 pub struct ColorLayerView {
     key: String,
+    name: String,
     /// Outline as SVG path data in font units (y up).
     svg: String,
     paint: kernest_core::color::Paint,
@@ -289,6 +290,7 @@ pub(crate) fn color_views(
             });
             Some(ColorLayerView {
                 key: l.key().to_string(),
+                name: color.name.clone(),
                 svg: svg_path(font, l),
                 paint: color.paint.clone(),
                 stroke: color.stroke,

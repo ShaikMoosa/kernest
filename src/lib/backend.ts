@@ -251,6 +251,8 @@ export interface ColorStroke {
 /** A colour layer as drawn: its outline (SVG path data, font units, y up) and paint. */
 export interface ColorLayerView {
   key: string;
+  /** Empty shows as "Colour n". */
+  name: string;
   svg: string;
   paint: Paint;
   stroke?: ColorStroke | null;
@@ -1719,6 +1721,8 @@ export interface Backend {
   setMasterPaint(glyph: string, key: string, masterId: string, paint: Paint): Promise<{ key: string; status: DocStatus }>;
   /** Puts a copy of a colour layer just above it, in every master. */
   duplicateColorLayer(glyph: string, key: string): Promise<{ key: string; status: DocStatus }>;
+  /** Names a colour layer, in every master; an empty name goes back to "Colour n". */
+  renameColorLayer(glyph: string, key: string, name: string): Promise<{ key: string; status: DocStatus }>;
   /** Moves a colour layer to where another is in the stack. */
   dragColorLayer(glyph: string, key: string, onto: string): Promise<{ key: string; status: DocStatus }>;
   /** Gives other glyphs this glyph's colours; answers with how many changed. */
@@ -2759,6 +2763,7 @@ const tauriBackend: Backend = {
   setGlyphClipboard: (text) => invoke("set_glyph_clipboard", { text }),
   glyphClipboard: () => invoke("glyph_clipboard"),
   duplicateColorLayer: (glyph, key) => invoke("duplicate_color_layer", { glyph, key }),
+  renameColorLayer: (glyph, key, name) => invoke("rename_color_layer", { glyph, key, name }),
   copyColors: (glyph, targets) => invoke("copy_colors", { glyph, targets }),
   dragColorLayer: (glyph, key, onto) => invoke("drag_color_layer", { glyph, key, onto }),
   moveColorLayer: (glyph, key, up) => invoke("move_color_layer", { glyph, key, up }),
@@ -4242,6 +4247,9 @@ const mockBackend: Backend = {
     throw "Colour fonts need the desktop app (npm run tauri dev).";
   },
   async duplicateColorLayer() {
+    throw "Colour fonts need the desktop app (npm run tauri dev).";
+  },
+  async renameColorLayer() {
     throw "Colour fonts need the desktop app (npm run tauri dev).";
   },
   async dragColorLayer() {
