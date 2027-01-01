@@ -84,6 +84,8 @@ button { cursor: default; }
   flex: none; height: 22px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--k-radius-sm);
   background: none; color: var(--k-text-muted); font-family: var(--k-font-code); font-size: 12px; line-height: 1;
 }
+/* The Glyphs search shows its two switches only while in use. */
+.glyph-search:not(:focus-within):not(.has-text) .search-regex:not(.is-on) { display: none; }
 .search-regex:hover { background: var(--k-bg-hover); color: var(--k-text-primary); }
 .search-regex.is-on { background: var(--k-bg-selected); border-color: var(--k-border-strong); color: var(--k-text-accent); }
 .field { display: flex; flex-direction: column; gap: var(--k-space-6); border: 0; padding: 0; margin: 0; }
@@ -179,9 +181,13 @@ fieldset.segmented { border: 0; margin-block: 0; margin-inline-start: 0; }
 .list-item.is-selected { background: var(--k-bg-selected); color: var(--k-text-accent); font-weight: 600; }
 .list-meta { margin-inline-start: auto; color: var(--k-text-muted); font-size: 12px; font-weight: 400; }
 /* Category and filter-folder rows (SMO-56): a chevron in front, children indented. */
-.tree-label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tree-label { display: flex; align-items: center; min-width: 0; }
+/* The arrow sits in the row's margin, so every name starts at the same place. */
+.list-item { position: relative; }
+.tree-chevron:not(.is-open) { visibility: hidden; }
+.list-item:hover .tree-chevron, .list-item:focus-visible .tree-chevron { visibility: visible; }
 .tree-chevron {
-  flex: none; width: 0; height: 0; border-left: 4px solid currentColor;
+  position: absolute; inset-inline-start: 1px; width: 0; height: 0; border-left: 4px solid currentColor;
   border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent; transition: transform 0.12s;
 }
 .tree-chevron.is-open { transform: rotate(90deg); }
@@ -3221,3 +3227,11 @@ select:not([multiple]):not([size]):disabled { background-color: var(--k-bg-subtl
 .textview .space-bar > select.is-quiet:not([size]) { width: 96px; color: var(--k-text-secondary); padding-inline: 8px 24px; }
 /* The wider padding must not cut an add list's own name off. */
 select.fi-param-add:not([multiple]):not([size]) { width: auto; min-width: 220px; max-width: 100%; }
+
+/* Glyphs Grid and List header and cells, as drawn. */
+.fontview:not(.is-board):not(.is-guide) .grid-header { min-height: 52px; gap: var(--k-space-12); padding: 0 var(--k-space-16); background: var(--k-bg-surface); border-bottom: 1px solid var(--k-border-default); }
+.fontview:not(.is-board):not(.is-guide) .grid-title { margin-inline-start: 0; }
+.glyph-grid { padding: 14px var(--k-space-16) var(--k-space-16); }
+.glyph-grid .glyph-art { aspect-ratio: 5 / 4; padding: var(--k-space-6); min-height: 0; }
+.glyph-grid .glyph-art svg { min-height: 0; }
+.glyph-grid .glyph-label { height: 24px; align-items: center; padding: 0 7px; font-size: 11px; }

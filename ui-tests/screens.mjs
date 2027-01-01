@@ -12,6 +12,9 @@ export async function openSample(page) {
   await cell(page, "H").dblclick();
 }
 
+/** The Glyphs layout switch: Grid, List or Board. */
+const view = (page, name) => page.getByRole("button", { name, exact: true }).first().click();
+
 export const SCREENS = [
   {
     artboard: "GlyphsGrid",
@@ -22,9 +25,39 @@ export const SCREENS = [
     },
   },
   {
+    artboard: "GlyphsList",
+    async open(page) {
+      await cell(page, "H").click();
+      await view(page, "List");
+    },
+  },
+  {
+    artboard: "GlyphsBoard",
+    async open(page) {
+      await view(page, "Board");
+    },
+  },
+  {
+    artboard: "AddGlyphs",
+    async open(page) {
+      await view(page, "Grid");
+      await page.getByRole("button", { name: "+ Add glyphs", exact: true }).click();
+    },
+  },
+  {
+    artboard: "Organise",
+    async open(page) {
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await cell(page, "E").click();
+      await cell(page, "H").click({ modifiers: ["Control"] });
+      await page.getByRole("button", { name: /^Rename/ }).first().click();
+    },
+  },
+  {
     artboard: "DrawShape",
     async open(page) {
       // Draw opens the glyph selected in the grid.
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await workspace(page, "Glyphs");
       await cell(page, "H").click();
       await workspace(page, "Draw");

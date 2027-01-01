@@ -638,7 +638,7 @@ export function appMenus({
       }] : []),
       ...(font && font.masters.length > 1 ? [{
         label: t("Master"), separatorBefore: true,
-        submenu: font.masters.map((m) => ({ label: m.name, checked: m.id === font.masterId, onSelect: () => selectMaster(m.id) })),
+        submenu: font.masters.map((m) => ({ label: m.name, icon: m.icon, checked: m.id === font.masterId, onSelect: () => selectMaster(m.id) })),
       }] : []),
       { label: t("Theme"), separatorBefore: true, submenu: [
         { label: t("Theme: System"), onSelect: () => setTheme("system"), checked: theme === "system" },

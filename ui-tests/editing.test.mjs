@@ -465,18 +465,20 @@ test("zoom keys and Ctrl+wheel size the grid, the board, text and previews", asy
   const slider = page.getByRole("slider", { name: "Cell size" });
   const cell = async () => Math.round((await page.locator(".glyph-grid .glyph-cell").first().boundingBox()).width);
   const start = await cell();
+  // The slider's position is not the size; its value text is.
+  const size = () => slider.getAttribute("aria-valuetext");
   await page.keyboard.press("Control+=");
-  await eventually(async () => assert.equal(await slider.inputValue(), "100"));
+  await eventually(async () => assert.equal(await size(), "116"));
   await page.keyboard.press("Control+-");
   await page.keyboard.press("Control+-");
-  await eventually(async () => assert.equal(await slider.inputValue(), "68"));
+  await eventually(async () => assert.equal(await size(), "84"));
   await page.keyboard.press("Control+0");
-  await eventually(async () => assert.equal(await slider.inputValue(), "84"));
+  await eventually(async () => assert.equal(await size(), "100"));
   for (let i = 0; i < 8; i++) await ctrlWheel(page.locator(".glyph-grid"), true);
-  await eventually(async () => assert.equal(await slider.inputValue(), "212"));
+  await eventually(async () => assert.equal(await size(), "228"));
   assert.ok((await cell()) > start * 1.8, "the cells grew");
   await ctrlWheel(page.locator(".glyph-grid"), false);
-  await eventually(async () => assert.equal(await slider.inputValue(), "196"));
+  await eventually(async () => assert.equal(await size(), "212"));
   await page.keyboard.press("Control+0");
 
   await page.getByRole("button", { name: "Board", exact: true }).click();
@@ -495,7 +497,7 @@ test("zoom keys and Ctrl+wheel size the grid, the board, text and previews", asy
   await page.locator(".glyph-grid").waitFor({ state: "detached" });
   await page.keyboard.press("Control+=");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await eventually(async () => assert.equal(await slider.inputValue(), "84"));
+  await eventually(async () => assert.equal(await size(), "100"));
 
   // Words: a text tab, typing in its field.
   await page.getByRole("button", { name: "Space", exact: true }).click();

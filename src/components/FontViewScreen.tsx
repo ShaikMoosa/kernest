@@ -30,6 +30,7 @@ import type { MenuItem } from "./TitleBar";
 import { NAME_FORMATS, type NameFormat } from "../lib/glyphNames";
 import { setVisibleOrder } from "../lib/visibleOrder";
 import { lettersFirst, sameOrderGroup } from "../lib/glyphOrder";
+import { DEFAULT_CELL, MAX_CELL, MIN_CELL, sizeToSlider, sliderToSize } from "../lib/cellSize";
 
 /** What the app does to glyphs for the right-click menu and keys (SMO-511). */
 export interface GlyphActions {
@@ -73,7 +74,7 @@ function SideHeading({ action, children }: { action?: React.ReactNode; children:
 }
 
 /** The overview grid's cell sizes, in pixels. */
-const MIN_CELL = 64, MAX_CELL = 256, DEFAULT_CELL = 84, CELL_STEP = 16;
+const CELL_STEP = 16;
 
 /** S03 · The glyph grid, drawing only the rows in view (large fonts have thousands
  *  of glyphs). Rows above and below are stood in for by two spacers. */
@@ -426,8 +427,6 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   // Whether the panel's changes reach every master (SMO-535).
   const [allMasters, setAllMasters] = useState(false);
 
-  const master = font.masters.find((m) => m.id === font.masterId);
-  const icon = master?.icon;
   const namesInOrder = (set: Set<string>) => font.glyphs.filter((g) => set.has(g.name)).map((g) => g.name);
   const openAll = (names: string[]) => { for (const n of names) onOpenGlyph(n); };
   const rename = (names: string[]) => {
@@ -694,7 +693,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   return (
     <div className={`fontview${mode === "list" ? " is-list" : ""}${mode === "guide" && !center ? " is-guide" : ""}${mode === "board" && !center ? " is-board" : ""}`}>
       <aside className="sidebar is-ruled" hidden={mode === "guide" && !center}>
-        <div className="search">
+        <div className={`search glyph-search${query ? " has-text" : ""}`}>
           <SearchIcon />
           <input ref={searchRef} placeholder={t("Name, character or U+")} aria-label={t("Search name, Unicode, character")} value={query} onChange={(e) => setQuery(e.target.value)} />
           <button type="button" className={`search-regex${matchCase ? " is-on" : ""}`} aria-pressed={matchCase} disabled={useRegex}
@@ -856,7 +855,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
           {mode === "grid" && (
             <label className="cell-size">
               <span className="k-caption muted">{t("Size")}</span>
-              <input type="range" min={MIN_CELL} max={MAX_CELL} step={4} value={cellSize} onChange={(e) => resizeCells(Number(e.target.value))} aria-label={t("Cell size")} />
+              <input type="range" min={0} max={100} value={sizeToSlider(cellSize)} onChange={(e) => resizeCells(sliderToSize(Number(e.target.value)))} aria-label={t("Cell size")} aria-valuetext={String(cellSize)} />
             </label>
           )}
           <fieldset className="segmented" aria-label={t("Glyphs layout")}>
@@ -873,7 +872,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
               { label: t("Uses this part"), disabled: !selection.size, onSelect: () => addSimilar(usesPart(font.glyphs, selection)) },
               { label: t("Not drawn yet"), onSelect: selectNotDrawn },
             ]} />}
-          {onAddGlyphs && <button type="button" className="btn btn-primary btn-sm" onClick={onAddGlyphs}>{t("Add Glyphs…")}</button>}
+          {onAddGlyphs && <button type="button" className="btn btn-primary btn-sm" onClick={onAddGlyphs}>{t("+ Add glyphs")}</button>}
         </div>
         {glyphActions && selection.size > 0 && mode !== "guide" && (
           <GlyphSelectionBar count={selection.size}
@@ -935,18 +934,6 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
             onSetColorLabel={onSetColorLabel} onRenameGlyph={onRenameGlyph} onSetUnicodes={onSetUnicodes} onSetProductionName={onSetProductionName}
             onSetDirection={onSetDirection} onSetVertical={onSetVertical} onSetGlyphProperty={onSetGlyphProperty} />
       </aside>
-      <footer className="statusbar k-caption">
-        <span>{t("{selected} selected · {shown} shown · {total} total · {drawn} drawn", { selected: selection.size, shown: shown.length, total: font.glyphs.length, drawn })}</span>
-        <span className="spacer" />
-        <span>
-          {icon && (
-            <svg className="master-icon" aria-hidden="true" viewBox={`0 ${-icon.ascender} ${Math.max(icon.width, 1)} ${Math.max(icon.ascender - icon.descender, 1)}`}>
-              <path d={icon.svg} transform="scale(1,-1)" />
-            </svg>
-          )}
-          {t("Master: {master}", { master: master?.name ?? "" })} · {font.path ?? t("Not saved yet")}
-        </span>
-      </footer>
       {menu && <ContextMenu x={menu.x} y={menu.y} label={t("Glyph")} items={menu.copyOnly ? copyMenu(menu.names) : glyphMenu(menu.names)} onClose={closeMenu} />}
       {filterMenu && <ContextMenu x={filterMenu.x} y={filterMenu.y} label={t("Add a filter")} onClose={closeFilterMenu} items={[
         { label: t("New Filter…"), onSelect: () => setFilterDialog({ initial: null }) },
