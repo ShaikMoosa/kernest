@@ -46,10 +46,12 @@ export function StrokeSection({
 }: Props) {
   return (
     <div className="transform-panel stroke-panel">
+      <h3 className="stroke-title">
       <button type="button" className="transform-head" aria-expanded={strokeOpen} onClick={() => setStrokeOpen((o) => !o)}>
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
         {t("Stroke")}
       </button>
+      </h3>
       {strokeOpen && (() => {
         const disabled = editingBackground || layer.glyphLocked;
         if (strokePath === null || !strokeTarget) {

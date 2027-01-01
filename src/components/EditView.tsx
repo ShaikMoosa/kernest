@@ -31,7 +31,7 @@ import { SelectionBar, type BarAction } from "./ui/SelectionBar";
 import { boxValue, showHandle } from "../lib/smartBox";
 import { switchPaint, textColoured } from "../lib/paint";
 import { TEXT_COLOR } from "./ColorGlyph";
-import { type FilterName, type PluginInfo, type PluginParams, backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PartView, type PathPart, type SmartHandle, type SmartAxis, type Axis, type BackgroundEdit, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type TextItem } from "../lib/backend";
+import { type MetricChanges, type FilterName, type PluginInfo, type PluginParams, backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PartView, type PathPart, type SmartHandle, type SmartAxis, type Axis, type BackgroundEdit, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type TextItem } from "../lib/backend";
 import { gridLines, xLineFor } from "../lib/displayGrid";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
@@ -94,6 +94,8 @@ import { SpacingSection } from "./editor/SpacingSection";
 import { CombineSection } from "./editor/CombineSection";
 import { AlignSection } from "./editor/AlignSection";
 import { Segmented } from "./ui/Segmented";
+import { CornersSection, FillSection, InAWord, LineSection } from "./editor/DrawnSections";
+import { sameAs } from "../lib/drawWords";
 import { PositionSection } from "./editor/PositionSection";
 import { PixelGlyphDialog } from "./editor/PixelGlyphDialog";
 import { CurvesBar } from "./editor/CurvesBar";
@@ -170,7 +172,7 @@ interface Props {
   showSidebar?: boolean;
   onToggleSidebar?: () => void;
   /** Toolbar view toggles (Nodes, Metrics, Anchors, Guides, Background), shared with the View menu. */
-  onToggleView?: (view: "nodes" | "metrics" | "anchors" | "guides" | "background" | "zones" | "backgroundNodes" | "snapBackground") => void;
+  onToggleView?: (view: "nodes" | "metrics" | "anchors" | "guides" | "background" | "zones" | "backgroundNodes" | "snapBackground" | "fill") => void;
   /** Nodes also snap to the shown background's points. */
   snapToBackground?: boolean;
   onAssignBackground?: () => void;
@@ -348,6 +350,8 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   const hiddenColours = hiddenByGlyph[glyph];
   /** The point of a whole shape its X and Y give: bottom left, as drawn. */
   const [xyOrigin, setXyOrigin] = useState(6);
+  /** The Effects line opened to its cards. */
+  const [effectsOpen, setEffectsOpen] = useState(false);
   /** The shape being renamed in the panel's title. */
   const [renaming, setRenaming] = useState<number | null>(null);
   const [copyingColours, setCopyingColours] = useState(false);
@@ -3315,8 +3319,6 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   const strokePath = selectedPathSet.size === 1 ? [...selectedPathSet][0] : null;
   const strokeTarget = strokePath !== null ? paths[strokePath] : undefined;
   // Stroke sits at the top of the panel when the whole path is picked. With
-  // only some points picked it stays lower, so the point fields are in reach.
-  const strokeFirst = !!strokeTarget && wholeShapes(paths, selection);
   // A single selected on-curve node of a stroked path: its pen point number.
   const penNode = (() => {
     if (!strokeTarget?.stroke || selection.size !== 1) return null;
@@ -3783,10 +3785,12 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
     if (layer?.ttHints?.length) setTool("tt");
   };
   const techEntry = (
-    <button type="button" className="tech-entry" onClick={openTech}>
-      <span className="k-body-strong">{t("Font tech")}</span>
-      <span className="k-caption muted">{t("hints, bitmaps, SVG")}</span>
-    </button>
+    <h3 className="tech-title">
+      <button type="button" className="tech-entry" onClick={openTech}>
+        <span className="k-body-strong">{t("Font tech")}</span>
+        <span className="k-caption muted">{t("hints, bitmaps, SVG")}</span>
+      </button>
+    </h3>
   );
   const picture: PictureActions | null = imgSel && tool !== "tt" && layer.image && !editingBackground && !hasSelection ? {
     layer, image: imgEdit ?? layer.image,
@@ -3921,6 +3925,13 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           />
         )}
   </>);
+  /** "Same as" and "Centre", in the masters "Changes go to" says. */
+  const matchSpacing = (metrics: MetricChanges) => {
+    backend.batchSetMetrics([glyph], master, metrics, everyMaster).then((r) => {
+      onStructureChanged?.(r.status);
+      if (r.skipped.length) onWarning?.(t("{name} has no outline to space.", { name: glyph }));
+    }, onError);
+  };
   const spacingSection = (<>
         <SpacingSection
           onError={onError}
@@ -3929,6 +3940,11 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           setMetric={setMetric}
           syncMetrics={syncMetrics}
           setMetricsKey={setMetricsKey}
+          actions={hasSelection || editingBackground ? undefined : {
+            partner: sameAs(glyph, glyphNames), disabled: !!layer.glyphLocked,
+            sameAs: (other) => matchSpacing({ lsb: { like: other }, rsb: { like: other } }),
+            centre: () => matchSpacing({ lsb: { centre: true }, rsb: { centre: true } }),
+          }}
         />
   </>);
   const changePenStroke = (next: PenStroke) => {
@@ -3947,7 +3963,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   };
   const penStrokeSection = tool === "pen" && !simple && !editingBackground && !layer.glyphLocked
     ? <PenStrokeSection value={penStroke} onChange={changePenStroke} onError={onError} /> : null;
-  const strokeSections = (<>
+  const penStrokes = (<>
         {strokePath !== null && strokeTarget && (!simple || !!strokeTarget.stroke) && (
         <StrokeSection
           strokeOpen={strokeOpen}
@@ -3968,6 +3984,8 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           penPoint={penPoint}
         />
         )}
+  </>);
+  const cornerParts = (<>
         {(layer.parts ?? []).length > 0 && (
         <PartsSection
           partsOpen={partsOpen}
@@ -4094,7 +4112,11 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
       { id: "duplicate", label: t("Duplicate layer"), disabled: locked, onSelect: () => { colourCall(() => backend.duplicateColorLayer(glyph, masterId), true); } },
     ];
   };
-  const spacingSummary = [layer.lsb, layer.width, layer.rsb].map((n) => (n === null ? "–" : Math.round(n))).join(" · ");
+  /** The main panel with nothing picked, as the Add drawing has it. */
+  const nothing = !hasSelection && !colourPaint && !editingBackground;
+  const pickedPaths = [...new Set([...selection].map((k) => parseKey(k)[0]))];
+  const cornerNames = [...new Set((layer.parts ?? []).filter((p) => p.kind === "corner" && pickedPaths.includes(p.path)).map((p) => p.glyph))];
+  const letter = layer.unicode ? String.fromCodePoint(parseInt(layer.unicode, 16)) : "";
   /** Whether the panel is showing its main view on Masters, where the masters are checked. */
   const matchShown = split && showSidebar && !stretching && !(trying && effects) && !picture && !tech;
   return (
@@ -4467,7 +4489,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           <EffectSettings key={trying} effects={effects} name={trying} glyph={glyph} masterId={masterId} version={version * 100000 + layerRev}
             baseD={pathsToSvg(layer.paths) + layer.componentSvg} selectedPaths={[...new Set([...selection].map((k) => parseKey(k)[0]))]}
             locked={!!layer.glyphLocked} onPreview={setEffectPreview} />
-          {strokeSections}
+          {penStrokes}{cornerParts}
           {!editingBackground && <Fold id="combine" title={t("Combine")}>{combineSection}</Fold>}
           {techEntry}
         </>) : picture ? (
@@ -4508,7 +4530,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
             ? <ShapeName autoFocus name={paths[namedPath].name ?? ""} placeholder={t("Path {n}", { n: namedPath + 1 })} disabled={!!layer.glyphLocked}
                 onRename={(name) => renamePath(namedPath, name)} onDone={() => setRenaming(null)} />
             : <h2 className="k-title" title={namedPath !== null ? t("Double-click to rename") : undefined} onDoubleClick={() => { if (namedPath !== null && !layer.glyphLocked) setRenaming(namedPath); }}><bdi>{colourPaint ? t("Colour {n}", { n: colourNumber }) : namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>}
-          <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : oneComp ? t("part in {glyph}", { glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : layer.unicode ? `U+${layer.unicode}` : t("unencoded")}</span>
+          <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : oneComp ? t("part in {glyph}", { glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : [layer.unicode ? `U+${layer.unicode}` : t("unencoded"), nothing && t("nothing selected")].filter(Boolean).join(" · ")}</span>
         </header>
         {!colourPaint && !editingBackground && (
           <div className="changes-go-to">
@@ -4538,7 +4560,6 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
             <button type="button" className="btn btn-secondary btn-sm" onClick={openStretch}>{layer.smartAxes?.length ? t("Open the stretch view") : t("Make it stretch")}</button>
           </div>
         )}
-        {strokeFirst && !shapeMode && strokeSections}
         {pointMode && (
           <PointPanel paths={paths} selection={selection} locked={!!layer.glyphLocked} glyph={glyph} masterId={masterId} glyphNames={glyphNames}
             position={<>{showInfo && positionSection}{alignSection}</>} fit={fitSection} runCommand={runCommand}
@@ -4548,8 +4569,51 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         {shapeMode && <>
           {showInfo && positionSection}
           {alignSection}
-          {/* What the Shape drawing leaves out (D1). */}
-          <Fold id="more" title={t("More")} defaultOpen={false}>
+        </>}
+        {!shapeMode && !pointMode && ((showInfo && hasSelection) || (picked && !editingBackground)) && (
+          <Fold id="position" title={t("Position and size")}>
+            {showInfo && positionSection}
+            {alignSection}
+          </Fold>
+        )}
+        {matchShown && <MastersMatch active={active} edited={layer} version={version} onFix={fixMasters} onShow={onOpenGlyph} onError={onError} />}
+        {shapeMode && <>
+          <FillSection layers={layer.colorLayers?.length ?? 0} filled={fillPreview} locked={!!layer.glyphLocked}
+            onToggleFill={() => onToggleView?.("fill")} onAdd={addColorLayer} onOpen={openColour} />
+          {strokeTarget && !strokeTarget.stroke && !simple && (
+            <LineSection title={t("Stroke")} summary={t("pen or brush")} addLabel={t("Stroke this path")} disabled={!!layer.glyphLocked}
+              onAdd={() => { setStrokeOpen(true); strokeCall(() => backend.setPathStroke(glyph, masterId, strokePath!, { width: 40, position: 0, join: "round", startCap: "butt", endCap: "butt" })); }} />
+          )}
+          {strokeTarget?.stroke && penStrokes}
+          <CornersSection part={cornerNames.length === 1 ? cornerNames[0] : ""} parts={glyphs.map((g) => g.name).filter((n) => n.startsWith("_corner"))}
+            disabled={!!layer.glyphLocked} onInvalid={onError}
+            onRound={effects && ((radius) => { effects.onApply("round-corners", { radius, paths: pickedPaths }, [glyph], everyMaster).catch(onError); })}
+            onPart={(name) => strokeCall(() => backend.setCornerParts(glyph, masterId, pickedPaths, name))}>
+            {cornerParts}
+          </CornersSection>
+          {effects && (
+            <LineSection title={t("Effects")} summary={t("round, offset, extrude…")} addLabel={t("Add an effect")} expanded={effectsOpen} onAdd={() => setEffectsOpen((o) => !o)}>
+              {effectsOpen && <EffectCards effects={effects} />}
+            </LineSection>
+          )}
+        </>}
+        {!shapeMode && <>{penStrokes}{cornerParts}</>}
+        {spacingSection}
+        {glyphSection && (nothing ? glyphSection : <Fold id="glyph" title={t("Glyph")} summary={[layer.glyph, layer.unicode && `U+${layer.unicode}`].filter(Boolean).join(" · ")} defaultOpen={false}>{glyphSection}</Fold>)}
+        {!editingBackground && (nothing ? anchorsSection : <Fold id="anchors" title={t("Anchors")} summary={anchors.length ? String(anchors.length) : t("none")} defaultOpen={false}>{anchorsSection}</Fold>)}
+        {nothing && <>
+          <LineSection title={t("Colour")} summary={layer.colorLayers?.length ? t("colour layers: {n}", { n: layer.colorLayers.length }) : t("none")}
+            onSummary={layer.colorLayers?.length ? openColour : undefined} addLabel={t("Add a colour layer")} onAdd={addColorLayer} disabled={!!layer.glyphLocked} />
+          <LineSection title={t("Guides")} summary={localGuides.length ? String(localGuides.length) : t("none")}
+            onSummary={localGuides.length ? () => setGuideSel({ scope: "local", index: 0 }) : undefined}
+            addLabel={t("Add Horizontal Guide")} onAdd={() => addGuideAt(Math.round(layer.width / 2), Math.round(layer.metrics.xHeight / 2), 0)} disabled={!!layer.glyphLocked} />
+          {letter.trim() && <InAWord letter={letter} masterId={master} version={version * 100000 + layerRev} onError={onError} />}
+        </>}
+        {editingBackground && imagePanels}
+        {techEntry}
+        {/* What the drawings leave out (D1). */}
+        <Fold id="more" title={t("More")} defaultOpen={false}>
+          {shapeMode && <>
             {namedPath !== null && <ShapeName key={namedPath} name={paths[namedPath].name ?? ""} placeholder={t("Path {n}", { n: namedPath + 1 })} disabled={!!layer.glyphLocked} onRename={(name) => renamePath(namedPath, name)} />}
             <section className="inspector-section" aria-label={t("X and Y refer to this point of the selection")}>
               <span className="k-caption muted">{t("X and Y refer to this point of the selection")}</span>
@@ -4562,33 +4626,16 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
               <span className="k-caption muted">{countLabel(selectionCounts(paths, selection))}</span>
             </section>
             <AlignSection layer={layer} runAlign={runAlign} showAlignGhost={showAlignGhost} alignTo={alignTo} setAlignTo={setAlignTo} part="rest" />
-            <Fold id="combine" title={t("Combine")}>{combineSection}</Fold>
-            {transformSection}
-            {fitSection}
-            {dimensionsSection}
-          </Fold>
-          {strokeFirst && strokeSections}
-        </>}
-        {!shapeMode && !pointMode && ((showInfo && hasSelection) || (picked && !editingBackground)) && (
-          <Fold id="position" title={t("Position and size")}>
-            {showInfo && positionSection}
-            {alignSection}
-          </Fold>
-        )}
-        {!shapeMode && picked && !editingBackground && selection.size > 0 && <Fold id="combine" title={t("Combine")}>{combineSection}</Fold>}
-        {matchShown && <MastersMatch active={active} edited={layer} version={version} onFix={fixMasters} onShow={onOpenGlyph} onError={onError} />}
-        {effects && !hasSelection && !editingBackground && <Fold id="effects" title={t("Effects")}><EffectCards effects={effects} /></Fold>}
-        {!shapeMode && transformSection}
-        {!shapeMode && !pointMode && fitSection}
-        {!shapeMode && dimensionsSection}
-        {!strokeFirst && strokeSections}
-        <Fold id="spacing" title={t("Spacing")} summary={spacingSummary}>{spacingSection}</Fold>
-        {glyphSection && <Fold id="glyph" title={t("Glyph")} summary={[layer.glyph, layer.unicode && `U+${layer.unicode}`].filter(Boolean).join(" · ")} defaultOpen={false}>{glyphSection}</Fold>}
-        {!editingBackground && <Fold id="anchors" title={t("Anchors")} summary={anchors.length ? String(anchors.length) : t("none")} defaultOpen={false}>{anchorsSection}</Fold>}
-        {pluginSection}
-        {variationSection}
-        {imagePanels}
-        {techEntry}
+          </>}
+          {picked && !editingBackground && selection.size > 0 && <Fold id="combine" title={t("Combine")}>{combineSection}</Fold>}
+          {effects && !shapeMode && !hasSelection && !editingBackground && <Fold id="effects" title={t("Effects")}><EffectCards effects={effects} /></Fold>}
+          {transformSection}
+          {!pointMode && fitSection}
+          {dimensionsSection}
+          {pluginSection}
+          {variationSection}
+          {!editingBackground && imagePanels}
+        </Fold>
         </>}
         </aside>
       )}

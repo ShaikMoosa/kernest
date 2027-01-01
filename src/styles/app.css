@@ -2183,6 +2183,27 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 .align-drawn { padding-top: 0; }
 .align-drawn .inspector-buttons { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0; }
 .align-drawn .inspector-buttons .align-btn { width: auto; height: 28px; border: 1px solid var(--k-border-default); background: var(--k-bg-surface); }
+/* Sections that are one line until used, as drawn. */
+.line-head, .line-row, .corner-row, .spacing-actions { display: flex; align-items: center; gap: var(--k-space-8); }
+.line-head .inspector-title { margin: 0; }
+.line-row { padding-block-start: var(--k-space-4); }
+.fill-swatch { width: 16px; height: 16px; border-radius: var(--k-radius-sm); background: var(--k-text-primary); }
+.inspector-fields.corner-row { display: flex; }
+.corner-row .info-field { width: 88px; flex: none; }
+.corner-row select { flex: 1; min-width: 0; }
+.spacing-actions { padding-block-start: var(--k-space-8); }
+.spacing-actions .btn { flex: 1; min-width: 0; }
+.in-a-word { border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); padding: var(--k-space-12) var(--k-space-16); }
+.in-a-word svg { display: block; width: 100%; height: 60px; fill: var(--k-text-primary); }
+.tech-title, .stroke-title { margin: 0; font: inherit; }
+.tech-title .tech-entry::before { content: "›"; color: var(--k-text-secondary); margin-inline-end: var(--k-space-8); }
+.tech-title .tech-entry > .k-caption { margin-inline-start: auto; }
+:root[dir="rtl"] .tech-title .tech-entry::before { content: "‹"; }
+/* The glyph's fields, filled with their names inside. */
+.edit-sidebar .glyph-inspector .info-field { flex: 1 1 0; min-width: 0; flex-direction: row; align-items: center; gap: var(--k-space-8); height: 28px; padding: 0 var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-subtle); }
+.edit-sidebar .glyph-inspector .info-field:focus-within { box-shadow: 0 0 0 1px var(--k-border-focus); }
+.edit-sidebar .glyph-inspector .info-field > span { flex: none; font-size: 11px; }
+.edit-sidebar .glyph-inspector .info-field .text-input { flex: 1 1 0; width: 0; min-width: 0; height: auto; min-height: 0; padding: 0; border: 0; background: transparent; }
 /* Drawn as one line, its parts joined by dots. */
 :root[data-layout="new"] .canvas-status { top: 10px; left: 14px; gap: 0; font-size: 11px; }
 :root[data-layout="new"] .canvas-badge { top: 52px; }

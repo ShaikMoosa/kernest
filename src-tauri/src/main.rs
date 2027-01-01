@@ -305,6 +305,7 @@ fn main() {
             commands::reorder_shapes,
             commands::add_path_part,
             commands::set_path_part,
+            commands::set_corner_parts,
             commands::decompose_parts,
             commands::set_path_stroke,
             commands::set_pen_point,

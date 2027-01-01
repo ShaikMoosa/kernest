@@ -1971,6 +1971,8 @@ export interface Backend {
   setPenPoint(glyph: string, masterId: string, path: number, from: number | null, point: PenPoint | null): Promise<LayerView>;
   expandStrokes(glyph: string, masterId: string): Promise<LayerView>;
   addPixelGlyph(size: number): Promise<DocStatus>;
+  /** A corner part on every corner of these shapes, or (null) none; one undo step. */
+  setCornerParts(glyph: string, masterId: string, paths: number[], part: string | null): Promise<LayerView>;
   addPathPart(glyph: string, masterId: string, part: PathPart): Promise<LayerView>;
   setPathMask(glyph: string, masterId: string, path: number, mask: boolean): Promise<LayerView>;
   setPathName(glyph: string, masterId: string, path: number, name: string): Promise<LayerView>;
@@ -2883,6 +2885,7 @@ const tauriBackend: Backend = {
   expandStrokes: (glyph, masterId) => invoke("expand_strokes", { glyph, masterId }),
   addPixelGlyph: (size) => invoke("add_pixel_glyph", { size }),
   addPathPart: (glyph, masterId, part) => invoke("add_path_part", { glyph, masterId, part }),
+  setCornerParts: (glyph, masterId, paths, part) => invoke("set_corner_parts", { glyph, masterId, paths, part }),
   setPathMask: (glyph, masterId, path, mask) => invoke("set_path_mask", { glyph, masterId, path, mask }),
   setPathName: (glyph, masterId, path, name) => invoke("set_path_name", { glyph, masterId, path, name }),
   hoiView: (glyph, masterId, axis) => invoke("hoi_view", { glyph, masterId, axis }),
@@ -4156,6 +4159,9 @@ const mockBackend: Backend = {
   },
   async reorderShapes() {
     throw "Masks need the desktop app (npm run tauri dev).";
+  },
+  async setCornerParts() {
+    throw "Corner components need the desktop app (npm run tauri dev).";
   },
   async addPathPart() {
     throw "Corner components need the desktop app (npm run tauri dev).";

@@ -2381,6 +2381,22 @@ pub fn set_path_part(
     })
 }
 
+/// A corner part on every corner of the picked shapes, or none, as one change.
+#[tauri::command]
+pub fn set_corner_parts(
+    state: Doc,
+    glyph: String,
+    master_id: String,
+    paths: Vec<usize>,
+    part: Option<String>,
+) -> CmdResult<LayerView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    stroke_edit(doc, &glyph, &master_id, |f| {
+        kernest_core::parts::set_corners(f, &glyph, &master_id, &paths, part.as_deref())
+    })
+}
+
 /// Decompose: the glyph's corner, cap and segment components become outline.
 #[tauri::command]
 pub fn decompose_parts(state: Doc, glyph: String, master_id: String) -> CmdResult<LayerView> {

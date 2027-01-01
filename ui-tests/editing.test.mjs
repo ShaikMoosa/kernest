@@ -165,7 +165,7 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
     await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.9);
     await page.mouse.click(inside.x, inside.y);
     await page.getByText(/\b4 of \d+ points selected/).waitFor({ timeout: 10_000 });
-    const stroke = await page.getByRole("button", { name: "Stroke", exact: true }).boundingBox();
+    const stroke = await page.getByRole("heading", { name: "Stroke", exact: true }).boundingBox();
     assert.ok(stroke.y + stroke.height < await page.evaluate(() => innerHeight), "Stroke shows without scrolling");
     // Away from the click, so the two presses aren't read as a double-click.
     const grab = { x: inside.x - 30, y: inside.y };
@@ -891,4 +891,39 @@ test("the shape panel is ordered as drawn, and changes go to every master", { ti
   await name.press("Enter");
   await panel.getByRole("heading", { name: "Crossbar" }).waitFor();
   assert.deepEqual(app.errors, []);
+});
+
+test("sections read in the drawn order", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    const panel = page.locator(".edit-sidebar");
+    await panel.waitFor();
+    const headings = () => panel.locator("h3:visible").allInnerTexts().then((all) => all.map((x) => x.split("\n")[0].trim()));
+    await page.waitForFunction(() => document.querySelector(".edit-sidebar .inspector-head")?.textContent.includes("nothing selected"));
+    assert.deepEqual(await headings(), ["Spacing", "Glyph", "Anchors", "Colour", "Guides", "In a word", "Font tech", "More"]);
+    await panel.locator(".in-a-word svg path").first().waitFor();
+    await panel.getByRole("button", { name: "Centre" }).click();
+    const right = panel.getByRole("textbox", { name: "Right", exact: true });
+    await page.waitForFunction(() => {
+      const value = (name) => document.querySelector(`.edit-sidebar input[aria-label="${name}"]`)?.value;
+      return value("Left") === value("Right");
+    });
+    await panel.getByRole("button", { name: "Same as I" }).isVisible();
+    assert.ok(await right.inputValue());
+    // A whole shape.
+    await page.locator(".shapes-panel").getByText("Path 3", { exact: true }).click();
+    await panel.getByRole("group", { name: "Changes go to" }).waitFor();
+    await panel.getByRole("heading", { name: "Fill" }).waitFor();
+    assert.deepEqual(await headings(), ["Position and size", "Fill", "Stroke", "Corners", "Effects", "Spacing", "Glyph", "Anchors", "Font tech", "More"]);
+    const round = panel.getByRole("textbox", { name: "Round", exact: true });
+    const count = async () => (await app.invoke("glyph_layer", { glyph: "H", masterId: "m01" })).paths[2].nodes.length;
+    const points = await count();
+    await round.fill("20");
+    await round.press("Enter");
+    await eventually(async () => assert.ok(await count() > points));
+  } finally {
+    await app.close();
+  }
 });
