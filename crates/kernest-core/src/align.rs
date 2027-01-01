@@ -594,7 +594,7 @@ mod tests {
             unreachable!()
         };
         assert_eq!((p.nodes[2].y, p.nodes[3].y), (500.0, 500.0));
-        assert_eq!(p.nodes[0].y, 0.0, "unselected nodes stay");
+        assert_eq!(p.nodes[0].y, 0.0, "unselected points stay");
         assert_eq!(layer.anchors[0].y, 500.0);
         // A single path to the glyph's width (right edge at 600).
         align(&font, &mut layer, &whole(&[1]), Op::Right, Some(600.0));
@@ -627,8 +627,8 @@ mod tests {
             unreachable!()
         };
         assert_eq!(p.nodes[3].y, 0.0);
-        assert_eq!(p.nodes[2].y, 0.0, "the handle moved with its node");
-        assert_eq!(p.nodes[1].y, 100.0, "the other node's handle stays");
+        assert_eq!(p.nodes[2].y, 0.0, "the handle moved with its point");
+        assert_eq!(p.nodes[1].y, 100.0, "the other point's handle stays");
     }
 
     /// SMO-483: the component's `origin` anchor lands on the node.

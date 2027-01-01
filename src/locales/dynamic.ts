@@ -131,7 +131,7 @@ export const DYNAMIC_KEYS = [
   "Ensure font has overlaps bit set correctly.",
   "Family & metrics", "Scripts & glyph sets", "Masters & axes", "Review & create",
   "Single style", "1 master", "Light to Bold · 2 masters", "Weight × Width", "4 masters", "Define axes yourself",
-  "Corner node", "Smooth node", "Hints and zones", "Foreground stroke", "Background layer", "Canvas", "Kerning negative", "Kerning positive",
+  "Corner point", "Smooth point", "Hints and zones", "Foreground stroke", "Background layer", "Canvas", "Kerning negative", "Kerning positive",
   "Small", "Medium", "Large", "Units per em", "x-height", "Cap height", "Ascender", "Descender", "Min", "Default", "Max",
   "Glyphs", "Editing", "Text", "Double-click a glyph to start drawing",
   "Every glyph lives in the Glyphs tab. Open a glyph to work on its outline.",

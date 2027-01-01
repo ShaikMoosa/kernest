@@ -1837,9 +1837,9 @@ impl FromStr for Node {
         let mut it = s.split_whitespace();
         let mut num = |what: &str| -> Result<f64, String> {
             it.next()
-                .ok_or_else(|| format!("node \"{s}\" is missing {what}"))?
+                .ok_or_else(|| format!("point \"{s}\" is missing {what}"))?
                 .parse::<f64>()
-                .map_err(|_| format!("node \"{s}\" has an invalid {what}"))
+                .map_err(|_| format!("point \"{s}\" has an invalid {what}"))
         };
         let x = num("x")?;
         let y = num("y")?;
@@ -1849,14 +1849,14 @@ impl FromStr for Node {
             Some("curve") => NodeKind::Curve,
             Some("qcurve") => NodeKind::QCurve,
             Some("offcurve") => NodeKind::OffCurve,
-            other => return Err(format!("node \"{s}\" has unknown kind {other:?}")),
+            other => return Err(format!("point \"{s}\" has unknown kind {other:?}")),
         };
         let (mut smooth, mut g2) = (false, false);
         for flag in rest {
             match flag {
                 "smooth" => smooth = true,
                 "g2" => g2 = true,
-                other => return Err(format!("node \"{s}\" has unknown flag \"{other}\"")),
+                other => return Err(format!("point \"{s}\" has unknown flag \"{other}\"")),
             }
         }
         Ok(Node {

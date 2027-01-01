@@ -728,7 +728,7 @@ fn compiled_point(
     let node = paths
         .get(p)
         .and_then(|path| path.nodes.get(n))
-        .ok_or("a hint uses a node this style's outline doesn't have")?;
+        .ok_or("a hint uses a point this style's outline doesn't have")?;
     let on = node.kind != NodeKind::OffCurve;
     let (x, y) = (node.x.round() as i32, node.y.round() as i32);
     let near = |i: &usize| {
@@ -758,7 +758,7 @@ fn compiled_point(
                 .flatten()
         })
         .ok_or(if on {
-            "a hint's node isn't in the exported outline"
+            "a hint's point isn't in the exported outline"
         } else {
             "a hint is on a handle, which the TrueType outline doesn't keep"
         })
@@ -1001,7 +1001,7 @@ fn glyph_program(
                 TtHintKind::Stem | TtHintKind::Align => {
                     let t = find(
                         step.target
-                            .ok_or("a stem or align hint has no second node")?,
+                            .ok_or("a stem or align hint has no second point")?,
                     )?;
                     if h.kind == TtHintKind::Stem && !touched.contains(&o) {
                         anchor(&mut asm, cvt, o, TtRounding::Round, None, None);
@@ -1058,11 +1058,11 @@ fn glyph_program(
                 TtHintKind::Interpolate => {
                     let r1 = find(
                         h.other1
-                            .ok_or("an interpolate hint has no reference nodes")?,
+                            .ok_or("an interpolate hint has no reference points")?,
                     )?;
                     let r2 = find(
                         h.other2
-                            .ok_or("an interpolate hint has no reference nodes")?,
+                            .ok_or("an interpolate hint has no reference points")?,
                     )?;
                     asm.push(&[r1]);
                     asm.op(SRP1, 1);
@@ -1081,9 +1081,9 @@ fn glyph_program(
                     touched.insert(o);
                 }
                 TtHintKind::Diagonal => {
-                    let t = find(h.target.ok_or("a diagonal hint needs four nodes")?)?;
-                    let mut c = find(h.other1.ok_or("a diagonal hint needs four nodes")?)?;
-                    let mut d = find(h.other2.ok_or("a diagonal hint needs four nodes")?)?;
+                    let t = find(h.target.ok_or("a diagonal hint needs four points")?)?;
+                    let mut c = find(h.other1.ok_or("a diagonal hint needs four points")?)?;
+                    let mut d = find(h.other2.ok_or("a diagonal hint needs four points")?)?;
                     let at = |i: usize| (f64::from(points[i].0), f64::from(points[i].1));
                     let dist = |a: usize, b: usize| {
                         let (p, q) = (at(a), at(b));
@@ -1096,14 +1096,14 @@ fn glyph_program(
                     let (a, b) = (at(o), at(t));
                     let len = (b.0 - a.0).hypot(b.1 - a.1);
                     if len == 0.0 {
-                        return Err("a diagonal hint's first two nodes are in the same place");
+                        return Err("a diagonal hint's first two points are in the same place");
                     }
                     // Across the edge, nodes move along the hint's direction: that only
                     // works when the edge isn't close to running along that direction.
                     let across = (-(b.1 - a.1) / len, (b.0 - a.0) / len);
                     let along = if horizontal { across.1 } else { across.0 };
                     if along.abs() < 0.25 {
-                        return Err("a diagonal hint's edge is too close to the direction it moves nodes in");
+                        return Err("a diagonal hint's edge is too close to the direction it moves points in");
                     }
                     // "TTFDontPreserveDiagonals": two plain distances, measured
                     // along the axis, which lets the angle change and is smaller.

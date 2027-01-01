@@ -288,7 +288,7 @@ pub fn set_curve(
     if next_up(font, &l.master_id, axis).is_none() {
         return Err("There is no master further up this axis to interpolate to.".into());
     }
-    node_at(l, path, node).ok_or("No node at that position.")?;
+    node_at(l, path, node).ok_or("No point at that position.")?;
     if let Some(HoiKind::Through { x, y }) | Some(HoiKind::Rotation { center: [x, y], .. }) = &kind
     {
         if !x.is_finite() || !y.is_finite() {

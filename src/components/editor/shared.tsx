@@ -106,7 +106,7 @@ export const focusFirstItem = (menu: HTMLDivElement | null) => menu?.querySelect
 /** SMO-44 · "5 nodes · 2 paths" (and handles when only handles are selected). */
 export function countLabel(c: { nodes: number; handles: number; paths: number }): string {
   const parts: string[] = [];
-  if (c.nodes) parts.push(tn(c.nodes, "{n} node", "{n} nodes"));
+  if (c.nodes) parts.push(tn(c.nodes, "{n} point", "{n} points"));
   if (c.handles && !c.nodes) parts.push(tn(c.handles, "{n} handle", "{n} handles"));
   if (c.paths) parts.push(tn(c.paths, "{n} path", "{n} paths"));
   return parts.join(" · ");
@@ -148,15 +148,15 @@ export function hoiAt(kind: HoiKind | null, p0: [number, number], p1: [number, n
 export function hint(tool: Tool, lasso = false): string {
   switch (tool) {
     case "select": return lasso
-      ? t("Draw around nodes to select them · Shift adds, Ctrl removes · Alt+drag for a rectangle · drag to move · Shift+V switches")
+      ? t("Draw around points to select them · Shift adds, Ctrl removes · Alt+drag for a rectangle · drag to move · Shift+V switches")
       : t("Click or drag to select · Shift adds, Ctrl removes · Alt+drag for a lasso · drag to move · arrows nudge (Shift ×10) · Enter smooth/corner · Delete removes");
     case "pen": return t("Click for corners, drag for curves · click the first point to close · Esc ends the path");
     case "pencil": return t("Draw freehand to make a path · end near the start to close it · Esc cancels");
     case "rect": return t("Drag to draw a rectangle · Shift for a square");
     case "pixel": return t("Click a grid cell to add or remove a pixel · drag to paint");
     case "annotate": return t("Pick a mark in the palette and click to place it · select to move or delete");
-    case "hoi": return t("Drag a node's midpoint knob to curve its way to the next master · click a node to choose the curve type");
-    case "tt": return t("Click a node, Shift+click more, then press A, S, F, G or E · click a hint to select it · Delete removes it");
+    case "hoi": return t("Drag a point's midpoint knob to curve its way to the next master · click a point to choose the curve type");
+    case "tt": return t("Click a point, Shift+click more, then press A, S, F, G or E · click a hint to select it · Delete removes it");
     case "ellipse": return t("Drag to draw an ellipse · Shift for a circle");
     case "knife": return t("Drag a line across the outline to cut paths · Esc cancels");
     case "measure": return t("Drag a line across the outline to measure distances and angles · Esc clears");

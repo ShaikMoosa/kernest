@@ -204,7 +204,7 @@ export default function App() {
   useEffect(() => {
     if (hintEdit > shownHintEdit.current && hintCount > 0) {
       shownHintEdit.current = hintEdit;
-      setToast({ kind: "info", text: tn(hintCount, "Removed 1 TrueType hint: the edit renumbered its nodes. Undo brings it back.", "Removed {n} TrueType hints: the edit renumbered their nodes. Undo brings them back.") });
+      setToast({ kind: "info", text: tn(hintCount, "Removed 1 TrueType hint: the edit renumbered its points. Undo brings it back.", "Removed {n} TrueType hints: the edit renumbered their points. Undo brings them back.") });
     }
   }, [hintEdit, hintCount]);
   // SMO-69: automatic backups while there are unsaved changes (Settings › User).

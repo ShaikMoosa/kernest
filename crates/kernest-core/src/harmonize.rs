@@ -170,13 +170,13 @@ pub fn toggle_super_smooth(layer: &mut Layer, nodes: &[[usize; 2]]) -> Result<us
     let mut picks: Vec<(usize, usize)> = Vec::new();
     for &[pi, ni] in nodes {
         let p = paths.get(pi).ok_or("No path at that position.")?;
-        let n = p.nodes.get(ni).ok_or("No node at that position.")?;
+        let n = p.nodes.get(ni).ok_or("No point at that position.")?;
         if n.on_curve() && !p.locked && cubic_neighbours(p, ni).is_some() {
             picks.push((pi, ni));
         }
     }
     if picks.is_empty() {
-        return Err("Super-smooth nodes need a curve on both sides.".into());
+        return Err("Super-smooth points need a curve on both sides.".into());
     }
     let mut paths = paths;
     let turn_on = !picks.iter().all(|&(pi, ni)| paths[pi].nodes[ni].g2);
@@ -304,7 +304,7 @@ mod tests {
         lined.shapes.push(Shape::Path(p));
         assert_eq!(
             toggle_super_smooth(&mut lined, &[[0, 3]]),
-            Err("Super-smooth nodes need a curve on both sides.".into())
+            Err("Super-smooth points need a curve on both sides.".into())
         );
     }
 

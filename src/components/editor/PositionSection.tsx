@@ -131,8 +131,8 @@ export function PositionSection({
           const put = (next: typeof paths) => { setPaths(next); commit(next); };
           return (
             <>
-              <MetricField onInvalid={onError} label="ΔX" title={t("The handle's offset from its node")} value={h.dx} onCommit={(v) => put(setHandleOffset(paths, one[0], one[1], v, h.dy))} />
-              <MetricField onInvalid={onError} label="ΔY" title={t("The handle's offset from its node")} value={h.dy} onCommit={(v) => put(setHandleOffset(paths, one[0], one[1], h.dx, v))} />
+              <MetricField onInvalid={onError} label="ΔX" title={t("The handle's offset from its point")} value={h.dx} onCommit={(v) => put(setHandleOffset(paths, one[0], one[1], v, h.dy))} />
+              <MetricField onInvalid={onError} label="ΔY" title={t("The handle's offset from its point")} value={h.dy} onCommit={(v) => put(setHandleOffset(paths, one[0], one[1], h.dx, v))} />
               <MetricField onInvalid={onError} label={t("Length")} title={t("How long the handle is. A length you type keeps its direction.")} decimals value={h.length} onCommit={(v) => put(setHandleLength(paths, one[0], one[1], v))} />
             </>
           );

@@ -2,8 +2,8 @@ import type { Appearance, CanvasElement } from "./backend";
 import type { ThemePref } from "./theme";
 
 export const COLOR_FIELDS: { id: CanvasElement; label: string; token: string }[] = [
-  { id: "cornerNode", label: "Corner node", token: "--k-editor-node-corner" },
-  { id: "smoothNode", label: "Smooth node", token: "--k-editor-node-smooth" },
+  { id: "cornerNode", label: "Corner point", token: "--k-editor-node-corner" },
+  { id: "smoothNode", label: "Smooth point", token: "--k-editor-node-smooth" },
   { id: "zones", label: "Hints and zones", token: "--k-editor-hint-color" },
   { id: "stroke", label: "Foreground stroke", token: "--k-editor-outline" },
   { id: "background", label: "Background layer", token: "--k-editor-background-layer" },

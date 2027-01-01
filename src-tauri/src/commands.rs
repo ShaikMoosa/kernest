@@ -1768,7 +1768,7 @@ fn apply_path_edit(
         }
         "open-corner" => {
             let [n] = nodes else {
-                return Err("Pick a node.".into());
+                return Err("Pick a point.".into());
             };
             pathops::open_corner(layer, n[0], n[1])?;
             Ok(true)
@@ -1776,7 +1776,7 @@ fn apply_path_edit(
         "reconnect-nodes" => Ok(pathops::reconnect_nodes(layer, only) > 0),
         "connect-nodes" => {
             let [a, b] = nodes else {
-                return Err("Pick two nodes.".into());
+                return Err("Pick two points.".into());
             };
             pathops::connect_nodes(layer, (a[0], a[1]), (b[0], b[1]))?;
             Ok(true)
@@ -1784,7 +1784,7 @@ fn apply_path_edit(
         "close-open-paths" => Ok(pathops::close_open_paths(layer, only) > 0),
         "make-node-first" => {
             let [n] = nodes else {
-                return Err("Pick a node.".into());
+                return Err("Pick a point.".into());
             };
             pathops::make_node_first(layer, n[0], n[1])?;
             Ok(true)
@@ -1804,7 +1804,7 @@ fn apply_path_edit(
         }
         "super-smooth" => {
             if nodes.is_empty() {
-                return Err("Pick a node.".into());
+                return Err("Pick a point.".into());
             }
             Ok(kernest_core::harmonize::toggle_super_smooth(layer, nodes)? > 0)
         }
@@ -4265,7 +4265,7 @@ mod path_edit_tests {
                     kernest_core::harmonize::g2_position(&p, i).is_some()
                 }
             })
-            .expect("a smooth curve node in O");
+            .expect("a smooth curve point in O");
         let r = path_edit_in(&mut doc, "O", "m01", "super-smooth", None, &[[0, ni]], &[]).unwrap();
         assert!(r.layer.paths[0].nodes[ni].g2);
         // Every master gets the flag, so the glyph still interpolates.

@@ -158,7 +158,7 @@ export function TtPanel(p: Props) {
             </div>
           )}
           <div className="tt-card-row">
-            {!!sel.target && <button type="button" className="btn btn-secondary btn-sm" title={t("Swaps the first and second node")} disabled={p.locked} onClick={p.onReverse}>{t("Reverse")}</button>}
+            {!!sel.target && <button type="button" className="btn btn-secondary btn-sm" title={t("Swaps the first and second point")} disabled={p.locked} onClick={p.onReverse}>{t("Reverse")}</button>}
             {sel.kind === "stem" && (
               <button type="button" className="btn btn-secondary btn-sm" title={sel.triple ? t("Takes the three stems apart") : t("Shift+click two more stems first: the three keep at least a pixel between them")} disabled={p.locked || (!sel.triple && !p.canTriple)} onClick={p.onTriple}>
                 {sel.triple ? t("Remove triple hint") : t("Make triple hint")}
@@ -167,7 +167,7 @@ export function TtPanel(p: Props) {
           </div>
         </section>
       ) : (
-        <p className="k-caption muted">{t("A Snap · S Stem · F Shift · G Interpolate · E Delta. Pick nodes, Shift+click for more.")}</p>
+        <p className="k-caption muted">{t("A Snap · S Stem · F Shift · G Interpolate · E Delta. Pick points, Shift+click for more.")}</p>
       )}
       <div className="tt-card-row">
         <button type="button" className="btn btn-secondary btn-sm" title={t("Replaces this glyph's hints with Snap and Stem hints to start from")} disabled={p.locked} onClick={p.onAutohint}>{t("Autohint glyph")}</button>

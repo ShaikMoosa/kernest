@@ -1062,3 +1062,32 @@ test("the Glyphs and Parts tabs are laid out as drawn", async () => {
     await app.close();
   }
 });
+
+test("one point shows the drawn panel", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    // A round letter: its points have two handles.
+    await page.locator(".edit-left:visible .segment", { hasText: "Glyphs" }).click();
+    await page.locator('.text-glyphs:visible button[title="Open o"]').click();
+    const side = page.locator(".edit-sidebar:visible");
+    const points = page.locator("svg.canvas:visible circle.node-smooth");
+    await points.first().waitFor();
+    const boxes = [];
+    for (const point of await points.all()) boxes.push(await point.boundingBox());
+    const top = boxes.reduce((a, b) => (b.y < a.y ? b : a));
+    await page.mouse.click(top.x + top.width / 2, top.y + top.height / 2);
+    await side.getByRole("heading", { level: 2, name: "1 point", exact: true }).waitFor({ timeout: 10_000 });
+    const heads = await side.locator("h3:visible").allInnerTexts();
+    assert.deepEqual(heads.slice(0, 5).map((h) => h.split("\n")[0]), ["Point", "Curve", "Corners", "Path", "Measure"]);
+    for (const name of ["X", "Y", "Handle in", "Handle out"]) await side.getByRole("textbox", { name, exact: true }).waitFor();
+    await side.getByRole("slider", { name: "Tightness" }).waitFor();
+    assert.equal(await side.getByRole("button", { name: "Distribute horizontally" }).count(), 0, "align is under More");
+    await side.getByRole("button", { name: "More", exact: true }).click();
+    await side.locator(".align-btn").first().waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

@@ -1,6 +1,6 @@
 import { backend, type LayerView } from "../../lib/backend";
 import { type EditPath } from "../../lib/outline";
-import { t } from "../../lib/i18n";
+import { t, tn } from "../../lib/i18n";
 import { wholePaths } from "../../lib/eraseNodes";
 import { pathNodeKeys } from "../../lib/editTools";
 import { Comp } from "../editor/shared";
@@ -99,6 +99,7 @@ export function ShapesPanel({
                       }
                     }}><bdi>{label}</bdi></button>
                     )}
+                    {s.kind === "path" && p && [...selection].some((k) => k.startsWith(`${s.index}:`)) && <span className="k-caption muted">{tn(p.nodes.filter((n) => n.kind !== "offcurve").length, "{n} point", "{n} points")}</span>}
                     {p?.mask && <span className="pill pill-group">{t("mask")}</span>}
                     {p?.stroke && <span className="pill pill-group">{t("stroke")}</span>}
                     {p?.locked && <span className="k-caption muted">🔒</span>}

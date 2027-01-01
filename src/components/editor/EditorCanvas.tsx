@@ -648,7 +648,7 @@ export function EditorCanvas({
         {paths.some((p) => p.mask) && <path d={pathsToSvg(paths.filter((p) => p.mask))} className="mask-outline" fill="none" strokeWidth={1.5 / view.s} pointerEvents="none" />}
         {showExtraNodes && !editingBackground && (layer.extraNodes ?? []).map((n, i) => (
           <circle key={`xn${i}`} cx={n.x} cy={n.y} r={4.5 / view.s} className="extra-node" strokeWidth={1.5 / view.s} pointerEvents="none">
-            <title>{t("Extra node: right-click to add a corner component")}</title>
+            <title>{t("Extra point: right-click to add a corner component")}</title>
           </circle>
         ))}
         {(layer.parts ?? []).map((pt, i) => {

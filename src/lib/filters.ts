@@ -52,7 +52,7 @@ export function filterTitle(name: FilterName): string {
 /** What the filter does, in a sentence. */
 export function filterNote(name: FilterName): string {
   switch (name) {
-    case "round-corners": return t("Rounds sharp corners with a curve of this radius. Every master keeps the same number of nodes.");
+    case "round-corners": return t("Rounds sharp corners with a curve of this radius. Every master keeps the same number of points.");
     case "offset-curve": return t("Moves the outline outwards or inwards. Make stroke turns a path into a filled band.");
     case "transformations": return t("Moves, scales, rotates and skews the drawing. Locked paths stay put.");
     case "extrude": return t("Sweeps the outline in a direction, like a shadow or a 3D block, and merges the result.");

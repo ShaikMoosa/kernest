@@ -23,29 +23,29 @@ pub fn problem(hint: &crate::TtHint, layer: &Layer) -> Option<String> {
                 .all(|&(ppem, shift)| (1..=255).contains(&ppem) && shift.abs() <= 8.0),
             "A delta's sizes must be 1 to 255 pixels, and its shifts at most 8 pixels either way.",
         ),
-        Stem => needs(hint.target.is_some(), "A stem hint needs two nodes."),
-        Align => needs(hint.target.is_some(), "An align hint needs two nodes."),
+        Stem => needs(hint.target.is_some(), "A stem hint needs two points."),
+        Align => needs(hint.target.is_some(), "An align hint needs two points."),
         Interpolate => needs(
             hint.other1.is_some() && hint.other2.is_some(),
-            "An interpolate hint needs a node and two reference nodes.",
+            "An interpolate hint needs a point and two reference points.",
         ),
         Diagonal => needs(
             hint.target.is_some() && hint.other1.is_some() && hint.other2.is_some(),
-            "A diagonal hint needs four nodes.",
+            "A diagonal hint needs four points.",
         ),
     };
     if missing.is_some() {
         return missing;
     }
     if !hint.is_valid_on(layer) {
-        return Some("A hint uses a node that isn't on this layer.".into());
+        return Some("A hint uses a point that isn't on this layer.".into());
     }
     let nodes: Vec<_> = hint.nodes().collect();
     let mut unique = nodes.clone();
     unique.sort_unstable();
     unique.dedup();
     if unique.len() != nodes.len() {
-        return Some("A hint can't use the same node twice.".into());
+        return Some("A hint can't use the same point twice.".into());
     }
     None
 }
@@ -630,12 +630,12 @@ mod tests {
         half.target = None;
         assert!(set_hints(&font, "H", &key, vec![half])
             .unwrap_err()
-            .contains("two nodes"));
+            .contains("two points"));
         let mut twice = stem(0);
         twice.target = Some([0, 0]);
         assert!(set_hints(&font, "H", &key, vec![twice])
             .unwrap_err()
-            .contains("same node"));
+            .contains("same point"));
         let mut far = stem(0);
         far.target = Some([5, 0]);
         assert!(set_hints(&font, "H", &key, vec![far])

@@ -213,7 +213,7 @@ export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph, onU
   ];
   const kindChips: [GlyphKind, string][] = [
     ["missing", t("On one side only")],
-    ["structure", t("Paths, nodes or components")],
+    ["structure", t("Paths, points or components")],
     ["outline", t("Outline moved")],
     ["width", t("Width")],
   ];
@@ -310,8 +310,8 @@ export function CompareDialog({ report, currentFamily, onClose, onOpenGlyph, onU
                       {onUse && <th rowSpan={2}>{t("Width")}</th>}
                     </tr>
                     <tr>
-                      <th className="num">{t("Paths")}</th><th className="num">{t("Nodes")}</th><th className="num">{t("Components")}</th><th className="num">{t("Width")}</th>
-                      <th className="num">{t("Paths")}</th><th className="num">{t("Nodes")}</th><th className="num">{t("Components")}</th><th className="num">{t("Width")}</th>
+                      <th className="num">{t("Paths")}</th><th className="num">{t("Points")}</th><th className="num">{t("Components")}</th><th className="num">{t("Width")}</th>
+                      <th className="num">{t("Paths")}</th><th className="num">{t("Points")}</th><th className="num">{t("Components")}</th><th className="num">{t("Width")}</th>
                     </tr>
                   </thead>
                   <tbody>

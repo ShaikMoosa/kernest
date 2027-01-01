@@ -3465,9 +3465,9 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
       if (m.node && !editingBackground) {
         rule();
         add(cmd(t("Open Corner"), "open-corner"));
-        add(cmd(t("Make Node First"), "make-node-first"));
-        if (selection.size === 2) add(cmd(t("Connect Nodes"), "connect-nodes"));
-        add(cmd(t("Reconnect Nodes"), "reconnect-nodes"));
+        add(cmd(t("Make Point First"), "make-node-first"));
+        if (selection.size === 2) add(cmd(t("Connect Points"), "connect-nodes"));
+        add(cmd(t("Reconnect Points"), "reconnect-nodes"));
         add(cmd(t("Close Open Paths"), "close-open-paths"));
         add(cmd(t("Reverse Selected Contours"), "reverse-contours"));
         add(cmd(t("Tidy up Paths"), "tidy-up"));
@@ -3528,7 +3528,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
       if (selection.size === 2) {
         const [from, to] = [...selection].map((k) => { const [pi, ni] = parseKey(k); return paths[pi].nodes[ni]; });
         const angle = Math.round((Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI * 100) / 100;
-        add({ label: t("Add Guide Through These Nodes"), onSelect: () => addGuideAt(from.x, from.y, angle) });
+        add({ label: t("Add Guide Through These Points"), onSelect: () => addGuideAt(from.x, from.y, angle) });
       }
       add({ label: t("Add Horizontal Guide"), onSelect: () => addGuideAt(m.wx, m.wy, 0) });
       add({ label: t("Add Vertical Guide"), onSelect: () => addGuideAt(m.wx, m.wy, 90) });
@@ -3560,7 +3560,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         <button type="button" className="btn btn-secondary btn-sm" onClick={onClearBackgrounds}>{t("Clear in selected glyphs")}</button>
       </div>
       <label className="switch-row">
-        <span className="k-body">{t("Show background nodes")}</span>
+        <span className="k-body">{t("Show background points")}</span>
         <input type="checkbox" role="switch" className="switch" checked={showBackgroundNodes} aria-checked={showBackgroundNodes} onChange={() => onToggleView?.("backgroundNodes")} />
       </label>
       <label className="switch-row">
@@ -3805,24 +3805,24 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
       );
     }
       const kinds: [Parameters<typeof makeHints>[0] | "delta", string, string][] = [
-        ["anchor", t("Snap (A)"), t("Snaps each node to the pixel grid or its zone")],
-        ["stem", t("Stem (S)"), t("Keeps the distance between two nodes even (nodes in pairs)")],
-        ["align", t("Shift (F)"), t("Moves the other nodes with the first")],
-        ["interpolate", t("Interpolate (G)"), t("Keeps the free node's place between the other two (3 nodes)")],
-        ["diagonal", t("Diagonal"), t("A stem at an angle: two nodes of one edge, then two of the other (4 nodes)")],
-        ["delta", t("Delta (E)"), t("Moves nodes at chosen sizes only")],
+        ["anchor", t("Snap (A)"), t("Snaps each point to the pixel grid or its zone")],
+        ["stem", t("Stem (S)"), t("Keeps the distance between two points even (points in pairs)")],
+        ["align", t("Shift (F)"), t("Moves the other points with the first")],
+        ["interpolate", t("Interpolate (G)"), t("Keeps the free point's place between the other two (3 points)")],
+        ["diagonal", t("Diagonal"), t("A stem at an angle: two points of one edge, then two of the other (4 points)")],
+        ["delta", t("Delta (E)"), t("Moves points at chosen sizes only")],
       ];
     return (
       <>
         <div className="annot-palette hoi-panel tt-panel" role="toolbar" aria-label={t("TrueType hints")}>
           <fieldset className="segmented tt-axis" aria-label={t("Hint direction")}>
-            <button type="button" aria-pressed={horizontal} className={`segment${horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes up and down")} onClick={() => { setTtAxis("y"); setTtSelHint(null); setTtAlso([]); }}>Y</button>
-            <button type="button" aria-pressed={!horizontal} className={`segment${!horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes sideways")} onClick={() => { setTtAxis("x"); setTtSelHint(null); setTtAlso([]); }}>X</button>
+            <button type="button" aria-pressed={horizontal} className={`segment${horizontal ? " is-selected" : ""}`} title={t("Hints that move points up and down")} onClick={() => { setTtAxis("y"); setTtSelHint(null); setTtAlso([]); }}>Y</button>
+            <button type="button" aria-pressed={!horizontal} className={`segment${!horizontal ? " is-selected" : ""}`} title={t("Hints that move points sideways")} onClick={() => { setTtAxis("x"); setTtSelHint(null); setTtAlso([]); }}>X</button>
           </fieldset>
           {kinds.map(([kind, label, help]) => (
             <button key={kind} type="button" className="btn btn-secondary btn-sm" title={help} disabled={(kind === "delta" ? !picked.length : !canMake(kind, picked.length)) || !!layer.glyphLocked} onClick={() => addTt(kind)}>{label}</button>
           ))}
-          <span className="k-caption muted">{tn(picked.length, "1 node picked", "{n} nodes picked")}</span>
+          <span className="k-caption muted">{tn(picked.length, "1 point picked", "{n} points picked")}</span>
         </div>
         {card}
       </>
@@ -3911,7 +3911,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   );
   const viewControls = (
     <ViewControls
-      toggles={([["nodes", "Nodes", showNodes], ["metrics", "Metrics", showMetrics], ["metricNames", "Metric names", metricNames], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground], ["neighbours", "Neighbouring letters", neighboursOn], ["ascender", "Ascender line", ascenderLine]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
+      toggles={([["nodes", "Points", showNodes], ["metrics", "Metrics", showMetrics], ["metricNames", "Metric names", metricNames], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground], ["neighbours", "Neighbouring letters", neighboursOn], ["ascender", "Ascender line", ascenderLine]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
       onToggle={(id) => (id === "metricNames" ? toggleMetricNames() : id === "neighbours" ? toggleNeighbours() : id === "ascender" ? toggleAscenderLine() : onToggleView?.(id))} showSidebar={showSidebar} onToggleSidebar={onToggleSidebar} showPreview={showPreview} onTogglePreview={onTogglePreview}
       zoom={view.s} onZoom={(f) => { const a = drawingArea(); if (a) zoomAt(f, a.cx, a.h / 2); }} onFit={fit} onActualSize={() => runCommand("zoom-actual")}
           onSelectionZoom={() => runCommand("zoom-selection")}
@@ -4169,6 +4169,26 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   const nothing = !hasSelection && !colourPaint && !editingBackground;
   const pickedPaths = [...new Set([...selection].map((k) => parseKey(k)[0]))];
   const cornerNames = [...new Set((layer.parts ?? []).filter((p) => p.kind === "corner" && pickedPaths.includes(p.path)).map((p) => p.glyph))];
+  /** The name of the shape the picked points are on, when they share one. */
+  const pointShape = pointMode && pickedPaths.length === 1 ? paths[pickedPaths[0]]?.name : undefined;
+  // One picked point takes a corner part of its own; more take one on every corner of their paths.
+  const onePoint = pointMode && selection.size === 1 ? parseKey([...selection][0]) : null;
+  const partAt = onePoint ? (layer.parts ?? []).findIndex((p) => p.kind === "corner" && p.path === onePoint[0] && p.node === onePoint[1]) : -1;
+  const pickCorner = (name: string | null) => {
+    if (!onePoint) { strokeCall(() => backend.setCornerParts(glyph, masterId, pickedPaths, name)); return; }
+    const old = layer.parts?.[partAt];
+    if (old) strokeCall(() => backend.setPathPart(glyph, masterId, partAt, name ? { ...old, glyph: name } : null));
+    else if (name) strokeCall(() => backend.addPathPart(glyph, masterId, { kind: "corner", glyph: name, path: onePoint[0], node: onePoint[1] }));
+  };
+  const cornersSection = (part: string, onPart: (name: string | null) => void) => (
+    <CornersSection part={part} parts={glyphs.map((g) => g.name).filter((n) => n.startsWith("_corner"))}
+      disabled={!!layer.glyphLocked} onInvalid={onError}
+      onRound={effects && ((radius) => { effects.onApply("round-corners", { radius, paths: pickedPaths }, [glyph], everyMaster).catch(onError); })}
+      onPart={onPart}>
+      {cornerParts}
+    </CornersSection>
+  );
+  const pointCorners = pointMode && cornersSection(onePoint ? layer.parts?.[partAt]?.glyph ?? "" : cornerNames.length === 1 ? cornerNames[0] : "", pickCorner);
   const letter = layer.unicode ? String.fromCodePoint(parseInt(layer.unicode, 16)) : "";
   /** Whether the panel is showing its main view on Masters, where the masters are checked. */
   const matchShown = split && showSidebar && !stretching && !(trying && effects) && !picture && !tech;
@@ -4593,8 +4613,8 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           {renaming !== null && renaming === namedPath
             ? <ShapeName autoFocus name={paths[namedPath].name ?? ""} placeholder={t("Path {n}", { n: namedPath + 1 })} disabled={!!layer.glyphLocked}
                 onRename={(name) => renamePath(namedPath, name)} onDone={() => setRenaming(null)} />
-            : <h2 className="k-title" title={namedPath !== null ? t("Double-click to rename") : undefined} onDoubleClick={() => { if (namedPath !== null && !layer.glyphLocked) setRenaming(namedPath); }}><bdi>{colourPaint ? t("Colour {n}", { n: colourNumber }) : namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>}
-          <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : oneComp ? t("part in {glyph}", { glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : [layer.unicode ? `U+${layer.unicode}` : t("unencoded"), nothing && t("nothing selected")].filter(Boolean).join(" · ")}</span>
+            : <h2 className="k-title" title={namedPath !== null ? t("Double-click to rename") : undefined} onDoubleClick={() => { if (namedPath !== null && !layer.glyphLocked) setRenaming(namedPath); }}><bdi>{colourPaint ? t("Colour {n}", { n: colourNumber }) : namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : pointMode ? tn(selection.size, "{n} point", "{n} points") : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>}
+          <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : oneComp ? t("part in {glyph}", { glyph: layer.glyph }) : pointShape ? t("on the {shape} of {glyph}", { shape: pointShape.toLocaleLowerCase(), glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : [layer.unicode ? `U+${layer.unicode}` : t("unencoded"), nothing && t("nothing selected")].filter(Boolean).join(" · ")}</span>
         </header>
         {!colourPaint && !editingBackground && (
           <div className="changes-go-to">
@@ -4626,14 +4646,20 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         )}
         {pointMode && (
           <PointPanel paths={paths} selection={selection} locked={!!layer.glyphLocked} glyph={glyph} masterId={masterId} glyphNames={glyphNames}
-            position={<>{showInfo && positionSection}{alignSection}</>} fit={fitSection} runCommand={runCommand}
-            onPaths={(next, deselect) => { setPaths(next); commit(next); if (deselect) setSelection(new Set()); }}
-            onRoundCorners={onFilter && (() => onFilter("round-corners"))} onCornerPart={(path, node) => addPart("corner", path, node)} onError={onError} />
+            position={showInfo && positionSection} runCommand={runCommand}
+            onTension={(curves, percent) => { const next = fitCurves(paths, curves, { kind: "tension", percent }); if (next) { setPaths(next); commit(next); } }}
+            corners={pointCorners}
+            onPaths={(next, deselect) => { setPaths(next); commit(next); if (deselect) setSelection(new Set()); }} onError={onError} />
         )}
         {shapeMode && <>
           {showInfo && positionSection}
           {alignSection}
         </>}
+        {pointMode && effects && (
+          <LineSection title={t("Effects")} summary={t("round, offset, extrude…")} addLabel={t("Add an effect")} expanded={effectsOpen} onAdd={() => setEffectsOpen((o) => !o)}>
+            {effectsOpen && <EffectCards effects={effects} />}
+          </LineSection>
+        )}
         {!shapeMode && !pointMode && ((showInfo && hasSelection) || (picked && !editingBackground)) && (
           <Fold id="position" title={t("Position and size")}>
             {showInfo && positionSection}
@@ -4649,22 +4675,17 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
               onAdd={() => { setStrokeOpen(true); strokeCall(() => backend.setPathStroke(glyph, masterId, strokePath!, { width: 40, position: 0, join: "round", startCap: "butt", endCap: "butt" })); }} />
           )}
           {strokeTarget?.stroke && penStrokes}
-          <CornersSection part={cornerNames.length === 1 ? cornerNames[0] : ""} parts={glyphs.map((g) => g.name).filter((n) => n.startsWith("_corner"))}
-            disabled={!!layer.glyphLocked} onInvalid={onError}
-            onRound={effects && ((radius) => { effects.onApply("round-corners", { radius, paths: pickedPaths }, [glyph], everyMaster).catch(onError); })}
-            onPart={(name) => strokeCall(() => backend.setCornerParts(glyph, masterId, pickedPaths, name))}>
-            {cornerParts}
-          </CornersSection>
+          {cornersSection(cornerNames.length === 1 ? cornerNames[0] : "", (name) => strokeCall(() => backend.setCornerParts(glyph, masterId, pickedPaths, name)))}
           {effects && (
             <LineSection title={t("Effects")} summary={t("round, offset, extrude…")} addLabel={t("Add an effect")} expanded={effectsOpen} onAdd={() => setEffectsOpen((o) => !o)}>
               {effectsOpen && <EffectCards effects={effects} />}
             </LineSection>
           )}
         </>}
-        {!shapeMode && <>{penStrokes}{cornerParts}</>}
-        {spacingSection}
-        {glyphSection && (nothing ? glyphSection : <Fold id="glyph" title={t("Glyph")} summary={[layer.glyph, layer.unicode && `U+${layer.unicode}`].filter(Boolean).join(" · ")} defaultOpen={false}>{glyphSection}</Fold>)}
-        {!editingBackground && (nothing ? anchorsSection : <Fold id="anchors" title={t("Anchors")} summary={anchors.length ? String(anchors.length) : t("none")} defaultOpen={false}>{anchorsSection}</Fold>)}
+        {!shapeMode && <>{penStrokes}{!pointMode && cornerParts}</>}
+        {!pointMode && spacingSection}
+        {!pointMode && glyphSection && (nothing ? glyphSection : <Fold id="glyph" title={t("Glyph")} summary={[layer.glyph, layer.unicode && `U+${layer.unicode}`].filter(Boolean).join(" · ")} defaultOpen={false}>{glyphSection}</Fold>)}
+        {!pointMode && !editingBackground && (nothing ? anchorsSection : <Fold id="anchors" title={t("Anchors")} summary={anchors.length ? String(anchors.length) : t("none")} defaultOpen={false}>{anchorsSection}</Fold>)}
         {nothing && <>
           <LineSection title={t("Colour")} summary={layer.colorLayers?.length ? t("colour layers: {n}", { n: layer.colorLayers.length }) : t("none")}
             onSummary={layer.colorLayers?.length ? openColour : undefined} addLabel={t("Add a colour layer")} onAdd={addColorLayer} disabled={!!layer.glyphLocked} />
@@ -4694,7 +4715,13 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           {picked && !editingBackground && selection.size > 0 && <Fold id="combine" title={t("Combine")}>{combineSection}</Fold>}
           {effects && !shapeMode && !hasSelection && !editingBackground && <Fold id="effects" title={t("Effects")}><EffectCards effects={effects} /></Fold>}
           {transformSection}
-          {!pointMode && fitSection}
+          {pointMode && <>
+            {alignSection}
+            {spacingSection}
+            {glyphSection && <Fold id="glyph" title={t("Glyph")} summary={[layer.glyph, layer.unicode && `U+${layer.unicode}`].filter(Boolean).join(" · ")} defaultOpen={false}>{glyphSection}</Fold>}
+            <Fold id="anchors" title={t("Anchors")} summary={anchors.length ? String(anchors.length) : t("none")} defaultOpen={false}>{anchorsSection}</Fold>
+          </>}
+          {fitSection}
           {dimensionsSection}
           {pluginSection}
           {variationSection}

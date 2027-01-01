@@ -149,7 +149,7 @@ export function StrokeSection({
                 return (
                   <div className="pen-point">
                     <MetricField key={`${q.at}-at`} onInvalid={onError} decimals label={t("Place on path")} value={q.at + 1} disabled={disabled}
-                      title={t("Counted in nodes: 2 is the second node, 2.5 halfway to the third")} onCommit={(v) => change({ at: Math.round((v - 1) * 1000) / 1000 })} />
+                      title={t("Counted in points: 2 is the second point, 2.5 halfway to the third")} onCommit={(v) => change({ at: Math.round((v - 1) * 1000) / 1000 })} />
                     {field(t("Pen width"), q.width ?? s.width, "width")}
                     {field(t("Pen height"), q.height ?? s.height ?? q.width ?? s.width, "height")}
                     {field(t("Angle"), q.angle ?? 0, "angle")}
@@ -160,7 +160,7 @@ export function StrokeSection({
                   </div>
                 );
               })()}
-              {!pens.length && <p className="k-caption muted stroke-note">{t("Pen points change the pen along the path: on a node or anywhere between two.")}</p>}
+              {!pens.length && <p className="k-caption muted stroke-note">{t("Pen points change the pen along the path: on a point or anywhere between two.")}</p>}
             </div>
             </>}
             <div className="hints-add">

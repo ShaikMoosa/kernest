@@ -74,8 +74,8 @@ export function HandHints({ hints, selected, onSelect, picked, can, onAdd, horiz
   return (
     <>
       <fieldset className="segmented tt-axis" aria-label={t("Hint direction")}>
-        <button type="button" aria-pressed={horizontal} className={`segment${horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes up and down")} onClick={() => onAxis("y")}>Y</button>
-        <button type="button" aria-pressed={!horizontal} className={`segment${!horizontal ? " is-selected" : ""}`} title={t("Hints that move nodes sideways")} onClick={() => onAxis("x")}>X</button>
+        <button type="button" aria-pressed={horizontal} className={`segment${horizontal ? " is-selected" : ""}`} title={t("Hints that move points up and down")} onClick={() => onAxis("y")}>Y</button>
+        <button type="button" aria-pressed={!horizontal} className={`segment${!horizontal ? " is-selected" : ""}`} title={t("Hints that move points sideways")} onClick={() => onAxis("x")}>X</button>
       </fieldset>
       {hints.map((h, i) => (!!h.horizontal === horizontal ? (
         <button key={i} type="button" className={`picture-layer${selected === i ? " is-selected" : ""}`} aria-pressed={selected === i} onClick={() => onSelect(i)}>
@@ -83,11 +83,11 @@ export function HandHints({ hints, selected, onSelect, picked, can, onAdd, horiz
         </button>
       ) : null))}
       <div className="tech-buttons">
-        <button type="button" className="btn btn-secondary btn-sm" title={t("Keeps the distance between two nodes even (nodes in pairs)")} disabled={!can("stem")} onClick={() => onAdd("stem")}>{t("+ Stem")}</button>
-        <button type="button" className="btn btn-secondary btn-sm" title={t("Snaps each node to the pixel grid or its zone")} disabled={!can("anchor")} onClick={() => onAdd("anchor")}>{t("+ Snap")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" title={t("Keeps the distance between two points even (points in pairs)")} disabled={!can("stem")} onClick={() => onAdd("stem")}>{t("+ Stem")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" title={t("Snaps each point to the pixel grid or its zone")} disabled={!can("anchor")} onClick={() => onAdd("anchor")}>{t("+ Snap")}</button>
         <button type="button" className="btn btn-secondary btn-sm" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }); }}>{t("+ More")} ▾</button>
       </div>
-      <p className="k-caption muted">{tn(picked, "1 node picked", "{n} nodes picked")}</p>
+      <p className="k-caption muted">{tn(picked, "1 point picked", "{n} points picked")}</p>
       {menu && <ContextMenu x={menu.x} y={menu.y} label={t("+ More")} onClose={() => setMenu(null)}
         items={more.map(([kind, label]) => ({ label, onSelect: can(kind) ? () => onAdd(kind) : undefined }))} />}
     </>

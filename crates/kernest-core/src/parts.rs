@@ -1204,7 +1204,7 @@ fn insert_corner(
     }
     let idx = (part.node + delta) % w.len();
     if !w.on(idx) {
-        return Err("off-curve node".into());
+        return Err("off-curve point".into());
     }
     let instroke = line_or_cubic(w.prev_segment(idx))?;
     let outstroke = line_or_cubic(w.next_segment(idx))?;
@@ -1630,16 +1630,16 @@ fn check_target(font: &Font, glyph: &str, key: &str, part: &PathPart) -> R<()> {
         })
         .nth(part.path)
         .ok_or("No path at that position.")?;
-    let n = p.nodes.get(part.node).ok_or("No node at that position.")?;
+    let n = p.nodes.get(part.node).ok_or("No point at that position.")?;
     if n.kind == NodeKind::OffCurve {
-        return Err("Choose an on-curve node.".into());
+        return Err("Choose an on-curve point.".into());
     }
     if part.kind != PartKind::Corner && !p.closed && part.node + 1 >= p.nodes.len() {
-        return Err("The last node of an open path starts no segment.".into());
+        return Err("The last point of an open path starts no segment.".into());
     }
     if let Some([p2, n2]) = part.crossing {
         if part.kind != PartKind::Corner {
-            return Err("Only corner components go on extra nodes.".into());
+            return Err("Only corner components go on extra points.".into());
         }
         if locate_crossing(l, part.path, part.node, p2, n2).is_none() {
             return Err("Those two paths don't cross there.".into());

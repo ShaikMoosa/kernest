@@ -3465,3 +3465,19 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 .parts-group { border-top: 1px solid var(--k-border-default); padding-block: var(--k-space-8) var(--k-space-12); }
 .parts-panel-list .part-card { min-height: 76px; }
 .parts-panel-list .part-card bdi { color: var(--k-text-primary); }
+
+/* The point panel, as drawn. */
+.point-section { display: flex; flex-direction: column; gap: var(--k-space-8); }
+.point-section .point-grid.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.point-handles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tightness { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--k-space-4); }
+.tightness input { grid-column: 1 / -1; width: 100%; accent-color: var(--k-accent-default); }
+/* X and Y sit under Point, without a heading of their own. */
+.point-section .inspector-section { padding: 0; border: 0; }
+.point-section .inspector-section > .inspector-title { display: none; }
+/* Its fields are the drawn inline ones, two to a row. */
+.point-section .inspector-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--k-space-8); }
+.point-section .info-field, .point-section .metric-field { flex-direction: row; align-items: center; gap: var(--k-space-8); min-width: 0; height: 28px; padding: 0 var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-subtle); }
+.point-section .info-field > span, .point-section .metric-field > span { flex: none; font-size: 11px; }
+.point-section .info-field .metric-input, .point-section .metric-field .metric-input { flex: 1 1 0; width: 0; min-width: 0; height: auto; min-height: 0; padding: 0; border: 0; background: transparent; text-align: start; }
+.point-section .point-grid .btn { white-space: nowrap; padding-inline: var(--k-space-4); }

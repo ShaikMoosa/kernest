@@ -907,9 +907,9 @@ pub fn open_corner(layer: &mut Layer, path: usize, node: usize) -> Result<(), St
     let n = p
         .nodes
         .get(node)
-        .ok_or_else(|| "No node at that position.".to_string())?;
+        .ok_or_else(|| "No point at that position.".to_string())?;
     if !n.on_curve() {
-        return Err("Pick an on-curve node.".into());
+        return Err("Pick an on-curve point.".into());
     }
     if !p.closed && (node == 0 || node == p.nodes.len() - 1) {
         return Err("An open path's ends have no corner to open.".into());
@@ -1055,14 +1055,14 @@ pub fn make_node_first(layer: &mut Layer, path: usize, node: usize) -> Result<()
         return Err("Unlock the path first.".into());
     }
     if !p.closed {
-        return Err("An open path already has a first node.".into());
+        return Err("An open path already has a first point.".into());
     }
     let n = p
         .nodes
         .get(node)
-        .ok_or_else(|| "No node at that position.".to_string())?;
+        .ok_or_else(|| "No point at that position.".to_string())?;
     if !n.on_curve() {
-        return Err("Pick an on-curve node.".into());
+        return Err("Pick an on-curve point.".into());
     }
     let p = path_at_mut(layer, path)?;
     p.nodes.rotate_left(node);
@@ -1300,7 +1300,7 @@ mod tests {
         assert_eq!(
             (p.nodes[0].x, p.nodes[0].y),
             (0.0, 700.0),
-            "start node kept"
+            "start point kept"
         );
     }
 
@@ -1435,7 +1435,7 @@ mod tests {
         // The new handles are level at the extreme.
         assert_eq!(p.nodes[2].y, 150.0);
         assert_eq!(p.nodes[4].y, 150.0);
-        assert_eq!((p.nodes[0].x, p.nodes[0].y), (0.0, 0.0), "start node kept");
+        assert_eq!((p.nodes[0].x, p.nodes[0].y), (0.0, 0.0), "start point kept");
         assert_eq!(add_extremes(&mut l, None), 0, "nothing left to add");
     }
 
@@ -1658,7 +1658,7 @@ mod tests {
         }
         assert!(open_corner(&mut l, 0, 1).is_err());
         let mut l = bulge(200.0);
-        assert!(open_corner(&mut l, 0, 1).is_err(), "off-curve node");
+        assert!(open_corner(&mut l, 0, 1).is_err(), "off-curve point");
         assert!(open_corner(&mut l, 5, 0).is_err(), "no such path");
     }
 
