@@ -501,8 +501,10 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   const imgHandle = useRef<{ kind: "scale" | "rotate" | "crop"; corner: number } | null>(null);
   useEffect(() => { setImgSel(false); setImgEdit(null); setImgCropping(false); }, [glyph, masterId]);
   // Faint control letters beside a glyph that is alone in its line, to judge spacing.
-  const [neighboursOn, setNeighboursOn] = useState(() => { try { return localStorage.getItem("kernest.neighbours") !== "0"; } catch { return true; } });
+  const [neighboursOn, setNeighboursOn] = useState(() => { try { return localStorage.getItem("kernest.neighbours") === "1"; } catch { return false; } });
   const toggleNeighbours = () => setNeighboursOn((on) => { try { localStorage.setItem("kernest.neighbours", on ? "0" : "1"); } catch { /* not kept */ } return !on; });
+  const [ascenderLine, setAscenderLine] = useState(() => { try { return localStorage.getItem("kernest.ascenderLine") === "1"; } catch { return false; } });
+  const toggleAscenderLine = () => setAscenderLine((on) => { try { localStorage.setItem("kernest.ascenderLine", on ? "0" : "1"); } catch { /* not kept */ } return !on; });
   const [neighbours, setNeighbours] = useState<{ left: TextItem; right: TextItem } | null>(null);
   const controls = neighboursOn && around.length === 0 ? spacingControls(layer?.unicode ?? null) : null;
   const controlText = controls ? controls.map(glyphText).join("") : "";
@@ -3284,7 +3286,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   const xHeight = stand.y;
   const xLine: [string, number] = [xLineNames[stand.kind], xHeight];
   const zoneLines = [0, xHeight, capHeight, ascender, descender, ...namedLines.map(([, y]) => y)];
-  const lines: [string, number][] = [[t("Ascender"), ascender], [t("Cap height"), capHeight], xLine, [t("Baseline"), 0], [t("Descender"), descender], ...namedLines.map(([name, y]): [string, number] => [name, y])];
+  const lines: [string, number][] = [...(ascenderLine ? [[t("Ascender"), ascender] as [string, number]] : []), [t("Cap height"), capHeight], xLine, [t("Baseline"), 0], [t("Descender"), descender], ...namedLines.map(([name, y]): [string, number] => [name, y])];
   const x0 = toScreen(0, 0).x, x1 = toScreen(layer.width, 0).x;
   // Stroked paths are drawn as their stroke outlines (from the engine) plus a thin
   // centre line; every other path is filled as usual.
@@ -3859,12 +3861,13 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   );
   const viewControls = (
     <ViewControls
-      toggles={([["nodes", "Nodes", showNodes], ["metrics", "Metrics", showMetrics], ["metricNames", "Metric names", metricNames], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground], ["neighbours", "Neighbouring letters", neighboursOn]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
-      onToggle={(id) => (id === "metricNames" ? toggleMetricNames() : id === "neighbours" ? toggleNeighbours() : onToggleView?.(id))} showSidebar={showSidebar} onToggleSidebar={onToggleSidebar} showPreview={showPreview} onTogglePreview={onTogglePreview}
+      toggles={([["nodes", "Nodes", showNodes], ["metrics", "Metrics", showMetrics], ["metricNames", "Metric names", metricNames], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground], ["neighbours", "Neighbouring letters", neighboursOn], ["ascender", "Ascender line", ascenderLine]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
+      onToggle={(id) => (id === "metricNames" ? toggleMetricNames() : id === "neighbours" ? toggleNeighbours() : id === "ascender" ? toggleAscenderLine() : onToggleView?.(id))} showSidebar={showSidebar} onToggleSidebar={onToggleSidebar} showPreview={showPreview} onTogglePreview={onTogglePreview}
       zoom={view.s} onZoom={(f) => { const a = drawingArea(); if (a) zoomAt(f, a.cx, a.h / 2); }} onFit={fit} onActualSize={() => runCommand("zoom-actual")}
           onSelectionZoom={() => runCommand("zoom-selection")}
           presets={viewItems ? [...viewItems,
             { id: "metricNames", group: "helpers" as const, label: t("Metric names"), on: metricNames, toggle: toggleMetricNames },
+            { id: "ascender", group: "helpers" as const, label: t("Ascender line"), on: ascenderLine, toggle: toggleAscenderLine },
             { id: "neighbours", group: "behind" as const, label: t("Neighbouring letters"), on: neighboursOn, toggle: toggleNeighbours }] : undefined} />
   );
   // The right panel's sections, placed one way in each layout (SMO-534).

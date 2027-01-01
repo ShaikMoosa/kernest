@@ -9,7 +9,7 @@ import { Segmented } from "./ui/Segmented";
 
 export type Tool = "select" | "pen" | "pencil" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "tt" | "hand" | "measure" | "zoom" | "rotate" | "scale";
 export type SelectShape = "rect" | "lasso";
-export type ViewToggle = "nodes" | "metrics" | "anchors" | "guides" | "zones" | "background" | "metricNames" | "neighbours";
+export type ViewToggle = "nodes" | "metrics" | "anchors" | "guides" | "zones" | "background" | "metricNames" | "neighbours" | "ascender";
 
 export const TOOLS: { id: Tool; key: string; shift?: boolean; label: string; icon: ReactNode }[] = [
   { id: "select", key: "v", label: "Select", icon: <path d="M6 3l12 9-6 1-3 6z" /> },

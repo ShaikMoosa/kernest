@@ -4868,4 +4868,5 @@ export const es: Dict = {
   "pen or brush": "pluma o pincel",
   "round, offset, extrude…": "redondear, desplazar, extruir…",
   "Add an effect": "Añadir un efecto",
+  "Ascender line": "Línea de ascendente",
 };

@@ -5058,4 +5058,5 @@ export const ar: Dict = {
   "pen or brush": "قلم أو فرشاة",
   "round, offset, extrude…": "تدوير، إزاحة، بثق…",
   "Add an effect": "إضافة تأثير",
+  "Ascender line": "خط الصاعد",
 };

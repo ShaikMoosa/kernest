@@ -604,6 +604,8 @@ test("double-clicking a spacing letter opens it in its own tab", async (t) => {
   const { page } = app;
   await page.getByRole("button", { name: "Skip" }).click();
   await page.getByRole("button", { name: "Sample font" }).click();
+  // The spacing letters are off until View switches them on.
+  await page.evaluate(() => localStorage.setItem("kernest.neighbours", "1"));
   await page.locator('[data-glyph="n"]').dblclick();
   const panel = page.locator(".tab-panel:not([hidden])");
   const letters = panel.locator(".canvas .context-glyph");
@@ -923,6 +925,29 @@ test("sections read in the drawn order", async () => {
     await round.fill("20");
     await round.press("Enter");
     await eventually(async () => assert.ok(await count() > points));
+  } finally {
+    await app.close();
+  }
+});
+
+test("neighbouring letters and the ascender line are off until View switches them on", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    const canvas = page.locator(".tab-panel:not([hidden]) .canvas");
+    await canvas.getByText(/^Cap height/).waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(await canvas.locator(".context-glyph").count(), 0);
+    assert.equal(await canvas.getByText(/^Ascender/).count(), 0);
+    await page.locator(".tab-panel:not([hidden]) .view-controls").getByRole("button", { name: /^View/ }).click();
+    for (const name of ["Neighbouring letters", "Ascender line"]) {
+      const box = page.getByRole("checkbox", { name });
+      assert.equal(await box.isChecked(), false, name);
+      await box.check();
+    }
+    await eventually(async () => assert.equal(await canvas.locator(".context-glyph").count(), 2));
+    await canvas.getByText(/^Ascender/).waitFor();
   } finally {
     await app.close();
   }

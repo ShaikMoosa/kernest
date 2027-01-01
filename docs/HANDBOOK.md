@@ -266,7 +266,7 @@ A tab holds a line of text. Opening a glyph gives a tab whose line is that glyph
 - **T**, the **Text** button in the tool bar, or **Esc** with nothing selected switches to typing.
 - **Esc** again, or a double-click on a letter, edits it in place. Esc takes the letter before the cursor.
 - While editing, double-click a neighbouring letter to edit that one. The line stays where it is.
-- A glyph alone on its line is shown between spacing letters (H and O, n and o, or zeros). Double-click one to open it in its own tab.
+- With **View › Neighbouring letters** on (it is off at first), a glyph alone on its line is shown between spacing letters (H and O, n and o, or zeros). Double-click one to open it in its own tab.
 - With **Show Metrics** on, each neighbour is labelled with its left sidebearing, width and right sidebearing.
 
 Each glyph you open gets its own tab. The panel on the left has three tabs, **Layers** (layers and shapes), **Glyphs** (the glyph list; Ctrl+F brings it up) and **[Parts](#inspector-and-side-panels)**; the canvas is in the middle and the **inspector** on the right. The tool bar floats at the bottom of the canvas; its six groups (Move, Draw, Shape, Cut, Measure, More) open when you hold the button or right-click it, and the zoom and **View** buttons sit at its end, with the status line at the top of the canvas.
@@ -279,6 +279,7 @@ Each glyph you open gets its own tab. The panel on the left has three tabs, **La
 - **Changes go to**, under the panel's title, is **All masters** unless you pick **This master**: with All masters, moving, sizing, turning or aligning also moves the matching points of every compatible master.
 - **Points:** with some of a shape's points selected, the right panel has **Point** (Corner or Smooth, X and Y, the handle lengths, Match both handles, Make first point), **Curve** (Fit Curve, Smoother for super-smooth, Even out for Harmonize, Straighten), **Corners**, **Path** (Clean up, Fix direction, Points at extremes, Reverse, Open here, Join ends, Round to units, Remove overlap) and **Measure**, which gives the thickness at one point and compares it with letters that share its stems and arches.
 - **Shape names:** with one whole shape selected, double-click the panel's title to name it, such as Crossbar, or double-click it (or press F2) in the Shapes list. The name is the same in every master. A font with a named shape is saved in file format 49, which older versions of Kernest can't open; remove the names to save it as before. Join, Cut out and Remove overlap give each new outline the name of the shape most of its points came from. Names are not written to UFO or Glyphs files.
+- **View** also has **Ascender line**, which is off at first.
 - **View** has three presets. **Clean** leaves the filled letter and its neighbours, **Drawing** adds points, lines, guides, anchors, notes, background and picture, and **Everything** switches all of them on. Each single switch is still there.
 
 Each tool has a one-letter shortcut:
