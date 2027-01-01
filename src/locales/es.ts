@@ -773,7 +773,6 @@ export const es: Dict = {
   "Corner part": "Pieza de esquina",
   "Cap part": "Pieza de remate",
   "Segment part": "Pieza de segmento",
-  "Stroke or brush": "Trazo o pincel",
   "Select one path first.": "Selecciona un trazado primero.",
   "Colour layer": "Capa de color",
   "Colour picture (SVG)": "Imagen en color (SVG)",
@@ -4873,4 +4872,6 @@ export const es: Dict = {
   "Arch at top": "Arco arriba",
   "on the {shape} of {glyph}": "en {shape} de {glyph}",
   "Tightness": "Tensión",
+  "Esc to close": "Esc para cerrar",
+  "Corner or serif": "Esquina o remate",
 };

@@ -861,7 +861,6 @@ export const ar: Dict = {
   "Corner part": "جزء زاوية",
   "Cap part": "جزء طرف",
   "Segment part": "جزء قطعة",
-  "Stroke or brush": "حد أو فرشاة",
   "Select one path first.": "حدد مساراً واحداً أولاً.",
   "Colour layer": "طبقة لونية",
   "Colour picture (SVG)": "صورة ملونة (SVG)",
@@ -5063,4 +5062,6 @@ export const ar: Dict = {
   "Arch at top": "القوس في الأعلى",
   "on the {shape} of {glyph}": "على {shape} في {glyph}",
   "Tightness": "الشد",
+  "Esc to close": "اضغط Esc للإغلاق",
+  "Corner or serif": "زاوية أو سنّ",
 };

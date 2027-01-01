@@ -1091,3 +1091,28 @@ test("one point shows the drawn panel", async () => {
     await app.close();
   }
 });
+
+test("the Add menu is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    await page.locator("button.tool-add:visible").click();
+    const menu = page.getByRole("dialog", { name: "Add anything" });
+    await menu.getByText("Esc to close").waitFor();
+    assert.equal(await menu.locator(".add-menu-search svg").count(), 1, "a search icon");
+    const columns = menu.locator(".add-menu-column");
+    const heads = async (i) => columns.nth(i).locator("h3").allInnerTexts();
+    assert.deepEqual([await heads(0), await heads(1), await heads(2)], [["Shapes", "Parts"], ["Colour", "Effects"], ["Helpers", "Versions"]]);
+    assert.deepEqual(await menu.locator(".add-menu-more button span").allInnerTexts(), ["Pencil path", "Bitmap picture", "Cap part", "Segment part"]);
+    assert.equal(await menu.locator("section button:not(:has(svg))").count(), 0, "an icon per item");
+    // What is typed narrows all of it, More included.
+    await menu.getByRole("textbox").fill("bitmap");
+    assert.deepEqual(await menu.locator("section button span").allInnerTexts(), ["Bitmap picture"]);
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

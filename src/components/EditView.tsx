@@ -3863,41 +3863,46 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
     const node = selection.size === 1 ? parseKey([...selection][0]) : null;
     const needsNode = outline ?? (node && isOn(paths[node[0]].nodes[node[1]]) ? undefined : t("Select one point first."));
     const pick = (next: Tool) => { setTool(next); setPluginTool(null); pen.current = { path: null, pendingOut: null }; };
-    const tool = (label: string, id: Tool): AddItem => ({ label, shortcut: keyText(toolKey(id, preset)), blocked: locked, run: () => pick(id) });
-    const part = (label: string, kind: "corner" | "cap" | "segment"): AddItem => ({ label, words: t("Component…"), blocked: needsNode, run: () => { if (node) addPart(kind, node[0], node[1]); } });
-    const effect = (label: string, name: FilterName, words: string): AddItem => ({ label, words, blocked: onFilter ? outline : t("Not available here."), run: () => onFilter?.(name) });
+    const tool = (label: string, id: Tool, icon: AddItem["icon"]): AddItem => ({ label, icon, shortcut: keyText(toolKey(id, preset)), blocked: locked, run: () => pick(id) });
+    const part = (label: string, kind: "corner" | "cap" | "segment"): AddItem => ({ label, icon: "part", words: t("Component…"), blocked: needsNode, run: () => { if (node) addPart(kind, node[0], node[1]); } });
+    const effect = (label: string, name: FilterName, words: string): AddItem => ({ label, icon: "spark", words, blocked: onFilter ? outline : t("Not available here."), run: () => onFilter?.(name) });
     return [
-      { title: t("Shapes"), items: [
-        tool(t("Rectangle"), "rect"), tool(t("Ellipse"), "ellipse"), tool(t("Pen path"), "pen"), tool(t("Pencil path"), "pencil"),
-        ...(onImportSvg ? [{ label: t("SVG or PDF…"), words: t("Import Outlines (SVG, PDF, EPS)…"), run: onImportSvg }] : []),
+      { title: t("Shapes"), column: 0, items: [
+        tool(t("Rectangle"), "rect", "rect"), tool(t("Ellipse"), "ellipse", "ellipse"), tool(t("Pen path"), "pen", "pen"),
+        ...(onImportSvg ? [{ label: t("SVG or PDF…"), icon: "picture" as const, words: t("Import Outlines (SVG, PDF, EPS)…"), run: onImportSvg }] : []),
       ] },
-      { title: t("Parts"), items: [
-        { label: t("Accent or part"), words: t("Component…"), shortcut: "Ctrl+Shift+C", blocked: locked, run: () => setPicking(true) },
-        part(t("Corner part"), "corner"), part(t("Cap part"), "cap"), part(t("Segment part"), "segment"),
-        { label: t("Stroke or brush"), words: `${t("Stroke")} ${t("Brush")}`, blocked: outline ?? (strokePath === null ? t("Select one path first.") : undefined), run: () => {
+      { title: t("Parts"), column: 0, items: [
+        { label: t("Accent or part"), icon: "part", words: t("Component…"), shortcut: "Ctrl+Shift+C", blocked: locked, run: () => setPicking(true) },
+        part(t("Corner or serif"), "corner"),
+        { label: t("Brush"), icon: "spark", words: t("Stroke"), blocked: outline ?? (strokePath === null ? t("Select one path first.") : undefined), run: () => {
           if (strokePath !== null && !strokeTarget?.stroke) strokeCall(() => backend.setPathStroke(glyph, masterId, strokePath, { width: 40, position: 0, join: "round", startCap: "butt", endCap: "butt" }));
           setStrokeOpen(true);
         } },
       ] },
-      { title: t("Colour"), items: [
-        { label: t("Colour layer"), blocked: locked, run: () => { addColorLayer(); } },
-        { label: t("Colour picture (SVG)"), blocked: locked, run: () => { addSvgDrawing(); } },
-        { label: t("Bitmap picture"), blocked: locked, run: () => { addBitmap(); } },
+      { title: t("Colour"), column: 1, items: [
+        { label: t("Colour layer"), icon: "drop", blocked: locked, run: () => { addColorLayer(); } },
+        { label: t("Colour picture (SVG)"), icon: "picture", blocked: locked, run: () => { addSvgDrawing(); } },
       ] },
-      { title: t("Effects"), items: [
+      { title: t("Effects"), column: 1, items: [
         effect(t("Round corners…"), "round-corners", t("Round Corners…")), effect(t("Offset outline…"), "offset-curve", t("Offset Curve…")),
         effect(t("Extrude 3D…"), "extrude", t("Extrude…")), effect(t("Hatch…"), "hatch-outline", t("Hatch Outline…")), effect(t("Roughen…"), "roughen", t("Roughen…")),
       ] },
-      { title: t("Helpers"), items: [
-        { label: t("Sketch to trace…"), words: t("Add Image…"), blocked: locked, run: () => { addImage(); } },
-        { label: t("Guide"), run: () => addGuideAt(mid.x, mid.y, 0) },
-        { label: t("Anchor"), words: t("Add Anchor"), blocked: outline, run: () => addAnchorAt(mid.x, mid.y) },
-        { label: t("Note"), words: t("Annotate"), shortcut: keyText(toolKey("annotate", preset)), run: () => pick("annotate") },
+      { title: t("Helpers"), column: 2, items: [
+        { label: t("Sketch to trace…"), icon: "picture", words: t("Add Image…"), blocked: locked, run: () => { addImage(); } },
+        { label: t("Guide"), icon: "guide", run: () => addGuideAt(mid.x, mid.y, 0) },
+        { label: t("Anchor"), icon: "anchor", words: t("Add Anchor"), blocked: outline, run: () => addAnchorAt(mid.x, mid.y) },
+        { label: t("Note"), icon: "note", words: t("Annotate"), shortcut: keyText(toolKey("annotate", preset)), run: () => pick("annotate") },
       ] },
-      { title: t("Versions"), items: [
-        { label: t("Backup"), blocked: locked, run: () => { addBackup(); } },
-        { label: t("Between weights"), words: t("Add an intermediate (brace) layer"), blocked: locked, run: () => { openLayerDialog("brace", false); } },
-        { label: t("Alternate shape"), words: t("Add an alternate design (bracket layers)"), blocked: locked, run: () => { openLayerDialog("bracket", false); } },
+      { title: t("Versions"), column: 2, items: [
+        { label: t("Backup"), icon: "layers", blocked: locked, run: () => { addBackup(); } },
+        { label: t("Between weights"), icon: "layers", words: t("Add an intermediate (brace) layer"), blocked: locked, run: () => { openLayerDialog("brace", false); } },
+        { label: t("Alternate shape"), icon: "layers", words: t("Add an alternate design (bracket layers)"), blocked: locked, run: () => { openLayerDialog("bracket", false); } },
+      ] },
+      // What the drawing leaves out (D14).
+      { title: t("More"), column: "more", items: [
+        tool(t("Pencil path"), "pencil", "pencil"),
+        { label: t("Bitmap picture"), icon: "picture", blocked: locked, run: () => { addBitmap(); } },
+        part(t("Cap part"), "cap"), part(t("Segment part"), "segment"),
       ] },
     ];
   };

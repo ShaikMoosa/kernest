@@ -1608,7 +1608,6 @@ export const zh: Dict = {
   "Corner part": "拐角部件",
   "Cap part": "端帽部件",
   "Segment part": "线段部件",
-  "Stroke or brush": "描边或笔刷",
   "Select one path first.": "请先选择一条路径。",
   "Colour layer": "彩色图层",
   "Colour picture (SVG)": "彩色图片 (SVG)",
@@ -4709,4 +4708,6 @@ export const zh: Dict = {
   "Arch at top": "顶部拱",
   "on the {shape} of {glyph}": "位于 {glyph} 的 {shape} 上",
   "Tightness": "张力",
+  "Esc to close": "按 Esc 关闭",
+  "Corner or serif": "拐角或衬线",
 };
