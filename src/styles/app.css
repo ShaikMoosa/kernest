@@ -3505,3 +3505,4 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 .effect-settings .effect-field input.effect-number { height: 20px; min-height: 0; padding: 0 var(--k-space-4); }
 .effect-settings .effect-field input[type="range"] { height: 16px; margin: 0; }
 .effect-settings .effect-row .segment { height: 24px; min-height: 0; }
+.effect-settings .effect-row .segment:disabled { opacity: 0.5; cursor: default; }
