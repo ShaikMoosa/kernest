@@ -151,8 +151,8 @@ fn project_folders(
 /// Custom glyph data, as the editor reads it (SMO-57): `GlyphData*.xml` in the Kernest
 /// data folder, then next to the font, which win. Files that can't be read are reported.
 fn load_custom_glyph_data(font_dir: Option<&Path>) {
-    let user = std::env::var_os("APPDATA")
-        .map(|a| PathBuf::from(a).join("Kernest"))
+    let user = kernest_core::portable::data_dir()
+        .or_else(|| std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Kernest")))
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".kernest")));
     let paths = kernest_core::customdata::discover(user.as_deref(), font_dir);
     let data = kernest_core::customdata::CustomGlyphData::load(&paths);

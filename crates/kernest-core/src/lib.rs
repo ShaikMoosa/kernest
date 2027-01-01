@@ -69,6 +69,7 @@ pub mod package;
 pub mod parts;
 pub mod pathops;
 pub mod pixel;
+pub mod portable;
 pub mod presets;
 pub mod processing;
 pub mod quickcheck;

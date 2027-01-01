@@ -2391,6 +2391,7 @@ export const ar: Dict = {
   "Later": "لاحقاً",
   "Downloads the setup program, checks it against the release's checksums, installs it and restarts Kernest": "ينزّل برنامج الإعداد ويتحقق منه مقابل مجاميع التحقق للإصدار ثم يثبّته ويعيد تشغيل Kernest",
   "Downloading…": "جارٍ التنزيل…",
+  "Get the portable zip": "الحصول على ملف zip المحمول",
   "Download & install": "تنزيل وتثبيت",
   "Exported {n} fonts with every preset": {
     zero: "تم تصدير {n} خط بكل الإعدادات المسبقة", one: "تم تصدير خط واحد بكل الإعدادات المسبقة", two: "تم تصدير خطين بكل الإعدادات المسبقة", few: "تم تصدير {n} خطوط بكل الإعدادات المسبقة", many: "تم تصدير {n} خطًا بكل الإعدادات المسبقة", other: "تم تصدير {n} خط بكل الإعدادات المسبقة",

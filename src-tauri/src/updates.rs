@@ -27,6 +27,8 @@ pub struct UpdateInfo {
     available: bool,
     checked_at: Option<u64>,
     error: Option<String>,
+    /// A portable copy is replaced by hand: the setup program would install it.
+    portable: bool,
 }
 
 fn info(settings: &UpdateSettings) -> UpdateInfo {
@@ -45,6 +47,7 @@ fn info(settings: &UpdateSettings) -> UpdateInfo {
         available,
         checked_at: settings.last_checked,
         error: settings.error.clone(),
+        portable: kernest_core::portable::data_dir().is_some(),
     }
 }
 
@@ -284,6 +287,9 @@ fn download(url: &str, limit: u64) -> Result<Vec<u8>, String> {
 /// SHA256SUMS.txt, starts it and closes Kernest.
 #[tauri::command]
 pub async fn install_update(app: tauri::AppHandle, version: String) -> Result<(), String> {
+    if kernest_core::portable::data_dir().is_some() {
+        return Err("This is a portable copy: download the new version's zip instead.".into());
+    }
     let parsed = semver::Version::parse(&version).map_err(|_| "That isn't a version number.")?;
     let current = semver::Version::parse(env!("CARGO_PKG_VERSION")).map_err(|e| e.to_string())?;
     if parsed <= current || !parsed.pre.is_empty() {

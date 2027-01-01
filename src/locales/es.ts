@@ -2194,6 +2194,7 @@ export const es: Dict = {
   "Later": "Más tarde",
   "Downloads the setup program, checks it against the release's checksums, installs it and restarts Kernest": "Descarga el instalador, lo comprueba con las sumas de verificación de la versión, lo instala y reinicia Kernest",
   "Downloading…": "Descargando…",
+  "Get the portable zip": "Obtener el zip portátil",
   "Download & install": "Descargar e instalar",
   "Exported {n} fonts with every preset": { one: "{n} fuente exportada con todos los ajustes", other: "{n} fuentes exportadas con todos los ajustes" },
   "Bitmaps and SVG": "Mapas de bits y SVG",

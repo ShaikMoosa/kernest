@@ -423,6 +423,9 @@ pub struct Destination {
 
 /// The web preview folder, where its page and fonts live.
 pub fn web_preview_dir() -> Option<PathBuf> {
+    if let Some(data) = kernest_core::portable::data_dir() {
+        return Some(data.join("Web Preview"));
+    }
     std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Kernest").join("Web Preview"))
 }
 

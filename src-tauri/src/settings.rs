@@ -12,8 +12,12 @@ use tauri::State;
 
 use crate::commands::CmdResult;
 
-/// `%APPDATA%\Kernest` on Windows; a dot-folder in the home directory elsewhere.
+/// `%APPDATA%\Kernest` on Windows; a dot-folder in the home directory elsewhere. A
+/// portable copy keeps it in its own `data` folder.
 pub fn kernest_dir() -> PathBuf {
+    if let Some(data) = kernest_core::portable::data_dir() {
+        return data;
+    }
     if let Ok(appdata) = std::env::var("APPDATA") {
         return PathBuf::from(appdata).join("Kernest");
     }

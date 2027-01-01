@@ -61,6 +61,10 @@ If you chose the guided tour, a short six-step overlay walks the real screens. T
 
 With **New layout** turned off, there is no Help page; the tour's steps are the Glyphs tab, a glyph tab, a text tab, kerning, instances and export, and you restart or reset it from the **Help** menu.
 
+## Portable version
+
+The `portable.zip` on the Releases page runs without installing: unzip it somewhere you can write to and run `kernest.exe`. While `portable.txt` is beside the program, settings, plug-ins, script modules, backups, logs and custom glyph data are kept in the `data` folder there instead of `%APPDATA%\Kernest`. To update, copy `data` into the new version's folder; the update notice links to the new zip. It needs Microsoft Edge WebView2 (built into Windows 11), and adds no Explorer right-click items or file associations.
+
 ## Fonts and files
 
 A Kernest font is a **`.kernest` folder**. Inside it, `font.json` holds the font's info, masters, kerning and features, and the `glyphs` folder holds one readable JSON file per glyph. That makes fonts easy to keep in Git and to compare between versions.

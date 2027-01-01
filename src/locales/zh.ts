@@ -262,6 +262,7 @@ export const zh: Dict = {
   "Later": "稍后",
   "Downloads the setup program, checks it against the release's checksums, installs it and restarts Kernest": "下载安装程序，按发行包的校验和进行核对，安装后重启 Kernest",
   "Downloading…": "正在下载…",
+  "Get the portable zip": "获取便携版 zip",
   "Download & install": "下载并安装",
   "Open tabs": "已打开的标签页",
   "{name} — editing": "{name} — 编辑中",
