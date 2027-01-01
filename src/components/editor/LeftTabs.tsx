@@ -20,7 +20,7 @@ export function LeftTabs({ layers, glyphs, parts }: { layers: ReactNode; glyphs:
     setTab(next);
     try { localStorage.setItem(KEY, next); } catch { /* a convenience only */ }
   };
-  // What asks for a hidden tab brings it up: Ctrl+F, and a narrow window's side buttons.
+  // What asks for a hidden tab brings it up: Ctrl+F, and a narrow window's buttons.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f" || !root.current?.offsetParent) return;
@@ -31,8 +31,7 @@ export function LeftTabs({ layers, glyphs, parts }: { layers: ReactNode; glyphs:
       requestAnimationFrame(() => field.select());
     };
     const onDrawer = (e: Event) => {
-      const part = (e as CustomEvent<string | undefined>).detail;
-      if (part) setTab(part === ".text-glyphs" ? "glyphs" : "layers");
+      setTab((e as CustomEvent<Tab>).detail);
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("kernest:drawer", onDrawer);

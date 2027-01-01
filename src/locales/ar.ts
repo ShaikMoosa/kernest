@@ -3779,7 +3779,6 @@ export const ar: Dict = {
   "Click the image to drag its corners; drag just outside a corner to turn it. Shift stretches freely or turns in 15° steps. Transform works on a picked image, without slant.": "انقر الصورة لسحب زواياها؛ واسحب خارج إحدى الزوايا مباشرةً لتدويرها. يمدّها Shift بحرية أو يدوّرها بخطوات 15°. يعمل التحويل على الصورة المختارة دون إمالة.",
   "Drag the image's corners to crop it; Alt+Ctrl-drag does the same": "اسحب زوايا الصورة لقصّها؛ والسحب مع Alt+Ctrl يفعل الشيء نفسه",
   "Neighbouring letters": "الأحرف المجاورة",
-  "{name} — editing": "{name} — قيد التحرير",
   // SMO-464 · Glyphs format 4 and the Start window.
   "Kernest writes Glyphs format 2, 3 or 4.": "يكتب Kernest تنسيق Glyphs 2 أو 3 أو 4.",
   "A .glyphspackage holds Glyphs 3 or 4 files. Choose one of them in Font settings, or save a .glyphs copy.": "يحتوي ‎.glyphspackage على ملفات Glyphs 3 أو 4. اختر أحدهما في إعدادات الخط، أو احفظ نسخة ‎.glyphs.",

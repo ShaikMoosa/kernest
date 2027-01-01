@@ -99,6 +99,9 @@ import { AnnotateBar } from "./editor/AnnotateBar";
 import { EditorCanvas } from "./editor/EditorCanvas";
 import { ShapesPanel } from "./editor/ShapesPanel";
 import { LayersPanel } from "./editor/LayersPanel";
+
+/** Height of a small window's panel buttons over the canvas. */
+const NARROW_HEAD_SPACE = 56;
 export type { EditCommand } from "./editor/shared";
 export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new CustomEvent("kernest:edit", { detail: name }));
 
@@ -1643,7 +1646,9 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     const { ascender, descender } = l.metrics;
     // Fit above the floating tool bar, so the descender isn't behind it.
     // Side by side, the masters' headings and the status line are at the top: fit below them.
-    const top = splitAt.current.cols > 1 ? SPLIT_HEAD_SPACE : 0;
+    // A small window's panel buttons sit at the top: fit below them too.
+    const buttons = window.matchMedia("(max-width: 1199px)").matches ? NARROW_HEAD_SPACE : 0;
+    const top = Math.max(splitAt.current.cols > 1 ? SPLIT_HEAD_SPACE : 0, buttons);
     const free = Math.max(m.h - TOOLBAR_SPACE - top, 100);
     const h = (ascender - descender) * 1.15;
     const w = Math.max(l.width, 200) * 1.6;
@@ -4060,7 +4065,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     <div className="editor">
       <div className="editor-columns">
       {showSidebar && (
-        <><LeftRail onHelp={onHelp} />
+        <><LeftRail />
         <aside className="edit-left" aria-label={t("Layers and shapes")}>
         {split && sideBySide && <MastersSwitch value="edit" onChange={sideBySide.onView} />}
           <LeftTabs glyphs={glyphList} layers={<>{layerPanels}{underLayers}</>}

@@ -684,7 +684,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
 
 
   return (
-    <div className={`fontview${mode === "list" ? " is-list" : ""}${mode === "guide" && !center ? " is-guide" : ""}`}>
+    <div className={`fontview${mode === "list" ? " is-list" : ""}${mode === "guide" && !center ? " is-guide" : ""}${mode === "board" && !center ? " is-board" : ""}`}>
       <aside className="sidebar is-ruled" hidden={mode === "guide" && !center}>
         <div className="search">
           <SearchIcon />
