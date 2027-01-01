@@ -1,7 +1,7 @@
 // Font Info's fsType checkboxes (SMO-27, Glyphs Handbook 6.1.6).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { OS2_PARAMS, fsTypeBits, toggleFsType } from "../src/lib/os2Params.ts";
+import { CHINESE_CODE_PAGES, OS2_PARAMS, fsTypeBits, toggleFsType, withCodePages } from "../src/lib/os2Params.ts";
 
 test("fsType values read as bit numbers", () => {
   assert.deepEqual(fsTypeBits("()"), []);
@@ -23,4 +23,14 @@ test("every OS/2 parameter offered has a starting value Kernest accepts", () => 
   assert.equal(new Set(names).size, names.length);
   assert.equal(names.length, 15);
   for (const [name, value] of OS2_PARAMS) assert.ok(value.length > 0, name);
+});
+
+// Issue 236: the presets for a Chinese font's code pages.
+test("a code page preset replaces the one set, and keeps the other parameters", () => {
+  const panose = { name: "panose", value: "(2)" };
+  const [simplified, traditional, both] = CHINESE_CODE_PAGES.map(([value]) => value);
+  assert.deepEqual([simplified, traditional, both], ["(1252, 936)", "(1252, 950)", "(1252, 936, 950)"]);
+  const once = withCodePages([panose], simplified);
+  assert.deepEqual(once, [panose, { name: "codePageRanges", value: simplified }]);
+  assert.deepEqual(withCodePages(once, both), [panose, { name: "codePageRanges", value: both }]);
 });

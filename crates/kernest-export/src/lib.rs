@@ -5078,6 +5078,36 @@ pub(crate) mod tests {
         assert_eq!(glyph_bounds(&bytes, 'A'), glyph_bounds(&bytes, 'H'));
     }
 
+    /// Issue 236: a Simplified Chinese font with 央 but no Bopomofo was marked
+    /// Traditional Chinese only; `codePageRanges` says which it is.
+    #[test]
+    fn code_page_ranges_name_the_kind_of_chinese() {
+        let mut f = sample_font();
+        let g = f.glyphs.iter_mut().find(|g| g.name == "H").unwrap();
+        g.unicodes = vec![kernest_core::model::Codepoint(0x592E)];
+        let code_pages = |f: &Font| {
+            let out = tempfile::tempdir().unwrap();
+            let r = export(f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+            let bytes = std::fs::read(&r.files[0].path).unwrap();
+            let os2 = FontRef::new(&bytes).unwrap().os2().unwrap();
+            os2.ul_code_page_range_1().unwrap()
+        };
+        let (latin_1, simplified, traditional) = (1 << 0, 1 << 18, 1 << 20);
+        assert_eq!(code_pages(&f), traditional, "left to the glyphs");
+        for (value, bits) in [
+            ("(1252, 936)", latin_1 | simplified),
+            ("(1252, 950)", latin_1 | traditional),
+            ("(1252, 936, 950)", latin_1 | simplified | traditional),
+        ] {
+            f.info.custom_parameters = vec![kernest_core::CustomParameter {
+                name: "codePageRanges".into(),
+                value: value.into(),
+                disabled: false,
+            }];
+            assert_eq!(code_pages(&f), bits, "{value}");
+        }
+    }
+
     /// SMO-27 (Glyphs Handbook 6.1.6, 6.2.6): OS/2 and post parameters on the font and
     /// on masters reach the exported fonts; numbers are interpolated for instances.
     #[test]

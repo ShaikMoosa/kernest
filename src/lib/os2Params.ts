@@ -19,6 +19,21 @@ export const OS2_PARAMS: readonly [name: string, value: string, label: string][]
   ["superscriptYOffset", "350", "superscriptYOffset"],
 ];
 
+/**
+ * Code pages for a Chinese font (issue 236), each with Latin 1. Left to the glyphs, a
+ * font with 央 and no Bopomofo is marked Traditional only, even when it is Simplified.
+ */
+export const CHINESE_CODE_PAGES: readonly [value: string, label: string][] = [
+  ["(1252, 936)", "Simplified Chinese (936)"],
+  ["(1252, 950)", "Traditional Chinese (950)"],
+  ["(1252, 936, 950)", "Simplified and Traditional Chinese (936, 950)"],
+];
+
+/** `list` with the code pages set to `value`, in place of any it had. */
+export function withCodePages<P extends { name: string; value: string }>(list: readonly P[], value: string) {
+  return [...list.filter((p) => p.name !== "codePageRanges"), { name: "codePageRanges", value }];
+}
+
 /** fsType bits as Glyphs offers them; 1, 2 and 3 exclude each other. */
 export const FS_TYPE_BITS: readonly [bit: number, label: string][] = [
   [1, "Restricted license embedding"],
