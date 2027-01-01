@@ -8,6 +8,8 @@ interface Props {
   showAlignGhost: (op: AlignOp | null) => void;
   alignTo: "selection" | "width" | "baseline" | "xHeight" | "capHeight" | "ascender" | "descender";
   setAlignTo: React.Dispatch<React.SetStateAction<"selection" | "width" | "baseline" | "xHeight" | "capHeight" | "ascender" | "descender">>;
+  /** The drawn six alone, or what goes under "More"; all of it when left out. */
+  part?: "align" | "rest";
 }
 
 export function AlignSection({
@@ -16,11 +18,12 @@ export function AlignSection({
   showAlignGhost,
   alignTo,
   setAlignTo,
+  part,
 }: Props) {
   return (
-    <section className="inspector-section" aria-label={t("Align")}>
-      <h3 className="inspector-title">{t("Align")}</h3>
-      {([["Align", 0, 6], ["Distribute", 6, 8]] as const).map(([group, from, to]) => (
+    <section className={`inspector-section${part === "align" ? " align-drawn" : ""}`} aria-label={part === "rest" ? t("Distribute") : t("Align")}>
+      {!part && <h3 className="inspector-title">{t("Align")}</h3>}
+      {([["Align", 0, 6], ["Distribute", 6, 8]] as const).filter(([group]) => !part || (part === "align") === (group === "Align")).map(([group, from, to]) => (
         <fieldset key={group} className="inspector-buttons" aria-label={t(group)}>
           {group === "Distribute" && <span className="k-caption muted">{t(group)}</span>}
           {ALIGN_BUTTONS.slice(from, to).map(([op, label, icon]) => (
@@ -32,7 +35,7 @@ export function AlignSection({
           ))}
         </fieldset>
       ))}
-          <label className="align-to" title={t("Align to the selection's box, the glyph's width (left, centre, right) or a metric line (top, middle, bottom)")}>
+          {part !== "align" && <label className="align-to" title={t("Align to the selection's box, the glyph's width (left, centre, right) or a metric line (top, middle, bottom)")}>
             <span className="k-caption muted">{t("to")}</span>
             <select className="select" value={alignTo} aria-label={t("Align to")} onChange={(e) => setAlignTo(e.target.value as typeof alignTo)}>
               <option value="selection">{t("Selection")}</option>
@@ -43,7 +46,7 @@ export function AlignSection({
               <option value="ascender">{t("Ascender")}</option>
               <option value="descender">{t("Descender")}</option>
             </select>
-          </label>
+          </label>}
     </section>
   );
 }

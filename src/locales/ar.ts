@@ -116,6 +116,7 @@ export const ar: Dict = {
   "Medium": "متوسط",
   "Large": "كبير",
   "Editing": "التحرير",
+  "Double-click to rename": "انقر نقرًا مزدوجًا لإعادة التسمية",
   "Double-click a glyph to start drawing": "انقر نقرًا مزدوجًا على حرف لبدء الرسم",
   "Every glyph lives in the Glyphs tab. Open a glyph to work on its outline.": "كل المحارف في تبويب الحروف. افتح محرفًا للعمل على مخططه.",
   "Draw your first glyph": "ارسم حرفك الأول",

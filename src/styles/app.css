@@ -2165,6 +2165,24 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 :root[data-layout="new"] .canvas-status { top: var(--k-space-8); bottom: auto; flex-direction: row; gap: var(--k-space-12); max-width: calc(100% - 2 * var(--k-space-12)); overflow: hidden; }
 :root[data-layout="new"] .canvas-status .toolbar-hint { margin: 0; }
 :root[data-layout="new"] .status-first { max-width: calc(100cqw - 2 * var(--k-space-12)); }
+/* The Draw panel's top, as drawn: the name and where it is share a line. */
+.edit-sidebar .inspector-head.is-one-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--k-space-8); padding-block: 10px; }
+.edit-sidebar .inspector-head.is-one-line h2 { font: 600 14px/20px var(--k-font-ui); min-width: 0; }
+.edit-sidebar .inspector-head.is-one-line .shape-name-field { flex: 1; }
+.changes-go-to { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); padding: 0 var(--k-space-12) var(--k-space-8); border-bottom: 1px solid var(--k-border-default); }
+.edit-sidebar .inspector-head.is-one-line:has(+ .changes-go-to) { border-bottom: 0; }
+.changes-go-to > span { white-space: nowrap; }
+.changes-go-to .segment { padding-inline: var(--k-space-8); white-space: nowrap; }
+.inspector-fields.is-shape { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--k-space-8); }
+.inspector-fields.is-shape .info-field { flex-direction: row; align-items: center; gap: var(--k-space-8); height: 28px; padding: 0 var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-subtle); }
+.inspector-fields.is-shape .info-field:focus-within { box-shadow: 0 0 0 1px var(--k-border-focus); }
+.inspector-fields.is-shape .info-field > span { flex: none; font-size: 11px; }
+.inspector-fields.is-shape .info-field .metric-input { flex: 1 1 0; width: 0; min-width: 0; height: auto; min-height: 0; padding: 0; border: 0; background: transparent; text-align: start; }
+.inspector-fields.is-shape .info-measure { grid-column: 1 / -1; }
+.inspector-section:has(+ .align-drawn) { border-bottom: 0; }
+.align-drawn { padding-top: 0; }
+.align-drawn .inspector-buttons { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0; }
+.align-drawn .inspector-buttons .align-btn { width: auto; height: 28px; border: 1px solid var(--k-border-default); background: var(--k-bg-surface); }
 /* Drawn as one line, its parts joined by dots. */
 :root[data-layout="new"] .canvas-status { top: 10px; left: 14px; gap: 0; font-size: 11px; }
 :root[data-layout="new"] .canvas-badge { top: 52px; }

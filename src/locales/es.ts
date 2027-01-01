@@ -111,6 +111,7 @@ export const es: Dict = {
   "Medium": "Mediano",
   "Large": "Grande",
   "Editing": "Edición",
+  "Double-click to rename": "Doble clic para cambiar el nombre",
   "Double-click a glyph to start drawing": "Haz doble clic en un glifo para empezar a dibujar",
   "Every glyph lives in the Glyphs tab. Open a glyph to work on its outline.": "Todos los glifos están en la pestaña Glifos. Abre un glifo para trabajar en su contorno.",
   "Draw your first glyph": "Dibuja tu primer glifo",

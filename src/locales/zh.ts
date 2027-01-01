@@ -1552,6 +1552,7 @@ export const zh: Dict = {
   "Not saved yet": "尚未保存",
   "Saved": "已保存",
   "Shape name": "形状名称",
+  "Double-click to rename": "双击重命名",
   "Double-click or press F2 to rename": "双击或按 F2 重命名",
   "path in {glyph}": "{glyph} 中的路径",
   "Points": "节点",

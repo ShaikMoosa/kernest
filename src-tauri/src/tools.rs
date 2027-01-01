@@ -215,6 +215,7 @@ fn aligned(
     Ok((layer, moved))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn align_in(
     doc: &mut Document,
     glyph: &str,
@@ -223,13 +224,16 @@ fn align_in(
     op: &str,
     to: Option<f64>,
     origin: usize,
+    together: bool,
 ) -> CmdResult<LayerView> {
     let (layer, moved) = aligned(doc, glyph, key, selection, op, to, origin)?;
+    let apply = if together {
+        kernest_core::edit::History::apply_together
+    } else {
+        kernest_core::edit::History::apply
+    };
     if moved > 0
-        && doc
-            .history
-            .apply(&mut doc.font, glyph, key, layer)
-            .map_err(|e| e.to_string())?
+        && apply(&mut doc.history, &mut doc.font, glyph, key, layer).map_err(|e| e.to_string())?
     {
         doc.revision += 1;
     }
@@ -287,6 +291,7 @@ pub fn align_preview(
 /// `op`: left, h-center, right, top, v-center, bottom, distribute-h, distribute-v,
 /// or points (Path › Align Selection, using the transform `origin` 0–8). `to` is a
 /// coordinate to align to instead of the selection's box (a metric line, the width).
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub fn align_selection(
     state: Doc,
@@ -296,6 +301,8 @@ pub fn align_selection(
     op: String,
     to: Option<f64>,
     origin: Option<usize>,
+    // Draw's "Changes go to: All masters": the other masters' points move as far.
+    together: Option<bool>,
 ) -> CmdResult<LayerView> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
@@ -307,6 +314,7 @@ pub fn align_selection(
         &op,
         to,
         origin.unwrap_or(4),
+        together == Some(true),
     )
 }
 

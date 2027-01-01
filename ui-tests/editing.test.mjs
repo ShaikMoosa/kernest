@@ -833,3 +833,62 @@ test("the Draw status line, tool bar and shape bar read as drawn", { timeout: 18
   await page.getByText("colour layer 1 of 1").waitFor();
   assert.deepEqual(app.errors, []);
 });
+
+test("the shape panel is ordered as drawn, and changes go to every master", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await app.invoke("add_master", { copyFrom: "m01", name: "Bold", location: {} });
+  // Undo then Redo makes the app read the new master.
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+y");
+  await page.locator(".shapes-panel").getByText("Path 3", { exact: true }).click();
+  const panel = page.locator(".edit-sidebar");
+  const scope = panel.getByRole("group", { name: "Changes go to" });
+  assert.equal(await scope.getByRole("button", { name: "All masters" }).getAttribute("aria-pressed"), "true");
+
+  const title = await panel.getByRole("heading", { name: "Path 3" }).boundingBox();
+  const where = await panel.getByText("path in H").boundingBox();
+  assert.ok(Math.abs(title.y + title.height / 2 - (where.y + where.height / 2)) < 6, "title and place share a line");
+  const section = panel.getByRole("region", { name: "Position and size" });
+  assert.deepEqual(await section.getByRole("textbox").evaluateAll((all) => all.map((e) => e.closest("label").querySelector("span").textContent)), ["X", "Y", "Turn", "W", "H", "Slant"]);
+  assert.equal(await panel.locator(".align-btn:visible").count(), 6);
+
+  const other = (await app.invoke("font_view", { masterId: null })).masters.find((m) => m.id !== "m01").id;
+  // The crossbar's left edge and width, in a master.
+  const bar = async (masterId) => {
+    const xs = (await app.invoke("glyph_layer", { glyph: "H", masterId })).paths[2].nodes.map((n) => n.x);
+    return [Math.min(...xs), Math.max(...xs) - Math.min(...xs)];
+  };
+  const type = async (name, value) => {
+    const field = section.locator("label", { has: page.getByText(name, { exact: true }) }).locator("input");
+    await field.fill(value);
+    await field.press("Enter");
+  };
+  const both = (want) => eventually(async () => assert.deepEqual([await bar("m01"), await bar(other)], [want, want]));
+  await type("X", "100");
+  await both([100, 520]);
+  await type("W", "400");
+  await both([100, 400]);
+  // A single shape aligns to something outside itself: "to", under More.
+  await panel.getByRole("button", { name: "More", exact: true }).click();
+  await panel.getByRole("combobox", { name: "Align to" }).selectOption("width");
+  await panel.getByRole("button", { name: "Align left" }).click();
+  await both([0, 400]);
+  await scope.getByRole("button", { name: "This master" }).click();
+  await type("X", "120");
+  await eventually(async () => assert.deepEqual([await bar("m01"), await bar(other)], [[120, 400], [0, 400]]));
+
+  // The rest is under More, and a double-click on the title renames the shape.
+  // Folding More away again takes the rest with it.
+  await panel.getByRole("button", { name: "More", exact: true }).click();
+  assert.equal(await panel.getByRole("button", { name: /^Distribute horizontally/ }).isVisible(), false);
+  await panel.getByRole("heading", { name: "Path 3" }).dblclick();
+  const name = panel.getByRole("textbox", { name: "Shape name" });
+  await name.fill("Crossbar");
+  await name.press("Enter");
+  await panel.getByRole("heading", { name: "Crossbar" }).waitFor();
+  assert.deepEqual(app.errors, []);
+});

@@ -37,6 +37,8 @@ interface Props {
   anchorSel: Set<string>;
   tf: { sx: number; sy: number; rot: number; kx: number; ky: number; mh: boolean; mv: boolean; origin: number; from: number | null; allMasters: boolean; };
   setTf: React.Dispatch<React.SetStateAction<{ sx: number; sy: number; rot: number; kx: number; ky: number; mh: boolean; mv: boolean; origin: number; from: number | null; allMasters: boolean; }>>;
+  /** Whole shapes: the drawn X, Y, Turn over W, H, Slant. */
+  shape?: { origin: number; turn: (degrees: number) => void; slant: (degrees: number) => void };
 }
 
 export function PositionSection({
@@ -67,11 +69,12 @@ export function PositionSection({
   anchorSel,
   tf,
   setTf,
+  shape,
 }: Props) {
   return (
     <section className="inspector-section" aria-label={t("Position and size")}>
       <h3 className="inspector-title">{t("Position and size")}</h3>
-      <div className="inspector-fields">
+      <div className={`inspector-fields${shape ? " is-shape" : ""}`}>
     {selGuide && guideSel ? (
       <>
         <div className="info-title">
@@ -177,27 +180,29 @@ export function PositionSection({
       // distance when there are two.
       const b = selectedBounds(paths, selection);
       if (!b) return <span className="k-caption muted info-count">{selectionLabel(selection.size, 0, 0)}</span>;
-      const ref = referencePoint(b, tf.origin);
+      const ref = referencePoint(b, shape?.origin ?? tf.origin);
       const move = (dx: number, dy: number) => { const next = moveSelection(paths, selection, dx, dy); setPaths(next); commit(next, undefined, undefined, true); };
       const d = twoPointDistance(paths, selection);
       const fmt = (v: number) => String(Math.round(v * 10) / 10);
       return (
         <>
-          <fieldset className="origin-picker info-origin" aria-label={t("X and Y refer to this point of the selection")} title={t("X and Y refer to this point of the selection")}>
+          {!shape && <fieldset className="origin-picker info-origin" aria-label={t("X and Y refer to this point of the selection")} title={t("X and Y refer to this point of the selection")}>
             {ORIGIN_LABELS.map((label, i) => (
               <button key={label} type="button" aria-pressed={tf.origin === i} className={`origin-dot${tf.origin === i ? " is-active" : ""}`}
                 title={t(label)} aria-label={t(label)} onClick={() => setTf({ ...tf, origin: i })} />
             ))}
-          </fieldset>
+          </fieldset>}
           <MetricField onInvalid={onError} label="X" decimals value={ref.x} onCommit={(v) => move(v - ref.x, 0)} />
           <MetricField onInvalid={onError} label="Y" decimals value={ref.y} onCommit={(v) => move(0, v - ref.y)} />
+          {shape && <MetricField onInvalid={onError} label={t("Turn")} decimals suffix="°" value={0} onCommit={shape.turn} />}
           {/* Width and height of the selection (SMO-44): typing a size scales from the reference point. */}
           <MetricField onInvalid={onError} label="W" title={t("Width of the selection. Typing a size scales it from the point picked in the grid.")} decimals value={b.maxX - b.minX} disabled={b.maxX - b.minX < 1e-9}
-            onCommit={(v) => { const next = scaleSelection(paths, selection, v / (b.maxX - b.minX), 1, ref); setPaths(next); commit(next); }} />
+            onCommit={(v) => { const next = scaleSelection(paths, selection, v / (b.maxX - b.minX), 1, ref); setPaths(next); commit(next, undefined, undefined, true); }} />
           <MetricField onInvalid={onError} label="H" title={t("Height of the selection. Typing a size scales it from the point picked in the grid.")} decimals value={b.maxY - b.minY} disabled={b.maxY - b.minY < 1e-9}
-            onCommit={(v) => { const next = scaleSelection(paths, selection, 1, v / (b.maxY - b.minY), ref); setPaths(next); commit(next); }} />
+            onCommit={(v) => { const next = scaleSelection(paths, selection, 1, v / (b.maxY - b.minY), ref); setPaths(next); commit(next, undefined, undefined, true); }} />
+          {shape && <MetricField onInvalid={onError} label={t("Slant")} decimals suffix="°" value={0} onCommit={shape.slant} />}
           <span className="info-measure">
-            <span className="k-caption muted">{countLabel(selectionCounts(paths, selection))}</span>
+            {!shape && <span className="k-caption muted">{countLabel(selectionCounts(paths, selection))}</span>}
             {d && <>
               <span className="info-measure-value" title={t("Distance between the two selected points")}>⟷ {fmt(d.distance)}</span>
               <span className="k-caption muted">ΔX {fmt(d.dx)} · ΔY {fmt(d.dy)}</span>

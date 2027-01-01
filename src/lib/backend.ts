@@ -1690,7 +1690,7 @@ export interface Backend {
   /** Applies affine [xx, xy, yx, yy, dx, dy] around `origin` to the selection (empty = whole layer). */
   transform(glyph: string, masterId: string, selection: Selection, affine: number[], origin: [number, number], allMasters: boolean, onBackground?: boolean): Promise<LayerView>;
   /** Aligns or distributes the selection; `to` replaces the selection's box on that axis. */
-  alignSelection(glyph: string, masterId: string, selection: Selection, op: AlignOp, to?: number, origin?: number): Promise<LayerView>;
+  alignSelection(glyph: string, masterId: string, selection: Selection, op: AlignOp, to?: number, origin?: number, together?: boolean): Promise<LayerView>;
   /** What `alignSelection` would draw, without changing the font; null when nothing moves. */
   alignPreview(glyph: string, masterId: string, selection: Selection, op: AlignOp, to?: number, origin?: number): Promise<LayerView | null>;
   /** Moves the selection to / adds it to / swaps it with / clears the background. */
@@ -2720,7 +2720,7 @@ const tauriBackend: Backend = {
   setGuideScope: (glyph, masterId, index, toGlobal) => invoke("set_guide_scope", { glyph, masterId, index, toGlobal }),
   transform: (glyph, masterId, selection, affine, origin, allMasters, onBackground) =>
     invoke("transform", { glyph, masterId, selection, affine, origin, allMasters, onBackground: onBackground ?? false }),
-  alignSelection: (glyph, masterId, selection, op, to, origin) => invoke("align_selection", { glyph, masterId, selection, op, to: to ?? null, origin: origin ?? null }),
+  alignSelection: (glyph, masterId, selection, op, to, origin, together) => invoke("align_selection", { glyph, masterId, selection, op, to: to ?? null, origin: origin ?? null, together: together ?? false }),
   alignPreview: (glyph, masterId, selection, op, to, origin) => invoke("align_preview", { glyph, masterId, selection, op, to: to ?? null, origin: origin ?? null }),
   backgroundEdit: (glyph, masterId, edit, selection) => invoke("background_edit", { glyph, masterId, edit, selection }),
   assignBackground: (path, glyphs, masterId) => invoke("assign_background", { path, glyphs, masterId }),
