@@ -38,7 +38,7 @@ interface Props {
   lines: boolean;
   onSelect: (glyph: GlyphSummary, e: React.MouseEvent) => void;
   onOpen: (name: string) => void;
-  onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void;
+  onKeyDown: (e: React.KeyboardEvent) => void;
 }
 
 export function GlyphBoard({ groups, font, zoom, selection, showImage, imageDropTarget, ghosts, dragProps, dragName, dropName, bar, lines, onSelect, onOpen, onKeyDown }: Props) {
@@ -78,7 +78,7 @@ export function GlyphBoard({ groups, font, zoom, selection, showImage, imageDrop
 
   return (<>
     {bar && !inPlace && <div className="glyph-bar">{bar}</div>}
-    <section ref={box} className={`glyph-board${lines ? " is-lines" : ""}`} aria-label={t("Glyphs")} onScroll={measure} onKeyDown={onKeyDown}>
+    <section ref={box} className={`glyph-board${lines ? " is-lines" : ""}`} aria-label={t("Glyphs")} onScroll={measure}>
       <div style={{ height: above }} aria-hidden="true" />
       {rows.slice(first, last).map((row, i) => {
         if (row.kind === "bar") return <div key="bar" className="board-bar" style={{ height: BAR_H, width }}>{inPlace && <div className="glyph-bar">{bar}</div>}</div>;
@@ -103,7 +103,7 @@ export function GlyphBoard({ groups, font, zoom, selection, showImage, imageDrop
             {row.glyphs.map((g) => (
               <BoardCard key={g.name} glyph={g} font={font} width={cardW} height={cardH} selected={selection.has(g.name)} showImage={showImage} ghosts={ghosts.get(g.name)}
                 drag={dragProps(g.name)} dragging={dragName === g.name} drop={(dropName === g.name && dragName !== g.name) || imageDropTarget === g.name}
-                onSelect={(e) => onSelect(g, e)} onOpen={() => onOpen(g.name)} />
+                onSelect={(e) => onSelect(g, e)} onOpen={() => onOpen(g.name)} onKeyDown={onKeyDown} />
             ))}
           </div>
         );
@@ -113,7 +113,7 @@ export function GlyphBoard({ groups, font, zoom, selection, showImage, imageDrop
   </>);
 }
 
-function BoardCard({ glyph, font, width, height, selected, showImage, ghosts, drag, dragging, drop, onSelect, onOpen }: { glyph: GlyphSummary; font: FontView; width: number; height: number; selected: boolean; showImage: boolean; ghosts?: Ghost[]; drag: DragHandlers; dragging: boolean; drop: boolean; onSelect: (e: React.MouseEvent) => void; onOpen: () => void }) {
+function BoardCard({ glyph, font, width, height, selected, showImage, ghosts, drag, dragging, drop, onSelect, onOpen, onKeyDown }: { glyph: GlyphSummary; font: FontView; width: number; height: number; selected: boolean; showImage: boolean; ghosts?: Ghost[]; drag: DragHandlers; dragging: boolean; drop: boolean; onSelect: (e: React.MouseEvent) => void; onOpen: () => void; onKeyDown: (e: React.KeyboardEvent) => void }) {
   const { ascender, descender, xHeight, capHeight } = font.metrics;
   const empty = !glyph.svg;
   // One scale for every card; only a very wide glyph shrinks to fit.
@@ -124,7 +124,7 @@ function BoardCard({ glyph, font, width, height, selected, showImage, ghosts, dr
   const tint = glyph.colorLabel !== undefined ? labelCss(glyph.colorLabel, 0.28) : glyph.layerColorLabel !== undefined ? labelCss(glyph.layerColorLabel, 0.28) : null;
   return (
     <button data-glyph={glyph.name} className={`board-card${selected ? " is-selected" : ""}${empty ? " is-empty" : ""}${dragging ? " is-dragging" : ""}${drop ? " is-drop" : ""}`}
-      style={{ width }} {...drag} aria-pressed={selected} onClick={onSelect} onDoubleClick={onOpen} title={t("{name} — double-click to edit", { name: glyph.name })}>
+      style={{ width }} {...drag} aria-pressed={selected} onClick={onSelect} onDoubleClick={onOpen} onKeyDown={onKeyDown} title={t("{name} — double-click to edit", { name: glyph.name })}>
       <span className="board-name" style={{ height: NAME_H }}>
         <bdi>{glyph.name}</bdi>
         {glyph.locked && <span title={t("This glyph is locked. Unlock it to edit.")} aria-label={t("Locked")}>🔒</span>}

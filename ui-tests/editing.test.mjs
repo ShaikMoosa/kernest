@@ -789,6 +789,10 @@ test("on the Board, Match H and Tidy up each change the font and undo in one ste
     assert.equal((await app.invoke("doc_status", {})).canUndo, false, "one step");
     await p.getByRole("toolbar", { name: "2 glyphs selected" }).getByRole("button", { name: "Tidy up" }).click();
     await p.getByText("Applied to 2 glyphs").waitFor();
+    // Enter on a card opens the selected glyphs.
+    await card("I").press("Enter");
+    await p.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+    await card("I").click();
     // The drawn tool bar opens the glyph with its tool.
     await p.getByRole("button", { name: "Draw", exact: true }).last().click();
     await p.getByRole("button", { name: "Pen", exact: false }).first().waitFor();
