@@ -16,7 +16,7 @@ const arrow = (d: string) => (
   <svg className="history-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
 
-/** The save state, Undo and Redo in the new layout's top bar. */
+/** The save state, Undo and Redo in the top bar. */
 export function HistoryActions({ status, hasFile, undoShortcut, redoShortcut, onUndo, onRedo }: Props) {
   const named = (label: string, shortcut?: string) => (shortcut ? `${label} (${shortcut})` : label);
   const undo = undoLabel(false, status.undo);

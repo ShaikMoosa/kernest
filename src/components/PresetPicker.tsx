@@ -3,7 +3,8 @@ import { PRESETS, keyText, loadPreset, presetToolKey, savePreset, subscribePrese
 import { t } from "../lib/i18n";
 
 /** Figma, Glyphs or Kernest tool keys (SMO-509), with the keys the choice gives. */
-export function PresetPicker({ label = t("Keyboard shortcuts like") }: { label?: string }) {
+export function PresetPicker() {
+  const label = t("Start from");
   const preset = useSyncExternalStore(subscribePreset, loadPreset);
   return (
     <div className="preset-picker">

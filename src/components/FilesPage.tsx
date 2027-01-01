@@ -34,7 +34,7 @@ function changeLabel(b: Backup): string {
   return { spacing: t("Spacing"), colour: t("Colour"), features: t("Features"), other: t("Other changes") }[b.change];
 }
 
-/** The new layout's Files page: copies, backups and projects in one place (SMO-542). */
+/** The Files page: copies, backups and projects in one place (SMO-542). */
 export function FilesPage({ visible, font, dirty, user, onUser, onSaveAs, onSaved, confirm, onLook, onRestored, onOpenFolder, onNewProject, onOpenProject, onExportProject, onCompare }: Props) {
   const [format, setFormat] = useState<SaveFormat>("kernest");
   const [version, setVersion] = useState(3);

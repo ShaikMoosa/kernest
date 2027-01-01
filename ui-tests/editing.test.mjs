@@ -23,15 +23,10 @@ async function eventually(check, timeout = 15_000) {
 
 const points = (path) => path.nodes.map((n) => [n.x, n.y]);
 
-for (const layout of ["new", "previous"]) test(`${layout} layout: open the sample, draw, move a point, undo, kern and export`, { timeout: 360_000 }, async (t) => {
+test("open the sample, draw, move a point, undo, kern and export", { timeout: 360_000 }, async (t) => {
   const app = await launch();
   t.after(() => app.close());
   const { page } = app;
-  const fresh = layout === "new";
-  if (!fresh) {
-    await page.evaluate(() => localStorage.setItem("kernest.newLayout", "0"));
-    await page.reload();
-  }
   let masterId;
   let original;
   let drawn;
@@ -45,29 +40,33 @@ for (const layout of ["new", "previous"]) test(`${layout} layout: open the sampl
     if (failure) throw failure;
   };
 
+  await step("Settings opens with no font", async () => {
+    await page.getByRole("button", { name: "Skip" }).click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    // The same pages as the Settings tab has with a font open.
+    await settings.getByRole("button", { name: "Follow Windows" }).waitFor();
+    await settings.getByRole("tab", { name: "Glyph editor" }).click();
+    await settings.getByRole("tab", { name: "Shortcuts" }).click();
+    await settings.getByRole("button", { name: "Close" }).last().click();
+    await settings.waitFor({ state: "detached" });
+  });
+
   await step("open the sample font", async () => {
-    if (fresh) {
-      await page.getByRole("button", { name: "Skip" }).click();
-      await page.getByRole("button", { name: "Sample font" }).click();
-    } else {
-      await page.getByRole("button", { name: /Explore a sample font/ }).click();
-      await page.getByRole("button", { name: /Continue/ }).click();
-    }
+    await page.getByRole("button", { name: "Sample font" }).click();
     // The first run leaves "New to type design", which hides the stroke controls.
     await page.evaluate(() => localStorage.setItem("kernest.simpleMode", "0"));
   });
 
   // A saved filter comes back without its empty lists; editing it once blanked the window.
   await step("edit a saved smart filter", async () => {
-    if (fresh) {
-      await page.getByRole("button", { name: "Add a filter" }).click();
-      await page.getByRole("menuitem", { name: "New Filter…" }).click();
-    } else await page.getByRole("button", { name: "New Filter…" }).click();
+    await page.getByRole("button", { name: "Add a filter" }).click();
+    await page.getByRole("menuitem", { name: "New Filter…" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Filter name").fill("Caps");
     await dialog.getByRole("button", { name: "Save" }).click();
     await page.getByRole("button", { name: "Edit filter Caps" }).click();
-    await dialog.getByRole("button", { name: fresh ? "+ Group of rules" : "Add Group" }).waitFor({ timeout: 10_000 });
+    await dialog.getByRole("button", { name: "+ Group of rules" }).waitFor({ timeout: 10_000 });
     assert.deepEqual(app.errors, [], "the dialog opened without a script error");
     await dialog.getByRole("button", { name: "Cancel" }).click();
     // Back to All, so every glyph is in the grid again.
@@ -165,10 +164,8 @@ for (const layout of ["new", "previous"]) test(`${layout} layout: open the sampl
     await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.9);
     await page.mouse.click(inside.x, inside.y);
     await page.getByText(/\b4 of \d+ nodes selected/).waitFor({ timeout: 10_000 });
-    if (fresh) {
-      const stroke = await page.getByRole("button", { name: "Stroke", exact: true }).boundingBox();
-      assert.ok(stroke.y + stroke.height < await page.evaluate(() => innerHeight), "Stroke shows without scrolling");
-    }
+    const stroke = await page.getByRole("button", { name: "Stroke", exact: true }).boundingBox();
+    assert.ok(stroke.y + stroke.height < await page.evaluate(() => innerHeight), "Stroke shows without scrolling");
     // Away from the click, so the two presses aren't read as a double-click.
     const grab = { x: inside.x - 30, y: inside.y };
     await drag(grab, { x: grab.x + 40, y: grab.y });
@@ -275,27 +272,26 @@ for (const layout of ["new", "previous"]) test(`${layout} layout: open the sampl
     await page.keyboard.press("Control+Shift+K");
     const kerning = async () => JSON.stringify(await app.invoke("kerning_list", { masterId, direction: "ltr" }));
     assert.doesNotMatch(await kerning(), /-37\b/, "the pair is not there yet");
-    // The new layout keeps the row for a new pair behind its Pair button.
-    if (fresh) await page.locator(".pairs-head").getByRole("button", { name: "Pair" }).click();
+    // The row for a new pair is behind the Pair button.
+    await page.locator(".pairs-head").getByRole("button", { name: "Pair" }).click();
     const row = page.locator(".kern-table .add-row");
     await row.locator("input").nth(0).fill("n");
-    // The previous layout has the value between the two glyphs; the new one has it last.
-    await row.locator("input").nth(fresh ? 2 : 1).fill("-37");
-    await row.locator("input").nth(fresh ? 1 : 2).fill("o");
+    await row.locator("input").nth(2).fill("-37");
+    await row.locator("input").nth(1).fill("o");
     await row.getByRole("button", { name: "Add pair" }).click();
     await eventually(async () => {
       assert.match(await kerning(), /-37\b/);
     });
+    assert.match(await page.locator(".pairs-head p[title]").getAttribute("title"), /^\d+ pairs \(\d+ group, \d+ exceptions\)$/);
   });
 
   await step("export the font", async () => {
     await page.keyboard.press("Control+e");
-    // A screen of its own in the new layout, a dialog in the previous one.
-    const exporter = fresh ? page.locator(".tab-panel:not([hidden]) .export-screen") : page.getByRole("dialog");
+    const exporter = page.locator(".tab-panel:not([hidden]) .export-screen");
     await exporter.locator(".dest-input").fill(app.exportDir);
-    // Only the new layout installs after exporting, and unless told not to it would
-    // put the sample font into the Windows account running the test.
-    if (fresh) await exporter.getByRole("switch", { name: "Install it for me" }).uncheck();
+    // Unless told not to, this would put the sample font into the Windows account
+    // running the test.
+    await exporter.getByRole("switch", { name: "Install it for me" }).uncheck();
     await exporter.getByRole("button", { name: /^Export( \d+ (fonts?|files?))?$/ }).click();
     await eventually(async () => {
       const fonts = readdirSync(app.exportDir, { recursive: true }).filter((f) => /\.(ttf|otf|woff2?)$/i.test(f));

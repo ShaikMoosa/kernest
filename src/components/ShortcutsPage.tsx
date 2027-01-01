@@ -30,7 +30,7 @@ function Keys({ text }: { text: string }) {
   return <span className="keys" dir="ltr">{text.split("+").map((k) => <kbd key={k} className="shortcut-keys">{k}</kbd>)}</span>;
 }
 
-/** The new layout's Settings › Shortcuts: a table, search by pressing keys, clashes and a sheet to print. */
+/** The Settings › Shortcuts: a table, search by pressing keys, clashes and a sheet to print. */
 export function ShortcutsPage({ shortcuts, menuActions, scripts, recording, onRecord, onSetShortcut, onResetShortcuts }: Props) {
   const [show, setShow] = useState<Show>("everyday");
   const [text, setText] = useState("");

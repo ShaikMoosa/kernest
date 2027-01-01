@@ -1727,8 +1727,6 @@ export interface Backend {
   setColorStyle(glyph: string, key: string, masterId: string | null, paint: Paint, stroke: ColorStroke | null): Promise<{ key: string; status: DocStatus }>;
   /** Opens (or brings forward) the separate preview window (SMO-36). */
   openPreviewWindow(): Promise<void>;
-  /** Opens (or brings forward) the Text Preview window (SMO-485). */
-  openTextPreviewWindow(): Promise<void>;
   /** The font as it would export, at a master or a location. */
   previewFontBytes(masterId: string, location?: Location): Promise<ArrayBuffer>;
   /** A window held on one glyph (desktop app only). */
@@ -2736,7 +2734,6 @@ const tauriBackend: Backend = {
   masterColorPaint: (glyph, key, masterId) => invoke("master_color_paint", { glyph, key, masterId }),
   setColorStyle: (glyph, key, masterId, paint, stroke) => invoke("set_color_style", { glyph, key, masterId, paint, stroke }),
   openPreviewWindow: () => invoke("open_preview_window"),
-  openTextPreviewWindow: () => invoke("open_text_preview_window"),
   previewFontBytes: (masterId, location) => invoke("preview_font_bytes", { masterId, location: location ?? null }),
   openGlyphWindow: (glyph) => invoke("open_glyph_window", { glyph }),
   openFontWindow: (request, link) => invoke("open_font_window", { request, link }),
@@ -4275,9 +4272,6 @@ const mockBackend: Backend = {
     throw "The preview window needs the desktop app (npm run tauri dev).";
   },
   async openPreviewWindow() {
-    throw "The preview window needs the desktop app (npm run tauri dev).";
-  },
-  async openTextPreviewWindow() {
     throw "The preview window needs the desktop app (npm run tauri dev).";
   },
   async previewFontBytes() {

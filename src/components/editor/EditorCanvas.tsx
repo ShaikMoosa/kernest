@@ -164,7 +164,7 @@ interface Props {
   hoiKnobs: () => { pi: number; ni: number; p0: [number, number]; p1?: [number, number] | undefined; down?: [number, number] | undefined; kind: HoiKind | null; mid: [number, number]; }[];
   hoiSel: { pi: number; ni: number; } | null;
   ttPreview: TtPreview | null;
-  /** The new layout's Small sizes view shows the hinted pixels with any tool. */
+  /** The Small sizes view shows the hinted pixels with any tool. */
   techView?: boolean;
   ttCells: { cells: [number, number][]; left: number; right: number; top: number; bottom: number; } | null;
   ttShow: { unhinted: boolean; hinted: boolean; points: boolean; };

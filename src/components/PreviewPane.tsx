@@ -5,7 +5,7 @@ import { instancePreviewText } from "../lib/displayGrid";
 import { t } from "../lib/i18n";
 import { visualOrder } from "../lib/bidi";
 import { useZoomKeys, ZOOM_FACTOR } from "../lib/useZoomKeys";
-import { DEFAULT_PREVIEW, PREVIEW_BLURS, PREVIEW_SIZES, clampPreviewHeight, loadPreviewHeight, loadPreviewSettings, placeLine, savePreviewHeight, savePreviewSettings, type PreviewPlace, type PreviewSettings } from "../lib/previewPane";
+import { DEFAULT_PREVIEW, PREVIEW_BLURS, PREVIEW_SIZES, clampPreviewHeight, loadPreviewHeight, loadPreviewSettings, placeLine, savePreviewHeight, savePreviewSettings, type PreviewSettings } from "../lib/previewPane";
 
 /**
  * The preview pane docked under the Edit View, with a handle to drag its height
@@ -62,31 +62,23 @@ interface Props {
   /** Opens the preview in its own window (desktop only). */
   onOpenWindow?: () => void;
   onClose?: () => void;
-  /** Extra controls at the end of the bar (the window's pin button). */
-  extra?: React.ReactNode;
-  /** Shown instead of the glyphs when there is no text to preview. */
-  emptyText?: string;
-  /** Where the pane is, so the dock and the window remember their own settings. */
-  place?: PreviewPlace;
-  /** A size for this window only, such as a large one for a single glyph. It isn't saved. */
-  startSize?: number;
 }
 
 const LINE_GAP = 300;
 
 /**
- * SMO-36 · One line of glyphs at a master or an instance: under the Edit View, and
- * in the separate preview window. The source, size and colours are remembered.
+ * SMO-36 · One line of glyphs at a master or an instance, under the Edit View. The
+ * source, size and colours are remembered.
  */
-export function PreviewPane({ current, text, masterId, version, onTextChange, onOpenGlyph, onOpenWindow, onClose, extra, emptyText, place = "pane", startSize }: Props) {
-  const [settings, setSettings] = useState<PreviewSettings>(() => (startSize ? { ...loadPreviewSettings(place), size: startSize } : loadPreviewSettings(place)));
-  const update = (patch: Partial<PreviewSettings>) => setSettings((s) => { const next = { ...s, ...patch }; if (!startSize) savePreviewSettings(next, place); return next; });
+export function PreviewPane({ current, text, masterId, version, onTextChange, onOpenGlyph, onOpenWindow, onClose }: Props) {
+  const [settings, setSettings] = useState<PreviewSettings>(loadPreviewSettings);
+  const update = (patch: Partial<PreviewSettings>) => setSettings((s) => { const next = { ...s, ...patch }; savePreviewSettings(next); return next; });
   const [info, setInfo] = useState<FontInfo | null>(null);
   // Instances left out of "All instances".
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const bodyRef = useRef<HTMLDivElement>(null);
   // Under the Edit View the keys are the drawing's, unless the pointer or focus is here.
-  const zoomRef = useZoomKeys((step) => update({ size: step ? Math.round(Math.min(512, Math.max(8, settings.size * ZOOM_FACTOR ** step))) : startSize ?? DEFAULT_PREVIEW.size }), { shared: place === "pane" });
+  const zoomRef = useZoomKeys((step) => update({ size: step ? Math.round(Math.min(512, Math.max(8, settings.size * ZOOM_FACTOR ** step))) : DEFAULT_PREVIEW.size }), { shared: true });
   const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   useEffect(() => { backend.fontInfo().then(setInfo, () => setInfo(null)); }, [version]);
 
@@ -144,7 +136,6 @@ export function PreviewPane({ current, text, masterId, version, onTextChange, on
             onClick={() => update({ allInstances: !settings.allInstances })}>{t("All instances")}</button>
         )}
         <span className="spacer" />
-        {extra}
         {onOpenWindow && <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenWindow} title={t("Show the preview in its own window, for example on a second display")}>{t("Open in Window")}</button>}
         {onClose && (
           <button type="button" className="icon-btn" aria-label={t("Hide preview")} title={t("Hide preview")} onClick={onClose}>
@@ -176,9 +167,9 @@ export function PreviewPane({ current, text, masterId, version, onTextChange, on
         <div style={{ transform: settings.flip ? "scaleX(-1)" : undefined, filter: settings.blur ? `blur(${settings.blur}px)` : undefined }}>
           {settings.allInstances && (info?.instances.length ?? 0) > 0
             ? info?.instances.filter((i) => !hidden.has(i.name)).map((i, n) => (
-              <PreviewLine key={`${n}:${i.name}`} label={i.name} text={instancePreviewText(i.customParameters) ?? shownText} master={masterId} location={i.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} center={settings.center ? current : undefined} />
+              <PreviewLine key={`${n}:${i.name}`} label={i.name} text={instancePreviewText(i.customParameters) ?? shownText} master={masterId} location={i.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} center={settings.center ? current : undefined} />
             ))
-            : <PreviewLine text={shownText} master={target.master} location={target.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} emptyText={emptyText} center={settings.center ? current : undefined} />}
+            : <PreviewLine text={shownText} master={target.master} location={target.location} version={version} size={settings.size} onOpenGlyph={onOpenGlyph} center={settings.center ? current : undefined} />}
         </div>
       </div>
     </section>

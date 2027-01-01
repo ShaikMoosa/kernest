@@ -72,8 +72,8 @@ interface ToolbarProps {
   pluginTools?: string[];
   pluginTool?: string | null;
   onPluginTool?: (name: string) => void;
-  /** The new layout keeps the zoom and View buttons on the same bar. */
-  extra?: ReactNode;
+  /** The zoom and View buttons, kept on the same bar. */
+  extra: ReactNode;
 }
 
 export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, onText, hasTtHints, hasCurves, pluginTools = [], pluginTool, onPluginTool, extra }: ToolbarProps) {
@@ -143,12 +143,13 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
           </Fragment>
         );
       })}
-      {extra && <><span className="toolbar-sep" aria-hidden="true" />{extra}</>}
+      <span className="toolbar-sep" aria-hidden="true" />
+      {extra}
     </div>
   );
 }
 
-/** A Show switch in the new layout's View popover. */
+/** A Show switch in the View popover. */
 export interface ViewItem {
   id: string;
   group: "letter" | "helpers" | "behind" | "other";

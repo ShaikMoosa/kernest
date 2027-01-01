@@ -39,7 +39,7 @@ interface Props {
   setPainting: React.Dispatch<React.SetStateAction<boolean>>;
   moveColorLayer: (up: boolean) => Promise<void>;
   removeCurrentLayer: () => Promise<void>;
-  /** The new layout lists colour layers on their own, above. */
+  /** Colour layers are listed on their own, above. */
   colourElsewhere?: boolean;
 }
 

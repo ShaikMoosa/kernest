@@ -33,7 +33,7 @@ const BRING: [keyof Omit<PasteParts, "masterId">, string][] = [
 ];
 const ALL: PasteParts = { masterId: null, outlines: true, width: true, lsb: true, rsb: true, metricsKeys: true, groups: true };
 
-/** The new layout's Rename and organise, shown where the grid is (SMO-535). */
+/** The Rename and organise, shown where the grid is (SMO-535). */
 export function OrganiseView({ asked, allNames, selection, masterId, onClose, onRename, onReorder, onPaste }: Props) {
   const [tab, setTab] = useState<OrganiseTab>(asked.tab);
   const [seen, setSeen] = useState(asked.seq);

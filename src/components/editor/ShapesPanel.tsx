@@ -28,8 +28,8 @@ interface Props {
   setCompSel: React.Dispatch<React.SetStateAction<Set<number>>>;
   setOrderAll: React.Dispatch<React.SetStateAction<boolean>>;
   strokeTarget: EditPath | undefined;
-  /** Given in the new layout: double-click or F2 on a path renames it. */
-  onRename?: (path: number, name: string) => void;
+  /** Double-click or F2 on a path renames it. */
+  onRename: (path: number, name: string) => void;
   /** Called before the shapes are put in another order. */
   onReorder: () => void;
 }
@@ -83,12 +83,12 @@ export function ShapesPanel({
               {order.map((s, i) => {
                 const p = s.kind === "path" ? paths[s.index] : null;
                 const label = s.kind === "path" ? p?.name || t("Path {n}", { n: s.index + 1 }) : comps[s.index]?.base ?? "";
-                const canRename = !!onRename && !disabled && s.kind === "path";
+                const canRename = !disabled && s.kind === "path";
                 return (
                   <li key={i} className={`shape-row${(s.kind === "path" && (strokePath === s.index || wholePaths(paths, selection, 0)?.includes(s.index))) || (s.kind === "component" && compSel.has(s.index)) ? " is-selected" : ""}`}>
                     {renaming === i && canRename ? (
                       <input className="text-input shape-rename" ref={focusOnOpen} defaultValue={p?.name ?? ""} placeholder={label} maxLength={100} aria-label={t("Shape name")}
-                        onBlur={(e) => { setRenaming(null); const next = e.currentTarget.value.trim(); if (next !== (p?.name ?? "")) onRename?.(s.index, next); }}
+                        onBlur={(e) => { setRenaming(null); const next = e.currentTarget.value.trim(); if (next !== (p?.name ?? "")) onRename(s.index, next); }}
                         onKeyDown={(e) => {
                           if (e.key === "Escape") e.currentTarget.value = p?.name ?? "";
                           if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); e.currentTarget.blur(); }

@@ -3,7 +3,7 @@ import { labelCss, labelName } from "../lib/colorLabels";
 import type { GlyphSummary } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { glyphNameProblem } from "../lib/glyphName";
-import { COLUMNS, moveColumn, charText, formatLastChange, gridTemplate, isShown, parseNewPrefs, parsePrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, widthOf, type Column, type ColumnKey, type ColumnPrefs } from "../lib/listColumns";
+import { COLUMNS, moveColumn, charText, formatLastChange, gridTemplate, isShown, parseNewPrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, widthOf, type Column, type ColumnKey, type ColumnPrefs } from "../lib/listColumns";
 
 /** A cell edit, routed to the existing metric/group/tag commands by the app. */
 export type ListEdit =
@@ -21,14 +21,11 @@ export type DragHandlers = React.HTMLAttributes<HTMLElement>;
 const ROW_H = 30;
 const HEAD_H = 32;
 const OVERSCAN = 6;
-const PREFS_KEY = "kernest.listColumns";
+// The name is from when the previous layout kept its own columns.
+const PREFS_KEY = "kernest.listColumns.new";
 
-const NEW_PREFS_KEY = "kernest.listColumns.new";
-
-/** Each layout keeps its own columns. */
-function loadPrefs(newLayout: boolean): ColumnPrefs {
-  const parse = newLayout ? parseNewPrefs : parsePrefs;
-  try { return parse(localStorage.getItem(newLayout ? NEW_PREFS_KEY : PREFS_KEY)); } catch { return parse(null); }
+function loadPrefs(): ColumnPrefs {
+  try { return parseNewPrefs(localStorage.getItem(PREFS_KEY)); } catch { return parseNewPrefs(null); }
 }
 
 const KEY_METRIC: Partial<Record<ColumnKey, "lsb" | "rsb" | "width">> = { lsbKey: "lsb", rsbKey: "rsb", widthKey: "width" };
@@ -60,8 +57,7 @@ const fmt = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
  * SMO-55: right-click a column heading to show or hide columns; drag a heading's
  * edge to resize it. Both are remembered.
  */
-export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, onOpen, onEdit, onSetExport, dragProps, dragName, dropName, imageDropTarget, newLayout = false }: {
-  newLayout?: boolean;
+export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, onOpen, onEdit, onSetExport, dragProps, dragName, dropName, imageDropTarget }: {
   glyphs: GlyphSummary[];
   /** Every glyph name in the font (the list may show fewer), to refuse a rename onto one. */
   allNames?: string[];
@@ -83,7 +79,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
   const [draft, setDraft] = useState("");
   const [scrollTop, setScrollTop] = useState(0);
   const [boxH, setBoxH] = useState(480);
-  const [prefs, setPrefsState] = useState(() => loadPrefs(newLayout));
+  const [prefs, setPrefsState] = useState(loadPrefs);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   // A heading being dragged to a new place, and the one it is over.
   const dragCol = useRef<ColumnKey | null>(null);
@@ -94,10 +90,10 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
 
   const setPrefs = (next: ColumnPrefs) => {
     setPrefsState(next);
-    try { localStorage.setItem(newLayout ? NEW_PREFS_KEY : PREFS_KEY, JSON.stringify(next)); } catch { /* not kept */ }
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* not kept */ }
   };
   const cols = useMemo(() => visibleColumns(prefs), [prefs]);
-  const labelOf = (c: Column) => (newLayout && c.key === "lsb" ? t("Left") : newLayout && c.key === "rsb" ? t("Right") : t(c.label));
+  const labelOf = (c: Column) => (c.key === "lsb" ? t("Left") : c.key === "rsb" ? t("Right") : t(c.label));
   const template = gridTemplate(cols, prefs);
 
   useEffect(() => {
@@ -400,7 +396,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
             </button>
           ))}
           <hr className="menu-separator" />
-          <button type="button" className="menu-item" role="menuitem" onClick={() => { setPrefs((newLayout ? parseNewPrefs : parsePrefs)(null)); setMenu(null); }}>{t("Reset Columns")}</button>
+          <button type="button" className="menu-item" role="menuitem" onClick={() => { setPrefs(parseNewPrefs(null)); setMenu(null); }}>{t("Reset Columns")}</button>
         </div>
       )}
     </div>

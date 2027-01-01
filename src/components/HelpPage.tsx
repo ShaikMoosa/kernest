@@ -43,7 +43,7 @@ const steps = (): { id: Milestone; title: string; hint: string }[] => [
   { id: "exported", title: t("Export"), hint: t("Export your font") },
 ];
 
-/** The new layout's Help page: first steps, the Handbook and updates (SMO-542). */
+/** The Help page: first steps, the Handbook and updates (SMO-542). */
 export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, info, onToggle, onBeta, onCheck, onHandbook, onShortcuts, onWhatsNew, onReport, onAbout, onTry }: Props) {
   const [query, setQuery] = useState("");
   const [headings, setHeadings] = useState<Heading[]>([]);

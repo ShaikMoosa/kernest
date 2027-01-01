@@ -1,4 +1,4 @@
-// The new layout's one preview (SMO-536): in a tab of the main window and in the preview window.
+// The one preview (SMO-536): in a tab of the main window and in the preview window.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { backend, type FeaturesView, type FontInfo, type Location } from "../lib/backend";
 import { instancePreviewText } from "../lib/displayGrid";

@@ -80,7 +80,6 @@ fn main() {
             docs::exit_app,
             commands::component_bases,
             windows::open_glyph_window,
-            windows::open_text_preview_window,
             features::preview_font_bytes,
             commands::glyph_sets,
             launch::take_launch_paths,

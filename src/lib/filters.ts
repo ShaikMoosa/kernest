@@ -1,5 +1,5 @@
 // A filter's values, their limits and wording, shared by the filter dialog and the
-// Effects panel of the new layout (SMO-538).
+// Effects panel (SMO-538).
 import type { FilterName, FilterParams } from "./backend";
 import { mulAffine, originPoint, svgBounds } from "./outline";
 import { t } from "./i18n";

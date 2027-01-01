@@ -16,7 +16,7 @@ interface Props {
   onSetRepositories: (repositories: string[]) => Promise<void>;
   onOpenPluginsFolder: () => void;
   onClose: () => void;
-  /** The new layout shows this as a page, and can pick a package to install. */
+  /** Shown as a page, which can pick a package to install. */
   page?: { onInstallFile: () => void; view: View; onView: (view: View) => void; onScripts: () => void };
 }
 

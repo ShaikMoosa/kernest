@@ -1,4 +1,4 @@
-// The new layout's Groups screen (SMO-536): kerning groups as cards, one side at a time.
+// The Groups screen (SMO-536): kerning groups as cards, one side at a time.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { backend, type DocStatus, type FontView, type GlyphSummary, type GroupSuggestion } from "../lib/backend";
 import { t, tn } from "../lib/i18n";

@@ -12,7 +12,7 @@ const stored = (): Tab => {
   } catch { return "layers"; }
 };
 
-/** The new layout's left panel: Layers, Glyphs and Parts, one at a time (SMO-534). */
+/** The left panel: Layers, Glyphs and Parts, one at a time (SMO-534). */
 export function LeftTabs({ layers, glyphs, parts }: { layers: ReactNode; glyphs: ReactNode; parts: ReactNode }) {
   const [tab, setTab] = useState(stored);
   const root = useRef<HTMLDivElement>(null);

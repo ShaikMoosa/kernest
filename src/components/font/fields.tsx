@@ -184,10 +184,10 @@ export function UpmFields({ info, apply }: { info: FontInfo; apply: Apply }) {
   );
 }
 
-export function VersionField({ info, apply, width }: { info: FontInfo; apply: Apply; width?: number | string }) {
+export function VersionField({ info, apply }: { info: FontInfo; apply: Apply }) {
   const onError = useContext(FieldError);
   return (
-    <Field label={t("Version")} value={`${info.versionMajor}.${String(info.versionMinor).padStart(3, "0")}`} numeric={false} width={width}
+    <Field label={t("Version")} value={`${info.versionMajor}.${String(info.versionMinor).padStart(3, "0")}`} numeric={false} width={96}
       onCommit={(v) => {
         const m = v.trim().match(/^(\d+)(?:\.(\d+))?$/);
         if (!m) { onError(t("Write the version as major.minor, e.g. 1.002.")); return false; }

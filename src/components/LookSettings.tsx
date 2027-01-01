@@ -2,7 +2,7 @@ import { useState } from "react";
 import { errorMessage, type Appearance, type CanvasElement, type Onboarding } from "../lib/backend";
 import { defaultCanvasColor } from "../lib/appearance";
 import { LANGUAGES, t, translateMessage, type Lang } from "../lib/i18n";
-import { setNewLayout, setSimpleMode, useNewLayout, useSimpleMode } from "../lib/mode";
+import { setSimpleMode, useSimpleMode } from "../lib/mode";
 import { loadGroups } from "../lib/samples";
 import type { ThemePref } from "../lib/theme";
 import { applyUiScale, loadUiScale, UI_SCALES } from "../lib/uiScale";
@@ -36,12 +36,11 @@ const swatches = (): { id: CanvasElement; label: string }[] => [
   { id: "otherLayers", label: t("Parts") },
 ];
 
-/** The new layout's Settings › Look: themes as pictures, then cards (SMO-542). */
+/** Settings › Look: themes as pictures, then cards (SMO-542). */
 export function LookSettings({ appearance, theme, language, onChange, onboarding, onOnboarding, onOpenPage }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [scale, setScale] = useState(loadUiScale);
   const simple = useSimpleMode();
-  const layout = useNewLayout();
   const run = async (action: () => Promise<void>) => {
     try { await action(); setError(null); }
     catch (e) { setError(translateMessage(errorMessage(e))); }
@@ -91,7 +90,6 @@ export function LookSettings({ appearance, theme, language, onChange, onboarding
           <p className="k-caption muted">{t("Simple hides expert tools until a font uses them. Search still finds them.")}</p>
           {toggle(t("Show Unicode under letters"), appearance.cellUnicode !== false, (on) => save({ ...appearance, cellUnicode: on }))}
           {toggle(t("Show tips while I work"), onboarding.tourEnabled, (on) => run(() => onOnboarding({ ...onboarding, tourEnabled: on })))}
-          {toggle(t("New layout"), layout, setNewLayout, t("Turn off to go back to the previous layout."))}
         </section>
         <section className="look-card">
           <h4>{t("Canvas colours")}</h4>

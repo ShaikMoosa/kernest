@@ -1,4 +1,4 @@
-// SMO-537 · The new layout's Styles page: every named style with a sample of it,
+// SMO-537 · The Styles page: every named style with a sample of it,
 // its main settings beside the list, and "Suggest a full set".
 import { useRef, useState, type ReactNode } from "react";
 import type { FontInfo, Instance } from "../../lib/backend";

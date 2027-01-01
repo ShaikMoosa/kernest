@@ -60,7 +60,7 @@ function flatten(items: MenuItem[], prefix: string, out: Command[], unavailable:
 /** How many answers by meaning lead the list. */
 const MOST_MEANT = 5;
 
-/** The new layout's search (SMO-533): find a command, a setting, a glyph or a Handbook page. */
+/** The search (SMO-533): find a command, a setting, a glyph or a Handbook page. */
 export function SearchPalette({ menus, glyphs, settings, places, onNeedsLetter, onGlyph, onHandbook, onClose }: Props) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);

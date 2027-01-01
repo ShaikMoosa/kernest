@@ -1,4 +1,4 @@
-// A placed picture in the new layout (SMO-538): its own panel on the right and a
+// A placed picture (SMO-538): its own panel on the right and a
 // bar above it, in place of the Image section's small buttons.
 import { useState, type ReactNode } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";

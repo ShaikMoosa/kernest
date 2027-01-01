@@ -1,4 +1,4 @@
-// SMO-537 · The new layout's Features page: a card with a switch for each
+// SMO-537 · The Features page: a card with a switch for each
 // feature, the picked one's code, and a line to try the features on.
 import { useEffect, useState } from "react";
 import { backend, type FeaturesView, type ShapedView } from "../../lib/backend";

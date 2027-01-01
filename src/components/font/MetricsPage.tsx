@@ -1,4 +1,4 @@
-// The new layout's "Heights and lines" page (SMO-537).
+// The "Heights and lines" page (SMO-537).
 import { useEffect, useState } from "react";
 import { askUser } from "../../lib/confirm";
 import { backend, type FontInfo, type GlyphSummary, type MasterView, type Metrics } from "../../lib/backend";

@@ -66,7 +66,7 @@ function Float({ box, size, label, actions }: { box: { left: number; right: numb
   );
 }
 
-/** The new layout's actions for the selected shapes, points or components (SMO-534). */
+/** The actions for the selected shapes, points or components (SMO-534). */
 export function DrawSelectionBar({ paths, selection, comps, compSel, view, size, runCommand, onPaths, onFlip, onMask, onSwap, onEditPart, onShowUses, onDecompose, onMore }: Props) {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   if (!selection.size && !compSel.size) return null;

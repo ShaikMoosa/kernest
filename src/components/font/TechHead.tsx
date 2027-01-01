@@ -1,4 +1,4 @@
-// SMO-537 · The top of the new layout's Font tech page: what the page is, and
+// SMO-537 · The top of the Font tech page: what the page is, and
 // where the masters' alignment zones and stems are.
 import { Fragment } from "react";
 import type { MasterView } from "../../lib/backend";

@@ -6,7 +6,7 @@ import { poleName } from "../../lib/poleName";
 import { handleInfo, referencePoint, scaleSelection, selectedBounds, selectionCounts, setHandleLength, setHandleOffset, twoPointDistance } from "../../lib/infoMeasure";
 import { MetricField } from "../MetricField";
 import { Comp, GuideRef, countLabel, selectionLabel } from "../editor/shared";
-import { SmartProperty, GuideNameField, AnchorContextField, AnchorNameField } from "../editor/parts";
+import { GuideNameField, AnchorContextField, AnchorNameField } from "../editor/parts";
 import type { EditNode } from "../../lib/outline";
 
 interface Props {
@@ -24,15 +24,11 @@ interface Props {
   setPaths: React.Dispatch<React.SetStateAction<EditPath[]>>;
   commit: (next: EditPath[], nextComps?: Comp[] | undefined, width?: number | undefined, moved?: boolean) => void;
   oneComp: Comp | undefined;
-  onOpenGlyph: ((name: string) => void) | undefined;
   setComponentAlign: (indices: number[], align: boolean) => void;
   compSel: Set<number>;
   moveComp: (i: number, dx: number, dy: number) => void;
   comps: Comp[];
   setComps: React.Dispatch<React.SetStateAction<Comp[]>>;
-  setReplacing: React.Dispatch<React.SetStateAction<number | null>>;
-  setComponentAnchor: (index: number, anchor: string | null) => void;
-  setComponentSmart: (index: number, values: Record<string, number>) => void;
   oneAnchor: { name: string; x: number; y: number; } | undefined;
   renameAnchorTo: (old: string, newName: string) => void;
   layer: LayerView;
@@ -41,8 +37,6 @@ interface Props {
   anchorSel: Set<string>;
   tf: { sx: number; sy: number; rot: number; kx: number; ky: number; mh: boolean; mv: boolean; origin: number; from: number | null; allMasters: boolean; };
   setTf: React.Dispatch<React.SetStateAction<{ sx: number; sy: number; rot: number; kx: number; ky: number; mh: boolean; mv: boolean; origin: number; from: number | null; allMasters: boolean; }>>;
-  /** The part’s name, anchor and swap are shown in a section of their own. */
-  partPanel?: boolean;
 }
 
 export function PositionSection({
@@ -60,15 +54,11 @@ export function PositionSection({
   setPaths,
   commit,
   oneComp,
-  onOpenGlyph,
   setComponentAlign,
   compSel,
   moveComp,
   comps,
   setComps,
-  setReplacing,
-  setComponentAnchor,
-  setComponentSmart,
   oneAnchor,
   renameAnchorTo,
   layer,
@@ -77,7 +67,6 @@ export function PositionSection({
   anchorSel,
   tf,
   setTf,
-  partPanel,
 }: Props) {
   return (
     <section className="inspector-section" aria-label={t("Position and size")}>
@@ -148,10 +137,6 @@ export function PositionSection({
       </>
     ) : oneComp ? (
       <>
-        {partPanel ? null : onOpenGlyph ? (
-          <button type="button" className="info-comp info-comp-link k-label" title={t("Open “{name}” (or double-click the component)", { name: oneComp.base })}
-            onClick={() => onOpenGlyph(oneComp.base)}>◇ {oneComp.base} ↗</button>
-        ) : <span className="info-comp k-label" title={t("Selected component")}>◇ {oneComp.base}</span>}
         <button type="button" className={`align-toggle${oneComp.align ? " is-auto" : " is-manual"}`} aria-pressed={oneComp.align} disabled={oneComp.locked}
           title={oneComp.locked ? t("Locked component: right-click it to unlock") : oneComp.align ? t("Placed by its anchors. Click to place it by hand.") : t("Placed by hand. Click to place it by its anchors.")}
           onClick={() => setComponentAlign([...compSel], !oneComp.align)}>
@@ -171,30 +156,12 @@ export function PositionSection({
             commit(paths, next);
           };
           return <>
-            {!partPanel && <label className="info-field">
-              <span className="k-caption muted">{t("Base glyph")}</span>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={oneComp.locked} title={t("Change the base glyph")} onClick={() => setReplacing([...compSel][0])}><bdi>{oneComp.base}</bdi></button>
-            </label>}
             <MetricField onInvalid={onError} decimals label={t("Scale X %")} disabled={oneComp.locked} value={parts.sx} onCommit={(v) => set({ sx: v })} />
             <MetricField onInvalid={onError} decimals label={t("Scale Y %")} disabled={oneComp.locked} value={parts.sy} onCommit={(v) => set({ sy: v })} />
             <MetricField onInvalid={onError} decimals label={t("Rotate °")} disabled={oneComp.locked} value={parts.rotation} onCommit={(v) => set({ rotation: v })} />
             <MetricField onInvalid={onError} decimals label={t("Skew X °")} disabled={oneComp.locked} value={parts.slant} onCommit={(v) => set({ slant: v })} />
           </>;
         })()}
-        {!partPanel && ((oneComp.anchorChoices?.length ?? 0) > 0 || oneComp.anchor) && (
-          <label className="info-field" title={t("The anchor this component attaches to: its plain one, or an alternate such as top_viet for stacked Vietnamese marks. Applies in every master.")}>
-            <span className="k-caption muted">{t("Anchor")}</span>
-            <select className="select component-anchor" aria-label={t("Anchor")} value={oneComp.anchor ?? ""}
-              onChange={(e) => setComponentAnchor([...compSel][0], e.target.value === "" ? null : e.target.value)}>
-              <option value="">{t("Default")}</option>
-              {[...new Set([...(oneComp.anchorChoices ?? []), ...(oneComp.anchor ? [oneComp.anchor] : [])])].map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </label>
-        )}
-        {!partPanel && (oneComp.smartAxes ?? []).map((a) => (
-          <SmartProperty key={a.name} axis={a} value={oneComp.smart?.[a.name] ?? a.min} onInvalid={onError}
-            onCommit={(v) => setComponentSmart([...compSel][0], { ...oneComp.smart, [a.name]: v })} />
-        ))}
       </>
     ) : oneAnchor ? (
       <>

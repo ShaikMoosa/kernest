@@ -1,4 +1,4 @@
-/* Shared pieces of the new layout (SMO-532): src/components/ui/. */
+/* Shared pieces (SMO-532): src/components/ui/. */
 
 .ui-section { padding: var(--k-space-8) var(--k-space-12); border-bottom: 1px solid var(--k-border-default); }
 .ui-section-head { display: flex; align-items: center; gap: var(--k-space-8); min-height: 28px; }

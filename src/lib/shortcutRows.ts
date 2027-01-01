@@ -1,4 +1,4 @@
-// The rows of the shortcut lists: the Settings dialog's and the new Shortcuts page's (SMO-542).
+// The rows of the shortcut lists (SMO-542).
 
 import { SHORTCUT_ACTIONS, effectiveShortcut, scriptActionId } from "./shortcuts";
 import { NO_SHORTCUT, type MenuAction } from "./menuActions";
