@@ -1891,6 +1891,10 @@ export interface Backend {
   pasteOutlines(glyph: string, masterId: string, text?: string, fit?: boolean): Promise<{ outside: boolean; empty: boolean; warnings: string[]; status: DocStatus }>;
   /** The system clipboard's text, empty when it holds none. */
   clipboardText(): Promise<string>;
+  /** One PDF per glyph into `folder`, for editing in a vector app (issue 212). */
+  exportOutlinePdfs(glyphs: string[], masterId: string, folder: string, replace: boolean): Promise<PdfExport>;
+  /** Edited PDFs back onto the glyphs they are named after, as one undo step. */
+  importOutlinePdfs(paths: string[], masterId: string): Promise<PdfImport>;
   /** Puts the layer on the clipboard as SVG and PDF. */
   copyOutlines(glyph: string, masterId: string): Promise<void>;
   exportMetrics(masterId: string, path: string): Promise<void>;
@@ -2283,6 +2287,25 @@ export interface DrawingsResult {
 
 export interface SvgTextResult {
   warnings: string[];
+  status: DocStatus;
+}
+
+export interface PdfExport {
+  written: number;
+  /** Files already there; nothing was written. */
+  existing: string[];
+  /** Glyphs with nothing of their own to edit. */
+  leftOut: string[];
+  /** Glyphs exported without their components, strokes, masks or open paths. */
+  partial: string[];
+}
+
+export interface PdfImport {
+  changed: string[];
+  unchanged: number;
+  skipped: { file: string; reason: "glyph" | "twice" | "locked" | "layer" | "size" | "empty" | "read"; detail: string }[];
+  /** Files with strokes, text or images, which weren't brought in. */
+  ignored: string[];
   status: DocStatus;
 }
 
@@ -2812,6 +2835,8 @@ const tauriBackend: Backend = {
   importSvgFiles: (paths, masterId, placement, target, addMissing) => invoke("import_svg_files", { paths, masterId, placement, target: target ?? null, addMissing }),
   pasteOutlines: (glyph, masterId, text, fit) => invoke("paste_outlines", { glyph, masterId, text, fit }),
   copyOutlines: (glyph, masterId) => invoke("copy_outlines", { glyph, masterId }),
+  exportOutlinePdfs: (glyphs, masterId, folder, replace) => invoke("export_outline_pdfs", { glyphs, masterId, folder, replace }),
+  importOutlinePdfs: (paths, masterId) => invoke("import_outline_pdfs", { paths, masterId }),
   clipboardText: () => invoke("clipboard_text"),
   exportMetrics: (masterId, path) => invoke("export_metrics", { masterId, path }),
   readMetricsSource: (path) => invoke("read_metrics_source", { path }),
@@ -3885,6 +3910,12 @@ const mockBackend: Backend = {
   },
   async importSvgFiles() {
     throw "Importing SVG needs the desktop app (npm run tauri dev).";
+  },
+  async exportOutlinePdfs() {
+    throw "Exporting outlines needs the desktop app (npm run tauri dev).";
+  },
+  async importOutlinePdfs() {
+    throw "Importing outlines needs the desktop app (npm run tauri dev).";
   },
   async readMetricsSource() {
     throw "Importing metrics needs the desktop app (npm run tauri dev).";

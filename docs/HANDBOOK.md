@@ -1282,6 +1282,13 @@ To see or change them, use **Line spacing** on **Heights and lines** in Font set
 
 **File › Import Outlines (SVG, PDF, EPS)…** imports one file per glyph, matched by file name: `A.svg`, `A.pdf` or `A.eps` goes to glyph `A`, and files with no matching glyph are left out. You can also **drop** such files on the window: on a cell in the Glyphs tab (a single file goes to that glyph whatever its name, and the cell lights up while you drag), or on a glyph's tab, where a single file goes into that glyph. **Edit › Paste SVG…** (in a glyph tab) pastes SVG or EPS text copied from Figma, Illustrator or another vector editor into the current glyph. All of them offer three placements:
 
+**Editing outlines in another app and bringing them back.** Select glyphs (or open one) and choose **File › Export › Selected Outlines as PDF…**, then pick a folder. Each glyph is one PDF named after it, with a `_` after each capital (`A_.pdf`) so `A` and `a` stay apart. Edit them in Illustrator or another vector app, save each as PDF under the same name without resizing the page, then choose **File › Import Edited PDFs…**.
+
+- Only the glyphs you changed are touched. Their old outline is kept as a backup layer named **Before PDF import**, and the import is one undo step. Undo it from the Glyphs page: Undo inside an open glyph doesn't take back a step that covers the whole font.
+- Filled paths travel. Components, strokes, masks and open paths stay in Kernest as they are, as do anchors, the width and other masters. A glyph made only of components is left out: edit its base glyphs.
+- A changed glyph comes back with cubic curves, and without its hints and point names.
+- The page is the glyph’s box with a quarter of the em around it. It has no guides. Strokes, text and images you add are not imported, and Kernest names the files that had them: convert them to outlines first (expand strokes) and save again.
+
 - **Fit cap height:** scales the drawing to the master's cap height and sits it on the baseline.
 - **Keep size at origin:** keeps the drawing's size and moves its bottom-left corner to the origin.
 - **Keep as is:** only flips the vertical axis; the coordinates stay as they are.

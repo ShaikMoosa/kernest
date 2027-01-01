@@ -174,6 +174,9 @@ export interface MenuContext {
   importSvgFiles: () => Promise<void>;
   importMetrics: () => Promise<void>;
   exportMetrics: () => Promise<void>;
+  importOutlinePdfs: () => Promise<void>;
+  /** Missing when no glyph is selected or open. */
+  exportOutlinePdfs: (() => Promise<void>) | undefined;
   importFeatures: () => Promise<void>;
   enabledOf: (type: string) => PluginInfo[];
   pluginFile: (p: PluginInfo, action: "import" | "export") => Promise<void>;
@@ -314,6 +317,8 @@ export function appMenus({
   importSvgFiles,
   importMetrics,
   exportMetrics,
+  importOutlinePdfs,
+  exportOutlinePdfs,
   importFeatures,
   enabledOf,
   pluginFile,
@@ -453,6 +458,7 @@ export function appMenus({
         { label: t("Import…"), shortcut: shortcutText("import"), onSelect: run["import"], separatorBefore: true },
         { label: t("Import Folder…"), onSelect: () => importSource(true) },
         { label: t("Import Outlines (SVG, PDF, EPS)…"), onSelect: font ? importSvgFiles : undefined },
+        { label: t("Import Edited PDFs…"), onSelect: font ? () => { importOutlinePdfs(); } : undefined },
         { label: t("Import Metrics…"), onSelect: font ? importMetrics : undefined },
         { label: t("Export Metrics…"), onSelect: font ? exportMetrics : undefined },
         { label: t("Import Features…"), onSelect: font ? importFeatures : undefined },
@@ -469,6 +475,7 @@ export function appMenus({
         { label: t("Export"), separatorBefore: true, submenu: [
           { label: t("Font…"), shortcut: shortcutText("export"), onSelect: font ? run["export"] : undefined },
           { label: t("UFO…"), onSelect: font ? () => setExportingUfo(true) : undefined },
+          { label: t("Selected Outlines as PDF…"), onSelect: exportOutlinePdfs && (() => { exportOutlinePdfs(); }) },
           { label: t("Export All Presets"), onSelect: font ? () => { exportAllPresets(); } : undefined, separatorBefore: true },
           { label: t("Test in other apps"), onSelect: font ? () => backend.testInstall().then((r) => setToast({ kind: "info", text: t("Loaded for this session: {styles}", { styles: r.installed.join(", ") }) }), fail) : undefined, separatorBefore: true },
           { label: t("Preview in browser"), onSelect: font ? () => backend.webPreview().then((url) => openExternal(url), fail) : undefined },

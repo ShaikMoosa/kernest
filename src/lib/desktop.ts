@@ -118,6 +118,17 @@ export async function pickSvgFiles(): Promise<string[]> {
   return Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
 }
 
+/** Picks the edited PDFs to bring back (File › Import Edited PDFs…). */
+export async function pickOutlinePdfs(): Promise<string[]> {
+  if (!isTauri) return [];
+  const picked = await open({
+    multiple: true,
+    title: t("Import edited PDFs"),
+    filters: [{ name: t("PDF outlines"), extensions: ["pdf", "ai"] }],
+  });
+  return Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
+}
+
 /** Picks an AFM file or another font to import metrics from (File › Import Metrics…). */
 export async function pickMetricsSource(): Promise<string | null> {
   if (!isTauri) return null;

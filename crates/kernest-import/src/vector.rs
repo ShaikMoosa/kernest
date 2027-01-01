@@ -206,6 +206,10 @@ impl Builder {
                     self.close();
                 }
                 self.fill(false);
+                // Filled and stroked at once (PDF): the stroke is left out, so say so.
+                if self.keep_strokes && matches!(op, "B" | "b") {
+                    self.stroked += 1;
+                }
                 *clip_pending = false;
             }
             "f*" | "eofill" | "B*" | "b*" => {
@@ -213,6 +217,9 @@ impl Builder {
                     self.close();
                 }
                 self.fill(true);
+                if self.keep_strokes && matches!(op, "B*" | "b*") {
+                    self.stroked += 1;
+                }
                 *clip_pending = false;
             }
             "w" | "setlinewidth" if take(1) => self.line_width = last(1)[0],
@@ -424,6 +431,11 @@ pub fn pdf_to_svg(bytes: &[u8]) -> Result<(String, Vec<String>), String> {
 /// SVG. `d` is the path data of `geometry::svg_path`, in font units; a unit is a point,
 /// and the page runs from the descender to the ascender over the glyph's width.
 pub fn outline_pdf(width: f64, top: f64, bottom: f64, d: &str) -> Result<Vec<u8>, String> {
+    outline_pdf_page([0.0, bottom, width.max(1.0), top], d)
+}
+
+/// The same on a page of the given left, bottom, right and top.
+pub fn outline_pdf_page(page: [f64; 4], d: &str) -> Result<Vec<u8>, String> {
     use lopdf::{dictionary, Document, Object, Stream};
     let mut doc = Document::with_version("1.5");
     let pages_id = doc.new_object_id();
@@ -433,7 +445,7 @@ pub fn outline_pdf(width: f64, top: f64, bottom: f64, d: &str) -> Result<Vec<u8>
         "Type" => "Page",
         "Parent" => pages_id,
         "Contents" => content_id,
-        "MediaBox" => vec![edge(0.0), edge(bottom), edge(width.max(1.0)), edge(top)],
+        "MediaBox" => page.iter().map(|&v| edge(v)).collect::<Vec<_>>(),
     });
     doc.objects.insert(
         pages_id,
@@ -449,6 +461,44 @@ pub fn outline_pdf(width: f64, top: f64, bottom: f64, d: &str) -> Result<Vec<u8>
     doc.save_to(&mut bytes)
         .map_err(|e| format!("the PDF couldn't be written: {e}"))?;
     Ok(bytes)
+}
+
+/// The first page's box (its CropBox, else its MediaBox, which a parent may hold), as
+/// left, bottom, right and top.
+pub fn pdf_page_box(bytes: &[u8]) -> Result<[f64; 4], String> {
+    let doc =
+        lopdf::Document::load_mem(bytes).map_err(|e| format!("the PDF couldn't be read: {e}"))?;
+    let page = *doc
+        .get_pages()
+        .values()
+        .next()
+        .ok_or("the PDF has no pages.")?;
+    for key in [b"CropBox".as_slice(), b"MediaBox".as_slice()] {
+        let mut at = doc.get_dictionary(page).ok();
+        // A page tree is shallow; the bound only guards against a loop.
+        for _ in 0..32 {
+            let Some(dict) = at else { break };
+            if let Ok(value) = dict.get(key) {
+                let value = match value {
+                    lopdf::Object::Reference(id) => doc.get_object(*id).ok(),
+                    v => Some(v),
+                };
+                let v: Vec<f64> = value
+                    .and_then(|v| v.as_array().ok())
+                    .map(|a| a.iter().filter_map(number).collect())
+                    .unwrap_or_default();
+                if let [a, b, c, d] = v[..] {
+                    return Ok([a.min(c), b.min(d), a.max(c), b.max(d)]);
+                }
+            }
+            at = dict
+                .get(b"Parent")
+                .and_then(|p| p.as_reference())
+                .ok()
+                .and_then(|id| doc.get_dictionary(id).ok());
+        }
+    }
+    Err("the PDF's page has no size.".into())
 }
 
 /// SVG path data (absolute M, L, Q, C and Z only) as filled PDF path operators.

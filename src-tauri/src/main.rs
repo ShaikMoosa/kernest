@@ -24,6 +24,7 @@ mod preferences;
 mod preview;
 mod project;
 mod quality;
+mod roundtrip;
 mod safety;
 mod save_as;
 mod script;
@@ -226,6 +227,8 @@ fn main() {
             import::save_glyphs,
             import::import_svg_text,
             import::import_svg_files,
+            roundtrip::export_outline_pdfs,
+            roundtrip::import_outline_pdfs,
             drawings::preview_drawings,
             backups::list_backups,
             backups::restore_backup,

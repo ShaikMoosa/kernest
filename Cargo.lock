@@ -2802,6 +2802,7 @@ dependencies = [
  "kernest-export",
  "kernest-import",
  "kernest-script",
+ "lopdf",
  "png",
  "reqwest 0.12.28",
  "rustybuzz",

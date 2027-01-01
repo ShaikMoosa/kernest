@@ -10,7 +10,7 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
 import { defaultPreviewText } from "./lib/previewPane";
 import { backend, DEFAULT_USER, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type MetricChanges, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type NewFontSetup, type DrawingsResult, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
-import { pickPluginPackage, classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
+import { pickPluginPackage, classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickImportFolder, pickOutlinePdfs, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
 import { TitleBar } from "./components/TitleBar";
 import { menuActions, withShortcuts, type MenuAction } from "./lib/menuActions";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut, scriptActionId } from "./lib/shortcuts";
@@ -1245,6 +1245,48 @@ export default function App() {
     if (notes.length) setToast({ kind: "info", text: notes.join(" ") });
   };
 
+  /** The first few of a list, and how many more there are. */
+  const shortList = (names: string[]) => (names.length > 5 ? t("{names} and {n} more", { names: names.slice(0, 5).join(", "), n: names.length - 5 }) : names.join(", "));
+
+  // Issue 212: outlines out to a vector app as PDFs, and the edited ones back.
+  const exportOutlinePdfs = async () => {
+    const names = glyphTargets;
+    if (!font || !names.length) return;
+    const folder = await pickImportFolder(t("Export outlines as PDF"));
+    if (!folder) return;
+    try {
+      let r = await backend.exportOutlinePdfs(names, font.masterId, folder, false);
+      if (r.existing.length) {
+        if (!(await askUser({ title: t("Replace files"), message: tn(r.existing.length, "{n} file is already in this folder. Replace it?", "{n} files are already in this folder. Replace them?"), okLabel: t("Replace") }))) return;
+        r = await backend.exportOutlinePdfs(names, font.masterId, folder, true);
+      }
+      const notes = [tn(r.written, "Exported {n} PDF.", "Exported {n} PDFs.")];
+      if (r.partial.length) notes.push(t("Components, strokes, masks and open paths stay in Kernest: {names}.", { names: shortList(r.partial) }));
+      if (r.leftOut.length) notes.push(t("Left out, with no outlines of their own: {names}.", { names: shortList(r.leftOut) }));
+      setToast({ kind: "info", text: notes.join(" ") });
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const importOutlinePdfs = async () => {
+    if (!font) return;
+    const files = await pickOutlinePdfs();
+    if (!files.length) return;
+    try {
+      const r = await backend.importOutlinePdfs(files, font.masterId);
+      onStructureChanged(r.status);
+      const why = { glyph: t("no glyph has this name"), twice: t("another file already replaced this glyph"), locked: t("the glyph is locked"), layer: t("the glyph has no layer for this master"), size: t("the page is not the size Kernest exported"), empty: t("it has no filled outlines"), read: t("it couldn't be read") };
+      const notes = [tn(r.changed.length, "Replaced the outlines of {n} glyph.", "Replaced the outlines of {n} glyphs.")];
+      if (r.unchanged) notes.push(tn(r.unchanged, "{n} glyph was unchanged.", "{n} glyphs were unchanged."));
+      if (r.skipped.length) notes.push(t("Left out: {files}.", { files: shortList(r.skipped.map((s) => `${s.file} (${why[s.reason]})`)) }));
+      if (r.ignored.length) notes.push(t("Strokes, text and images aren't imported; convert them to outlines: {files}.", { files: shortList(r.ignored) }));
+      setToast({ kind: "info", text: notes.join(" ") });
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const exportMetrics = async () => {
     if (!font) return;
     const path = await pickMetricsSavePath(font.familyName);
@@ -2271,6 +2313,8 @@ export default function App() {
     importSvgFiles,
     importMetrics,
     exportMetrics,
+    importOutlinePdfs,
+    exportOutlinePdfs: font && glyphTargets.length ? exportOutlinePdfs : undefined,
     importFeatures,
     enabledOf,
     pluginFile,
