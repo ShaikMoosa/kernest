@@ -867,6 +867,26 @@ impl History {
     /// changed, the change is recorded per glyph (see [`History`]); otherwise it's
     /// a font-level step, and the histories of glyphs that are gone are dropped.
     pub fn apply_font(&mut self, font: &mut Font, after: Font) -> Result<bool> {
+        self.apply_font_named(font, after, None)
+    }
+
+    /// [`History::apply_font`] with the step's name given, for actions that the
+    /// change alone doesn't tell apart.
+    pub fn apply_font_as(
+        &mut self,
+        font: &mut Font,
+        after: Font,
+        action: &'static str,
+    ) -> Result<bool> {
+        self.apply_font_named(font, after, Some(action))
+    }
+
+    fn apply_font_named(
+        &mut self,
+        font: &mut Font,
+        after: Font,
+        name: Option<&'static str>,
+    ) -> Result<bool> {
         after.validate()?;
         let mut after = after;
         // TrueType hints on renumbered nodes are removed (SMO-72).
@@ -902,7 +922,7 @@ impl History {
             .filter(|g| current.get(g.name.as_str()) != Some(g))
             .map(|g| g.name.clone())
             .collect();
-        let action = font_action(font, &after);
+        let action = name.unwrap_or_else(|| font_action(font, &after));
         let before = std::mem::replace(font, after.clone());
         let kept: std::collections::HashSet<&str> =
             font.glyphs.iter().map(|g| g.name.as_str()).collect();

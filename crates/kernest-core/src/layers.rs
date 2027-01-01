@@ -209,11 +209,18 @@ pub fn remove_layer(font: &Font, glyph: &str, key: &str) -> R<Font> {
 /// Saves a copy of a master layer's drawing (outline, anchors, width, guides and
 /// background) as a backup layer named `name`. Returns the font and the new key.
 pub fn add_backup(font: &Font, glyph: &str, master_id: &str, name: &str) -> R<(Font, String)> {
+    let mut f = font.clone();
+    let key = add_backup_in_place(&mut f, glyph, master_id, name)?;
+    Ok((f, key))
+}
+
+/// [`add_backup`] on a font that is already a copy: for many glyphs at once, which
+/// would otherwise copy the font for each.
+pub fn add_backup_in_place(f: &mut Font, glyph: &str, master_id: &str, name: &str) -> R<String> {
     let name = name.trim();
     if name.is_empty() {
         return Err("A backup needs a name.".into());
     }
-    let mut f = font.clone();
     let g = f
         .glyph_mut(glyph)
         .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
@@ -228,7 +235,7 @@ pub fn add_backup(font: &Font, glyph: &str, master_id: &str, name: &str) -> R<(F
     copy.backup = Some(name.to_string());
     let key = copy.key().to_string();
     g.layers.push(copy);
-    Ok((f, key))
+    Ok(key)
 }
 
 /// Swaps a backup's drawing with its master's, so the backup becomes the master's

@@ -3,7 +3,7 @@
 // what a user sees and check the result with the Rust side, not with the screen.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch } from "./app.mjs";
@@ -642,5 +642,46 @@ test("a Chinese code page preset is added once and replaced by the next", async 
   await add.selectOption("(1252, 936, 950)");
   await eventually(async () => assert.equal(await value.inputValue(), "(1252, 936, 950)"));
   assert.equal(await value.count(), 1);
+  assert.deepEqual(app.errors, []);
+});
+
+// Issue 212: outlines go out as PDFs, and an edited one comes back onto its glyph.
+test("export selected outlines as PDF, edit one and bring both back", async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.locator('[data-glyph="H"]').click();
+  await page.locator('[data-glyph="O"]').click({ modifiers: ["Control"] });
+
+  // The system's own dialogs can't be driven, so they answer with our folder.
+  const files = ["H_.pdf", "O_.pdf"].map((f) => join(app.exportDir, f));
+  await page.evaluate(([folder, picked]) => {
+    const real = window.fetch;
+    window.fetch = (url, init) => String(url).includes("dialog%7Copen")
+      ? Promise.resolve(new Response(JSON.stringify(JSON.parse(init.body).options.directory ? folder : picked), { headers: { "Content-Type": "application/json", "Tauri-Response": "ok" } }))
+      : real(url, init);
+  }, [app.exportDir, files]);
+  const menu = async (...items) => {
+    await page.locator(".menubar").getByText("File", { exact: true }).click();
+    for (const name of items.slice(0, -1)) await page.getByRole("menuitem", { name, exact: true }).hover();
+    // Across into the submenu before going down it: a slant would cross other items and shut it.
+    if (items.length > 1) await page.getByRole("menuitem", { name: /^Font…/ }).hover();
+    await page.getByRole("menuitem", { name: items.at(-1), exact: true }).click();
+  };
+
+  await menu("Export", "Selected Outlines as PDF…");
+  await page.getByText("Exported 2 PDFs.").waitFor();
+  assert.deepEqual(readdirSync(app.exportDir).sort(), ["H_.pdf", "O_.pdf"]);
+
+  // Move the x of one point of the H, keeping the file's length.
+  const pdf = readFileSync(files[0], "latin1");
+  const edited = pdf.replace(/\n(\d)(\d+) (-?\d+) l/, (_, first, rest, y) => `\n${first === "1" ? "2" : "1"}${rest} ${y} l`);
+  assert.notEqual(edited, pdf, "no point to move");
+  writeFileSync(files[0], edited, "latin1");
+
+  await menu("Import Edited PDFs…");
+  await page.getByText("Replaced the outlines of 1 glyph. 1 glyph was unchanged.").waitFor();
   assert.deepEqual(app.errors, []);
 });
