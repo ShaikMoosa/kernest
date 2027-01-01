@@ -28,9 +28,11 @@ const EXAMPLE_ENDING = ".ss01";
 type Into = "same-name" | "selection" | "add" | "components";
 
 /** What a paste into existing glyphs brings; all of it means the whole glyph. */
-const BRING: [keyof Omit<PasteParts, "masterId">, string][] = [
-  ["outlines", "Outlines and anchors"], ["width", "Width"], ["lsb", "LSB"], ["rsb", "RSB"], ["metricsKeys", "Metrics keys"], ["groups", "Kerning groups"],
-];
+type Part = keyof Omit<PasteParts, "masterId">;
+/** Drawn in the design; "Spacing" is the width and both sidebearings together. */
+const BRING: [Part[], string][] = [[["outlines"], "Outlines and anchors"], [["width", "lsb", "rsb"], "Spacing"]];
+/** Under More. */
+const BRING_MORE: [Part[], string][] = [[["width"], "Width"], [["lsb"], "LSB"], [["rsb"], "RSB"], [["metricsKeys"], "Metrics keys"], [["groups"], "Kerning groups"]];
 const ALL: PasteParts = { masterId: null, outlines: true, width: true, lsb: true, rsb: true, metricsKeys: true, groups: true };
 
 /** The Rename and organise, shown where the grid is (SMO-535). */
@@ -90,8 +92,8 @@ export function OrganiseView({ asked, allNames, selection, masterId, onClose, on
   const reordered = newOrder.join(" ") !== allNames.join(" ");
 
   const intoExisting = into === "same-name" || into === "selection";
-  const everything = BRING.every(([key]) => bring[key]) && !thisMaster;
-  const nothing = intoExisting && BRING.every(([key]) => !bring[key]);
+  const everything = Object.keys(ALL).every((key) => key === "masterId" || bring[key as Part]) && !thisMaster;
+  const nothing = intoExisting && Object.keys(ALL).every((key) => key === "masterId" || !bring[key as Part]);
   const needsSelection = into === "selection" || into === "components";
   const canPaste = !!clip && !nothing && (!needsSelection || selection.length > 0);
 
@@ -133,27 +135,38 @@ export function OrganiseView({ asked, allNames, selection, masterId, onClose, on
   }
 
   const clipNote = clip ? tn(clip.glyphs.length, "{n} glyph on the clipboard", "{n} glyphs on the clipboard") : t("The clipboard has no copied glyphs. Use Edit › Copy Glyphs first.");
+  const bringRow = ([keys, label]: [Part[], string]) => (
+    <label key={label} className="check-row">
+      <input type="checkbox" checked={keys.every((k) => bring[k])} onChange={(e) => setBring({ ...bring, ...Object.fromEntries(keys.map((k) => [k, e.target.checked])) })} />
+      <span>{t(label)}</span>
+    </label>
+  );
   const pasteControls = (
     <>
       <p className="k-caption muted">{clipNote}</p>
       <Segmented<Into> label={t("Paste Special")} value={into} onChange={setInto} options={[
         { value: "same-name", label: t("Same names") }, { value: "selection", label: t("Into selection") },
-        { value: "add", label: t("As new") }, { value: "components", label: t("As components") },
+        { value: "add", label: t("As new") },
       ]} />
       {intoExisting && (
         <>
           <fieldset className="organise-bring">
             <legend className="k-caption muted">{t("Bring")}</legend>
-            {BRING.map(([key, label]) => (
-              <label key={key} className="check-row">
-                <input type="checkbox" checked={bring[key]} onChange={(e) => setBring({ ...bring, [key]: e.target.checked })} />
-                <span>{t(label)}</span>
-              </label>
-            ))}
+            {BRING.map(bringRow)}
           </fieldset>
           <Switch label={t("Only this master")} checked={thisMaster} onChange={setThisMaster} />
         </>
       )}
+      <details className="organise-more">
+        <summary className="k-label">{t("More")}</summary>
+        <Switch label={t("As components")} checked={into === "components"} onChange={(on) => setInto(on ? "components" : "same-name")} />
+        {intoExisting && (
+          <fieldset className="organise-bring">
+            <legend className="k-caption muted">{t("Bring")}</legend>
+            {BRING_MORE.map(bringRow)}
+          </fieldset>
+        )}
+      </details>
       {needsSelection && selection.length === 0 && <p className="k-caption muted">{t("Select glyphs in the Glyphs tab first.")}</p>}
     </>
   );

@@ -37,12 +37,11 @@ const SHOWN_FOR = 3500;
 /** Puts the keyboard in the panel as it opens, so Esc closes it (a stable ref). */
 const focusOnOpen = (el: HTMLButtonElement | null) => el?.focus();
 
-/** One guide (SMO-514): a chip in the top bar, which covers nothing, and the checklist
- *  with the current step behind it. Steps move on when the person does the action. */
-export function GuidedTour({ onboarding, onChange, onNavigate, editing }: { onboarding: Onboarding; onChange: (next: Onboarding) => Promise<void>; onNavigate: (step: number) => void; editing: boolean }) {
+/** One guide (SMO-514): the checklist with the current step, opened from Help › Getting
+ *  started. Steps move on when the person does the action. */
+export function GuidedTour({ onboarding, onChange, onNavigate, editing, open, onOpenChange: setOpen }: { onboarding: Onboarding; onChange: (next: Onboarding) => Promise<void>; onNavigate: (step: number) => void; editing: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
   const current = onboarding.tourStep;
   const step = STEPS[current];
-  const [open, setOpen] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,9 +95,6 @@ export function GuidedTour({ onboarding, onChange, onNavigate, editing }: { onbo
   };
   const count = onboarding.completed.length;
   return <>
-    <button type="button" className="tour-chip" aria-haspopup="dialog" aria-expanded={open} title={t(step.title)} onClick={() => setOpen(true)}>
-      <span className="tour-chip-name">{t("Getting started")} · </span>{t("{n} of 6", { n: count })}
-    </button>
     {box && <div className="tour-layer" aria-hidden="true"><div className="tour-focus" style={{ left: box.left - 4, top: box.top - 4, width: box.width + 8, height: box.height + 8 }} /></div>}
     {open && createPortal(
       <div className="scrim" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>

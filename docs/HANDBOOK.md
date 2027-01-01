@@ -33,7 +33,7 @@ New Font is **one page**. On one side: the **name**, **Which letters?** (Basic L
 
 **Help › Help and First Steps** is a page. It shows the six first steps as cards, with **Show me** on those still to do and **Start again** to clear them. **Search help** finds Handbook sections. **Short lessons** holds four lessons, on overshoot, arches, kerning and colour fonts; each takes a few minutes, works offline and has a button to the screen it talks about. The page also links to the Handbook, shortcuts, release notes, problem reports and About, and has the update settings.
 
-If you chose the guided tour, a short six-step overlay walks the real screens. The steps are named after the workspaces: open a letter in **Glyphs**, draw it in **Draw**, space a word in **Space › Words**, kern a pair in **Space › Pairs**, add a style in **Font › Styles** and pick it in **Preview**, then **Export**. A font with one weight has no styles yet, so press **Next** on that step. Each step points at the control to use; **Next** moves on without doing the work for you. A **Getting started** checklist ticks itself off as you actually create a font, draw a glyph, space glyphs, kern a pair, preview an instance and export. **Show me** jumps to the relevant screen; **End tour** hides the overlay. **Start again** on the Help page turns the tour back on.
+If you chose the guided tour, a short six-step checklist walks the real screens. **Help › Getting started** opens it and shows how many steps are done. The steps are named after the workspaces: open a letter in **Glyphs**, draw it in **Draw**, space a word in **Space › Words**, kern a pair in **Space › Pairs**, add a style in **Font › Styles** and pick it in **Preview**, then **Export**. A font with one weight has no styles yet, so press **Next** on that step. Each step points at the control to use; **Next** moves on without doing the work for you. A **Getting started** checklist ticks itself off as you actually create a font, draw a glyph, space glyphs, kern a pair, preview an instance and export. **Show me** jumps to the relevant screen; **End tour** turns it off. **Start again** on the Help page turns the tour back on.
 
 ## Portable version
 
@@ -204,7 +204,7 @@ With glyphs selected, the panel on the right changes all of them at once, each a
 
 **Board** sits beside **Grid** and **List**. It shows each glyph large, with its baseline, x-height, cap height and width lines, grouped by kind. **−** and **+** at the top change the size. Click, Ctrl+click and Shift+click select, double-click or Enter opens, and the right-click menu and the bar of actions work as in the grid. Drag a card onto another in the same group to move it before that one in the glyph order; to move a glyph past another group, use the grid or list.
 
-**Select similar**, in the sidebar, adds to the selection from the whole font:
+**Select similar**, in the **⋯** menu beside **Add Glyphs…**, adds to the selection from the whole font:
 
 - **Same stem:** glyphs with an upright stem as thick as the one most of the selected stems have, in the current master. Only a glyph's own outlines are looked at, so an accented letter built from parts isn't added; it follows its base when you change the stem.
 - **Same width:** glyphs as wide as any selected one.
@@ -229,7 +229,7 @@ n and H need two upright stems drawn as outlines, and H a crossbar. A letter bui
 
 ### Upright stems
 
-Select glyphs on the Glyphs screen and look under **Shared shapes** on the right. Kernest finds the thickness most of their upright stems share (a straight upright edge on each side, ink between). Type a new thickness, press **Preview** to compare before and after, then **Apply**. It is one undo step.
+Select glyphs on the Glyphs screen, open **More details** on the right and look under **Shared shapes**. Kernest finds the thickness most of their upright stems share (a straight upright edge on each side, ink between). Type a new thickness, press **Preview** to compare before and after, then **Apply**. It is one undo step.
 
 Each matching stem gets thicker or thinner and everything to its right moves along, so sidebearings, counters and serifs keep their sizes and the glyph gets wider or narrower. Composites follow their parts: accented letters built with automatic alignment get the new width too, while parts you placed by hand take the new shape but keep the glyph's width, so check their spacing. **This master** changes the current master; **All masters** changes each master's own matching stems by the same amount.
 
@@ -782,7 +782,7 @@ The buttons under the table tidy the pairs of the current master, or of every ma
 - **Window › Glyph Info…** (also in the Glyph menu) searches the glyph database by name, character, code point, category or script, and **Add to Font** adds what is missing.
 - **Add Glyphs** also takes ranges such as `uni01FC:uni01FF` and recipes such as `a+acutecomb=aacute`; it asks before replacing a glyph that is already drawn.
 - **Glyph › Update Glyph Info** makes the category, script, production name and code point follow the name again. Renaming moves a code point that came from the old name.
-- Pasting a glyph whose name is taken by a drawn glyph adds it as `A.001`. **Paste Special** can paste only some data: outlines, width, sidebearings, metrics keys or kerning groups, in the active master or all.
+- Pasting a glyph whose name is taken by a drawn glyph adds it as `A.001`. **Paste Special** can paste only some data, in the active master or all: outlines and anchors or spacing, and under **More** the width, each sidebearing, metrics keys, kerning groups, or the copied glyphs as components.
 - **Alternates next to base** in Font View shows `a.sc` right after `a`.
 
 ## Vector apps and metrics
@@ -937,7 +937,7 @@ The report changes neither font.
 
 **File › Compare Family…** lists the settings in which the open fonts differ, such as names, vertical metrics and missing glyphs.
 
-Switch the master you're editing with the buttons in the top bar. Previews interpolate live.
+Switch the master you're editing with **View › Master**; the status bar names it. Previews interpolate live.
 
 - **View › Show Master Compatibility** (Ctrl+Alt+Shift+N) draws every master and intermediate layer of the glyph over the one you're editing. Each segment is green when it matches in every layer, amber when it turns more than 20° somewhere (usually a missing or misplaced point), and red when it can't be interpolated (a line in one master and a curve in another, or a point too few). The current layer's paths and components are numbered in their drawing order, and dotted lines link each path's start point, each component and each anchor across the layers, so a start point on the wrong node or shapes in a different order show at once. A component with another glyph, or an anchor some master lacks, is labelled in red. The legend says whether the glyph is compatible; click a layer in it to edit that layer.
 - In that view, drag a start point onto another point of its path to start there, or onto another start point to swap the two shapes. **Filter › Shape Order…** shows every layer side by side. The font parameter **Enforce Compatibility Check** set to 0 hides the markers in Font View.
@@ -1316,7 +1316,7 @@ code — is in [docs/PYTHON_API.md](PYTHON_API.md).
 
 ## Theme and language
 
-In a window narrower than 1200 pixels the side panels are closed. Open them over the canvas with the **Left panel** and **Right panel** buttons in the top bar; Escape closes them.
+In a window narrower than 1200 pixels the left panel folds into a strip of buttons; press one to open it over the canvas, and Escape closes it. **View › Show Right Panel** opens the right panel on the Glyphs screen, and hides or shows it in Draw and Words.
 
 - **Theme:** View › Theme follows Windows (System), or is always Light or Dark.
 - **Language:** View › Language switches the interface between English, Español, العربية (Arabic) and 简体中文 (Simplified Chinese) straight away, with no restart. The first time, Kernest uses Windows' language if it has it. Windows set to Traditional Chinese starts in English.

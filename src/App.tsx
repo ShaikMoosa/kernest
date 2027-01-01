@@ -1,7 +1,7 @@
 import { type SetStateAction, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ConfirmHost } from "./components/ConfirmHost";
 import { askChoices, askUser } from "./lib/confirm";
-import { PanelToggles } from "./components/PanelToggles";
+import { usePanelDrawers } from "./lib/usePanelDrawers";
 import { setSimpleMode, useSimpleMode } from "./lib/mode";
 import { open as pickFile, save as pickSaveFile } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -119,6 +119,8 @@ export default function App() {
   const [status, setStatus] = useState<DocStatus>(CLEAN);
   const [tabs, setTabs] = useState<string[]>([]);
   const [active, setActive] = useState<string | null>(null); // null = Font tab
+  const [tourOpen, setTourOpen] = useState(false);
+  const drawers = usePanelDrawers(active === null);
   const [versions, setVersions] = useState<Record<string, number>>({});
   const [fontStale, setFontStale] = useState(false);
   const [recents, setRecents] = useState<RecentFont[]>(() => loadRecents());
@@ -609,7 +611,9 @@ export default function App() {
   const finishWelcome = async (action: StartAction | null, experience: "beginner" | "experienced") => {
     // New to type design: start with the expert tools out of the way.
     setSimpleMode(experience === "beginner");
-    await changeOnboarding({ ...settings.onboarding, welcomeDone: true, experience, tourEnabled: action !== null && experience === "beginner", tourStep: 0 });
+    const tour = action !== null && experience === "beginner";
+    await changeOnboarding({ ...settings.onboarding, welcomeDone: true, experience, tourEnabled: tour, tourStep: 0 });
+    setTourOpen(tour);
     if (action === "new") await showNewFont();
     if (action === "open") await open();
     if (action === "sample") await openSample();
@@ -2106,13 +2110,10 @@ export default function App() {
     );
   };
 
-  const masterIcon = font?.masters.find((m) => m.id === font.masterId)?.icon;
-  // Long names would crowd the tabs off the bar.
-  const masterNames = font?.masters.map((m) => m.name) ?? [];
-  const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
   const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "settings" ? t("Settings") : id === "files" ? t("Files") : id === "plugins" ? t("Plug-ins") : id === "scripts" ? t("Scripts") : id === "help" ? t("Help") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const barTabs = stripTabs(tabs);
+  const tourOn = settingsReady && settings.onboarding.welcomeDone && settings.onboarding.tourEnabled;
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
   /** The shortcut shown in a menu, honouring any rebinding stored in settings. */
@@ -2288,6 +2289,10 @@ export default function App() {
     openFiles: () => openTab("files"),
     openPlugins: font ? () => openTab("plugins") : undefined,
     openHelp: font ? () => openTab("help") : undefined,
+    selectMaster: (id) => { backend.fontView(id).then(show, fail); },
+    rightPanel: font && drawers.narrow ? drawers : undefined,
+    showTour: () => setTourOpen(true),
+    tour: font && tourOn ? { done: settings.onboarding.completed.length, open: () => setTourOpen(true) } : undefined,
     status,
     inGlyph,
     pasteSvg,
@@ -2527,29 +2532,8 @@ export default function App() {
             <WorkspaceBar current={workspaceOf(active, !!tabGlyph, infoGroup, sideBySide)} onOpen={openWorkspace} />
             <div className="commandbar-end">
             <span className="spacer" />
-            <PanelToggles />
-            {settingsReady && settings.onboarding.welcomeDone && settings.onboarding.tourEnabled && (
-              <GuidedTour onboarding={settings.onboarding} onChange={changeOnboarding} onNavigate={navigateTour} editing={!!activeGlyph} />
-            )}
-            {font.masters.length > 1 && (
-              <div className="master-picker">
-                {!masterButtons && <span className="k-caption muted">{t("Master")}</span>}
-                {masterIcon && (
-                  <svg className="master-icon" aria-hidden="true" viewBox={`0 ${-masterIcon.ascender} ${Math.max(masterIcon.width, 1)} ${Math.max(masterIcon.ascender - masterIcon.descender, 1)}`}>
-                    <path d={masterIcon.svg} transform="scale(1,-1)" />
-                  </svg>
-                )}
-                {/* A few short names are one click each; more, or long ones, stay in a list. */}
-                {masterButtons ? (
-                  <fieldset className="segmented" aria-label={t("Master")}>
-                    {font.masters.map((m) => <button key={m.id} type="button" aria-pressed={m.id === font.masterId} className={`segment${m.id === font.masterId ? " is-selected" : ""}`} onClick={() => { backend.fontView(m.id).then(show, fail); }}>{m.name}</button>)}
-                  </fieldset>
-                ) : (
-                  <select className="select" value={font.masterId} onChange={(e) => { backend.fontView(e.target.value).then(show, fail); }}>
-                  {font.masters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </select>
-                )}
-              </div>
+            {tourOn && (
+              <GuidedTour onboarding={settings.onboarding} onChange={changeOnboarding} onNavigate={navigateTour} editing={!!activeGlyph} open={tourOpen} onOpenChange={setTourOpen} />
             )}
             <HistoryActions status={status} hasFile={!!font.path} undoShortcut={shortcutText("undo")} redoShortcut={shortcutText("redo")} onUndo={() => { undoRedo(false); }} onRedo={() => { undoRedo(true); }} />
             {/* Opens the one preview; the strip under Draw stays in View. */}
@@ -2568,7 +2552,7 @@ export default function App() {
                 onStructureChanged((await backend.pasteSpecial(mode, targets, glyphs, bases, parts)).status);
                 setToast({ kind: "info", text: tn(glyphs.length, "Pasted {n} glyph", "Pasted {n} glyphs") });
               }} />
-          ) : undefined} glyphActions={{
+          ) : undefined} onNotice={(text) => setToast({ kind: "info", text })} glyphActions={{
             copy: (names) => { copyGlyphsToClipboard(names).then((n) => setToast({ kind: "info", text: tn(n, "Copied {n} glyph", "Copied {n} glyphs") }), fail); },
             paste: () => {
               readGlyphClipboard().then(async (clip) => {
@@ -2616,7 +2600,7 @@ export default function App() {
                   page={{ view: extrasView, onView: setExtrasView, onScripts: () => openTab("scripts"), onInstallFile: () => { pickPluginPackage().then((path) => path ? installDropped(path).then((handled) => { if (!handled) fail(t("That isn't a plug-in package.")); }) : undefined).catch(fail); } }} />
               ) : id === "help" ? (
                 <HelpPage visible={active === id && !comparing} onboarding={settings.onboarding}
-                  onStartAgain={() => changeOnboarding({ ...settings.onboarding, completed: [], tourStep: 0, tourEnabled: true })} onShow={navigateTour}
+                  onStartAgain={() => { setTourOpen(true); return changeOnboarding({ ...settings.onboarding, completed: [], tourStep: 0, tourEnabled: true }); }} onShow={navigateTour}
                   updates={settings.updates} info={updateInfo} onToggle={toggleUpdates} onBeta={settingsProps.onToggleBeta} onCheck={checkUpdatesNow}
                   onHandbook={(anchor) => { openExternal(anchor ? `${HANDBOOK_URL}#${anchor}` : HANDBOOK_URL).catch(fail); }}
                   onShortcuts={() => openSettingsAt("shortcuts")} onWhatsNew={() => { openExternal(`${REPO_URL}/releases/latest`).catch(fail); }}
@@ -2679,7 +2663,7 @@ export default function App() {
           onContinue={(path, glyph) => { openAny(path).then((view) => { if (glyph && view && view.glyphs.some((g) => g.name === glyph)) openGlyph(glyph); }, fail); }}
           onForgetRecent={(p) => setRecents(forgetRecent(p))}
           onSample={openSample}
-          onTour={() => { changeOnboarding({ ...settings.onboarding, tourEnabled: true, tourStep: 0 }).then(openSample, fail); }}
+          onTour={() => { setTourOpen(true); changeOnboarding({ ...settings.onboarding, tourEnabled: true, tourStep: 0 }).then(openSample, fail); }}
           onImport={() => { showImport(); }}
           updateInfo={settings.updates.enabled || manualUpdateCheck ? updateInfo : null}
           onHandbook={(section) => { openExternal(section ? `${HANDBOOK_URL}#${section}` : HANDBOOK_URL).catch(fail); }}

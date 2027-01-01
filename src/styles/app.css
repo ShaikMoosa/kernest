@@ -1560,7 +1560,6 @@ hr.menu-separator { border: 0; }
 .project-editor .text-input { flex: none; width: 100%; box-sizing: border-box; }
 
 /* Master icons in the master switcher (SMO-68) */
-.master-icon { height: 16px; width: auto; max-width: 28px; margin-inline-end: var(--k-space-4); vertical-align: -3px; fill: currentColor; }
 /* Check rows whose help text may wrap (SMO-68): they grow with it. */
 .check-row-wrap { height: auto; min-height: 32px; flex-wrap: wrap; column-gap: var(--k-space-8); row-gap: 2px; padding-block: var(--k-space-4); }
 
@@ -1794,7 +1793,6 @@ fieldset.segmented { margin-block: 0; }
 .glyph-badge.is-warn { background: var(--k-status-warning-subtle); color: var(--k-text-warning); }
 
 /* ---------- One first-run guide (SMO-514) ---------- */
-.tour-chip { flex: none; height: var(--k-control-md); padding: 0 var(--k-space-12); border: 0; border-radius: 14px; background: var(--k-bg-inverse); color: var(--k-text-on-inverse); font: 500 12px var(--k-font-ui); white-space: nowrap; margin-inline-end: var(--k-space-8); }
 .tour-focus { box-shadow: none; }
 .dialog.tour-panel { width: 420px; max-width: calc(100vw - 32px); padding: 0; position: static; color: var(--k-text-primary); }
 .tour-panel progress { width: 100%; height: 6px; accent-color: var(--k-accent-default); }
@@ -1854,8 +1852,6 @@ input[type="checkbox"]:not(.switch):not(:disabled):hover { filter: brightness(0.
 /* Settings: one list of sections on the left. */
 .settings-tabs .list-item { width: 100%; text-align: start; }
 .settings-title { margin: 0 0 var(--k-space-8); font-size: 18px; }
-.master-picker { display: inline-flex; align-items: center; gap: var(--k-space-6); }
-.master-picker .segmented { margin: 0; }
 .commandbar .btn[aria-pressed="true"] { background: var(--k-bg-selected); color: var(--k-text-accent); }
 .fi-title { margin: 0 var(--k-space-4) var(--k-space-8); font-size: 18px; }
 .fi-section > h2 + p { margin: 0; }
@@ -1888,14 +1884,9 @@ input[type="checkbox"]:not(.switch):not(:disabled):hover { filter: brightness(0.
 button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; }
 
 /* Narrow window: the right panel stays; the left one folds into a rail that opens it as a drawer. */
-.drawer-toggle, .left-rail { display: none; }
+.left-rail { display: none; }
 @media (max-width: 1199px) {
-  .drawer-toggle { display: grid; }
-  /* Only where there is a panel to open. */
-  :root:not(:has(.fontview > .glyph-props)) .drawer-end { display: none; }
-  :root:not(:has(.tab-panel:not([hidden]) .edit-sidebar, .tab-panel:not([hidden]) .text-inspector)) .drawer-keep { display: none; }
   [data-end-hidden="yes"] .edit-sidebar, [data-end-hidden="yes"] .text-inspector { display: none; }
-  .drawer-toggle[aria-pressed="true"] { background: var(--k-bg-selected); color: var(--k-text-accent); }
   .editor-columns, .textview, .fontview { position: relative; }
   .left-rail { display: flex; flex-direction: column; align-items: center; gap: var(--k-space-8); width: 48px; flex: none; padding-block: var(--k-space-12); background: var(--k-bg-surface); border-inline-end: 1px solid var(--k-border-default); }
   /* The second selector outranks the list's own display rule, which comes later. */
@@ -1986,7 +1977,6 @@ input[type="range"] { min-height: 32px; }
 /* A button that is working shows a spinner (SMO-519). */
 .btn.is-busy::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-inline-end: var(--k-space-6); vertical-align: -1px; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; animation: k-spin 0.8s linear infinite; }
 @keyframes k-spin { to { transform: rotate(360deg); } }
-[dir="rtl"] .drawer-toggle svg { transform: scaleX(-1); }
 
 /* The size of a rectangle or ellipse, typed after a click. */
 .size-box { position: absolute; top: var(--k-space-12); inset-inline-start: var(--k-space-12); z-index: 7; display: flex; align-items: flex-end; gap: var(--k-space-8); padding: var(--k-space-8); background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); box-shadow: var(--k-shadow-l); }
@@ -2119,7 +2109,7 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
    and the top bar's buttons lose their labels. */
 @media (max-width: 1199px) {
   .has-workspaces { grid-template-columns: minmax(150px, 1fr) auto max-content; }
-  .has-workspaces .tour-chip-name, .has-workspaces .preview-label { display: none; }
+  .has-workspaces .preview-label { display: none; }
   .has-workspaces .preview-icon { display: block; }
   .has-workspaces .workspace-bar .segment { padding-inline: var(--k-space-8); }
   /* Over the drawing canvas only: the Space tab's toolbar needs the full width beside its panels. */
@@ -3102,10 +3092,7 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
   .help-columns { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Glyphs › Select similar and Board (SMO-541). */
-.similar { flex: none; display: flex; flex-direction: column; gap: var(--k-space-6); }
-.similar .btn { justify-content: flex-start; }
-.similar p { margin: 0; min-height: 16px; }
+/* Glyphs › Board (SMO-541). */
 .board-zoom { display: flex; align-items: center; gap: var(--k-space-4); }
 .board-zoom output { min-width: 40px; text-align: center; }
 .glyph-board { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--k-space-20); background: var(--k-bg-app); }
@@ -3173,3 +3160,5 @@ button.guide-group:hover { background: var(--k-bg-hover); }
 .spacing-offers li { display: flex; align-items: center; gap: var(--k-space-8); min-height: 40px; }
 .spacing-offers li svg { width: 36px; height: 28px; flex: none; fill: currentColor; }
 .spacing-offers li .k-caption { display: flex; flex-direction: column; align-items: flex-start; flex: 1; min-width: 0; }
+.organise-more > summary { cursor: pointer; }
+.organise-more > :not(summary) { margin-top: var(--k-space-8); }
