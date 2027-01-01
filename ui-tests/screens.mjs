@@ -42,6 +42,9 @@ export const SCREENS = [
     async open(page) {
       await view(page, "Grid");
       await page.getByRole("button", { name: "+ Add glyphs", exact: true }).click();
+      // The drawing has these two sets ticked.
+      for (const name of ["Latin-1 Supplement", "General Punctuation"]) await page.getByRole("checkbox", { name }).check();
+      await page.locator(".add-tile").first().waitFor();
     },
   },
   {

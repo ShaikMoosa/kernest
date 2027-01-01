@@ -146,16 +146,20 @@ export const widthOf = (prefs: ColumnPrefs, c: Column) => prefs.widths[c.key] ??
 /** The space between columns, and at each end of a row. */
 export const LIST_GAP = 12;
 
+/** How far the Name column may shrink, until the user sizes it (a small window). */
+const NAME_MIN = 96;
+
 /** The CSS grid template: fixed widths, the spare room going to Name until the user
  *  sizes it, and to the last column after that. */
 export function gridTemplate(cols: Column[], prefs: ColumnPrefs): string {
   const spare = prefs.widths.name === undefined ? cols.findIndex((c) => c.key === "name") : cols.length - 1;
-  return cols.map((c, i) => (i === spare ? `minmax(${widthOf(prefs, c)}px, 1fr)` : `${widthOf(prefs, c)}px`)).join(" ");
+  const least = (c: Column) => (c.key === "name" && prefs.widths.name === undefined ? NAME_MIN : widthOf(prefs, c));
+  return cols.map((c, i) => (i === spare ? `minmax(${least(c)}px, 1fr)` : `${widthOf(prefs, c)}px`)).join(" ");
 }
 
 /** The table's minimum width: every shown column at its width. */
 export function tableWidth(cols: Column[], prefs: ColumnPrefs): number {
-  return cols.reduce((sum, c) => sum + widthOf(prefs, c), LIST_GAP * (cols.length + 1));
+  return cols.reduce((sum, c) => sum + (c.key === "name" && prefs.widths.name === undefined ? NAME_MIN : widthOf(prefs, c)), LIST_GAP * (cols.length + 1));
 }
 
 /** The value a column sorts by. Empty values sort after filled ones either way round. */

@@ -2148,6 +2148,7 @@ export interface PasteParts {
   /** Only this master's layer; null: every master. */
   masterId: string | null;
   outlines: boolean;
+  anchors: boolean;
   groups: boolean;
   metricsKeys: boolean;
   lsb: boolean;

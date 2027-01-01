@@ -786,7 +786,7 @@ The buttons under the table tidy the pairs of the current master, or of every ma
 - **Window › Glyph Info…** (also in the Glyph menu) searches the glyph database by name, character, code point, category or script, and **Add to Font** adds what is missing.
 - **Add Glyphs** also takes ranges such as `uni01FC:uni01FF` and recipes such as `a+acutecomb=aacute`; it asks before replacing a glyph that is already drawn.
 - **Glyph › Update Glyph Info** makes the category, script, production name and code point follow the name again. Renaming moves a code point that came from the old name.
-- Pasting a glyph whose name is taken by a drawn glyph adds it as `A.001`. **Paste Special** can paste only some data, in the active master or all: outlines and anchors or spacing, and under **More** the width, each sidebearing, metrics keys, kerning groups, or the copied glyphs as components.
+- Pasting a glyph whose name is taken by a drawn glyph adds it as `A.001`. **Paste Special** can paste only some data, in the active master or all: outlines, anchors or spacing, and under **More** the width, each sidebearing, metrics keys, kerning groups, or the copied glyphs as components.
 - **Alternates next to base** in Font View shows `a.sc` right after `a`.
 
 ## Vector apps and metrics

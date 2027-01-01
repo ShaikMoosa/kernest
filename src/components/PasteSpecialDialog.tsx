@@ -22,11 +22,11 @@ const MODES: { id: PasteMode; label: string; hint: string }[] = [
 
 /** Edit › Paste Special… — paste copied glyphs by name, into the selection, or as components. */
 const PARTS: [keyof Omit<PasteParts, "masterId">, string][] = [
-  ["outlines", "Outlines and anchors"], ["width", "Width"], ["lsb", "LSB"], ["rsb", "RSB"], ["metricsKeys", "Metrics keys"], ["groups", "Kerning groups"],
+  ["outlines", "Outlines"], ["anchors", "Anchors"], ["width", "Width"], ["lsb", "LSB"], ["rsb", "RSB"], ["metricsKeys", "Metrics keys"], ["groups", "Kerning groups"],
 ];
 
 export function PasteSpecialDialog({ targets, onCancel, onPaste, masterId }: Props) {
-  const [parts, setParts] = useState<PasteParts>({ masterId: null, outlines: false, groups: false, metricsKeys: false, lsb: false, rsb: false, width: true });
+  const [parts, setParts] = useState<PasteParts>({ masterId: null, outlines: false, anchors: false, groups: false, metricsKeys: false, lsb: false, rsb: false, width: true });
   const [clip, setClip] = useState<ClipGlyph[] | null>(null);
   const [bases, setBases] = useState<ClipGlyph[]>([]);
   const [loaded, setLoaded] = useState(false);

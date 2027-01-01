@@ -138,9 +138,9 @@ assert.ok(!keys(parsePrefs(null)).includes("groups"));
 test("the starting columns are the drawn ones, Name takes the spare room, and they fit 908 px", () => {
   const prefs = parseNewPrefs(null);
   const cols = visibleColumns(prefs);
-  assert.equal(gridTemplate(cols, prefs), "34px minmax(150px, 1fr) 80px 70px 60px 60px 90px 80px 60px");
+  assert.equal(gridTemplate(cols, prefs), "34px minmax(96px, 1fr) 80px 70px 60px 60px 90px 80px 60px");
   // The columns, the 12 px between them and the row's 12 px at each end.
-  assert.equal(tableWidth(cols, prefs), 804);
+  assert.equal(tableWidth(cols, prefs), 750);
   // Once the user sizes Name, the last column takes the spare room.
   assert.match(gridTemplate(cols, setWidth(prefs, "name", 220)), /^34px 220px .* minmax\(60px, 1fr\)$/);
   // Widths stored before, and never changed by the user, follow the drawing too.

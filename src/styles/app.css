@@ -1275,7 +1275,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 /* Font View list (S04), cell size slider and info-box tag/group fields. */
 .cell-size { display: flex; align-items: center; gap: var(--k-space-6); }
 .cell-size input { width: 90px; accent-color: var(--k-accent-default); }
-.glyph-list { --k-list-min: 804px; flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; margin: 14px var(--k-space-16) var(--k-space-16); border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); overflow: hidden; }
+.glyph-list { --k-list-min: 750px; flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; margin: 14px var(--k-space-16) var(--k-space-16); border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); overflow: hidden; }
 .glyph-list-body { flex: 1; overflow: auto; min-height: 0; }
 .glyph-list-head { position: sticky; top: 0; z-index: 1; display: grid; min-width: var(--k-list-min); height: 32px; align-items: center; background: var(--k-bg-app); border-bottom: 1px solid var(--k-border-default); }
 .list-th { border: 0; background: none; padding: 0 var(--k-space-8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; cursor: pointer; color: var(--k-text-secondary); font: 600 12px/16px var(--k-font-ui); }
@@ -3335,3 +3335,24 @@ select.fi-param-add:not([multiple]):not([size]) { width: auto; min-width: 220px;
 .shared-shape-row > span { flex: 1; }
 .shared-shape-row > .input { width: 74px; flex: none; text-align: center; border-color: transparent; background: var(--k-bg-hover); }
 .shared-shape-row > .input:focus-visible { border-color: var(--k-accent-default); background: var(--k-bg-surface); }
+
+/* Add glyphs and Rename and organise, as drawn. */
+.add-screen .k-subtitle { font-size: 20px; line-height: 28px; }
+.add-browse > h2 { margin-block: var(--k-space-6) var(--k-space-4); }
+.add-browse > .text-input { height: 40px; }
+.organise-head h2 { font-size: 20px; line-height: 28px; }
+.organise-head > .ui-segmented { width: 444px; max-width: 100%; }
+.organise-head > .ui-segmented .segment { flex: 1; }
+.organise-how { display: flex; align-items: center; gap: var(--k-space-8); }
+.organise-how > .ui-segmented { flex: 1; }
+.organise-fields .field-inline { flex-direction: row; align-items: center; gap: var(--k-space-8); min-height: var(--k-control-lg); padding: 0 var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-hover); }
+.organise-fields .field-inline > span { flex: none; }
+.organise-fields .field-inline > input { flex: 1; min-width: 0; height: var(--k-control-md); border: 0; background: transparent; color: inherit; font: 600 12px/16px var(--k-font-code); }
+.organise-fields .field-inline:focus-within { outline: 2px solid var(--k-accent-default); outline-offset: -1px; }
+.organise-fields .field-inline:has(> select) { border: 1px solid var(--k-border-strong); background: var(--k-bg-surface); }
+.organise-fields .field-inline > select { flex: 1; min-width: 0; border: 0; background: transparent; color: inherit; font: inherit; }
+.organise-table th { color: var(--k-text-muted); font: 600 11px/16px var(--k-font-ui); }
+.organise-bring { align-items: center; }
+/* The footer spans the window, under the side panels too. */
+.fontview:has(.organise) { padding-bottom: 57px; }
+.organise > .dialog-footer { position: fixed; inset: auto 0 0 0; z-index: 5; background: var(--k-bg-surface); }
