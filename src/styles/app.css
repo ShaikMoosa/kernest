@@ -1275,7 +1275,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 /* Font View list (S04), cell size slider and info-box tag/group fields. */
 .cell-size { display: flex; align-items: center; gap: var(--k-space-6); }
 .cell-size input { width: 90px; accent-color: var(--k-accent-default); }
-.glyph-list { --k-list-min: 1070px; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.glyph-list { --k-list-min: 804px; flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; margin: 14px var(--k-space-16) var(--k-space-16); border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); overflow: hidden; }
 .glyph-list-body { flex: 1; overflow: auto; min-height: 0; }
 .glyph-list-head { position: sticky; top: 0; z-index: 1; display: grid; min-width: var(--k-list-min); height: 32px; align-items: center; background: var(--k-bg-app); border-bottom: 1px solid var(--k-border-default); }
 .list-th { border: 0; background: none; padding: 0 var(--k-space-8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; cursor: pointer; color: var(--k-text-secondary); font: 600 12px/16px var(--k-font-ui); }
@@ -3265,3 +3265,23 @@ select.fi-param-add:not([multiple]):not([size]) { width: auto; min-width: 220px;
 .glyph-panel .metric-row { display: flex; flex-wrap: wrap; }
 .glyph-panel .metric-row > .field-inline { flex: 1 1 auto; gap: var(--k-space-6); }
 .glyph-panel .metric-row .field-inline input { flex: 1 0 4ch; width: 4ch; min-width: 4ch; }
+
+/* The List as drawn: a card, 12 px between columns, numbers as plain text. */
+.glyph-list-head, .glyph-list-row { column-gap: 12px; padding: 0 12px; box-sizing: border-box; }
+.glyph-list-head { background: var(--k-bg-surface); }
+.glyph-list-head .list-th { padding: 0; font: 600 11px/16px var(--k-font-ui); }
+.glyph-list-row { height: var(--k-row-h, 47px); background: var(--k-bg-surface); }
+.glyph-list-row:hover { background: var(--k-bg-hover); }
+.glyph-list-row.is-selected { background: var(--k-bg-selected); }
+.glyph-list-cell { padding: 0; }
+.glyph-list-cell.num { font-family: var(--k-font-ui); text-align: start; }
+.glyph-list .list-glyph { width: calc(var(--k-row-h, 47px) * 0.6); height: calc(var(--k-row-h, 47px) * 0.6); margin: 0; }
+.glyph-list .list-glyph.is-empty { font-size: calc(var(--k-row-h, 47px) * 0.34); line-height: calc(var(--k-row-h, 47px) * 0.6); text-align: start; }
+.glyph-list-cell:has(> .list-glyph) { display: flex; align-items: center; }
+.list-export { border: 0; background: none; padding: 0 6px; margin-inline-start: -6px; border-radius: var(--k-radius-sm); color: var(--k-text-primary); font: inherit; line-height: 24px; cursor: pointer; }
+.list-export:hover { background: var(--k-bg-hover); box-shadow: inset 0 0 0 1px var(--k-border-strong); }
+/* The last handle's wider grab area must not stick out past the table. */
+.glyph-list-head > :last-child .list-resize::after { inset-inline-end: 0; }
+/* As drawn: no word over the pictures, and the dividers only while over the headings. */
+.glyph-list-head > span.list-th { font-size: 0; }
+.glyph-list-head:not(:hover) .list-resize:not(:focus-visible) { border-color: transparent; }

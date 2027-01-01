@@ -698,3 +698,21 @@ test("renaming one glyph opens More details at its name", { timeout: 180_000 }, 
   await eventually(async () => assert.equal(await page.evaluate(() => document.activeElement?.id), "glyph-name"));
   assert.deepEqual(app.errors, []);
 });
+
+
+test("the list fits the window, and Yes switches a glyph's export", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await page.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  const over = await page.locator(".glyph-list-body").evaluate((e) => e.scrollWidth - e.clientWidth);
+  assert.equal(over, 0, "the list scrolls sideways");
+  const toggle = page.getByRole("button", { name: "Export A", exact: true });
+  assert.equal(await toggle.innerText(), "Yes");
+  await toggle.click();
+  await eventually(async () => assert.equal(await toggle.innerText(), "No"));
+  assert.deepEqual(app.errors, []);
+});

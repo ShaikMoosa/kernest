@@ -25,27 +25,27 @@ export interface Column {
 }
 
 export const COLUMNS: Column[] = [
-  { key: "glyph", label: "Glyph", width: 52, fixed: true, shown: true },
+  { key: "glyph", label: "Glyph", width: 34, fixed: true, shown: true },
   { key: "name", label: "Name", width: 150, edit: "name", fixed: true, shown: true },
   { key: "id", label: "ID", width: 60, shown: false },
   { key: "char", label: "Char", width: 60, shown: false },
   { key: "components", label: "Components", width: 160, shown: false },
   { key: "colorLabel", label: "Colour", width: 56, shown: true },
-  { key: "unicode", label: "Unicode", width: 90, edit: "unicodes", shown: true },
+  { key: "unicode", label: "Unicode", width: 80, edit: "unicodes", shown: true },
   { key: "category", label: "Category", width: 96, shown: true },
   { key: "subcategory", label: "Subcategory", width: 96, shown: true },
   { key: "script", label: "Script", width: 80, shown: true },
   { key: "lsb", label: "LSB", width: 60, edit: "number", shown: true },
   { key: "rsb", label: "RSB", width: 60, edit: "number", shown: true },
-  { key: "width", label: "Width", width: 60, edit: "number", shown: true },
+  { key: "width", label: "Width", width: 70, edit: "number", shown: true },
   { key: "lsbKey", label: "LSB key", width: 80, edit: "key", shown: false },
   { key: "rsbKey", label: "RSB key", width: 80, edit: "key", shown: false },
   { key: "widthKey", label: "Width key", width: 80, edit: "key", shown: false },
   { key: "leftGroup", label: "Left group", width: 96, edit: "text", shown: true },
   { key: "rightGroup", label: "Right group", width: 96, edit: "text", shown: true },
-  { key: "groups", label: "Groups", width: 110, shown: false },
-  { key: "state", label: "State", width: 90, shown: false },
-  { key: "export", label: "Export", width: 56, shown: true },
+  { key: "groups", label: "Groups", width: 90, shown: false },
+  { key: "state", label: "State", width: 80, shown: false },
+  { key: "export", label: "Export", width: 60, shown: true },
   { key: "note", label: "Note", width: 160, edit: "note", shown: false },
   { key: "lastChange", label: "Last change", width: 140, shown: false },
   { key: "tags", label: "Tags", width: 150, edit: "tags", shown: true },
@@ -66,13 +66,17 @@ const clampWidth = (w: number) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.r
 /** The columns (SMO-535); every other column is a right-click away. */
 export const NEW_LAYOUT_PREFS: ColumnPrefs = {
   shown: { colorLabel: false, category: false, subcategory: false, script: false, leftGroup: false, rightGroup: false, tags: false, groups: true, state: true },
-  widths: { name: 200, unicode: 90, width: 80, lsb: 70, rsb: 70 },
+  widths: {},
   order: ["glyph", "name", "unicode", "width", "lsb", "rsb", "groups", "state", "export"],
 };
+
+/** Widths an earlier version stored along with any change, without the user setting them. */
+const OLD_DEFAULTS: ColumnPrefs["widths"] = { name: 200, unicode: 90, width: 80, lsb: 70, rsb: 70 };
 
 /** The stored preferences over its own defaults. */
 export function parseNewPrefs(raw: string | null): ColumnPrefs {
   const kept = parsePrefs(raw);
+  for (const [key, width] of Object.entries(OLD_DEFAULTS) as [ColumnKey, number][]) if (kept.widths[key] === width) delete kept.widths[key];
   return { shown: { ...NEW_LAYOUT_PREFS.shown, ...kept.shown }, widths: { ...NEW_LAYOUT_PREFS.widths, ...kept.widths }, order: kept.order ?? NEW_LAYOUT_PREFS.order };
 }
 
@@ -139,14 +143,19 @@ export function setWidth(prefs: ColumnPrefs, key: ColumnKey, width: number | nul
 
 export const widthOf = (prefs: ColumnPrefs, c: Column) => prefs.widths[c.key] ?? c.width;
 
-/** The CSS grid template: fixed widths, with the last column also taking spare room. */
+/** The space between columns, and at each end of a row. */
+export const LIST_GAP = 12;
+
+/** The CSS grid template: fixed widths, the spare room going to Name until the user
+ *  sizes it, and to the last column after that. */
 export function gridTemplate(cols: Column[], prefs: ColumnPrefs): string {
-  return cols.map((c, i) => (i === cols.length - 1 ? `minmax(${widthOf(prefs, c)}px, 1fr)` : `${widthOf(prefs, c)}px`)).join(" ");
+  const spare = prefs.widths.name === undefined ? cols.findIndex((c) => c.key === "name") : cols.length - 1;
+  return cols.map((c, i) => (i === spare ? `minmax(${widthOf(prefs, c)}px, 1fr)` : `${widthOf(prefs, c)}px`)).join(" ");
 }
 
 /** The table's minimum width: every shown column at its width. */
 export function tableWidth(cols: Column[], prefs: ColumnPrefs): number {
-  return cols.reduce((sum, c) => sum + widthOf(prefs, c), 0);
+  return cols.reduce((sum, c) => sum + widthOf(prefs, c), LIST_GAP * (cols.length + 1));
 }
 
 /** The value a column sorts by. Empty values sort after filled ones either way round. */

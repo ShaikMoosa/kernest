@@ -3,7 +3,7 @@ import { labelCss, labelName } from "../lib/colorLabels";
 import type { GlyphSummary } from "../lib/backend";
 import { t } from "../lib/i18n";
 import { glyphNameProblem } from "../lib/glyphName";
-import { COLUMNS, moveColumn, charText, formatLastChange, gridTemplate, isShown, parseNewPrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, widthOf, type Column, type ColumnKey, type ColumnPrefs } from "../lib/listColumns";
+import { COLUMNS, moveColumn, charText, formatLastChange, gridTemplate, isShown, LIST_GAP, parseNewPrefs, setWidth, sortGlyphs, tableWidth, toggleColumn, visibleColumns, widthOf, type Column, type ColumnKey, type ColumnPrefs } from "../lib/listColumns";
 
 /** A cell edit, routed to the existing metric/group/tag commands by the app. */
 export type ListEdit =
@@ -18,7 +18,6 @@ export type ListEdit =
 /** HTML5 drag handlers shared by the Font View grid cells and list rows. */
 export type DragHandlers = React.HTMLAttributes<HTMLElement>;
 
-const ROW_H = 30;
 const HEAD_H = 32;
 const OVERSCAN = 6;
 // The name is from when the previous layout kept its own columns.
@@ -50,14 +49,16 @@ function ListGlyph({ glyph, metrics }: { glyph: GlyphSummary; metrics: { ascende
   );
 }
 
-const fmt = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
+const fmt = (v: number | null) => (v === null ? "–" : String(Math.round(v)));
 
 /**
  * S04 · Virtualised, sortable glyph table; only the visible rows are rendered.
  * SMO-55: right-click a column heading to show or hide columns; drag a heading's
  * edge to resize it. Both are remembered.
  */
-export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, onOpen, onEdit, onSetExport, dragProps, dragName, dropName, imageDropTarget }: {
+export function GlyphListView({ rowH, glyphs, allNames, metrics, selection, onSelect, onOpen, onEdit, onSetExport, dragProps, dragName, dropName, imageDropTarget }: {
+  /** A row's height, in pixels (the Size slider). */
+  rowH: number;
   glyphs: GlyphSummary[];
   /** Every glyph name in the font (the list may show fewer), to refuse a rename onto one. */
   allNames?: string[];
@@ -124,8 +125,8 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
   const sorted = useMemo(() => (activeSort ? sortGlyphs(glyphs, activeSort.key, activeSort.dir) : glyphs), [glyphs, activeSort]);
 
   // Window of rows around the scroll position; the rest of the height is a spacer.
-  const first = Math.max(0, Math.floor(Math.max(0, scrollTop - HEAD_H) / ROW_H) - OVERSCAN);
-  const last = Math.min(sorted.length, Math.ceil((scrollTop + boxH) / ROW_H) + OVERSCAN);
+  const first = Math.max(0, Math.floor(Math.max(0, scrollTop - HEAD_H) / rowH) - OVERSCAN);
+  const last = Math.min(sorted.length, Math.ceil((scrollTop + boxH) / rowH) + OVERSCAN);
 
   function startEdit(g: GlyphSummary, col: Column) {
     if (!col.edit) return;
@@ -153,7 +154,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
   const warningRow = nameWarning && editing ? sorted.findIndex((g) => g.name === editing.name) : -1;
   const nameColumnStart = cols
     .slice(0, cols.findIndex((c) => c.key === "name"))
-    .reduce((x, c) => x + widthOf(prefs, c), 0);
+    .reduce((x, c) => x + widthOf(prefs, c) + LIST_GAP, LIST_GAP);
 
   function commit() {
     if (cancelled.current) { cancelled.current = false; setEditing(null); return; }
@@ -193,26 +194,26 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
 
   function cellText(g: GlyphSummary, key: ColumnKey): string {
     switch (key) {
-      case "id": return g.glyphId === undefined ? "—" : String(g.glyphId);
+      case "id": return g.glyphId === undefined ? "–" : String(g.glyphId);
       case "char": return charText(g.character);
       case "components": return g.components?.join(", ") ?? "";
-      case "unicode": return g.unicode ? `U+${g.unicode}${g.unicodes.length > 1 ? ` +${g.unicodes.length - 1}` : ""}` : "—";
+      case "unicode": return g.unicode ? `${g.unicode}${g.unicodes.length > 1 ? ` +${g.unicodes.length - 1}` : ""}` : "–";
       case "category": return t(g.category);
-      case "subcategory": return g.subcategory ? t(g.subcategory) : "—";
+      case "subcategory": return g.subcategory ? t(g.subcategory) : "–";
       case "lsb": return fmt(g.lsb);
       case "rsb": return fmt(g.rsb);
       case "width": return fmt(g.width);
-      case "lsbKey": return g.metricsKeys?.left ?? "—";
-      case "rsbKey": return g.metricsKeys?.right ?? "—";
-      case "widthKey": return g.metricsKeys?.width ?? "—";
-      case "groups": return g.leftGroup || g.rightGroup ? `${g.leftGroup ?? "–"} · ${g.rightGroup ?? "–"}` : "—";
+      case "lsbKey": return g.metricsKeys?.left ?? "–";
+      case "rsbKey": return g.metricsKeys?.right ?? "–";
+      case "widthKey": return g.metricsKeys?.width ?? "–";
+      case "groups": return g.leftGroup || g.rightGroup ? `${g.leftGroup ?? "–"} · ${g.rightGroup ?? "–"}` : "–";
       case "state": return g.svg ? t("Drawn") : t("Empty");
-      case "leftGroup": return g.leftGroup ?? "—";
-      case "rightGroup": return g.rightGroup ?? "—";
-      case "note": return g.note ? g.note.split("\n")[0] : "—";
+      case "leftGroup": return g.leftGroup ?? "–";
+      case "rightGroup": return g.rightGroup ?? "–";
+      case "note": return g.note ? g.note.split("\n")[0] : "–";
       case "lastChange": return formatLastChange(g.lastChange);
       case "tags": return g.tags.join(", ");
-      case "script": return g.script && g.script !== "Common" ? t(g.script) : "—";
+      case "script": return g.script && g.script !== "Common" ? t(g.script) : "–";
       default: return g.name;
     }
   }
@@ -221,7 +222,8 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
   function startResize(e: React.PointerEvent<HTMLElement>, col: Column) {
     e.preventDefault();
     e.stopPropagation();
-    const startX = e.clientX, start = widthOf(prefs, col);
+    // Name may be wider than its set width, filling the room: start from what shows.
+    const startX = e.clientX, start = e.currentTarget.parentElement?.getBoundingClientRect().width ?? widthOf(prefs, col);
     const handle = e.currentTarget;
     handle.setPointerCapture(e.pointerId);
     let latest = prefs;
@@ -272,7 +274,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
       className="glyph-list"
       role="table"
       aria-label={t("Glyph list")}
-      style={{ ["--k-list-min" as string]: `${tableWidth(cols, prefs)}px` }}
+      style={{ ["--k-list-min" as string]: `${tableWidth(cols, prefs)}px`, ["--k-row-h" as string]: `${rowH}px` }}
       onKeyDown={(e) => {
         if (e.key === "Enter" && selection.size && !editing && !menu) {
           e.preventDefault();
@@ -303,7 +305,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
             </span>
           ))}
         </div>
-        <div style={{ height: sorted.length * ROW_H, position: "relative" }}>
+        <div style={{ height: sorted.length * rowH, position: "relative" }}>
           {sorted.slice(first, last).map((g, i) => (
             <div
               key={g.name}
@@ -311,7 +313,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
               data-glyph={g.name}
               tabIndex={-1}
               className={`glyph-list-row${selection.has(g.name) ? " is-selected" : ""}${rowDrag && dragName === g.name ? " is-dragging" : ""}${(rowDrag && dropName === g.name && dragName !== g.name) || imageDropTarget === g.name ? " is-drop" : ""}`}
-              style={{ top: (first + i) * ROW_H, gridTemplateColumns: template }}
+              style={{ top: (first + i) * rowH, gridTemplateColumns: template }}
               {...(rowDrag ? rowDrag(g.name) : {})}
               onClick={(e) => onSelect(g, e)}
               onDoubleClick={() => onOpen(g.name)}
@@ -353,13 +355,14 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
                         {g.layerColorLabel !== undefined && <span className="color-swatch is-layer" style={{ background: labelCss(g.layerColorLabel) }} title={t("layer: {colour}", { colour: t(labelName(g.layerColorLabel)) })} role="img" aria-label={t("layer: {colour}", { colour: t(labelName(g.layerColorLabel)) })} />}
                       </span>
                     ) : c.key === "export" ? (
-                      <input
-                        type="checkbox"
-                        checked={g.export}
+                      <button
+                        type="button"
+                        className="list-export"
                         aria-label={t("Export {name}", { name: g.name })}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => onSetExport([g.name], e.target.checked)}
-                      />
+                        aria-pressed={g.export}
+                        onClick={(e) => { e.stopPropagation(); onSetExport([g.name], !g.export); }}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                      >{g.export ? t("Yes") : t("No")}</button>
                     ) : c.key === "state" ? (
                       <span className={`list-state${g.svg ? " is-drawn" : ""}`}>{cellText(g, c.key)}</span>
                     ) : (
@@ -373,7 +376,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
           {/* Under the row being renamed, from the Name column; it scrolls with the rows. */}
           {nameWarning && warningRow >= 0 && (
             <p id="list-name-warning" className="notice notice-danger k-caption list-name-warning" role="alert"
-              style={{ top: (warningRow + 1) * ROW_H + 2, insetInlineStart: nameColumnStart }}>
+              style={{ top: (warningRow + 1) * rowH + 2, insetInlineStart: nameColumnStart }}>
               {t(nameWarning.template, nameWarning.params)}
             </p>
           )}

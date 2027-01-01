@@ -75,6 +75,8 @@ function SideHeading({ action, children }: { action?: React.ReactNode; children:
 
 /** The overview grid's cell sizes, in pixels. */
 const CELL_STEP = 16;
+/** The List's row height (its Size slider). */
+const MIN_ROW = 36, MAX_ROW = 64, DEFAULT_ROW = 47;
 
 /** S03 · The glyph grid, drawing only the rows in view (large fonts have thousands
  *  of glyphs). Rows above and below are stood in for by two spacers. */
@@ -211,6 +213,8 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
     return kept === "list" || kept === "board" || kept === "guide" ? kept : "grid";
   });
   const [zoom, setZoom] = useState(() => Math.min(300, Math.max(50, Number(localStorage.getItem("kernest.boardZoom")) || 100)));
+  const [rowH, setRowH] = useState(() => Math.min(MAX_ROW, Math.max(MIN_ROW, Number(localStorage.getItem("kernest.listRowHeight")) || DEFAULT_ROW)));
+  const resizeRows = (v: number) => { setRowH(v); localStorage.setItem("kernest.listRowHeight", String(v)); };
   const [cellSize, setCellSize] = useState(() => Math.min(MAX_CELL, Math.max(MIN_CELL, Number(localStorage.getItem("kernest.cellSize")) || DEFAULT_CELL)));
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
   const [filterMatch, setFilterMatch] = useState<Set<string> | null>(null);
@@ -857,6 +861,12 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
               <button type="button" className="icon-btn" aria-label={t("Zoom in")} title={t("Zoom in")} disabled={zoom >= 300} onClick={() => zoomBoard(zoom + 25)}>+</button>
             </div>
           )}
+          {mode === "list" && (
+            <label className="cell-size">
+              <span className="k-caption muted">{t("Size")}</span>
+              <input type="range" min={MIN_ROW} max={MAX_ROW} value={rowH} onChange={(e) => resizeRows(Number(e.target.value))} aria-label={t("Row height")} />
+            </label>
+          )}
           {mode === "grid" && (
             <label className="cell-size">
               <span className="k-caption muted">{t("Size")}</span>
@@ -895,7 +905,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
           <GlyphGuide font={font} onChanged={onStems} onOpen={onOpenGlyph} onAdd={onAddNamed} onSetMetric={onSetMetric} onClose={() => switchMode("grid")} />
         ) : ordered.length ? (
           mode === "list" ? (
-            <GlyphListView glyphs={ordered} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} imageDropTarget={imageDropTarget} />
+            <GlyphListView rowH={rowH} glyphs={ordered} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} imageDropTarget={imageDropTarget} />
           ) : mode === "board" ? (
             <GlyphBoard groups={groups} font={font} zoom={zoom} selection={selection} showImage={showImage} imageDropTarget={imageDropTarget}
               dragProps={dragProps} dragName={dragName} dropName={dropName} onSelect={select} onOpen={onOpenGlyph} onKeyDown={openKey} />
