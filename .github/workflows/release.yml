@@ -128,19 +128,20 @@ jobs:
         shell: bash
         run: npx tauri build --bundles nsis --target ${{ matrix.target }} --config '{"bundle":{"externalBin":["binaries/kernest-cli"],"resources":{"python-runtime":"python/runtime"}}}'
 
-      # Issue 107: the same build as a zip that runs without installing.
+      # Issue 107: the same build as a zip that runs without installing. It goes beside
+      # the installer: files from one folder are uploaded without the folder path.
       - name: Pack portable version
         shell: pwsh
         run: |
           $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
-          ./scripts/portable.ps1 -BuildDir target/${{ matrix.target }}/release -Runtime src-tauri/python-runtime -Out "Kernest_${version}_${{ matrix.arch }}-portable.zip"
+          ./scripts/portable.ps1 -BuildDir target/${{ matrix.target }}/release -Runtime src-tauri/python-runtime -Out "target/${{ matrix.target }}/release/bundle/nsis/Kernest_${version}_${{ matrix.arch }}-portable.zip"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-${{ matrix.arch }}
           path: |
             target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe
-            Kernest_*-portable.zip
+            target/${{ matrix.target }}/release/bundle/nsis/*-portable.zip
           if-no-files-found: error
           retention-days: 7
 
