@@ -51,7 +51,7 @@ import { HistoryActions } from "./components/HistoryActions";
 import { SearchPalette, type Place, type SettingsPlace } from "./components/SearchPalette";
 import { showFontView } from "./lib/fontView";
 import type { LessonId } from "./lib/lessons";
-import { glyphToDraw, workspaceOf, type Workspace } from "./lib/workspaces";
+import { glyphToDraw, workspaceOf, type Workspace, stripTabs, tabAfterClose } from "./lib/workspaces";
 import { formerNames, infoFields, infoGroups, settingsTabs } from "./lib/settingsPages";
 import { ExportDialog } from "./components/ExportDialog";
 import { ExportScreen } from "./components/ExportScreen";
@@ -926,10 +926,12 @@ export default function App() {
     setTabs((t) => {
       const i = t.indexOf(name);
       const next = t.filter((x) => x !== name);
-      setActive((a) => (a === name ? next[Math.min(i, next.length - 1)] ?? null : a));
+      // Closing a tab or a page must not land on a page the bar doesn't show.
+      const after = newLayout ? tabAfterClose(t, name) : next[Math.min(i, next.length - 1)] ?? null;
+      setActive((a) => (a === name ? after : a));
       return next;
     });
-  }, []);
+  }, [newLayout]);
 
   // Closed tabs, newest last, for View › Reopen Closed Tab.
   const closedTabs = useRef<string[]>([]);
@@ -2154,6 +2156,7 @@ export default function App() {
   const masterButtons = 3 >= masterNames.length && 30 >= masterNames.join("").length;
   const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "settings" ? t("Settings") : id === "files" ? t("Files") : id === "plugins" ? t("Plug-ins") : id === "scripts" ? t("Scripts") : id === "help" ? t("Help") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
+  const barTabs = newLayout ? stripTabs(tabs) : tabs;
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
   /** The shortcut shown in a menu, honouring any rebinding stored in settings. */
@@ -2174,7 +2177,7 @@ export default function App() {
   };
   const cycleTab = (dir: 1 | -1) => {
     if (!font) return;
-    const order: (string | null)[] = [null, ...tabs];
+    const order: (string | null)[] = [null, ...barTabs];
     const i = Math.max(0, order.indexOf(active));
     showTab(order[(i + dir + order.length) % order.length]);
   };
@@ -2561,7 +2564,7 @@ export default function App() {
                   <span className="k-label">{t("Glyphs")}</span>
                 </button>
               )}
-              {tabs.map((id) => (
+              {barTabs.map((id) => (
                 <div key={id} role="tab" tabIndex={0} aria-selected={active === id} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) { setMastersView("edit"); setActive(id); } }} onContextMenu={(e) => { e.preventDefault(); setTabMenu({ x: e.clientX, y: e.clientY, id }); }} className={`doc-tab${active === id ? " is-selected" : ""}${editingGlyphs[id] ? "" : " is-tool"}`} onClick={() => { setMastersView("edit"); setActive(id); }}>
                   <span className="k-label"><bdi>{active === id && editingGlyphs[id] ? t("{name} — editing", { name: editingGlyphs[id]! }) : tabLabel(id)}</bdi></span>
                   <button className="tab-close" aria-label={t("Close {name}", { name: tabLabel(id) })} onClick={(e) => { e.stopPropagation(); closeTabRemembered(id); }}>
@@ -2923,7 +2926,7 @@ export default function App() {
         onGlyph={openGlyph} onHandbook={(anchor) => { openExternal(`${HANDBOOK_URL}#${anchor}`).catch(fail); }} onClose={() => setMenuSearch(false)} />}
       {tabMenu && <ContextMenu x={tabMenu.x} y={tabMenu.y} label={t("Tab")} onClose={closeTabMenu} items={[
         { label: t("Close Tab"), shortcut: shortcutText("close"), onSelect: () => closeTabRemembered(tabMenu.id) },
-        { label: t("Close Other Tabs"), onSelect: tabs.length > 1 ? () => { for (const other of tabs) if (other !== tabMenu.id) closeTabRemembered(other); setActive(tabMenu.id); } : undefined },
+        { label: t("Close Other Tabs"), onSelect: barTabs.length > 1 ? () => { for (const other of barTabs) if (other !== tabMenu.id) closeTabRemembered(other); setActive(tabMenu.id); } : undefined },
         ...(editingGlyphs[tabMenu.id] ? [{ label: t("Open in Window"), separatorBefore: true, onSelect: isTauri ? () => { setActive(tabMenu.id); backend.openGlyphWindow(editingGlyphs[tabMenu.id]!).catch(fail); } : undefined }] : []),
         { label: t("Preview Window"), separatorBefore: true, shortcut: shortcutText("preview-window"), onSelect: isTauri ? () => { setActive(tabMenu.id); openPreviewWindow(); } : undefined },
       ]} />}
