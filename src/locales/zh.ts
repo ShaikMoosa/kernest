@@ -266,7 +266,6 @@ export const zh: Dict = {
   "Get the portable zip": "获取便携版 zip",
   "Download & install": "下载并安装",
   "Open tabs": "已打开的标签页",
-  "{name} — editing": "{name} — 编辑中",
   "Close {name}": "关闭 {name}",
   "New Text Tab (Ctrl+T)": "新建文本标签页（Ctrl+T）",
   "Master": "主控",

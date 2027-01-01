@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 
 // The same width as the small-window rules in app.css.
-const NARROW = "(max-width: 1199px)";
+export const NARROW = "(max-width: 1199px)";
 
 /**
- * Small windows: the left rail opens the left panel as a drawer, and View › Show Right Panel
+ * Small windows: the left panel's buttons open the left panel as a drawer, and View › Show Right Panel
  * works the right one. The Glyphs screen opens it as a drawer; Draw and Words keep it
  * until it is put away for more canvas.
  */
@@ -17,12 +17,13 @@ export function usePanelDrawers(glyphsScreen: boolean) {
     document.documentElement.dataset.drawerStart = open.start ? "open" : "";
     document.documentElement.dataset.drawerEnd = open.end ? "open" : "";
   }, [open]);
-  // The left rail opens the drawer; touching the canvas closes it.
+  // A button opens the drawer on its tab, or closes it; touching the canvas closes it too.
   useEffect(() => {
     const onRail = (e: Event) => {
-      const part = (e as CustomEvent<string | undefined>).detail;
-      setOpen((o) => ({ ...o, start: part ? true : !o.start }));
-      if (part) requestAnimationFrame(() => document.querySelector(`.tab-panel:not([hidden]) ${part}`)?.scrollIntoView({ block: "nearest" }));
+      const part = (e as CustomEvent<string>).detail;
+      // Read before the panel changes tab: the tab may have been picked inside it.
+      const showing = document.querySelector<HTMLElement>(".tab-panel:not([hidden]) .left-tabs")?.dataset.tab;
+      setOpen((o) => ({ ...o, start: !(o.start && part === showing) }));
     };
     const onPointer = (e: PointerEvent) => {
       if ((e.target as Element).closest(".canvas-wrap, .text-stage")) setOpen((o) => (o.start ? { ...o, start: false } : o));

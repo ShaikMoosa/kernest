@@ -3589,7 +3589,6 @@ export const es: Dict = {
   "Click the image to drag its corners; drag just outside a corner to turn it. Shift stretches freely or turns in 15° steps. Transform works on a picked image, without slant.": "Haz clic en la imagen para arrastrar sus esquinas; arrastra justo fuera de una esquina para girarla. Mayús estira libremente o gira en pasos de 15°. Transformar actúa sobre una imagen elegida, sin inclinarla.",
   "Drag the image's corners to crop it; Alt+Ctrl-drag does the same": "Arrastra las esquinas de la imagen para recortarla; Alt+Ctrl y arrastrar hace lo mismo",
   "Neighbouring letters": "Letras vecinas",
-  "{name} — editing": "{name} — editando",
   // SMO-464 · Glyphs format 4 and the Start window.
   "Kernest writes Glyphs format 2, 3 or 4.": "Kernest escribe el formato 2, 3 o 4 de Glyphs.",
   "A .glyphspackage holds Glyphs 3 or 4 files. Choose one of them in Font settings, or save a .glyphs copy.": "Un .glyphspackage contiene archivos de Glyphs 3 o 4. Elija uno de ellos en Ajustes de la fuente o guarde una copia .glyphs.",

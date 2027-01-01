@@ -927,7 +927,7 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
               return <button key={p ?? "words"} type="button" className={`chip-btn${on ? " is-selected" : ""}`} aria-pressed={on} onClick={() => spaceWith(p)}>{p ?? t("Words")}</button>;
             })}
           </fieldset>
-        <select className="select" aria-label={t("Sample strings")} value="" onChange={(e) => e.target.value && setText(e.target.value)}>
+        <select className="select is-quiet" aria-label={t("Sample strings")} value="" onChange={(e) => e.target.value && setText(e.target.value)}>
           <option value="">{t("Samples")}</option>
           {sampleGroups.map((g, i) => <optgroup key={i} label={g.name}>{g.strings.map((p, j) => <option key={j} value={p}>{p}</option>)}</optgroup>)}
         </select>
