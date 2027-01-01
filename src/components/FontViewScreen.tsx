@@ -15,9 +15,11 @@ import { SmartFilterDialog } from "./SmartFilterDialog";
 import { BatchMenu } from "./BatchMenu";
 import { GlyphSelectionBar } from "./GlyphSelectionBar";
 import { GlyphPanel } from "./GlyphPanel";
-import { GlyphBoard } from "./GlyphBoard";
+import { BoardToolbar, MORE_TOOLS } from "./BoardToolbar";
+import { TOOLS, type Tool } from "./EditToolbar";
+import { GlyphBoard, type Ghost } from "./GlyphBoard";
 import { GlyphGuide } from "./GlyphGuide";
-import { boardGroups, canDrop } from "../lib/board";
+import { CATEGORY_ORDER, canDrop, shapeGroups } from "../lib/board";
 import { notDrawn, sameWidth, usesPart } from "../lib/similar";
 import type { EffectsHost } from "./editor/EffectsPanel";
 import { useFitRange } from "../lib/fitRange";
@@ -29,6 +31,8 @@ import { ContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./TitleBar";
 import { NAME_FORMATS, type NameFormat } from "../lib/glyphNames";
 import { setVisibleOrder } from "../lib/visibleOrder";
+import { lettersFirst, sameOrderGroup } from "../lib/glyphOrder";
+import { DEFAULT_CELL, MAX_CELL, MIN_CELL, sizeToSlider, sliderToSize } from "../lib/cellSize";
 
 /** What the app does to glyphs for the right-click menu and keys (SMO-511). */
 export interface GlyphActions {
@@ -54,7 +58,8 @@ export interface GlyphActions {
 /** Sidebar entries that are always valid picks, whatever glyphs the font has. */
 const SPECIAL_CATEGORIES = ["All", "Not drawn", "Incompatible", "Interpolation warnings", "Spacing out of date"];
 
-const CATEGORY_ORDER = ["Uppercase", "Lowercase", "Letter", "Number", "Punctuation", "Symbol", "Separator", "Mark", "Other"];
+/** The categories the Board lists under "Show"; the others are under "More". */
+const BOARD_SHOW = ["Uppercase", "Lowercase", "Number", "Punctuation", "Symbol"];
 
 /** Why a regex search isn't running (SMO-56). */
 function searchErrorMessage(code: "invalid" | "unsafe" | "tooLong"): string {
@@ -71,8 +76,19 @@ function SideHeading({ action, children }: { action?: React.ReactNode; children:
   return <div className="side-head"><h3 className="k-body-strong">{children}</h3>{action}</div>;
 }
 
+/** The Board's Select similar buttons. */
+function SimilarButtons({ items }: { items: { label: string; disabled?: boolean; onSelect: () => void }[] }) {
+  return (
+    <div className="side-buttons">
+      {items.map((item) => <button key={item.label} type="button" className="btn btn-secondary btn-sm" disabled={item.disabled} onClick={item.onSelect}>{item.label}</button>)}
+    </div>
+  );
+}
+
 /** The overview grid's cell sizes, in pixels. */
-const MIN_CELL = 64, MAX_CELL = 256, DEFAULT_CELL = 84, CELL_STEP = 16;
+const CELL_STEP = 16;
+/** The List's row height (its Size slider). */
+const MIN_ROW = 36, MAX_ROW = 64, DEFAULT_ROW = 47;
 
 /** S03 · The glyph grid, drawing only the rows in view (large fonts have thousands
  *  of glyphs). Rows above and below are stood in for by two spacers. */
@@ -189,7 +205,7 @@ function GlyphCell({ glyph, font, selected, onSelect, onOpen, drag, dragging, dr
 }
 
 /** S03 · Font View — grid of glyphs with category sidebar and glyph info. */
-export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateGlyphInfo, onOpenGlyph, onSelectionChange, onAddGlyphs, onSetExport, onSetFilters, onSetTags, onSetProductionName, onSetUnicodes, onSetGroups, onRenameGlyphs, onBatch, onReorder, onSetMetric, onRenameGlyph, onAddMissing, onAddNamed, onSetDirection, onSetVertical, onSetGlyphProperty, onSetColorLabel, onSetNote, onSetMetricsKey, onBatchTransform, onBatchMetrics, onStems, onNotice, onRightPanel, imageDropTarget, glyphActions, effects, center, showImage = true }: { onSetTagsMany?: (names: string[], tags: string[]) => Promise<void>; onSetGroupsMany?: (names: string[], left: string | null, right: string | null) => Promise<void>; onUpdateGlyphInfo?: (names: string[]) => void; /** Takes the place of the grid and list (Rename and organise). */ center?: React.ReactNode; effects?: EffectsHost; showImage?: boolean; font: FontView; onOpenGlyph: (name: string) => void; onSelectionChange?: (names: string[]) => void; onAddGlyphs?: () => void; onSetExport?: (names: string[], exportGlyph: boolean) => void; onSetFilters?: (filters: GlyphFilter[]) => Promise<void>; onSetTags?: (glyph: string, tags: string[]) => Promise<void>; onSetProductionName?: (glyph: string, name: string) => Promise<void>; onSetUnicodes?: (glyph: string, text: string) => Promise<void>; onSetGroups?: (glyph: string, left: string | null, right: string | null) => Promise<void>; onRenameGlyphs?: () => void; onBatch?: (operation: string, allMasters?: boolean) => void; onReorder?: (order: string[]) => void; onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>; onRenameGlyph?: (glyph: string, name: string) => void; onAddMissing?: (language: string) => Promise<void>; onAddNamed?: (name: string) => void; onSetDirection?: (glyph: string, direction: string) => Promise<void>; onSetVertical?: (glyph: string, which: "advance" | "tsb" | "bsb" | "reset", value: number | null) => Promise<void>; onSetGlyphProperty?: (names: string[], property: GlyphProperty, value: string) => Promise<void>; onSetColorLabel?: (names: string[], layer: string | null, label: ColorLabel | null) => Promise<void>; onSetNote?: (glyph: string, note: string) => Promise<void>; onSetMetricsKey?: (glyph: string, metric: "lsb" | "rsb" | "width", key: string | null) => Promise<void>; onBatchTransform?: (names: string[], affine: number[], origin: number, allMasters: boolean) => Promise<void>; onBatchMetrics?: (names: string[], metrics: MetricChanges, allMasters: boolean) => Promise<void>; imageDropTarget?: string | null; glyphActions?: GlyphActions; onStems?: (status: DocStatus) => void; onNotice: (text: string) => void; /** Whether the right panel is here to be shown: Guide has none. */ onRightPanel: (there: boolean) => void }) {
+export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateGlyphInfo, onOpenGlyph, onSelectionChange, onAddGlyphs, onSetExport, onSetFilters, onSetTags, onSetProductionName, onSetUnicodes, onSetGroups, onRenameGlyphs, onBatch, onReorder, onSetMetric, onRenameGlyph, onAddMissing, onAddNamed, onSetDirection, onSetVertical, onSetGlyphProperty, onSetColorLabel, onSetNote, onSetMetricsKey, onBatchTransform, onBatchMetrics, onStems, onNotice, onRightPanel, imageDropTarget, glyphActions, effects, center, showImage = true, onSelectMaster, onHelp, onOpenWithTool }: { /** Opens a glyph in Draw with a tool picked. */ onOpenWithTool?: (name: string, tool: Tool) => void; onSelectMaster?: (id: string) => void; onHelp?: () => void; onSetTagsMany?: (names: string[], tags: string[]) => Promise<void>; onSetGroupsMany?: (names: string[], left: string | null, right: string | null) => Promise<void>; onUpdateGlyphInfo?: (names: string[]) => void; /** Takes the place of the grid and list (Rename and organise). */ center?: React.ReactNode; effects?: EffectsHost; showImage?: boolean; font: FontView; onOpenGlyph: (name: string) => void; onSelectionChange?: (names: string[]) => void; onAddGlyphs?: () => void; onSetExport?: (names: string[], exportGlyph: boolean) => void; onSetFilters?: (filters: GlyphFilter[]) => Promise<void>; onSetTags?: (glyph: string, tags: string[]) => Promise<void>; onSetProductionName?: (glyph: string, name: string) => Promise<void>; onSetUnicodes?: (glyph: string, text: string) => Promise<void>; onSetGroups?: (glyph: string, left: string | null, right: string | null) => Promise<void>; onRenameGlyphs?: () => void; onBatch?: (operation: string, allMasters?: boolean) => void; onReorder?: (order: string[]) => void; onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>; onRenameGlyph?: (glyph: string, name: string) => void; onAddMissing?: (language: string) => Promise<void>; onAddNamed?: (name: string) => void; onSetDirection?: (glyph: string, direction: string) => Promise<void>; onSetVertical?: (glyph: string, which: "advance" | "tsb" | "bsb" | "reset", value: number | null) => Promise<void>; onSetGlyphProperty?: (names: string[], property: GlyphProperty, value: string) => Promise<void>; onSetColorLabel?: (names: string[], layer: string | null, label: ColorLabel | null) => Promise<void>; onSetNote?: (glyph: string, note: string) => Promise<void>; onSetMetricsKey?: (glyph: string, metric: "lsb" | "rsb" | "width", key: string | null) => Promise<void>; onBatchTransform?: (names: string[], affine: number[], origin: number, allMasters: boolean) => Promise<void>; onBatchMetrics?: (names: string[], metrics: MetricChanges, allMasters: boolean) => Promise<void>; imageDropTarget?: string | null; glyphActions?: GlyphActions; onStems?: (status: DocStatus) => void; onNotice: (text: string) => void; /** Whether the right panel is here to be shown: Guide has none. */ onRightPanel: (there: boolean) => void }) {
   const [pickedCategory, setCategory] = useState<string>("All");
   // A subcategory narrows the chosen category (SMO-56, Handbook 5.6.2).
   const [pickedSubcategory, setSubcategory] = useState<string | null>(null);
@@ -209,6 +225,8 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
     return kept === "list" || kept === "board" || kept === "guide" ? kept : "grid";
   });
   const [zoom, setZoom] = useState(() => Math.min(300, Math.max(50, Number(localStorage.getItem("kernest.boardZoom")) || 100)));
+  const [rowH, setRowH] = useState(() => Math.min(MAX_ROW, Math.max(MIN_ROW, Number(localStorage.getItem("kernest.listRowHeight")) || DEFAULT_ROW)));
+  const resizeRows = (v: number) => { setRowH(v); localStorage.setItem("kernest.listRowHeight", String(v)); };
   const [cellSize, setCellSize] = useState(() => Math.min(MAX_CELL, Math.max(MIN_CELL, Number(localStorage.getItem("kernest.cellSize")) || DEFAULT_CELL)));
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
   const [filterMatch, setFilterMatch] = useState<Set<string> | null>(null);
@@ -304,8 +322,9 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   const [alternatesNext, setAlternatesNext] = useState(() => localStorage.getItem("kernest.alternatesNextToBase") === "1");
   const showAlternatesNext = (on: boolean) => { setAlternatesNext(on); localStorage.setItem("kernest.alternatesNextToBase", on ? "1" : "0"); };
   const ordered = useMemo(() => {
-    if (!alternatesNext) return shown;
-    return alternatesNextToBase(shown);
+    const first = lettersFirst(shown);
+    if (!alternatesNext) return first;
+    return alternatesNextToBase(first);
   }, [shown, alternatesNext]);
   useEffect(() => { setVisibleOrder(ordered.map((g) => g.name)); }, [ordered]);
   // The labels in use, for Sidebar › Colours: key, label, how many glyphs carry it.
@@ -370,11 +389,34 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   }
 
   // The board lists its groups one after another, so its Shift+click and Ctrl+A follow that order.
-  const groups = useMemo(() => (mode === "board" ? boardGroups(ordered, CATEGORY_ORDER) : []), [mode, ordered]);
+  const groups = useMemo(() => (mode === "board" ? shapeGroups(ordered) : []), [mode, ordered]);
   const laidOut = useMemo(() => (mode === "board" ? groups.flatMap(([, g]) => g) : ordered), [mode, groups, ordered]);
   function select(g: GlyphSummary, e: React.MouseEvent) {
     setSelection((prev) => clickSelection(prev, laidOut.map((x) => x.name), g.name, { ctrl: e.ctrlKey, shift: e.shiftKey }));
   }
+
+  // The eyes beside the Board's masters: their shapes show faintly behind the glyphs.
+  const [eyes, setEyes] = useState<string[]>([]);
+  const [ghosts, setGhosts] = useState<ReadonlyMap<string, Ghost[]>>(new Map());
+  useEffect(() => {
+    const shownEyes = mode === "board" ? eyes.filter((id) => id !== font.masterId && font.masters.some((m) => m.id === id)) : [];
+    let old = false;
+    Promise.all(shownEyes.map((id) => backend.fontView(id))).then((views) => {
+      if (old) return;
+      const next = new Map<string, Ghost[]>();
+      for (const view of views) for (const g of view.glyphs) if (g.svg) next.set(g.name, [...(next.get(g.name) ?? []), { master: view.masterId, svg: g.svg }]);
+      setGhosts(next);
+    }).catch(() => { if (!old) setGhosts(new Map()); });
+    return () => { old = true; };
+  }, [mode, eyes, font]);
+
+  const [boardLines, setBoardLines] = useState(() => localStorage.getItem("kernest.boardLines") === "1");
+  const [toolMenu, setToolMenu] = useState<{ x: number; y: number; view: boolean; from: HTMLElement } | null>(null);
+  const openToolMenu = (from: HTMLElement, view: boolean) => { const r = from.getBoundingClientRect(); setToolMenu({ x: r.left, y: r.top, view, from }); };
+  const openWith = (tool: Tool) => {
+    const [name] = namesInOrder(selection);
+    if (name) onOpenWithTool?.(name, tool);
+  };
 
   const noRightPanel = mode === "guide" && !center;
   useEffect(() => { onRightPanel(!noRightPanel); }, [noRightPanel, onRightPanel]);
@@ -424,13 +466,19 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   // Whether the panel's changes reach every master (SMO-535).
   const [allMasters, setAllMasters] = useState(false);
 
-  const master = font.masters.find((m) => m.id === font.masterId);
-  const icon = master?.icon;
   const namesInOrder = (set: Set<string>) => font.glyphs.filter((g) => set.has(g.name)).map((g) => g.name);
   const openAll = (names: string[]) => { for (const n of names) onOpenGlyph(n); };
   const rename = (names: string[]) => {
     // One glyph is renamed in the panel; several go to Find and Replace.
-    if (names.length === 1) document.querySelector<HTMLInputElement>("#glyph-name")?.select();
+    if (names.length === 1) {
+      // The name box is under "More details"; open that first.
+      const box = document.querySelector<HTMLInputElement>("#glyph-name");
+      for (let s = box?.closest(".ui-section"); s; s = s.parentElement?.closest(".ui-section")) {
+        const head = s.querySelector<HTMLButtonElement>(":scope > header h3 button");
+        if (head?.getAttribute("aria-expanded") === "false") head.click();
+      }
+      setTimeout(() => box?.select(), 0);
+    }
     else onRenameGlyphs?.();
   };
 
@@ -560,6 +608,12 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
     onReorder(moveBefore(font.glyphs.map((g) => g.name), drag, drop));
   }
 
+  /** A drop across capitals, small letters, numbers and the rest would not show. */
+  const seenToMove = (drag: string, drop: string) => {
+    const a = font.glyphs.find((g) => g.name === drag);
+    const b = font.glyphs.find((g) => g.name === drop);
+    return !!a && !!b && sameOrderGroup(a, b);
+  };
   // HTML5 drag handlers shared by the grid cells and the list rows. Empty when the
   // app can't reorder (browser mock), so nothing is draggable there.
   function dragProps(name: string): DragHandlers {
@@ -568,7 +622,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
       draggable: true,
       onDragStart: (e) => { e.dataTransfer.setData("text/plain", name); e.dataTransfer.effectAllowed = "move"; setDragName(name); },
       onDragEnd: () => { setDragName(null); setDropName(null); },
-      onDragOver: (e) => { if (!dragName || (mode === "board" && !canDrop(laidOut, dragName, name))) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dropName !== name) setDropName(name); },
+      onDragOver: (e) => { if (!dragName || !seenToMove(dragName, name) || (mode === "board" && !canDrop(groups, dragName, name))) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dropName !== name) setDropName(name); },
       onDragLeave: () => { if (dropName === name) setDropName(null); },
       onDrop: (e) => {
         e.preventDefault();
@@ -683,30 +737,46 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   }
 
 
-  return (
-    <div className={`fontview${mode === "list" ? " is-list" : ""}${mode === "guide" && !center ? " is-guide" : ""}${mode === "board" && !center ? " is-board" : ""}`}>
-      <aside className="sidebar is-ruled" hidden={mode === "guide" && !center}>
-        <div className="search">
-          <SearchIcon />
-          <input ref={searchRef} placeholder={t("Name, character or U+")} aria-label={t("Search name, Unicode, character")} value={query} onChange={(e) => setQuery(e.target.value)} />
-          <button type="button" className={`search-regex${matchCase ? " is-on" : ""}`} aria-pressed={matchCase} disabled={useRegex}
-            aria-label={t("Match case")} title={t("Match case")} onClick={() => setMatchCase(!matchCase)}>Aa</button>
-          <button type="button" className={`search-regex${useRegex ? " is-on" : ""}`} aria-pressed={useRegex}
-            aria-label={t("Search with a regular expression")} title={t("Search with a regular expression")}
-            onClick={() => { const on = !useRegex; setUseRegex(on); try { localStorage.setItem("kernest.searchRegex", on ? "1" : "0"); } catch { /* not kept */ } }}>
-            .*
-          </button>
-        </div>
-        {searchError && <p className="notice notice-danger k-caption sidebar-notice" role="alert">{searchErrorMessage(searchError)}</p>}
-        <SideHeading>{t("Letters")}</SideHeading>
+  const selectionBar = glyphActions && selection.size > 0 && mode !== "guide" && (
+    <GlyphSelectionBar count={selection.size} board={mode === "board"}
+      onEdit={() => glyphActions.editTogether(namesInOrder(selection))}
+      onType={() => glyphActions.typeWith(namesInOrder(selection))}
+      onBuildAccents={onBatch && (() => onBatch("create-composite"))}
+      onSetAnchors={onBatch && (() => onBatch("set-anchors"))}
+      onTidy={onBatch && (() => onBatch("tidy-up", allMasters && font.masters.length > 1))}
+      onRename={() => rename(namesInOrder(selection))}
+      onDuplicate={() => glyphActions.duplicate(namesInOrder(selection))}
+      onCopy={(b) => barMenu(b, true)}
+      onDelete={() => glyphActions.remove(namesInOrder(selection))}
+      onMore={(b) => barMenu(b, false)} />
+  );
+  const similar = [
+    { label: t("Same stem"), disabled: !selection.size, onSelect: () => { sameStem(); } },
+    { label: t("Same width"), disabled: !selection.size, onSelect: () => addSimilar(sameWidth(font.glyphs, selection)) },
+    { label: t("Uses this part"), disabled: !selection.size, onSelect: () => addSimilar(usesPart(font.glyphs, selection)) },
+    { label: t("Not drawn yet"), onSelect: selectNotDrawn },
+  ];
+  const switcher = (
+    <fieldset className="segmented" aria-label={t("Glyphs layout")}>
+      <button type="button" className={`segment${mode === "grid" ? " is-selected" : ""}`} aria-pressed={mode === "grid"} onClick={() => switchMode("grid")}>{t("Grid")}</button>
+      <button type="button" className={`segment${mode === "list" ? " is-selected" : ""}`} aria-pressed={mode === "list"} onClick={() => switchMode("list")}>{t("List")}</button>
+      <button type="button" className={`segment${mode === "board" ? " is-selected" : ""}`} aria-pressed={mode === "board"} onClick={() => switchMode("board")}>{t("Board")}</button>
+      <button type="button" className={`segment${mode === "guide" ? " is-selected" : ""}`} aria-pressed={mode === "guide"} onClick={() => switchMode("guide")}>{t("Guide")}</button>
+    </fieldset>
+  );
+  const batchMenu = (onBatch || onRenameGlyphs) && mode !== "guide" && <BatchMenu count={selection.size} masters={font.masters.length} onRun={onBatch} onRename={onRenameGlyphs}
+    add={mode === "board" ? onAddGlyphs : undefined} toggle={{ label: t("Alternates next to base"), checked: alternatesNext, onChange: showAlternatesNext }} similar={similar} />;
+  const categoryList = (nodes: typeof tree, withAll: boolean) => (
         <ul className="list">
+          {withAll && (
           <li>
-            <button className={`list-item${category === "All" ? " is-selected" : ""}`} onClick={() => { setCategory("All"); setSubcategory(null); }}>
-              <span>{t("All")}</span>
-              <span className="list-meta">{font.glyphs.length}</span>
-            </button>
-          </li>
-          {tree.map((node) => (
+              <button className={`list-item${category === "All" ? " is-selected" : ""}`} onClick={() => { setCategory("All"); setSubcategory(null); }}>
+                <span>{t("All")}</span>
+                <span className="list-meta">{font.glyphs.length}</span>
+              </button>
+            </li>
+          )}
+          {nodes.map((node) => (
             <li key={node.category}>
               <button className={`list-item${category === node.category || alsoCategories.has(node.category) ? " is-selected" : ""}`} aria-expanded={node.subcategories.length ? openCategory === node.category : undefined}
                 onClick={(e) => {
@@ -742,6 +812,8 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
             </li>
           ))}
         </ul>
+  );
+  const moreSections = (<>
         <SideHeading>{t("To do")}</SideHeading>
         <ul className="list">
           {todoRow("Not drawn", font.glyphs.length - drawn)}
@@ -826,10 +898,77 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
             {filterError && <p className="notice notice-danger k-caption sidebar-notice">{filterError}</p>}
           </>
         )}
+  </>);
+  return (
+    <div className={`fontview${mode === "list" ? " is-list" : ""}${mode === "guide" && !center ? " is-guide" : ""}${mode === "board" && !center ? " is-board" : ""}`}>
+      <aside className="sidebar is-ruled" hidden={mode === "guide" && !center}>
+        <div className={`search glyph-search${query ? " has-text" : ""}`}>
+          <SearchIcon />
+          <input ref={searchRef} placeholder={mode === "board" ? t("Find a glyph") : t("Name, character or U+")} aria-label={t("Search name, Unicode, character")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <button type="button" className={`search-regex${matchCase ? " is-on" : ""}`} aria-pressed={matchCase} disabled={useRegex}
+            aria-label={t("Match case")} title={t("Match case")} onClick={() => setMatchCase(!matchCase)}>Aa</button>
+          <button type="button" className={`search-regex${useRegex ? " is-on" : ""}`} aria-pressed={useRegex}
+            aria-label={t("Search with a regular expression")} title={t("Search with a regular expression")}
+            onClick={() => { const on = !useRegex; setUseRegex(on); try { localStorage.setItem("kernest.searchRegex", on ? "1" : "0"); } catch { /* not kept */ } }}>
+            .*
+          </button>
+        </div>
+        {searchError && <p className="notice notice-danger k-caption sidebar-notice" role="alert">{searchErrorMessage(searchError)}</p>}
+        {mode !== "board" ? (<>
+        <SideHeading>{t("Letters")}</SideHeading>
+        {categoryList(tree, true)}
+        {moreSections}
+        </>) : (<>
+        <SideHeading>{t("Show")}</SideHeading>
+        {categoryList(tree.filter((n) => BOARD_SHOW.includes(n.category)), true)}
+        <SideHeading>{t("Select similar")}</SideHeading>
+        <SimilarButtons items={similar} />
+        <SideHeading>{t("Master")}</SideHeading>
+        <ul className="list board-masters">
+          {font.masters.map((m) => {
+            const current = m.id === font.masterId;
+            const on = !current && eyes.includes(m.id);
+            return (
+              <li key={m.id} className="board-master">
+                <button type="button" className={`icon-btn${on ? " is-on" : ""}`} aria-pressed={on} disabled={current}
+                  aria-label={t("Show {name} over the canvas", { name: m.name })} title={t("Show {name} over the canvas", { name: m.name })}
+                  onClick={() => setEyes((old) => (old.includes(m.id) ? old.filter((x) => x !== m.id) : [...old, m.id]))}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>
+                </button>
+                <button type="button" className={`list-item${current ? " is-selected" : ""}`} aria-current={current || undefined} onClick={() => { if (!current) onSelectMaster?.(m.id); }}>
+                  {m.icon && (
+                    <svg className="master-icon" aria-hidden="true" viewBox={`0 ${-m.icon.ascender} ${Math.max(m.icon.width, 1)} ${Math.max(m.icon.ascender - m.icon.descender, 1)}`}>
+                      <path d={m.icon.svg} transform="scale(1,-1)" />
+                    </svg>
+                  )}
+                  <span>{m.name}</span>
+                  <span className="list-meta">{t("master")}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <label className="board-only">
+          <input type="checkbox" checked={font.masters.length > 1 && !allMasters} disabled={font.masters.length < 2} onChange={(e) => setAllMasters(!e.target.checked)} />
+          {t("Only this master")}
+        </label>
+        <details className="side-more">
+          <summary>{t("More")}</summary>
+          {categoryList(tree.filter((n) => !BOARD_SHOW.includes(n.category)), false)}
+          {moreSections}
+        </details>
+        </>)}
         <span className="spacer" />
+        {mode === "board" && onHelp && <button type="button" className="btn btn-link board-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>}
       </aside>
       <main className="grid-area" ref={gridArea}>
         {center ?? (<>
+        {mode === "board" ? (
+        <div className="board-float">
+          {switcher}
+          {batchMenu}
+        </div>
+        ) : (
         <div className="grid-header">
           <div className="grid-title" title={[tn(shown.length, "{n} glyph", "{n} glyphs"), shownScript ? t(shownScript) : null].filter(Boolean).join(" · ")}>
             <h2 className="k-subtitle">{activeFilter ?? (category === "All" ? t("All glyphs") : categoryName(category))}</h2>
@@ -838,55 +977,32 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
             <span className="k-caption muted">{t("{drawn} of {total} drawn", { drawn, total: font.glyphs.length })}</span>
           </div>
           <span className="spacer" />
-          {mode === "board" && (
-            <div className="board-zoom" role="group" aria-label={t("Zoom")}>
-              <button type="button" className="icon-btn" aria-label={t("Zoom out")} title={t("Zoom out")} disabled={zoom <= 50} onClick={() => zoomBoard(zoom - 25)}>−</button>
-              <output className="k-caption">{zoom}%</output>
-              <button type="button" className="icon-btn" aria-label={t("Zoom in")} title={t("Zoom in")} disabled={zoom >= 300} onClick={() => zoomBoard(zoom + 25)}>+</button>
-            </div>
+          {mode === "list" && (
+            <label className="cell-size">
+              <span className="k-caption muted">{t("Size")}</span>
+              <input type="range" min={MIN_ROW} max={MAX_ROW} value={rowH} onChange={(e) => resizeRows(Number(e.target.value))} aria-label={t("Row height")} />
+            </label>
           )}
           {mode === "grid" && (
             <label className="cell-size">
               <span className="k-caption muted">{t("Size")}</span>
-              <input type="range" min={MIN_CELL} max={MAX_CELL} step={4} value={cellSize} onChange={(e) => resizeCells(Number(e.target.value))} aria-label={t("Cell size")} />
+              <input type="range" min={0} max={100} value={sizeToSlider(cellSize)} onChange={(e) => resizeCells(sliderToSize(Number(e.target.value)))} aria-label={t("Cell size")} aria-valuetext={String(cellSize)} />
             </label>
           )}
-          <fieldset className="segmented" aria-label={t("Glyphs layout")}>
-            <button type="button" className={`segment${mode === "grid" ? " is-selected" : ""}`} aria-pressed={mode === "grid"} onClick={() => switchMode("grid")}>{t("Grid")}</button>
-            <button type="button" className={`segment${mode === "list" ? " is-selected" : ""}`} aria-pressed={mode === "list"} onClick={() => switchMode("list")}>{t("List")}</button>
-            <button type="button" className={`segment${mode === "board" ? " is-selected" : ""}`} aria-pressed={mode === "board"} onClick={() => switchMode("board")}>{t("Board")}</button>
-            <button type="button" className={`segment${mode === "guide" ? " is-selected" : ""}`} aria-pressed={mode === "guide"} onClick={() => switchMode("guide")}>{t("Guide")}</button>
-          </fieldset>
-          {(onBatch || onRenameGlyphs) && mode !== "guide" && <BatchMenu count={selection.size} masters={font.masters.length} onRun={onBatch} onRename={onRenameGlyphs}
-            toggle={{ label: t("Alternates next to base"), checked: alternatesNext, onChange: showAlternatesNext }}
-            similar={[
-              { label: t("Same stem"), disabled: !selection.size, onSelect: () => { sameStem(); } },
-              { label: t("Same width"), disabled: !selection.size, onSelect: () => addSimilar(sameWidth(font.glyphs, selection)) },
-              { label: t("Uses this part"), disabled: !selection.size, onSelect: () => addSimilar(usesPart(font.glyphs, selection)) },
-              { label: t("Not drawn yet"), onSelect: selectNotDrawn },
-            ]} />}
-          {onAddGlyphs && <button type="button" className="btn btn-primary btn-sm" onClick={onAddGlyphs}>{t("Add Glyphs…")}</button>}
+          {switcher}
+          {batchMenu}
+          {onAddGlyphs && <button type="button" className="btn btn-primary btn-sm" onClick={onAddGlyphs}>{t("+ Add glyphs")}</button>}
         </div>
-        {glyphActions && selection.size > 0 && mode !== "guide" && (
-          <GlyphSelectionBar count={selection.size}
-            onEdit={() => glyphActions.editTogether(namesInOrder(selection))}
-            onType={() => glyphActions.typeWith(namesInOrder(selection))}
-            onBuildAccents={onBatch && (() => onBatch("create-composite"))}
-            onSetAnchors={onBatch && (() => onBatch("set-anchors"))}
-            onRename={() => rename(namesInOrder(selection))}
-            onDuplicate={() => glyphActions.duplicate(namesInOrder(selection))}
-            onCopy={(b) => barMenu(b, true)}
-            onDelete={() => glyphActions.remove(namesInOrder(selection))}
-            onMore={(b) => barMenu(b, false)} />
         )}
+        {mode !== "board" && selectionBar}
         {mode === "guide" ? (
           <GlyphGuide font={font} onChanged={onStems} onOpen={onOpenGlyph} onAdd={onAddNamed} onSetMetric={onSetMetric} onClose={() => switchMode("grid")} />
         ) : ordered.length ? (
           mode === "list" ? (
-            <GlyphListView glyphs={ordered} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} imageDropTarget={imageDropTarget} />
+            <GlyphListView rowH={rowH} glyphs={ordered} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} imageDropTarget={imageDropTarget} />
           ) : mode === "board" ? (
             <GlyphBoard groups={groups} font={font} zoom={zoom} selection={selection} showImage={showImage} imageDropTarget={imageDropTarget}
-              dragProps={dragProps} dragName={dragName} dropName={dropName} onSelect={select} onOpen={onOpenGlyph} onKeyDown={openKey} />
+              bar={selectionBar} lines={boardLines} ghosts={ghosts} dragProps={dragProps} dragName={dragName} dropName={dropName} onSelect={select} onOpen={onOpenGlyph} onKeyDown={openKey} />
           ) : (
           <VirtualGrid glyphs={ordered} cellSize={cellSize} onKeyDown={openKey} renderCell={(g) => (
             <GlyphCell key={g.name} showImage={showImage} glyph={g} font={font} selected={selection.has(g.name)} onSelect={(e) => select(g, e)} onOpen={() => onOpenGlyph(g.name)} drag={dragProps(g.name)} dragging={dragName === g.name} drop={(dropName === g.name && dragName !== g.name) || imageDropTarget === g.name} />
@@ -918,28 +1034,26 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
             </div>
           )
         )}
+        {mode === "board" && (
+          <BoardToolbar idle={!selection.size} onTool={openWith} zoom={zoom} onZoom={zoomBoard}
+            onText={() => glyphActions?.typeWith(namesInOrder(selection))}
+            onMore={(b) => openToolMenu(b, false)} onView={(b) => openToolMenu(b, true)} />
+        )}
         </>)}
       </main>
       <aside className="glyph-props" aria-label={t("Glyph Properties")} hidden={mode === "guide" && !center}>
-        <GlyphPanel font={font} glyphs={selectedGlyphs} allMasters={allMasters} onAllMasters={setAllMasters} effects={effects}
+        <GlyphPanel board={mode === "board"} font={font} glyphs={selectedGlyphs} allMasters={allMasters} onAllMasters={setAllMasters} effects={effects}
             fit={{ range: fitRange, fromFont: !!fontRange }} onOpen={onOpenGlyph} onBatch={onBatch} onBatchTransform={onBatchTransform} onStems={onStems}
             onBatchMetrics={onBatchMetrics} onSetMetric={onSetMetric} onSetGroups={onSetGroupsMany} onSetTags={onSetTagsMany} onUpdateInfo={onUpdateGlyphInfo} onSetExport={onSetExport}
             onSetColorLabel={onSetColorLabel} onRenameGlyph={onRenameGlyph} onSetUnicodes={onSetUnicodes} onSetProductionName={onSetProductionName}
             onSetDirection={onSetDirection} onSetVertical={onSetVertical} onSetGlyphProperty={onSetGlyphProperty} />
       </aside>
-      <footer className="statusbar k-caption">
-        <span>{t("{selected} selected · {shown} shown · {total} total · {drawn} drawn", { selected: selection.size, shown: shown.length, total: font.glyphs.length, drawn })}</span>
-        <span className="spacer" />
-        <span>
-          {icon && (
-            <svg className="master-icon" aria-hidden="true" viewBox={`0 ${-icon.ascender} ${Math.max(icon.width, 1)} ${Math.max(icon.ascender - icon.descender, 1)}`}>
-              <path d={icon.svg} transform="scale(1,-1)" />
-            </svg>
-          )}
-          {t("Master: {master}", { master: master?.name ?? "" })} · {font.path ?? t("Not saved yet")}
-        </span>
-      </footer>
       {menu && <ContextMenu x={menu.x} y={menu.y} label={t("Glyph")} items={menu.copyOnly ? copyMenu(menu.names) : glyphMenu(menu.names)} onClose={closeMenu} />}
+      {toolMenu && <ContextMenu x={toolMenu.x} y={toolMenu.y} label={toolMenu.view ? t("View") : t("More tools")} onClose={() => { toolMenu.from.focus(); setToolMenu(null); }} items={toolMenu.view ? [
+        { label: t("Show metric lines"), checked: boardLines, onSelect: () => { setBoardLines(!boardLines); localStorage.setItem("kernest.boardLines", boardLines ? "0" : "1"); } },
+        { label: t("Alternates next to base"), checked: alternatesNext, onSelect: () => showAlternatesNext(!alternatesNext) },
+        { label: t("Zoom to 100%"), onSelect: () => zoomBoard(100) },
+      ] : MORE_TOOLS.map((id) => ({ label: t(TOOLS.find((x) => x.id === id)!.label), onSelect: () => openWith(id) }))} />}
       {filterMenu && <ContextMenu x={filterMenu.x} y={filterMenu.y} label={t("Add a filter")} onClose={closeFilterMenu} items={[
         { label: t("New Filter…"), onSelect: () => setFilterDialog({ initial: null }) },
         { label: t("Save Selection as List"), disabled: selection.size === 0, onSelect: () => { saveSelectionAsList().catch(() => {}); } },

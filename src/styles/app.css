@@ -84,6 +84,8 @@ button { cursor: default; }
   flex: none; height: 22px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--k-radius-sm);
   background: none; color: var(--k-text-muted); font-family: var(--k-font-code); font-size: 12px; line-height: 1;
 }
+/* The Glyphs search shows its two switches only while in use. */
+.glyph-search:not(:focus-within):not(.has-text) .search-regex:not(.is-on) { display: none; }
 .search-regex:hover { background: var(--k-bg-hover); color: var(--k-text-primary); }
 .search-regex.is-on { background: var(--k-bg-selected); border-color: var(--k-border-strong); color: var(--k-text-accent); }
 .field { display: flex; flex-direction: column; gap: var(--k-space-6); border: 0; padding: 0; margin: 0; }
@@ -179,9 +181,13 @@ fieldset.segmented { border: 0; margin-block: 0; margin-inline-start: 0; }
 .list-item.is-selected { background: var(--k-bg-selected); color: var(--k-text-accent); font-weight: 600; }
 .list-meta { margin-inline-start: auto; color: var(--k-text-muted); font-size: 12px; font-weight: 400; }
 /* Category and filter-folder rows (SMO-56): a chevron in front, children indented. */
-.tree-label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tree-label { display: flex; align-items: center; min-width: 0; }
+/* The arrow sits in the row's margin, so every name starts at the same place. */
+.list-item { position: relative; }
+.tree-chevron:not(.is-open) { visibility: hidden; }
+.list-item:hover .tree-chevron, .list-item:focus-visible .tree-chevron { visibility: visible; }
 .tree-chevron {
-  flex: none; width: 0; height: 0; border-left: 4px solid currentColor;
+  position: absolute; inset-inline-start: 1px; width: 0; height: 0; border-left: 4px solid currentColor;
   border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent; transition: transform 0.12s;
 }
 .tree-chevron.is-open { transform: rotate(90deg); }
@@ -1269,7 +1275,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 /* Font View list (S04), cell size slider and info-box tag/group fields. */
 .cell-size { display: flex; align-items: center; gap: var(--k-space-6); }
 .cell-size input { width: 90px; accent-color: var(--k-accent-default); }
-.glyph-list { --k-list-min: 1070px; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.glyph-list { --k-list-min: 750px; flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; margin: 14px var(--k-space-16) var(--k-space-16); border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); overflow: hidden; }
 .glyph-list-body { flex: 1; overflow: auto; min-height: 0; }
 .glyph-list-head { position: sticky; top: 0; z-index: 1; display: grid; min-width: var(--k-list-min); height: 32px; align-items: center; background: var(--k-bg-app); border-bottom: 1px solid var(--k-border-default); }
 .list-th { border: 0; background: none; padding: 0 var(--k-space-8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; cursor: pointer; color: var(--k-text-secondary); font: 600 12px/16px var(--k-font-ui); }
@@ -3221,3 +3227,136 @@ select:not([multiple]):not([size]):disabled { background-color: var(--k-bg-subtl
 .textview .space-bar > select.is-quiet:not([size]) { width: 96px; color: var(--k-text-secondary); padding-inline: 8px 24px; }
 /* The wider padding must not cut an add list's own name off. */
 select.fi-param-add:not([multiple]):not([size]) { width: auto; min-width: 220px; max-width: 100%; }
+
+/* Glyphs Grid and List header and cells, as drawn. */
+.fontview:not(.is-board):not(.is-guide) .grid-header { min-height: 52px; gap: var(--k-space-12); padding: 0 var(--k-space-16); background: var(--k-bg-surface); border-bottom: 1px solid var(--k-border-default); }
+.fontview:not(.is-board):not(.is-guide) .grid-title { margin-inline-start: 0; }
+.glyph-grid { padding: 14px var(--k-space-16) var(--k-space-16); }
+.glyph-grid .glyph-art { aspect-ratio: 5 / 4; padding: var(--k-space-6); min-height: 0; }
+.glyph-grid .glyph-art svg { min-height: 0; }
+.glyph-grid .glyph-label { height: 24px; align-items: center; padding: 0 7px; font-size: 11px; }
+
+/* The Glyphs right panel as drawn: filled boxes with their word inside. */
+.glyph-panel .inspector-head, .glyph-panel .inspector-section { padding: 10px var(--k-space-12); }
+.glyph-panel .inspector-head h2 { font: 600 14px/20px var(--k-font-ui); }
+.glyph-panel .inspector-title { min-height: 24px; display: flex; align-items: center; font: 600 12px/16px var(--k-font-ui); }
+.glyph-panel-scope { justify-content: flex-start; margin-top: var(--k-space-8); }
+.glyph-panel-scope > :last-child { flex: 1; }
+.glyph-panel .metric-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.glyph-panel .metric-row .field input { width: 100%; min-width: 0; }
+.glyph-panel .inspector-section .row { gap: var(--k-space-6); }
+.glyph-panel .field-inline { flex: 1; display: flex; flex-direction: row; align-items: center; gap: var(--k-space-8); min-width: 0; height: 28px; padding: 0 var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-hover); }
+.glyph-panel .field-inline:focus-within { box-shadow: 0 0 0 1px var(--k-border-focus); }
+.field-inline > span { flex: none; white-space: nowrap; font-size: 11px; color: var(--k-text-muted); }
+.field-inline input { flex: 1 1 0; width: 0; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--k-text-primary); font: 500 12px/16px var(--k-font-code); }
+.field-inline.is-mixed input::placeholder { color: var(--k-text-primary); }
+.color-label-picker.is-row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--k-space-6); }
+.color-label-picker.is-row > span { flex: 1; font-size: 12px; color: var(--k-text-primary); }
+.color-label-picker.is-row .color-swatches { align-items: center; gap: var(--k-space-6); }
+.color-label-picker.is-row .color-swatch-btn { width: 18px; height: 18px; }
+.color-label-picker.is-row.is-open .color-swatches { flex-basis: 100%; }
+/* A section inside More details is a line of it, not a section of the panel. */
+.glyph-panel .ui-section .ui-section { padding: 0; border: 0; }
+/* In an open section's column a text box keeps its own height. */
+.glyph-panel .ui-section-body .text-input { flex: none; width: 100%; min-width: 0; height: var(--k-control-md); }
+.glyph-panel .ui-section-summary { font-size: 10.5px; }
+.glyph-panel .ui-section-head { gap: var(--k-space-4); }
+/* A number is never cut: with long words the boxes wrap. */
+.glyph-panel .metric-row { display: flex; flex-wrap: wrap; }
+.glyph-panel .metric-row > .field-inline { flex: 1 1 auto; gap: var(--k-space-6); }
+.glyph-panel .metric-row .field-inline input { flex: 1 0 4ch; width: 4ch; min-width: 4ch; }
+
+/* The List as drawn: a card, 12 px between columns, numbers as plain text. */
+.glyph-list-head, .glyph-list-row { column-gap: 12px; padding: 0 12px; box-sizing: border-box; }
+.glyph-list-head { background: var(--k-bg-surface); }
+.glyph-list-head .list-th { padding: 0; font: 600 11px/16px var(--k-font-ui); }
+.glyph-list-row { height: var(--k-row-h, 47px); background: var(--k-bg-surface); }
+.glyph-list-row:hover { background: var(--k-bg-hover); }
+.glyph-list-row.is-selected { background: var(--k-bg-selected); }
+.glyph-list-cell { padding: 0; }
+.glyph-list-cell.num { font-family: var(--k-font-ui); text-align: start; }
+.glyph-list .list-glyph { width: calc(var(--k-row-h, 47px) * 0.6); height: calc(var(--k-row-h, 47px) * 0.6); margin: 0; }
+.glyph-list .list-glyph.is-empty { font-size: calc(var(--k-row-h, 47px) * 0.34); line-height: calc(var(--k-row-h, 47px) * 0.6); text-align: start; }
+.glyph-list-cell:has(> .list-glyph) { display: flex; align-items: center; }
+.list-export { border: 0; background: none; padding: 0 6px; margin-inline-start: -6px; border-radius: var(--k-radius-sm); color: var(--k-text-primary); font: inherit; line-height: 24px; cursor: pointer; }
+.list-export:hover { background: var(--k-bg-hover); box-shadow: inset 0 0 0 1px var(--k-border-strong); }
+/* The last handle's wider grab area must not stick out past the table. */
+.glyph-list-head > :last-child .list-resize::after { inset-inline-end: 0; }
+/* As drawn: no word over the pictures, and the dividers only while over the headings. */
+.glyph-list-head > span.list-th { font-size: 0; }
+.glyph-list-head:not(:hover) .list-resize:not(:focus-visible) { border-color: transparent; }
+
+/* The Board as drawn: no title bar, a grey canvas, solid letters. */
+.fontview.is-board > .grid-area { position: relative; }
+.board-float { position: absolute; z-index: 4; top: 5px; inset-inline-end: 24px; display: flex; align-items: center; gap: var(--k-space-8); }
+.board-float .segmented { box-shadow: var(--k-shadow-m); }
+.fontview.is-board .board-zoom { position: absolute; z-index: 3; bottom: var(--k-space-16); left: 50%; transform: translateX(-50%); padding: 4px; border: 1px solid var(--k-border-default); border-radius: 10px; background: var(--k-bg-surface); box-shadow: var(--k-shadow-l); }
+.fontview.is-board .glyph-bar { bottom: 72px; }
+.grid-area:has(> .glyph-bar) > .glyph-board { padding-bottom: 128px; }
+.glyph-board { padding-top: 5px; padding-bottom: 72px; background: var(--k-bg-hover); }
+.board-heading, .board-row { margin-inline: auto; position: relative; }
+.board-heading { padding-bottom: 10px; }
+.board-heading h3 { font-size: 14px; }
+.board-row.is-framed::before { content: ""; position: absolute; top: 0; bottom: 0; inset-inline: -9px; border-inline: 1px dashed var(--k-accent-default); pointer-events: none; }
+.board-row.is-framed.is-top::before { top: -6px; border-top: 1px dashed var(--k-accent-default); border-start-start-radius: 8px; border-start-end-radius: 8px; }
+.board-row.is-framed.is-bottom::before { bottom: 6px; border-bottom: 1px dashed var(--k-accent-default); border-end-start-radius: 8px; border-end-end-radius: 8px; }
+.board-card { position: relative; z-index: 1; }
+.board-art .board-outline { fill: var(--k-text-primary); fill-opacity: 1; stroke: none; }
+.board-card.is-selected .board-outline { fill: var(--k-editor-outline); fill-opacity: 0.1; stroke: var(--k-editor-outline); stroke-width: 1; }
+.board-card.is-selected .board-art { border-width: 2px; box-shadow: none; }
+/* The lines show on the card under the pointer. */
+.glyph-board:not(.is-lines) .board-card:not(:hover) .board-line { display: none; }
+.board-art .glyph-placeholder { color: var(--k-text-muted); opacity: 0.55; }
+.board-art .board-ghost { fill: none; stroke: var(--k-accent-default); stroke-width: 1; stroke-opacity: 0.55; vector-effect: non-scaling-stroke; }
+.side-buttons { display: flex; flex-direction: column; gap: var(--k-space-8); padding: 0 var(--k-space-12) var(--k-space-8); }
+.side-buttons .btn { justify-content: flex-start; }
+.board-master { display: flex; align-items: center; gap: var(--k-space-4); }
+.board-master .list-item { flex: 1; min-width: 0; }
+.board-master .icon-btn.is-on { color: var(--k-accent-default); }
+.board-only { display: flex; align-items: center; gap: var(--k-space-8); padding: var(--k-space-6) var(--k-space-12); }
+.side-more > summary { padding: var(--k-space-8) var(--k-space-12); cursor: pointer; font: 600 12px/16px var(--k-font-ui); }
+.board-help { align-self: flex-start; margin: var(--k-space-8) var(--k-space-12); }
+
+/* The Board's dots, bars and panel, as drawn. */
+.board-art .board-dot { fill: none; stroke: var(--k-accent-default); stroke-width: 7; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.board-bar { margin-inline: auto; position: relative; z-index: 3; }
+.board-bar .glyph-bar { position: absolute; bottom: auto; top: 4px; }
+.fontview.is-board .board-bar .glyph-bar { bottom: auto; }
+.grid-area:has(> .glyph-bar) > .glyph-board { padding-bottom: 128px; }
+.board-tools { position: absolute; z-index: 4; bottom: var(--k-space-16); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--k-space-4); padding: 6px; border: 1px solid var(--k-border-default); border-radius: 10px; background: var(--k-bg-surface); box-shadow: var(--k-shadow-l); white-space: nowrap; }
+.board-tools > .icon-btn { width: 36px; height: 36px; }
+.board-tools > .icon-btn.is-on { background: var(--k-accent-default); color: #fff; }
+.fontview.is-board .board-tools .board-zoom { position: static; transform: none; border: 0; box-shadow: none; padding: 0; }
+.glyph-panel-thumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-6); }
+.glyph-panel-thumbs > span { display: grid; place-items: center; width: 38px; height: 40px; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); color: var(--k-text-muted); font-size: 22px; }
+.glyph-panel-thumbs svg { width: 32px; height: 32px; fill: var(--k-text-primary); }
+.shared-shapes, .shared-shape { display: flex; flex-direction: column; gap: var(--k-space-8); }
+.shared-shape-row { display: flex; align-items: center; gap: var(--k-space-8); }
+.shared-shape-row > span { flex: 1; }
+.shared-shape-row > .input { width: 74px; flex: none; text-align: center; border-color: transparent; background: var(--k-bg-hover); }
+.shared-shape-row > .input:focus-visible { border-color: var(--k-accent-default); background: var(--k-bg-surface); }
+
+/* Add glyphs and Rename and organise, as drawn. */
+.add-screen .k-subtitle { font-size: 20px; line-height: 28px; }
+.add-browse > h2 { margin-block: var(--k-space-6) var(--k-space-4); }
+.add-browse > .text-input { height: 40px; }
+.organise-head h2 { font-size: 20px; line-height: 28px; }
+.organise-head > .ui-segmented { width: 444px; max-width: 100%; }
+.organise-head > .ui-segmented .segment { flex: 1; }
+.organise-how { display: flex; align-items: center; gap: var(--k-space-8); }
+.organise-how > .ui-segmented { flex: 1; }
+.organise-fields .field-inline { flex-direction: row; align-items: center; gap: var(--k-space-8); min-height: var(--k-control-lg); padding: 0 var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-hover); }
+.organise-fields .field-inline > span { flex: none; }
+.organise-fields .field-inline > input { flex: 1; min-width: 0; height: var(--k-control-md); border: 0; background: transparent; color: inherit; font: 600 12px/16px var(--k-font-code); }
+.organise-fields .field-inline:focus-within { outline: 2px solid var(--k-accent-default); outline-offset: -1px; }
+.organise-fields .field-inline:has(> select) { border: 1px solid var(--k-border-strong); background: var(--k-bg-surface); }
+.organise-fields .field-inline > select { flex: 1; min-width: 0; border: 0; background: transparent; color: inherit; font: inherit; }
+.organise-table th { color: var(--k-text-muted); font: 600 11px/16px var(--k-font-ui); }
+.organise-bring { align-items: center; }
+/* The footer spans the window, under the side panels too. */
+.fontview:has(.organise) { padding-bottom: 57px; }
+.organise > .dialog-footer { position: fixed; inset: auto 0 0 0; z-index: 5; background: var(--k-bg-surface); }
+
+/* Groups that are fieldsets (oxlint); no fieldset frame. */
+fieldset.board-zoom { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; padding: 0; min-width: 0; }

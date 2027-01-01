@@ -130,7 +130,8 @@ export function AddGlyphsScreen({ tab: startTab = "set", text: startText = "", o
     }
   }
 
-  const info = browse.rows.find((r) => r.name === about) ?? found.find((r) => r.name === about);
+  // Until one is pointed at, the card tells of the first that would be added.
+  const info = browse.rows.find((r) => r.name === about) ?? found.find((r) => r.name === about) ?? shown.find((r) => r.parts !== null) ?? shown.find((r) => r.category === "Uppercase") ?? shown[0];
   const aboutRow = info && {
     name: info.name,
     codepoint: "unicode" in info ? info.unicode : info.codepoint,

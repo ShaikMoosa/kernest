@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch } from "./app.mjs";
+import { openSample } from "./screens.mjs";
 
 /** Waits until `check` passes; edits reach the font a moment after the gesture. */
 async function eventually(check, timeout = 15_000) {
@@ -465,18 +466,20 @@ test("zoom keys and Ctrl+wheel size the grid, the board, text and previews", asy
   const slider = page.getByRole("slider", { name: "Cell size" });
   const cell = async () => Math.round((await page.locator(".glyph-grid .glyph-cell").first().boundingBox()).width);
   const start = await cell();
+  // The slider's position is not the size; its value text is.
+  const size = () => slider.getAttribute("aria-valuetext");
   await page.keyboard.press("Control+=");
-  await eventually(async () => assert.equal(await slider.inputValue(), "100"));
+  await eventually(async () => assert.equal(await size(), "116"));
   await page.keyboard.press("Control+-");
   await page.keyboard.press("Control+-");
-  await eventually(async () => assert.equal(await slider.inputValue(), "68"));
+  await eventually(async () => assert.equal(await size(), "84"));
   await page.keyboard.press("Control+0");
-  await eventually(async () => assert.equal(await slider.inputValue(), "84"));
+  await eventually(async () => assert.equal(await size(), "100"));
   for (let i = 0; i < 8; i++) await ctrlWheel(page.locator(".glyph-grid"), true);
-  await eventually(async () => assert.equal(await slider.inputValue(), "212"));
+  await eventually(async () => assert.equal(await size(), "228"));
   assert.ok((await cell()) > start * 1.8, "the cells grew");
   await ctrlWheel(page.locator(".glyph-grid"), false);
-  await eventually(async () => assert.equal(await slider.inputValue(), "196"));
+  await eventually(async () => assert.equal(await size(), "212"));
   await page.keyboard.press("Control+0");
 
   await page.getByRole("button", { name: "Board", exact: true }).click();
@@ -495,7 +498,7 @@ test("zoom keys and Ctrl+wheel size the grid, the board, text and previews", asy
   await page.locator(".glyph-grid").waitFor({ state: "detached" });
   await page.keyboard.press("Control+=");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await eventually(async () => assert.equal(await slider.inputValue(), "84"));
+  await eventually(async () => assert.equal(await size(), "100"));
 
   // Words: a text tab, typing in its field.
   await page.getByRole("button", { name: "Space", exact: true }).click();
@@ -680,4 +683,121 @@ test("export selected outlines as PDF, edit one and bring both back", async (t) 
   await menu("Import Edited PDFs…");
   await page.getByText("Replaced the outlines of 1 glyph. 1 glyph was unchanged.").waitFor();
   assert.deepEqual(app.errors, []);
+});
+
+test("renaming one glyph opens More details at its name", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openSample(page);
+  await page.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+  await page.locator('.glyph-grid [data-glyph="Q"]').click();
+  // The name is tucked away until it is asked for.
+  assert.equal(await page.locator("#glyph-name").isVisible(), false);
+  await page.getByRole("button", { name: "Rename…" }).click();
+  await eventually(async () => assert.equal(await page.evaluate(() => document.activeElement?.id), "glyph-name"));
+  assert.deepEqual(app.errors, []);
+});
+
+
+test("the list fits the window, and Yes switches a glyph's export", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await page.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  const over = await page.locator(".glyph-list-body").evaluate((e) => e.scrollWidth - e.clientWidth);
+  assert.equal(over, 0, "the list scrolls sideways");
+  const toggle = page.getByRole("button", { name: "Export A", exact: true });
+  assert.equal(await toggle.innerText(), "Yes");
+  await toggle.click();
+  await eventually(async () => assert.equal(await toggle.innerText(), "No"));
+  assert.deepEqual(app.errors, []);
+});
+
+test("the Board groups letters by shape, and its menu adds glyphs", async () => {
+  const app = await launch();
+  const p = app.page;
+  try {
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await openSample(p);
+    await p.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+    await p.getByRole("button", { name: "Board", exact: true }).click();
+    assert.deepEqual((await p.locator(".board-heading h3").allTextContents()).slice(0, 2), ["Straight capitals", "Round and diagonal"]);
+    assert.equal(await p.getByRole("checkbox", { name: "Only this master" }).isDisabled(), true, "one master, nothing to keep changes to");
+    await p.getByRole("button", { name: "Actions", exact: true }).click();
+    await p.getByRole("menuitem", { name: "+ Add glyphs" }).click();
+    await p.getByRole("dialog").waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("on the Board, one Apply for stems and bars counts what changes and undoes in one step", async () => {
+  const app = await launch();
+  const p = app.page;
+  try {
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await openSample(p);
+    await p.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+    await p.getByRole("button", { name: "Board", exact: true }).click();
+    const card = (name) => p.locator(`.board-card[data-glyph="${name}"]`);
+    const shapes = async () => (await app.invoke("font_view", {})).glyphs.filter((g) => "EH".includes(g.name)).map((g) => g.svg);
+    await card("E").click();
+    await card("H").click({ modifiers: ["Control"] });
+    await card("O").click({ modifiers: ["Control"] });
+    const before = await shapes();
+    // Before anything is typed it already says how many could change.
+    await p.getByRole("button", { name: "Apply to 2", exact: true }).waitFor();
+    await p.getByRole("textbox", { name: "Upright stems" }).fill("100");
+    await p.getByRole("textbox", { name: "Flat bars" }).fill("70");
+    // O has no straight stem or bar, so it isn't counted.
+    await p.getByRole("button", { name: "Apply to 2", exact: true }).click();
+    await eventually(async () => assert.notDeepEqual(await shapes(), before));
+    await p.waitForTimeout(800);
+    await p.keyboard.press("Control+z");
+    await eventually(async () => assert.deepEqual(await shapes(), before));
+    assert.equal((await app.invoke("doc_status", {})).canUndo, false, "one step");
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("on the Board, Match H and Tidy up each change the font and undo in one step", async () => {
+  const app = await launch();
+  const p = app.page;
+  try {
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await openSample(p);
+    await p.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+    await p.getByRole("button", { name: "Board", exact: true }).click();
+    const card = (name) => p.locator(`.board-card[data-glyph="${name}"]`);
+    const sides = async () => { const g = (await app.invoke("font_view", {})).glyphs.find((x) => x.name === "I"); return [g.lsb, g.rsb]; };
+    await card("E").click();
+    await card("I").click({ modifiers: ["Control"] });
+    const before = await sides();
+    await p.getByRole("button", { name: "Match H", exact: true }).click();
+    await p.waitForTimeout(800);
+    assert.deepEqual(await sides(), [80, 80]);
+    await p.keyboard.press("Control+z");
+    await p.waitForTimeout(800);
+    assert.deepEqual(await sides(), before);
+    assert.equal((await app.invoke("doc_status", {})).canUndo, false, "one step");
+    await p.getByRole("toolbar", { name: "2 glyphs selected" }).getByRole("button", { name: "Tidy up" }).click();
+    await p.getByText("Applied to 2 glyphs").waitFor();
+    // Enter on a card opens the selected glyphs.
+    await card("I").press("Enter");
+    await p.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+    await card("I").click();
+    // The drawn tool bar opens the glyph with its tool.
+    await p.getByRole("button", { name: "Draw", exact: true }).last().click();
+    await p.getByRole("button", { name: "Pen", exact: false }).first().waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
 });

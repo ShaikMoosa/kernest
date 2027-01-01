@@ -3334,6 +3334,8 @@ pub struct StemReport {
     stems: usize,
     /// How many of the chosen glyphs would change.
     glyphs: usize,
+    /// Those glyphs, so two strokes together can be counted once each.
+    names: Vec<String>,
     unmatched: Vec<String>,
     /// For flat bars, the thicknesses to choose from.
     choices: Vec<BarChoice>,
@@ -3428,6 +3430,7 @@ pub fn stem_plan(
         thickest: plan.range.1,
         stems: plan.matched.iter().map(|(_, n)| n).sum(),
         glyphs: plan.edited.len() + plan.followers.len(),
+        names: plan.edited.iter().chain(&plan.followers).cloned().collect(),
         unmatched: plan.unmatched,
         choices: plan
             .choices
@@ -3438,24 +3441,39 @@ pub fn stem_plan(
     })
 }
 
-/// Glyphs › Shared shapes: makes the matching strokes `width` thick, as one undo step.
+/// One stroke's new thickness.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StrokeChange {
+    stroke: Stroke,
+    pick: Option<f64>,
+    width: f64,
+}
+
+/// Glyphs › Shared shapes: makes the matching strokes the asked thickness. Upright
+/// stems and flat bars given together are one undo step.
 #[tauri::command]
 pub fn apply_stems(
     state: Doc,
-    stroke: Stroke,
-    pick: Option<f64>,
+    changes: Vec<StrokeChange>,
     glyphs: Vec<String>,
     master_id: String,
-    width: f64,
     all_masters: bool,
 ) -> CmdResult<BatchResult> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    let plan = stroke.plan(&doc.font, &glyphs, &master_id, pick, all_masters)?;
-    for name in &plan.edited {
-        ensure_glyph_unlocked(&doc.font, name)?;
+    let mut next = doc.font.clone();
+    for c in &changes {
+        let plan = c
+            .stroke
+            .plan(&next, &glyphs, &master_id, c.pick, all_masters)?;
+        for name in &plan.edited {
+            ensure_glyph_unlocked(&doc.font, name)?;
+        }
+        next = c
+            .stroke
+            .change(&next, &glyphs, &master_id, c.pick, c.width, all_masters)?;
     }
-    let next = stroke.change(&doc.font, &glyphs, &master_id, pick, width, all_masters)?;
     apply_batch(doc, next)
 }
 

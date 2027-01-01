@@ -40,13 +40,13 @@ test("widths are clamped, reset, and drive the grid template and table width", (
   assert.equal(prefs.widths.name, 600);
   prefs = setWidth(prefs, "name", null);
   assert.equal(prefs.widths.name, undefined);
-  prefs = setWidth(prefs, "glyph", 80);
+  prefs = setWidth(setWidth(prefs, "glyph", 80), "name", 150);
   const cols = visibleColumns(prefs);
   const tpl = gridTemplate(cols, prefs);
   assert.match(tpl, /^80px /);
   assert.match(tpl, / minmax\(\d+px, 1fr\)$/);
   const sum = cols.reduce((s, c) => s + (prefs.widths[c.key] ?? c.width), 0);
-  assert.equal(tableWidth(cols, prefs), sum);
+  assert.equal(tableWidth(cols, prefs), sum + 12 * (cols.length + 1));
 });
 
 test("sorting by Left group orders glyphs by group, empty groups last", () => {
@@ -134,3 +134,17 @@ const keys = (p) => visibleColumns(p).map((c) => c.key);
 assert.deepEqual(keys(parseNewPrefs(null)), ["glyph", "name", "unicode", "width", "lsb", "rsb", "groups", "state", "export"]);
 assert.ok(keys(parseNewPrefs(JSON.stringify(toggleColumn(parseNewPrefs(null), "tags")))).includes("tags"));
 assert.ok(!keys(parsePrefs(null)).includes("groups"));
+
+test("the starting columns are the drawn ones, Name takes the spare room, and they fit 908 px", () => {
+  const prefs = parseNewPrefs(null);
+  const cols = visibleColumns(prefs);
+  assert.equal(gridTemplate(cols, prefs), "34px minmax(96px, 1fr) 80px 70px 60px 60px 90px 80px 60px");
+  // The columns, the 12 px between them and the row's 12 px at each end.
+  assert.equal(tableWidth(cols, prefs), 750);
+  // Once the user sizes Name, the last column takes the spare room.
+  assert.match(gridTemplate(cols, setWidth(prefs, "name", 220)), /^34px 220px .* minmax\(60px, 1fr\)$/);
+  // Widths stored before, and never changed by the user, follow the drawing too.
+  const before = JSON.stringify({ shown: {}, widths: { name: 200, unicode: 90, width: 80, lsb: 70, rsb: 70 } });
+  assert.deepEqual(parseNewPrefs(before).widths, {});
+  assert.deepEqual(parseNewPrefs(JSON.stringify({ widths: { name: 260 } })).widths, { name: 260 });
+});

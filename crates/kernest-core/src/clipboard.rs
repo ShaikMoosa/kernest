@@ -267,6 +267,7 @@ pub struct Parts {
     /// Only this master's layer; `None`: every master.
     pub master_id: Option<String>,
     pub outlines: bool,
+    pub anchors: bool,
     pub groups: bool,
     pub metrics_keys: bool,
     pub lsb: bool,
@@ -320,8 +321,10 @@ pub fn paste_parts(
             };
             if parts.outlines {
                 l.shapes = src.shapes.clone();
-                l.anchors = src.anchors.clone();
                 l.hints = src.hints.clone();
+            }
+            if parts.anchors {
+                l.anchors = src.anchors.clone();
             }
             if parts.metrics_keys {
                 l.metrics_keys = src.metrics_keys.clone();
@@ -425,6 +428,34 @@ mod tests {
                 assert!((got.2 - rsb).abs() < 1e-6, "{got:?}");
             }
         }
+    }
+
+    #[test]
+    fn outlines_and_anchors_are_pasted_separately() {
+        let f = sample_font();
+        let m = f.masters[0].id.clone();
+        let mut clip = clip_of(&f, "H");
+        clip.layers[0].anchors = vec![crate::model::Anchor {
+            name: "top".into(),
+            x: 5.0,
+            y: 700.0,
+        }];
+        let o = f.glyph("o").unwrap().layer(&m).unwrap().clone();
+        let paste = |outlines, anchors| {
+            let parts = Parts {
+                outlines,
+                anchors,
+                ..Default::default()
+            };
+            let out = paste_parts(&f, &["o".into()], &[clip.clone()], &[], &parts).unwrap();
+            out.glyph("o").unwrap().layer(&m).unwrap().clone()
+        };
+        let only_anchors = paste(false, true);
+        assert_eq!(only_anchors.shapes, o.shapes);
+        assert_eq!(only_anchors.anchors, clip.layers[0].anchors);
+        let only_outlines = paste(true, false);
+        assert_eq!(only_outlines.shapes, clip.layers[0].shapes);
+        assert_eq!(only_outlines.anchors, o.anchors);
     }
 
     fn clip_of(f: &Font, name: &str) -> Glyph {

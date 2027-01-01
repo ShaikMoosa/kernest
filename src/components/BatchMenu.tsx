@@ -21,7 +21,7 @@ const OPERATIONS: { id: string; label: string; perMaster?: boolean }[] = [
  * With several masters, "All masters" (or holding Alt while choosing) runs the path
  * clean-ups on every master and brace layer, not only the active one.
  */
-export function BatchMenu({ count, masters = 1, onRun, onRename, toggle, similar }: { /** Select similar (SMO-541). */ similar: { label: string; disabled?: boolean; onSelect: () => void }[]; /** A view switch kept in the menu. */ toggle: { label: string; checked: boolean; onChange: (on: boolean) => void }; count: number; masters?: number; onRun?: (operation: string, allMasters: boolean) => void; onRename?: () => void }) {
+export function BatchMenu({ add, count, masters = 1, onRun, onRename, toggle, similar }: { /** "Add glyphs", where the view has no button for it. */ add?: () => void; /** Select similar (SMO-541). */ similar: { label: string; disabled?: boolean; onSelect: () => void }[]; /** A view switch kept in the menu. */ toggle: { label: string; checked: boolean; onChange: (on: boolean) => void }; count: number; masters?: number; onRun?: (operation: string, allMasters: boolean) => void; onRename?: () => void }) {
   const [open, setOpen] = useState(false);
   const [allMasters, setAllMasters] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -47,6 +47,10 @@ export function BatchMenu({ count, masters = 1, onRun, onRename, toggle, similar
       </button>
       {open && (
         <div className="batch-menu" role="menu" aria-label={t("Actions")}>
+          {add && <>
+            <button type="button" role="menuitem" className="batch-item" onClick={() => { setOpen(false); add(); }}>{t("+ Add glyphs")}</button>
+            <hr className="batch-separator" />
+          </>}
           <button type="button" role="menuitemcheckbox" aria-checked={toggle.checked} className="batch-item batch-check" onClick={() => toggle.onChange(!toggle.checked)}>
             <span className={`batch-checkmark${toggle.checked ? " is-on" : ""}`} aria-hidden="true">{toggle.checked ? "✓" : ""}</span>
             {toggle.label}

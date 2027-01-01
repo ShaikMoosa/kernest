@@ -3,6 +3,7 @@ import { windowControls } from "../lib/desktop";
 import { CaptionIcon, SearchIcon } from "./Icons";
 import logoUrl from "../assets/kernest-logo.svg";
 import { t } from "../lib/i18n";
+import type { MasterIcon } from "../lib/backend";
 
 export interface MenuItem {
   label: string;
@@ -14,6 +15,8 @@ export interface MenuItem {
   onSelect?: () => void;
   disabled?: boolean;
   separatorBefore?: boolean;
+  /** A small drawing before the label (a master's icon). */
+  icon?: MasterIcon;
   /** Shows a check mark (toggles such as View › Show Metrics). */
   checked?: boolean;
   /** Removes something: drawn in the danger colour. */
@@ -147,6 +150,11 @@ export function MenuItems({ items, onPick }: { items: MenuItem[]; onPick: () => 
               }}
             >
               <span className="menu-check" aria-hidden="true">{item.checked ? "✓" : ""}</span>
+              {item.icon && (
+                <svg className="master-icon" aria-hidden="true" viewBox={`0 ${-item.icon.ascender} ${Math.max(item.icon.width, 1)} ${Math.max(item.icon.ascender - item.icon.descender, 1)}`}>
+                  <path d={item.icon.svg} transform="scale(1,-1)" />
+                </svg>
+              )}
               <span>{item.label}</span>
               {item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>}
             </button>

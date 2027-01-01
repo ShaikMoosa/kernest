@@ -30,10 +30,10 @@ type Into = "same-name" | "selection" | "add" | "components";
 /** What a paste into existing glyphs brings; all of it means the whole glyph. */
 type Part = keyof Omit<PasteParts, "masterId">;
 /** Drawn in the design; "Spacing" is the width and both sidebearings together. */
-const BRING: [Part[], string][] = [[["outlines"], "Outlines and anchors"], [["width", "lsb", "rsb"], "Spacing"]];
+const BRING: [Part[], string][] = [[["outlines"], "Outlines"], [["anchors"], "Anchors"], [["width", "lsb", "rsb"], "Spacing"]];
 /** Under More. */
 const BRING_MORE: [Part[], string][] = [[["width"], "Width"], [["lsb"], "LSB"], [["rsb"], "RSB"], [["metricsKeys"], "Metrics keys"], [["groups"], "Kerning groups"]];
-const ALL: PasteParts = { masterId: null, outlines: true, width: true, lsb: true, rsb: true, metricsKeys: true, groups: true };
+const ALL: PasteParts = { masterId: null, outlines: true, anchors: true, width: true, lsb: true, rsb: true, metricsKeys: true, groups: true };
 
 /** The Rename and organise, shown where the grid is (SMO-535). */
 export function OrganiseView({ asked, allNames, selection, masterId, onClose, onRename, onReorder, onPaste }: Props) {
@@ -150,8 +150,8 @@ export function OrganiseView({ asked, allNames, selection, masterId, onClose, on
       ]} />
       {intoExisting && (
         <>
-          <fieldset className="organise-bring">
-            <legend className="k-caption muted">{t("Bring")}</legend>
+          <fieldset className="organise-bring" aria-label={t("Bring")}>
+            <span className="k-caption muted">{t("Bring")}</span>
             {BRING.map(bringRow)}
           </fieldset>
           <Switch label={t("Only this master")} checked={thisMaster} onChange={setThisMaster} />
@@ -187,32 +187,35 @@ export function OrganiseView({ asked, allNames, selection, masterId, onClose, on
         {tab === "rename" && (
           <>
             <Card title={t("Rename")}>
-              <Segmented<RenameMode> label={t("Rename method")} value={mode} onChange={setMode}
-                options={[{ value: "replace", label: t("Find and replace") }, { value: "add", label: t("Add an ending") }, { value: "remove", label: t("Remove an ending") }]} />
+              <div className="organise-how">
+                <span className="k-caption muted">{t("How")}</span>
+                <Segmented<RenameMode> label={t("Rename method")} value={mode} onChange={setMode}
+                  options={[{ value: "replace", label: t("Find and replace") }, { value: "add", label: t("Add an ending") }, { value: "remove", label: t("Remove an ending") }]} />
+              </div>
               <div className="organise-fields">
                 {mode === "replace" ? (
                   <>
-                    <label><span className="k-caption muted">{t("Find")}</span><input className="text-input" value={find} spellCheck={false} onChange={(e) => setFind(e.target.value)} /></label>
-                    <label><span className="k-caption muted">{t("Replace with")}</span><input className="text-input" value={replace} spellCheck={false} onChange={(e) => setReplace(e.target.value)} /></label>
+                    <label className="field-inline"><span className="k-caption muted">{t("Find")}</span><input value={find} spellCheck={false} onChange={(e) => setFind(e.target.value)} /></label>
+                    <label className="field-inline"><span className="k-caption muted">{t("Replace with")}</span><input value={replace} spellCheck={false} onChange={(e) => setReplace(e.target.value)} /></label>
                   </>
                 ) : (
-                  <label><span className="k-caption muted">{t("Ending")}</span><input className="text-input" value={suffix} spellCheck={false} placeholder={EXAMPLE_ENDING} onChange={(e) => setSuffix(e.target.value)} /></label>
+                  <label className="field-inline"><span className="k-caption muted">{t("Ending")}</span><input value={suffix} spellCheck={false} placeholder={EXAMPLE_ENDING} onChange={(e) => setSuffix(e.target.value)} /></label>
                 )}
-                <label>
+                <label className="field-inline">
                   <span className="k-caption muted">{t("Apply to")}</span>
-                  <select className="text-input" value={selection.length ? scope : "all"} onChange={(e) => setScope(e.target.value as "selection" | "all")}>
+                  <select value={selection.length ? scope : "all"} onChange={(e) => setScope(e.target.value as "selection" | "all")}>
                     {selection.length > 0 && <option value="selection">{tn(selection.length, "Selected ({n})", "Selected ({n})")}</option>}
                     <option value="all">{t("All glyphs")}</option>
                   </select>
                 </label>
               </div>
-              {mode === "replace" && <Switch label={t("Pattern search (regular expression)")} hint={t("capture groups work in the replacement ($1, $2)")} checked={regex} onChange={setRegex} />}
-              <p className="k-caption muted">{t("References in components, kerning, metrics keys and features follow.")}</p>
+              {mode === "replace" && <Switch label={t("Pattern search (regular expression)")} hint={regex ? t("capture groups work in the replacement ($1, $2)") : undefined} checked={regex} onChange={setRegex} />}
+              <p className="k-caption muted">{t("Parts, kerning, linked spacing and features follow the new names.")}</p>
             </Card>
             {plan.badRegex && <p className="notice notice-danger k-label" role="alert">{t("That regular expression isn’t valid.")}</p>}
             {!plan.badRegex && problem && <p className="notice notice-danger k-label" role="alert">{t(problem.template, problem.params)}</p>}
             <table className="organise-table">
-              <thead><tr><th>{t("Now")}</th><th aria-hidden="true" /><th>{t("After")}</th><th>{t("State")}</th></tr></thead>
+              <thead><tr><th>{t("Now")}</th><th aria-hidden="true" /><th>{t("After")}</th><th><span className="sr-only">{t("State")}</span></th></tr></thead>
               <tbody>
                 {rows.slice(0, 100).map(([old, next]) => {
                   const state = plan.taken.has(next) ? t("Taken") : planRename([old], { mode, find, replace, regex, suffix }, [old]).invalid ? t("Not allowed") : t("Free");

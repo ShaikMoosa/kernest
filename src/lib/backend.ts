@@ -8,7 +8,8 @@ import { type PathStroke, type PenPoint, clonePaths, pathsToSvg, pointBounds, re
 import { translateMessage } from "./i18n";
 import type { ColorLabel } from "./colorLabels";
 /** A metric's new value: a number, or `times × old + plus` from each layer's own value. */
-export type MetricValue = number | { times: number; plus: number };
+export type MetricValue = number | { times: number; plus: number } | { centre: true } | { like: string };
+export interface StrokeChange { stroke: Stroke; pick: number | null; width: number }
 export type MetricChanges = { lsb?: MetricValue; rsb?: MetricValue; width?: MetricValue };
 
 export type { ColorLabel } from "./colorLabels";
@@ -116,6 +117,7 @@ export interface StemReport {
   thickest: number;
   stems: number;
   glyphs: number;
+  names: string[];
   unmatched: string[];
   /** For flat bars, the thicknesses to choose from. */
   choices: { width: number; bars: number }[];
@@ -1844,8 +1846,8 @@ export interface Backend {
   similarStems(glyphs: string[], masterId: string): Promise<string[]>;
   /** Upright stems: what a change to these glyphs would touch; `width` adds before and after. */
   stemPlan(stroke: Stroke, pick: number | null, glyphs: string[], masterId: string, width: number | null, allMasters: boolean): Promise<StemReport>;
-  /** Makes the matching strokes `width` thick (one undo step). */
-  applyStems(stroke: Stroke, pick: number | null, glyphs: string[], masterId: string, width: number, allMasters: boolean): Promise<{ status: DocStatus }>;
+  /** Makes the matching strokes the asked thickness (one undo step). */
+  applyStems(changes: StrokeChange[], glyphs: string[], masterId: string, allMasters: boolean): Promise<{ status: DocStatus }>;
   /** Font View palette › Transformations: the affine around point `origin` (0–8) of each glyph's box. */
   batchTransform(glyphs: string[], masterId: string, affine: number[], origin: number, allMasters: boolean): Promise<{ status: DocStatus }>;
   /** Font View palette › Metrics: sets the given width and sidebearings on every selected glyph. */
@@ -2148,6 +2150,7 @@ export interface PasteParts {
   /** Only this master's layer; null: every master. */
   masterId: string | null;
   outlines: boolean;
+  anchors: boolean;
   groups: boolean;
   metricsKeys: boolean;
   lsb: boolean;
@@ -2810,7 +2813,7 @@ const tauriBackend: Backend = {
   widenN: (masterId, width) => invoke("widen_n", { masterId, width }),
   similarStems: (glyphs, masterId) => invoke("similar_stems", { glyphs, masterId }),
   stemPlan: (stroke, pick, glyphs, masterId, width, allMasters) => invoke("stem_plan", { stroke, pick, glyphs, masterId, width, allMasters }),
-  applyStems: (stroke, pick, glyphs, masterId, width, allMasters) => invoke("apply_stems", { stroke, pick, glyphs, masterId, width, allMasters }),
+  applyStems: (changes, glyphs, masterId, allMasters) => invoke("apply_stems", { changes, glyphs, masterId, allMasters }),
   batchSetMetrics: (glyphs, masterId, metrics, allMasters) =>
     invoke("batch_set_metrics", { glyphs, masterId, lsb: metrics.lsb ?? null, rsb: metrics.rsb ?? null, width: metrics.width ?? null, allMasters }),
   dropImagesOnGlyphs: (masterId, drops) => invoke("drop_images_on_glyphs", { masterId, drops }),
