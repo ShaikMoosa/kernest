@@ -2482,6 +2482,8 @@ export interface UpdateInfo {
   available: boolean;
   checkedAt: number | null;
   error: string | null;
+  /** A portable copy is updated by downloading the new zip. */
+  portable?: boolean;
 }
 
 export function initialSettings(): Settings {

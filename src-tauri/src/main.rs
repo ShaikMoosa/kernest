@@ -35,6 +35,15 @@ mod updates;
 mod windows;
 
 fn main() {
+    let mut context = tauri::generate_context!();
+    // Issue 107: a portable copy keeps the window's storage in its own folder too, and
+    // has its own name, so it doesn't hand its files to an installed Kernest.
+    if let Some(data) = kernest_core::portable::data_dir() {
+        if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
+            std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", data.join("webview"));
+        }
+        context.config_mut().identifier.push_str(".portable");
+    }
     // SMO-69: a crash leaves a log in the Kernest folder (nothing is sent anywhere).
     safety::install_crash_log();
     let launch_paths = launch::paths_from_args(std::env::args());
@@ -407,7 +416,7 @@ fn main() {
             modules::list_python_modules,
             modules::install_python_module,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running Kernest")
         .run(|_, event| {
             // Test Install fonts last only as long as Kernest runs.

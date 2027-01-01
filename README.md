@@ -114,6 +114,8 @@ See the [Handbook](docs/HANDBOOK.md) for how to use each feature.
 
 Download the Windows setup program from the [Releases page](https://github.com/ShaikMoosa/kernest/releases): `Kernest_<version>_x64-setup.exe` for most PCs, or `Kernest_<version>_arm64-setup.exe` for Windows on ARM. Run it and choose **Install for me only** (no admin rights needed) or **all users**. Kernest is not distributed through the Microsoft Store or winget.
 
+**Portable version:** download `Kernest_<version>_x64-portable.zip` (or `arm64`), unzip it anywhere you can write to, and run `kernest.exe`. Nothing is installed: settings, plug-ins, script modules and backups stay in the `data` folder beside the program. To update, copy `data` into the new version's folder. It needs Microsoft Edge WebView2, which Windows 11 includes, and it does not add the Explorer right-click items or file associations.
+
 Requirements: Windows 10 22H2 or later, x64 or ARM64. The installer downloads Microsoft Edge WebView2 if it is missing (it is built into Windows 11).
 
 ## Build from source

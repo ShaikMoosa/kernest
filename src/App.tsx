@@ -2516,6 +2516,9 @@ export default function App() {
             </span>
           </span>
           <button type="button" className="btn btn-secondary btn-sm" disabled={updating} onClick={() => setDismissedUpdate(updateInfo.latestVersion)}>{t("Later")}</button>
+          {updateInfo.portable ? (
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => openExternal(`${REPO_URL}/releases/latest`).catch(fail)}>{t("Get the portable zip")}</button>
+          ) : (
           <button type="button" className="btn btn-primary btn-sm" disabled={updating || !updateInfo.latestVersion}
             title={t("Downloads the setup program, checks it against the release's checksums, installs it and restarts Kernest")}
             onClick={async () => {
@@ -2528,6 +2531,7 @@ export default function App() {
                 setUpdating(false);
               }
             }}>{updating ? t("Downloading…") : t("Download & install")}</button>
+          )}
         </div>
       )}
       {welcoming && newLayout && <WelcomePage appearance={settings.appearance} theme={theme} language={lang} onAppearance={changeAppearance} onComplete={finishWelcome} />}
