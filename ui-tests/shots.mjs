@@ -46,7 +46,7 @@ async function shootApp() {
     // Every screen before a wanted one still opens, so each starts from the same state.
     const last = SCREENS.indexOf(wanted.at(-1));
     for (const screen of SCREENS.slice(0, last + 1)) {
-      await screen.open(page);
+      await screen.open(page, app);
       if (!wanted.includes(screen)) continue;
       // Off the controls, so no tooltip or hover colour is in the picture.
       await page.mouse.move(SIZE.width - 1, SIZE.height - 1);
