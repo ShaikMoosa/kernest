@@ -4869,4 +4869,5 @@ export const es: Dict = {
   "round, offset, extrude…": "redondear, desplazar, extruir…",
   "Add an effect": "Añadir un efecto",
   "Ascender line": "Línea de ascendente",
+  "{n} wide": "{n} de ancho",
 };

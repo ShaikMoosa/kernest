@@ -57,7 +57,7 @@ import { guideAngle, guideShows } from "../lib/guides";
 import { defaultPreviewText } from "../lib/previewPane";
 import { ContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./TitleBar";
-import { HANDLES, handlePoint, resizeFor, rotatePoint, turnBy } from "../lib/shapeBox";
+import { BOX_PAD, padded, HANDLES, handlePoint, resizeFor, rotatePoint, turnBy } from "../lib/shapeBox";
 import { PluginPalettes } from "./PluginPalettes";
 import { EditToolbar, TOOLS, ViewControls, toolKey, toolStatus, type Tool, type ViewItem } from "./EditToolbar";
 import { loadPreset, subscribePreset } from "../lib/preset";
@@ -1932,6 +1932,9 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
     return () => window.removeEventListener("blur", releaseHeld);
   }, [active, releaseHeld]);
 
+  /** The picked shape's box: after picking it by its fill, or with whole shapes picked. */
+  const boxShown = !editingBackground && (boxFor === selection || (selection.size > 1 && !compSel.size && !anchorSel.size && wholeShapes(paths, selection)));
+
   function onPointerDown(e: React.PointerEvent<SVGSVGElement>) {
     if (!layer) return;
     // Some overlays (screenshot hotkeys) swallow the release without taking focus,
@@ -2097,13 +2100,14 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
 
     if (clickTool === "select") {
       const ah = hitAnchor(sp);
-      const shapeBox = boxFor === selection && !layer.glyphLocked ? selectedBounds(paths, selection) : null;
+      const shapeBox = boxShown && !layer.glyphLocked ? selectedBounds(paths, selection) : null;
+      const around = shapeBox && padded(shapeBox, BOX_PAD / view.s);
       if (shapeBox) {
         // A handle resizes; just outside a corner rotates.
         let handle = -1;
         let turn = false;
         HANDLES.forEach((_, i) => {
-          const h = handlePoint(shapeBox, i);
+          const h = handlePoint(around!, i);
           const at = toScreen(h.x, h.y);
           const d = Math.hypot(at.x - sp.x, at.y - sp.y);
           if (d <= HIT) { handle = i; turn = false; }
@@ -2318,7 +2322,8 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
     if (!d) {
       setHoverPath(activeTool === "select" && !editingBackground ? hitFill(wp) ?? hitPath(wp) : null);
       const g = activeTool === "select" && showGuides ? hitGuide(sp) : null;
-      const box = activeTool === "select" && boxFor === selection ? selectedBounds(paths, selection) : null;
+      const own = activeTool === "select" && boxShown ? selectedBounds(paths, selection) : null;
+      const box = own && padded(own, BOX_PAD / view.s);
       const handle = box ? HANDLES.findIndex((_, i) => { const at = handlePoint(box, i), p = toScreen(at.x, at.y); return Math.hypot(p.x - sp.x, p.y - sp.y) <= 7; }) : -1;
       const guide = g ? `${g.scope}:${g.index}` : "";
       setHover((old) => (old.guide === guide && old.handle === handle ? old : { guide, handle }));
@@ -2348,7 +2353,10 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
       if (!b || d.gi === undefined) return;
       let next: EditPath[];
       if (d.mode === "resize") {
-        const r = resizeFor(b, d.gi, wp, e.shiftKey, e.altKey);
+        // The handle stands off the shape: the corner follows the drag, not the pointer.
+        const grip = handlePoint(b, d.gi);
+        const to = { x: grip.x + wp.x - d.startWorld.x, y: grip.y + wp.y - d.startWorld.y };
+        const r = resizeFor(b, d.gi, to, e.shiftKey, e.altKey);
         next = scaleSelection(d.base, selection, r.sx, r.sy, r.origin).map((path) => ({ ...path, nodes: path.nodes.map((n) => ({ ...n, x: Math.round(n.x), y: Math.round(n.y) })) }));
       } else {
         const centre = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
@@ -4198,7 +4206,9 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           onPickAround={onPickAround}
           hitAnchor={hitAnchor}
           around={around}
-          boxFor={boxFor}
+          boxFor={boxShown ? selection : null}
+          pointMode={selection.size > 0 && !wholeShapes(paths, selection)}
+          onSpacing={(change) => (change.lsb !== undefined ? setMetric("lsb", change.lsb) : setMetric("width", change.width))}
           wrapRef={wrapRef}
           hitGuide={hitGuide}
           setGuideSel={setGuideSel}

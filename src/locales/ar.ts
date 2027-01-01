@@ -5059,4 +5059,5 @@ export const ar: Dict = {
   "round, offset, extrude…": "تدوير، إزاحة، بثق…",
   "Add an effect": "إضافة تأثير",
   "Ascender line": "خط الصاعد",
+  "{n} wide": "العرض {n}",
 };

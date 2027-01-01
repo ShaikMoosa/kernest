@@ -4705,4 +4705,5 @@ export const zh: Dict = {
   "round, offset, extrude…": "倒圆、偏移、挤出…",
   "Add an effect": "添加效果",
   "Ascender line": "升部线",
+  "{n} wide": "宽 {n}",
 };

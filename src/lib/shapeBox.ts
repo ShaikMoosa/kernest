@@ -4,6 +4,10 @@
 export interface Box { minX: number; minY: number; maxX: number; maxY: number }
 export interface Point { x: number; y: number }
 
+/** How far, on screen, the box and its handles stand off the shape, clear of its points. */
+export const BOX_PAD = 7;
+export const padded = (b: Box, by: number): Box => ({ minX: b.minX - by, minY: b.minY - by, maxX: b.maxX + by, maxY: b.maxY + by });
+
 /** Handle positions as fractions of the box, x then y (font units: y up). */
 export const HANDLES: readonly (readonly [number, number])[] = [
   [0, 1], [0.5, 1], [1, 1], [1, 0.5], [1, 0], [0.5, 0], [0, 0], [0, 0.5],

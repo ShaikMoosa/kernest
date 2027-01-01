@@ -1,4 +1,5 @@
 import { corners, shownPart } from "../../lib/imageTransform";
+import { SpacingHandles } from "./SpacingHandles";
 import { boxPoint, showHandle } from "../../lib/smartBox";
 import { type CloudMark, type Compatibility, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type SmartHandle, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type Paint, type PathEditOperation, type TextItem } from "../../lib/backend";
 import { handleOwner, isOn, nodeKey, parseKey, pathsToSvg, svgBounds, type Bounds, type EditPath, pointAt } from "../../lib/outline";
@@ -10,7 +11,7 @@ import { ColorGlyph } from "../ColorGlyph";
 import { GradientKnobs } from "../GradientKnobs";
 import { hintsFor, indexOfHint } from "../../lib/ttHints";
 import { guideShows } from "../../lib/guides";
-import { HANDLES, gaps, handlePoint } from "../../lib/shapeBox";
+import { BOX_PAD, padded, HANDLES, gaps, handlePoint } from "../../lib/shapeBox";
 import { type Tool } from "../EditToolbar";
 import { formatDistance, rulerAngle } from "../../lib/measureLine";
 import { MeasureLabels } from "../MeasureLabels";
@@ -61,6 +62,9 @@ interface Props {
   hitAnchor: (sp: Pt) => string | null;
   around: LineGlyph[];
   boxFor: Set<string> | null;
+  /** Some points are picked, not whole shapes. */
+  pointMode: boolean;
+  onSpacing: (change: { lsb?: number; width: number }) => void;
   wrapRef: React.RefObject<HTMLDivElement | null>;
   hitGuide: (sp: Pt) => GuideRef | null;
   setGuideSel: React.Dispatch<React.SetStateAction<GuideRef | null>>;
@@ -224,6 +228,8 @@ export function EditorCanvas({
   hitAnchor,
   around,
   boxFor,
+  pointMode,
+  onSpacing,
   wrapRef,
   hitGuide,
   setGuideSel,
@@ -469,13 +475,12 @@ export function EditorCanvas({
           </g>
         );
       })}
-      {showMetrics && (() => {
-        // The sidebearings cross the advance's ends at half the x-height (SMO-467).
-        const lean = Math.tan(((layer.metrics.italicAngle ?? 0) * Math.PI) / 180);
-        const top = toScreen(0, ascender).y, bottom = toScreen(0, descender).y;
-        const at = (y: number) => lean * (y - layer.metrics.xHeight / 2) * view.s;
-        return <polygon className="advance-box" points={`${x0 + at(ascender)},${top} ${x1 + at(ascender)},${top} ${x1 + at(descender)},${bottom} ${x0 + at(descender)},${bottom}`} />;
-      })()}
+      {showMetrics && (
+        <SpacingHandles view={view} width={layer.width} lsb={layer.lsb} rsb={layer.rsb}
+          // The sidebearings cross the advance's ends at half the x-height (SMO-467).
+          lean={Math.tan(((layer.metrics.italicAngle ?? 0) * Math.PI) / 180)} xHeight={layer.metrics.xHeight} capHeight={layer.metrics.capHeight}
+          handles={activeTool === "select" && !pointMode && !editingBackground && !layer.glyphLocked} onChange={onSpacing} />
+      )}
       {/* Alignment zones: faint bands across the canvas. */}
       {showZones && !editingBackground && (layer.zones ?? []).filter((z) => z.size !== 0).map((z, i) => {
         const [lo, hi] = zoneRange(z);
@@ -1040,15 +1045,35 @@ export function EditorCanvas({
       {activeTool === "select" && boxFor === selection && (() => {
         const b = selectedBounds(paths, selection);
         if (!b) return null;
-        const top = toScreen(b.minX, b.maxY), low = toScreen(b.maxX, b.minY);
+        const around = padded(b, BOX_PAD / view.s);
+        const top = toScreen(around.minX, around.maxY), low = toScreen(around.maxX, around.minY);
+        const size = `${Math.round(b.maxX - b.minX)} × ${Math.round(b.maxY - b.minY)}`;
+        const w = size.length * 7 + 16, mid = (top.x + low.x) / 2;
         return (
           <g className="shape-box" pointerEvents="none">
             <rect x={top.x} y={top.y} width={low.x - top.x} height={low.y - top.y} />
             {HANDLES.map((_, i) => {
-              const at = toScreen(handlePoint(b, i).x, handlePoint(b, i).y);
+              const at = toScreen(handlePoint(around, i).x, handlePoint(around, i).y);
               return <rect key={i} className={`shape-handle${hover.handle === i ? " is-hover" : ""}`} x={at.x - 4} y={at.y - 4} width={8} height={8} />;
             })}
-            <text x={(top.x + low.x) / 2} y={low.y + 18} textAnchor="middle">{Math.round(b.maxX - b.minX)} × {Math.round(b.maxY - b.minY)}</text>
+            <rect className="badge" x={mid - w / 2} y={low.y + 9} width={w} height={20} rx={4} />
+            <text x={mid} y={low.y + 23} textAnchor="middle">{size}</text>
+          </g>
+        );
+      })()}
+      {/* One picked point: what it is and where. */}
+      {activeTool === "select" && showNodes && selection.size === 1 && compSel.size === 0 && (() => {
+        const [pi, ni] = parseKey([...selection][0]);
+        const n = paths[pi]?.nodes[ni];
+        if (!n || !isOn(n)) return null;
+        const at = toScreen(n.x, n.y);
+        const text = `${n.smooth ? t("Smooth") : t("Corner")} · \u2066${Math.round(n.x)}, ${Math.round(n.y)}\u2069`;
+        const w = text.length * 6.6 + 16;
+        return (
+          <g className="point-badge" pointerEvents="none">
+            <circle cx={at.x} cy={at.y} r={9} />
+            <rect x={at.x - w / 2} y={at.y - 36} width={w} height={20} rx={4} />
+            <text x={at.x} y={at.y - 22} textAnchor="middle">{text}</text>
           </g>
         );
       })()}

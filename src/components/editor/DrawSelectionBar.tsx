@@ -88,6 +88,8 @@ export function DrawSelectionBar({ paths, selection, comps, compSel, view, size,
     top: view.oy - Math.max(...found.map((b) => b.maxY)) * view.s,
     bottom: view.oy - Math.min(...found.map((b) => b.minY)) * view.s,
   };
+  // A single point carries its badge, which the bar stays above.
+  if (on.length === 1 && keys.length === 1 && !chosen.length) box.top -= 24;
 
   const open = (button: HTMLElement, items: MenuItem[]) => {
     const r = button.getBoundingClientRect();

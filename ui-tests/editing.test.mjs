@@ -952,3 +952,35 @@ test("neighbouring letters and the ascender line are off until View switches the
     await app.close();
   }
 });
+
+test("the canvas has sidebearing handles, a shape box and a point badge", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    const canvas = page.locator(".tab-panel:not([hidden]) .canvas");
+    const layer = () => app.invoke("glyph_layer", { glyph: "H", masterId: "m01" });
+    await canvas.locator(".spacing-handle").first().waitFor();
+    await canvas.getByText("680 wide").waitFor();
+    const grip = await canvas.locator(".spacing-handle").nth(1).boundingBox();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + grip.width / 2 + 40, grip.y + grip.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await eventually(async () => assert.ok((await layer()).width > 680));
+    // A whole shape, picked in the list, gets the box and its size.
+    await page.locator(".shapes-panel").getByText("Path 3", { exact: true }).click();
+    await canvas.locator(".shape-box").getByText("520 × 80").waitFor();
+    // One point: its kind and place, and the lines stay without the handles.
+    const node = (await layer()).paths[2].nodes[0];
+    const box = await canvas.locator(".shape-box > rect").first().boundingBox();
+    await page.keyboard.press("Escape");
+    await page.mouse.click(box.x + 7, box.y + box.height - 7);
+    await canvas.locator(".point-badge").getByText(/^Corner · /).waitFor();
+    assert.equal(await canvas.locator(".spacing-handle").count(), 0);
+    assert.equal(await canvas.locator(".spacing-line").count(), 2);
+    assert.ok(node);
+  } finally {
+    await app.close();
+  }
+});
