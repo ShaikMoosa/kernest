@@ -9,12 +9,14 @@ import { FitCurveControls } from "./FitCurveControls";
 import { FontPalette, paletteAffine } from "./FontPalette";
 import { ColorLabelPicker, GlyphPropertiesFields } from "./GlyphPropertiesFields";
 import { PanelSection } from "./ui/PanelSection";
-import { SharedStroke } from "./SharedStroke";
+import { SharedShapes, SharedStroke } from "./SharedStroke";
 import { Segmented } from "./ui/Segmented";
 import { Switch } from "./ui/Switch";
 
 type Metric = "lsb" | "width" | "rsb";
 export interface GlyphPanelProps {
+  /** The Board's order, as drawn. */
+  board?: boolean;
   font: FontView;
   glyphs: GlyphSummary[];
   allMasters: boolean;
@@ -120,60 +122,32 @@ export function GlyphPanel(p: GlyphPanelProps) {
   const exported = glyphs.every((g) => g.export);
   const em = font.metrics.ascender - font.metrics.descender;
 
-  return (
-    <div key={key} className="glyph-panel">
-      <header className="inspector-head">
-        <h2 className="k-subtitle">{one ? <bdi>{t("{name} selected", { name: one.name })}</bdi> : tn(glyphs.length, "{n} glyph selected", "{n} glyphs selected")}</h2>
-        {several && (
-          <div className="glyph-panel-scope">
-            <span className="k-caption muted">{t("Changes go to")}</span>
-            <Segmented label={t("Changes go to")} value={all ? "all" : "one"} onChange={(v) => p.onAllMasters(v === "all")}
-              options={[{ value: "one", label: t("This master") }, { value: "all", label: t("All masters") }]} />
-          </div>
-        )}
-      </header>
+  const h = font.glyphs.find((g) => g.name === "H");
+  const matchH = () => {
+    if (h?.lsb == null || h.rsb == null) return;
+    p.onBatchMetrics?.(names, { lsb: h.lsb, rsb: h.rsb }, all).catch(() => {});
+  };
+  const centre = () => { p.onBatchMetrics?.(names, { lsb: { centre: true }, rsb: { centre: true } }, all).catch(() => {}); };
+  const flips = (
+    <div className="row glyph-panel-flips">
+      <button type="button" className="btn btn-secondary btn-sm" title={t("Mirror horizontally (flip left to right)")} onClick={() => transform({ mh: true })}>{t("Flip")} ↔</button>
+      <button type="button" className="btn btn-secondary btn-sm" title={t("Mirror vertically (flip top to bottom)")} onClick={() => transform({ mv: true })}>{t("Flip")} ↕</button>
+    </div>
+  );
+  const turn = <Field label={t("Rotate °")} short={t("Turn")} inputMode="decimal" value="0°" onCommit={(v) => { const n = number(v); if (n) transform({ rot: n }); }} />;
 
-      <Section title={t("Spacing")}>
-        <div className="metric-row">
-          {([["lsb", t("Left"), t("L")], ["width", t("Width"), t("W")], ["rsb", t("Right"), t("R")]] as const).map(([metric, label, short]) => {
-            const value = shared(glyphs.map((g) => (g[metric] === null ? "" : String(Math.round(g[metric] as number)))));
-            return <Field key={metric} label={label} short={short} inputMode="decimal" value={value ?? ""} mixed={value === null} placeholder="—" onCommit={(v) => setMetric(metric, v)} />;
-          })}
-        </div>
-      </Section>
-
-      {p.onBatchTransform && (
-        <Section title={t("Transform")}>
-          <div className="metric-row">
-            <Field label={t("Scale %")} short={t("Scale")} inputMode="decimal" value="100" onCommit={(v) => { const n = number(v); if (n) transform({ scale: n }); }} />
-            <Field label={t("Rotate °")} short={t("Turn")} inputMode="decimal" value="0°" onCommit={(v) => { const n = number(v); if (n) transform({ rot: n }); }} />
-            <Field label={t("Slant °")} short={t("Slant")} inputMode="decimal" value="0°" onCommit={(v) => { const n = number(v); if (n) transform({ slant: n }); }} />
-          </div>
-          <div className="row glyph-panel-flips">
-            <button type="button" className="btn btn-secondary btn-sm" title={t("Mirror horizontally (flip left to right)")} onClick={() => transform({ mh: true })}>{t("Flip")} ↔</button>
-            <button type="button" className="btn btn-secondary btn-sm" title={t("Mirror vertically (flip top to bottom)")} onClick={() => transform({ mv: true })}>{t("Flip")} ↕</button>
-          </div>
-        </Section>
-      )}
-
-      {p.onSetGroups && (
-        <Section title={t("Kerning groups")}>
-          <div className="row">
-            <Field short={t("Left")} label={t("Left group")} value={left ?? ""} mixed={left === null} onCommit={(v) => setGroup("left", v)} />
-            <Field short={t("Right")} label={t("Right group")} value={right ?? ""} mixed={right === null} onCommit={(v) => setGroup("right", v)} />
-          </div>
-        </Section>
-      )}
-
+  const exportSwitch = p.onSetExport && (
+    <Switch label={one ? t("Export this glyph") : t("Export these glyphs")} hint={!exported && glyphs.some((g) => g.export) ? t("Mixed") : undefined}
+      checked={exported} onChange={(on) => p.onSetExport?.(names, on)} />
+  );
+  const details = (
       <Section title={t("Details")}>
         {p.onSetTags && <Field short={t("Tags")} label={t("Tags")} value={tags ?? ""} mixed={tags === null} placeholder={t("tag, tag")} onCommit={setTags} />}
         {p.onSetColorLabel && <ColorLabelPicker row caption="Colour label" current={glyphs.map((g) => g.colorLabel)} onPick={(c) => p.onSetColorLabel!(names, null, c)} />}
-        {p.onSetExport && (
-          <Switch label={one ? t("Export this glyph") : t("Export these glyphs")} hint={!exported && glyphs.some((g) => g.export) ? t("Mixed") : undefined}
-            checked={exported} onChange={(on) => p.onSetExport?.(names, on)} />
-        )}
+        {!p.board && exportSwitch}
       </Section>
-
+  );
+  const folds = (<>
       <PanelSection title={t("More details")} defaultOpen={false} storageKey="kernest.glyphPanel.more" summary={t("script, category, writing direction")}>
         {one && p.onRenameGlyph && (
           <Field id="glyph-name" label={t("Name")} value={one.name} onCommit={(v) => { if (v) p.onRenameGlyph?.(one.name, v); }} />
@@ -249,6 +223,91 @@ export function GlyphPanel(p: GlyphPanelProps) {
           </FitCurveControls>
         </PanelSection>
       )}
+  </>);
+
+  return (
+    <div key={key} className={`glyph-panel${p.board ? " is-board" : ""}`}>
+      <header className="inspector-head">
+        <h2 className="k-subtitle">{one ? <bdi>{t("{name} selected", { name: one.name })}</bdi> : tn(glyphs.length, "{n} glyph selected", "{n} glyphs selected")}</h2>
+        {p.board && !one && (
+          <div className="glyph-panel-thumbs" aria-hidden="true">
+            {glyphs.slice(0, 8).map((g) => (
+              <span key={g.name}>
+                {g.svg ? <svg viewBox={`${g.width / 2 - em / 2} ${-font.metrics.ascender} ${em} ${em}`}><path d={g.svg} transform="scale(1,-1)" /></svg> : g.character?.trim()}
+              </span>
+            ))}
+            {glyphs.length > 8 && <span className="k-caption muted">+{glyphs.length - 8}</span>}
+          </div>
+        )}
+        {several && (
+          <div className="glyph-panel-scope">
+            <span className="k-caption muted">{t("Changes go to")}</span>
+            <Segmented label={t("Changes go to")} value={all ? "all" : "one"} onChange={(v) => p.onAllMasters(v === "all")}
+              options={[{ value: "one", label: t("This master") }, { value: "all", label: t("All masters") }]} />
+          </div>
+        )}
+      </header>
+
+      {p.board && p.onStems && (
+        <Section title={t("Shared shapes")}>
+          <SharedShapes font={font} names={names} allMasters={all} onChanged={p.onStems} />
+        </Section>
+      )}
+
+      <Section title={t("Spacing")}>
+        <div className="metric-row">
+          {([["lsb", t("Left"), t("L")], ["width", t("Width"), t("W")], ["rsb", t("Right"), t("R")]] as const).map(([metric, label, short]) => {
+            const value = shared(glyphs.map((g) => (g[metric] === null ? "" : String(Math.round(g[metric] as number)))));
+            return <Field key={metric} label={label} short={short} inputMode="decimal" value={value ?? ""} mixed={value === null} placeholder="—" onCommit={(v) => setMetric(metric, v)} />;
+          })}
+        </div>
+        {p.board && p.onBatchMetrics && (
+          <div className="row glyph-panel-flips">
+            <button type="button" className="btn btn-secondary btn-sm" disabled={h?.lsb == null || h?.rsb == null} title={t("Give these glyphs the left and right spacing of H")} onClick={matchH}>{t("Match H")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" title={t("Make the left and right spacing equal, keeping each width")} onClick={centre}>{t("Centre each")}</button>
+          </div>
+        )}
+      </Section>
+
+      {!p.board && p.onBatchTransform && (
+        <Section title={t("Transform")}>
+          <div className="metric-row">
+            <Field label={t("Scale %")} short={t("Scale")} inputMode="decimal" value="100" onCommit={(v) => { const n = number(v); if (n) transform({ scale: n }); }} />
+            {turn}
+            <Field label={t("Slant °")} short={t("Slant")} inputMode="decimal" value="0°" onCommit={(v) => { const n = number(v); if (n) transform({ slant: n }); }} />
+          </div>
+          {flips}
+        </Section>
+      )}
+
+      {p.onSetGroups && (
+        <Section title={t("Kerning groups")}>
+          <div className="row">
+            <Field short={t("Left")} label={t("Left group")} value={left ?? ""} mixed={left === null} onCommit={(v) => setGroup("left", v)} />
+            <Field short={t("Right")} label={t("Right group")} value={right ?? ""} mixed={right === null} onCommit={(v) => setGroup("right", v)} />
+          </div>
+        </Section>
+      )}
+
+      {p.board ? (<>
+        {p.onBatchTransform && (
+          <Section title={t("Transform")}>
+            <div className="metric-row">
+              <Field label={t("Scale %")} short={t("Scale")} inputMode="decimal" value="100" onCommit={(v) => { const n = number(v); if (n) transform({ scale: n }); }} />
+              <Field label={t("Slant °")} short={t("Slant")} inputMode="decimal" value="0°" onCommit={(v) => { const n = number(v); if (n) transform({ slant: n }); }} />
+            </div>
+          </Section>
+        )}
+        <section className="inspector-section glyph-panel-section">{exportSwitch}</section>
+        <PanelSection title={t("More")} defaultOpen={false} storageKey="kernest.glyphPanel.boardMore">
+          {p.onBatchTransform && <>{turn}{flips}</>}
+          {details}
+          {folds}
+        </PanelSection>
+      </>) : (<>
+        {details}
+        {folds}
+      </>)}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // The Board's groups: by shape for the Latin letters, as drawn.
 import assert from "node:assert/strict";
-import { canDrop, shapeGroups } from "../src/lib/board.ts";
+import { canDrop, shapeGroups, stemDots } from "../src/lib/board.ts";
 
 const CATEGORY = { E: "Uppercase", B: "Uppercase", O: "Uppercase", H: "Uppercase", Beta: "Uppercase", n: "Lowercase", z: "Lowercase", a: "Lowercase", l: "Lowercase", one: "Number", "alef-ar": "Letter", space: "Separator" };
 const glyphs = (...names) => names.map((name) => ({ name, category: CATEGORY[name] }));
@@ -26,4 +26,7 @@ assert.equal(canDrop(groups, "B", "Beta"), false); // already just before it
 assert.equal(canDrop(groups, "H", "E"), false); // a drawn order
 assert.equal(canDrop(groups, "E", "B"), false); // another group
 assert.equal(canDrop(groups, "one", "space"), false);
+// Dots mark the ends of upright straight edges only.
+assert.deepEqual(stemDots("M0 0L90 0L90 700L0 700Z").map(String).sort(), ["0,0", "0,700", "90,0", "90,700"]);
+assert.deepEqual(stemDots("M100 0C100 300 400 300 400 0Q250 -200 100 0Z"), []);
 console.log("board: ok");

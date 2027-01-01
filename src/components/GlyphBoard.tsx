@@ -1,7 +1,7 @@
 // Glyphs › Board (SMO-541): the glyphs large, with their lines, grouped by kind.
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { FontView, GlyphSummary } from "../lib/backend";
-import { boardRows, visibleRows } from "../lib/board";
+import { boardRows, stemDots, visibleRows } from "../lib/board";
 import { labelCss } from "../lib/colorLabels";
 import { t } from "../lib/i18n";
 import { CellImage } from "./CellImage";
@@ -14,6 +14,8 @@ const CARD_H = 150;
 const NAME_H = 20;
 const HEADING_H = 48;
 const GAP = 14;
+/** The room the selection bar takes under its group. */
+const BAR_H = 48;
 
 export type Ghost = { master: string; svg: string };
 
@@ -30,12 +32,16 @@ interface Props {
   dragProps: (name: string) => DragHandlers;
   dragName: string | null;
   dropName: string | null;
+  /** The actions for the selection, shown under the group that holds it. */
+  bar?: React.ReactNode;
+  /** Metric lines on every card, not just the one under the pointer. */
+  lines: boolean;
   onSelect: (glyph: GlyphSummary, e: React.MouseEvent) => void;
   onOpen: (name: string) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void;
 }
 
-export function GlyphBoard({ groups, font, zoom, selection, showImage, imageDropTarget, ghosts, dragProps, dragName, dropName, onSelect, onOpen, onKeyDown }: Props) {
+export function GlyphBoard({ groups, font, zoom, selection, showImage, imageDropTarget, ghosts, dragProps, dragName, dropName, bar, lines, onSelect, onOpen, onKeyDown }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: 0, height: 800, width: 800 });
   const measure = useCallback(() => {
@@ -56,15 +62,26 @@ export function GlyphBoard({ groups, font, zoom, selection, showImage, imageDrop
   const cardW = Math.round((CARD_W * zoom) / 100);
   const cardH = Math.round((CARD_H * zoom) / 100);
   const columns = Math.max(1, Math.floor((view.width + GAP) / (cardW + GAP)));
-  const rows = boardRows(groups, columns);
+  const grouped = boardRows(groups, columns);
   const width = columns * cardW + (columns - 1) * GAP;
   const picked = new Set(groups.filter(([, list]) => list.some((x) => selection.has(x.name))).map(([name]) => name));
-  const { first, last, above, below } = visibleRows(rows.map((r) => (r.kind === "heading" ? HEADING_H : NAME_H + cardH + GAP)), view.top, view.height);
+  // The bar gets a row of its own under the first group with a selected glyph.
+  const framed = grouped.findIndex((r) => r.kind === "cards" && picked.has(r.group));
+  let under = framed;
+  while (under >= 0 && grouped[under + 1]?.kind === "cards") under++;
+  const rows: ((typeof grouped)[number] | { kind: "bar" })[] = bar && under >= 0 ? [...grouped.slice(0, under + 1), { kind: "bar" }, ...grouped.slice(under + 1)] : grouped;
+  const heights = rows.map((r) => (r.kind === "heading" ? HEADING_H : r.kind === "bar" ? BAR_H : NAME_H + cardH + GAP));
+  const { first, last, above, below } = visibleRows(heights, view.top, view.height);
+  // Scrolled away from its group, the bar waits at the foot of the board instead.
+  const barTop = bar && under >= 0 ? heights.slice(0, under + 1).reduce((a, b) => a + b, 0) : -1;
+  const inPlace = barTop >= view.top && barTop <= view.top + view.height - 130;
 
-  return (
-    <div ref={box} className="glyph-board" onScroll={measure} onKeyDown={onKeyDown}>
+  return (<>
+    {bar && !inPlace && <div className="glyph-bar">{bar}</div>}
+    <div ref={box} className={`glyph-board${lines ? " is-lines" : ""}`} onScroll={measure} onKeyDown={onKeyDown}>
       <div style={{ height: above }} aria-hidden="true" />
       {rows.slice(first, last).map((row, i) => {
+        if (row.kind === "bar") return <div key="bar" className="board-bar" style={{ height: BAR_H, width }}>{inPlace && <div className="glyph-bar">{bar}</div>}</div>;
         if (row.kind === "heading") {
           // "6 of 26 drawn" under Lowercase counts the rest of the small letters too.
           const more = row.group === "Lowercase" ? groups.find(([name]) => name === "More lowercase")?.[1] ?? [] : [];
@@ -93,7 +110,7 @@ export function GlyphBoard({ groups, font, zoom, selection, showImage, imageDrop
       })}
       <div style={{ height: below }} aria-hidden="true" />
     </div>
-  );
+  </>);
 }
 
 function BoardCard({ glyph, font, width, height, selected, showImage, ghosts, drag, dragging, drop, onSelect, onOpen }: { glyph: GlyphSummary; font: FontView; width: number; height: number; selected: boolean; showImage: boolean; ghosts?: Ghost[]; drag: DragHandlers; dragging: boolean; drop: boolean; onSelect: (e: React.MouseEvent) => void; onOpen: () => void }) {
@@ -126,6 +143,7 @@ function BoardCard({ glyph, font, width, height, selected, showImage, ghosts, dr
             {glyph.color?.length
               ? <ColorGlyph layers={glyph.color} palette={font.palette ?? []} />
               : <path className="board-outline" d={glyph.svg} transform="scale(1,-1)" />}
+            {selected && <path className="board-dot" d={stemDots(glyph.svg).map(([x, y]) => `M${x} ${-y}h0`).join("")} />}
           </svg>
         )}
       </span>

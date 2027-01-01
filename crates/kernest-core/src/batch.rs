@@ -209,6 +209,10 @@ pub enum Change {
         times: f64,
         plus: f64,
     },
+    /// Both sidebearings made equal, the width kept ("Centre each").
+    Centre {
+        centre: bool,
+    },
 }
 
 impl Change {
@@ -216,6 +220,8 @@ impl Change {
         match self {
             Change::Set(v) => v,
             Change::Relative { times, plus } => times * old + plus,
+            // Worked out from the outlines, where it is applied.
+            Change::Centre { .. } => old,
         }
     }
 }
@@ -315,7 +321,19 @@ pub fn change_metrics(
                     MetricEdit::Rsb(_) => ink.map_or(0.0, |b| original.width - b.max_x),
                     _ => original.width,
                 };
-                let edit = make(change.of(old));
+                let value = match (change, ink) {
+                    (Change::Centre { .. }, Some(b)) => {
+                        let room = original.width - (b.max_x - b.min_x);
+                        let left = (room / 2.0).floor();
+                        if matches!(make(0.0), MetricEdit::Lsb(_)) {
+                            left
+                        } else {
+                            room - left
+                        }
+                    }
+                    _ => change.of(old),
+                };
+                let edit = make(value);
                 if let Some(f) = crate::anchors::auto_metric_edit(&next, name, key, edit)? {
                     next = f;
                     crate::linkmetrics::follow_shift(&mut next, name, key, &before);
@@ -623,6 +641,28 @@ mod tests {
             plus: -10_000.0,
         });
         assert!(change_metrics(&f, &names, "m01", None, None, shrink, false).is_err());
+    }
+
+    #[test]
+    fn centring_makes_the_sides_equal_and_keeps_the_width() {
+        let f = three_masters_with_overlap();
+        let names = ["H".to_string()];
+        // Lopsided first: 10 more on the right.
+        let add = Some(Change::Relative {
+            times: 1.0,
+            plus: 10.0,
+        });
+        let (f, _) = change_metrics(&f, &names, "m01", None, add, None, false).unwrap();
+        let spacing = |f: &Font| {
+            let l = f.glyph("H").unwrap().layer("m01").unwrap();
+            let b = crate::geometry::spacing_bounds(f, l).unwrap();
+            [b.min_x, l.width - b.max_x, l.width]
+        };
+        let centre = Some(Change::Centre { centre: true });
+        let (next, _) = change_metrics(&f, &names, "m01", centre, centre, None, false).unwrap();
+        let [left, right, width] = spacing(&next);
+        assert!((left - right).abs() <= 1.0, "{left} {right}");
+        assert!((width - spacing(&f)[2]).abs() < 1e-9);
     }
 
     #[test]

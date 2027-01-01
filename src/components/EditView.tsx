@@ -214,12 +214,15 @@ interface Props {
   /** The canvas position to open at, and where it is now. */
   startView?: View;
   startTool?: Tool;
+  /** A tool asked for from outside (the Board's tool bar). */
+  toolRequest?: Tool;
+  onToolTaken?: () => void;
   onView?: (view: View) => void;
 }
 
 const NONE_HIDDEN: ReadonlySet<string> = new Set();
 
-export function EditView({ masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide }: Props) {
+export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -439,6 +442,12 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const [tool, setTool] = useState<Tool>(startTool ?? "select");
   /** A tool plug-in that takes the canvas clicks instead of `tool`. */
   const [pluginTool, setPluginTool] = useState<string | null>(null);
+  useEffect(() => {
+    if (!toolRequest) return;
+    setPluginTool(null);
+    setTool(toolRequest);
+    onToolTaken?.();
+  }, [toolRequest, onToolTaken]);
   const [view, setView] = useState<View>(startView ?? { s: 0.5, ox: 0, oy: 0 });
   const viewed = useRef(onView);
   useEffect(() => { viewed.current = onView; });

@@ -735,3 +735,34 @@ test("the Board groups letters by shape, and its menu adds glyphs", async () => 
     await app.close();
   }
 });
+
+test("on the Board, Match H and Tidy up each change the font and undo in one step", async () => {
+  const app = await launch();
+  const p = app.page;
+  try {
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await openSample(p);
+    await p.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+    await p.getByRole("button", { name: "Board", exact: true }).click();
+    const card = (name) => p.locator(`.board-card[data-glyph="${name}"]`);
+    const sides = async () => { const g = (await app.invoke("font_view", {})).glyphs.find((x) => x.name === "I"); return [g.lsb, g.rsb]; };
+    await card("E").click();
+    await card("I").click({ modifiers: ["Control"] });
+    const before = await sides();
+    await p.getByRole("button", { name: "Match H", exact: true }).click();
+    await p.waitForTimeout(800);
+    assert.deepEqual(await sides(), [80, 80]);
+    await p.keyboard.press("Control+z");
+    await p.waitForTimeout(800);
+    assert.deepEqual(await sides(), before);
+    assert.equal((await app.invoke("doc_status", {})).canUndo, false, "one step");
+    await p.getByRole("toolbar", { name: "2 glyphs selected" }).getByRole("button", { name: "Tidy up" }).click();
+    await p.getByText("Applied to 2 glyphs").waitFor();
+    // The drawn tool bar opens the glyph with its tool.
+    await p.getByRole("button", { name: "Draw", exact: true }).last().click();
+    await p.getByRole("button", { name: "Pen", exact: false }).first().waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

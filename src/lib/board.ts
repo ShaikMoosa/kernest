@@ -83,3 +83,21 @@ export function visibleRows(heights: number[], top: number, height: number, spar
   while (last < heights.length && y < to) y += heights[last++];
   return { first, last, above, below: total - y };
 }
+
+/** Both ends of every edge that is exactly upright, in an outline of M, L, C, Q and Z. */
+export function stemDots(svg: string): [number, number][] {
+  const dots = new Map<string, [number, number]>();
+  let at: [number, number] = [0, 0], start: [number, number] = [0, 0];
+  const edge = (to: [number, number]) => {
+    if (to[0] === at[0] && to[1] !== at[1]) for (const p of [at, to]) dots.set(`${p[0]},${p[1]}`, p);
+  };
+  for (const [, command, rest] of svg.matchAll(/([MLCQZ])([^MLCQZ]*)/g)) {
+    if (command === "Z") { edge(start); at = start; continue; }
+    const n = rest.match(/-?[\d.]+(?:e-?\d+)?/g)?.map(Number) ?? [];
+    const to: [number, number] = [n[n.length - 2], n[n.length - 1]];
+    if (command === "L") edge(to);
+    if (command === "M") start = to;
+    at = to;
+  }
+  return [...dots.values()];
+}

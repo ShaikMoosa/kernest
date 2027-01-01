@@ -8,7 +8,7 @@ import { type PathStroke, type PenPoint, clonePaths, pathsToSvg, pointBounds, re
 import { translateMessage } from "./i18n";
 import type { ColorLabel } from "./colorLabels";
 /** A metric's new value: a number, or `times × old + plus` from each layer's own value. */
-export type MetricValue = number | { times: number; plus: number };
+export type MetricValue = number | { times: number; plus: number } | { centre: true };
 export type MetricChanges = { lsb?: MetricValue; rsb?: MetricValue; width?: MetricValue };
 
 export type { ColorLabel } from "./colorLabels";
