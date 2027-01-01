@@ -19,6 +19,15 @@ export const COLOR_LABELS: [string, [number, number, number]][] = [
   ["Dark Gray", [110, 110, 110]],
 ];
 
+/** The squares the right panel shows at once: Red, Orange, Dark Green and Blue,
+ *  and the one other colour the selection has, so it can be seen as set. */
+export function rowColors(current: (ColorLabel | undefined)[]): number[] {
+  const four = [0, 1, 5, 7];
+  const only = current[0];
+  const other = typeof only === "number" && !four.includes(only) && current.every((c) => c === only);
+  return other ? [...four, only] : four;
+}
+
 export function labelRgba(c: ColorLabel): [number, number, number, number] {
   if (typeof c === "number") {
     const rgb = COLOR_LABELS[c]?.[1] ?? [128, 128, 128];

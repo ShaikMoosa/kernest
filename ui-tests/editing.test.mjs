@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch } from "./app.mjs";
+import { openSample } from "./screens.mjs";
 
 /** Waits until `check` passes; edits reach the font a moment after the gesture. */
 async function eventually(check, timeout = 15_000) {
@@ -681,5 +682,19 @@ test("export selected outlines as PDF, edit one and bring both back", async (t) 
 
   await menu("Import Edited PDFs…");
   await page.getByText("Replaced the outlines of 1 glyph. 1 glyph was unchanged.").waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("renaming one glyph opens More details at its name", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openSample(page);
+  await page.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+  await page.locator('.glyph-grid [data-glyph="Q"]').click();
+  // The name is tucked away until it is asked for.
+  assert.equal(await page.locator("#glyph-name").isVisible(), false);
+  await page.getByRole("button", { name: "Rename…" }).click();
+  await eventually(async () => assert.equal(await page.evaluate(() => document.activeElement?.id), "glyph-name"));
   assert.deepEqual(app.errors, []);
 });

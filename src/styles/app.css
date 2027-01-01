@@ -3235,3 +3235,33 @@ select.fi-param-add:not([multiple]):not([size]) { width: auto; min-width: 220px;
 .glyph-grid .glyph-art { aspect-ratio: 5 / 4; padding: var(--k-space-6); min-height: 0; }
 .glyph-grid .glyph-art svg { min-height: 0; }
 .glyph-grid .glyph-label { height: 24px; align-items: center; padding: 0 7px; font-size: 11px; }
+
+/* The Glyphs right panel as drawn: filled boxes with their word inside. */
+.glyph-panel .inspector-head, .glyph-panel .inspector-section { padding: 10px var(--k-space-12); }
+.glyph-panel .inspector-head h2 { font: 600 14px/20px var(--k-font-ui); }
+.glyph-panel .inspector-title { min-height: 24px; display: flex; align-items: center; font: 600 12px/16px var(--k-font-ui); }
+.glyph-panel-scope { justify-content: flex-start; margin-top: var(--k-space-8); }
+.glyph-panel-scope > :last-child { flex: 1; }
+.glyph-panel .metric-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.glyph-panel .metric-row .field input { width: 100%; min-width: 0; }
+.glyph-panel .inspector-section .row { gap: var(--k-space-6); }
+.glyph-panel .field-inline { flex: 1; display: flex; flex-direction: row; align-items: center; gap: var(--k-space-8); min-width: 0; height: 28px; padding: 0 var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-hover); }
+.glyph-panel .field-inline:focus-within { box-shadow: 0 0 0 1px var(--k-border-focus); }
+.field-inline > span { flex: none; white-space: nowrap; font-size: 11px; color: var(--k-text-muted); }
+.field-inline input { flex: 1 1 0; width: 0; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--k-text-primary); font: 500 12px/16px var(--k-font-code); }
+.field-inline.is-mixed input::placeholder { color: var(--k-text-primary); }
+.color-label-picker.is-row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--k-space-6); }
+.color-label-picker.is-row > span { flex: 1; font-size: 12px; color: var(--k-text-primary); }
+.color-label-picker.is-row .color-swatches { align-items: center; gap: var(--k-space-6); }
+.color-label-picker.is-row .color-swatch-btn { width: 18px; height: 18px; }
+.color-label-picker.is-row.is-open .color-swatches { flex-basis: 100%; }
+/* A section inside More details is a line of it, not a section of the panel. */
+.glyph-panel .ui-section .ui-section { padding: 0; border: 0; }
+/* In an open section's column a text box keeps its own height. */
+.glyph-panel .ui-section-body .text-input { flex: none; width: 100%; min-width: 0; height: var(--k-control-md); }
+.glyph-panel .ui-section-summary { font-size: 10.5px; }
+.glyph-panel .ui-section-head { gap: var(--k-space-4); }
+/* A number is never cut: with long words the boxes wrap. */
+.glyph-panel .metric-row { display: flex; flex-wrap: wrap; }
+.glyph-panel .metric-row > .field-inline { flex: 1 1 auto; gap: var(--k-space-6); }
+.glyph-panel .metric-row .field-inline input { flex: 1 0 4ch; width: 4ch; min-width: 4ch; }

@@ -431,7 +431,12 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   const openAll = (names: string[]) => { for (const n of names) onOpenGlyph(n); };
   const rename = (names: string[]) => {
     // One glyph is renamed in the panel; several go to Find and Replace.
-    if (names.length === 1) document.querySelector<HTMLInputElement>("#glyph-name")?.select();
+    if (names.length === 1) {
+      // The name box is under "More details"; open that first.
+      const box = document.querySelector<HTMLInputElement>("#glyph-name");
+      if (box?.closest("[hidden]")) box.closest(".ui-section")?.querySelector<HTMLButtonElement>("h3 button")?.click();
+      setTimeout(() => box?.select(), 0);
+    }
     else onRenameGlyphs?.();
   };
 

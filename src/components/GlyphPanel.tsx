@@ -45,12 +45,13 @@ export interface GlyphPanelProps {
 /** The value every glyph has, or null when they differ. */
 const shared = <T,>(values: T[]): T | null => (values.every((v) => v === values[0]) ? values[0] : null);
 
-/** A field that keeps what is typed until Enter or leaving it; Esc puts it back. */
-function Field({ label, value, mixed, placeholder, id, inputMode, onCommit }: { label: string; value: string; mixed?: boolean; placeholder?: string; id?: string; inputMode?: "decimal"; onCommit: (value: string) => void }) {
+/** A field that keeps what is typed until Enter or leaving it; Esc puts it back.
+ *  With `short` it is one filled box, the short word inside and `label` its name. */
+function Field({ label, short, value, mixed, placeholder, id, inputMode, onCommit }: { label: string; short?: string; value: string; mixed?: boolean; placeholder?: string; id?: string; inputMode?: "decimal"; onCommit: (value: string) => void }) {
   return (
-    <label className="field">
-      <span className="k-caption muted">{label}</span>
-      <input key={`${mixed}:${value}`} id={id} className="text-input" inputMode={inputMode} defaultValue={value} placeholder={mixed ? t("Mixed") : placeholder}
+    <label className={short ? `field-inline${mixed ? " is-mixed" : ""}` : "field"}>
+      <span className={short ? undefined : "k-caption muted"}>{short ?? label}</span>
+      <input key={`${mixed}:${value}`} id={id} className={short ? undefined : "text-input"} aria-label={short ? label : undefined} inputMode={inputMode} defaultValue={value} placeholder={mixed ? t("Mixed") : placeholder}
         onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v !== value) { e.currentTarget.value = value; onCommit(v); } }}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = value; e.currentTarget.blur(); } }} />
     </label>
@@ -83,7 +84,8 @@ export function GlyphPanel(p: GlyphPanelProps) {
   const key = names.join("\n");
   const several = font.masters.length > 1;
   const all = several && p.allMasters;
-  const number = (v: string) => (v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  /** The angle boxes show "0°", so the sign may come back with the number. */
+  const number = (text: string) => { const v = text.replace("°", "").trim(); return v === "" || !Number.isFinite(Number(v)) ? null : Number(v); };
 
   /** A number, a sum such as 300+20, or +10, *2 and /2 on what each glyph has. */
   const setMetric = (metric: Metric, text: string) => {
@@ -133,9 +135,9 @@ export function GlyphPanel(p: GlyphPanelProps) {
 
       <Section title={t("Spacing")}>
         <div className="metric-row">
-          {([["lsb", "Left"], ["width", "Width"], ["rsb", "Right"]] as const).map(([metric, label]) => {
+          {([["lsb", t("Left"), t("L")], ["width", t("Width"), t("W")], ["rsb", t("Right"), t("R")]] as const).map(([metric, label, short]) => {
             const value = shared(glyphs.map((g) => (g[metric] === null ? "" : String(Math.round(g[metric] as number)))));
-            return <Field key={metric} label={t(label)} inputMode="decimal" value={value ?? ""} mixed={value === null} placeholder="—" onCommit={(v) => setMetric(metric, v)} />;
+            return <Field key={metric} label={label} short={short} inputMode="decimal" value={value ?? ""} mixed={value === null} placeholder="—" onCommit={(v) => setMetric(metric, v)} />;
           })}
         </div>
       </Section>
@@ -143,50 +145,42 @@ export function GlyphPanel(p: GlyphPanelProps) {
       {p.onBatchTransform && (
         <Section title={t("Transform")}>
           <div className="metric-row">
-            <Field label={t("Scale %")} inputMode="decimal" value="100" onCommit={(v) => { const n = number(v); if (n) transform({ scale: n }); }} />
-            <Field label={t("Rotate °")} inputMode="decimal" value="0" onCommit={(v) => { const n = number(v); if (n) transform({ rot: n }); }} />
-            <Field label={t("Slant °")} inputMode="decimal" value="0" onCommit={(v) => { const n = number(v); if (n) transform({ slant: n }); }} />
+            <Field label={t("Scale %")} short={t("Scale")} inputMode="decimal" value="100" onCommit={(v) => { const n = number(v); if (n) transform({ scale: n }); }} />
+            <Field label={t("Rotate °")} short={t("Turn")} inputMode="decimal" value="0°" onCommit={(v) => { const n = number(v); if (n) transform({ rot: n }); }} />
+            <Field label={t("Slant °")} short={t("Slant")} inputMode="decimal" value="0°" onCommit={(v) => { const n = number(v); if (n) transform({ slant: n }); }} />
           </div>
           <div className="row glyph-panel-flips">
             <button type="button" className="btn btn-secondary btn-sm" title={t("Mirror horizontally (flip left to right)")} onClick={() => transform({ mh: true })}>{t("Flip")} ↔</button>
             <button type="button" className="btn btn-secondary btn-sm" title={t("Mirror vertically (flip top to bottom)")} onClick={() => transform({ mv: true })}>{t("Flip")} ↕</button>
           </div>
-          {p.onBatchMetrics && (
-            <PanelSection title={t("Separate scales, origin and metrics")} defaultOpen={false}>
-              <FontPalette count={glyphs.length} masters={font.masters.length}
-                onTransform={(affine, origin, every) => p.onBatchTransform!(names, affine, origin, every)}
-                onSetMetrics={(m, every) => p.onBatchMetrics!(names, m, every)} />
-            </PanelSection>
-          )}
         </Section>
       )}
 
       {p.onSetGroups && (
         <Section title={t("Kerning groups")}>
           <div className="row">
-            <Field label={t("Left group")} value={left ?? ""} mixed={left === null} onCommit={(v) => setGroup("left", v)} />
-            <Field label={t("Right group")} value={right ?? ""} mixed={right === null} onCommit={(v) => setGroup("right", v)} />
+            <Field short={t("Left")} label={t("Left group")} value={left ?? ""} mixed={left === null} onCommit={(v) => setGroup("left", v)} />
+            <Field short={t("Right")} label={t("Right group")} value={right ?? ""} mixed={right === null} onCommit={(v) => setGroup("right", v)} />
           </div>
         </Section>
       )}
 
       <Section title={t("Details")}>
+        {p.onSetTags && <Field short={t("Tags")} label={t("Tags")} value={tags ?? ""} mixed={tags === null} placeholder={t("tag, tag")} onCommit={setTags} />}
+        {p.onSetColorLabel && <ColorLabelPicker row caption="Colour label" current={glyphs.map((g) => g.colorLabel)} onPick={(c) => p.onSetColorLabel!(names, null, c)} />}
+        {p.onSetExport && (
+          <Switch label={one ? t("Export this glyph") : t("Export these glyphs")} hint={!exported && glyphs.some((g) => g.export) ? t("Mixed") : undefined}
+            checked={exported} onChange={(on) => p.onSetExport?.(names, on)} />
+        )}
+      </Section>
+
+      <PanelSection title={t("More details")} defaultOpen={false} storageKey="kernest.glyphPanel.more" summary={t("script, category, writing direction")}>
         {one && p.onRenameGlyph && (
           <Field id="glyph-name" label={t("Name")} value={one.name} onCommit={(v) => { if (v) p.onRenameGlyph?.(one.name, v); }} />
         )}
         {one && p.onSetUnicodes && (
           <Field label={t("Unicode")} value={one.unicodes.join(", ")} placeholder={t("unencoded")} onCommit={(v) => { p.onSetUnicodes?.(one.name, v).catch(() => {}); }} />
         )}
-        {p.onSetTags && <Field label={t("Tags")} value={tags ?? ""} mixed={tags === null} placeholder={t("tag, tag")} onCommit={setTags} />}
-        {p.onSetColorLabel && <ColorLabelPicker caption="Colour label" current={glyphs.map((g) => g.colorLabel)} onPick={(c) => p.onSetColorLabel!(names, null, c)} />}
-        {p.onSetExport && (
-          <Switch label={one ? t("Export this glyph") : t("Export these glyphs")} hint={!exported && glyphs.some((g) => g.export) ? t("Mixed") : undefined}
-            checked={exported} onChange={(on) => p.onSetExport?.(names, on)} />
-        )}
-        {p.onUpdateInfo && <button type="button" className="btn btn-secondary btn-sm" onClick={() => p.onUpdateInfo?.(names)}>{t("Update Glyph Info")}</button>}
-      </Section>
-
-      <PanelSection title={t("More details")} defaultOpen={false} storageKey="kernest.glyphPanel.more">
         {one && <>
           <span className="k-caption muted">{[t(one.category), one.subcategory ? t(one.subcategory) : null, t(one.script), one.unicode ? `U+${one.unicode}` : t("unencoded")].filter(Boolean).join(" · ")}</span>
           <div className="glyph-props-preview" aria-hidden="true">
@@ -232,6 +226,14 @@ export function GlyphPanel(p: GlyphPanelProps) {
             <SharedStroke stroke="flat" font={font} names={names} allMasters={all} onChanged={p.onStems} />
           </>
         )}
+      {p.onBatchTransform && p.onBatchMetrics && (
+        <PanelSection title={t("Separate scales, origin and metrics")} defaultOpen={false}>
+          <FontPalette count={glyphs.length} masters={font.masters.length}
+            onTransform={(affine, origin, every) => p.onBatchTransform!(names, affine, origin, every)}
+            onSetMetrics={(m, every) => p.onBatchMetrics!(names, m, every)} />
+        </PanelSection>
+      )}
+        {p.onUpdateInfo && <button type="button" className="btn btn-secondary btn-sm" onClick={() => p.onUpdateInfo?.(names)}>{t("Update Glyph Info")}</button>}
       </PanelSection>
 
       {p.effects && (
@@ -241,7 +243,7 @@ export function GlyphPanel(p: GlyphPanelProps) {
       )}
 
       {p.onBatch && (
-        <PanelSection title={t("Curves")} defaultOpen={false} storageKey="kernest.glyphPanel.curves" summary={t("Fit Curve")}>
+        <PanelSection title={t("Curves")} defaultOpen={false} storageKey="kernest.glyphPanel.curves" summary={t("fit handles")}>
           <FitCurveControls range={p.fit.range} fromFont={p.fit.fromFont} disabled={false} onApply={(action) => p.onBatch?.(fitOperation(action), all)}>
             <p className="k-caption muted fit-curve-status">{t("Fits every curve of the selected glyphs.")}</p>
           </FitCurveControls>
