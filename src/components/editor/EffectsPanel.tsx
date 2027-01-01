@@ -1,4 +1,4 @@
-// Effects in the right panel of the new layout (SMO-538): a card per filter, the
+// Effects in the right panel (SMO-538): a card per filter, the
 // chosen filter's settings, and its result shown on the letter itself.
 import { useEffect, useRef, useState } from "react";
 import { backend, errorMessage, type FilterName, type FilterParams } from "../../lib/backend";

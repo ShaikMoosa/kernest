@@ -1,4 +1,4 @@
-// The new layout's Details page (SMO-537): what people see in their font menu.
+// The Details page (SMO-537): what people see in their font menu.
 import { useEffect, useState } from "react";
 import { backend, type FontInfo, type FontNames } from "../../lib/backend";
 import { t, tn } from "../../lib/i18n";
@@ -19,7 +19,7 @@ export function DetailsPage({ info, apply }: { info: FontInfo; apply: Apply }) {
         </label>
         <div className="fi-row fi-row-top">
           <label className="info-field"><span className="k-caption muted">{t("Version")}</span>
-            <VersionField info={info} apply={apply} width={96} />
+            <VersionField info={info} apply={apply} />
           </label>
           <DateField value={info.date ?? null} onCommit={(v) => apply(() => backend.setFontDate(v))} />
         </div>

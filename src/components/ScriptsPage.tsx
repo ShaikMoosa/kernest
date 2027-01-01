@@ -70,7 +70,7 @@ const examples = () => [
 
 const inFolder = (path: string, folder: string) => path.replace(/\//g, "\\").toLowerCase().startsWith(`${folder.replace(/\//g, "\\").toLowerCase()}\\`);
 
-/** The new layout's Scripts page: write, run and keep scripts (SMO-542). */
+/** The Scripts page: write, run and keep scripts (SMO-542). */
 export function ScriptsPage({ visible, scripts, shortcuts, output, running, error, changed, allGlyphs, selected, onRun, onStop, onReload, onOpenFolder, onShortcuts, onPythonSettings, onPlugins }: Props) {
   const [draft, setDraft] = useState(() => read(DRAFT_KEY) ?? "");
   const [opened, setOpened] = useState<Opened | null>(loadOpened);

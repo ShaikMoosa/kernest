@@ -1,4 +1,4 @@
-// SMO-537 · The new layout's Colour palettes page: every palette with its
+// SMO-537 · The Colour palettes page: every palette with its
 // colours and the font's colour letters drawn in them, one colour edited beside
 // them, and a check that each colour can be read on its background.
 import { useState, type ReactNode } from "react";

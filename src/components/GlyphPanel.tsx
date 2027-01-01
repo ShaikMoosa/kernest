@@ -66,7 +66,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** The new layout's right panel for one glyph or many (SMO-535). */
+/** The right panel for one glyph or many (SMO-535). */
 export function GlyphPanel(p: GlyphPanelProps) {
   const { font, glyphs } = p;
   const one = glyphs.length === 1 ? glyphs[0] : null;

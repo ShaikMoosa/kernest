@@ -33,11 +33,11 @@ function ValueField({ value, label, disabled, onCommit, onInvalid }: { value: nu
 }
 
 /** The box a pair is drawn in: Ctrl+wheel or the zoom keys enlarge the drawing. */
-function PairBox({ decorative, children }: { decorative?: boolean; children: React.ReactNode }) {
+function PairBox({ children }: { children: React.ReactNode }) {
   const [zoom, setZoom] = useState(1);
   const zoomRef = useZoomKeys((step) => setZoom((z) => (step ? Math.min(6, Math.max(1, z * ZOOM_FACTOR ** step)) : 1)));
   return (
-    <div ref={zoomRef} className={`kern-preview${zoom > 1 ? " is-zoomed" : ""}`} style={{ "--zoom": zoom } as React.CSSProperties} aria-hidden={decorative}>{children}</div>
+    <div ref={zoomRef} className={`kern-preview${zoom > 1 ? " is-zoomed" : ""}`} style={{ "--zoom": zoom } as React.CSSProperties}>{children}</div>
   );
 }
 
@@ -92,7 +92,7 @@ const DEFAULT_OPTIONS: SearchOptions = { match: "contains", groups: true, except
 interface Props {
   /** The text being spaced, for Used in the preview and In words. */
   previewText?: string;
-  /** The new layout's Words / Pairs switch, first in the bar. */
+  /** The Words / Pairs switch, first in the bar. */
   modes?: React.ReactNode;
   masterId: string;
   masterName: string;
@@ -267,7 +267,7 @@ export function KerningView({ masterId, masterName, version: fontVersion, onScre
     }
     setSelected(key);
   };
-  /** A value typed or nudged in the new layout: "All masters" writes it to each. */
+  /** A value typed or nudged: "All masters" writes it to each. */
   const change = async (left: string, right: string, value: number) => {
     if (allMasters) {
       try {

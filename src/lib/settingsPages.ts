@@ -16,7 +16,7 @@ export const settingsTabs = () => [
   { id: "glyphdata", label: t("Glyph data") },
 ] as const;
 
-/** The settings of the new layout's pages, so "Find a setting" can go straight to one. */
+/** The settings of the pages, so "Find a setting" can go straight to one. */
 export const settingsIndex = (): { page: string; labels: string[] }[] => [
   { page: "appearance", labels: [t("Theme"), t("Interface size"), t("Points"), t("Language"), t("Simple mode"), t("Show Unicode under letters"), t("Show tips while I work"), t("Canvas colours"), t("Keep the glyph editor light"), t("Keep text light"), t("Sample texts"), t("Snap"), t("Text width"), t("Text direction follows the language")] },
   { page: "editor", labels: [t("Handle size"), t("Snap distance (px)"), t("Text line width (1/1000 em)"), t("Canvas colours"), t("Restore standard appearance")] },
@@ -26,7 +26,7 @@ export const settingsIndex = (): { page: string; labels: string[] }[] => [
   { page: "python", labels: [t("Custom Python path"), t("Open the console only when a script prints something or fails")] },
 ];
 
-/** What a page of the new layout holds under the names the old one gives it, for search. */
+/** Names a page was known by before, for search. */
 export const formerNames = (id: string): string[] => ({
   general: [t("General"), t("Credits and licence")],
   exports: [t("Styles (instances)"), t("Add instance"), t("Autohint")],
@@ -41,7 +41,7 @@ export const namesPage = (id: string, query: string): boolean =>
   [infoGroups().find((g) => g.id === id)?.label ?? "", ...formerNames(id)]
     .some((name) => name.toLowerCase() === query || (query.length >= 4 && name.toLowerCase().startsWith(query)));
 
-/** The fields of the new layout's Font pages, so search can go straight to one. */
+/** The fields of the Font pages, so search can go straight to one. */
 export const infoFields = (): { group: string; labels: string[] }[] => [
   { group: "general", labels: [t("Family name"), t("Version"), t("Units per em"), t("Designer"), t("Designer URL"), t("Manufacturer"), t("Manufacturer URL"), t("License"), t("License URL"), t("Copyright"), t("Trademark"), t("Description"), t("Sample text")] },
   { group: "lines", labels: [t("Line spacing"), t("Typo ascender"), t("Typo descender"), t("Typo line gap"), t("hhea ascender"), t("hhea descender"), t("hhea line gap"), t("Win ascent"), t("Win descent"), t("Underline thickness"), t("Underline position")] },

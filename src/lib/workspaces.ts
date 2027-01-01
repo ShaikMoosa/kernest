@@ -1,4 +1,4 @@
-/** The new layout's five workspaces (SMO-533). Until each gets its own screen, it shows today's. */
+/** The five workspaces in the top bar (SMO-533). */
 export type Workspace = "glyphs" | "draw" | "space" | "masters" | "font";
 
 /**
@@ -23,7 +23,7 @@ export function glyphToDraw(selection: string[], glyphs: string[]): string | und
   return selection.find((name) => glyphs.includes(name)) ?? (glyphs.includes("n") ? "n" : glyphs[0]);
 }
 
-/** Pages have no tab in the new layout: the top bar leads to them and away (as the artboards draw it). */
+/** Pages have no tab: the top bar leads to them and away (as the artboards draw it). */
 const PAGES = new Set(["settings", "files", "plugins", "scripts", "help", "export", "info", "kerning", "groups", "preview"]);
 
 /** The tabs the bar shows: glyph and text tabs. */

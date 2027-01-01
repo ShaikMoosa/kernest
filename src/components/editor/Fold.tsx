@@ -10,7 +10,7 @@ interface Props {
   children: ReactNode;
 }
 
-/** A section of the new layout's right panel: one line when folded (SMO-534). */
+/** A section of the right panel: one line when folded (SMO-534). */
 export function Fold({ id, title, summary, defaultOpen, children }: Props) {
   return <PanelSection storageKey={`kernest.drawPanel.${id}`} title={title} summary={summary} defaultOpen={defaultOpen}>{children}</PanelSection>;
 }

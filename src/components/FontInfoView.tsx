@@ -423,7 +423,7 @@ interface Props {
   glyphs: GlyphSummary[];
 }
 
-/** The new layout's two lists of pages (docs/redesign-plan.md, stage 6). */
+/** The two lists of pages (docs/redesign-plan.md, stage 6). */
 const navGroups = () => [
   { label: t("About"), ids: ["general", "lines", "features", "exports", "colours", "notes"] },
   { label: t("For experts"), ids: ["tech", "order", "masters"] },
@@ -784,7 +784,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
     for (const el of root.querySelectorAll<HTMLElement>("[data-group]")) {
       if (!q) { el.hidden = false; continue; }
       const values = [...el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].map((i) => i.value).join(" ");
-      // The new layout also finds a field by what only its tooltip or screen reader name says,
+      // A field is also found by what only its tooltip or screen reader name says,
       // and a whole page by its name, old or new.
       const names = [el, ...el.querySelectorAll("[aria-label], [placeholder], [title], [data-find]")]
         .map((e) => `${e.getAttribute("aria-label") ?? ""} ${e.getAttribute("placeholder") ?? ""} ${e.getAttribute("title") ?? ""} ${e.getAttribute("data-find") ?? ""}`).join(" ");
@@ -839,7 +839,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
   const instDraft = instances ?? info.instances;
   const curVf = () => drafts.current.variableFonts ?? info.variableFonts;
   const vfDraft = variableFonts ?? info.variableFonts;
-  // The new Styles page saves at once. The draft holds the newest list meanwhile,
+  // The Styles page saves at once. The draft holds the newest list meanwhile,
   // so a second change made before the first is saved builds on it.
   const commitInstances = async (next: Instance[]) => {
     setInstances(next);
@@ -926,24 +926,11 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
       })}
     </div>
   );
-  // One style's settings; the new Styles page asks for the less common ones only.
-  const changeInstances = commitInstances;
-  const instanceEditor = (it: Instance, i: number, full: boolean) => {
-    const patch = (p: Partial<Instance>) => changeInstances(curInst().map((x, j) => (j === i ? { ...x, ...p } : x)));
-    const link = it.styleLink;
-    const kind = link ? (link.bold && link.italic ? "boldItalic" : link.bold ? "bold" : "italic") : "";
-    const setKind = (k: string) => patch({
-      styleLink: k === "" ? undefined : { bold: k === "bold" || k === "boldItalic", italic: k === "italic" || k === "boldItalic", base: link?.base ?? "" },
-    });
+  // One style's less common settings; the Styles page has the rest.
+  const instanceEditor = (it: Instance, i: number) => {
+    const patch = (p: Partial<Instance>) => commitInstances(curInst().map((x, j) => (j === i ? { ...x, ...p } : x)));
     return (
     <div key={i} className="fi-row fi-instance">
-      {full && (
-        <>
-          <label className="info-field"><span className="k-caption muted">{t("Name")}</span>
-            <Field label={t("Instance name")} value={it.name} width={160} mono={false} numeric={false} onCommit={(v) => patch({ name: v })} />
-          </label>
-        </>
-      )}
       <label className="info-field" title={t("Export this instance as part of another family, such as Lexend Deca. Empty uses the font's family name.")}><span className="k-caption muted">{t("Family name")}</span>
         <Field label={t("Instance family name")} value={it.familyName ?? ""} width={160} mono={false} numeric={false} placeholder={info.familyName} onCommit={(v) => {
           const f = v.trim();
@@ -1008,39 +995,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
           patch({ widthClass: n });
         }} />
       </label>
-      {full && (
-        <>
-          <label className="info-field" title={t("Links this instance as the bold or italic of another, so apps group them into one family.")}><span className="k-caption muted">{t("Style link")}</span>
-            <select className="select" value={kind} aria-label={t("Style link")} onChange={(e) => setKind(e.target.value)}>
-              <option value="">{t("None")}</option>
-              <option value="bold">{t("Bold")}</option>
-              <option value="italic">{t("Italic")}</option>
-              <option value="boldItalic">{t("Bold Italic")}</option>
-            </select>
-          </label>
-          {kind !== "" && (
-            <label className="info-field"><span className="k-caption muted">{t("Style of")}</span>
-              <select className="select" value={link?.base ?? ""} aria-label={t("Style of")} onChange={(e) => patch({ styleLink: { bold: link?.bold ?? false, italic: link?.italic ?? false, base: e.target.value } })}>
-                <option value="">{t("This family")}</option>
-                {instDraft.filter((_, j) => j !== i).map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
-              </select>
-            </label>
-          )}
-          <label className="check-row fi-export" title={t("Export this instance as a static font")}>
-            <input type="checkbox" checked={it.export !== false} aria-label={t("Export {name}", { name: it.name })}
-              onChange={(e) => patch({ export: e.target.checked })} />
-            <span className="k-caption">{t("Export")}</span>
-          </label>
-          <label className="check-row fi-export" title={t("Autohint this instance's TrueType fonts when the export turns hinting on (Autohint). Off exports it unhinted.")}>
-            <input type="checkbox" checked={it.autohint !== false} aria-label={t("Autohint {name}", { name: it.name })}
-              onChange={(e) => patch({ autohint: e.target.checked ? undefined : false })} />
-            <span className="k-caption">{t("Autohint")}</span>
-          </label>
-          <span className="spacer" />
-        </>
-      )}
       <SwapFields rename={it.renameGlyphs} remove={it.removeGlyphs} onChange={(renameGlyphs, removeGlyphs) => patch({ renameGlyphs, removeGlyphs })} />
-      {full && <button className="icon-btn" aria-label={t("Remove {name}", { name: it.name })} title={t("Remove instance")} onClick={() => setInstances(curInst().filter((_, j) => j !== i))}><CloseIcon size={14} /></button>}
       <NamingFields names={it.names} instance={it.name} onChange={(names) => patch({ names })} />
       <GlyphProcessingFields value={it} rename={it.renameGlyphs} remove={it.removeGlyphs} owner={it.name} variable={false} onChange={(p) => patch(p)} />
       <FeatureCodeFields params={it.featureParameters} owner={it.name} onChange={(featureParameters) => patch({ featureParameters })} />
@@ -1051,7 +1006,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
 
   return (
     <FieldError.Provider value={onError}>
-    <div className={`fontinfo is-new`}>
+    <div className="fontinfo is-new">
       <nav className="fi-nav" aria-label={t("Font settings sections")}>
         <h1 className="fi-title">{t("Font")}</h1>
         <label className="search fi-filter">
@@ -1527,7 +1482,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
         <StylesPage info={info} list={instDraft} picked={picked} onPick={setPicked} onChange={commitInstances} version={version}
             onAsMaster={(it) => apply(() => backend.addMasterAtInstance(it.name, it.location))} onGenerate={onGenerateInstances}
             onAxes={() => { setGroup("axes"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}
-            expert={(it, i) => instanceEditor(it, i, false)} />
+            expert={instanceEditor} />
 
         <section className="fi-section" data-group="exports" aria-labelledby="fi-variable">
           <div className="fi-head">
@@ -1743,7 +1698,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
         <section className="fi-section" data-group="tech" aria-labelledby="fi-hinting">
           <div className="fi-head">
             <h2 id="fi-hinting" className="k-subtitle">{t("Hinting")}</h2>
-            <span className="k-caption muted">{t("TrueType autohinting on export (TTF and WOFF2). Turn it on on the Export screen.")}</span>
+            <span className="k-caption muted">{t("TrueType autohinting on export (TTF and WOFF2). Turn it on from the Export screen.")}</span>
           </div>
           <div className="fi-row">
             {([

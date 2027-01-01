@@ -112,7 +112,7 @@ function HexField({ value, disabled, onCommit, onInvalid }: { value: string; dis
   );
 }
 
-/** The new layout's right panel for a colour layer (SMO-538). */
+/** The right panel for a colour layer (SMO-538). */
 export function ColourPanel({ layer, paint, glyph, masterId, glyphNames, masterCount, version, locked, onSave, onPalette, onCopy, onError }: ColourPanelProps) {
   // Masters that already differ are edited one at a time, as dragging on the canvas does.
   const [scope, setScope] = useState<"one" | "all">(layer.paintVaries ? "one" : "all");

@@ -66,9 +66,8 @@ function searchErrorMessage(code: "invalid" | "unsafe" | "tooLong"): string {
 /** Rows drawn above and below the visible part of the grid. */
 const GRID_OVERSCAN = 3;
 
-/** A sidebar heading. The new layout rules it off and can put a button beside it. */
-function SideHeading({ ruled, action, children }: { ruled: boolean; action?: React.ReactNode; children: string }) {
-  if (!ruled) return <p className="k-overline muted sidebar-heading">{children}</p>;
+/** A ruled sidebar heading, which can have a button beside it. */
+function SideHeading({ action, children }: { action?: React.ReactNode; children: string }) {
   return <div className="side-head"><h3 className="k-body-strong">{children}</h3>{action}</div>;
 }
 
@@ -205,7 +204,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   // Search with a regular expression (SMO-56, Handbook 5.6.1, 18.2); remembered.
   const [useRegex, setUseRegex] = useState(() => localStorage.getItem("kernest.searchRegex") === "1");
   const [selection, setSelection] = useState<Set<string>>(new Set());
-  const [pickedMode, setMode] = useState<"grid" | "list" | "board" | "guide">(() => {
+  const [mode, setMode] = useState<"grid" | "list" | "board" | "guide">(() => {
     const kept = localStorage.getItem("kernest.fontViewMode");
     return kept === "list" || kept === "board" || kept === "guide" ? kept : "grid";
   });
@@ -231,7 +230,6 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
     window.addEventListener(FONT_VIEW_EVENT, show);
     return () => window.removeEventListener(FONT_VIEW_EVENT, show);
   }, []);
-  const mode = pickedMode;
 
   // Coverage follows the glyph set; the Missing list loads only for the open language.
   useEffect(() => {
@@ -419,7 +417,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
 
   const [filterMenu, setFilterMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null);
   const closeFilterMenu = () => { filterMenu?.from.focus(); setFilterMenu(null); };
-  // The new layout names the masters check for what to do about it (SMO-535).
+  // The masters check is named for what to do about it (SMO-535).
   const categoryName = (c: string) => (c === "Incompatible" ? t("Masters don't match") : t(c));
   // Whether the panel's changes reach every master (SMO-535).
   const [allMasters, setAllMasters] = useState(false);
@@ -683,7 +681,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
 
   return (
     <div className={`fontview${mode === "list" ? " is-list" : ""}${mode === "guide" && !center ? " is-guide" : ""}`}>
-      <aside className={`sidebar is-ruled`} hidden={mode === "guide" && !center}>
+      <aside className="sidebar is-ruled" hidden={mode === "guide" && !center}>
         <div className="search">
           <SearchIcon />
           <input ref={searchRef} placeholder={t("Name, character or U+")} aria-label={t("Search name, Unicode, character")} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -696,7 +694,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
           </button>
         </div>
         {searchError && <p className="notice notice-danger k-caption sidebar-notice" role="alert">{searchErrorMessage(searchError)}</p>}
-        <SideHeading ruled>{t("Letters")}</SideHeading>
+        <SideHeading>{t("Letters")}</SideHeading>
         <ul className="list">
           <li>
             <button className={`list-item${category === "All" ? " is-selected" : ""}`} onClick={() => { setCategory("All"); setSubcategory(null); }}>
@@ -740,7 +738,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
             </li>
           ))}
         </ul>
-        <SideHeading ruled>{t("Select similar")}</SideHeading>
+        <SideHeading>{t("Select similar")}</SideHeading>
         <div className="similar">
           <button type="button" className="btn btn-secondary btn-sm" disabled={!selection.size} onClick={() => { sameStem(); }}>{t("Same stem")}</button>
           <button type="button" className="btn btn-secondary btn-sm" disabled={!selection.size} onClick={() => addSimilar(sameWidth(font.glyphs, selection))}>{t("Same width")}</button>
@@ -748,7 +746,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
           <button type="button" className="btn btn-secondary btn-sm" onClick={selectNotDrawn}>{t("Not drawn yet")}</button>
           <p className="k-caption muted" role="status">{similarNote?.of === selection ? similarNote.text : selection.size ? "" : t("Select a glyph to find others like it.")}</p>
         </div>
-        <SideHeading ruled>{t("To do")}</SideHeading>
+        <SideHeading>{t("To do")}</SideHeading>
         <ul className="list">
           {todoRow("Not drawn", font.glyphs.length - drawn)}
           {todoRow("Incompatible", incompatibleCount)}
@@ -756,7 +754,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
           {warningCount > 0 && todoRow("Interpolation warnings", warningCount)}
         </ul>
         {colorCounts.length > 0 && <>
-          <SideHeading ruled>{t("Colours")}</SideHeading>
+          <SideHeading>{t("Colours")}</SideHeading>
           <ul className="list">
             {colorCounts.map(([k, { label, n }]) => (
               <li key={k}>
@@ -768,7 +766,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
             ))}
           </ul>
         </>}
-        <SideHeading ruled action={onAddGlyphs && <button type="button" className="link-btn k-caption" aria-label={t("Add Glyphs…")} onClick={onAddGlyphs}>{t("Add")}</button>}>{t("Languages")}</SideHeading>
+        <SideHeading action={onAddGlyphs && <button type="button" className="link-btn k-caption" aria-label={t("Add Glyphs…")} onClick={onAddGlyphs}>{t("Add")}</button>}>{t("Languages")}</SideHeading>
         <ul className="list">
           {languages.map((l) => (
             <li key={l.language} className="language-item">
@@ -802,7 +800,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
         {languageError && <p className="notice notice-danger k-caption sidebar-notice">{languageError}</p>}
         {onSetFilters && (
           <>
-            <SideHeading ruled action={<button type="button" className="icon-btn" aria-label={t("Add a filter")} title={t("Add a filter")} aria-haspopup="menu"
+            <SideHeading action={<button type="button" className="icon-btn" aria-label={t("Add a filter")} title={t("Add a filter")} aria-haspopup="menu"
               onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setFilterMenu({ x: r.left, y: r.bottom, from: e.currentTarget }); }}>+</button>}>
               {t("My filters")}
             </SideHeading>
@@ -864,7 +862,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
             <button type="button" className={`segment${mode === "guide" ? " is-selected" : ""}`} aria-pressed={mode === "guide"} onClick={() => switchMode("guide")}>{t("Guide")}</button>
           </fieldset>
           {(onBatch || onRenameGlyphs) && mode !== "guide" && <BatchMenu count={selection.size} masters={font.masters.length} onRun={onBatch} onRename={onRenameGlyphs}
-            compact toggle={{ label: t("Alternates next to base"), checked: alternatesNext, onChange: showAlternatesNext }} />}
+            toggle={{ label: t("Alternates next to base"), checked: alternatesNext, onChange: showAlternatesNext }} />}
           {onAddGlyphs && <button type="button" className="btn btn-primary btn-sm" onClick={onAddGlyphs}>{t("Add Glyphs…")}</button>}
         </div>
         {glyphActions && selection.size > 0 && mode !== "guide" && (
@@ -938,7 +936,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
         { label: t("Save Selection as List"), disabled: selection.size === 0, onSelect: () => { saveSelectionAsList().catch(() => {}); } },
       ]} />}
       {filterDialog && onSetFilters && (
-        <SmartFilterDialog key={filterDialog.initial?.name ?? ""} beside initial={filterDialog.initial} folders={filterGroups.folders.map((f) => f.name)} onCancel={() => setFilterDialog(null)} onSave={saveFromDialog} />
+        <SmartFilterDialog key={filterDialog.initial?.name ?? ""} initial={filterDialog.initial} folders={filterGroups.folders.map((f) => f.name)} onCancel={() => setFilterDialog(null)} onSave={saveFromDialog} />
       )}
     </div>
   );

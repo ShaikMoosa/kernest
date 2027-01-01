@@ -13,8 +13,8 @@ interface Props {
   version: number;
   onChanged: (status: DocStatus) => void;
   onError: (e: unknown) => void;
-  /** The new layout's cards, with the code one switch away. */
-  cards?: { masterId: string; unitsPerEm: number; onImport: () => void; find: string; onLoaded: () => void };
+  /** The cards, with the code one switch away. */
+  cards: { masterId: string; unitsPerEm: number; onImport: () => void; find: string; onLoaded: () => void };
 }
 
 /** The token around `at` in `text`: $name, ${expr} or $[predicate]; null if none. */
@@ -51,7 +51,7 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
   const [keptCards, setKeptCards] = useState("");
   const [view, setView] = useState<FeaturesView | null>(null);
   // The features arrive after the page is drawn, so a search has to look again.
-  const onLoaded = cards?.onLoaded;
+  const onLoaded = cards.onLoaded;
   useEffect(() => { if (view) onLoaded?.(); }, [view, onLoaded]);
   const [unavailable, setUnavailable] = useState<string | null>(null);
   // Draft while editing, kept in a ref so a toggle landing mid-edit doesn't lose it.
@@ -97,6 +97,7 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
     }
   };
 
+  // The heading while the features can't be shown yet.
   const head = (
     <div className="fi-head">
       <h2 id="fi-features" className="k-subtitle">{t("Features")}</h2>
@@ -158,17 +159,17 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
   };
 
   // Find a setting reaches the code view too: typing something only it holds shows it.
-  const find = cards?.find.trim().toLowerCase();
+  const find = cards.find.trim().toLowerCase();
   if (keptCards && find !== keptCards) setKeptCards("");
   // What only the code view holds. The cards carry it too, so a search for it keeps the page.
-  const codeOnly = !cards ? "" : [t("Snippets"), t("Update"), t("Automatic features, in the order they are written. Drag to reorder, or Alt+arrow keys."), t("Tokens and conditions (Alt+click a token to see what it stands for)"), t("Generated code"), view.generated, text]
+  const codeOnly = [t("Snippets"), t("Update"), t("Automatic features, in the order they are written. Drag to reorder, or Alt+arrow keys."), t("Tokens and conditions (Alt+click a token to see what it stands for)"), t("Generated code"), view.generated, text]
     .join(" ").toLowerCase();
   // Chinese words are often two characters long.
   const shortest = /[\u3400-\u9fff]/.test(find ?? "") ? 2 : 3;
   const inCode = !!find && find.length >= shortest && find !== keptCards && codeOnly.includes(find);
   const shownMode = inCode ? "code" : mode;
 
-  const bar = cards && (
+  const bar = (
     <div className="fi-head">
       <div>
         <h2 id="fi-features" className="k-subtitle">{t("Features")}</h2>
@@ -181,7 +182,7 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
       </button>
     </div>
   );
-  if (cards && shownMode === "cards") {
+  if (shownMode === "cards") {
     return (
       <div className="ff-page" data-find={codeOnly}>
         {bar}
@@ -202,10 +203,9 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
   }
 
   return (
-    <div className={cards ? "ff-page" : "ff-plain"}>
+    <div className="ff-page">
     {bar}
     <section className="fi-section" aria-labelledby="fi-features">
-      {!cards && head}
       <div className="fea-toolbar">
         <button type="button" className="btn btn-secondary btn-sm" onClick={update}
           title={view.pending.length > 0

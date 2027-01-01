@@ -1,4 +1,4 @@
-// The new layout's Pairs screen (SMO-536): the parts around KerningView's table.
+// The Pairs screen (SMO-536): the parts around KerningView's table.
 import { useEffect, useState, type ReactNode } from "react";
 import { backend, type GroupSide, type KernDirection, type KernPair, type TextItem, type TextLayout } from "../lib/backend";
 import { t } from "../lib/i18n";

@@ -1,4 +1,4 @@
-// The new layout's Export screen (SMO-540): where the font will be used, the files that
+// The Export screen (SMO-540): where the font will be used, the files that
 // makes, and what happens afterwards. The work is in useExport.
 import { useEffect, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";

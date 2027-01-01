@@ -12,12 +12,12 @@ const PARTS = {
   shapes: { label: "Shapes", mark: "◇", selector: ".shapes-panel" },
 } as const;
 
-export function LeftRail({ parts, onHelp }: { parts: (keyof typeof PARTS)[]; onHelp?: () => void }) {
+export function LeftRail({ onHelp }: { onHelp?: () => void }) {
   return (
     <nav className="left-rail" aria-label={t("Left panel")}>
       <button type="button" className="icon-btn rail-main" aria-label={t("Left panel")} title={t("Left panel")} onClick={() => openDrawer()}>≡</button>
-      {parts.map((id) => (
-        <button key={id} type="button" className="icon-btn" aria-label={t(PARTS[id].label)} title={t(PARTS[id].label)} onClick={() => openDrawer(PARTS[id].selector)}>{PARTS[id].mark}</button>
+      {Object.values(PARTS).map(({ label, mark, selector }) => (
+        <button key={selector} type="button" className="icon-btn" aria-label={t(label)} title={t(label)} onClick={() => openDrawer(selector)}>{mark}</button>
       ))}
       {onHelp && <button type="button" className="icon-btn" aria-label={t("Help and shortcuts")} title={t("Help and shortcuts")} onClick={onHelp}>?</button>}
     </nav>

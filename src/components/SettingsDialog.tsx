@@ -154,12 +154,17 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
                   </li>
                 ))}
               </ul>
-                                <h4 className="k-label">{t("Scripts")}</h4>
-                  {scripts.length === 0 && <p className="k-caption muted">{t("No scripts found.")}</p>}
-                  <ul className="settings-list">{scripts.map((s) => <li key={s.path} className="settings-item"><span className="k-label"><bdi>{s.name}</bdi></span></li>)}</ul>
+              <h4 className="k-label">{t("Scripts")}</h4>
+              {scripts.length === 0 && <p className="k-caption muted">{t("No scripts found.")}</p>}
+              <ul className="settings-list">{scripts.map((s) => <li key={s.path} className="settings-item"><span className="k-label"><bdi>{s.name}</bdi></span></li>)}</ul>
             </>
           )}
-          {tab === "shortcuts" && !page && <PresetPicker label={t("Start from")} />}
+          {tab === "shortcuts" && !page && (
+            <>
+              <p className="k-caption muted">{t("Click Change, then press the keys. Escape cancels.")}</p>
+              <PresetPicker />
+            </>
+          )}
           {tab === "shortcuts" && <ShortcutsPage shortcuts={settings.shortcuts} menuActions={menuActions} scripts={scripts} recording={recording} onRecord={setRecording} onSetShortcut={onSetShortcut} onResetShortcuts={onResetShortcuts} />}
           {tab === "python" && (
             <>
@@ -216,7 +221,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
               {tab === "appearance" && <span className="muted">{t("Changes apply straight away")}</span>}
               {tab === "shortcuts" && <span className="muted">{t("Click Change, then press the keys. Escape cancels.")}</span>}
             </div>
-            {tab === "shortcuts" && <PresetPicker label={t("Start from")} />}
+            {tab === "shortcuts" && <PresetPicker />}
           </header>
           {panel}
         </div>

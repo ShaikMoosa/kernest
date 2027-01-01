@@ -38,7 +38,7 @@ function face(row: { codepoint: number | null; category: string; name: string })
   return <span dir="auto">{(row.category === "Mark" ? "◌" : "") + String.fromCodePoint(row.codepoint)}</span>;
 }
 
-/** The new layout's one place to add glyphs: by language, by set or by character (SMO-535). */
+/** The one place to add glyphs: by language, by set or by character (SMO-535). */
 export function AddGlyphsScreen({ tab: startTab = "set", text: startText = "", onCancel, onAdd }: Props) {
   const [tab, setTab] = useState<AddGlyphsTab>(startTab);
   const [typed, setTyped] = useState(startText);

@@ -58,7 +58,7 @@ function useOthers(glyph: string, masterId: string, names: ReadonlySet<string>) 
   return others;
 }
 
-/** The new layout's sections for picked points, in plain words (SMO-534). */
+/** The sections for picked points, in plain words (SMO-534). */
 export function PointPanel({ paths, selection, locked, glyph, masterId, glyphNames, position, fit, runCommand, onPaths, onRoundCorners, onCornerPart, onError }: Props) {
   const on = [...selection].map(parseKey).filter(([pi, ni]) => paths[pi]?.nodes[ni] && isOn(paths[pi].nodes[ni]));
   const one = on.length === 1 && selection.size === 1 ? on[0] : null;

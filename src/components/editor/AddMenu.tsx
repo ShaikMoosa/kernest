@@ -14,7 +14,7 @@ export interface AddItem {
 
 export interface AddGroup { title: string; items: AddItem[] }
 
-/** The new layout's one menu of everything that can be added (SMO-534). */
+/** The one menu of everything that can be added (SMO-534). */
 export function AddMenu({ groups, onClose }: { groups: AddGroup[]; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDialogElement>(null);

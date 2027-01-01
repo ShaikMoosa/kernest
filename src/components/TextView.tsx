@@ -32,7 +32,7 @@ function focusListSearch() {
   const field = document.querySelector<HTMLInputElement>(".tab-panel:not([hidden]) .text-glyphs input");
   field?.focus();
 }
-/** The new layout's spacing strings, beside the typed words (SMO-536). */
+/** The spacing strings, beside the typed words (SMO-536). */
 const SPACING_STRINGS = ["nnonn", "HHOHH"];
 const SIDE_INSET = 5;
 const PREVIEWS: { id: KerningPreview; label: string }[] = [
@@ -191,16 +191,16 @@ function ownSpan(box: Box, cells: Placed[]): Box {
  * edge keeps neighbours' numbers apart, and numbers wider than the box are left
  * out (the inspector shows them).
  */
-function LineMetrics({ box, lsb, width, rsb, below }: { box: Box; lsb: number | null; width: number; rsb: number | null; below?: boolean }) {
+function LineMetrics({ box, lsb, width, rsb }: { box: Box; lsb: number | null; width: number; rsb: number | null }) {
   // About the width of a 12 px digit.
   const room = (...values: (number | null)[]) => values.map((v) => (v === null ? 0 : String(Math.round(v)).length * 7)).reduce((a, b) => a + b, 0);
   const sides = room(lsb, rsb) + 3 * SIDE_INSET <= box.w;
   return (
     <g className="line-metrics">
-      {[box.x, box.x + box.w].map((x, i) => <line key={i} x1={x} x2={x} y1={below ? box.y + box.h : box.y - 16} y2={below ? box.y + box.h + 32 : box.y} />)}
-      {room(width) + 2 <= box.w && <text x={box.x + box.w / 2} y={below ? box.y + box.h + 14 : box.y - 18} textAnchor="middle">{Math.round(width)}</text>}
-      {sides && lsb !== null && <text x={box.x + SIDE_INSET} y={below ? box.y + box.h + 30 : box.y - 4}>{Math.round(lsb)}</text>}
-      {sides && rsb !== null && <text x={box.x + box.w - SIDE_INSET} y={below ? box.y + box.h + 30 : box.y - 4} textAnchor="end">{Math.round(rsb)}</text>}
+      {[box.x, box.x + box.w].map((x, i) => <line key={i} x1={x} x2={x} y1={box.y + box.h} y2={box.y + box.h + 32} />)}
+      {room(width) + 2 <= box.w && <text x={box.x + box.w / 2} y={box.y + box.h + 14} textAnchor="middle">{Math.round(width)}</text>}
+      {sides && lsb !== null && <text x={box.x + SIDE_INSET} y={box.y + box.h + 30}>{Math.round(lsb)}</text>}
+      {sides && rsb !== null && <text x={box.x + box.w - SIDE_INSET} y={box.y + box.h + 30} textAnchor="end">{Math.round(rsb)}</text>}
     </g>
   );
 }
@@ -218,10 +218,10 @@ function ApplyChoice({ name, choice, checked, onPick }: { name: string; choice: 
 interface Props {
   /** A group changed here: the glyph list the app holds is out of date. */
   onRegrouped?: (status: DocStatus) => void;
-  /** The new layout's panel links. */
+  /** The panel links. */
   onOpenPairs?: () => void;
   onHelp?: () => void;
-  /** The new layout's Words / Pairs switch, first in the bar. */
+  /** The Words / Pairs switch, first in the bar. */
   modes?: React.ReactNode;
   masterId: string;
   /** Bumped by the app after any change to the font, so the layout refreshes. */
@@ -692,7 +692,7 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
     inputRef.current?.focus();
   }, [editing]);
   /** Edits the glyph before the cursor, or the one after it. */
-  /** A tool from the new layout's bar works on the letter at the cursor. */
+  /** A tool from the bar works on the letter at the cursor. */
   const editWith = (tool: Tool) => {
     const index = [cursor.pos, cursor.pos - 1].find((i) => line[i]?.type === "glyph");
     if (index !== undefined) onEdit({ line: cursor.line, index }, tool);
@@ -918,7 +918,7 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
         onPick={(g) => { setText((old) => `${old}${g.character?.trim() && g.character !== "/" ? g.character : `/${g.name} `}`); setCursor({ line: Number.MAX_SAFE_INTEGER, pos: Number.MAX_SAFE_INTEGER }); }} />}
       <div className="text-main">
       {picking && active && <SamplePicker groups={sampleGroups} current={text} onPick={setText} onClose={() => setPicking(false)} />}
-      <div className={`toolbar space-bar`} role="toolbar" aria-label={t("Text tools")}>
+      <div className="toolbar space-bar" role="toolbar" aria-label={t("Text tools")}>
         {modes}
         <input ref={inputRef} className="text-input" value={text} dir="auto" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && !shapeOn && direction === "ltr" && unkerned.length) pickPair(unkerned[(unkerned.findIndex((p) => p.key === pairKey) + 1) % unkerned.length]); }} aria-label={t("Sample text")} placeholder={t("Type text, or /glyphname")} spellCheck={false} />
         <fieldset className="space-strings" aria-label={t("Spacing strings")}>
@@ -1050,7 +1050,7 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
                       {showMetrics && <rect x={b.x} y={b.y} width={b.w} height={b.h} className="sb-box" />}
                       {!vertical && it.lsb !== null && <rect x={b.x + GRAB_EDGE} y={b.y} width={Math.max(0, b.w - 2 * GRAB_EDGE)} height={b.h} className="letter-grab" />}
                       {showMetrics && !vertical && (
-                        <LineMetrics below box={ownSpan(b, row.cells)} lsb={it.lsb} width={it.width} rsb={it.rsb} />
+                        <LineMetrics box={ownSpan(b, row.cells)} lsb={it.lsb} width={it.width} rsb={it.rsb} />
                       )}
                       {it.svg ? (<>
                         {it.color?.length ? (
@@ -1236,7 +1236,7 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
         )}
       </footer>
       </div>
-      <aside className={`text-inspector words-panel`} aria-label={t("Spacing")}>
+      <aside className="text-inspector words-panel" aria-label={t("Spacing")}>
         {shapeOn ? (
           <p className="k-body muted">{t("Feature preview · spacing edits are paused: turn off Shape preview to edit")}</p>
         ) : !current ? (

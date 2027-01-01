@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDownIcon } from "./Icons";
 import { t } from "../lib/i18n";
 
 /** `perMaster`: the "All masters" switch changes what it does; the rest always reach every layer. */
@@ -17,12 +16,12 @@ const OPERATIONS: { id: string; label: string; perMaster?: boolean }[] = [
 ];
 
 /**
- * Font View header "Actions" menu: Rename Glyphs… and the batch commands, which run one
+ * Font View header "⋯" menu: Rename Glyphs… and the batch commands, which run one
  * edit over every selected glyph (they're unavailable until glyphs are selected).
  * With several masters, "All masters" (or holding Alt while choosing) runs the path
  * clean-ups on every master and brace layer, not only the active one.
  */
-export function BatchMenu({ count, masters = 1, onRun, onRename, compact, toggle }: { /** Only "⋯" on the button (SMO-535). */ compact?: boolean; /** A view switch kept in the menu. */ toggle?: { label: string; checked: boolean; onChange: (on: boolean) => void }; count: number; masters?: number; onRun?: (operation: string, allMasters: boolean) => void; onRename?: () => void }) {
+export function BatchMenu({ count, masters = 1, onRun, onRename, toggle }: { /** A view switch kept in the menu. */ toggle: { label: string; checked: boolean; onChange: (on: boolean) => void }; count: number; masters?: number; onRun?: (operation: string, allMasters: boolean) => void; onRename?: () => void }) {
   const [open, setOpen] = useState(false);
   const [allMasters, setAllMasters] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -43,20 +42,16 @@ export function BatchMenu({ count, masters = 1, onRun, onRename, compact, toggle
   }, [open]);
   return (
     <div className="batch-wrap" ref={ref}>
-      <button type="button" className="btn btn-secondary btn-sm" aria-haspopup="menu" aria-expanded={open} aria-label={compact ? t("Actions") : undefined} title={compact ? t("Actions") : undefined} onClick={() => setOpen((o) => !o)}>
-        {compact ? "⋯" : <>{t("Actions")} <ChevronDownIcon /></>}
+      <button type="button" className="btn btn-secondary btn-sm" aria-haspopup="menu" aria-expanded={open} aria-label={t("Actions")} title={t("Actions")} onClick={() => setOpen((o) => !o)}>
+        ⋯
       </button>
       {open && (
         <div className="batch-menu" role="menu" aria-label={t("Actions")}>
-          {toggle && (
-            <>
-              <button type="button" role="menuitemcheckbox" aria-checked={toggle.checked} className="batch-item batch-check" onClick={() => toggle.onChange(!toggle.checked)}>
-                <span className={`batch-checkmark${toggle.checked ? " is-on" : ""}`} aria-hidden="true">{toggle.checked ? "✓" : ""}</span>
-                {toggle.label}
-              </button>
-              <hr className="batch-separator" />
-            </>
-          )}
+          <button type="button" role="menuitemcheckbox" aria-checked={toggle.checked} className="batch-item batch-check" onClick={() => toggle.onChange(!toggle.checked)}>
+            <span className={`batch-checkmark${toggle.checked ? " is-on" : ""}`} aria-hidden="true">{toggle.checked ? "✓" : ""}</span>
+            {toggle.label}
+          </button>
+          <hr className="batch-separator" />
           {onRename && (
             <button type="button" role="menuitem" className="batch-item" onClick={() => { setOpen(false); onRename(); }}>
               {t("Rename Glyphs…")}

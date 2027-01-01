@@ -55,7 +55,7 @@ function nextStep(card: HomeCard): string {
   return parts.join(" · ") || t("Every glyph is drawn");
 }
 
-/** The new layout's Home: font cards, where you stopped, and drop to open (SMO-542). */
+/** The Home: font cards, where you stopped, and drop to open (SMO-542). */
 export function HomePage({ recents, onNew, onOpen, onOpenGlyphs, onOpenPackage, onOpenUfo, onOpenProject, onOpenRecent, onContinue, onForgetRecent, onSample, onTour, onImport, updateInfo, onHandbook, onShortcuts, onWhatsNew, onSettings, onPlugins }: Props) {
   const [query, setQuery] = useState("");
   const [atLaunch, setAtLaunch] = useState(showStartAtLaunch);

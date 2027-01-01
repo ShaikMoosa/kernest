@@ -1,4 +1,4 @@
-// "Small sizes": hints, pixels, bitmaps and SVG in one view of the new layout
+// "Small sizes": hints, pixels, bitmaps and SVG in one view
 // (SMO-538), with the letter at a few real sizes beside it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { backend, type PixelPreview, type TtHint } from "../../lib/backend";

@@ -17,7 +17,7 @@ interface Props {
   onDrag: (key: string, onto: string) => void;
 }
 
-/** The new layout's colour layers, top of the stack first, with a picture of each (SMO-538). */
+/** The colour layers, top of the stack first, with a picture of each (SMO-538). */
 export function ColourLayers({ layer, current, hidden, locked, onHide, onPick, onAdd, onDrag }: Props) {
   const dragged = useRef<string | null>(null);
   const stack = layer.colorLayers ?? [];

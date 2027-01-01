@@ -19,7 +19,7 @@ interface Props {
 const icon = (d: ReactNode) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">{d}</svg>;
 
 export type StartAction = "new" | "open" | "sample" | "import";
-/** The new layout's Welcome: one page, what to start with and how to set Kernest up (SMO-542). */
+/** The Welcome: one page, what to start with and how to set Kernest up (SMO-542). */
 export function WelcomePage({ appearance, theme, language, onAppearance, onComplete }: Props) {
   const [experience, setExperience] = useState<"beginner" | "experienced">("beginner");
   const [action, setAction] = useState<StartAction>("new");

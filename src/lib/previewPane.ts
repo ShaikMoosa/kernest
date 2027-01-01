@@ -1,4 +1,4 @@
-// The preview pane under the Edit View and the separate preview window (SMO-36):
+// The preview pane under the Edit View (SMO-36):
 // settings that persist between sessions, and how one line of glyphs is placed.
 
 /** What the preview draws: the master being edited, another master, or an instance. */
@@ -47,16 +47,12 @@ export function parsePreviewSettings(raw: string | null): PreviewSettings {
   }
 }
 
-/** The pane under the Edit View and the preview window each keep their own settings. */
-export type PreviewPlace = "pane" | "window";
-const keyFor = (place: PreviewPlace) => (place === "window" ? `${SETTINGS_KEY}.window` : SETTINGS_KEY);
-
-export function loadPreviewSettings(place: PreviewPlace = "pane"): PreviewSettings {
-  try { return parsePreviewSettings(localStorage.getItem(keyFor(place))); } catch { return { ...DEFAULT_PREVIEW }; }
+export function loadPreviewSettings(): PreviewSettings {
+  try { return parsePreviewSettings(localStorage.getItem(SETTINGS_KEY)); } catch { return { ...DEFAULT_PREVIEW }; }
 }
 
-export function savePreviewSettings(s: PreviewSettings, place: PreviewPlace = "pane"): void {
-  try { localStorage.setItem(keyFor(place), JSON.stringify(s)); } catch { /* a convenience only */ }
+export function savePreviewSettings(s: PreviewSettings): void {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* a convenience only */ }
 }
 
 /** Keeps the pane between its minimum and most of the available height. */

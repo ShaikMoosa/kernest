@@ -63,14 +63,14 @@ export const MIN_WIDTH = 40;
 export const MAX_WIDTH = 600;
 const clampWidth = (w: number) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(w)));
 
-/** The new layout's columns (SMO-535); every other column is a right-click away. */
+/** The columns (SMO-535); every other column is a right-click away. */
 export const NEW_LAYOUT_PREFS: ColumnPrefs = {
   shown: { colorLabel: false, category: false, subcategory: false, script: false, leftGroup: false, rightGroup: false, tags: false, groups: true, state: true },
   widths: { name: 200, unicode: 90, width: 80, lsb: 70, rsb: 70 },
   order: ["glyph", "name", "unicode", "width", "lsb", "rsb", "groups", "state", "export"],
 };
 
-/** The new layout's stored preferences over its own defaults. */
+/** The stored preferences over its own defaults. */
 export function parseNewPrefs(raw: string | null): ColumnPrefs {
   const kept = parsePrefs(raw);
   return { shown: { ...NEW_LAYOUT_PREFS.shown, ...kept.shown }, widths: { ...NEW_LAYOUT_PREFS.widths, ...kept.widths }, order: kept.order ?? NEW_LAYOUT_PREFS.order };

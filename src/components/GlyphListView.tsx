@@ -79,7 +79,7 @@ export function GlyphListView({ glyphs, allNames, metrics, selection, onSelect, 
   const [draft, setDraft] = useState("");
   const [scrollTop, setScrollTop] = useState(0);
   const [boxH, setBoxH] = useState(480);
-  const [prefs, setPrefsState] = useState(() => loadPrefs());
+  const [prefs, setPrefsState] = useState(loadPrefs);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   // A heading being dragged to a new place, and the one it is over.
   const dragCol = useRef<ColumnKey | null>(null);

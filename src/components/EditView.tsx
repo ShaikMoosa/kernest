@@ -187,10 +187,10 @@ interface Props {
   /** View › Show Preview: the preview pane under the canvas (SMO-36). */
   showPreview?: boolean;
   onTogglePreview?: () => void;
-  /** Every Show switch the app keeps, for the new layout's View popover. */
+  /** Every Show switch the app keeps, for the View popover. */
   viewItems?: ViewItem[];
   onFilter?: (name: FilterName) => void;
-  /** Filters in the right panel instead of a dialog, in the new layout. */
+  /** Filters in the right panel instead of a dialog. */
   effects?: EffectsHost;
   onImportSvg?: () => void;
   /** The pane's text, kept by the app per glyph tab. */
@@ -3285,7 +3285,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   const selectedPathSet = new Set([...selection].map((k) => parseKey(k)[0]));
   const strokePath = selectedPathSet.size === 1 ? [...selectedPathSet][0] : null;
   const strokeTarget = strokePath !== null ? paths[strokePath] : undefined;
-  // New layout: Stroke sits at the top of the panel when the whole path is picked. With
+  // Stroke sits at the top of the panel when the whole path is picked. With
   // only some points picked it stays lower, so the point fields are in reach.
   const strokeFirst = !!strokeTarget && wholeShapes(paths, selection);
   // A single selected on-curve node of a stroked path: its pen point number.
@@ -3581,7 +3581,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
           <TextGlyphList heading={t("Glyphs")} masterId={master} version={version} current={glyph} title={(name) => t("Open {glyph}", { glyph: name })} onPick={(g) => onOpenGlyph(g.name)} />
         )}
   </>);
-  /** Under the new layout's layers: the placed picture, and the background's actions. */
+  /** Under the layers: the placed picture, and the background's actions. */
   const underLayers = (
     <section className="inspector-section picture-section" aria-label={t("Background")}>
       {layer.image && (
@@ -3844,15 +3844,11 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             setPaths={setPaths}
             commit={commit}
             oneComp={oneComp}
-            onOpenGlyph={onOpenGlyph}
             setComponentAlign={setComponentAlign}
             compSel={compSel}
             moveComp={moveComp}
             comps={comps}
             setComps={setComps}
-            setReplacing={setReplacing}
-            setComponentAnchor={setComponentAnchor}
-            setComponentSmart={setComponentSmart}
             oneAnchor={oneAnchor}
             renameAnchorTo={renameAnchorTo}
             layer={layer}
@@ -3861,7 +3857,6 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
             anchorSel={anchorSel}
             tf={tf}
             setTf={setTf}
-            partPanel
           />
         )}
   </>);
@@ -4043,7 +4038,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
   );
   const picked = selection.size > 0 || compSel.size > 0 || anchorSel.size > 0;
   const pointMode = selection.size > 0 && !compSel.size && !anchorSel.size && !editingBackground && !wholeShapes(paths, selection);
-  /** The one whole shape that is picked, which the new layout's panel names (SMO-534). */
+  /** The one whole shape that is picked, which the panel names (SMO-534). */
   const namedPath = strokePath !== null && !pointMode && !compSel.size && !anchorSel.size && !editingBackground && !selGuide && wholeShapes(paths, selection) ? strokePath : null;
   const colourPaint = currentLayer?.kind === "color" && !hasSelection && !editingBackground ? layer.paint : undefined;
   const colourNumber = (layer.colorLayers?.findIndex((l) => l.key === masterId) ?? -1) + 1;
@@ -4065,7 +4060,7 @@ export function EditView({ masterCount, glyph, masterId, version, active, glyphs
     <div className="editor">
       <div className="editor-columns">
       {showSidebar && (
-        <><LeftRail parts={["glyphs", "layers", "shapes"]} onHelp={onHelp} />
+        <><LeftRail onHelp={onHelp} />
         <aside className="edit-left" aria-label={t("Layers and shapes")}>
         {split && sideBySide && <MastersSwitch value="edit" onChange={sideBySide.onView} />}
           <LeftTabs glyphs={glyphList} layers={<>{layerPanels}{underLayers}</>}

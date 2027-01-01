@@ -4,13 +4,14 @@ import { CloseIcon } from "./Icons";
 import { errorMessage, type Milestone, type Onboarding } from "../lib/backend";
 import { t } from "../lib/i18n";
 
+/** The six steps, named after the workspaces and pointing at their screens (SMO-542). */
 const STEPS = [
-  { title: "Double-click a glyph to start drawing", text: "Every glyph lives in the Glyphs tab. Open a glyph to work on its outline.", target: '.glyph-cell[data-glyph="A"], .glyph-cell[data-glyph="n"], .glyph-cell, .glyph-list-row, .board-card[data-glyph="A"], .board-card[data-glyph="n"], .board-card', view: "Glyphs" },
-  { title: "Draw your first glyph", text: "Choose the Rectangle or Pen tool and draw on the canvas. In the sample font, A and V have a shape behind them to trace.", target: ".tab-panel:not([hidden]) .editor .edit-toolbar", view: "Editing" },
-  { title: "Check spacing in real words", text: "Type a word, click a letter and change its spacing on the right. In the sample font, try HIT: the I sits too far from the T.", target: ".tab-panel:not([hidden]) .textview .text-input", view: "Text" },
-  { title: "Kern a pair", text: "Enter two glyph names, such as A and V, and a kerning value. Add the pair to see it in text.", target: ".tab-panel:not([hidden]) .kern-table .add-row", view: "Kerning" },
-  { title: "Add an instance and preview it", text: "Set up a named instance in Font settings. Then choose it under Options › Show at in the Text tab.", target: ".tab-panel:not([hidden]) #fi-instances", view: "Instances" },
-  { title: "Export your first font", text: "Choose a format and destination, then export. Check font reports any problems in the exported files.", target: ".export-dialog .dialog-footer", view: "Export" },
+  { title: "Open a letter", text: "Glyphs shows every letter in your font. Double-click one and you are in Draw.", target: '.glyph-cell[data-glyph="A"], .glyph-cell[data-glyph="n"], .glyph-cell, .glyph-list-row, .board-card[data-glyph="A"], .board-card[data-glyph="n"], .board-card', view: "Glyphs" },
+  { title: "Draw it", text: "The tools float at the bottom of the canvas, and the panel on the right shows what you have selected. In the sample font, A and V have a shape behind them to trace.", target: ".tab-panel:not([hidden]) .editor .edit-toolbar", view: "Draw" },
+  { title: "Space a word", text: "In Space › Words, type a word and click a letter: its spacing is on the right. In the sample font, try HIT: the I sits too far from the T.", target: ".tab-panel:not([hidden]) .textview .text-input", view: "Space|workspace" },
+  { title: "Kern a pair", text: "In Space › Pairs, press Pair and enter two letters, such as A and V, and a value.", target: ".tab-panel:not([hidden]) .pairs-head .btn-primary", view: "Space|workspace" },
+  { title: "Add a style and preview it", text: "Font › Styles lists the fonts people will choose from. Add one, then pick it in Preview. Styles need a second weight: with one, as in the sample font, press Next.", target: ".tab-panel:not([hidden]) .fs-page .fi-head", view: "Font" },
+  { title: "Export your first font", text: "Export, in the top bar, checks the font and then makes files you can install.", target: ".tab-panel:not([hidden]) .export-screen .btn-primary", view: "Export" },
 ];
 const CHECKLIST: { id: Milestone; label: string; step: number }[] = [
   { id: "created", label: "Create or open a font", step: 0 },
@@ -20,17 +21,7 @@ const CHECKLIST: { id: Milestone; label: string; step: number }[] = [
   { id: "instance", label: "Add an instance and preview it", step: 4 },
   { id: "exported", label: "Export your font", step: 5 },
 ];
-/** The same six steps in the new layout, named after its workspaces and pointing at its
- *  screens (SMO-542). The milestones are shared, so progress carries across. */
-const NEW_STEPS: typeof STEPS = [
-  { title: "Open a letter", text: "Glyphs shows every letter in your font. Double-click one and you are in Draw.", target: STEPS[0].target, view: "Glyphs" },
-  { title: "Draw it", text: "The tools float at the bottom of the canvas, and the panel on the right shows what you have selected. In the sample font, A and V have a shape behind them to trace.", target: STEPS[1].target, view: "Draw" },
-  { title: "Space a word", text: "In Space › Words, type a word and click a letter: its spacing is on the right. In the sample font, try HIT: the I sits too far from the T.", target: STEPS[2].target, view: "Space|workspace" },
-  { title: "Kern a pair", text: "In Space › Pairs, press Pair and enter two letters, such as A and V, and a value.", target: ".tab-panel:not([hidden]) .pairs-head .btn-primary", view: "Space|workspace" },
-  { title: "Add a style and preview it", text: "Font › Styles lists the fonts people will choose from. Add one, then pick it in Preview. Styles need a second weight: with one, as in the sample font, press Next.", target: ".tab-panel:not([hidden]) .fs-page .fi-head", view: "Font" },
-  { title: "Export your first font", text: "Export, in the top bar, checks the font and then makes files you can install.", target: ".tab-panel:not([hidden]) .export-screen .btn-primary", view: "Export" },
-];
-const NEW_LABELS: Partial<Record<Milestone, string>> = {
+const STEP_LABELS: Partial<Record<Milestone, string>> = {
   spaced: "Space letters in Words",
   instance: "Add a style and preview it",
 };
@@ -50,8 +41,7 @@ const focusOnOpen = (el: HTMLButtonElement | null) => el?.focus();
  *  with the current step behind it. Steps move on when the person does the action. */
 export function GuidedTour({ onboarding, onChange, onNavigate, editing }: { onboarding: Onboarding; onChange: (next: Onboarding) => Promise<void>; onNavigate: (step: number) => void; editing: boolean }) {
   const current = onboarding.tourStep;
-  const steps = NEW_STEPS;
-  const step = steps[current];
+  const step = STEPS[current];
   const [open, setOpen] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
   const [busy, setBusy] = useState(false);
@@ -88,7 +78,7 @@ export function GuidedTour({ onboarding, onChange, onNavigate, editing }: { onbo
     window.setTimeout(() => {
       // The first selector that matches wins: a plain selector list would take
       // whichever comes first on the page.
-      const found = steps[index].target.split(", ").map((s) => document.querySelector(s)).find(Boolean);
+      const found = STEPS[index].target.split(", ").map((s) => document.querySelector(s)).find(Boolean);
       const r = found?.getBoundingClientRect();
       if (r && r.width > 0) setBox({ left: r.left, top: r.top, width: r.width, height: r.height });
     }, 400);
@@ -121,7 +111,7 @@ export function GuidedTour({ onboarding, onChange, onNavigate, editing }: { onbo
             <progress max={6} value={count} aria-label={t("Getting-started progress")} />
             <ul className="tour-list">{CHECKLIST.map((item) => {
               const ok = onboarding.completed.includes(item.id);
-              return <li key={item.id} className={ok ? "is-complete" : ""}><span className="checklist-mark"><span className="sr-only">{ok ? t("Completed") : t("Not completed")}</span>{ok && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 12 4 4L19 6" /></svg>}</span><span>{t((NEW_LABELS[item.id]) || item.label)}</span>{!ok && <button type="button" className="btn btn-link" onClick={() => show(item.step)}>{t("Show me")}</button>}</li>;
+              return <li key={item.id} className={ok ? "is-complete" : ""}><span className="checklist-mark"><span className="sr-only">{ok ? t("Completed") : t("Not completed")}</span>{ok && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 12 4 4L19 6" /></svg>}</span><span>{t((STEP_LABELS[item.id]) || item.label)}</span>{!ok && <button type="button" className="btn btn-link" onClick={() => show(item.step)}>{t("Show me")}</button>}</li>;
             })}</ul>
             <section className="tour-step" aria-labelledby="tour-title">
               <p className="k-caption muted">{t("Step {step} of 6 · {view}", { step: current + 1, view: t(step.view) })}</p>

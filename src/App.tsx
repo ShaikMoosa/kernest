@@ -7,7 +7,7 @@ import { open as pickFile, save as pickSaveFile } from "@tauri-apps/plugin-dialo
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { emit, listen } from "@tauri-apps/api/event";
-import { PREVIEW_EVENTS, type PreviewFontState, type PreviewSource } from "./lib/previewEvents";
+import { PREVIEW_EVENTS, type PreviewSource } from "./lib/previewEvents";
 import { defaultPreviewText } from "./lib/previewPane";
 import { backend, DEFAULT_USER, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type MetricChanges, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type NewFontSetup, type DrawingsResult, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
 import { pickPluginPackage, classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickImportFolder, pickOutlinePdfs, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
@@ -155,7 +155,7 @@ export default function App() {
   const [showBackgroundNodes, toggleBackgroundNodes] = useViewToggle("kernest.showBackgroundNodes", false);
   const [snapToBackground, toggleSnapToBackground] = useViewToggle("kernest.snapToBackground", true);
   const [showPreview, togglePreview] = useViewToggle("kernest.showPreview", false);
-  /** The new layout's Import page, when it is up (SMO-542), and where drops go while it is. */
+  /** The Import page, when it is up (SMO-542), and where drops go while it is. */
   const [importRequest, setImportRequest] = useState<ImportRequest | null>(null);
   const importDropRef = useRef<((paths: string[]) => void) | null>(null);
   const [importNotes, setImportNotes] = useState<{ source: string; familyName: string; warnings: string[]; inPlace?: boolean } | null>(null);
@@ -430,7 +430,7 @@ export default function App() {
     if (path && !(await elsewhere(path)) && (await confirmDiscard())) await importPath(path, true);
   });
 
-  /** Import… is a page in the new layout; a folder still goes straight to its picker. */
+  /** Import… is a page; a folder still goes straight to its picker. */
   const showImport = useStable(async (folder: boolean = false) => {
     if (!folder) { uncover(); setImportRequest({ kind: "font" }); }
     else await importSource(folder);
@@ -774,10 +774,10 @@ export default function App() {
     setMastersView("edit");
   }
   const comparing = sideBySide && mastersView !== "edit" && !!tabGlyph && (font?.masters.length ?? 0) > 1;
-  // Welcome, New font and Import are pages over the editor in the new layout: what they
+  // Welcome, New font and Import are pages over the editor: what they
   // cover takes no keys, so Delete or an arrow there can't change a glyph out of sight.
   const welcoming = settingsReady && !settings.onboarding.welcomeDone;
-  const covered = (welcoming || !!glyphSets || !!importRequest);
+  const covered = welcoming || !!glyphSets || !!importRequest;
   /** The glyph being worked on: none while Map or Compare hides it, so no command reaches it. */
   const behindGlyph = comparing ? null : tabGlyph;
   const activeGlyph = covered ? null : behindGlyph;
@@ -874,7 +874,7 @@ export default function App() {
   }, [openTab]);
   // SMO-36: the preview pane under glyph tabs (text kept per glyph) and the preview window.
   const [previewTexts, setPreviewTexts] = useState<Record<string, string>>({});
-  // The new layout's one preview is a tab; Text Preview opens it on the long text (SMO-536).
+  // The one preview is a tab; Text Preview opens it on the long text (SMO-536).
   const [paragraphAsked, setParagraphAsked] = useState<{ seq: number }>();
   const openTextPreview = () => {
     setParagraphAsked((p) => ({ seq: (p?.seq ?? 0) + 1 }));
@@ -902,8 +902,7 @@ export default function App() {
     }
     if (step === 2) openTextWorkspace();
     if (step === 3) openKerning();
-    // The new layout has screens of its own for styles and export.
-    if (step === 4) { openInfoAt("exports"); }
+    if (step === 4) openInfoAt("exports");
     if (step === 5) showExport();
   });
 
@@ -976,7 +975,7 @@ export default function App() {
   }, [font, active, activeGlyph, previewTexts, textTitles, docVersion, versions]);
   const [lastSource, setLastSource] = useState<PreviewSource | null>(null);
   if (tabSource && tabSource !== lastSource) setLastSource(tabSource);
-  // In the new layout other tabs keep the last text too, redrawn as the font changes.
+  // Other tabs keep the last text too, redrawn as the font changes.
   const previewSource = useMemo(() => {
     if (font && (active === "preview" || (!activeGlyph && !active?.startsWith("text:")))) return lastSource && { ...lastSource, masterId: font.masterId, version: docVersion };
     return tabSource;
@@ -990,16 +989,6 @@ export default function App() {
     previewSourceRef.current = previewSource;
     sendSource(previewSource);
   }, [previewSource, sendSource]);
-  // The Text Preview window reloads the font on a new number, so count every change:
-  // an edit, and also another font (which resets the glyph versions).
-  const fontState = useRef<PreviewFontState>({ version: 0, glyph: null });
-  const sendFontState = useCallback(() => {
-    if (isTauri) backend.isActiveDocument().then((active) => (active ? emit(PREVIEW_EVENTS.font, fontState.current) : undefined)).catch(() => {});
-  }, []);
-  useEffect(() => {
-    fontState.current = { ...fontState.current, version: fontState.current.version + 1 };
-    sendFontState();
-  }, [docVersion, versions, font?.path, sendFontState]);
   const [lastGlyph, setLastGlyph] = useState<string | null>(null);
   if (activeGlyph && activeGlyph !== lastGlyph) setLastGlyph(activeGlyph);
   // Home's card for this font: noted while it is open, so Home never opens a font to draw it.
@@ -1008,18 +997,12 @@ export default function App() {
   }, [font, activeGlyph, recents]);
   // /Placeholder in a sample string there stands for the glyph last edited.
   useEffect(() => {
-    if (!activeGlyph) return;
-    fontState.current = { ...fontState.current, glyph: activeGlyph };
-    sendFontState();
-  }, [activeGlyph, sendFontState]);
-  useEffect(() => {
     if (!isTauri) return;
     const offs = [
-      listen(PREVIEW_EVENTS.ready, () => { sendSource(previewSourceRef.current); sendFontState(); }),
+      listen(PREVIEW_EVENTS.ready, () => sendSource(previewSourceRef.current)),
       listen<string>("document-active", (e) => {
         if (e.payload !== getCurrentWindow().label) return;
         sendSource(previewSourceRef.current);
-        sendFontState();
       }),
       listen<string>(PREVIEW_EVENTS.openGlyph, async (e) => {
         if (!(await backend.isActiveDocument())) return;
@@ -1028,7 +1011,7 @@ export default function App() {
       }),
     ];
     return () => { offs.forEach((p) => p.then((f) => f())); };
-  }, [sendFontState, openGlyph, sendSource]);
+  }, [openGlyph, sendSource]);
   // Glyph tabs showing a brace or bracket layer instead of the current master's layer.
   const [layerOf, setLayerOf] = useState<Record<string, string | undefined>>({});
   useEffect(() => setLayerOf({}), [font?.masterId]);
@@ -1108,7 +1091,7 @@ export default function App() {
     if (notes.length) setToast({ kind: "info", text: notes.join(" ") });
   }, [font, filterGlyph, layerOf, onStructureChanged]);
 
-  // In the new layout a filter is tried in the glyph's right panel; leaving the
+  // A filter is tried in the glyph's right panel; leaving the
   // glyph lets it go, so it doesn't come back as a dialog.
   const effectsInPanel = !!activeGlyph && showSidebar;
   const [filterTab, setFilterTab] = useState(active);
@@ -1430,7 +1413,7 @@ export default function App() {
     return () => window.removeEventListener("kernest:script", onRun);
   }, [runScriptPath]);
 
-  /** The Scripts page in the new layout; the Macro Panel window otherwise. */
+  /** The Scripts page; the Macro Panel window with no font open. */
   const openMacro = useStable(() => {
     if (font) { openTab("scripts"); return; }
     setScriptOutput([]);
@@ -1686,7 +1669,7 @@ export default function App() {
     setToast({ kind: "info", text: r.built.length ? `${tn(r.built.length, "Built {n} composite", "Built {n} composites")}${skipped}` : t("Nothing built: no recipes, missing parts, or the glyphs already have outlines.") });
   }, [onStructureChanged]);
 
-  /** The new layout's Add glyphs screen stands in for Add Glyphs, Glyph Info and Create Composites (SMO-535). */
+  /** The Add glyphs screen stands in for Add Glyphs, Glyph Info and Create Composites (SMO-535). */
   const closeAddScreen = useCallback(() => {
     setAddGlyphSets(null);
     setComposites(null);
@@ -1980,9 +1963,9 @@ export default function App() {
     onCommitted(s);
     if (font) backend.fontView(font.masterId).then(show, fail);
   };
-  const spaceModes = (mode: SpaceMode) => (<SpaceModes mode={mode} onChange={(to) => (to === "pairs" ? openKerning() : to === "groups" ? openTab("groups") : openTextWorkspace())} />);
+  const spaceModes = (mode: SpaceMode) => <SpaceModes mode={mode} onChange={(to) => (to === "pairs" ? openKerning() : to === "groups" ? openTab("groups") : openTextWorkspace())} />;
   // Export has a screen of its own.
-  const showExport = () => { openTab("export"); };
+  const showExport = () => openTab("export");
 
   const openWorkspace = (to: Workspace) => {
     // Masters and Font are asked for again even when in front: that drops a typed filter.
@@ -2211,8 +2194,7 @@ export default function App() {
     const w = getCurrentWindow();
     await w.setFullscreen(!(await w.isFullscreen()));
   };
-  // The new layout shows a page of its own (on the one last open); the old one, and a window
-  // with no font, show the dialog.
+  // A page of its own (on the one last open); a window with no font shows the dialog.
   const pluginManagerProps = {
     plugins,
     scripts,
@@ -2420,7 +2402,7 @@ export default function App() {
     settings.appearance.lightText ? " light-text" : "",
   ].join("");
 
-  /** The Show switches of the new layout's View popover, as its design groups them. */
+  /** The Show switches of the View popover, as its design groups them. */
   const viewItems = (): ViewItem[] => {
     const item = (group: ViewItem["group"], id: string, label: string, on: boolean, toggle: () => void): ViewItem => ({ group, id, label, on, toggle });
     return [
@@ -2514,7 +2496,7 @@ export default function App() {
       {welcoming && <WelcomePage appearance={settings.appearance} theme={theme} language={lang} onAppearance={changeAppearance} onComplete={finishWelcome} />}
       {/* Kept, but hidden and out of the keyboard's reach, while the Welcome page is up. */}
       {glyphSets && !welcoming && (
-        <NewFontDialog page sets={glyphSets} onCancel={() => setGlyphSets(null)} onCreate={createFont} />
+        <NewFontDialog sets={glyphSets} onCancel={() => setGlyphSets(null)} onCreate={createFont} />
       )}
       {importRequest && !glyphSets && !welcoming && (
         <ImportPage request={importRequest} font={font} glyph={comparing ? null : tabGlyph} plugins={plugins.filter((p) => p.imports)} drop={importDropRef}
@@ -2531,7 +2513,7 @@ export default function App() {
       <div className="app-body" hidden={covered}>
       {font ? (
         <>
-          <div className={`commandbar has-workspaces`}>
+          <div className="commandbar has-workspaces">
             <div className="doc-tabs" role="tablist" aria-label={t("Open tabs")}>
               {barTabs.map((id) => (
                 <div key={id} role="tab" tabIndex={0} aria-selected={active === id} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) { setMastersView("edit"); setActive(id); } }} onContextMenu={(e) => { e.preventDefault(); setTabMenu({ x: e.clientX, y: e.clientY, id }); }} className={`doc-tab${active === id ? " is-selected" : ""}${editingGlyphs[id] ? "" : " is-tool"}`} onClick={() => { setMastersView("edit"); setActive(id); }}>
@@ -2571,12 +2553,11 @@ export default function App() {
               </div>
             )}
             <HistoryActions status={status} hasFile={!!font.path} undoShortcut={shortcutText("undo")} redoShortcut={shortcutText("redo")} onUndo={() => { undoRedo(false); }} onRedo={() => { undoRedo(true); }} />
-            {/* The new layout's button opens the one preview; the strip under Draw stays in View. */}
+            {/* Opens the one preview; the strip under Draw stays in View. */}
             <button className="btn btn-secondary" aria-pressed={active === "preview"} onClick={() => openTab("preview")} aria-label={t("Preview")}>
               <svg className="preview-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></svg>
               <span className="preview-label">{t("Preview")}</span>
             </button>
-            {/* In the new layout, Space and Font stand in for these two. */}
             <button className="btn btn-primary" aria-current={active === "export" ? "page" : undefined} onClick={showExport} title={t("Export fonts (Ctrl+E)")}>{t("Export")}</button>
             </div>
           </div>

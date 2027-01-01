@@ -65,7 +65,7 @@ const heightLabels = (): Record<HeightName, string> => ({
   "x-height to descender": t("x-height to descender"),
 });
 
-/** The new layout's Import: what to bring in on one side, and what will happen on the other (SMO-542). */
+/** The Import: what to bring in on one side, and what will happen on the other (SMO-542). */
 export function ImportPage({ request, font, glyph, plugins, drop, onCancel, onChooseFont, onFontPath, onMetrics, onFeatures, onPlugin, onDrawings, onPictures }: Props) {
   const [kind, setKind] = useState<ImportKind>(request.kind);
   const [drawings, setDrawings] = useState<Row[]>([]);
