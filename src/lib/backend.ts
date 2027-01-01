@@ -2304,6 +2304,8 @@ export interface PdfImport {
   changed: string[];
   unchanged: number;
   skipped: { file: string; reason: "glyph" | "twice" | "locked" | "layer" | "size" | "empty" | "read"; detail: string }[];
+  /** Files with strokes, text or images, which weren't brought in. */
+  ignored: string[];
   status: DocStatus;
 }
 

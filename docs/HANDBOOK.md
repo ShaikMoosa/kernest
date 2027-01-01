@@ -1287,7 +1287,7 @@ To see or change them, use **Line spacing** on **Heights and lines** in Font set
 - Only the glyphs you changed are touched. Their old outline is kept as a backup layer named **Before PDF import**, and the import is one undo step. Undo it from the Glyphs page: Undo inside an open glyph doesn't take back a step that covers the whole font.
 - Filled paths travel. Components, strokes, masks and open paths stay in Kernest as they are, as do anchors, the width and other masters. A glyph made only of components is left out: edit its base glyphs.
 - A changed glyph comes back with cubic curves, and without its hints and point names.
-- The page is the glyph’s box with a quarter of the em around it. It has no guides. Art drawn as text or images is not imported.
+- The page is the glyph’s box with a quarter of the em around it. It has no guides. Strokes, text and images you add are not imported, and Kernest names the files that had them: convert them to outlines first (expand strokes) and save again.
 
 - **Fit cap height:** scales the drawing to the master's cap height and sits it on the baseline.
 - **Keep size at origin:** keeps the drawing's size and moves its bottom-left corner to the origin.

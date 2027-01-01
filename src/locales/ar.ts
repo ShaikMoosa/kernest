@@ -5150,6 +5150,7 @@ export const ar: Dict = {
   "Left out, with no outlines of their own: {names}.": "استُبعدت لعدم وجود مخططات خاصة بها: {names}.",
   "another file already replaced this glyph": "استبدل ملف آخر هذا الحرف بالفعل",
   "Import edited PDFs": "استيراد ملفات PDF المعدلة",
+  "Strokes, text and images aren't imported; convert them to outlines: {files}.": "لا يتم استيراد الحدود والنصوص والصور؛ حوّلها إلى حدود خارجية: {files}.",
   "no glyph has this name": "لا يوجد حرف بهذا الاسم",
   "the glyph is locked": "الحرف مقفل",
   "the glyph has no layer for this master": "لا توجد للحرف طبقة لهذا الأصل",

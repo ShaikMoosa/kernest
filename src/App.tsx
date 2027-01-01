@@ -1280,6 +1280,7 @@ export default function App() {
       const notes = [tn(r.changed.length, "Replaced the outlines of {n} glyph.", "Replaced the outlines of {n} glyphs.")];
       if (r.unchanged) notes.push(tn(r.unchanged, "{n} glyph was unchanged.", "{n} glyphs were unchanged."));
       if (r.skipped.length) notes.push(t("Left out: {files}.", { files: shortList(r.skipped.map((s) => `${s.file} (${why[s.reason]})`)) }));
+      if (r.ignored.length) notes.push(t("Strokes, text and images aren't imported; convert them to outlines: {files}.", { files: shortList(r.ignored) }));
       setToast({ kind: "info", text: notes.join(" ") });
     } catch (e) {
       fail(e);

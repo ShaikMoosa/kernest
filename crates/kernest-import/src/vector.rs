@@ -206,6 +206,10 @@ impl Builder {
                     self.close();
                 }
                 self.fill(false);
+                // Filled and stroked at once (PDF): the stroke is left out, so say so.
+                if self.keep_strokes && matches!(op, "B" | "b") {
+                    self.stroked += 1;
+                }
                 *clip_pending = false;
             }
             "f*" | "eofill" | "B*" | "b*" => {
@@ -213,6 +217,9 @@ impl Builder {
                     self.close();
                 }
                 self.fill(true);
+                if self.keep_strokes && matches!(op, "B*" | "b*") {
+                    self.stroked += 1;
+                }
                 *clip_pending = false;
             }
             "w" | "setlinewidth" if take(1) => self.line_width = last(1)[0],

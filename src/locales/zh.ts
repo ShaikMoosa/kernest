@@ -4786,6 +4786,7 @@ export const zh: Dict = {
   "Left out, with no outlines of their own: {names}.": "没有自身轮廓，已略过：{names}。",
   "another file already replaced this glyph": "另一个文件已替换此字形",
   "Import edited PDFs": "导入编辑过的 PDF",
+  "Strokes, text and images aren't imported; convert them to outlines: {files}.": "描边、文字和图像不会导入；请将其转换为轮廓：{files}。",
   "no glyph has this name": "没有同名字形",
   "the glyph is locked": "字形已锁定",
   "the glyph has no layer for this master": "字形没有此母版的图层",

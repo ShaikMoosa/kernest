@@ -4,7 +4,8 @@
 //! Each glyph is one PDF, named after it. The page is the glyph's box with a margin of a
 //! quarter of the em all round, a font unit to a point, so the outline lands where it
 //! was even when the other app moves the page's origin to its corner. Only the layer's
-//! filled paths travel: components, strokes, masks and open paths stay as they are.
+//! filled paths travel: components, strokes, masks and open paths stay as they are, and
+//! strokes, text and images drawn in the other app aren't brought in.
 
 use std::collections::HashMap;
 use std::path::Path as FsPath;
@@ -49,6 +50,8 @@ pub struct PdfImport {
     changed: Vec<String>,
     unchanged: usize,
     skipped: Vec<PdfSkipped>,
+    /// Files with strokes, text or images, which weren't brought in.
+    ignored: Vec<String>,
     status: DocStatus,
 }
 
@@ -121,12 +124,13 @@ fn pdf_of(font: &Font, layer: &Layer) -> Result<Vec<u8>, String> {
     )
 }
 
-/// A PDF's filled outlines moved back into the layer's coordinates.
+/// A PDF's filled outlines moved back into the layer's coordinates, and whether it had
+/// strokes, text or images too.
 fn outlines_of(
     font: &Font,
     layer: &Layer,
     bytes: &[u8],
-) -> Result<Vec<Shape>, (&'static str, String)> {
+) -> Result<(Vec<Shape>, bool), (&'static str, String)> {
     let page = pdf_page_box(bytes).map_err(|e| ("read", e))?;
     let (bottom, top) = heights(font, layer);
     let m = margin(font);
@@ -136,8 +140,17 @@ fn outlines_of(
         return Err(("size", String::new()));
     }
     let (dx, dy) = (-page[0] - m, -page[1] - m + bottom);
-    let (mut shapes, _) = vector_shapes(VectorKind::Pdf, bytes, Placement::KeepAsIs, top - bottom)
-        .map_err(|e| ("empty", e))?;
+    let (mut shapes, warnings) =
+        vector_shapes(VectorKind::Pdf, bytes, Placement::KeepAsIs, top - bottom)
+            .map_err(|e| ("empty", e))?;
+    // Clipping paths don't count: apps add their own round the page.
+    let mut ignored = warnings
+        .iter()
+        .any(|w| w.starts_with("Text ") || w.starts_with("Images ") || w.contains(" stroked path"));
+    ignored |= shapes
+        .iter()
+        .any(|s| matches!(s, Shape::Path(p) if p.stroke.is_some()));
+    shapes.retain(travels);
     for shape in &mut shapes {
         if let Shape::Path(p) = shape {
             for n in &mut p.nodes {
@@ -146,7 +159,7 @@ fn outlines_of(
             }
         }
     }
-    Ok(shapes)
+    Ok((shapes, ignored))
 }
 
 /// Every segment of some path data, each the same whichever way it was drawn, so two
@@ -211,7 +224,7 @@ fn same_outline(font: &Font, layer: &Layer, imported: &[Shape]) -> bool {
         .ok()
         .map(|b| outlines_of(font, layer, &b))
     {
-        Some(Ok(shapes)) => shapes,
+        Some(Ok((shapes, _))) => shapes,
         _ => Vec::new(),
     };
     let data = |shapes: &[Shape]| {
@@ -273,14 +286,19 @@ fn export_pdfs_in(
     Ok(out)
 }
 
-/// The glyph a file belongs to: by the name it was exported under, its own name, or a
-/// code point such as `uni4E00` or `U+4E00`.
+/// The glyph a file belongs to: by the name it was exported under or its own name, then
+/// by the exported name in another case, then by a code point such as `uni4E00` or
+/// `U+4E00`. The exact names come first: `N.pdf` is `N`, though `n` goes out as `n.pdf`.
 fn glyph_for<'a>(font: &'a Font, stems: &HashMap<String, &'a str>, stem: &str) -> Option<&'a str> {
-    if let Some(name) = stems.get(&stem.to_lowercase()) {
+    if let Some(name) = stems.get(stem) {
         return Some(name);
     }
     if let Some(g) = font.glyph(stem) {
         return Some(&g.name);
+    }
+    let lower = stem.to_lowercase();
+    if let Some((_, name)) = stems.iter().find(|(s, _)| s.to_lowercase() == lower) {
+        return Some(name);
     }
     let hex = ["uni", "U+", "u"]
         .iter()
@@ -301,10 +319,11 @@ fn import_pdfs_in(
     let mut next = doc.font.clone();
     let mut changed: Vec<String> = Vec::new();
     let mut skipped = Vec::new();
+    let mut ignored = Vec::new();
     let mut unchanged = 0;
     let stems: HashMap<String, &str> = file_stems(&doc.font)
         .into_iter()
-        .map(|(name, stem)| (stem.to_lowercase(), name))
+        .map(|(name, stem)| (stem, name))
         .collect();
     for (path, bytes) in files {
         let path = FsPath::new(&path);
@@ -347,7 +366,7 @@ fn import_pdfs_in(
                 continue;
             }
         };
-        let shapes = match outlines_of(&next, layer, &bytes) {
+        let (shapes, left_out) = match outlines_of(&next, layer, &bytes) {
             Ok(s) => s,
             // A blank page for a glyph with nothing drawn is as it was.
             Err(("empty", _)) if !layer.shapes.iter().any(travels) => {
@@ -359,6 +378,14 @@ fn import_pdfs_in(
                 continue;
             }
         };
+        if left_out {
+            ignored.push(file.clone());
+        }
+        // Nothing filled is left: the glyph's own outlines aren't cleared for that.
+        if shapes.is_empty() && layer.shapes.iter().any(travels) {
+            skip("empty", String::new());
+            continue;
+        }
         if same_outline(&next, layer, &shapes) {
             unchanged += 1;
             continue;
@@ -394,6 +421,7 @@ fn import_pdfs_in(
         changed,
         unchanged,
         skipped,
+        ignored,
         status: status(doc),
     })
 }
@@ -549,6 +577,51 @@ mod tests {
         );
         doc.history.undo(&mut doc.font);
         assert_eq!(layer(&doc.font, "H").shapes, before.shapes);
+    }
+
+    #[test]
+    fn a_file_named_after_a_capital_goes_to_the_capital() {
+        let mut doc = Document::new(sample_font(), None);
+        let folder = tempfile::tempdir().unwrap();
+        export(&doc, &["H"], folder.path(), false);
+        let bytes = std::fs::read(folder.path().join("H_.pdf")).unwrap();
+        // The sample has both `N` and `n`, and `n` is the one that goes out as `n.pdf`.
+        std::fs::write(folder.path().join("N.pdf"), &bytes).unwrap();
+        let r = import(&mut doc, folder.path(), &["N.pdf"]);
+        assert_eq!(r.changed, vec!["N".to_string()], "{:?}", r.skipped);
+        // An app that changed the case of an exported name is still followed.
+        std::fs::write(folder.path().join("h_.pdf"), &bytes).unwrap();
+        assert_eq!(import(&mut doc, folder.path(), &["h_.pdf"]).unchanged, 1);
+    }
+
+    #[test]
+    fn strokes_and_text_are_left_out_and_said_so() {
+        let mut doc = Document::new(sample_font(), None);
+        let folder = tempfile::tempdir().unwrap();
+        export(&doc, &["H"], folder.path(), false);
+        let path = folder.path().join("H_.pdf");
+        let bytes = std::fs::read(&path).unwrap();
+        let before = doc.font.clone();
+        for edit in [
+            "0 0 m 300 300 l S\n",
+            "10 w 0 0 200 200 re S\n",
+            "BT (a) Tj ET\n",
+        ] {
+            std::fs::write(&path, resaved(&bytes, edit)).unwrap();
+            let r = import(&mut doc, folder.path(), &["H_.pdf"]);
+            assert_eq!((r.unchanged, r.ignored.len()), (1, 1), "{edit}");
+            assert_eq!(doc.font, before, "{edit}");
+        }
+        // A filled shape with a stroke round it comes in as the filled shape alone.
+        std::fs::write(&path, resaved(&bytes, "10 w 0 0 40 40 re B\n")).unwrap();
+        let r = import(&mut doc, folder.path(), &["H_.pdf"]);
+        assert_eq!((r.changed.len(), r.ignored.len()), (1, 1));
+        assert!(layer(&doc.font, "H").shapes.iter().all(travels));
+        // Nothing filled at all leaves the glyph alone.
+        let blank = kernest_import::outline_pdf_page(pdf_page_box(&bytes).unwrap(), "").unwrap();
+        std::fs::write(&path, resaved(&blank, "0 0 m 300 300 l S\n")).unwrap();
+        let r = import(&mut doc, folder.path(), &["H_.pdf"]);
+        assert_eq!((r.changed.len(), r.skipped[0].reason), (0, "empty"));
     }
 
     #[test]

@@ -4950,6 +4950,7 @@ export const es: Dict = {
   "Left out, with no outlines of their own: {names}.": "Omitidos por no tener contornos propios: {names}.",
   "another file already replaced this glyph": "otro archivo ya reemplazó este glifo",
   "Import edited PDFs": "Importar PDF editados",
+  "Strokes, text and images aren't imported; convert them to outlines: {files}.": "Los trazos, el texto y las imágenes no se importan; conviértalos a contornos: {files}.",
   "no glyph has this name": "ningún glifo tiene este nombre",
   "the glyph is locked": "el glifo está bloqueado",
   "the glyph has no layer for this master": "el glifo no tiene capa para este máster",
