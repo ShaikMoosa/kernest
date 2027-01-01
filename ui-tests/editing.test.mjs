@@ -611,8 +611,16 @@ test("double-clicking a spacing letter opens it in its own tab", async (t) => {
   await eventually(async () => assert.equal(await letters.count(), 2));
   await page.waitForTimeout(500);
   const o = await letters.nth(1).boundingBox();
-  // On the ink of the o's left side, well inside the canvas.
+  const title = panel.locator("h2").first();
+  // A guide across the o takes the double-click: its knob turns it, and nothing opens.
+  await page.mouse.click(o.x + 10, o.y + o.height / 2, { button: "right" });
+  await page.getByText("Add Vertical Guide").click();
+  await page.waitForTimeout(500);
   await page.mouse.dblclick(o.x + 10, o.y + o.height / 2);
-  await eventually(async () => assert.equal(await panel.locator("h2").first().textContent(), "o", "the o did not open"));
+  await page.waitForTimeout(1000);
+  assert.equal(await title.textContent(), "Guide", "the guide lost its double-click to the o");
+  // Away from the guide, which now runs level through the middle.
+  await page.mouse.dblclick(o.x + 10, o.y + o.height * 0.3);
+  await eventually(async () => assert.equal(await title.textContent(), "o", "the o did not open"));
   assert.deepEqual(app.errors, []);
 });

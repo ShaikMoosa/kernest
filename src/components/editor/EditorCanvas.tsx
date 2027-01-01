@@ -347,6 +347,11 @@ export function EditorCanvas({
   setHints,
   active,
 }: Props) {
+  // The spacing letters beside a lone glyph, where they are drawn and double-clicked.
+  const spacing = (controls && neighbours ? [neighbours.left, neighbours.right] : []).flatMap((g, i) => {
+    if (g.type !== "glyph") return [];
+    return [{ name: g.name, svg: g.svg, x: i === 0 ? -g.width : layer.width, y: 0, width: g.width }];
+  });
   return (
     <svg ref={svgRef} className={`canvas${layer.glyphLocked ? " is-locked" : ""}`} width={size.w} height={size.h} style={{ cursor: cursorStyle }}
       onPointerDown={(e) => { setHoverPath(null); onPointerDown(e); }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={() => { setCursor(null); setHoverPath(null); setHover({ guide: "", handle: -1 }); }}
@@ -389,15 +394,10 @@ export function EditorCanvas({
         }
         if (tool !== "select") return;
         const sp = local(e);
-        // Another glyph, when nothing of this one is under the pointer: the line's is
-        // edited where it stands, a spacing letter in its own tab.
-        if (!hitNode(sp) && !hitAnchor(sp) && hitFill(toWorld(sp.x, sp.y)) === null) {
-          const other = onPickAround && glyphUnder(around, toWorld(sp.x, sp.y), layer.width, layer.metrics);
+        // Another glyph of the line, when nothing of this one is under the pointer.
+        if (onPickAround && !hitNode(sp) && !hitAnchor(sp) && hitFill(toWorld(sp.x, sp.y)) === null) {
+          const other = glyphUnder(around, toWorld(sp.x, sp.y), layer.width, layer.metrics);
           if (other) { onPickAround(other); return; }
-          const beside = controls && neighbours ? [neighbours.left, neighbours.right].flatMap((g, i) =>
-            g.type === "glyph" ? [{ name: g.name, x: i === 0 ? -g.width : layer.width, y: 0, width: g.width }] : []) : [];
-          const letter = glyphUnder(beside, toWorld(sp.x, sp.y), layer.width, layer.metrics);
-          if (letter && onOpenGlyph) { onOpenGlyph(letter.name); return; }
         }
         // A picked shape opens to its points: the handles go and nodes can be picked.
         if (boxFor === selection && hitFill(toWorld(sp.x, sp.y)) !== null) {
@@ -429,7 +429,11 @@ export function EditorCanvas({
           if (seg) { setSelection(pathNodeKeys(paths, seg.pi)); return; }
           // Double-clicking a component opens its base glyph (Handbook 9.1.5).
           const c = editingBackground ? null : hitComponent(toWorld(sp.x, sp.y));
-          if (c !== null && comps[c] && onOpenGlyph) onOpenGlyph(comps[c].base);
+          if (c !== null && comps[c] && onOpenGlyph) { onOpenGlyph(comps[c].base); return; }
+          // A spacing letter opens only when nothing of this glyph, and no guide, was hit.
+          if (hitFill(toWorld(sp.x, sp.y)) !== null) return;
+          const letter = glyphUnder(spacing, toWorld(sp.x, sp.y), layer.width, layer.metrics);
+          if (letter) onOpenGlyph?.(letter.name);
           return;
         }
         const [pi, ni] = parseKey(hit);
@@ -566,9 +570,7 @@ export function EditorCanvas({
       {/* The rest of the line of text */}
       <g transform={world} pointerEvents="none">
         {around.map((g) => <path key={`${g.line}:${g.index}`} d={g.svg} transform={`translate(${g.x} ${g.y})`} className="context-glyph" />)}
-        {controls && neighbours && [neighbours.left, neighbours.right].map((g, i) => (
-          g.type === "glyph" && <path key={i} d={g.svg} transform={`translate(${i === 0 ? -g.width : layer.width} 0)`} className="context-glyph" />
-        ))}
+        {spacing.map((g, i) => <path key={i} d={g.svg} transform={`translate(${g.x} ${g.y})`} className="context-glyph" />)}
       </g>
       {showMetrics && around.map((g) => {
         const at = toScreen(g.x + g.width / 2, g.y + layer.metrics.descender);
