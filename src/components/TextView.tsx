@@ -6,7 +6,6 @@ import { locationToDesign } from "../lib/axisMap";
 import { ColorGlyph } from "./ColorGlyph";
 import { TextGlyphList } from "./TextGlyphList";
 import { useZoomKeys, ZOOM_FACTOR } from "../lib/useZoomKeys";
-import { LeftRail } from "./LeftRail";
 import { wrapRows } from "../lib/onboarding";
 import { allSamples, loadGroups, onSamplesChanged, stepSample } from "../lib/samples";
 import { SAMPLE_COMMAND } from "../lib/sampleCommands";
@@ -17,7 +16,6 @@ import { SHORTCUT_ACTIONS, effectiveShortcut, findTextShortcut } from "../lib/sh
 import { formatDistance, loadMeasureLine, measureSpans, saveMeasureLine } from "../lib/measureLine";
 import { glyphText, groupMates, pairGroups, placeAround } from "../lib/lineEdit";
 import type { LineText } from "./LineTab";
-import { useNewLayout } from "../lib/mode";
 import { PairsToCheck, useUnkerned, type CheckPair } from "./PairsToCheck";
 import { SuggestedSpacing } from "./SuggestedSpacing";
 import { Segmented } from "./ui/Segmented";
@@ -267,7 +265,6 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
   const preset = useSyncExternalStore(subscribePreset, loadPreset);
   const [text, setText] = useState(startText ?? FIRST_TEXT);
   const inputRef = useRef<HTMLInputElement>(null);
-  const newLayout = useNewLayout();
   // What "Words" brings back after a spacing string.
   const words = useRef(FIRST_TEXT);
   const spaceWith = (to: string | null) => {
@@ -321,14 +318,14 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
   }, [rawLayout, wrapWidth, vertical, kernOff]);
   const [drag, setDrag] = useState<Drag | null>(null);
   const layout = useMemo(() => (settled && drag ? { ...settled, lines: settled.lines.map((ln, li) => dragged(ln, li, drag)) } : settled), [settled, drag]);
-  const [size, setSize] = useState(newLayout ? 240 : 140);
+  const [size, setSize] = useState(240);
   const resize = (factor: number) => setSize((s) => Math.round(Math.min(1000, Math.max(24, s * factor))));
-  const zoomRef = useZoomKeys((step) => (step ? resize(ZOOM_FACTOR ** step) : setSize(newLayout ? 240 : 140)), { enabled: active && !editing });
+  const zoomRef = useZoomKeys((step) => (step ? resize(ZOOM_FACTOR ** step) : setSize(240)), { enabled: active && !editing });
   // The new layout tucks the glyph list away until it is asked for (SMO-536).
   const [listOpen, setListOpen] = useState(() => localStorage.getItem("kernest.wordsGlyphs") === "1");
   const showList = (on: boolean) => { localStorage.setItem("kernest.wordsGlyphs", on ? "1" : "0"); setListOpen(on); };
   useEffect(() => {
-    if (!active || !newLayout || listOpen) return;
+    if (!active || listOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f") return;
       e.preventDefault();
@@ -337,7 +334,7 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, newLayout, listOpen]);
+  }, [active, listOpen]);
   const [cursor, setCursor] = useState<Cursor>({ line: 0, pos: 1 });
   const line = layout?.lines[cursor.line] ?? [];
   const before = line[cursor.pos - 1];
@@ -649,7 +646,7 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
     });
     // The gap wins: kerned letters' boxes overlap there.
     const onGap = best > 0 && best < carets.length - 1 && Math.abs(carets[best].x1 - x) <= GRAB_EDGE;
-    const inside = newLayout && !vertical && !onGap ? geom.rows[line].cells.findIndex((c) => x > c.box.x + GRAB_EDGE && x < c.box.x + c.box.w - GRAB_EDGE && y >= c.box.y && y <= c.box.y + c.box.h) : -1;
+    const inside = !vertical && !onGap ? geom.rows[line].cells.findIndex((c) => x > c.box.x + GRAB_EDGE && x < c.box.x + c.box.w - GRAB_EDGE && y >= c.box.y && y <= c.box.y + c.box.h) : -1;
     const letter = layout.lines[line][inside];
     if (letter?.type === "glyph") {
       setCursor({ line, pos: inside });
@@ -859,7 +856,7 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
   const similarNote = !pair ? "" : leftOf && rightOf ? t("Also moves every letter in the {left} group with every letter in the {right} group.", { left: leftOf, right: rightOf })
     : rightOf ? t("Also moves {glyph} with every letter in the {group} group.", { glyph: pair.left.name, group: rightOf })
     : t("Also moves every letter in the {group} group with {glyph}.", { group: leftOf ?? "", glyph: pair.right.name });
-  const unkerned = useUnkerned(masterId, version, newLayout && active);
+  const unkerned = useUnkerned(masterId, version, active);
   // The pair last added after the words, so the next one takes its place.
   const added = useRef("");
   const pickPair = (p: CheckPair) => {
@@ -887,22 +884,7 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
     return () => { live = false; };
   }, [mateNames, masterId, location, direction, version, onError]);
 
-  // The cursor's line at reading size, on a solid ground.
-  const sample = useMemo(() => {
-    const items = layout?.lines[cursor.line] ?? [];
-    let x = 0;
-    const paths: { d: string; x: number }[] = [];
-    for (const i of visualOrder(items.map((it) => it.rtl), paraRtl)) {
-      const it = items[i];
-      const kernBy = it.type === "glyph" && !kernOff ? it.kern : 0;
-      if (it.rtl) x += kernBy;
-      if (it.type === "glyph" && it.svg) paths.push({ d: it.svg, x });
-      x += it.type === "glyph" ? it.width : MISSING_WIDTH;
-      if (!it.rtl) x += kernBy;
-    }
-    return { paths, width: Math.max(x, 1) };
-  }, [layout, cursor.line, paraRtl, kernOff]);
-  const changedOptions = shapeOn || previewing || kernPreview !== "on" || (newLayout && direction !== "ltr");
+  const changedOptions = shapeOn || previewing || kernPreview !== "on" || direction !== "ltr";
   const canvasChecks = (
     <>
         <label className="check-row k-caption"><input type="checkbox" checked={showMetrics} onChange={(e) => setShowMetrics(e.target.checked)} /> {t("Metrics")}</label>
@@ -929,55 +911,37 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
       ))}
     </fieldset>
   );
-  const sizeSlider = (
-    <>
-      <input type="range" min={24} max={320} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={t("Text size")} className="size-slider" />
-      <span className="k-caption muted zoom">{size} px</span>
-    </>
-  );
 
   return (
     <div className="textview" ref={zoomRef}>
-      {!newLayout && <LeftRail parts={["glyphs"]} />}
-      {active && (!newLayout || listOpen) && <TextGlyphList masterId={masterId} version={version} current={current?.name}
+      {active && listOpen && <TextGlyphList masterId={masterId} version={version} current={current?.name}
         onPick={(g) => { setText((old) => `${old}${g.character?.trim() && g.character !== "/" ? g.character : `/${g.name} `}`); setCursor({ line: Number.MAX_SAFE_INTEGER, pos: Number.MAX_SAFE_INTEGER }); }} />}
       <div className="text-main">
       {picking && active && <SamplePicker groups={sampleGroups} current={text} onPick={setText} onClose={() => setPicking(false)} />}
-      <div className={`toolbar${newLayout ? " space-bar" : ""}`} role="toolbar" aria-label={t("Text tools")}>
-        {newLayout && modes}
-        <input ref={inputRef} className="text-input" value={text} dir="auto" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (newLayout && e.key === "Enter" && !e.nativeEvent.isComposing && !shapeOn && direction === "ltr" && unkerned.length) pickPair(unkerned[(unkerned.findIndex((p) => p.key === pairKey) + 1) % unkerned.length]); }} aria-label={t("Sample text")} placeholder={t("Type text, or /glyphname")} spellCheck={false} />
-        {newLayout && (
-          <fieldset className="space-strings" aria-label={t("Spacing strings")}>
+      <div className={`toolbar space-bar`} role="toolbar" aria-label={t("Text tools")}>
+        {modes}
+        <input ref={inputRef} className="text-input" value={text} dir="auto" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && !shapeOn && direction === "ltr" && unkerned.length) pickPair(unkerned[(unkerned.findIndex((p) => p.key === pairKey) + 1) % unkerned.length]); }} aria-label={t("Sample text")} placeholder={t("Type text, or /glyphname")} spellCheck={false} />
+        <fieldset className="space-strings" aria-label={t("Spacing strings")}>
             {[null, ...SPACING_STRINGS].map((p) => {
               const on = p === null ? !SPACING_STRINGS.includes(text) : p === text;
               return <button key={p ?? "words"} type="button" className={`chip-btn${on ? " is-selected" : ""}`} aria-pressed={on} onClick={() => spaceWith(p)}>{p ?? t("Words")}</button>;
             })}
           </fieldset>
-        )}
         <select className="select" aria-label={t("Sample strings")} value="" onChange={(e) => e.target.value && setText(e.target.value)}>
-          <option value="">{newLayout ? t("Samples") : t("Samples…")}</option>
+          <option value="">{t("Samples")}</option>
           {sampleGroups.map((g, i) => <optgroup key={i} label={g.name}>{g.strings.map((p, j) => <option key={j} value={p}>{p}</option>)}</optgroup>)}
         </select>
-        {!newLayout && <>
-          {stepButtons}
-          <span className="toolbar-sep" />
-          {directions}
-        </>}
-        {newLayout && <>
-          <span className="spacer" />
-          <span className="k-caption muted space-hint">{t("Drag a letter or a gap")}</span>
-          <button type="button" className="btn btn-secondary btn-sm" aria-pressed={listOpen} title={t("Ctrl+F · Enter takes the first match")} onClick={() => showList(!listOpen)}>{t("Glyphs")}</button>
-        </>}
+        <span className="spacer" />
+        <span className="k-caption muted space-hint">{t("Drag a letter or a gap")}</span>
+        <button type="button" className="btn btn-secondary btn-sm" aria-pressed={listOpen} title={t("Ctrl+F · Enter takes the first match")} onClick={() => showList(!listOpen)}>{t("Glyphs")}</button>
         <div className="feat-picker" ref={featRef}>
           <button type="button" className={`btn btn-secondary btn-sm${changedOptions ? " is-on" : ""}`} aria-expanded={featOpen} aria-haspopup="true" onClick={() => setFeatOpen(!featOpen)}>{t("Options")}</button>
           {featOpen && (
             <fieldset className="feat-pop text-options" aria-label={t("Text options")}>
-              {newLayout && <>
-                <span className="k-overline muted">{t("Writing direction")}</span>
-                {directions}
-                <span className="k-overline muted">{t("Sample strings")}</span>
-                <div className="row">{stepButtons}</div>
-              </>}
+              <span className="k-overline muted">{t("Writing direction")}</span>
+              {directions}
+              <span className="k-overline muted">{t("Sample strings")}</span>
+              <div className="row">{stepButtons}</div>
               <span className="k-overline muted">{t("Kerning preview")}</span>
         <select className="select" aria-label={t("Kerning preview")} value={kernPreview} onChange={(e) => setKernPreview(e.target.value as KerningPreview)}
           title={t("No kerning sets the text without kerning and turns the kerning shortcuts off. Locked keeps the spacing fixed so only kerning changes.")}>
@@ -1002,10 +966,6 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
             </label>
           ))}
         </div>
-              {!newLayout && <>
-              <span className="k-overline muted">{t("On the canvas")}</span>
-              {canvasChecks}
-              </>}
               <span className="k-overline muted">{t("Feature preview")}</span>
               {!featView ? (
                 <p className="k-caption muted">{t("Feature preview needs the desktop app.")}</p>
@@ -1037,17 +997,11 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
             </fieldset>
           )}
         </div>
-        {!newLayout && <>
-          <span className="spacer" />
-          {sizeSlider}
-        </>}
       </div>
       <div className="text-stage">
-      {newLayout && (
-        <EditToolbar tool="select" selectShape="rect" preset={preset} onSelectShape={() => {}} onText={() => inputRef.current?.focus()}
+      <EditToolbar tool="select" selectShape="rect" preset={preset} onSelectShape={() => {}} onText={() => inputRef.current?.focus()}
           onTool={(tool) => { if (tool !== "select") editWith(tool); }}
           extra={<ViewControls toggles={[]} showSidebar={false} showPreview={false} zoom={size / 1000} onZoom={resize} onFit={fitText}>{canvasChecks}</ViewControls>} />
-      )}
       {!text.trim() && (
         <div className="empty text-empty">
           <span className="text-empty-cursor" aria-hidden="true" />
@@ -1092,11 +1046,11 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
                   const ox = (drag?.kind === "lsb" || drag?.kind === "shift") && it.type === "glyph" && it.name === drag.name ? cell.ox + drag.delta * scale : cell.ox;
                   return it.type === "glyph" ? (
                     <g key={i}>
-                      {newLayout && current === it && <rect x={b.x} y={b.y} width={b.w} height={b.h} className="space-current" />}
+                      {current === it && <rect x={b.x} y={b.y} width={b.w} height={b.h} className="space-current" />}
                       {showMetrics && <rect x={b.x} y={b.y} width={b.w} height={b.h} className="sb-box" />}
-                      {newLayout && !vertical && it.lsb !== null && <rect x={b.x + GRAB_EDGE} y={b.y} width={Math.max(0, b.w - 2 * GRAB_EDGE)} height={b.h} className="letter-grab" />}
+                      {!vertical && it.lsb !== null && <rect x={b.x + GRAB_EDGE} y={b.y} width={Math.max(0, b.w - 2 * GRAB_EDGE)} height={b.h} className="letter-grab" />}
                       {showMetrics && !vertical && (
-                        <LineMetrics below={newLayout} box={ownSpan(b, row.cells)} lsb={it.lsb} width={it.width} rsb={it.rsb} />
+                        <LineMetrics below box={ownSpan(b, row.cells)} lsb={it.lsb} width={it.width} rsb={it.rsb} />
                       )}
                       {it.svg ? (<>
                         {it.color?.length ? (
@@ -1178,7 +1132,7 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
                   <>
                     <line x1={caret.x1} x2={caret.x2} y1={caret.y1} y2={caret.y2} className="text-cursor" />
                     {pairKern && !kernOff && ln[cursor.pos]?.type === "glyph" && (
-                      <g transform={`translate(${caret.x1} ${newLayout ? by - asc * scale - 16 : by - desc * scale + 22})`} className="kern-drag" onMouseDown={(e) => dragKern(e, li, cursor.pos - 1)}>
+                      <g transform={`translate(${caret.x1} ${by - asc * scale - 16})`} className="kern-drag" onMouseDown={(e) => dragKern(e, li, cursor.pos - 1)}>
                         <title>{t("Drag to kern · {keys} for 1 unit", { keys: `${keysOf("text-kern-decrease")} / ${keysOf("text-kern-increase")}` })}</title>
                         {(() => {
                           const value = pairKern.kern === 0 ? "0" : pairKern.kern > 0 ? `+${pairKern.kern}` : String(pairKern.kern);
@@ -1282,20 +1236,20 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
         )}
       </footer>
       </div>
-      <aside className={`text-inspector${newLayout ? " words-panel" : ""}`} aria-label={t("Spacing")}>
+      <aside className={`text-inspector words-panel`} aria-label={t("Spacing")}>
         {shapeOn ? (
           <p className="k-body muted">{t("Feature preview · spacing edits are paused: turn off Shape preview to edit")}</p>
         ) : !current ? (
           <p className="k-body muted">{t("Click between two letters to kern them, or next to one to space it.")}</p>
         ) : (
           <>
-            <header className={newLayout && pair ? "words-head" : "text-inspector-head"}>
-              <span className="k-title">{!pair ? current.name : newLayout ? t("{left} and {right}", { left: pair.left.name, right: pair.right.name }) : `${pair.left.name}  ${pair.right.name}`}</span>
-              {newLayout && pair
+            <header className={pair ? "words-head" : "text-inspector-head"}>
+              <span className="k-title">{!pair ? current.name : t("{left} and {right}", { left: pair.left.name, right: pair.right.name })}</span>
+              {pair
                 ? <NumField label={t("Kern")} value={kernOff ? null : pair.left.kern} disabled={previewing || kernOff} onCommit={(v) => kern(pair.left, pair.right, () => v)} />
                 : <span className="k-caption muted">{pair ? t("Space between these two letters") : current.unicode ? `U+${current.unicode}` : ""}</span>}
             </header>
-            {newLayout && pair && hasGroups && (
+            {pair && hasGroups && (
               <section className="kern-apply-row">
                 {excepted ? <p className="k-caption muted">{t("This pair already has an exception: changing the value edits it.")}</p> : (
                   <>
@@ -1313,26 +1267,8 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
                 )}
               </section>
             )}
-            {!newLayout && pair && (
-              <section className="text-inspector-section">
-                <h3 className="k-body-strong">{t("Kerning")}</h3>
-                <NumField label={t("Value")} value={kernOff ? null : pair.left.kern} disabled={previewing || kernOff} onCommit={(v) => kern(pair.left, pair.right, () => v)} />
-                {hasGroups && excepted && <p className="k-caption muted">{t("This pair already has an exception: changing the value edits it.")}</p>}
-                {hasGroups && !excepted && (
-                  <fieldset className="kern-apply" disabled={previewing || kernOff}>
-                    <legend className="k-caption muted">{t("Apply to")}</legend>
-                    {applyTo.slice(0, 2).map((m) => <ApplyChoice key={m.id} name={applyName} choice={m} checked={mode === m.id} onPick={() => setChoice({ pair: pairKey, mode: m.id })} />)}
-                    <details open={mode === "leftException" || mode === "rightException" ? true : undefined}>
-                      <summary className="k-caption">{t("More exceptions")}</summary>
-                      {applyTo.slice(2).map((m) => <ApplyChoice key={m.id} name={applyName} choice={m} checked={mode === m.id} onPick={() => setChoice({ pair: pairKey, mode: m.id })} />)}
-                    </details>
-                  </fieldset>
-                )}
-              </section>
-            )}
             <section className="text-inspector-section">
               <h3 className="k-body-strong">{t("Spacing of {glyph}", { glyph: current.name })}</h3>
-              {!newLayout && neighbourFields}
               <div className="text-inspector-row">
           {vertical ? (<>
             <NumField label={t("TSB")} value={current.tsb} disabled={current.tsb === null || previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "tsb", v)} />
@@ -1340,9 +1276,9 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
             <NumField label={t("BSB")} value={current.bsb} disabled={current.bsb === null || previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "bsb", v)} />
             <NumField label={t("Origin")} value={current.vOrigin} disabled={previewing || spacingLocked} onCommit={(v) => setVertical(current.name, "origin", v)} />
           </>) : (<>
-            <NumField short={newLayout ? t("L|side") : undefined} label={t("Left")} value={current.lsb} disabled={current.lsb === null || previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "lsb", v)} />
-            <NumField short={newLayout ? t("W|width") : undefined} label={t("Width")} value={current.width} disabled={previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "width", v)} />
-            <NumField short={newLayout ? t("R|side") : undefined} label={t("Right")} value={current.rsb} disabled={current.rsb === null || previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "rsb", v)} />
+            <NumField short={t("L|side")} label={t("Left")} value={current.lsb} disabled={current.lsb === null || previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "lsb", v)} />
+            <NumField short={t("W|width")} label={t("Width")} value={current.width} disabled={previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "width", v)} />
+            <NumField short={t("R|side")} label={t("Right")} value={current.rsb} disabled={current.rsb === null || previewing || spacingLocked} onCommit={(v) => setMetric(current.name, "rsb", v)} />
           </>)}
               </div>
               <div className="text-inspector-row">
@@ -1354,34 +1290,21 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
                   <GroupField label={t("Right group")} value={current.rightGroup} disabled={previewing} onCommit={(v) => setGroups(current.name, current.leftGroup, v)} />
                 </>)}
               </div>
-              {newLayout && !vertical && neighbours.length > 0 && (
+              {!vertical && neighbours.length > 0 && (
                 <details className="words-sides">
                   <summary className="k-caption">{t("Kerning on both sides")}</summary>
                   {neighbourFields}
                 </details>
               )}
             </section>
-            {!newLayout && !vertical && sample.paths.length > 0 && (
-              <section className="text-inspector-section">
-                <h3 className="k-body-strong">{t("Preview")}</h3>
-                <svg className="text-inspector-preview" viewBox={`0 ${-asc} ${sample.width} ${asc - desc}`}>
-                  <title>{text}</title>
-                  {sample.paths.map((g, i) => <path key={i} d={g.d} transform={`translate(${g.x} 0) scale(1 -1)`} />)}
-                </svg>
-              </section>
-            )}
           </>
         )}
-        {newLayout && (
-          <>
-            {!shapeOn && direction === "ltr" && <PairsToCheck pairs={unkerned} current={pairKey} metrics={{ ascender: asc, descender: desc }} masterId={masterId} onPick={pickPair} onUse={(pairs) => run(() => backend.applyKerningSuggestions(masterId, pairs), "kerned")} />}
-            {!shapeOn && direction === "ltr" && <SuggestedSpacing key={masterId} masterId={masterId} version={version} metrics={{ ascender: asc, descender: desc }} onUse={(list) => run(() => backend.applySpacingSuggestions(masterId, list), "spaced")} />}
-            <footer className="words-foot">
-              <button type="button" className="link-btn" onClick={onOpenPairs}>{t("All kerning pairs")}</button>
-              <button type="button" className="link-btn" onClick={onHelp}>? {t("Help")}</button>
-            </footer>
-          </>
-        )}
+          {!shapeOn && direction === "ltr" && <PairsToCheck pairs={unkerned} current={pairKey} metrics={{ ascender: asc, descender: desc }} masterId={masterId} onPick={pickPair} onUse={(pairs) => run(() => backend.applyKerningSuggestions(masterId, pairs), "kerned")} />}
+          {!shapeOn && direction === "ltr" && <SuggestedSpacing key={masterId} masterId={masterId} version={version} metrics={{ ascender: asc, descender: desc }} onUse={(list) => run(() => backend.applySpacingSuggestions(masterId, list), "spaced")} />}
+          <footer className="words-foot">
+            <button type="button" className="link-btn" onClick={onOpenPairs}>{t("All kerning pairs")}</button>
+            <button type="button" className="link-btn" onClick={onHelp}>? {t("Help")}</button>
+          </footer>
       </aside>
     </div>
   );

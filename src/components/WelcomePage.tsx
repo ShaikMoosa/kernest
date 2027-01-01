@@ -7,7 +7,6 @@ import { loadPreset, PRESETS, savePreset, subscribePreset } from "../lib/preset"
 import type { ThemePref } from "../lib/theme";
 import { AddIcon, FolderIcon } from "./Icons";
 import { Segmented } from "./ui/Segmented";
-import type { StartAction } from "./WelcomeDialog";
 
 interface Props {
   appearance: Appearance;
@@ -19,6 +18,7 @@ interface Props {
 
 const icon = (d: ReactNode) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">{d}</svg>;
 
+export type StartAction = "new" | "open" | "sample" | "import";
 /** The new layout's Welcome: one page, what to start with and how to set Kernest up (SMO-542). */
 export function WelcomePage({ appearance, theme, language, onAppearance, onComplete }: Props) {
   const [experience, setExperience] = useState<"beginner" | "experienced">("beginner");

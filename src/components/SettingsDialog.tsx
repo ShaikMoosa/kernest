@@ -6,9 +6,8 @@ import { UserSettings } from "./UserSettings";
 import { UpdateSettings } from "./UpdateSettings";
 import type { ThemePref } from "../lib/theme";
 import { shortcutFromEvent } from "../lib/shortcuts";
-import { shortcutRows } from "../lib/shortcutRows";
 import { ShortcutsPage } from "./ShortcutsPage";
-import { NO_SHORTCUT, type MenuAction } from "../lib/menuActions";
+import { type MenuAction } from "../lib/menuActions";
 import { quietScripts, setQuietScripts } from "../lib/scriptConsole";
 import { PresetPicker } from "./PresetPicker";
 import { CloseIcon, SearchIcon } from "./Icons";
@@ -21,8 +20,10 @@ import { GlyphDataSettings } from "./GlyphDataSettings";
 interface Props {
   /** The tab to open on (Help › Keyboard Shortcuts, Window › Plugin Manager). */
   initialTab?: Tab;
-  /** The new layout's full page instead of the dialog: the app holds which page is shown. */
-  page?: { onTab: (tab: Tab) => void; onboarding: Onboarding; onOnboarding: (next: Onboarding) => Promise<void> };
+  /** A full page instead of the window (a font is open): the app holds which page is shown. */
+  page?: { onTab: (tab: Tab) => void };
+  onboarding: Onboarding;
+  onOnboarding: (next: Onboarding) => Promise<void>;
   settings: Settings;
   theme: ThemePref;
   language: Lang;
@@ -52,14 +53,12 @@ interface Props {
 export type Tab = "appearance" | "editor" | "user" | "updates" | "samples" | "glyphdata" | "plugins" | "shortcuts" | "python";
 
 /** S44 · Settings: plug-ins, keyboard shortcuts and the Python runtime. */
-export function SettingsDialog({ settings, theme, language, updateInfo, onAppearance, onUser, onToggleUpdates, onToggleBeta, onCheckUpdates, plugins, scripts, onClose, onSetPluginEnabled, onSetShortcut, onResetShortcuts, menuActions, onSetPythonPath, onOpenPluginsFolder, onReloadPlugins, onGlyphDataReloaded, initialTab, page }: Props) {
+export function SettingsDialog({ settings, theme, language, updateInfo, onAppearance, onUser, onToggleUpdates, onToggleBeta, onCheckUpdates, plugins, scripts, onClose, onSetPluginEnabled, onSetShortcut, onResetShortcuts, menuActions, onSetPythonPath, onOpenPluginsFolder, onReloadPlugins, onGlyphDataReloaded, initialTab, page, onboarding, onOnboarding }: Props) {
   const [own, setOwn] = useState<Tab>(initialTab ?? "appearance");
   const tab = page ? initialTab ?? "appearance" : own;
   const setTab = page ? page.onTab : setOwn;
   const [find, setFind] = useState("");
   const isPage = !!page;
-  const [shortcutQuery, setShortcutQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "custom" | "menu" | "command">("all");
   const [recording, setRecording] = useState<string | null>(null);
   const [quiet, setQuiet] = useState(quietScripts);
   const [python, setPython] = useState<PythonInfo | null>(null);
@@ -94,17 +93,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
     return () => { cancelled = true; };
   }, [settings.pythonPath]);
 
-  const listed = () => {
-    const q = shortcutQuery.trim().toLowerCase();
-    return shortcutRows(settings.shortcuts, menuActions, scripts).filter((a) => {
-      if (filter === "custom" && settings.shortcuts[a.id] === undefined) return false;
-      if (filter === "menu" && a.kind !== "menu") return false;
-      if (filter === "command" && a.kind !== "command") return false;
-      return !q || a.label.toLowerCase().includes(q) || a.current.toLowerCase().includes(q) || a.group.toLowerCase().includes(q);
-    });
-  };
-
-  const tabs: readonly { id: Tab; label: string }[] = settingsTabs(!!page);
+  const tabs: readonly { id: Tab; label: string }[] = settingsTabs();
 
   // "Find a setting": the pages whose name or settings hold what was typed.
   const query = find.trim().toLowerCase();
@@ -136,9 +125,8 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
 
   const panel = (
     <>
-          {tab === "appearance" && !page && <AppearanceSettings appearance={settings.appearance} theme={theme} language={language} onChange={onAppearance} />}
-          {tab === "appearance" && page && <LookSettings appearance={settings.appearance} theme={theme} language={language} onChange={onAppearance} onboarding={page.onboarding} onOnboarding={page.onOnboarding} onOpenPage={setTab} />}
-          {tab === "editor" && <AppearanceSettings editorOnly appearance={settings.appearance} theme={theme} language={language} onChange={onAppearance} />}
+          {tab === "appearance" && <LookSettings appearance={settings.appearance} theme={theme} language={language} onChange={onAppearance} onboarding={onboarding} onOnboarding={onOnboarding} onOpenPage={setTab} />}
+          {tab === "editor" && <AppearanceSettings appearance={settings.appearance} onChange={onAppearance} />}
           {tab === "user" && <UserSettings user={settings.user} onChange={onUser} />}
           {tab === "updates" && <UpdateSettings enabled={settings.updates.enabled} info={updateInfo} onToggle={onToggleUpdates} beta={settings.updates.beta} onBeta={onToggleBeta} onCheck={onCheckUpdates} />}
           {tab === "samples" && <SampleStringsSettings />}
@@ -166,60 +154,13 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
                   </li>
                 ))}
               </ul>
-              {page && (
-                <>
-                  <h4 className="k-label">{t("Scripts")}</h4>
+                                <h4 className="k-label">{t("Scripts")}</h4>
                   {scripts.length === 0 && <p className="k-caption muted">{t("No scripts found.")}</p>}
                   <ul className="settings-list">{scripts.map((s) => <li key={s.path} className="settings-item"><span className="k-label"><bdi>{s.name}</bdi></span></li>)}</ul>
-                </>
-              )}
             </>
           )}
-          {tab === "shortcuts" && !page && <PresetPicker />}
-          {tab === "shortcuts" && page && <ShortcutsPage shortcuts={settings.shortcuts} menuActions={menuActions} scripts={scripts} recording={recording} onRecord={setRecording} onSetShortcut={onSetShortcut} onResetShortcuts={onResetShortcuts} />}
-          {tab === "shortcuts" && !page && (
-            <>
-              <div className="settings-row">
-                <div className="segmented" role="group" aria-label={t("Show")}>
-                  {([["all", t("All")], ["custom", t("Customized")], ["menu", t("Menu")], ["command", t("Commands")]] as const).map(([id, label]) => (
-                    <button key={id} type="button" className={`segment${filter === id ? " is-selected" : ""}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
-                  ))}
-                </div>
-                <label className="search shortcut-search">
-                  <SearchIcon size={14} />
-                  <input placeholder={t("Search actions")} value={shortcutQuery} onChange={(e) => setShortcutQuery(e.target.value)} aria-label={t("Search actions")} />
-                </label>
-                <span className="spacer" />
-                <button type="button" className="btn btn-secondary" onClick={onResetShortcuts}>{t("Reset All")}</button>
-              </div>
-              <p className="k-caption muted">{t("Click Change, then press the keys. Escape cancels.")}</p>
-              <ul className="settings-list shortcut-list">
-                {listed().map((a, i, all) => {
-                  const overridden = settings.shortcuts[a.id] !== undefined;
-                  return (
-                    <Fragment key={a.id}>
-                      {all[i - 1]?.group !== a.group && <li className="shortcut-group k-caption muted">{a.group}</li>}
-                      <li className="settings-item shortcut-item">
-                        <span className="k-label">{a.label}</span>
-                        {a.taken && <span className="k-caption muted">{t("Already used by {action}, which comes first.", { action: a.taken })}</span>}
-                        <span className="spacer" />
-                        {recording === a.id ? (
-                          <span className="shortcut-recording k-label">{t("Press keys…")}</span>
-                        ) : (
-                          <kbd className="shortcut-keys">{a.current || "—"}</kbd>
-                        )}
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRecording(recording === a.id ? null : a.id)}>
-                          {recording === a.id ? t("Cancel") : t("Change")}
-                        </button>
-                        {a.current && <button type="button" className="icon-btn" aria-label={t("Remove the shortcut of {action}", { action: a.label })} title={t("Remove shortcut")} onClick={() => onSetShortcut(a.id, NO_SHORTCUT)}><CloseIcon /></button>}
-                        {overridden && <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSetShortcut(a.id, "")}>{t("Reset")}</button>}
-                      </li>
-                    </Fragment>
-                  );
-                })}
-              </ul>
-            </>
-          )}
+          {tab === "shortcuts" && !page && <PresetPicker label={t("Start from")} />}
+          {tab === "shortcuts" && <ShortcutsPage shortcuts={settings.shortcuts} menuActions={menuActions} scripts={scripts} recording={recording} onRecord={setRecording} onSetShortcut={onSetShortcut} onResetShortcuts={onResetShortcuts} />}
           {tab === "python" && (
             <>
               <p className="k-caption muted">{t("Scripts and plug-ins run in Python. Kernest bundles its own; you can point it at another install.")}</p>

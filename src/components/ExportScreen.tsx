@@ -1,5 +1,5 @@
 // The new layout's Export screen (SMO-540): where the font will be used, the files that
-// makes, and what happens afterwards. It does what the Export dialog does, through useExport.
+// makes, and what happens afterwards. The work is in useExport.
 import { useEffect, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { backend, errorMessage, isTauri, type DocStatus, type ExportedFile, type ExportFormats, type PlannedFile, type UfoExportReport } from "../lib/backend";

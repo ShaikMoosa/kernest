@@ -191,11 +191,11 @@ export interface MenuContext {
   setFamily: React.Dispatch<React.SetStateAction<FamilyReport | null>>;
   setPickMasters: React.Dispatch<React.SetStateAction<boolean>>;
   openSettingsAt: (tab?: Tab | undefined) => void;
-  /** The new layout's Files page; absent in the old layout. */
+  /** The Files page. */
   openFiles?: () => void;
-  /** The new layout's Plug-ins page; absent when the window is used instead. */
+  /** The Plug-ins page; absent with no font open, when the window is used instead. */
   openPlugins?: () => void;
-  /** The new layout's Help page; absent in the old layout. */
+  /** The Help page. */
   openHelp?: () => void;
   status: DocStatus;
   inGlyph: boolean;

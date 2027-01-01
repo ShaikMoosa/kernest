@@ -75,7 +75,7 @@ interface Options {
   variableAlone?: boolean;
 }
 
-/** What the Export dialog and the Export screen know and do. */
+/** What the Export screen knows and does. */
 export function useExport({ fontPath, version, onChanged, onExported, variableAlone = false }: Options) {
   const [info, setInfo] = useState<FontInfo | null>(null);
   const [variable, setVariable] = useState(true);

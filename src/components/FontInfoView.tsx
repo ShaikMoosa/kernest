@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { askUser } from "../lib/confirm";
-import { useNewLayout, useSimpleMode } from "../lib/mode";
+import { useSimpleMode } from "../lib/mode";
 import { HeightsDrawing } from "./HeightsDrawing";
 import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type GlyphSummary, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VirtualMaster, type NamedMetric, type Zone, type TtDeltas, type TtStem, type TtZone } from "../lib/backend";
 import { designBounds, designToUser, hasMap, userToDesign } from "../lib/axisMap";
@@ -18,7 +18,7 @@ import { StylesPage } from "./font/StylesPage";
 import { ColoursPage } from "./font/ColoursPage";
 import { TechHead } from "./font/TechHead";
 import { MetricsPage } from "./font/MetricsPage";
-import { DateField, FamilyNameFields, Field, NameField, TokensHelp, UpmFields, VersionField } from "./font/fields";
+import { Field } from "./font/fields";
 import { FieldError, LINE_SPACING, num } from "../lib/fontFields";
 
 import { t, tn, translateMessage } from "../lib/i18n";
@@ -763,7 +763,6 @@ function TtSettings({ params, masters, onSave }: { params: CustomParameter[]; ma
 export function FontInfoView({ version: fontVersion, onScreen = true, group, onGroup: setGroup, asked, askedFind, onFound, onChanged, onError, onGenerateInstances, onImportFeatures, glyphs }: Props) {
   const version = useShownVersion(fontVersion, onScreen);
   const simple = useSimpleMode();
-  const newLayout = useNewLayout();
   const [picked, setPicked] = useState(0);
   const [info, setInfo] = useState<FontInfo | null>(null);
   const [settingsFilter, setSettingsFilter] = useState(askedFind);
@@ -787,10 +786,10 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
       const values = [...el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].map((i) => i.value).join(" ");
       // The new layout also finds a field by what only its tooltip or screen reader name says,
       // and a whole page by its name, old or new.
-      const names = !newLayout ? "" : [el, ...el.querySelectorAll("[aria-label], [placeholder], [title], [data-find]")]
+      const names = [el, ...el.querySelectorAll("[aria-label], [placeholder], [title], [data-find]")]
         .map((e) => `${e.getAttribute("aria-label") ?? ""} ${e.getAttribute("placeholder") ?? ""} ${e.getAttribute("title") ?? ""} ${e.getAttribute("data-find") ?? ""}`).join(" ");
       el.hidden = !`${el.textContent ?? ""} ${values} ${names}`.toLowerCase().includes(q)
-        && !(newLayout && namesPage(el.dataset.group ?? "", q));
+        && !(namesPage(el.dataset.group ?? "", q));
     }
     // A font without the thing asked for would show a blank page.
     if (noneRef.current) noneRef.current.hidden = !q || !!root.querySelector("[data-group]:not([hidden])");
@@ -805,8 +804,6 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
   const setAxes = (v: Axis[] | null) => { drafts.current.axes = v; setAxesState(v); };
   const setInstances = (v: Instance[] | null) => { drafts.current.instances = v; setInstState(v); };
   const setVariableFonts = (v: VariableFontSetting[] | null) => { drafts.current.variableFonts = v; setVfState(v); };
-  // The style being dragged in the list.
-  const draggedInstance = useRef<number | null>(null);
   const [adding, setAdding] = useState<{ name: string; copyFrom: string; location: Location } | null>(null);
   // The "Add from font…" dialog: a picked source and its per-master compatibility report.
   const [foreign, setForeign] = useState<{ path: string; previews: ForeignMasterPreview[] } | null>(null);
@@ -877,21 +874,16 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
     }
   };
 
-  // "Heights and lines" is the new layout's; the old one keeps those numbers with the masters.
-  // Each layout files some settings elsewhere, so a page asked for by the other's name still opens.
-  const moved: Record<string, string> = newLayout
-    ? { axes: "masters", params: "tech", other: "tech" }
-    : { lines: "masters", order: "other", tech: "other", colours: "other" };
+  // Older names of pages still open the page that now holds them.
+  const moved: Record<string, string> = { axes: "masters", params: "tech", other: "tech" };
   const page = moved[group] ?? group;
   const counts: Partial<Record<string, number>> = {
-    axes: info.axes.length,
     masters: info.masters.length,
     exports: info.instances.length + info.variableFonts.length,
-    params: info.customParameters.length,
   };
 
   const pages = (ids?: readonly string[]) => {
-    const all = infoGroups(newLayout).map(({ id, label }) => ({ id, label, count: counts[id] })).filter(({ id, count }) => !(simple && id === "params" && !count));
+    const all = infoGroups().map(({ id, label }) => ({ id, label, count: counts[id] }));
     return ids ? ids.flatMap((id) => all.filter((p) => p.id === id)) : all;
   };
 
@@ -935,7 +927,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
     </div>
   );
   // One style's settings; the new Styles page asks for the less common ones only.
-  const changeInstances = newLayout ? commitInstances : setInstances;
+  const changeInstances = commitInstances;
   const instanceEditor = (it: Instance, i: number, full: boolean) => {
     const patch = (p: Partial<Instance>) => changeInstances(curInst().map((x, j) => (j === i ? { ...x, ...p } : x)));
     const link = it.styleLink;
@@ -1059,14 +1051,14 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
 
   return (
     <FieldError.Provider value={onError}>
-    <div className={`fontinfo${newLayout ? " is-new" : ""}`}>
+    <div className={`fontinfo is-new`}>
       <nav className="fi-nav" aria-label={t("Font settings sections")}>
-        <h1 className="fi-title">{newLayout ? t("Font") : t("Font settings")}</h1>
+        <h1 className="fi-title">{t("Font")}</h1>
         <label className="search fi-filter">
           <SearchIcon />
-          <input placeholder={newLayout ? t("Find a setting") : t("Filter settings")} value={settingsFilter} onChange={(e) => setSettingsFilter(e.target.value)} aria-label={newLayout ? t("Find a setting") : t("Filter settings")} />
+          <input placeholder={t("Find a setting")} value={settingsFilter} onChange={(e) => setSettingsFilter(e.target.value)} aria-label={t("Find a setting")} />
         </label>
-        {(newLayout ? navGroups() : [null]).map((set) => (
+        {navGroups().map((set) => (
           <Fragment key={set?.label ?? "all"}>
             {set && <span className="k-overline muted">{set.label}</span>}
             {pages(set?.ids).map(({ id, label, count }) => (
@@ -1089,70 +1081,19 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
           </div>
         )}
 
-        {newLayout && (
-          <div ref={noneRef} className="fi-none" hidden>
+        <div ref={noneRef} className="fi-none" hidden>
             <p className="k-body">{t("No setting in this font matches “{query}”.", { query: settingsFilter.trim() })}</p>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSettingsFilter("")}>{t("Show the page")}</button>
           </div>
-        )}
-        {newLayout ? <DetailsPage info={info} apply={apply} /> : (
-          <>
-            <section className="fi-section" data-group="general" aria-labelledby="fi-general">
-              <h2 id="fi-general" className="k-subtitle">{t("General")}</h2>
-              <p className="k-caption muted">{t("Names and numbers that go into the exported font.")}</p>
-              <div className="fi-row fi-row-top">
-                <label className="info-field"><span className="k-caption muted">{t("Family name")}</span>
-                  <FamilyNameFields info={info} apply={apply} width={260} />
-                </label>
-                <label className="info-field"><span className="k-caption muted">{t("Units per em")}</span>
-                  <UpmFields info={info} apply={apply} />
-                  </label>
-                <DateField value={info.date ?? null} onCommit={(v) => apply(() => backend.setFontDate(v))} />
-                <label className="info-field"><span className="k-caption muted">{t("Version")}</span>
-                  <VersionField info={info} apply={apply} />
-                </label>
-              </div>
-              <h3 className="k-body-strong fi-group">{t("Credits and licence")}</h3>
-              <div className="fi-grid">
-                {([
-                  ["designer", "Designer", 200],
-                  ["designerUrl", "Designer URL", 240],
-                  ["manufacturer", "Manufacturer", 200],
-                  ["manufacturerUrl", "Manufacturer URL", 240],
-                  ["copyright", "Copyright", 280],
-                  ["vendorId", "Vendor ID", 96],
-                  ["license", "License", 280],
-                  ["licenseUrl", "License URL", 240],
-                  ["trademark", "Trademark", 240],
-                ] as const).map(([key, en, width]) => { const label = t(en); return (
-                  <NameField key={key} info={info} apply={apply} id={key} label={label} width={width} />
-                ); })}
-              </div>
-            </section>
+        <DetailsPage info={info} apply={apply} />
 
-            <section className="fi-section" data-group="general" aria-labelledby="fi-texts">
-              <h2 id="fi-texts" className="k-subtitle">{t("Description and sample")}</h2>
-              <div className="fi-grid is-single">
-                {([
-                  ["description", "Description", 320],
-                  ["sampleText", "Sample text", 320],
-                ] as const).map(([key, en, width]) => { const label = t(en); return (
-                  <NameField key={key} info={info} apply={apply} id={key} label={label} width={width} />
-                ); })}
-              </div>
-              <p className="k-caption muted">{t("These names go into the exported font's name table. Leave a field empty to leave it out.")}</p>
-              <TokensHelp />
-            </section>
-          </>
-        )}
+        <MetricsPage info={info} apply={apply} version={version} together={together} onTogether={setTogether}
+          onMore={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />
 
-        {newLayout && <MetricsPage info={info} apply={apply} version={version} together={together} onTogether={setTogether}
-          onMore={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />}
+        <TechHead masters={info.masters} onMasters={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />
+        {(!simple || !!info.cid) && <CidSection info={info} apply={apply} group="tech" />}
 
-        {newLayout && <TechHead masters={info.masters} onMasters={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />}
-        {(!simple || !!info.cid) && <CidSection info={info} apply={apply} group={newLayout ? "tech" : "general"} />}
-
-        <section className="fi-section" data-group={newLayout ? "masters" : "axes"} aria-labelledby="fi-axes">
+        <section className="fi-section" data-group="masters" aria-labelledby="fi-axes">
           <div className="fi-head">
             <h2 id="fi-axes" className="k-subtitle">{t("Axes")}</h2>
             <span className="spacer" />
@@ -1583,95 +1524,10 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
           )}
         </section>
 
-        {newLayout ? (
-          <StylesPage info={info} list={instDraft} picked={picked} onPick={setPicked} onChange={commitInstances} version={version}
+        <StylesPage info={info} list={instDraft} picked={picked} onPick={setPicked} onChange={commitInstances} version={version}
             onAsMaster={(it) => apply(() => backend.addMasterAtInstance(it.name, it.location))} onGenerate={onGenerateInstances}
             onAxes={() => { setGroup("axes"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}
             expert={(it, i) => instanceEditor(it, i, false)} />
-        ) : (
-        <section className="fi-section" data-group="exports" aria-labelledby="fi-instances">
-          <div className="fi-head">
-            <h2 id="fi-instances" className="k-subtitle">{t("Styles (instances)")}</h2>
-            <span className="spacer" />
-            <button className="btn btn-secondary btn-sm" disabled={instDraft.length === 0}
-              title={t("Interpolate one master per instance and open them as a new unsaved font.")}
-              onClick={onGenerateInstances}>
-              {t("Generate as New Font")}
-            </button>
-            <button className="btn btn-secondary btn-sm" disabled={info.axes.length === 0} title={info.axes.length === 0 ? t("Add an axis first") : undefined}
-              onClick={() => { setPicked(instDraft.length); setInstances([...instDraft, { name: t("Instance {n}", { n: instDraft.length + 1 }), location: Object.fromEntries(info.axes.map((a) => [a.tag, designBounds(a)[1]])), export: true }]); }}>
-              <AddIcon size={14} /> {t("Add instance")}
-            </button>
-            <button className="btn btn-secondary btn-sm" disabled={info.axes.length === 0} title={info.axes.length === 0 ? t("Add an axis first") : t("One instance at each master that doesn't have one yet")}
-              onClick={() => {
-                const at = (loc: Location) => info.axes.map((a) => loc[a.tag]).join(" ");
-                const taken = new Set(instDraft.map((i) => at(i.location)));
-                const added = info.masters.filter((m) => !taken.has(at(m.location))).map((m) => ({ name: m.name, location: { ...m.location }, export: true }));
-                if (!added.length) return;
-                setPicked(instDraft.length);
-                setInstances([...instDraft, ...added]);
-              }}>
-              {t("Add for each master")}
-            </button>
-          </div>
-          {instDraft.length > 0 && (
-            <ul className="fi-style-list" aria-label={t("Styles (instances)")}>
-              {instDraft.map((it, i) => (
-                <li key={i}>
-                  <button type="button" draggable className={`list-item${i === Math.min(picked, instDraft.length - 1) ? " is-selected" : ""}`} aria-pressed={i === Math.min(picked, instDraft.length - 1)} onClick={() => setPicked(i)}
-                    onDragStart={(e) => { draggedInstance.current = i; e.dataTransfer.setData("text/plain", String(i)); }}
-                    onDragOver={(e) => { if (draggedInstance.current !== null) e.preventDefault(); }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const from = draggedInstance.current;
-                      draggedInstance.current = null;
-                      if (from === null || from === i) return;
-                      const next = [...curInst()];
-                      const [moved] = next.splice(from, 1);
-                      next.splice(i, 0, moved);
-                      setPicked(i);
-                      setInstances(next);
-                    }}>
-                    <span>{it.name}</span>
-                    <span className="list-meta">{Object.values(it.location).map((v) => Math.round(v)).join(" · ")}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {instDraft.length > 1 && (
-            <div className="fi-row">
-              {([[-1, t("Move up")], [1, t("Move down")]] as const).map(([step, label]) => {
-                const i = Math.min(picked, instDraft.length - 1);
-                return (
-                  <button key={step} type="button" className="btn btn-secondary btn-sm" disabled={i + step < 0 || i + step >= instDraft.length}
-                    onClick={() => { const next = [...curInst()]; [next[i], next[i + step]] = [next[i + step], next[i]]; setPicked(i + step); setInstances(next); }}>{label}</button>
-                );
-              })}
-            </div>
-          )}
-          {instDraft.length > 0 && (
-            <div className="fi-row">
-              <button type="button" className="btn btn-secondary btn-sm" disabled={info.axes.length === 0}
-                title={t("Adds a master here, with the outlines the font interpolates at this instance")}
-                onClick={async () => {
-                  const it = instDraft[Math.min(picked, instDraft.length - 1)];
-                  await apply(() => backend.addMasterAtInstance(it.name, it.location));
-                }}>{t("Instance as master")}</button>
-            </div>
-          )}
-          {instDraft.length === 0 ? (
-            <p className="k-caption muted">{t("No instances. Instances are the named styles (e.g. SemiBold) that get exported.")}</p>
-          ) : instDraft.map((it, i) => (i === Math.min(picked, instDraft.length - 1) ? instanceEditor(it, i, true) : null))}
-          {instances && (
-            <div className="fi-actions">
-              <span className="spacer" />
-              <button className="btn btn-secondary btn-sm" onClick={() => setInstances(null)}>{t("Discard")}</button>
-              <button className="btn btn-primary btn-sm" onClick={async () => { const list = drafts.current.instances; if (list && await apply(() => backend.setInstances(list))) setInstances(null); }}>{t("Apply instances")}</button>
-            </div>
-          )}
-        </section>
-        )}
 
         <section className="fi-section" data-group="exports" aria-labelledby="fi-variable">
           <div className="fi-head">
@@ -1802,9 +1658,9 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
         </section>
 
         <div className="fi-group-wrap" data-group="features"><FeaturesSection version={version} onChanged={onChanged} onError={onError}
-          cards={newLayout ? { masterId: info.masters[0]?.id ?? "", unitsPerEm: info.unitsPerEm, onImport: onImportFeatures, find: settingsFilter, onLoaded: refilter } : undefined} /></div>
+          cards={{ masterId: info.masters[0]?.id ?? "", unitsPerEm: info.unitsPerEm, onImport: onImportFeatures, find: settingsFilter, onLoaded: refilter }} /></div>
 
-        <section className="fi-section" data-group={newLayout ? "order" : "other"} aria-labelledby="fi-order">
+        <section className="fi-section" data-group="order" aria-labelledby="fi-order">
           <div className="fi-head">
             <h2 id="fi-order" className="k-subtitle">{t("Glyph order")}</h2>
             <span className="k-caption muted">{t("The order glyphs export in. One name per line; .notdef is always first.")}</span>
@@ -1850,7 +1706,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
           />}
         </section>
 
-        <section className="fi-section" data-group={newLayout ? "tech" : "params"} aria-labelledby="fi-params">
+        <section className="fi-section" data-group="tech" aria-labelledby="fi-params">
           <div className="fi-head">
             <h2 id="fi-params" className="k-subtitle">{t("Custom parameters")}</h2>
             <span className="k-caption muted">{t("Settings from a Glyphs source. They're kept with the font and written back by Save As .glyphs. Kernest applies the OS/2 and post table ones (fsType, panose, unicodeRanges, codePageRanges, isFixedPitch, strikeout, subscript and superscript), Export sbix Table, SBIX to SVG, Color Layers to SVG, Export COLR Table, Color Palette for CPAL and Color Palette for SVG when it exports; it keeps the others without using them. Masters can have their own under Masters › Parameters.")}</span>
@@ -1884,10 +1740,10 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
           )}
         </section>
 
-        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-hinting">
+        <section className="fi-section" data-group="tech" aria-labelledby="fi-hinting">
           <div className="fi-head">
             <h2 id="fi-hinting" className="k-subtitle">{t("Hinting")}</h2>
-            <span className="k-caption muted">{t("TrueType autohinting on export (TTF and WOFF2). Turn it on in the Export dialog.")}</span>
+            <span className="k-caption muted">{t("TrueType autohinting on export (TTF and WOFF2). Turn it on on the Export screen.")}</span>
           </div>
           <div className="fi-row">
             {([
@@ -2027,7 +1883,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
           <p className="k-caption muted">{t("Zones and stems under Masters guide PostScript hinting. For TrueType, ttfautohint ignores manual zones it can't use.")}</p>
         </section>
 
-        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-grid">
+        <section className="fi-section" data-group="tech" aria-labelledby="fi-grid">
           <div className="fi-head">
             <h2 id="fi-grid" className="k-subtitle">{t("Grid")}</h2>
             <span className="k-caption muted">{t("Snap points to a grid while drawing and dragging. Spacing 0 turns the grid off.")}</span>
@@ -2052,7 +1908,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
           </div>
         </section>
 
-        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-keys">
+        <section className="fi-section" data-group="tech" aria-labelledby="fi-keys">
           <div className="fi-head">
             <h2 id="fi-keys" className="k-subtitle">{t("Keyboard increments")}</h2>
             <span className="k-caption muted">{t("How far the arrow keys move a selection in the edit view, in font units.")}</span>
@@ -2071,7 +1927,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
           </div>
         </section>
 
-        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-switches">
+        <section className="fi-section" data-group="tech" aria-labelledby="fi-switches">
           <div className="fi-head">
             <h2 id="fi-switches" className="k-subtitle">{t("Components and names")}</h2>
           </div>
@@ -2087,7 +1943,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
           </label>
         </section>
 
-        <section className="fi-section" data-group={newLayout ? "tech" : "other"} aria-labelledby="fi-glyphs-version">
+        <section className="fi-section" data-group="tech" aria-labelledby="fi-glyphs-version">
           <div className="fi-head">
             <h2 id="fi-glyphs-version" className="k-subtitle">{t(".glyphs format")}</h2>
             <span className="k-caption muted">{t("The version .glyphs files are saved in. Saving warns about anything the version can't hold.")}</span>
@@ -2102,67 +1958,10 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
           </label>
         </section>
 
-        {newLayout ? (
-          <ColoursPage info={info} glyphs={glyphs} onSave={(palettes) => apply(() => backend.setPalettes(palettes))} perMaster={perMaster}
+        <ColoursPage info={info} glyphs={glyphs} onSave={(palettes) => apply(() => backend.setPalettes(palettes))} perMaster={perMaster}
             cell={(value, label, onCommit) => <ColorCell value={value} label={label} onCommit={onCommit} />} />
-        ) : (
-        <section className="fi-section" data-group="other" aria-labelledby="fi-palettes">
-          <div className="fi-head">
-            <h2 id="fi-palettes" className="k-subtitle">{t("Colour palettes")}</h2>
-            <span className="k-caption muted">{t("Colours for colour layers (COLR and CPAL). Palette 1 is the default; others, such as one for dark backgrounds, have the same number of colours.")}</span>
-            <span className="spacer" />
-            {info.palettes.length > 0 && (
-              <button className="btn btn-secondary btn-sm" onClick={() => apply(() => backend.setPalettes(info.palettes.map((p) => [...p, "#000000ff"])))}>
-                <AddIcon size={14} /> {t("Add colour")}
-              </button>
-            )}
-            <button className="btn btn-secondary btn-sm" onClick={() => apply(() => backend.setPalettes(
-              info.palettes.length ? [...info.palettes, [...info.palettes[0]]] : [["#e63946ff", "#1d3557ff"]],
-            ))}>
-              <AddIcon size={14} /> {t("Add palette")}
-            </button>
-          </div>
-          {info.palettes.length === 0 ? (
-            <p className="k-caption muted">{t("No palettes. Add one to draw colour glyphs: then use + Colour in the glyph editor.")}</p>
-          ) : (
-            <table className="fi-table">
-              <thead><tr>
-                <th>{t("Colour")}</th>
-                {info.palettes.map((_, p) => (
-                  <th key={p}>
-                    {t("Palette {n}", { n: p + 1 })}
-                    {p > 0 && (
-                      <button className="icon-btn" aria-label={t("Remove palette {n}", { n: p + 1 })} title={t("Remove palette {n}", { n: p + 1 })}
-                        onClick={() => apply(() => backend.setPalettes(info.palettes.filter((_, j) => j !== p)))}><CloseIcon size={12} /></button>
-                    )}
-                  </th>
-                ))}
-                <th aria-label={t("Actions")} />
-              </tr></thead>
-              <tbody>
-                {info.palettes[0].map((_, c) => (
-                  <tr key={c}>
-                    <td className="k-caption muted">{c + 1}</td>
-                    {info.palettes.map((pal, p) => (
-                      <td key={p}>
-                        <ColorCell value={pal[c]} label={t("Palette {p}, colour {c}", { p: p + 1, c: c + 1 })}
-                          onCommit={(v) => apply(() => backend.setPalettes(info.palettes.map((q, j) => (j === p ? q.map((x, k) => (k === c ? v : x)) : q))))} />
-                      </td>
-                    ))}
-                    <td>
-                      <button className="icon-btn" aria-label={t("Remove colour {n}", { n: c + 1 })} title={t("Remove colour {n}", { n: c + 1 })} disabled={info.palettes[0].length === 1}
-                        onClick={() => apply(() => backend.setPalettes(info.palettes.map((q) => q.filter((_, k) => k !== c))))}><CloseIcon size={14} /></button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {perMaster}
-        </section>
-        )}
       </div>
-      {newLayout && page === "general" && !settingsFilter.trim() && <DetailsAside info={info} version={version} onError={onError} />}
+      {page === "general" && !settingsFilter.trim() && <DetailsAside info={info} version={version} onError={onError} />}
     </div>
     {foreign && (
       <ForeignMasterDialog path={foreign.path} previews={foreign.previews} axes={info.axes}

@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { CloseIcon } from "./Icons";
 import { errorMessage, type Milestone, type Onboarding } from "../lib/backend";
 import { t } from "../lib/i18n";
-import { useNewLayout } from "../lib/mode";
 
 const STEPS = [
   { title: "Double-click a glyph to start drawing", text: "Every glyph lives in the Glyphs tab. Open a glyph to work on its outline.", target: '.glyph-cell[data-glyph="A"], .glyph-cell[data-glyph="n"], .glyph-cell, .glyph-list-row, .board-card[data-glyph="A"], .board-card[data-glyph="n"], .board-card', view: "Glyphs" },
@@ -51,8 +50,7 @@ const focusOnOpen = (el: HTMLButtonElement | null) => el?.focus();
  *  with the current step behind it. Steps move on when the person does the action. */
 export function GuidedTour({ onboarding, onChange, onNavigate, editing }: { onboarding: Onboarding; onChange: (next: Onboarding) => Promise<void>; onNavigate: (step: number) => void; editing: boolean }) {
   const current = onboarding.tourStep;
-  const newLayout = useNewLayout();
-  const steps = newLayout ? NEW_STEPS : STEPS;
+  const steps = NEW_STEPS;
   const step = steps[current];
   const [open, setOpen] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
@@ -123,7 +121,7 @@ export function GuidedTour({ onboarding, onChange, onNavigate, editing }: { onbo
             <progress max={6} value={count} aria-label={t("Getting-started progress")} />
             <ul className="tour-list">{CHECKLIST.map((item) => {
               const ok = onboarding.completed.includes(item.id);
-              return <li key={item.id} className={ok ? "is-complete" : ""}><span className="checklist-mark"><span className="sr-only">{ok ? t("Completed") : t("Not completed")}</span>{ok && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 12 4 4L19 6" /></svg>}</span><span>{t((newLayout && NEW_LABELS[item.id]) || item.label)}</span>{!ok && <button type="button" className="btn btn-link" onClick={() => show(item.step)}>{t("Show me")}</button>}</li>;
+              return <li key={item.id} className={ok ? "is-complete" : ""}><span className="checklist-mark"><span className="sr-only">{ok ? t("Completed") : t("Not completed")}</span>{ok && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 12 4 4L19 6" /></svg>}</span><span>{t((NEW_LABELS[item.id]) || item.label)}</span>{!ok && <button type="button" className="btn btn-link" onClick={() => show(item.step)}>{t("Show me")}</button>}</li>;
             })}</ul>
             <section className="tour-step" aria-labelledby="tour-title">
               <p className="k-caption muted">{t("Step {step} of 6 · {view}", { step: current + 1, view: t(step.view) })}</p>
