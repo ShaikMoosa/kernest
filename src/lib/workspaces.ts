@@ -22,3 +22,19 @@ export function workspaceOf(active: string | null, editing: boolean, infoGroup: 
 export function glyphToDraw(selection: string[], glyphs: string[]): string | undefined {
   return selection.find((name) => glyphs.includes(name)) ?? (glyphs.includes("n") ? "n" : glyphs[0]);
 }
+
+/** Pages have no tab in the new layout: the top bar leads to them and away (as the artboards draw it). */
+const PAGES = new Set(["settings", "files", "plugins", "scripts", "help", "export", "info", "kerning", "groups", "preview"]);
+
+/** The tabs the bar shows: glyph and text tabs. */
+export const stripTabs = (tabs: string[]): string[] => tabs.filter((id) => !PAGES.has(id));
+
+/** The tab to show once `closed` is gone, never a page; none is the Glyphs view.
+ *  A glyph tab hands over to its neighbour in the bar, a page to the tab opened before it. */
+export function tabAfterClose(tabs: string[], closed: string): string | null {
+  const bar = stripTabs(tabs);
+  const i = bar.indexOf(closed);
+  if (i < 0) return stripTabs(tabs.slice(0, tabs.indexOf(closed))).at(-1) ?? null;
+  const next = bar.filter((id) => id !== closed);
+  return next[Math.min(i, next.length - 1)] ?? null;
+}

@@ -12,6 +12,7 @@
     "check:i18n": "node scripts/check-i18n.mjs",
     "test:ui:build": "tauri build --debug --no-bundle --config src-tauri/tauri.uitest.conf.json",
     "test:ui": "node --test \"ui-tests/*.test.mjs\"",
+    "shots": "node ui-tests/shots.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },
