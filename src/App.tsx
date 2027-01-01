@@ -2555,7 +2555,7 @@ export default function App() {
                 onStructureChanged((await backend.pasteSpecial(mode, targets, glyphs, bases, parts)).status);
                 setToast({ kind: "info", text: tn(glyphs.length, "Pasted {n} glyph", "Pasted {n} glyphs") });
               }} />
-          ) : undefined} onNotice={(text) => setToast({ kind: "info", text })} onRightPanel={setGlyphsPanel} glyphActions={{
+          ) : undefined} onNotice={(text) => setToast({ kind: "info", text })} onRightPanel={setGlyphsPanel} onHelp={() => openSettingsAt("shortcuts")} onSelectMaster={(id) => { backend.fontView(id).then(show, fail); }} glyphActions={{
             copy: (names) => { copyGlyphsToClipboard(names).then((n) => setToast({ kind: "info", text: tn(n, "Copied {n} glyph", "Copied {n} glyphs") }), fail); },
             paste: () => {
               readGlyphClipboard().then(async (clip) => {

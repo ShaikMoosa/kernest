@@ -716,3 +716,22 @@ test("the list fits the window, and Yes switches a glyph's export", { timeout: 1
   await eventually(async () => assert.equal(await toggle.innerText(), "No"));
   assert.deepEqual(app.errors, []);
 });
+
+test("the Board groups letters by shape, and its menu adds glyphs", async () => {
+  const app = await launch();
+  const p = app.page;
+  try {
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await openSample(p);
+    await p.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+    await p.getByRole("button", { name: "Board", exact: true }).click();
+    assert.deepEqual((await p.locator(".board-heading h3").allTextContents()).slice(0, 2), ["Straight capitals", "Round and diagonal"]);
+    assert.equal(await p.getByRole("checkbox", { name: "Only this master" }).isDisabled(), true, "one master, nothing to keep changes to");
+    await p.getByRole("button", { name: "Actions", exact: true }).click();
+    await p.getByRole("menuitem", { name: "+ Add glyphs" }).click();
+    await p.getByRole("dialog").waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

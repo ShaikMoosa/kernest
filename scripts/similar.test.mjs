@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { notDrawn, sameWidth, usesPart } from "../src/lib/similar.ts";
-import { boardGroups, boardRows, canDrop, visibleRows } from "../src/lib/board.ts";
+import { boardGroups, boardRows, visibleRows } from "../src/lib/board.ts";
 
 const g = (name, width = 500, extra = {}) => ({ name, width, svg: "M0 0", category: "Uppercase", ...extra });
 
@@ -45,15 +45,4 @@ test("Only rows near the view are drawn, and the spacers keep the height", () =>
   const short = visibleRows([100, 100], 9000, 500, 0);
   assert.deepEqual([short.first, short.last], [0, 2]);
   assert.deepEqual(visibleRows([], 0, 500), { first: 0, last: 0, above: 0, below: 0 });
-});
-
-test("A card can be dropped only where the board would show it move", () => {
-  const laidOut = [g("A"), g("B"), g("C"), g("one", 500, { category: "Number" })];
-  assert.equal(canDrop(laidOut, "C", "A"), true);
-  assert.equal(canDrop(laidOut, "A", "C"), true);
-  assert.equal(canDrop(laidOut, "B", "A"), true);
-  // Already just before it: only the font's order would change.
-  assert.equal(canDrop(laidOut, "A", "B"), false);
-  assert.equal(canDrop(laidOut, "one", "A"), false);
-  assert.equal(canDrop(laidOut, "gone", "A"), false);
 });

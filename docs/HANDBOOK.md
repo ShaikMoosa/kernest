@@ -202,7 +202,7 @@ With glyphs selected, the panel on the right changes all of them at once, each a
 
 ### Board and Select similar
 
-**Board** sits beside **Grid** and **List**. It shows each glyph large, with its baseline, x-height, cap height and width lines, grouped by kind. **−** and **+** at the top change the size. Click, Ctrl+click and Shift+click select, double-click or Enter opens, and the right-click menu and the bar of actions work as in the grid. Drag a card onto another in the same group to move it before that one in the glyph order; to move a glyph past another group, use the grid or list.
+**Board** sits beside **Grid** and **List**. It shows each glyph large, grouped by shape: straight capitals, round and diagonal capitals, the other capitals, the main small letters and the rest of them, then the other kinds. The card under the pointer shows its baseline, x-height, cap height and width lines. **−** and **+** at the bottom change the size, and **+ Add glyphs** is in the **⋯** menu at the top. The left panel has **Select similar**; the masters, where clicking a name switches to it and the eye beside another master shows its shapes faintly behind the glyphs; **Only this master**, which keeps your changes out of the other masters; and, under **More**, the to-do lists, languages, colours and filters. Click, Ctrl+click and Shift+click select, double-click or Enter opens, and the right-click menu and the bar of actions work as in the grid. Drag a card onto another in the same group to move it before that one in the glyph order; to move a glyph past another group, use the grid or list. Letters with a set place in a shape group can't be dragged.
 
 **Select similar**, in the **⋯** menu beside **Add Glyphs…**, adds to the selection from the whole font:
 

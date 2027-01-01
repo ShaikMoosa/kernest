@@ -3285,3 +3285,34 @@ select.fi-param-add:not([multiple]):not([size]) { width: auto; min-width: 220px;
 /* As drawn: no word over the pictures, and the dividers only while over the headings. */
 .glyph-list-head > span.list-th { font-size: 0; }
 .glyph-list-head:not(:hover) .list-resize:not(:focus-visible) { border-color: transparent; }
+
+/* The Board as drawn: no title bar, a grey canvas, solid letters. */
+.fontview.is-board > .grid-area { position: relative; }
+.board-float { position: absolute; z-index: 4; top: 5px; inset-inline-end: 24px; display: flex; align-items: center; gap: var(--k-space-8); }
+.board-float .segmented { box-shadow: var(--k-shadow-m); }
+.fontview.is-board .board-zoom { position: absolute; z-index: 3; bottom: var(--k-space-16); left: 50%; transform: translateX(-50%); padding: 4px; border: 1px solid var(--k-border-default); border-radius: 10px; background: var(--k-bg-surface); box-shadow: var(--k-shadow-l); }
+.fontview.is-board .glyph-bar { bottom: 72px; }
+.grid-area:has(> .glyph-bar) > .glyph-board { padding-bottom: 128px; }
+.glyph-board { padding-top: 5px; padding-bottom: 72px; background: var(--k-bg-hover); }
+.board-heading, .board-row { margin-inline: auto; position: relative; }
+.board-heading { padding-bottom: 10px; }
+.board-heading h3 { font-size: 14px; }
+.board-row.is-framed::before { content: ""; position: absolute; top: 0; bottom: 0; inset-inline: -9px; border-inline: 1px dashed var(--k-accent-default); pointer-events: none; }
+.board-row.is-framed.is-top::before { top: -6px; border-top: 1px dashed var(--k-accent-default); border-start-start-radius: 8px; border-start-end-radius: 8px; }
+.board-row.is-framed.is-bottom::before { bottom: 6px; border-bottom: 1px dashed var(--k-accent-default); border-end-start-radius: 8px; border-end-end-radius: 8px; }
+.board-card { position: relative; z-index: 1; }
+.board-art .board-outline { fill: var(--k-text-primary); fill-opacity: 1; stroke: none; }
+.board-card.is-selected .board-outline { fill: var(--k-editor-outline); fill-opacity: 0.1; stroke: var(--k-editor-outline); stroke-width: 1; }
+.board-card.is-selected .board-art { border-width: 2px; box-shadow: none; }
+/* The lines show on the card under the pointer. */
+.board-card:not(:hover) .board-line { display: none; }
+.board-art .glyph-placeholder { color: var(--k-text-muted); opacity: 0.55; }
+.board-art .board-ghost { fill: none; stroke: var(--k-accent-default); stroke-width: 1; stroke-opacity: 0.55; vector-effect: non-scaling-stroke; }
+.side-buttons { display: flex; flex-direction: column; gap: var(--k-space-8); padding: 0 var(--k-space-12) var(--k-space-8); }
+.side-buttons .btn { justify-content: flex-start; }
+.board-master { display: flex; align-items: center; gap: var(--k-space-4); }
+.board-master .list-item { flex: 1; min-width: 0; }
+.board-master .icon-btn.is-on { color: var(--k-accent-default); }
+.board-only { display: flex; align-items: center; gap: var(--k-space-8); padding: var(--k-space-6) var(--k-space-12); }
+.side-more > summary { padding: var(--k-space-8) var(--k-space-12); cursor: pointer; font: 600 12px/16px var(--k-font-ui); }
+.board-help { align-self: flex-start; margin: var(--k-space-8) var(--k-space-12); }
