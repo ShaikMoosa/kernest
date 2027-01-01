@@ -111,7 +111,7 @@ export function DrawSelectionBar({ paths, selection, comps, compSel, view, size,
     const one = chosen.length === 1 ? chosen[0] : null;
     label = t("Component");
     actions = [
-      ...(one !== null ? [{ id: "swap", label: t("Swap"), disabled: comps[one].locked, onSelect: () => onSwap(one) }] : []),
+      ...(one !== null ? [{ id: "swap", label: `${t("Swap")} ▾`, disabled: comps[one].locked, onSelect: () => onSwap(one) }] : []),
       ...(one !== null && onEditPart ? [{ id: "edit", label: t("Edit part"), onSelect: () => onEditPart(comps[one].base) }] : []),
       flip,
       { id: "separate", label: t("Make separate"), onSelect: () => onDecompose(chosen) },

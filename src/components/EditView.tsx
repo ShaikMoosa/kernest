@@ -1702,13 +1702,18 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
     const narrow = window.matchMedia(NARROW).matches, sideBySide = splitAt.current.cols > 1;
     const below = sideBySide ? NARROW_SPLIT_HEAD_SPACE : NARROW_HEAD_SPACE;
     const top = narrow ? below : sideBySide ? SPLIT_HEAD_SPACE : 0;
-    const free = Math.max(m.h - TOOLBAR_SPACE - top, 100);
-    const h = (ascender - descender) * 1.15;
+    // Marks above the ascender (or below the descender) are fitted too.
+    const ink = svgBounds(pathsToSvg(l.paths) + l.componentSvg);
+    const high = Math.max(ascender, ink?.maxY ?? ascender), low = Math.min(descender, ink?.minY ?? descender);
+    // A mark up there also needs room over it for the bar of a picked part.
+    const head = top + (high > ascender ? 60 : 0);
+    const free = Math.max(m.h - TOOLBAR_SPACE - head, 100);
+    const h = (high - low) * 1.15;
     const w = Math.max(l.width, 200) * 1.6;
     // Side by side, the glyph fits and centres in the column being edited.
     const colW = m.w / splitAt.current.cols;
     const s = Math.min(free / h, colW / w);
-    autoView.current = { s, ox: splitAt.current.col * colW + colW / 2 - (l.width * s) / 2, oy: top + free / 2 + ((ascender + descender) / 2) * s };
+    autoView.current = { s, ox: splitAt.current.col * colW + colW / 2 - (l.width * s) / 2, oy: head + free / 2 + ((high + low) / 2) * s };
     setView(autoView.current);
   }, []);
 
@@ -3932,9 +3937,10 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   // The right panel's sections, placed one way in each layout (SMO-534).
   /** Whole shapes alone are picked: the panel as the Shape drawing has it. */
   const shapeMode = selection.size > 1 && !compSel.size && !anchorSel.size && !selGuide && !editingBackground && wholeShapes(paths, selection);
-  const positionSection = (<>
+  const positionFields = (partMore?: boolean) => (<>
         {hasSelection && (
           <PositionSection
+            partMore={partMore}
             selGuide={selGuide}
             guideSel={guideSel}
             currentLayer={currentLayer}
@@ -3966,6 +3972,9 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           />
         )}
   </>);
+  const positionSection = positionFields();
+  /** One picked part has its own drawn order of sections. */
+  const partView = !!oneComp && !editingBackground;
   const alignSection = (<>
         {(selection.size > 0 || compSel.size > 0 || anchorSel.size > 0) && !editingBackground && (
           <AlignSection
@@ -4297,6 +4306,11 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           around={around}
           boxFor={boxShown ? selection : null}
           pointMode={selection.size > 0 && !wholeShapes(paths, selection)}
+          onPartTransform={(i, transform) => {
+            const next = comps.map((c, j) => (j === i ? { ...c, transform, dx: 0, dy: 0, align: false } : c));
+            setComps(next);
+            commit(paths, next);
+          }}
           onSpacing={(change) => (change.lsb !== undefined ? setMetric("lsb", change.lsb) : setMetric("width", change.width))}
           wrapRef={wrapRef}
           hitGuide={hitGuide}
@@ -4573,6 +4587,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           onSelectShape={setSelectShape} onAddComponent={() => setPicking(true)}
           extra={<>{addButton}<span className="toolbar-sep" aria-hidden="true" />{viewControls}</>} />
         {adding && <AddMenu groups={addGroups()} onClose={() => setAdding(false)} />}
+        {partView && <p className="effect-mode part-mode k-caption muted">{t("{glyph} · made from {parts}", { glyph, parts: comps.length === 2 ? t("{a} and {b}", { a: comps[0].base, b: comps[1].base }) : comps.map((c) => c.base).join(", ") })}</p>}
         {colourPaint && colourPaint.type !== "solid" && <p className="effect-mode k-caption muted">{t("{glyph} · {name} layer · drag the two dots to turn the gradient", { glyph, name: colourName })}</p>}
         <p className="k-caption canvas-status">
           <span className="status-first">
@@ -4663,7 +4678,8 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
             onSwap={() => setReplacing([...compSel][0])} onEdit={onOpenGlyph && (() => onOpenGlyph(oneComp.base))}
             onSeparate={() => decomposeSelected([...compSel])} onAnchor={(a) => setComponentAnchor([...compSel][0], a)}
             onStretch={(values) => setComponentSmart([...compSel][0], values)}
-            onBuilt={(s, n) => { onStructureChanged?.(s); onWarning?.(tn(n, "Built {n} glyph.", "Built {n} glyphs.")); }} onError={onError} />
+            onBuilt={(s, n) => { onStructureChanged?.(s); onWarning?.(tn(n, "Built {n} glyph.", "Built {n} glyphs.")); }} onError={onError}
+            position={showInfo && <>{positionSection}<AlignSection layer={layer} runAlign={runAlign} showAlignGhost={showAlignGhost} alignTo={alignTo} setAlignTo={setAlignTo} part="align" /></>} />
         )}
         {!hasSelection && !colourPaint && (!!layer.smartAxes?.length || /^_(smart|part)\./.test(glyph)) && (
           <div className="stretch-add">
@@ -4686,7 +4702,12 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
             {effectsOpen && <EffectCards effects={effects} />}
           </LineSection>
         )}
-        {!shapeMode && !pointMode && ((showInfo && hasSelection) || (picked && !editingBackground)) && (
+        {partView && effects && (
+          <LineSection title={t("Effects")} summary={t("round, offset, extrude…")} addLabel={t("Add an effect")} expanded={effectsOpen} onAdd={() => setEffectsOpen((o) => !o)}>
+            {effectsOpen && <EffectCards effects={effects} />}
+          </LineSection>
+        )}
+        {!shapeMode && !pointMode && !partView && ((showInfo && hasSelection) || (picked && !editingBackground)) && (
           <Fold id="position" title={t("Position and size")}>
             {showInfo && positionSection}
             {alignSection}
@@ -4709,9 +4730,15 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           )}
         </>}
         {!shapeMode && !colourPaint && <>{penStrokes}{!pointMode && cornerParts}</>}
-        {!pointMode && !colourPaint && spacingSection}
-        {!pointMode && !colourPaint && glyphSection && (nothing ? glyphSection : <Fold id="glyph" title={t("Glyph")} summary={[layer.glyph, layer.unicode && `U+${layer.unicode}`].filter(Boolean).join(" · ")} defaultOpen={false}>{glyphSection}</Fold>)}
-        {!pointMode && !colourPaint && !editingBackground && (nothing ? anchorsSection : <Fold id="anchors" title={t("Anchors")} summary={anchors.length ? String(anchors.length) : t("none")} defaultOpen={false}>{anchorsSection}</Fold>)}
+        {!pointMode && !colourPaint && (partView && layer.autoMetrics ? (
+          <section className="inspector-section part-follows" aria-label={t("Spacing")}>
+            <h3 className="inspector-title">{t("Spacing")}</h3>
+            <span className="k-caption muted">{t("Follows {name}", { name: layer.autoMetrics })}</span>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!!layer.glyphLocked} onClick={() => setComponentAlign([0], false)}>{t("Set by hand")}</button>
+          </section>
+        ) : spacingSection)}
+        {!pointMode && !colourPaint && !partView && glyphSection && (nothing ? glyphSection : <Fold id="glyph" title={t("Glyph")} summary={[layer.glyph, layer.unicode && `U+${layer.unicode}`].filter(Boolean).join(" · ")} defaultOpen={false}>{glyphSection}</Fold>)}
+        {!pointMode && !colourPaint && !editingBackground && !partView && (nothing ? anchorsSection : <Fold id="anchors" title={t("Anchors")} summary={anchors.length ? String(anchors.length) : t("none")} defaultOpen={false}>{anchorsSection}</Fold>)}
         {nothing && <>
           <LineSection title={t("Colour")} summary={layer.colorLayers?.length ? t("colour layers: {n}", { n: layer.colorLayers.length }) : t("none")}
             onSummary={layer.colorLayers?.length ? openColour : undefined} addLabel={t("Add a colour layer")} onAdd={addColorLayer} disabled={!!layer.glyphLocked} />
@@ -4743,6 +4770,12 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           {transformSection}
           {colourPaint && <div ref={setColourExtras} />}
           {colourPaint && cornerParts}
+          {partView && <>
+            {showInfo && positionFields(true)}
+            <AlignSection layer={layer} runAlign={runAlign} showAlignGhost={showAlignGhost} alignTo={alignTo} setAlignTo={setAlignTo} part="rest" />
+            {glyphSection && <Fold id="glyph" title={t("Glyph")} summary={[layer.glyph, layer.unicode && `U+${layer.unicode}`].filter(Boolean).join(" · ")} defaultOpen={false}>{glyphSection}</Fold>}
+            <Fold id="anchors" title={t("Anchors")} summary={anchors.length ? String(anchors.length) : t("none")} defaultOpen={false}>{anchorsSection}</Fold>
+          </>}
           {(pointMode || !!colourPaint) && <>
             {pointMode && alignSection}
             {spacingSection}

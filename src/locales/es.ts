@@ -4875,4 +4875,9 @@ export const es: Dict = {
   "Layer name": "Nombre de la capa",
   "{glyph} · {name} layer · drag the two dots to turn the gradient": "{glyph} · capa {name} · arrastra los dos puntos para girar el degradado",
   "Dark backgrounds can use their own palette.": "Los fondos oscuros pueden usar su propia paleta.",
+  "{name} anchor": "ancla {name}",
+  "Sliders appear for parts set up to stretch.": "Los controles deslizantes aparecen en las piezas preparadas para estirarse.",
+  "{glyph} · made from {parts}": "{glyph} · formado por {parts}",
+  "Follows {name}": "Sigue a {name}",
+  "Set by hand": "Ajustar a mano",
 };

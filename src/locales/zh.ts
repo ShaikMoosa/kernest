@@ -4711,4 +4711,9 @@ export const zh: Dict = {
   "Layer name": "图层名称",
   "{glyph} · {name} layer · drag the two dots to turn the gradient": "{glyph} · {name} 图层 · 拖动两个圆点旋转渐变",
   "Dark backgrounds can use their own palette.": "深色背景可以使用单独的调色板。",
+  "{name} anchor": "{name} 锚点",
+  "Sliders appear for parts set up to stretch.": "只有设置为可拉伸的部件才会显示滑块。",
+  "{glyph} · made from {parts}": "{glyph} · 由 {parts} 组成",
+  "Follows {name}": "跟随 {name}",
+  "Set by hand": "手动设置",
 };

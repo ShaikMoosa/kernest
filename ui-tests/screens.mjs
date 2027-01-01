@@ -18,7 +18,7 @@ export async function openSample(page) {
 const view = (page, name) => page.getByRole("button", { name, exact: true }).first().click();
 
 /** Where things are on the canvas at 1440 × 900, once Draw has fitted the glyph. */
-const at = { empty: [300, 450], nTopRight: [834, 323], accent: [742, 140] };
+const at = { empty: [300, 450], nTopRight: [834, 323] };
 
 /** The app doesn't watch for changes made behind its back; Undo then Redo reloads it. */
 async function refresh(page) {
@@ -117,7 +117,7 @@ export const SCREENS = [
       await page.keyboard.press("Escape");
       await openGlyph(page, "Eacute");
       // The accent sits above the E.
-      await page.mouse.click(...at.accent);
+      await page.locator("svg.canvas:visible path[data-comp=\"1\"]").click();
       await leftTab(page, "Parts");
     },
   },

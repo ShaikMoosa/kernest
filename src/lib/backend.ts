@@ -379,6 +379,8 @@ export interface ComponentView extends ComponentEdit {
   placeholder?: "missing" | "empty" | "circular";
   /** Alternate anchors before it that it could attach to instead, such as "top_viet". */
   anchorChoices?: string[];
+  /** The anchor it is placed on: name, x, y in font units. */
+  sitsOn?: [string, number, number];
 }
 
 /** A guide line through (x, y), at `angle` degrees from horizontal. */

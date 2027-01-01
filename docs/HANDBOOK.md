@@ -592,7 +592,13 @@ The panel is one list of sections that fold to their title: **Position and size*
 
 The **Parts** tab on the left shows the font's reusable pieces as pictures (their names without the `_part.`, `_corner.` or `_brush.` in front), with the part you have selected marked, in four groups: **Accents** (marks), **Building blocks** (smart parts and glyphs whose name starts with `_`), **Corners and ends** (`_corner`, `_cap`, `_segment`) and **Brushes** (`_brush`). Drag a part onto the glyph, or click it (Enter) for **Add to this glyph**, **Edit part** and **Show uses**; double-click opens it. An accent goes to its anchor; other parts land where you drop them. Corners, caps, segments and brushes go on the point you drop them on, or on the selected point. **+** creates a new part in that group.
 
-With one part selected, the right panel shows **Swap**, **Sits on** (its anchor, in every master), **Edit part** and **Make separate**. When it is an accent, **Build more from this** offers accented glyphs the font doesn't have yet and builds them in one step.
+With one part selected, the canvas says what the glyph is made from, the part gets a box with eight handles that scale it (Shift keeps its shape, Alt scales about its middle) and the anchor it sits on is marked. The right panel shows:
+
+- **Part** — the button swaps it, **Sits on** names its anchor (in every master), then **Edit part** and **Make separate**.
+- **Stretch** — sliders, for a part set up to stretch.
+- **Position and size** — **X** and **Y** of its lower left corner, **Turn**, **W**, **H** and **Slant**, and the align buttons. Its scale in per cent and the lock that places it by its anchors are under **More**.
+- **Build more from this** — for an accent, accented glyphs the font doesn't have yet, built in one step.
+- **Spacing** — when the glyph takes its spacing from its first part, **Follows E** (for example) and **Set by hand**, which places that part by hand and brings back the sidebearing fields.
 
 Hovering an **Align** or **Distribute** button shows the result before you click. Values apply when you press Enter or leave the field. **View › Show Sidebar**, or **Side panels** in the **View** button, hides both side panels; Kernest remembers the choice. That button also switches what the canvas shows.
 

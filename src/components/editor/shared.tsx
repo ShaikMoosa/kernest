@@ -1,3 +1,4 @@
+import { svgBounds } from "../../lib/outline";
 import { type AlignOp, type Annotation, type HoiKind, type TtPreview, type ComponentEdit, type ComponentView } from "../../lib/backend";
 import { type EditPath } from "../../lib/outline";
 import { t, tn } from "../../lib/i18n";
@@ -8,6 +9,16 @@ export interface Pt { x: number; y: number }
 export interface View { s: number; ox: number; oy: number }
 /** A component as drawn: the server's outline plus a live offset while dragging. */
 export interface Comp extends ComponentView { dx: number; dy: number }
+/** The box of a part's outline where it is drawn now; null when it has none. */
+export function partBox(c: Comp) {
+  const b = svgBounds(c.svg);
+  return b && { minX: b.minX + c.dx, maxX: b.maxX + c.dx, minY: b.minY + c.dy, maxY: b.maxY + c.dy };
+}
+/** A part's matrix after scaling it about `origin`. */
+export function scaledPart(c: Comp, origin: { x: number; y: number }, sx: number, sy: number): number[] {
+  const [a, b, d, e, x, y] = c.transform;
+  return [a * sx, b * sy, d * sx, e * sy, origin.x + (x + c.dx - origin.x) * sx, origin.y + (y + c.dy - origin.y) * sy];
+}
 export type GuideScope = "local" | "global";
 export interface GuideRef { scope: GuideScope; index: number }
 export const SELECT_SHAPE_KEY = "kernest.selectShape";

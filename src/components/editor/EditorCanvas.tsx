@@ -26,6 +26,7 @@ import { AnchorMark, ZoneHighlight, NodeMark } from "../editor/parts";
 import type { GridLine } from "../../lib/displayGrid";
 import type { PenPoint } from "../../lib/outline";
 import type { EditNode } from "../../lib/outline";
+import { PartBox } from "./PartBox";
 
 interface Props {
   svgRef: React.RefObject<SVGSVGElement | null>;
@@ -65,6 +66,7 @@ interface Props {
   /** Some points are picked, not whole shapes. */
   pointMode: boolean;
   onSpacing: (change: { lsb?: number; width: number }) => void;
+  onPartTransform: (index: number, transform: number[]) => void;
   wrapRef: React.RefObject<HTMLDivElement | null>;
   hitGuide: (sp: Pt) => GuideRef | null;
   setGuideSel: React.Dispatch<React.SetStateAction<GuideRef | null>>;
@@ -232,6 +234,7 @@ export function EditorCanvas({
   boxFor,
   pointMode,
   onSpacing,
+  onPartTransform,
   wrapRef,
   hitGuide,
   setGuideSel,
@@ -722,7 +725,7 @@ export function EditorCanvas({
         const kind = placeholderOf(c, glyphNames);
         const broken = kind === "missing" || kind === "circular";
         const note = kind === "missing" ? t("missing") : kind === "empty" ? t("empty") : kind === "circular" ? t("circular") : "";
-        const label = compSel.has(i) || kind ? <text x={at.x + (c.locked ? 18 : 4)} y={at.y + 14} className={`component-label${broken ? " is-missing" : ""}`}>{kind ? `${c.base} · ${note}` : c.base}</text> : null;
+        const label = kind ? <text x={at.x + (c.locked ? 18 : 4)} y={at.y + 14} className={`component-label${broken ? " is-missing" : ""}`}>{kind ? `${c.base} · ${note}` : c.base}</text> : null;
         // Locked components (SMO-62) carry a small lock at their origin.
         const lock = c.locked ? (
           <g transform={`translate(${at.x + 3} ${at.y + 3}) scale(0.5)`} className="component-lock" aria-label={t("Locked component")}>
@@ -1045,6 +1048,10 @@ export function EditorCanvas({
       })()}
       {snapLine?.x !== undefined && <line x1={toScreen(snapLine.x, 0).x} x2={toScreen(snapLine.x, 0).x} y1={0} y2={size.h} className="snap-line" pointerEvents="none" />}
       {snapLine?.y !== undefined && <line x1={0} x2={size.w} y1={toScreen(0, snapLine.y).y} y2={toScreen(0, snapLine.y).y} className="snap-line" pointerEvents="none" />}
+      {activeTool === "select" && compSel.size === 1 && !editingBackground && effectPreview == null && comps.map((c, i) => compSel.has(i) && (
+        <PartBox key={`pb${i}`} comp={c} view={view} toScreen={toScreen} toWorld={toWorld} world={world}
+          handles={!c.locked && !layer.glyphLocked} onResize={(next) => onPartTransform(i, next)} />
+      ))}
       {/* A picked shape's handles and size (SMO-510). */}
       {activeTool === "select" && boxFor === selection && effectPreview == null && (() => {
         const b = selectedBounds(paths, selection);

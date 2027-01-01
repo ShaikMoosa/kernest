@@ -5065,4 +5065,9 @@ export const ar: Dict = {
   "Layer name": "اسم الطبقة",
   "{glyph} · {name} layer · drag the two dots to turn the gradient": "{glyph} · طبقة {name} · اسحب النقطتين لتدوير التدرج",
   "Dark backgrounds can use their own palette.": "يمكن للخلفيات الداكنة استخدام لوحة ألوان خاصة بها.",
+  "{name} anchor": "مرساة {name}",
+  "Sliders appear for parts set up to stretch.": "تظهر أشرطة التمرير للأجزاء المعدّة للتمدّد.",
+  "{glyph} · made from {parts}": "{glyph} · مكوَّن من {parts}",
+  "Follows {name}": "يتبع {name}",
+  "Set by hand": "اضبط يدويًا",
 };

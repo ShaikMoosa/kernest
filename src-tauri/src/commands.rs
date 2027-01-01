@@ -477,6 +477,9 @@ pub struct ComponentDto {
     /// The alternate anchors before it that it could attach to instead (SMO-89).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) anchor_choices: Vec<String>,
+    /// The anchor it is placed on, by name and position.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sits_on: Option<(String, f64, f64)>,
     /// Locked (SMO-62): the editor leaves it where it is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) locked: bool,
@@ -809,7 +812,7 @@ pub(crate) fn layer_view_font(
         .ok_or_else(|| format!("No master with id \"{}\"", layer.master_id))?;
     // Which anchors each component could attach to (SMO-89).
     let choices = kernest_core::anchors::anchor_choices(font, glyph, master_id).unwrap_or_default();
-    let (paths, components, component_svg) = outline_views(
+    let (paths, mut components, component_svg) = outline_views(
         font,
         glyph,
         &choices,
@@ -818,6 +821,16 @@ pub(crate) fn layer_view_font(
         layer.width,
         &layer.shapes,
     );
+    // Components keep the order of the layer's shapes.
+    let places = kernest_core::anchors::sits_on(font, layer);
+    let of_components = layer
+        .shapes
+        .iter()
+        .zip(places)
+        .filter(|(shape, _)| matches!(shape, Shape::Component { .. }));
+    for (dto, (_, place)) in components.iter_mut().zip(of_components) {
+        dto.sits_on = place;
+    }
     let background = layer.background.as_ref().map(|b| {
         let (paths, components, component_svg) = outline_views(
             font,
@@ -1001,6 +1014,7 @@ fn outline_views(
                     placeholder: kernest_core::badrefs::placeholder(font, glyph, base, master_id),
                     anchor: anchor.clone(),
                     anchor_choices: choices.get(index).cloned().unwrap_or_default(),
+                    sits_on: None,
                     locked: *locked,
                 });
                 comp_only.shapes.push(s.clone());

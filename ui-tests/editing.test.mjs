@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch } from "./app.mjs";
-import { openSample } from "./screens.mjs";
+import { openSample, SCREENS } from "./screens.mjs";
 
 /** Waits until `check` passes; edits reach the font a moment after the gesture. */
 import { prepareDraw } from "./draw-sample.mjs";
@@ -1178,6 +1178,52 @@ test("the colour view is laid out as drawn, and a layer can be named", async () 
     await page.getByText("H · Face layer · drag the two dots to turn the gradient").waitFor();
     await page.locator(".colour-bar").getByRole("button", { name: "More actions" }).click();
     for (const name of ["Paint…", "Move down", "Move up", "Remove"]) await page.getByRole("menuitem", { name, exact: true }).waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the view of a part inside a glyph is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    // Reach the part as the screenshot of the drawing does.
+    await page.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+    await page.locator('.glyph-grid [data-glyph="H"]').click();
+    await prepareDraw(app.invoke, app.exportDir);
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+y");
+    await page.waitForTimeout(800);
+    await page.locator(".workspace-bar").getByRole("button", { name: "Draw", exact: true }).click();
+    // Its first key is Esc, which clears a selection.
+    await page.locator(".edit-left:visible").getByText("Path 3", { exact: true }).click();
+    await SCREENS.find((s) => s.artboard === "DrawParts").open(page);
+    const side = page.locator(".edit-sidebar:visible");
+    await eventually(async () => assert.equal(await side.locator("h2").innerText(), "acutecomb"));
+    for (const name of ["Part", "Position and size", "Build more from this", "Spacing"]) await side.getByRole("heading", { name, exact: true }).waitFor();
+    assert.equal(await side.getByLabel("Sits on").locator("option:checked").innerText(), "top anchor");
+    for (const name of ["Edit part", "Make separate", "Set by hand"]) await side.getByRole("button", { name, exact: true }).waitFor();
+    for (const name of ["X", "Y", "Turn", "W", "H", "Slant"]) await side.getByRole("textbox", { name, exact: true }).waitFor();
+    await side.getByText("Follows E", { exact: true }).waitFor();
+    await page.getByText("Eacute · made from E and acutecomb").waitFor();
+    await page.locator(".draw-selection-bar").getByRole("button", { name: "Swap ▾" }).waitFor();
+    // Handles around the part, its anchor below it, and no name floating at the baseline.
+    const handles = page.locator("svg.canvas .part-box .shape-handle");
+    assert.equal(await handles.count(), 8);
+    assert.equal(await page.locator("svg.canvas .part-box .anchor-label").textContent(), "top");
+    assert.equal(await page.locator("svg.canvas .component-label").count(), 0);
+    // A corner handle dragged outwards scales the part.
+    const scale = async () => (await app.invoke("glyph_layer", { glyph: "Eacute", masterId: "m01" })).components[1].transform[0];
+    const corner = await handles.nth(2).boundingBox();
+    await page.mouse.move(corner.x + 4, corner.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + 44, corner.y - 36, { steps: 5 });
+    await page.mouse.up();
+    await eventually(async () => assert.ok((await scale()) > 1.05));
+    await side.getByRole("button", { name: "Set by hand", exact: true }).click();
+    await side.getByRole("textbox", { name: "Left" }).waitFor();
     assert.deepEqual(app.errors, []);
   } finally {
     await app.close();
