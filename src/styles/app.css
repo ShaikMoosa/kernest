@@ -1961,6 +1961,16 @@ summary { line-height: 32px; }
 /* The flyout caret looks small; its hit area is 32 px. It reaches outward, clear of
    the tool's own icon, and sits above the next group, which would cut it off. */
 .tool-caret { z-index: 1; }
+/* The drawn tool bar: no corner marks. The button stays for the keyboard, and shows when it has it. */
+.tool-caret { opacity: 0; pointer-events: none; }
+.tool-caret:focus-visible, .tool-caret[aria-expanded="true"] { opacity: 1; }
+:root[data-layout="new"] .edit-toolbar { gap: 2px; padding: 5px; border-radius: var(--k-radius-xl); }
+.edit-toolbar .tool.tool-main { width: auto; min-width: 56px; padding-inline: var(--k-space-4); }
+.edit-toolbar .tool-label { font: 600 11px/16px var(--k-font-ui); }
+:root[data-layout="new"] .edit-toolbar .view-controls { border: 0; background: none; padding: 0; gap: 2px; }
+.edit-toolbar .zoom-control { gap: 2px; }
+.edit-toolbar .zoom-control .icon-btn { width: 28px; height: 28px; }
+.edit-toolbar .zoom-value { width: 40px; }
 .tool-caret::after { content: ""; position: absolute; top: -12px; bottom: -6px; inset-inline-start: -6px; inset-inline-end: -12px; }
 small { font-size: 12px; }
 input[type="range"] { min-height: 32px; }
@@ -2155,6 +2165,8 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 :root[data-layout="new"] .canvas-status { top: var(--k-space-8); bottom: auto; flex-direction: row; gap: var(--k-space-12); max-width: calc(100% - 2 * var(--k-space-12)); overflow: hidden; }
 :root[data-layout="new"] .canvas-status .toolbar-hint { margin: 0; }
 :root[data-layout="new"] .status-first { max-width: calc(100cqw - 2 * var(--k-space-12)); }
+/* Drawn as one line, its parts joined by dots. */
+:root[data-layout="new"] .canvas-status { top: 10px; left: 14px; gap: 0; font-size: 11px; }
 :root[data-layout="new"] .canvas-badge { top: 52px; }
 .draw-selection-bar { position: absolute; z-index: 5; width: max-content; }
 .draw-selection-bar .ui-selection-bar { max-width: calc(100cqw - 16px); flex-wrap: wrap; }

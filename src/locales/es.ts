@@ -2348,7 +2348,7 @@ export const es: Dict = {
   "smart pole": "polo inteligente",
   "{name} is already in the font": "{name} ya está en la fuente",
   "{pairs} pairs ({groups} group, {exceptions} exceptions)": "{pairs} pares ({groups} de grupo, {exceptions} excepciones)",
-  "{selected} of {total} nodes selected": "{selected} de {total} nodos seleccionados",
+  "{selected} of {total} points selected": "{selected} de {total} puntos seleccionados",
   "Writing direction": "Dirección de escritura",
   "Left to right": "De izquierda a derecha",
   "Right to left": "De derecha a izquierda",

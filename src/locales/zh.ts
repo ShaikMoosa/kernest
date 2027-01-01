@@ -696,7 +696,7 @@ export const zh: Dict = {
   "Empty glyph": "空字形",
   "Rectangle": "矩形",
   "Add component": "添加组件",
-  "{selected} of {total} nodes selected": "已选中 {selected} / {total} 个节点",
+  "{selected} of {total} points selected": "已选中 {selected} / {total} 个点",
   "Sidebar": "侧栏",
   "in {glyph}": "在 {glyph} 中",
   "unencoded": "无编码",

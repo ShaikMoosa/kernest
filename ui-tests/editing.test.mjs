@@ -132,13 +132,13 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
     await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.9);
     // Past the point that was moved: that one alone falls inside the rectangle.
     await drag(inside, { x: corner.x + 60, y: corner.y + 10 });
-    await page.getByText(/\b1 of \d+ nodes selected/).waitFor({ timeout: 10_000 });
+    await page.getByText(/\b1 of \d+ points selected/).waitFor({ timeout: 10_000 });
     assert.deepEqual((await paths()).map(points), moved.map(points), "nothing moved");
 
     // Low in the shape, clear of the bar above the selected bottom points.
     const low = { x: inside.x, y: corner.y - 12 };
     const selected = (n) => eventually(async () => {
-      const count = /(\d+) of \d+ nodes selected/;
+      const count = /(\d+) of \d+ points selected/;
       assert.equal((await page.getByText(count).first().textContent()).match(count)[1], String(n));
     });
 
@@ -164,7 +164,7 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
     // Deselect first: the bar above a selected point can lie over the shape.
     await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.9);
     await page.mouse.click(inside.x, inside.y);
-    await page.getByText(/\b4 of \d+ nodes selected/).waitFor({ timeout: 10_000 });
+    await page.getByText(/\b4 of \d+ points selected/).waitFor({ timeout: 10_000 });
     const stroke = await page.getByRole("button", { name: "Stroke", exact: true }).boundingBox();
     assert.ok(stroke.y + stroke.height < await page.evaluate(() => innerHeight), "Stroke shows without scrolling");
     // Away from the click, so the two presses aren't read as a double-click.
@@ -800,4 +800,36 @@ test("on the Board, Match H and Tidy up each change the font and undo in one ste
   } finally {
     await app.close();
   }
+});
+
+test("the Draw status line, tool bar and shape bar read as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  // The crossbar is the H's third shape.
+  await page.locator(".shapes-panel").getByText("Path 3", { exact: true }).click();
+  await eventually(async () => assert.equal((await page.locator(".canvas-status").innerText()).replace(/\n/g, ""), "Regular · 4 of 12 points selected · Select (V)"));
+
+  // A flyout opens by holding its button, with no corner mark to click.
+  const caret = page.getByRole("button", { name: "More Shape tools" });
+  assert.equal(await caret.evaluate((e) => getComputedStyle(e).opacity), "0");
+  // Held until the flyout is there, however long the window's timer takes.
+  await page.getByRole("button", { name: "Rectangle", exact: true }).hover();
+  await page.mouse.down();
+  await page.getByRole("menu", { name: "Shape" }).waitFor();
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+
+  // Colour in the shape bar opens the glyph's colour layer, adding the first one.
+  await app.invoke("set_palettes", { palettes: [["#f5b301ff"]] });
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+y");
+  await page.locator(".shapes-panel").getByText("Path 3", { exact: true }).click();
+  const bar = page.getByRole("toolbar", { name: "Selected shapes" });
+  await bar.getByRole("button", { name: "Colour", exact: true }).click();
+  await page.getByText("colour layer 1 of 1").waitFor();
+  assert.deepEqual(app.errors, []);
 });

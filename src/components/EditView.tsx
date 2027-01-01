@@ -59,7 +59,7 @@ import { ContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./TitleBar";
 import { HANDLES, handlePoint, resizeFor, rotatePoint, turnBy } from "../lib/shapeBox";
 import { PluginPalettes } from "./PluginPalettes";
-import { EditToolbar, TOOLS, ViewControls, toolKey, toolName, type Tool, type ViewItem } from "./EditToolbar";
+import { EditToolbar, TOOLS, ViewControls, toolKey, toolStatus, type Tool, type ViewItem } from "./EditToolbar";
 import { loadPreset, subscribePreset } from "../lib/preset";
 import { guideSegment } from "../lib/measureLine";
 import { CanvasScrollBars } from "./CanvasScrollBars";
@@ -3337,6 +3337,14 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   const selectionTitle = selGuide ? t("Guide") : oneComp ? oneComp.base : oneAnchor ? oneAnchor.name : selectionLabel(selection.size, compSel.size, anchorSel.size);
   const pendingOut = pen.current.path !== null ? pen.current.pendingOut : null;
   const renamePath = (path: number, name: string) => { strokeCall(() => backend.setPathName(glyph, masterId, path, name)); };
+  /** The shape bar's Colour: the glyph's top colour layer, adding the first one. */
+  const openColour = () => {
+    const top = layer.colorLayers?.at(-1);
+    // The colour panel shows once no shape is selected.
+    setSelection(new Set());
+    if (currentLayer?.kind === "color") return;
+    if (top) onPickLayer?.(top.key); else addColorLayer();
+  };
   const addPart = (kind: "corner" | "cap" | "segment", path: number, node: number) => {
     const prefix = kind === "corner" ? "_corner" : kind === "cap" ? "_cap" : "_segment";
     if (glyphs.some((g) => g.name.startsWith(prefix))) setPartPick({ kind, path, node });
@@ -4293,7 +4301,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
             onPaths={(next, deselect) => { setPaths(next); commit(next); if (deselect) setSelection(new Set()); }}
             onFlip={applyTransform}
             onMask={(path, mask) => strokeCall(() => backend.setPathMask(glyph, masterId, path, mask))}
-            onSwap={setReplacing} onEditPart={onOpenGlyph} onShowUses={onOpenGlyph ? showUsers : undefined} onDecompose={decomposeSelected}
+            onColour={openColour} onSwap={setReplacing} onEditPart={onOpenGlyph} onShowUses={onOpenGlyph ? showUsers : undefined} onDecompose={decomposeSelected}
             onMore={(at, node, path, comp) => {
               const world = { wx: (at.x - view.ox) / view.s, wy: (view.oy - at.y) / view.s };
               setCtxMenu({ ...at, ...world, node, path, comp, extra: null });
@@ -4421,9 +4429,9 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           <span className="status-first">
             <bdi className="status-layer" title={currentLayer?.label}>{currentLayer ? (currentLayer.kind === "master" ? currentLayer.label : `${currentLayer.masterName} · ${currentLayer.kind === "smart" ? poleName(currentLayer.label) : currentLayer.label}`) : master}</bdi>
             {comps.length > 0 && <span>{" · "}{t("made from {parts}", { parts: comps.map((c) => c.base).join(", ") })}</span>}
-            <span>{" · "}{t("{selected} of {total} nodes selected", { selected: selectionCounts(paths, selection).nodes, total: paths.reduce((n, p) => n + p.nodes.filter(isOn).length, 0) })}</span>
+            <span>{" · "}{t("{selected} of {total} points selected", { selected: selectionCounts(paths, selection).nodes, total: paths.reduce((n, p) => n + p.nodes.filter(isOn).length, 0) })}</span>
           </span>
-          <span><span className="toolbar-hint" title={hint(activeTool, selectShape === "lasso")}>{toolName(activeTool, preset, selectShape === "lasso")}</span>
+          <span>{" · "}<span className="toolbar-hint" title={hint(activeTool, selectShape === "lasso")}>{toolStatus(activeTool, preset, selectShape === "lasso")}</span>
           {cursor && <>{" · "}<bdi dir="ltr">x {cursor.x}  y {cursor.y}</bdi></>}</span>
         </p>
       </div>

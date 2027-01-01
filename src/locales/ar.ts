@@ -2537,7 +2537,7 @@ export const ar: Dict = {
   "smart pole": "قطب ذكي",
   "{name} is already in the font": "{name} موجود في الخط بالفعل",
   "{pairs} pairs ({groups} group, {exceptions} exceptions)": "{pairs} زوج ({groups} للمجموعات، {exceptions} استثناء)",
-  "{selected} of {total} nodes selected": "{selected} من {total} عقدة محددة",
+  "{selected} of {total} points selected": "{selected} من {total} نقطة محددة",
   "Writing direction": "اتجاه الكتابة",
   "Left to right": "من اليسار إلى اليمين",
   "Right to left": "من اليمين إلى اليسار",
