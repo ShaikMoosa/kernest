@@ -9,7 +9,7 @@ import { pickMasterSource } from "../lib/desktop";
 import { AddIcon, CloseIcon, FolderIcon, SearchIcon } from "./Icons";
 import { FeaturesSection } from "./FeaturesSection";
 import { NotesPreview } from "./NotesPreview";
-import { FS_TYPE_BITS, OS2_PARAMS, fsTypeBits, toggleFsType } from "../lib/os2Params";
+import { CHINESE_CODE_PAGES, FS_TYPE_BITS, OS2_PARAMS, fsTypeBits, toggleFsType, withCodePages } from "../lib/os2Params";
 import { ForeignMasterDialog } from "./ForeignMasterDialog";
 import { pickFontSource } from "../lib/fontSources";
 import { CidSection } from "./CidSection";
@@ -430,15 +430,19 @@ const navGroups = () => [
 ];
 
 /** S10/S11 · Font Info: general info, axes, masters and instances. */
-function AddOs2Param({ onAdd }: { onAdd: (p: CustomParameter) => unknown }) {
+function AddOs2Param({ list, onChange }: { list: CustomParameter[]; onChange: (list: CustomParameter[]) => unknown }) {
   return (
     <select className="metric-input fi-param-add" aria-label={t("Add an OS/2 parameter")} value=""
       onChange={(e) => {
         const found = OS2_PARAMS.find(([name]) => name === e.target.value);
-        if (found) onAdd({ name: found[0], value: found[1] });
+        if (found) onChange([...list, { name: found[0], value: found[1] }]);
+        else if (e.target.value) onChange(withCodePages(list, e.target.value));
       }}>
       <option value="">{t("Add OS/2 parameter…")}</option>
       {OS2_PARAMS.map(([name, , label]) => <option key={name} value={name}>{t(label)}</option>)}
+      <optgroup label={t("Chinese code pages")}>
+        {CHINESE_CODE_PAGES.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
+      </optgroup>
     </select>
   );
 }
@@ -509,7 +513,7 @@ function InstanceParamsFields({ params, onChange }: { params: CustomParameter[] 
       <p className="k-caption muted">{t("Parameters for this instance's static fonts only. Its OS/2 values win over the master's and the font's; variable fonts don't use them.")}</p>
       <ParamsTable params={list} onSave={save} />
       <div className="fi-row">
-        <AddOs2Param onAdd={(p) => onChange([...list, p])} />
+        <AddOs2Param list={list} onChange={onChange} />
         {/* Layered colour fonts: this instance gets all the layers in one font. */}
         <select className="metric-input fi-param-add" aria-label={t("Add an export switch")} value=""
           onChange={(e) => { if (e.target.value) onChange([...list, { name: e.target.value, value: "1" }]); }}>
@@ -1483,7 +1487,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
                     <ParamsTable params={m.customParameters ?? []} onSave={(list) => apply(() => backend.setMasterCustomParameters(m.id, list))} />
                   )}
                   <div className="fi-row">
-                    <AddOs2Param onAdd={(p) => apply(() => backend.setMasterCustomParameters(m.id, [...(m.customParameters ?? []), p]))} />
+                    <AddOs2Param list={m.customParameters ?? []} onChange={(list) => apply(() => backend.setMasterCustomParameters(m.id, list))} />
                     <button className="btn btn-secondary btn-sm" onClick={() => apply(() => backend.setMasterCustomParameters(m.id, [...(m.customParameters ?? []), { name: t("New parameter"), value: "1" }]))}>
                       <AddIcon size={14} /> {t("Add parameter")}
                     </button>
@@ -1851,7 +1855,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
             <h2 id="fi-params" className="k-subtitle">{t("Custom parameters")}</h2>
             <span className="k-caption muted">{t("Settings from a Glyphs source. They're kept with the font and written back by Save As .glyphs. Kernest applies the OS/2 and post table ones (fsType, panose, unicodeRanges, codePageRanges, isFixedPitch, strikeout, subscript and superscript), Export sbix Table, SBIX to SVG, Color Layers to SVG, Export COLR Table, Color Palette for CPAL and Color Palette for SVG when it exports; it keeps the others without using them. Masters can have their own under Masters › Parameters.")}</span>
             <span className="spacer" />
-            <AddOs2Param onAdd={(p) => apply(() => backend.setCustomParameters([...info.customParameters, p]))} />
+            <AddOs2Param list={info.customParameters} onChange={(list) => apply(() => backend.setCustomParameters(list))} />
             <select className="metric-input fi-param-add" aria-label={t("Add an export switch")} value=""
               onChange={(e) => {
                 const [name, value] = e.target.value.split("|");

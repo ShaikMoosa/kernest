@@ -624,3 +624,23 @@ test("double-clicking a spacing letter opens it in its own tab", async (t) => {
   await eventually(async () => assert.equal(await title.textContent(), "o", "the o did not open"));
   assert.deepEqual(app.errors, []);
 });
+
+// Issue 236: the code pages of a Chinese font are a choice in Font settings.
+test("a Chinese code page preset is added once and replaced by the next", async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.locator('[data-glyph="n"]').waitFor();
+  await page.keyboard.press("Control+i");
+  await page.getByRole("button", { name: "Font tech" }).click();
+  const add = page.locator('.tab-panel:not([hidden]) [data-group="tech"] select[aria-label="Add an OS/2 parameter"]');
+  const value = page.locator('.tab-panel:not([hidden]) textarea[aria-label="codePageRanges value"]');
+  await add.selectOption("(1252, 936)");
+  await eventually(async () => assert.equal(await value.inputValue(), "(1252, 936)"));
+  await add.selectOption("(1252, 936, 950)");
+  await eventually(async () => assert.equal(await value.inputValue(), "(1252, 936, 950)"));
+  assert.equal(await value.count(), 1);
+  assert.deepEqual(app.errors, []);
+});
