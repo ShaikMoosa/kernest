@@ -25,7 +25,7 @@ The first time you open Kernest it shows **Welcome**, one page under the menu ba
 
 **Home** lists your recent fonts. Each is a card with a few of its letters; its **···** menu (or a right-click) has **Open**, **Show in Explorer** and **Remove from list**. **Continue where you stopped** says which glyph you were drawing and which are still empty, shows how many are drawn, and **Continue** opens the font at that glyph. A card gets its letters and its line once you have opened the font. **Find a font** filters the cards, and Enter opens the first. Down the side are **Projects**, **Sample font**, **First font in 6 steps**, the Handbook, shortcuts, what is new and **Settings**. Drop a font anywhere on the window to open it.
 
-### The New Font wizard
+### New Font
 
 New Font is **one page**. On one side: the **name**, **Which letters?** (Basic Latin, Western European, **More languages** for every other glyph set, or **Empty**; pick more than one), **How many weights?** (One, Weight, + Width or Custom) and the **Proportions** (cap height, x-height, ascender, descender and units per em). On the other, a preview: drag the lines behind **Hno**, or move a focused line with the arrow keys (Shift moves 10 units). Under it are the numbers of glyphs, masters and styles, and, for more than one weight, the axes, masters and suggested styles (with one weight they are under **Masters and styles**). Nothing is created until you press **Create Font**.
 
@@ -612,7 +612,7 @@ Type **/Placeholder** in the preview text (or press the **Placeholder** button) 
 
 **Window › Text Preview** opens the Preview page at its long text, set in the font as it will look. Its **Open in Window** button shows the page in a window of its own, for example on a second display.
 
-**Window › Preview Window** (Ctrl+Alt+Shift+P), or **Open in Window** in the preview area, opens the same preview in a separate window, for example on a second display. It mirrors the current tab: the preview text of a glyph tab, or the text of a text tab. It is empty while another tab, or no font, is open. **Keep on Top** keeps it in front of the main window. The window has its own master or instance, size and colour choices, and it closes when Kernest closes.
+**Window › Preview Window** (Ctrl+Alt+Shift+P), or **Open in Window** in the preview area, opens the same preview in a separate window, for example on a second display. It follows the editor: the preview text of a glyph tab, or the text of a text tab, and keeps the last one while another tab is open. **Keep on Top** keeps it in front of the main window. The window has its own master or instance, size and colour choices, and it closes when Kernest closes.
 
 ### Fit Curve and Dimensions panels
 

@@ -995,7 +995,6 @@ export default function App() {
   useEffect(() => {
     if (font?.path) saveHomeCard(font.path, font, recents.map((r) => r.path), activeGlyph ?? undefined);
   }, [font, activeGlyph, recents]);
-  // /Placeholder in a sample string there stands for the glyph last edited.
   useEffect(() => {
     if (!isTauri) return;
     const offs = [
