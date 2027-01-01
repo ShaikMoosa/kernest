@@ -389,10 +389,15 @@ export function EditorCanvas({
         }
         if (tool !== "select") return;
         const sp = local(e);
-        // Another glyph of the line, when nothing of this one is under the pointer.
-        if (onPickAround && !hitNode(sp) && !hitAnchor(sp) && hitFill(toWorld(sp.x, sp.y)) === null) {
-          const other = glyphUnder(around, toWorld(sp.x, sp.y), layer.width, layer.metrics);
+        // Another glyph, when nothing of this one is under the pointer: the line's is
+        // edited where it stands, a spacing letter in its own tab.
+        if (!hitNode(sp) && !hitAnchor(sp) && hitFill(toWorld(sp.x, sp.y)) === null) {
+          const other = onPickAround && glyphUnder(around, toWorld(sp.x, sp.y), layer.width, layer.metrics);
           if (other) { onPickAround(other); return; }
+          const beside = controls && neighbours ? [neighbours.left, neighbours.right].flatMap((g, i) =>
+            g.type === "glyph" ? [{ name: g.name, x: i === 0 ? -g.width : layer.width, y: 0, width: g.width }] : []) : [];
+          const letter = glyphUnder(beside, toWorld(sp.x, sp.y), layer.width, layer.metrics);
+          if (letter && onOpenGlyph) { onOpenGlyph(letter.name); return; }
         }
         // A picked shape opens to its points: the handles go and nodes can be picked.
         if (boxFor === selection && hitFill(toWorld(sp.x, sp.y)) !== null) {
