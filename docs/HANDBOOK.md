@@ -269,7 +269,7 @@ A tab holds a line of text. Opening a glyph gives a tab whose line is that glyph
 - With **View › Neighbouring letters** on (it is off at first), a glyph alone on its line is shown between spacing letters (H and O, n and o, or zeros). Double-click one to open it in its own tab.
 - With **Show Metrics** on, each neighbour is labelled with its left sidebearing, width and right sidebearing.
 
-Each glyph you open gets its own tab. The panel on the left has three tabs, **Layers** (layers and shapes), **Glyphs** (the glyph list; Ctrl+F brings it up) and **[Parts](#inspector-and-side-panels)**; the canvas is in the middle and the **inspector** on the right. The tool bar floats at the bottom of the canvas; its six groups (Move, Draw, Shape, Cut, Measure, More) open when you hold the button or right-click it, and the zoom and **View** buttons sit at its end, with the status line at the top of the canvas.
+Each glyph you open gets its own tab. The panel on the left has three tabs, **Layers** (one tree of the glyph's layers, with the shapes under the layer you're drawing), **Glyphs** (the glyph list; Ctrl+F brings it up) and **[Parts](#inspector-and-side-panels)**; the canvas is in the middle and the **inspector** on the right. The tool bar floats at the bottom of the canvas; its six groups (Move, Draw, Shape, Cut, Measure, More) open when you hold the button or right-click it, and the zoom and **View** buttons sit at its end, with the status line at the top of the canvas.
 
 - **+ Add** (Shift+A), at the end of the tools, lists everything you can add: shapes, parts, colour, effects, helpers and versions. Type to search, also by the menu's own names; Enter takes the first match.
 - **The bar above a selection** (Move tool) has, for whole shapes, Join, Cut out, Mask (one shape), Flip and Make part; for points, Corner, Smooth, **Level handles** (turns the handles of the selected points flat or upright, whichever is nearer, keeping their lengths), Break here, Close path and Delete; for components, Swap, Edit part, Flip, Make separate and Show uses. **⋯** opens the right-click menu. The bar steps aside while you drag.
@@ -279,7 +279,7 @@ Each glyph you open gets its own tab. The panel on the left has three tabs, **La
 - **On the canvas:** drag the circle under a sidebearing line to change that side; the numbers show the left and right sidebearings and the width. Selected shapes have a box with handles and their size, and a single selected point shows its kind and place.
 - **Changes go to**, under the panel's title, is **All masters** unless you pick **This master**: with All masters, moving, sizing, turning or aligning also moves the matching points of every compatible master.
 - **Points:** with some of a shape's points selected, the right panel has **Point** (Corner or Smooth, X and Y, the handle lengths, Match both handles, Make first point), **Curve** (Fit Curve, Smoother for super-smooth, Even out for Harmonize, Straighten), **Corners**, **Path** (Clean up, Fix direction, Points at extremes, Reverse, Open here, Join ends, Round to units, Remove overlap) and **Measure**, which gives the thickness at one point and compares it with letters that share its stems and arches.
-- **Shape names:** with one whole shape selected, double-click the panel's title to name it, such as Crossbar, or double-click it (or press F2) in the Shapes list. The name is the same in every master. A font with a named shape is saved in file format 49, which older versions of Kernest can't open; remove the names to save it as before. Join, Cut out and Remove overlap give each new outline the name of the shape most of its points came from. Names are not written to UFO or Glyphs files.
+- **Shape names:** with one whole shape selected, double-click the panel's title to name it, such as Crossbar, or double-click it (or press F2) under its layer in the **Layers** tab. The name is the same in every master. A font with a named shape is saved in file format 49, which older versions of Kernest can't open; remove the names to save it as before. Join, Cut out and Remove overlap give each new outline the name of the shape most of its points came from. Names are not written to UFO or Glyphs files.
 - **View** also has **Ascender line**, which is off at first.
 - **View** has three presets. **Clean** leaves the filled letter and its neighbours, **Drawing** adds points, lines, guides, anchors, notes, background and picture, and **Everything** switches all of them on. Each single switch is still there.
 
@@ -378,9 +378,9 @@ Every edit can be undone with **Ctrl+Z** and redone with **Ctrl+Y**. **Each glyp
 
 ### Intermediate and alternate layers
 
-Every master's layers are listed (another master's open from that master), and the eye beside a layer draws it over the canvas. Drag intermediate, alternate or backup layers to reorder them within their master, and drop a backup on its master to use it. **Ctrl+click** marks several, to show together or to remove marked backups. Drag the corner of the list to resize it. In **Shapes**, drag rows to reorder and click a name to select it on the canvas (**Ctrl** adds).
+Every master's layers are listed (another master's open from that master), and the eye beside a layer draws it over the canvas. Drag intermediate, alternate or backup layers to reorder them within their master, and drop a backup on its master to use it. **Ctrl+click** marks several, to show together or to remove marked backups. The eye shows on the row you point at. Under the layer you're drawing are its shapes: drag rows to reorder and click a name to select it on the canvas (**Ctrl** adds).
 
-In the **Layers** list, **Only this master** hides the other masters and **Hide backups** hides backup layers. With a backup layer open, **Backup name** renames it.
+In the **Layers** list, **Only this master** hides the other masters and **+ › Hide backups** hides backup layers. With a backup layer open, **Backup name** renames it. The **Background** row opens **Send shape**, **Swap**, **Edit** and **Clear**.
 
 Use the **Layers** list in the left panel to switch between the master's own layer and the glyph's extra layers; **+** above the list adds new ones, and the selected layer's own actions (Move…, Ranges…, Paint…, Remove) appear below them.
 
@@ -504,9 +504,9 @@ The **Pixel** tool (X) draws a glyph out of components of a glyph named `pixel`,
 
 A **mask** is a path that cuts away from the shapes drawn before it, like a stencil, without changing their outlines. Use it to notch a stem or trim a serif while keeping both shapes editable.
 
-- Open **Shapes**, under **Layers** in the left panel. It lists the layer's paths and components in drawing order, top drawn first.
+- In the **Layers** tab, the rows under your layer are its shapes. The tree lists the layer's paths and components in drawing order, top drawn first.
 - Select a path and tick **Mask** to make it a mask: it then cuts every shape above it in the list (the shapes drawn before it), and the editor shows it as a dashed outline with the cut-away area greyed.
-- **↑** and **↓** move the selected shape. With **All masters** ticked, the same move happens in every master and intermediate layer, so the glyph stays compatible.
+- **↑** and **↓** move the selected shape. With **Reorder in all masters** ticked, the same move happens in every master and intermediate layer, so the glyph stays compatible.
 - The Mask setting applies to the same path in every master. Masters with different masks are reported as incompatible.
 
 Masks are applied when you export (fonts and UFO sources); the exported glyph has the cut outline and no mask. Save As .glyphs keeps masks, and Glyphs shows them as its own masks.
@@ -565,7 +565,7 @@ Place a scan or a sketch behind a glyph to trace it.
 
 - **Glyph › Add Image…** picks a PNG, JPEG or GIF file. The image sits behind the outline at its own size; drag it to move it (unless it's locked).
 - **Drop image files on the Glyphs tab** to place many at once, in the current master. A file named after a glyph (`a.png`, `a.ss01.jpg`) goes to that glyph, wherever you drop it; a single file with any other name goes to the cell (or List row) you drop it on, which lights up as you drag. A picture more than twice the em tall or wide is scaled down to fit between the descender and the ascender. Files that aren't PNG, JPEG or GIF, are over 50 MB, or belong to locked glyphs are listed and left out. The whole drop is one undo step.
-- Click a placed picture, or its row under **Layers**, and it gets its own panel: position, size and angle, buttons that line it up with the glyph, **Fade** to make it fainter or stronger, **Lock in place**, crop, replace and remove, and the note tools. A bar above the picture has **Fit to cap height**, **Crop**, **Lock**, **Fade** and **Remove**. Under the layers, **Send shape**, **Swap**, **Edit** and **Clear** work on the background.
+- Click a placed picture, or its row under **Layers**, and it gets its own panel: position, size and angle, buttons that line it up with the glyph, **Fade** to make it fainter or stronger, **Lock in place**, crop, replace and remove, and the note tools. A bar above the picture has **Fit to cap height**, **Crop**, **Lock**, **Fade** and **Remove**. The **Background** row's **Send shape**, **Swap**, **Edit** and **Clear** work on the background.
 - The panel sets position (X, Y), size (W, H, in font units), rotation and lock. **Crop to glyph** shows only the part inside the glyph's width, from descender to ascender; **Reset Crop** shows all of it again. **Reveal** opens the file's folder; **Replace…** picks another file; **Remove** takes the image away.
 - **Trace to outline**, in the **Image** section (and on the picture's bar and panel once the picture is selected), adds outlines of the picture's dark shapes to the layer. It traces the part you see (crop to one letter first), where the picture stands, with points at the leftmost, rightmost, top and bottom of curves and at corners. **Detail**, in the selected picture's panel, sets how closely it follows the picture: lower is smoother with fewer points, higher keeps more of the grain. The picture stays, anything already drawn stays, and **Undo** takes the traced outlines away. It suits dark ink on light paper; expect to tidy the result, and straighten a scan that leans before tracing it (turn the picture).
 - Each master and layer has its own image.
@@ -1163,7 +1163,7 @@ Kernest makes colour fonts in the **COLRv1** format: glyphs built from coloured 
 
 Colour is edited beside the canvas:
 
-- The **Layers** tab lists the colour layers, top of the stack first, each with its picture. Click one to draw it, drag it to another place in the stack, or hide it from the canvas with the dot. **+ Colour layer** adds one; the first colour layer of a glyph comes from the **+** menu.
+- The **Layers** tab lists the colour layers, top of the stack first, each with its picture. Click one to draw it, drag it to another place in the stack, or hide it from the canvas with the dot. **+ Colour layer** adds one; the first colour layer of a glyph comes from the **+** menu. Click the **Colour** row to open the list. While you draw a colour layer, **Regular** below lists the one-colour version's shapes; click one to go back to it.
 - The right panel has **Fill** (Solid, Linear or Radial, the colour stops, the colour's value and **Fade**), **Font palette**, **Stroke**, **How it looks** (a short word on a light and a dark ground) and **Use on more glyphs**. With several masters, **Changes go to** picks **This master** or **All masters**.
 - Changing a colour's value changes the palette colour, so every glyph using it follows.
 - The bar over the canvas has **Solid**, **Gradient**, **Text colour**, **Copy colours to…** and **Duplicate layer**, which puts a copy of the layer just above it in every master.

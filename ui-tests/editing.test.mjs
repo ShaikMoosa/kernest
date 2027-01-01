@@ -984,3 +984,43 @@ test("the canvas has sidebearing handles, a shape box and a point badge", async 
     await app.close();
   }
 });
+
+test("the Layers tab is one tree", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    const panel = page.locator(".edit-left:visible");
+    const tree = panel.locator(".layers-panel");
+    await tree.locator(".shape-row").first().waitFor();
+    assert.deepEqual(await tree.locator("h3:visible").allInnerTexts(), ["H"]);
+    assert.equal(await panel.getByRole("button", { name: /^(Shapes|Layers) ?\d*$/ }).count(), 1, "only the tab is called Layers");
+    // The shapes sit under the master's row.
+    const regular = tree.locator(".layer-item", { has: page.getByRole("button", { name: /^Regular/ }) });
+    assert.equal(await regular.locator(".shape-row").count(), 3);
+    for (const name of ["Only this master", "Reorder in all masters"]) await tree.getByRole("checkbox", { name }).waitFor();
+    // Up and down show on the row the pointer or the keyboard is on.
+    const up = regular.locator(".shape-row").nth(1).getByRole("button", { name: "Move up" });
+    const opacity = () => up.evaluate((e) => getComputedStyle(e).opacity);
+    assert.equal(await opacity(), "0");
+    await regular.locator(".shape-row").nth(1).hover();
+    assert.equal(await opacity(), "1");
+    // The background's actions belong to its row.
+    const send = tree.getByRole("button", { name: "Send shape" });
+    assert.equal(await send.count(), 0);
+    await tree.getByRole("button", { name: "Background", exact: true }).click();
+    await send.waitFor();
+    // A colour layer lists its own shapes; Regular's take you back to it.
+    await app.invoke("set_palettes", { palettes: [["#f5b301ff"]] });
+    await page.locator(".edit-sidebar").getByRole("button", { name: "Add a colour layer" }).click();
+    await tree.locator(".colour-layer").first().waitFor();
+    await tree.locator(".colour-layers .shape-row").first().waitFor();
+    await regular.getByText("one-colour version").waitFor();
+    await regular.locator(".shape-name").nth(2).click();
+    await regular.getByText("master", { exact: true }).waitFor();
+    await page.getByText(/\b4 of 12 points selected/).waitFor({ timeout: 10_000 });
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

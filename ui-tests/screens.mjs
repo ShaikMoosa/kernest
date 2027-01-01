@@ -127,6 +127,7 @@ export const SCREENS = [
       await openGlyph(page, "H");
       await leftTab(page, "Layers");
       // The middle one of the three is the gradient the drawing calls Front.
+      await page.locator(".layers-panel:visible button[aria-expanded]", { hasText: "Colour" }).click();
       await page.locator(".colour-layers:visible li").nth(1).locator("button").first().click();
       // Its panel shows once no shape is selected.
       await page.mouse.click(...at.empty);

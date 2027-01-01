@@ -2343,8 +2343,6 @@ export const es: Dict = {
   "Zoom out": "Alejar",
   "Zoom": "Zoom",
   "alternate": "alternativa",
-  "backup": "copia",
-  "colour": "color",
   "intermediate": "intermedia",
   "smart pole": "polo inteligente",
   "{name} is already in the font": "{name} ya está en la fuente",
@@ -4870,4 +4868,8 @@ export const es: Dict = {
   "Add an effect": "Añadir un efecto",
   "Ascender line": "Línea de ascendente",
   "{n} wide": "{n} de ancho",
+  "one-colour version": "versión de un color",
+  "Reorder in all masters": "Reordenar en todos los másteres",
+  "Sketch": "Boceto",
+  "{n} layers": { one: "{n} capa", other: "{n} capas" },
 };

@@ -2532,8 +2532,6 @@ export const ar: Dict = {
   "Zoom out": "تصغير",
   "Zoom": "التكبير",
   "alternate": "بديلة",
-  "backup": "نسخة احتياطية",
-  "colour": "لون",
   "intermediate": "وسيطة",
   "smart pole": "قطب ذكي",
   "{name} is already in the font": "{name} موجود في الخط بالفعل",
@@ -5060,4 +5058,8 @@ export const ar: Dict = {
   "Add an effect": "إضافة تأثير",
   "Ascender line": "خط الصاعد",
   "{n} wide": "العرض {n}",
+  "one-colour version": "نسخة بلون واحد",
+  "Reorder in all masters": "إعادة الترتيب في كل الأساتذة",
+  "Sketch": "رسم أولي",
+  "{n} layers": { zero: "{n} طبقة", one: "طبقة واحدة", two: "طبقتان", few: "{n} طبقات", many: "{n} طبقة", other: "{n} طبقة" },
 };

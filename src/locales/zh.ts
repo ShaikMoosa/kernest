@@ -588,8 +588,6 @@ export const zh: Dict = {
   "intermediate": "中间",
   "alternate": "替换",
   "smart pole": "智能极点",
-  "colour": "颜色",
-  "backup": "备份",
   "Remove marked backups": "删除已标记的备份",
   "Only this master": "仅此主控",
   "Hide backups": "隐藏备份",
@@ -4706,4 +4704,8 @@ export const zh: Dict = {
   "Add an effect": "添加效果",
   "Ascender line": "升部线",
   "{n} wide": "宽 {n}",
+  "one-colour version": "单色版本",
+  "Reorder in all masters": "在所有母版中重新排序",
+  "Sketch": "草图",
+  "{n} layers": { other: "{n} 个图层" },
 };

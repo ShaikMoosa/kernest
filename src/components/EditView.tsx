@@ -442,6 +442,25 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   const [comps, setComps] = useState<Comp[]>([]);
   const [anchors, setAnchors] = useState<LayerView["anchors"]>([]);
   const [selection, setSelection] = useState<Set<string>>(new Set());
+  const [backgroundRow, setBackgroundRow] = useState(false);
+  /** The one-colour version's shapes, listed while a colour layer is drawn. */
+  const [masterPaths, setMasterPaths] = useState<EditPath[] | null>(null);
+  /** A shape picked in that list, selected once its layer is back. */
+  const pickAfterLoad = useRef<number | null>(null);
+  const drawingColour = currentLayer?.kind === "color";
+  useEffect(() => {
+    if (!drawingColour) return;
+    let live = true;
+    backend.glyphLayer(glyph, master).then((l) => { if (live) setMasterPaths(l.paths); }, onError);
+    return () => { live = false; };
+  }, [drawingColour, glyph, master, version, onError]);
+  useEffect(() => {
+    const i = pickAfterLoad.current;
+    if (i === null || layer?.masterId !== master || !paths[i]) return;
+    pickAfterLoad.current = null;
+    setSelection(pathNodeKeys(paths, i));
+    setCompSel(new Set());
+  }, [layer, paths, master]);
   const [compSel, setCompSel] = useState<Set<number>>(new Set());
   const [anchorSel, setAnchorSel] = useState<Set<string>>(new Set());
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; wx: number; wy: number; node: [number, number] | null; path: number | null; comp: number | null; extra: ExtraNode | null } | null>(null);
@@ -562,7 +581,6 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   const ttPpem = /^\d{1,3}$/.test(ttPpemText.trim()) && Number(ttPpemText) >= 1 && Number(ttPpemText) <= 255 ? Number(ttPpemText) : 0;
   const [ttPreview, setTtPreview] = useState<TtPreview | null>(null);
   const [ttPreviewError, setTtPreviewError] = useState<string | null>(null);
-  const [shapesOpen, setShapesOpen] = useState(true);
   const [shapeWindow, setShapeWindow] = useState(false);
   const [orderAll, setOrderAll] = useState(true);
   // A smart handle being dragged: which component, which handle, the value so far.
@@ -625,7 +643,6 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
     return () => { live = false; };
   }, [active, version, dimensionsOpen, fitOpen]);
   const fitRange = useFitRange(paletteInfo?.fitRange);
-  const [layersOpen, setLayersOpen] = useState(true);
   const [addingLayer, setAddingLayer] = useState(false);
   const addLayerButton = useRef<HTMLButtonElement>(null);
   const [hintsOpen, setHintsOpen] = useState(false);
@@ -3631,33 +3648,75 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         )}
   </>);
   /** Under the layers: the placed picture, and the background's actions. */
-  const underLayers = (
-    <section className="inspector-section picture-section" aria-label={t("Background")}>
-      {layer.image && (
-        <button type="button" className={`picture-layer${imgSel ? " is-selected" : ""}`} aria-pressed={imgSel}
-          onClick={() => { setTool("select"); setSelection(new Set()); setCompSel(new Set()); setAnchorSel(new Set()); setGuideSel(null); setImgSel(true); }}>
-          <bdi>{layer.image.path.split(/[\\/]/).pop()}</bdi><span className="k-caption muted">{t("picture")}</span>
-        </button>
-      )}
-      <h3 className="inspector-title">{t("Background")}</h3>
-      <div className="background-actions">
-        <button type="button" className="btn btn-secondary btn-sm" disabled={!!layer.glyphLocked || editingBackground} onClick={() => { void runCommand("to-background"); }}>{t("Send shape")}</button>
-        <button type="button" className="btn btn-secondary btn-sm" disabled={!!layer.glyphLocked} onClick={() => { void runCommand("swap-background"); }}>{t("Swap")}</button>
-        <button type="button" className="btn btn-secondary btn-sm" aria-pressed={editingBackground} onClick={() => { void runCommand("edit-background"); }}>{t("Edit")}</button>
-        <button type="button" className="btn btn-secondary btn-sm" disabled={!!layer.glyphLocked} onClick={() => { void runCommand("clear-background"); }}>{t("Clear")}</button>
-      </div>
-    </section>
+  const shapeTree = (
+        <ShapesPanel
+          paths={paths}
+          comps={comps}
+          editingBackground={editingBackground}
+          layer={layer}
+          strokeCall={strokeCall}
+          glyph={glyph}
+          masterId={masterId}
+          orderAll={orderAll}
+          strokePath={strokePath}
+          selection={selection}
+          compSel={compSel}
+          draggedShape={draggedShape}
+          setSelection={setSelection}
+          setCompSel={setCompSel}
+          strokeTarget={strokeTarget} onRename={renamePath}
+          onReorder={endPenPath}
+        />
   );
-  const layerPanels = (<>
-        {layer && (
-          <ColourLayers layer={layer} current={masterId} hidden={hiddenColours ?? NONE_HIDDEN} locked={!!layer.glyphLocked} onPick={(key) => onPickLayer?.(key)} onAdd={addColorLayer}
-            onHide={(key) => setHiddenByGlyph((all) => { const next = new Set(all[glyph]); if (!next.delete(key)) next.add(key); return { ...all, [glyph]: next }; })}
-            onDrag={(key, onto) => { colourCall(() => backend.dragColorLayer(glyph, key, onto)); }} />
+  const treeIcon = (d: string) => <svg className="tree-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+  /** The tree's rows for the placed picture and the background. */
+  const underLayers = (<>
+      {layer.image && (
+        <li className="layer-item">
+          <button type="button" className={`layer-row picture-layer${imgSel ? " is-selected" : ""}`} aria-pressed={imgSel} title={layer.image.path.split(/[\\/]/).pop()}
+            onClick={() => { setTool("select"); setSelection(new Set()); setCompSel(new Set()); setAnchorSel(new Set()); setGuideSel(null); setImgSel(true); }}>
+            {treeIcon("M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4")}<span className="layer-name">{t("Sketch")}</span><span className="k-caption muted tree-note">{t("picture")}</span>
+          </button>
+        </li>
+      )}
+      <li className="layer-item">
+        <button type="button" className={`layer-row${editingBackground ? " is-selected" : ""}`} aria-expanded={backgroundRow || editingBackground} onClick={() => setBackgroundRow((o) => !o)}>
+          {treeIcon("M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z")}<span className="layer-name">{t("Background")}</span>
+        </button>
+        {(backgroundRow || editingBackground) && (
+          <div className="tree-sub background-actions">
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!!layer.glyphLocked || editingBackground} onClick={() => { void runCommand("to-background"); }}>{t("Send shape")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!!layer.glyphLocked} onClick={() => { void runCommand("swap-background"); }}>{t("Swap")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" aria-pressed={editingBackground} onClick={() => { void runCommand("edit-background"); }}>{t("Edit")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!!layer.glyphLocked} onClick={() => { void runCommand("clear-background"); }}>{t("Clear")}</button>
+          </div>
         )}
+        {editingBackground && shapeTree}
+      </li>
+  </>);
+  const layerPanels = layer && (
         <LayersPanel
-          colourElsewhere={!!layer?.colorLayers?.length}
-          layersOpen={layersOpen}
-          setLayersOpen={setLayersOpen}
+          shapes={drawingColour || editingBackground ? null : shapeTree}
+          orderAll={orderAll}
+          setOrderAll={setOrderAll}
+          colourCount={layer?.colorLayers?.length ?? 0}
+          masterShapes={drawingColour && (
+            <div className="shapes-panel">
+              <ol className="shape-list">
+                {(masterPaths ?? []).map((path, i) => (
+                  <li key={i} className="shape-row">
+                    <button type="button" className="shape-name k-body" onClick={() => { pickAfterLoad.current = i; onPickLayer?.(master); }}><bdi>{path.name || t("Path {n}", { n: i + 1 })}</bdi></button>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+          colour={layer && ((actions) => (
+            <ColourLayers layer={layer} current={masterId} hidden={hiddenColours ?? NONE_HIDDEN} locked={!!layer.glyphLocked} onPick={(key) => onPickLayer?.(key)} onAdd={addColorLayer}
+              shapes={drawingColour && !editingBackground ? <>{actions}{shapeTree}</> : null}
+              onHide={(key) => setHiddenByGlyph((all) => { const next = new Set(all[glyph]); if (!next.delete(key)) next.add(key); return { ...all, [glyph]: next }; })}
+              onDrag={(key, onto) => { colourCall(() => backend.dragColorLayer(glyph, key, onto)); }} />
+          ))}
           addLayerButton={addLayerButton}
           addingLayer={addingLayer}
           setAddingLayer={setAddingLayer}
@@ -3692,29 +3751,10 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           setPainting={setPainting}
           moveColorLayer={moveColorLayer}
           removeCurrentLayer={removeCurrentLayer}
-        />
-        <ShapesPanel
-          shapesOpen={shapesOpen}
-          setShapesOpen={setShapesOpen}
-          paths={paths}
-          comps={comps}
-          editingBackground={editingBackground}
-          layer={layer}
-          strokeCall={strokeCall}
-          glyph={glyph}
-          masterId={masterId}
-          orderAll={orderAll}
-          strokePath={strokePath}
-          selection={selection}
-          compSel={compSel}
-          draggedShape={draggedShape}
-          setSelection={setSelection}
-          setCompSel={setCompSel}
-          setOrderAll={setOrderAll}
-          strokeTarget={strokeTarget} onRename={renamePath}
-          onReorder={endPenPath}
-        />
-  </>);
+        >
+          {underLayers}
+        </LayersPanel>
+  );
   /** The hint tool's controls: floating over the canvas, or inside Small sizes. */
   const ttControls = (where: "canvas" | "panel") => {
     if (!layer) return null;
@@ -4137,7 +4177,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         <><LeftRail />
         <aside className="edit-left" aria-label={t("Layers and shapes")}>
         {split && sideBySide && <MastersSwitch value="edit" onChange={sideBySide.onView} />}
-          <LeftTabs glyphs={glyphList} layers={<>{layerPanels}{underLayers}</>}
+          <LeftTabs glyphs={glyphList} layers={layerPanels}
             parts={stretching ? <SmartStretchSummary glyph={glyph} stretch={stretch} /> : <PartsPanel masterId={master} version={version * 100000 + layerRev} current={glyph} locked={!!layer.glyphLocked || editingBackground} onOpen={onOpenGlyph}
               onPlace={placePart} onShowUses={onOpenGlyph ? showUsers : undefined} onError={onError}
               onCreated={(s, name) => { onStructureChanged?.(s); onOpenGlyph?.(name); }} />} />
