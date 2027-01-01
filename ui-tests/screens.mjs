@@ -34,7 +34,7 @@ async function openGlyph(page, name) {
   await leftTab(page, "Glyphs");
   const find = page.getByPlaceholder("Find a glyph");
   await find.fill(name);
-  await page.locator(".text-glyphs:visible .text-glyphs-name").getByText(name, { exact: true }).click();
+  await page.locator(`.text-glyphs:visible button[title="Open ${name}"]`).click();
   await find.fill("");
   await page.waitForTimeout(700);
 }

@@ -13,7 +13,7 @@ const stored = (): Tab => {
 };
 
 /** The left panel: Layers, Glyphs and Parts, one at a time (SMO-534). */
-export function LeftTabs({ layers, glyphs, parts }: { layers: ReactNode; glyphs: ReactNode; parts: ReactNode }) {
+export function LeftTabs({ layers, glyphs, parts, footers }: { layers: ReactNode; glyphs: ReactNode; parts: ReactNode; footers: Record<Tab, ReactNode> }) {
   const [tab, setTab] = useState(stored);
   const root = useRef<HTMLDivElement>(null);
   const pick = (next: Tab) => {
@@ -45,6 +45,7 @@ export function LeftTabs({ layers, glyphs, parts }: { layers: ReactNode; glyphs:
       {/* Kept while hidden, so the search and the place in the list stay. */}
       <div className="left-tab is-glyphs" hidden={tab !== "glyphs"}>{glyphs}</div>
       {tab === "parts" && <div className="left-tab">{parts}</div>}
+      {footers[tab]}
     </div>
   );
 }

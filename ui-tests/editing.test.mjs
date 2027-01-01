@@ -1024,3 +1024,41 @@ test("the Layers tab is one tree", async () => {
     await app.close();
   }
 });
+
+test("the Glyphs and Parts tabs are laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    const left = page.locator(".edit-left:visible");
+    const tab = (name) => left.locator(".segment", { hasText: name }).click();
+    await tab("Glyphs");
+    const list = left.locator(".text-glyphs");
+    // A grid, drawn letters first (this sample has no A yet).
+    await list.locator("ul.is-grid button").first().waitFor();
+    assert.equal(await list.locator("ul.is-grid button").first().getAttribute("title"), "Open E");
+    // A set narrows it.
+    await list.getByRole("combobox", { name: "Glyph set" }).selectOption({ label: "All glyphs" });
+    await list.getByRole("button", { name: "List", exact: true }).click();
+    await list.locator(".text-glyphs-name").first().waitFor();
+    await list.getByRole("button", { name: "Grid", exact: true }).click();
+    await left.getByRole("button", { name: "+ Add glyphs" }).click();
+    await page.getByRole("dialog").waitFor();
+    await page.keyboard.press("Escape");
+    await left.getByRole("button", { name: "? Help", exact: true }).waitFor();
+    // Parts: the four groups, names without their prefixes, the hint at the foot.
+    await app.invoke("add_glyphs", { text: "_part.stem", glyphSets: [] });
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+y");
+    await tab("Parts");
+    await left.locator(".part-card", { hasText: /^stem/ }).waitFor();
+    assert.deepEqual(await left.locator(".parts-group h3").allInnerTexts(), ["Accents", "Building blocks", "Corners and ends", "Brushes"]);
+    await left.getByText("Drag a part onto the glyph. Edit it once and every use updates.").waitFor();
+    assert.equal(await left.getByRole("button", { name: /Help/ }).count(), 0);
+    await tab("Layers");
+    await left.getByRole("button", { name: "? Help and shortcuts" }).waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

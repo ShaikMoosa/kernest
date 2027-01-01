@@ -208,6 +208,8 @@ interface Props {
   onOpenGlyph?: (name: string) => void;
   /** Opens the keyboard shortcuts. */
   onHelp?: () => void;
+  /** Opens Add glyphs, from the Glyphs tab's foot. */
+  onAddGlyphs?: () => void;
   /** The rest of the line of text, placed around this glyph (SMO-463). */
   around?: LineGlyph[];
   /** A double-click on another glyph of the line. */
@@ -225,7 +227,7 @@ interface Props {
 
 const NONE_HIDDEN: ReadonlySet<string> = new Set();
 
-export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, around = [], onPickAround, onTextMode, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide }: Props) {
+export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, onAddGlyphs, around = [], onPickAround, onTextMode, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -3644,7 +3646,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   // The left panel's two halves, stacked in one layout and tabbed in the other.
   const glyphList = (<>
         {onOpenGlyph && active && (
-          <TextGlyphList heading={t("Glyphs")} masterId={master} version={version} current={glyph} title={(name) => t("Open {glyph}", { glyph: name })} onPick={(g) => onOpenGlyph(g.name)} />
+          <TextGlyphList browse masterId={master} version={version} current={glyph} title={(name) => t("Open {glyph}", { glyph: name })} onPick={(g) => onOpenGlyph(g.name)} />
         )}
   </>);
   /** Under the layers: the placed picture, and the background's actions. */
@@ -4178,11 +4180,20 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         <aside className="edit-left" aria-label={t("Layers and shapes")}>
         {split && sideBySide && <MastersSwitch value="edit" onChange={sideBySide.onView} />}
           <LeftTabs glyphs={glyphList} layers={layerPanels}
-            parts={stretching ? <SmartStretchSummary glyph={glyph} stretch={stretch} /> : <PartsPanel masterId={master} version={version * 100000 + layerRev} current={glyph} locked={!!layer.glyphLocked || editingBackground} onOpen={onOpenGlyph}
+            footers={{
+              layers: onHelp && <button type="button" className="btn btn-link edit-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>,
+              glyphs: (
+                <div className="left-foot">
+                  {onAddGlyphs && <button type="button" className="btn btn-secondary btn-sm" onClick={onAddGlyphs}>+ {t("Add glyphs")}</button>}
+                  {onHelp && <button type="button" className="btn btn-link btn-sm" onClick={onHelp}>? {t("Help")}</button>}
+                </div>
+              ),
+              parts: <p className="left-foot k-caption muted">{t("Drag a part onto the glyph. Edit it once and every use updates.")}</p>,
+            }}
+            parts={stretching ? <SmartStretchSummary glyph={glyph} stretch={stretch} /> : <PartsPanel masterId={master} version={version * 100000 + layerRev} current={glyph} picked={new Set([...compSel].map((i) => comps[i]?.base ?? ""))} locked={!!layer.glyphLocked || editingBackground} onOpen={onOpenGlyph}
               onPlace={placePart} onShowUses={onOpenGlyph ? showUsers : undefined} onError={onError}
               onCreated={(s, name) => { onStructureChanged?.(s); onOpenGlyph?.(name); }} />} />
         {shapeWindow && <ShapeOrderDialog glyph={glyph} masterId={masterId} onReorder={reorderLayer} onClose={() => setShapeWindow(false)} />}
-        {onHelp && <button type="button" className="btn btn-link edit-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>}
         </aside></>
       )}
       <div className={`canvas-wrap${split ? " is-split" : ""}`} ref={wrapRef}

@@ -4708,4 +4708,5 @@ export const zh: Dict = {
   "Reorder in all masters": "在所有母版中重新排序",
   "Sketch": "草图",
   "{n} layers": { other: "{n} 个图层" },
+  "Glyph set": "字形集",
 };

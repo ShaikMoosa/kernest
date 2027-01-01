@@ -5062,4 +5062,5 @@ export const ar: Dict = {
   "Reorder in all masters": "إعادة الترتيب في كل الأساتذة",
   "Sketch": "رسم أولي",
   "{n} layers": { zero: "{n} طبقة", one: "طبقة واحدة", two: "طبقتان", few: "{n} طبقات", many: "{n} طبقة", other: "{n} طبقة" },
+  "Glyph set": "مجموعة الحروف",
 };

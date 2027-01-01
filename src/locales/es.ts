@@ -4872,4 +4872,5 @@ export const es: Dict = {
   "Reorder in all masters": "Reordenar en todos los másteres",
   "Sketch": "Boceto",
   "{n} layers": { one: "{n} capa", other: "{n} capas" },
+  "Glyph set": "Conjunto de glifos",
 };
