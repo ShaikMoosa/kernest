@@ -597,3 +597,30 @@ test("a drag draws the selection rectangle after a key release was missed", asyn
   await assertDrags("after Space, then another tab");
   assert.deepEqual(app.errors, []);
 });
+
+// Issue 232: the spacing letters beside a glyph could not be opened.
+test("double-clicking a spacing letter opens it in its own tab", async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.locator('[data-glyph="n"]').dblclick();
+  const panel = page.locator(".tab-panel:not([hidden])");
+  const letters = panel.locator(".canvas .context-glyph");
+  await eventually(async () => assert.equal(await letters.count(), 2));
+  await page.waitForTimeout(500);
+  const o = await letters.nth(1).boundingBox();
+  const title = panel.locator("h2").first();
+  // A guide across the o takes the double-click: its knob turns it, and nothing opens.
+  await page.mouse.click(o.x + 10, o.y + o.height / 2, { button: "right" });
+  await page.getByText("Add Vertical Guide").click();
+  await page.waitForTimeout(500);
+  await page.mouse.dblclick(o.x + 10, o.y + o.height / 2);
+  await page.waitForTimeout(1000);
+  assert.equal(await title.textContent(), "Guide", "the guide lost its double-click to the o");
+  // Away from the guide, which now runs level through the middle.
+  await page.mouse.dblclick(o.x + 10, o.y + o.height * 0.3);
+  await eventually(async () => assert.equal(await title.textContent(), "o", "the o did not open"));
+  assert.deepEqual(app.errors, []);
+});

@@ -290,6 +290,7 @@ A tab holds a line of text. Opening a glyph gives a tab whose line is that glyph
 - **T**, the **Text** button in the tool bar, or **Esc** with nothing selected switches to typing.
 - **Esc** again, or a double-click on a letter, edits it in place. Esc takes the letter before the cursor.
 - While editing, double-click a neighbouring letter to edit that one. The line stays where it is.
+- A glyph alone on its line is shown between spacing letters (H and O, n and o, or zeros). Double-click one to open it in its own tab.
 - With **Show Metrics** on, each neighbour is labelled with its left sidebearing, width and right sidebearing.
 
 Each glyph you open gets its own tab. The panel on the left has three tabs, **Layers** (layers and shapes), **Glyphs** (the glyph list; Ctrl+F brings it up) and **[Parts](#inspector-and-side-panels)**; the canvas is in the middle and the **inspector** on the right. The tool bar floats at the bottom of the canvas; its six groups (Move, Draw, Shape, Cut, Measure, More) open with the small arrow or a right-click, and the zoom and **View** buttons sit at its end, with the status line at the top of the canvas.
