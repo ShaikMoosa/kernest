@@ -137,7 +137,7 @@ export function OrganiseView({ asked, allNames, selection, masterId, onClose, on
   const clipNote = clip ? tn(clip.glyphs.length, "{n} glyph on the clipboard", "{n} glyphs on the clipboard") : t("The clipboard has no copied glyphs. Use Edit › Copy Glyphs first.");
   const bringRow = ([keys, label]: [Part[], string]) => (
     <label key={label} className="check-row">
-      <input type="checkbox" checked={keys.every((k) => bring[k])} onChange={(e) => setBring({ ...bring, ...Object.fromEntries(keys.map((k) => [k, e.target.checked])) })} />
+      <input type="checkbox" checked={keys.every((k) => bring[k])} ref={(box) => { if (box) box.indeterminate = !box.checked && keys.some((k) => bring[k]); }} onChange={(e) => setBring({ ...bring, ...Object.fromEntries(keys.map((k) => [k, e.target.checked])) })} />
       <span>{t(label)}</span>
     </label>
   );
@@ -158,7 +158,7 @@ export function OrganiseView({ asked, allNames, selection, masterId, onClose, on
         </>
       )}
       <details className="organise-more">
-        <summary className="k-label">{t("More")}</summary>
+        <summary className="k-label">{t("More")}{into === "components" && ` · ${t("As components")}`}</summary>
         <Switch label={t("As components")} checked={into === "components"} onChange={(on) => setInto(on ? "components" : "same-name")} />
         {intoExisting && (
           <fieldset className="organise-bring">

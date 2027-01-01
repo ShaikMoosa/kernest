@@ -121,6 +121,7 @@ export default function App() {
   const [active, setActive] = useState<string | null>(null); // null = Font tab
   const [tourOpen, setTourOpen] = useState(false);
   const drawers = usePanelDrawers(active === null);
+  const [glyphsPanel, setGlyphsPanel] = useState(true);
   const [versions, setVersions] = useState<Record<string, number>>({});
   const [fontStale, setFontStale] = useState(false);
   const [recents, setRecents] = useState<RecentFont[]>(() => loadRecents());
@@ -2113,6 +2114,8 @@ export default function App() {
   const tabLabel = (id: string) => (editingGlyphs[id] ? editingGlyphs[id]! : id === "kerning" ? t("Kerning") : id === "groups" ? t("Groups") : id === "preview" ? t("Preview") : id === "export" ? t("Export") : id === "settings" ? t("Settings") : id === "files" ? t("Files") : id === "plugins" ? t("Plug-ins") : id === "scripts" ? t("Scripts") : id === "help" ? t("Help") : id === "info" ? t("Font settings")
     : textTitles[id] ? (textTitles[id].length > 18 ? `${textTitles[id].slice(0, 17)}…` : textTitles[id]) : t("Text {n}", { n: id.slice(5) }));
   const barTabs = stripTabs(tabs);
+  // The Glyphs screen, Draw with its side panels and Words have a right panel; pages don't.
+  const hasRightPanel = !covered && (active === null ? glyphsPanel : active.startsWith("text:") || (!!activeGlyph && showSidebar));
   const tourOn = settingsReady && settings.onboarding.welcomeDone && settings.onboarding.tourEnabled;
   const glyphList = useMemo(() => (font ? font.glyphs.map((g) => ({ name: g.name, width: g.width, script: g.script })) : []), [font]);
 
@@ -2290,7 +2293,7 @@ export default function App() {
     openPlugins: font ? () => openTab("plugins") : undefined,
     openHelp: font ? () => openTab("help") : undefined,
     selectMaster: (id) => { backend.fontView(id).then(show, fail); },
-    rightPanel: font && drawers.narrow ? drawers : undefined,
+    rightPanel: font && drawers.narrow && hasRightPanel ? drawers : undefined,
     showTour: () => setTourOpen(true),
     tour: font && tourOn ? { done: settings.onboarding.completed.length, open: () => setTourOpen(true) } : undefined,
     status,
@@ -2552,7 +2555,7 @@ export default function App() {
                 onStructureChanged((await backend.pasteSpecial(mode, targets, glyphs, bases, parts)).status);
                 setToast({ kind: "info", text: tn(glyphs.length, "Pasted {n} glyph", "Pasted {n} glyphs") });
               }} />
-          ) : undefined} onNotice={(text) => setToast({ kind: "info", text })} glyphActions={{
+          ) : undefined} onNotice={(text) => setToast({ kind: "info", text })} onRightPanel={setGlyphsPanel} glyphActions={{
             copy: (names) => { copyGlyphsToClipboard(names).then((n) => setToast({ kind: "info", text: tn(n, "Copied {n} glyph", "Copied {n} glyphs") }), fail); },
             paste: () => {
               readGlyphClipboard().then(async (clip) => {
