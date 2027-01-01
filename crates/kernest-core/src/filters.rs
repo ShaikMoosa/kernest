@@ -10,7 +10,8 @@ use kurbo::{
 };
 use linesweeper::{binary_op, BinaryOp, FillRule};
 
-use crate::model::{Layer, Node, NodeKind, Path, Shape};
+use crate::geometry::{self, Rect};
+use crate::model::{Font, Layer, Node, NodeKind, Path, Shape};
 use crate::overlap::{from_bez, to_bez};
 
 /// Kurbo accuracy in font units; well below one unit at typical UPM sizes.
@@ -26,6 +27,59 @@ pub fn signature(layer: &Layer) -> Vec<usize> {
             _ => None,
         })
         .collect()
+}
+
+/// "Keep size and spacing": fits what an effect left back into the box the drawing
+/// had, and restores the width, so height, width and sidebearings are as before.
+/// With `only`, each of those paths goes back into its own box, as long as the
+/// effect kept the same number of paths.
+pub fn keep_box(font: &Font, before: &Layer, after: &mut Layer, only: Option<&[usize]>) {
+    after.width = before.width;
+    let paths = |l: &Layer| {
+        l.shapes
+            .iter()
+            .filter(|s| matches!(s, Shape::Path(_)))
+            .count()
+    };
+    let groups: Vec<Option<usize>> = match only {
+        Some(list) if paths(before) == paths(after) => list.iter().map(|&i| Some(i)).collect(),
+        Some(_) => return,
+        None => vec![None],
+    };
+    for group in groups {
+        let (Some(old), Some(new)) = (box_of(font, before, group), box_of(font, after, group))
+        else {
+            continue;
+        };
+        let scale = |from: f64, to: f64| if from > 1e-9 { to / from } else { 1.0 };
+        let sx = scale(new.max_x - new.min_x, old.max_x - old.min_x);
+        let sy = scale(new.max_y - new.min_y, old.max_y - old.min_y);
+        let mut index = 0;
+        for shape in &mut after.shapes {
+            let Shape::Path(p) = shape else { continue };
+            if group.is_none_or(|g| g == index) {
+                for n in &mut p.nodes {
+                    n.x = old.min_x + (n.x - new.min_x) * sx;
+                    n.y = old.min_y + (n.y - new.min_y) * sy;
+                }
+            }
+            index += 1;
+        }
+    }
+}
+
+/// The box of the layer's own paths, or of one of them.
+fn box_of(font: &Font, layer: &Layer, path: Option<usize>) -> Option<Rect> {
+    let mut only_paths = layer.clone();
+    let mut index = 0;
+    only_paths.shapes.retain(|s| {
+        if !matches!(s, Shape::Path(_)) {
+            return false;
+        }
+        index += 1;
+        path.is_none_or(|p| p + 1 == index)
+    });
+    geometry::bounds(font, &only_paths)
 }
 
 fn in_scope(index: usize, only: Option<&[usize]>) -> bool {
@@ -414,6 +468,28 @@ mod tests {
             }
         }
         b
+    }
+
+    #[test]
+    fn keep_box_fits_the_result_back_into_the_old_box() {
+        let font = Font::new("Test", []);
+        let before = rect(100.0);
+        // Grown on every side, as a bolder offset leaves it.
+        let mut after = rect(100.0);
+        let Shape::Path(p) = &mut after.shapes[0] else {
+            panic!()
+        };
+        for n in &mut p.nodes {
+            n.x = if n.x == 0.0 { -10.0 } else { 140.0 };
+            n.y = if n.y == 0.0 { -10.0 } else { 110.0 };
+        }
+        after.width = 650.0;
+        keep_box(&font, &before, &mut after, None);
+        assert_eq!(after.width, before.width);
+        assert_eq!(
+            geometry::bounds(&font, &after),
+            geometry::bounds(&font, &before)
+        );
     }
 
     #[test]

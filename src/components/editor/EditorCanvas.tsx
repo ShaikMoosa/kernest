@@ -475,7 +475,8 @@ export function EditorCanvas({
           </g>
         );
       })}
-      {showMetrics && (
+      {/* A tried effect shows the letter and its old shape, nothing else. */}
+      {showMetrics && effectPreview == null && (
         <SpacingHandles view={view} width={layer.width} lsb={layer.lsb} rsb={layer.rsb}
           // The sidebearings cross the advance's ends at half the x-height (SMO-467).
           lean={Math.tan(((layer.metrics.italicAngle ?? 0) * Math.PI) / 180)} xHeight={layer.metrics.xHeight} capHeight={layer.metrics.capHeight}
@@ -1042,7 +1043,7 @@ export function EditorCanvas({
       {snapLine?.x !== undefined && <line x1={toScreen(snapLine.x, 0).x} x2={toScreen(snapLine.x, 0).x} y1={0} y2={size.h} className="snap-line" pointerEvents="none" />}
       {snapLine?.y !== undefined && <line x1={0} x2={size.w} y1={toScreen(0, snapLine.y).y} y2={toScreen(0, snapLine.y).y} className="snap-line" pointerEvents="none" />}
       {/* A picked shape's handles and size (SMO-510). */}
-      {activeTool === "select" && boxFor === selection && (() => {
+      {activeTool === "select" && boxFor === selection && effectPreview == null && (() => {
         const b = selectedBounds(paths, selection);
         if (!b) return null;
         const around = padded(b, BOX_PAD / view.s);

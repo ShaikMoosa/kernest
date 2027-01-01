@@ -5,7 +5,7 @@ import { mulAffine, originPoint, svgBounds } from "./outline";
 import { t } from "./i18n";
 
 export interface Values {
-  radius: string; offsetX: string; offsetY: string; makeStroke: boolean; keepOriginal: boolean;
+  radius: string; offsetX: string; offsetY: string; makeStroke: boolean; keepOriginal: boolean; keepBox: boolean;
   mx: string; my: string; sx: string; sy: string; rot: string; kx: string; ky: string; origin: number;
   // SMO-70
   angle: string; distance: string; spacing: string; thickness: string;
@@ -14,7 +14,7 @@ export interface Values {
 }
 
 const DEFAULTS: Values = {
-  radius: "10", offsetX: "10", offsetY: "0", makeStroke: false, keepOriginal: false, mx: "0", my: "0", sx: "100", sy: "100", rot: "0", kx: "0", ky: "0", origin: 4,
+  radius: "10", offsetX: "10", offsetY: "0", makeStroke: false, keepOriginal: false, keepBox: true, mx: "0", my: "0", sx: "100", sy: "100", rot: "0", kx: "0", ky: "0", origin: 4,
   angle: "45", distance: "30", spacing: "20", thickness: "8", segment: "20", jitterX: "5", jitterY: "5",
   widthPercent: "100", lsb: "0", rsb: "0", percent: "50",
 };

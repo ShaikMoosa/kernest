@@ -2212,6 +2212,8 @@ export type FilterName = "round-corners" | "offset-curve" | "transformations"
 /** A filter's settings; each dialog only sends its own fields. */
 export interface FilterParams {
   radius?: number;
+  /** The effects: fit the result back into the drawing's box and keep the width. */
+  keepBox?: boolean;
   /** Round Corners and Offset Curve: only these paths. */
   paths?: number[];
   offsetX?: number;

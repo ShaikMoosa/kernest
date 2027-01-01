@@ -142,8 +142,9 @@ export const SCREENS = [
       // Back from the colour layer to the outline.
       await page.locator("button:visible", { hasText: /^Regular/ }).first().click();
       await page.mouse.click(...at.empty);
-      const head = page.locator("button:visible", { hasText: /^Effects$/ }).first();
-      if ((await head.getAttribute("aria-expanded")) === "false") await head.click();
+      // The drawing's starting point: a shape picked, and its Effects opened.
+      await page.locator(".edit-left:visible .shape-name").last().click();
+      await page.locator(".edit-sidebar:visible").getByRole("button", { name: "Add an effect" }).click();
       await page.locator(".effect-card:visible", { hasText: "Round corners" }).click();
     },
   },

@@ -3489,3 +3489,19 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 .point-section .info-field > span, .point-section .metric-field > span { flex: none; font-size: 11px; }
 .point-section .info-field .metric-input, .point-section .metric-field .metric-input { flex: 1 1 0; width: 0; min-width: 0; height: auto; min-height: 0; padding: 0; border: 0; background: transparent; text-align: start; }
 .point-section .point-grid .btn { white-space: nowrap; padding-inline: var(--k-space-4); }
+
+/* The effect view, as drawn. */
+.effect-settings .effect-field { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--k-space-4); }
+.effect-settings .effect-field input[type="range"] { grid-column: 1 / -1; width: 100%; }
+.effect-settings .effect-field input.effect-number { width: 64px; border: 1px solid transparent; border-radius: var(--k-radius-md); background: none; color: inherit; text-align: end; font: 600 12px/20px var(--k-font-code); }
+.effect-settings .effect-field input.effect-number:hover, .effect-settings .effect-field input.effect-number:focus { border-color: var(--k-border-default); }
+.effect-settings .effect-row .segmented { display: flex; flex: 1; }
+.effect-settings .effect-row .segment { flex: 1; white-space: nowrap; }
+.effect-settings .effect-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--k-space-8); }
+.inspector-combine.is-plain { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.inspector-combine.is-plain .combine-btn { height: 28px; flex-direction: row; justify-content: center; }
+.effect-settings .inspector-title { margin: 0; }
+.effect-settings .effect-field { row-gap: 0; }
+.effect-settings .effect-field input.effect-number { height: 20px; min-height: 0; padding: 0 var(--k-space-4); }
+.effect-settings .effect-field input[type="range"] { height: 16px; margin: 0; }
+.effect-settings .effect-row .segment { height: 24px; min-height: 0; }

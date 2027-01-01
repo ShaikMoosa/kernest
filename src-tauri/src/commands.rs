@@ -2613,6 +2613,8 @@ pub struct FilterParams {
     pub distance: f64,
     /// Extrude: leave the drawing in the result.
     pub keep_original: bool,
+    /// The effects: fit the result back into the drawing's box and keep the width.
+    pub keep_box: bool,
     /// Hatch Outline: one bar every `spacing` units, `thickness` thick.
     pub spacing: f64,
     pub thickness: f64,
@@ -2642,6 +2644,7 @@ impl Default for FilterParams {
             angle: 0.0,
             distance: 0.0,
             keep_original: false,
+            keep_box: false,
             spacing: 0.0,
             thickness: 0.0,
             segment: 0.0,
@@ -2761,6 +2764,34 @@ fn validate_filter(name: &str, params: &FilterParams) -> CmdResult<()> {
 }
 
 /// Applies a filter to one layer clone, the way `run_filter_in` does per layer.
+/// [`apply_filter`], keeping the drawing's size and spacing when asked (not for
+/// the filters whose purpose is to change them).
+fn apply_keeping(
+    font: &Font,
+    layer: &mut Layer,
+    glyph: &str,
+    name: &str,
+    params: &FilterParams,
+) -> bool {
+    let keeps = params.keep_box
+        && !params.make_stroke
+        && matches!(
+            name,
+            "round-corners"
+                | "offset-curve"
+                | "extrude"
+                | "hatch-outline"
+                | "roughen"
+                | "rounded-font"
+        );
+    let before = keeps.then(|| layer.clone());
+    let did = apply_filter(layer, glyph, name, params);
+    if let Some(before) = before.filter(|_| did) {
+        filters::keep_box(font, &before, layer, params.paths.as_deref());
+    }
+    did
+}
+
 fn apply_filter(layer: &mut Layer, glyph: &str, name: &str, params: &FilterParams) -> bool {
     use kernest_core::morefilters as more;
     match name {
@@ -2827,7 +2858,7 @@ fn filter_preview_in(
         .layer(master_id)
         .ok_or_else(|| format!("\"{glyph}\" has no layer \"{master_id}\""))?
         .clone();
-    apply_filter(&mut layer, glyph, name, params);
+    apply_keeping(&doc.font, &mut layer, glyph, name, params);
     let mut font = doc.font.clone();
     *font
         .glyph_mut(glyph)
@@ -2907,7 +2938,7 @@ fn run_filter_in(
                 .layer(key)
                 .ok_or_else(|| format!("No layer for \"{gname}\""))?
                 .clone();
-            let did = apply_filter(&mut layer, gname, name, params);
+            let did = apply_keeping(&doc.font, &mut layer, gname, name, params);
             after.push((key.clone(), layer, did));
         }
         // Transformations, metrics and blends keep every node, so they never break

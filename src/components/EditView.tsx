@@ -4019,6 +4019,13 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
       commit(drawn);
     }
   };
+  const changesGoTo = (
+    <div className="changes-go-to">
+      <span className="k-caption muted">{t("Changes go to")}</span>
+      <Segmented label={t("Changes go to")} value={everyMaster ? "all" : "one"} onChange={(v) => setTogether(v === "all")}
+        options={[{ value: "one", label: t("This master") }, { value: "all", label: t("All masters") }]} />
+    </div>
+  );
   const penStrokeSection = tool === "pen" && !simple && !editingBackground && !layer.glyphLocked
     ? <PenStrokeSection value={penStroke} onChange={changePenStroke} onError={onError} /> : null;
   const penStrokes = (<>
@@ -4570,17 +4577,22 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           <SmartStretchPanel glyph={glyph} stretch={stretch} locked={!!layer.glyphLocked} onAxes={setAxes} onAddProperty={addProperty} onOpenGlyph={onOpenGlyph}
             onExpert={() => setSmartDialog({ kind: "axes", axes: layer.smartAxes ?? [], poles: layerList.filter((l) => l.kind === "smart" && l.masterId === master).map((l) => ({ key: l.key, label: l.label, pole: l.pole ?? {} })) })} />
         ) : trying && effects ? (<>
-          <header className="inspector-head">
+          <header className="inspector-head is-one-line">
             <h2 className="k-title">{t("Effects")}</h2>
             <span className="k-caption muted">{t("on {glyph}", { glyph })}</span>
           </header>
+          {changesGoTo}
           <div className="inspector-section"><EffectCards effects={effects} /></div>
           <EffectSettings key={trying} effects={effects} name={trying} glyph={glyph} masterId={masterId} version={version * 100000 + layerRev}
             baseD={pathsToSvg(layer.paths) + layer.componentSvg} selectedPaths={[...new Set([...selection].map((k) => parseKey(k)[0]))]}
-            locked={!!layer.glyphLocked} onPreview={setEffectPreview} />
-          {penStrokes}{cornerParts}
-          {!editingBackground && <Fold id="combine" title={t("Combine")}>{combineSection}</Fold>}
+            locked={!!layer.glyphLocked} allMasters={everyMaster} onPreview={setEffectPreview} />
+          {!editingBackground && <PenStrokeSection value={penStroke} onChange={changePenStroke} onError={onError} />}
+          {!!strokeTarget?.stroke && penStrokes}
+          {!editingBackground && <CombineSection plain layer={layer} paths={paths} runCommand={runCommand} />}
           {techEntry}
+          {((layer.parts ?? []).length > 0 || (strokePath !== null && !strokeTarget?.stroke)) && (
+            <Fold id="effectMore" title={t("More")} defaultOpen={false}>{!strokeTarget?.stroke && penStrokes}{cornerParts}</Fold>
+          )}
         </>) : picture ? (
           <PicturePanel actions={picture} onNote={(kind) => { setTool("annotate"); setAnnSub(kind); }}>
             {backgroundPanel}
@@ -4621,13 +4633,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
             : <h2 className="k-title" title={namedPath !== null ? t("Double-click to rename") : undefined} onDoubleClick={() => { if (namedPath !== null && !layer.glyphLocked) setRenaming(namedPath); }}><bdi>{colourPaint ? t("Colour {n}", { n: colourNumber }) : namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : pointMode ? tn(selection.size, "{n} point", "{n} points") : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>}
           <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : oneComp ? t("part in {glyph}", { glyph: layer.glyph }) : pointShape ? t("on the {shape} of {glyph}", { shape: pointShape.toLocaleLowerCase(), glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : [layer.unicode ? `U+${layer.unicode}` : t("unencoded"), nothing && t("nothing selected")].filter(Boolean).join(" · ")}</span>
         </header>
-        {!colourPaint && !editingBackground && (
-          <div className="changes-go-to">
-            <span className="k-caption muted">{t("Changes go to")}</span>
-            <Segmented label={t("Changes go to")} value={everyMaster ? "all" : "one"} onChange={(v) => setTogether(v === "all")}
-              options={[{ value: "one", label: t("This master") }, { value: "all", label: t("All masters") }]} />
-          </div>
-        )}
+        {!colourPaint && !editingBackground && changesGoTo}
         </>}
         {penStrokeSection}
         {matchShown && !editingBackground && <MastersPoints glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} paths={paths} selection={selection} locked={!!layer.glyphLocked}

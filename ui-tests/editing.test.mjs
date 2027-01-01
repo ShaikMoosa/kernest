@@ -195,8 +195,8 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
       return now.at(-1);
     });
     await page.keyboard.press("p");
-    await page.getByLabel("Draw new paths with a stroke").check();
-    const panel = page.getByRole("region", { name: "Pen stroke" });
+    await page.getByRole("switch", { name: "Draw with a pen" }).check();
+    const panel = page.locator("section.pen-stroke");
     await panel.getByRole("button", { name: "Bevel" }).click();
     await panel.getByLabel("Start cap").selectOption("round");
     // Typed and not entered: the click on the canvas still draws with it.
@@ -213,7 +213,7 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
     await eventually(async () => assert.equal((await paths()).at(-1).stroke.endCap, "square"));
     await page.keyboard.press("Escape");
 
-    await page.getByLabel("Draw new paths with a stroke").uncheck();
+    await page.getByRole("switch", { name: "Draw with a pen" }).uncheck();
     await at(0.62, 0.73);
     await at(0.72, 0.79);
     await eventually(async () => assert.ok(!(await last(original.length + 2)).stroke, "off: an outline"));
@@ -230,8 +230,8 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
       return now.at(-1);
     });
     await page.keyboard.press("p");
-    await page.getByLabel("Draw new paths with a stroke").check();
-    const panel = page.getByRole("region", { name: "Pen stroke" });
+    await page.getByRole("switch", { name: "Draw with a pen" }).check();
+    const panel = page.locator("section.pen-stroke");
     await at(0.4, 0.86);
     await at(0.5, 0.9);
     await drawn();
@@ -1111,6 +1111,40 @@ test("the Add menu is laid out as drawn", async () => {
     assert.deepEqual(await menu.locator("section button span").allInnerTexts(), ["Bitmap picture"]);
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "detached" });
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the effect view is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    const side = page.locator(".edit-sidebar:visible");
+    await page.locator(".edit-left:visible .shape-name").first().click();
+    await side.getByRole("button", { name: "Add an effect" }).first().click();
+    await side.locator(".effect-card", { hasText: "Offset" }).click();
+    const apply = side.locator('fieldset[aria-label="Apply to"] button');
+    assert.deepEqual(await apply.allInnerTexts(), ["Selection", "Glyph", "1 glyph"]);
+    for (const name of ["Keep size and spacing", "Draw with a pen"]) await side.getByRole("switch", { name }).waitFor();
+    assert.equal(await side.getByRole("switch", { name: "Keep size and spacing" }).isChecked(), true);
+    for (const name of ["Join", "Cut out", "Overlap"]) await side.getByRole("button", { name, exact: true }).waitFor();
+    // The canvas shows only the letter and its old shape.
+    await eventually(async () => assert.equal(await page.locator("svg.canvas text", { hasText: "wide" }).count(), 0));
+    // Applied with the switch on, a bolder offset leaves the size and width as they were.
+    const measure = async () => {
+      const l = await app.invoke("glyph_layer", { glyph: "H", masterId: "m01" });
+      const xs = l.paths.flatMap((p) => p.nodes.map((n) => n.x));
+      return { width: l.width, left: Math.round(Math.min(...xs)), right: Math.round(Math.max(...xs)), d: JSON.stringify(l.paths) };
+    };
+    const before = await measure();
+    await side.getByRole("textbox", { name: "Horizontal offset" }).fill("20");
+    await side.getByRole("button", { name: "Apply", exact: true }).click();
+    await eventually(async () => assert.notEqual((await measure()).d, before.d));
+    const after = await measure();
+    assert.deepEqual([after.width, after.left, after.right], [before.width, before.left, before.right]);
     assert.deepEqual(app.errors, []);
   } finally {
     await app.close();
