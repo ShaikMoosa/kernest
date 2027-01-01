@@ -29,6 +29,7 @@ import { ContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./TitleBar";
 import { NAME_FORMATS, type NameFormat } from "../lib/glyphNames";
 import { setVisibleOrder } from "../lib/visibleOrder";
+import { lettersFirst, sameOrderGroup } from "../lib/glyphOrder";
 
 /** What the app does to glyphs for the right-click menu and keys (SMO-511). */
 export interface GlyphActions {
@@ -304,8 +305,9 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
   const [alternatesNext, setAlternatesNext] = useState(() => localStorage.getItem("kernest.alternatesNextToBase") === "1");
   const showAlternatesNext = (on: boolean) => { setAlternatesNext(on); localStorage.setItem("kernest.alternatesNextToBase", on ? "1" : "0"); };
   const ordered = useMemo(() => {
-    if (!alternatesNext) return shown;
-    return alternatesNextToBase(shown);
+    const first = lettersFirst(shown);
+    if (!alternatesNext) return first;
+    return alternatesNextToBase(first);
   }, [shown, alternatesNext]);
   useEffect(() => { setVisibleOrder(ordered.map((g) => g.name)); }, [ordered]);
   // The labels in use, for Sidebar › Colours: key, label, how many glyphs carry it.
@@ -560,6 +562,12 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
     onReorder(moveBefore(font.glyphs.map((g) => g.name), drag, drop));
   }
 
+  /** A drop across capitals, small letters, numbers and the rest would not show. */
+  const seenToMove = (drag: string, drop: string) => {
+    const a = font.glyphs.find((g) => g.name === drag);
+    const b = font.glyphs.find((g) => g.name === drop);
+    return !!a && !!b && sameOrderGroup(a, b);
+  };
   // HTML5 drag handlers shared by the grid cells and the list rows. Empty when the
   // app can't reorder (browser mock), so nothing is draggable there.
   function dragProps(name: string): DragHandlers {
@@ -568,7 +576,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
       draggable: true,
       onDragStart: (e) => { e.dataTransfer.setData("text/plain", name); e.dataTransfer.effectAllowed = "move"; setDragName(name); },
       onDragEnd: () => { setDragName(null); setDropName(null); },
-      onDragOver: (e) => { if (!dragName || (mode === "board" && !canDrop(laidOut, dragName, name))) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dropName !== name) setDropName(name); },
+      onDragOver: (e) => { if (!dragName || !seenToMove(dragName, name) || (mode === "board" && !canDrop(laidOut, dragName, name))) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dropName !== name) setDropName(name); },
       onDragLeave: () => { if (dropName === name) setDropName(null); },
       onDrop: (e) => {
         e.preventDefault();
