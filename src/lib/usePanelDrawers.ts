@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react";
-import { t } from "../lib/i18n";
 
-/** Opens side panels as drawers in a narrow window (shown under 1200 px by CSS). */
-export function PanelToggles() {
+// The same width as the small-window rules in app.css.
+const NARROW = "(max-width: 1199px)";
+
+/**
+ * Small windows: the left rail opens the left panel as a drawer, and View › Show Right Panel
+ * works the right one. The Glyphs screen opens it as a drawer; Draw and Words keep it
+ * until it is put away for more canvas.
+ */
+export function usePanelDrawers(glyphsScreen: boolean) {
   const [open, setOpen] = useState({ start: false, end: false });
   // The editor and Text view keep their right panel; this puts it away for more canvas.
   const [endHidden, setEndHidden] = useState(false);
@@ -38,19 +44,17 @@ export function PanelToggles() {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open]);
-  const button = (key: string, label: string, bar: string, kind: string, pressed: boolean, onClick: () => void) => (
-    <button key={key} type="button" className={`icon-btn drawer-toggle ${kind}`} aria-pressed={pressed} aria-label={label} title={label}
-      onClick={onClick}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-        <rect x="3" y="4" width="18" height="16" rx="2" />
-        <path d={bar} />
-      </svg>
-    </button>
-  );
-  // The left panel has its rail. The right one opens as a drawer in the Font View
-  // and is already there elsewhere, where the button hides it.
-  return (<>
-    {button("end", t("Right panel"), "M15 4v16", "drawer-end", open.end, () => setOpen((o) => ({ ...o, end: !o.end })))}
-    {button("keep", t("Right panel"), "M15 4v16", "drawer-keep", !endHidden, () => setEndHidden((h) => !h))}
-  </>);
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
+  useEffect(() => {
+    const query = window.matchMedia(NARROW);
+    const on = () => setNarrow(query.matches);
+    query.addEventListener("change", on);
+    return () => query.removeEventListener("change", on);
+  }, []);
+  return {
+    /** The panel only folds away below this width. */
+    narrow,
+    shown: glyphsScreen ? open.end : !endHidden,
+    toggle: () => (glyphsScreen ? setOpen((o) => ({ ...o, end: !o.end })) : setEndHidden((h) => !h)),
+  };
 }

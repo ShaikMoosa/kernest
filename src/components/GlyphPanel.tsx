@@ -140,13 +140,6 @@ export function GlyphPanel(p: GlyphPanelProps) {
         </div>
       </Section>
 
-      {p.onStems && (
-        <Section title={t("Shared shapes")}>
-          <SharedStroke stroke="upright" font={font} names={names} allMasters={all} onChanged={p.onStems} />
-          <SharedStroke stroke="flat" font={font} names={names} allMasters={all} onChanged={p.onStems} />
-        </Section>
-      )}
-
       {p.onBatchTransform && (
         <Section title={t("Transform")}>
           <div className="metric-row">
@@ -232,6 +225,13 @@ export function GlyphPanel(p: GlyphPanelProps) {
         </>}
         {p.onSetColorLabel && <ColorLabelPicker caption="Layer colour" current={glyphs.map((g) => g.layerColorLabel)} onPick={(c) => p.onSetColorLabel!(names, font.masterId, c)} />}
         {p.onSetGlyphProperty && <GlyphPropertiesFields glyphs={glyphs} onSet={p.onSetGlyphProperty} />}
+        {p.onStems && (
+          <>
+            <h4 className="k-label">{t("Shared shapes")}</h4>
+            <SharedStroke stroke="upright" font={font} names={names} allMasters={all} onChanged={p.onStems} />
+            <SharedStroke stroke="flat" font={font} names={names} allMasters={all} onChanged={p.onStems} />
+          </>
+        )}
       </PanelSection>
 
       {p.effects && (

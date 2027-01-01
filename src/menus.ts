@@ -197,6 +197,13 @@ export interface MenuContext {
   openPlugins?: () => void;
   /** The Help page. */
   openHelp?: () => void;
+  selectMaster: (id: string) => void;
+  /** Absent while the window is wide enough to show both panels. */
+  rightPanel?: { shown: boolean; toggle: () => void };
+  /** Absent while the guided tour is off. */
+  tour?: { done: number; open: () => void };
+  /** Opens the guided tour's checklist, for a tour that is just starting. */
+  showTour: () => void;
   status: DocStatus;
   inGlyph: boolean;
   pasteSvg: () => void;
@@ -336,6 +343,10 @@ export function appMenus({
   openFiles,
   openPlugins,
   openHelp,
+  selectMaster,
+  rightPanel,
+  tour,
+  showTour,
   status,
   inGlyph,
   pasteSvg,
@@ -619,10 +630,15 @@ export function appMenus({
       { label: t("Show All Masters"), onSelect: toggleAllMasters, checked: showAllMasters },
       { label: t("Show Alignment Zones"), onSelect: toggleZones, checked: showZones },
       { label: t("Show Sidebar"), onSelect: toggleSidebar, checked: showSidebar },
+      ...(rightPanel ? [{ label: t("Show Right Panel"), onSelect: rightPanel.toggle, checked: rightPanel.shown }] : []),
       { label: t("Show Preview"), shortcut: shortcutText("show-preview"), onSelect: run["show-preview"], checked: showPreview },
       ...(reporterPlugins.length ? [{
         label: t("Reporters"),
         submenu: reporterPlugins.map((p) => ({ label: p.name, checked: enabledReporters.includes(p.name), onSelect: () => toggleReporter(p.name) })),
+      }] : []),
+      ...(font && font.masters.length > 1 ? [{
+        label: t("Master"), separatorBefore: true,
+        submenu: font.masters.map((m) => ({ label: m.name, checked: m.id === font.masterId, onSelect: () => selectMaster(m.id) })),
       }] : []),
       { label: t("Theme"), separatorBefore: true, submenu: [
         { label: t("Theme: System"), onSelect: () => setTheme("system"), checked: theme === "system" },
@@ -667,11 +683,12 @@ export function appMenus({
       items: [
         { label: t("Search Menus…"), shortcut: "Alt+Q", onSelect: () => setMenuSearch(true) },
         ...(openHelp ? [{ label: t("Help and First Steps"), onSelect: openHelp, separatorBefore: true }] : []),
+        ...(tour ? [{ label: `${t("Getting started")} · ${t("{n} of 6", { n: tour.done })}`, onSelect: tour.open }] : []),
         { label: t("Kernest Handbook"), shortcut: "F1", onSelect: openHandbook, separatorBefore: !openHelp },
         { label: t("Keyboard Shortcuts"), onSelect: () => openSettingsAt("shortcuts") },
         { label: t("Welcome to Kernest"), onSelect: () => changeOnboarding({ ...settings.onboarding, welcomeDone: false }).catch(fail) },
-        { label: t("Restart guided tour"), onSelect: font ? () => changeOnboarding({ ...settings.onboarding, tourEnabled: true, tourStep: 0 }).then(() => navigateTour(0)).catch(fail) : undefined },
-        { label: t("Reset getting-started checklist"), onSelect: () => changeOnboarding({ ...settings.onboarding, completed: [], tourEnabled: true, tourStep: 0 }).then(() => navigateTour(0)).catch(fail) },
+        { label: t("Restart guided tour"), onSelect: font ? () => changeOnboarding({ ...settings.onboarding, tourEnabled: true, tourStep: 0 }).then(() => { navigateTour(0); showTour(); }).catch(fail) : undefined },
+        { label: t("Reset getting-started checklist"), onSelect: () => changeOnboarding({ ...settings.onboarding, completed: [], tourEnabled: true, tourStep: 0 }).then(() => { navigateTour(0); showTour(); }).catch(fail) },
         { label: t("What's New"), onSelect: () => { openExternal(`${REPO_URL}/releases/latest`).catch(fail); }, separatorBefore: true },
         { label: t("Check for Updates…"), onSelect: () => { checkUpdatesNow(); } },
         { label: t("Report a Problem on GitHub…"), onSelect: () => { openExternal(`${REPO_URL}/issues/new`).catch(fail); } },
