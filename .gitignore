@@ -26,3 +26,7 @@ desktop.ini
 # Local assistant/editor config
 .claude/
 *.tsbuildinfo
+
+# Design comparison: artboards saved from the canvas, and the pictures
+design/
+shots/
