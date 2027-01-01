@@ -736,6 +736,35 @@ test("the Board groups letters by shape, and its menu adds glyphs", async () => 
   }
 });
 
+test("on the Board, one Apply for stems and bars counts what changes and undoes in one step", async () => {
+  const app = await launch();
+  const p = app.page;
+  try {
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await openSample(p);
+    await p.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+    await p.getByRole("button", { name: "Board", exact: true }).click();
+    const card = (name) => p.locator(`.board-card[data-glyph="${name}"]`);
+    const shapes = async () => (await app.invoke("font_view", {})).glyphs.filter((g) => "EH".includes(g.name)).map((g) => g.svg);
+    await card("E").click();
+    await card("H").click({ modifiers: ["Control"] });
+    await card("O").click({ modifiers: ["Control"] });
+    const before = await shapes();
+    await p.getByRole("textbox", { name: "Upright stems" }).fill("100");
+    await p.getByRole("textbox", { name: "Flat bars" }).fill("70");
+    // O has no straight stem or bar, so it isn't counted.
+    await p.getByRole("button", { name: "Apply to 2", exact: true }).click();
+    await eventually(async () => assert.notDeepEqual(await shapes(), before));
+    await p.waitForTimeout(800);
+    await p.keyboard.press("Control+z");
+    await eventually(async () => assert.deepEqual(await shapes(), before));
+    assert.equal((await app.invoke("doc_status", {})).canUndo, false, "one step");
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
 test("on the Board, Match H and Tidy up each change the font and undo in one step", async () => {
   const app = await launch();
   const p = app.page;

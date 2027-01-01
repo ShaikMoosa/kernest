@@ -125,7 +125,7 @@ export function GlyphPanel(p: GlyphPanelProps) {
   const h = font.glyphs.find((g) => g.name === "H");
   const matchH = () => {
     if (h?.lsb == null || h.rsb == null) return;
-    p.onBatchMetrics?.(names, { lsb: h.lsb, rsb: h.rsb }, all).catch(() => {});
+    p.onBatchMetrics?.(names, { lsb: { like: "H" }, rsb: { like: "H" } }, all).catch(() => {});
   };
   const centre = () => { p.onBatchMetrics?.(names, { lsb: { centre: true }, rsb: { centre: true } }, all).catch(() => {}); };
   const flips = (

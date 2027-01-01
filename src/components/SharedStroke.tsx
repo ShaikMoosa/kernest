@@ -1,7 +1,7 @@
 // Glyphs › Shared shapes (SMO-541): one thickness for the upright stems or flat
 // bars the selected glyphs share, with a before and after look first.
 import { useEffect, useState } from "react";
-import { backend, errorMessage, type DocStatus, type FontView, type StemReport, type Stroke } from "../lib/backend";
+import { backend, errorMessage, type DocStatus, type FontView, type StemReport, type Stroke, type StrokeChange } from "../lib/backend";
 import { t, tn, translateMessage } from "../lib/i18n";
 
 interface Props {
@@ -49,15 +49,20 @@ function useStroke({ stroke, font, names, allMasters, onChanged }: Props, previe
 
   // Stems a little off the shared thickness can be evened up to it.
   const changed = width !== null && report !== null && (width !== report.thinnest || width !== report.thickest);
+  const change: StrokeChange | null = changed ? { stroke, pick, width } : null;
+  // Called once the change is in the font.
+  const done = () => {
+    // Stay on the bars just changed.
+    if (stroke === "flat" && width !== null) setAsked({ chosen, width });
+    setPreview(false);
+    setText("");
+  };
   const apply = async () => {
-    if (!changed || busy) return;
+    if (!change || busy) return;
     setBusy(true);
     try {
-      const r = await backend.applyStems(stroke, pick, names, font.masterId, width, allMasters);
-      // Stay on the bars just changed.
-      if (stroke === "flat") setAsked({ chosen, width });
-      setPreview(false);
-      setText("");
+      const r = await backend.applyStems([change], names, font.masterId, allMasters);
+      done();
       onChanged(r.status);
     } catch (e) {
       setProblem(translateMessage(errorMessage(e)));
@@ -68,7 +73,7 @@ function useStroke({ stroke, font, names, allMasters, onChanged }: Props, previe
 
   const pickBars = (next: number) => { setText(""); setPreview(false); setAsked({ chosen, width: next }); };
   const type = (next: string) => { setText(next); setProblem(null); };
-  return { report, problem, text, type, pickBars, unreadable, changed, busy, apply };
+  return { report, problem, text, type, pickBars, unreadable, changed, busy, apply, change, done, fail: setProblem };
 }
 
 type Shared = ReturnType<typeof useStroke>;
@@ -158,7 +163,23 @@ export function SharedShapes(props: Omit<Props, "stroke">) {
   const flat = useStroke({ ...props, stroke: "flat" }, preview, setPreview);
   const both = [["upright", upright], ["flat", flat]] as const;
   const changed = both.filter(([, s]) => s.changed);
-  const apply = async () => { for (const [, s] of changed) await s.apply(); };
+  // A glyph with both a stem and a bar counts once.
+  const count = new Set(changed.flatMap(([, s]) => s.report?.names ?? [])).size;
+  const [busy, setBusy] = useState(false);
+  const apply = async () => {
+    if (!changed.length || busy) return;
+    setBusy(true);
+    try {
+      const changes = changed.flatMap(([, s]) => s.change ?? []);
+      const r = await backend.applyStems(changes, props.names, props.font.masterId, props.allMasters);
+      for (const [, s] of changed) s.done();
+      props.onChanged(r.status);
+    } catch (e) {
+      changed[0][1].fail(translateMessage(errorMessage(e)));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <div className="shared-shapes">
       {both.map(([stroke, s]) => {
@@ -172,7 +193,7 @@ export function SharedShapes(props: Omit<Props, "stroke">) {
               <span>{titleOf(stroke)}</span>
               {s.changed && <s className="muted">{Math.round(report.current)}</s>}
               <input className="input" inputMode="decimal" value={s.text} placeholder={String(Math.round(report.current))}
-                onChange={(e) => s.type(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") s.apply(); }} />
+                onChange={(e) => s.type(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") apply(); }} />
             </label>
             <StrokeNotes stroke={stroke} font={props.font} s={s} preview={preview} />
           </div>
@@ -180,7 +201,7 @@ export function SharedShapes(props: Omit<Props, "stroke">) {
       })}
       <div className="row glyph-panel-flips">
         <button type="button" className="btn btn-secondary btn-sm" aria-pressed={preview} disabled={!changed.length} onClick={() => setPreview((v) => !v)}>{t("Preview")}</button>
-        <button type="button" className="btn btn-primary btn-sm" disabled={!changed.length || upright.busy || flat.busy} onClick={apply}>{t("Apply to {n}", { n: props.names.length })}</button>
+        <button type="button" className="btn btn-primary btn-sm" disabled={!changed.length || busy} onClick={apply}>{t("Apply to {n}", { n: count })}</button>
       </div>
     </div>
   );

@@ -210,7 +210,7 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric, onClos
           <section>
             <h3 className="k-body-strong">{t("Shape")}</h3>
             <NumberField label={t("Stem thickness")} value={stem && stem.glyph === group.glyph ? stem.width : null}
-              onCommit={(v) => { run(() => backend.applyStems("upright", null, [group.glyph], font.masterId, v, false)); }} />
+              onCommit={(v) => { run(() => backend.applyStems([{ stroke: "upright", pick: null, width: v }], [group.glyph], font.masterId, false)); }} />
             {group.source === "n" && <NumberField label={t("Letter width")} value={source && group.outline ? source.width : null} onCommit={(v) => { run(() => backend.widenN(font.masterId, v)); }} />}
           </section>
         )}

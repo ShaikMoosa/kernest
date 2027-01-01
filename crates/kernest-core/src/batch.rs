@@ -213,6 +213,11 @@ pub enum Change {
     Centre {
         centre: bool,
     },
+    /// The sidebearing the glyph named by this letter has in the same layer
+    /// ("Match H"): each master takes its own.
+    Like {
+        like: char,
+    },
 }
 
 impl Change {
@@ -222,6 +227,8 @@ impl Change {
             Change::Relative { times, plus } => times * old + plus,
             // Worked out from the outlines, where it is applied.
             Change::Centre { .. } => old,
+            // Read from the other glyph, where it is applied.
+            Change::Like { .. } => old,
         }
     }
 }
@@ -322,6 +329,20 @@ pub fn change_metrics(
                     _ => original.width,
                 };
                 let value = match (change, ink) {
+                    (Change::Like { like }, _) => {
+                        let source = font.glyph(&like.to_string()).and_then(|g| g.layer(key));
+                        let Some((l, b)) = source
+                            .and_then(|l| Some((l, crate::geometry::spacing_bounds(font, l)?)))
+                        else {
+                            // Not drawn in this master: nothing to match.
+                            continue;
+                        };
+                        if matches!(make(0.0), MetricEdit::Lsb(_)) {
+                            b.min_x
+                        } else {
+                            l.width - b.max_x
+                        }
+                    }
                     (Change::Centre { .. }, Some(b)) => {
                         let room = original.width - (b.max_x - b.min_x);
                         let left = (room / 2.0).floor();
@@ -663,6 +684,34 @@ mod tests {
         let [left, right, width] = spacing(&next);
         assert!((left - right).abs() <= 1.0, "{left} {right}");
         assert!((width - spacing(&f)[2]).abs() < 1e-9);
+    }
+
+    #[test]
+    fn matching_a_glyph_takes_each_masters_own_sides() {
+        let mut f = three_masters_with_overlap();
+        let mut o = f.glyph("H").unwrap().clone();
+        o.name = "H.copy".into();
+        o.unicodes.clear();
+        f.glyphs.push(o);
+        let sides = |f: &Font, name: &str, id: &str| {
+            let l = f.glyph(name).unwrap().layer(id).unwrap();
+            let b = crate::geometry::spacing_bounds(f, l).unwrap();
+            [b.min_x, l.width - b.max_x]
+        };
+        // H differs from master to master.
+        let names = ["H".to_string()];
+        for (id, side) in [("m01", 20.0), ("m02", 40.0), ("m03", 60.0)] {
+            let set = Some(Change::Set(side));
+            f = change_metrics(&f, &names, id, set, set, None, false)
+                .unwrap()
+                .0;
+        }
+        let like = Some(Change::Like { like: 'H' });
+        let names = ["H.copy".to_string()];
+        let (next, _) = change_metrics(&f, &names, "m01", like, like, None, true).unwrap();
+        for id in ["m01", "m02", "m03"] {
+            assert_eq!(sides(&next, "H.copy", id), sides(&f, "H", id), "{id}");
+        }
     }
 
     #[test]
