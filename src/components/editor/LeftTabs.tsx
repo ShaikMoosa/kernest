@@ -38,7 +38,7 @@ export function LeftTabs({ layers, glyphs, parts }: { layers: ReactNode; glyphs:
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("kernest:drawer", onDrawer); };
   }, []);
   return (
-    <div ref={root} className="left-tabs">
+    <div ref={root} className="left-tabs" data-tab={tab}>
       <Segmented label={t("Left panel")} value={tab} onChange={pick}
         options={[{ value: "layers", label: t("Layers") }, { value: "glyphs", label: t("Glyphs") }, { value: "parts", label: t("Parts") }]} />
       <div className="left-tab" hidden={tab !== "layers"}>{layers}</div>

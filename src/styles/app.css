@@ -139,7 +139,7 @@ fieldset.segmented { border: 0; margin-block: 0; margin-inline-start: 0; }
 .filter-beside .filter-group .row { display: flex; align-items: center; gap: var(--k-space-8); flex-wrap: wrap; }
 .filter-beside .filter-group .filter-group { padding-inline-start: var(--k-space-12); border-inline-start: 2px solid var(--k-border-default); }
 .filter-beside .ui-segmented { flex: 1; display: flex; min-width: max-content; }
-.filter-beside .filter-rule-row .select { flex: 1; min-width: 0; }
+.filter-beside .filter-rule-row .select { flex: 1 1 auto; min-width: 0; max-width: 100%; }
 .filter-rule-test { flex: 0 0 56px; }
 .filter-beside-names { display: flex; gap: var(--k-space-8); }
 .filter-beside-names .field { flex: 1; min-width: 0; }
@@ -1260,8 +1260,9 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 
 .filter-group { display: flex; flex-direction: column; gap: var(--k-space-6); padding: var(--k-space-8); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); }
 .filter-group .filter-group { background: var(--k-bg-app); }
-.filter-rule-row { display: flex; align-items: center; gap: var(--k-space-6); }
-.filter-rule-row .select { flex: none; max-width: 45%; }
+/* A long rule name takes its room and the rest wraps below, uncut. */
+.filter-rule-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-6); }
+.filter-rule-row .select { flex: none; max-width: 100%; }
 .filter-rule-row .text-input { flex: 1; min-width: 0; }
 .filter-rule-row .icon-btn { flex: none; }
 
@@ -1303,7 +1304,6 @@ hr.menu-separator { border: 0; }
 .interp-banner .btn { margin-top: var(--k-space-8); }
 .fi-spacing-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--k-space-8); }
 .fi-params { display: flex; flex-direction: column; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); overflow: hidden; }
-.fi-param-add { width: auto; min-width: 12em; }
 .fi-numbers { display: flex; flex-direction: column; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); overflow-x: auto; margin-bottom: var(--k-space-12); }
 .fi-numbers-row { display: grid; gap: var(--k-space-8); align-items: center; padding: var(--k-space-6) var(--k-space-12); border-top: 1px solid var(--k-border-default); }
 .fi-params-row { display: grid; grid-template-columns: 240px 1fr 40px 32px; gap: var(--k-space-8); align-items: start; padding: var(--k-space-6) var(--k-space-12); border-top: 1px solid var(--k-border-default); }
@@ -2123,6 +2123,9 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
   .has-workspaces .workspace-bar .segment { padding-inline: var(--k-space-8); }
   /* Over the drawing canvas only: the Space tab's toolbar needs the full width beside its panels. */
   [data-layout="new"] .editor-columns > .left-rail { position: absolute; top: var(--k-space-12); z-index: 30; inset-inline-start: var(--k-space-12); }
+  /* Masters side by side: the headings go under the buttons. */
+  .editor-columns .master-pane-head { top: 50px; }
+  .editor-columns .master-pane-settings { top: 80px; }
   [data-layout="new"] .editor-columns > .edit-sidebar { position: absolute; top: var(--k-space-12); z-index: 30; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg, 12px); box-shadow: var(--k-shadow-xl); }
   /* Clear of the toolbar and zoom at the foot of the canvas. */
   [data-layout="new"] .editor-columns > .edit-sidebar { inset-inline-end: var(--k-space-12); max-height: calc(100% - 140px); overflow: auto; }
@@ -2608,6 +2611,7 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
 .exs-tag { flex: none; font-size: 11px; font-weight: 600; color: var(--k-text-muted); }
 .exs-set { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-8); }
 .exs-set .select, .exs-set .text-input { flex: 1; min-width: 120px; width: auto; }
+.exs-set .select { flex: 1 1 auto; }
 .exs-set p { flex-basis: 100%; }
 .exs-main { display: flex; flex-direction: column; gap: var(--k-space-16); padding: var(--k-space-20) var(--k-space-24); background: var(--k-editor-canvas); }
 .exs-main > * { flex: none; }
@@ -3185,7 +3189,9 @@ button.guide-group:hover { background: var(--k-bg-hover); }
 .commandbar.has-workspaces { height: 45px; }
 .has-workspaces .doc-tab { height: 30px; gap: 2px; padding-inline: 9px; border-color: var(--k-border-strong); background: var(--k-bg-surface); font-weight: 600; }
 .has-workspaces .doc-tabs:has(.is-selected) .doc-tab:not(.is-selected) { color: var(--k-text-secondary); }
-.has-workspaces .tab-close { width: 12px; height: 28px; margin: 0; }
+/* Takes 12px as drawn, and is 24px to click. */
+.has-workspaces .tab-close { width: 24px; height: 28px; margin-inline: -6px; }
+.has-workspaces .doc-tab:not(.is-selected):hover { background: var(--k-bg-hover); }
 .has-workspaces .doc-tabs .icon-btn, .has-workspaces .commandbar-end .icon-btn { width: 30px; height: 30px; }
 .workspace-bar .segmented { gap: 2px; padding: 3px; border-radius: 9px; }
 .workspace-bar .segment { height: 28px; padding-inline: 16px; font-weight: 600; }
@@ -3212,7 +3218,6 @@ select:not([multiple]):not([size]):focus { border-color: var(--k-border-focus); 
 select:not([multiple]):not([size]):disabled { background-color: var(--k-bg-subtle); color: var(--k-text-muted); }
 /* Space's Samples is drawn without a box. */
 .textview .space-bar > select.is-quiet:not([size]):not(:focus):not(:hover) { border-color: transparent; }
-.textview .space-bar > select.is-quiet:not([size]) { color: var(--k-text-secondary); padding-inline: 8px 24px; }
-.textview .space-bar > select.is-quiet:not([size]) { width: 96px; }
+.textview .space-bar > select.is-quiet:not([size]) { width: 96px; color: var(--k-text-secondary); padding-inline: 8px 24px; }
 /* The wider padding must not cut an add list's own name off. */
 select.fi-param-add:not([multiple]):not([size]) { width: auto; min-width: 220px; max-width: 100%; }

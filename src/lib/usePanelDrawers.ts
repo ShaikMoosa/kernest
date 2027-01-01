@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 // The same width as the small-window rules in app.css.
-const NARROW = "(max-width: 1199px)";
+export const NARROW = "(max-width: 1199px)";
 
 /**
  * Small windows: the left panel's buttons open the left panel as a drawer, and View › Show Right Panel
@@ -19,12 +19,11 @@ export function usePanelDrawers(glyphsScreen: boolean) {
   }, [open]);
   // A button opens the drawer on its tab, or closes it; touching the canvas closes it too.
   useEffect(() => {
-    let shownPart = "";
     const onRail = (e: Event) => {
       const part = (e as CustomEvent<string>).detail;
-      const again = part === shownPart;
-      shownPart = part;
-      setOpen((o) => ({ ...o, start: !(o.start && again) }));
+      // Read before the panel changes tab: the tab may have been picked inside it.
+      const showing = document.querySelector<HTMLElement>(".tab-panel:not([hidden]) .left-tabs")?.dataset.tab;
+      setOpen((o) => ({ ...o, start: !(o.start && part === showing) }));
     };
     const onPointer = (e: PointerEvent) => {
       if ((e.target as Element).closest(".canvas-wrap, .text-stage")) setOpen((o) => (o.start ? { ...o, start: false } : o));
