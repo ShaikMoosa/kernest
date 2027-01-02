@@ -567,41 +567,58 @@ pub fn widen(font: &Font, master_id: &str, width: f64) -> Result<Font, String> {
     Ok(next)
 }
 
-/// How high the top of n reaches, if n can be read.
-pub fn arch_height(font: &Font, master_id: &str) -> Option<f64> {
-    read_n(font, master_id)
-        .ok()
-        .map(|n| n.ink.bounding_box().max_y())
+/// The top of n right of its left stem: its arch, or the whole of a flat top.
+fn arch_top(n: &Stemmed) -> Option<f64> {
+    let right = rect(n.left.1 + 0.5, -FAR, FAR, FAR);
+    let part = combine(&n.ink, &right, BinaryOp::Intersection).ok()?;
+    (!part.is_empty()).then(|| part.bounding_box().max_y())
 }
 
-/// Makes the top of n reach `height`. What sits above 60% of the x-height moves,
-/// so the arch keeps its thickness. Where the arch stands higher than the left
-/// stem, that stem stays as it is.
+/// How high the arch of n reaches, if n can be read.
+pub fn arch_height(font: &Font, master_id: &str) -> Option<f64> {
+    arch_top(&read_n(font, master_id).ok()?)
+}
+
+/// Whether one straight, level edge runs from over the left stem into the rest of
+/// the letter, at the stem's top: an n with no arch standing apart from its stem.
+fn flat_topped(layer: &Layer, over_stem: impl Fn(&Node) -> bool) -> bool {
+    let nodes = || {
+        layer.shapes.iter().filter_map(|s| match s {
+            Shape::Path(p) => Some(&p.nodes),
+            Shape::Component { .. } => None,
+        })
+    };
+    let top = nodes()
+        .flatten()
+        .filter(|n| over_stem(n))
+        .map(|n| n.y)
+        .fold(f64::MIN, f64::max);
+    nodes().any(|path| {
+        path.iter().zip(path.iter().cycle().skip(1)).any(|(a, b)| {
+            b.kind == NodeKind::Line
+                && (a.y - top).abs() < 0.5
+                && (b.y - top).abs() < 0.5
+                && over_stem(a) != over_stem(b)
+        })
+    })
+}
+
+/// Makes the arch of n reach `height`. What sits above 60% of the x-height moves,
+/// so the arch keeps its thickness. Unless the top is one flat edge, the left stem
+/// stays as it is.
 pub fn set_arch(font: &Font, master_id: &str, height: f64) -> Result<Font, String> {
     let n = read_n(font, master_id)?;
     let xh = n.x_height;
-    if !height.is_finite() || height < xh * 0.75 || height > xh * 1.5 {
+    let from = arch_top(&n).filter(|_| height.is_finite());
+    let (Some(from), true) = (from, height >= xh * 0.75 && height <= xh * 1.5) else {
         return Err("That height doesn't work for the arch of n. Try another.".into());
-    }
-    let change = height - n.ink.bounding_box().max_y();
+    };
+    let change = height - from;
     let (tan, cut, stem) = (n.tan, xh * 0.6, n.left.1 + 0.5);
     let name = name_of(font, "n");
     let mut next = font.clone();
     if let Some(layer) = next.glyph_mut(&name).and_then(|g| g.layer_mut(master_id)) {
-        let top = |over_stem: bool| {
-            layer
-                .shapes
-                .iter()
-                .filter_map(|s| match s {
-                    Shape::Path(p) => Some(&p.nodes),
-                    Shape::Component { .. } => None,
-                })
-                .flatten()
-                .filter(|node| (node.x - node.y * tan <= stem) == over_stem)
-                .map(|node| node.y)
-                .fold(f64::MIN, f64::max)
-        };
-        let arched = top(false) > top(true) + 0.5;
+        let arched = !flat_topped(layer, |node| node.x - node.y * tan <= stem);
         let moves = |x: f64, y: f64| y > cut && !(arched && x - y * tan <= stem);
         for shape in &mut layer.shapes {
             if let Shape::Path(p) = shape {
@@ -831,12 +848,13 @@ mod tests {
         assert_eq!(next.glyph("n").unwrap().layers[0].width, 600.0);
     }
 
-    #[test]
-    fn an_arched_n_keeps_its_left_stem_top() {
+    /// The sample with an n whose arch stands 10 over its left stem.
+    fn arched_font() -> Font {
         let mut font = sample_font();
-        let id = font.masters[0].id.clone();
         let xh = font.masters[0].metrics.x_height;
-        let Shape::Path(p) = &mut font.glyph_mut("n").unwrap().layers[0].shapes[0] else {
+        let shapes = &mut font.glyph_mut("n").unwrap().layers[0].shapes;
+        shapes.truncate(1);
+        let Shape::Path(p) = &mut shapes[0] else {
             panic!("n is a path")
         };
         let corner = p.nodes[0];
@@ -849,6 +867,8 @@ mod tests {
             (525.0, 0.0),
             (525.0, xh),
             (300.0, xh + 10.0),
+            // The arch leaves the stem below its top, as a drawn n's does.
+            (160.0, xh - 40.0),
             (160.0, xh),
             (75.0, xh),
         ]
@@ -858,6 +878,28 @@ mod tests {
             node
         })
         .to_vec();
+        font
+    }
+
+    #[test]
+    fn lowering_an_arch_past_its_stem_leaves_the_stem() {
+        let font = arched_font();
+        let id = font.masters[0].id.clone();
+        let xh = font.masters[0].metrics.x_height;
+        let once = set_arch(&font, &id, xh - 10.0).unwrap();
+        assert_eq!(arch_height(&once, &id), Some(xh - 10.0));
+        let twice = set_arch(&once, &id, xh - 20.0).unwrap();
+        assert_eq!(arch_height(&twice, &id), Some(xh - 20.0));
+        let points = n_points(&twice);
+        assert!(points.contains(&(300.0, xh - 20.0)));
+        assert!(points.contains(&(75.0, xh)) && points.contains(&(160.0, xh)));
+    }
+
+    #[test]
+    fn an_arched_n_keeps_its_left_stem_top() {
+        let font = arched_font();
+        let id = font.masters[0].id.clone();
+        let xh = font.masters[0].metrics.x_height;
         assert_eq!(arch_height(&font, &id), Some(xh + 10.0));
         let next = set_arch(&font, &id, xh + 30.0).unwrap();
         let points = n_points(&next);
