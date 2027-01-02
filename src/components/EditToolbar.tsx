@@ -108,8 +108,7 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
     { id: "shape", label: t("Shape"), entries: [entry("rect"), entry("ellipse"), ...(onAddComponent ? [{ key: "component", label: t("Component…"), shortcut: "Ctrl+Shift+C", icon: COMPONENT_ICON, checked: false, pick: onAddComponent }] : [])] },
     { id: "cut", label: t("Cut"), entries: [entry("knife")] },
     { id: "measure", label: t("Measure"), entries: [entry("measure"), entry("annotate")] },
-    { id: "more", label: t("More"), entries: [entry("pixel"), ...(["hoi", "tt"] as const).filter((id) => !simple || tool === id || (id === "tt" ? hasTtHints : hasCurves)).map(entry), entry("zoom"), ...(onAdd ? [{ key: "add", label: t("Add…"), shortcut: keysFor("add-anything", preset), icon: ADD_ICON, checked: false, pick: onAdd }] : [])] },
-    ...(pluginTools.length ? [{ id: "plugins", label: t("Plug-ins"), entries: pluginTools.map((name): Entry => ({ key: name, label: name, shortcut: "", icon: PLUGIN_ICON, checked: pluginTool === name, pick: () => onPluginTool?.(name) })) }] : []),
+    { id: "more", label: t("More"), entries: [...pluginTools.map((name): Entry => ({ key: name, label: name, shortcut: "", icon: PLUGIN_ICON, checked: pluginTool === name, pick: () => onPluginTool?.(name) })), entry("pixel"), ...(["hoi", "tt"] as const).filter((id) => !simple || tool === id || (id === "tt" ? hasTtHints : hasCurves)).map(entry), entry("zoom"), ...(onAdd ? [{ key: "add", label: t("Add…"), shortcut: keysFor("add-anything", preset), icon: ADD_ICON, checked: false, pick: onAdd }] : [])] },
   ];
   // Each group button shows, and picks again, the tool last used from it.
   const [last, setLast] = useState<Record<string, string>>({});
@@ -211,11 +210,16 @@ interface ViewProps {
   onZoom: (factor: number) => void;
   onFit: () => void;
   onActualSize?: () => void;
+  onFullScreen?: () => void;
   /** More switches under Show. */
   children?: ReactNode;
 }
 
-export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, showPreview, onTogglePreview, zoom, onZoom, onFit, onActualSize, onSelectionZoom, presets, children }: ViewProps) {
+/** The switches under the three columns, in the drawn order, and what the drawing leaves out. */
+const OTHERS = ["snapBackground", "preview", "focus", "selectionSync"];
+const UNDER_MORE = ["metricNames", "ascender", "neighbours", "sidebar"];
+
+export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, showPreview, onTogglePreview, zoom, onZoom, onFit, onActualSize, onSelectionZoom, onFullScreen, presets, children }: ViewProps) {
   const [open, setOpen] = useState(false);
   // Esc closes the popover before the canvas sees it and drops the selection.
   useEffect(() => {
@@ -260,17 +264,25 @@ export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, 
           </div>
           <div className="view-groups">
             {([["letter", t("Letter")], ["helpers", t("Helpers")], ["behind", t("Behind")]] as const).map(([group, title]) => (
-              <fieldset key={group}><legend>{title}</legend>{presets.filter((i) => i.group === group).map((i) => check(i.label, i.on, i.toggle))}</fieldset>
+              <fieldset key={group}><legend>{title}</legend>{presets.filter((i) => i.group === group && !UNDER_MORE.includes(i.id)).map((i) => check(i.label, i.on, i.toggle))}</fieldset>
             ))}
           </div>
           <div className="view-others">
-            {presets.filter((i) => i.group === "other").map((i) => check(i.label, i.on, i.toggle))}
+            {OTHERS.flatMap((id) => presets.filter((i) => i.id === id)).map((i) => (
+              <label key={i.id} className="view-switch"><span className="k-body">{i.label}</span><input type="checkbox" role="switch" className="switch" checked={i.on} onChange={i.toggle} /></label>
+            ))}
           </div>
-          <div className="row">
+          <div className="view-zoom">
+            <span className="k-caption muted">{t("Zoom")}</span>
             <button type="button" className="btn btn-secondary btn-sm" title={t("Fit glyph (Ctrl+0)")} onClick={onFit}>{t("Glyph")}</button>
             {onSelectionZoom && <button type="button" className="btn btn-secondary btn-sm" onClick={onSelectionZoom}>{t("Selection")}</button>}
             <button type="button" className="btn btn-secondary btn-sm" title={t("Actual Size")} onClick={onActualSize}>100%</button>
+            {onFullScreen && <button type="button" className="btn btn-secondary btn-sm" onClick={onFullScreen}>{t("Full screen")}</button>}
           </div>
+          <details className="view-more">
+            <summary>{t("More")}</summary>
+            {UNDER_MORE.flatMap((id) => presets.filter((i) => i.id === id)).map((i) => check(i.label, i.on, i.toggle))}
+          </details>
         </dialog>
         ) : (
         <dialog open className="view-popover" aria-label={t("View")}>

@@ -3853,3 +3853,12 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 .search-palette .menu-search-item { min-height: 42px; }
 .search-palette .menu-search-item kbd { font: 400 11px/16px var(--k-font-ui); color: var(--k-text-muted); border: 0; background: none; }
 .search-palette .menu-search-item .k-body { font-weight: 600; }
+
+/* What to show, and the extra pages, as drawn. */
+.view-popover .view-others { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, auto); grid-auto-flow: column; column-gap: var(--k-space-24); }
+.view-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); min-height: 28px; }
+.view-zoom { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-8); margin-top: var(--k-space-8); }
+.view-more, .extras-log { margin-top: var(--k-space-8); }
+.view-more summary, .extras-log summary { cursor: pointer; color: var(--k-text-muted); }
+.extras-nav .text-input { background: var(--k-bg-subtle); border-color: transparent; }
+.scripts-mine .icon-btn { flex: none; }

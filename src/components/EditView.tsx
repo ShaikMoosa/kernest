@@ -202,6 +202,7 @@ interface Props {
   onTogglePreview?: () => void;
   /** Every Show switch the app keeps, for the View popover. */
   viewItems?: ViewItem[];
+  onFullScreen?: () => void;
   onFilter?: (name: FilterName) => void;
   /** Filters in the right panel instead of a dialog. */
   effects?: EffectsHost;
@@ -239,7 +240,7 @@ interface Props {
 
 const NONE_HIDDEN: ReadonlySet<string> = new Set();
 
-export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken, masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, onAddGlyphs, around = [], onPickAround, onTextMode, keepOnEscape, sparse, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide }: Props) {
+export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken, masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, onAddGlyphs, around = [], onPickAround, onTextMode, keepOnEscape, sparse, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide, onFullScreen }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -3994,7 +3995,10 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
       onToggle={(id) => (id === "metricNames" ? toggleMetricNames() : id === "neighbours" ? toggleNeighbours() : id === "ascender" ? toggleAscenderLine() : onToggleView?.(id))} showSidebar={showSidebar} onToggleSidebar={onToggleSidebar} showPreview={showPreview} onTogglePreview={onTogglePreview}
       zoom={view.s} onZoom={(f) => { const a = drawingArea(); if (a) zoomAt(f, a.cx, a.h / 2); }} onFit={fit} onActualSize={() => runCommand("zoom-actual")}
           onSelectionZoom={() => runCommand("zoom-selection")}
+          onFullScreen={onFullScreen}
           presets={viewItems ? [...viewItems,
+            // The same focus as "Focus on This Path": the selected path, else the first.
+            { id: "focus", group: "other" as const, label: t("Focus on one path"), on: focusPath !== null, toggle: () => setFocusPath(focusPath !== null ? null : selection.size ? parseKey([...selection][0])[0] : paths.length ? 0 : null) },
             { id: "metricNames", group: "helpers" as const, label: t("Metric names"), on: metricNames, toggle: toggleMetricNames },
             { id: "ascender", group: "helpers" as const, label: t("Ascender line"), on: ascenderLine, toggle: toggleAscenderLine },
             { id: "neighbours", group: "behind" as const, label: t("Neighbouring letters"), on: neighboursOn, toggle: toggleNeighbours }] : undefined} />

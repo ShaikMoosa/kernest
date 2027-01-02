@@ -2219,6 +2219,7 @@ export default function App() {
     onFilter: setFilterDialog,
     onImportSvg: importSvgFiles,
     viewItems: viewItems(),
+    onFullScreen: () => menuKeys.current.fullScreen(),
     effects: { current: filterDialog, glyphs: fontSelection, onPick: setFilterDialog, onCancel: () => setFilterDialog(null), onApply: applyFilter,
                           onRepeat: canRepeat ? repeatFilter : undefined, plugins: pluginFilters.map((f) => ({ name: f.name, open: () => setPluginFilter(f) })) },
   }) satisfies Partial<ComponentProps<typeof EditView>>;
@@ -2538,6 +2539,16 @@ export default function App() {
     settings.appearance.lightText ? " light-text" : "",
   ].join("");
 
+  /** Every overlay off, or back to those that were on (all of them when none were). */
+  const toggleOverlays = () => {
+    const names = reporterPlugins.map((p) => p.name);
+    let kept: string[] = [];
+    try { kept = JSON.parse(localStorage.getItem("kernest.overlaysKept") ?? "[]"); } catch { /* none kept */ }
+    const next = enabledReporters.length ? [] : names.filter((n) => !kept.length || kept.includes(n));
+    if (enabledReporters.length) try { localStorage.setItem("kernest.overlaysKept", JSON.stringify(enabledReporters)); } catch { /* not kept */ }
+    setEnabledReporters(next);
+    saveReporters(next);
+  };
   /** The Show switches of the View popover, as its design groups them. */
   const viewItems = (): ViewItem[] => {
     const item = (group: ViewItem["group"], id: string, label: string, on: boolean, toggle: () => void): ViewItem => ({ group, id, label, on, toggle });
@@ -2560,6 +2571,7 @@ export default function App() {
       item("behind", "image", t("Picture"), showImage, toggleImage),
       item("behind", "allMasters", t("Other masters"), showAllMasters, toggleAllMasters),
       item("behind", "compatibility", t("Master mismatch"), showCompatibility, toggleCompatibility),
+      ...(reporterPlugins.length ? [item("behind", "overlays", t("Plug-in overlays"), enabledReporters.length > 0, toggleOverlays)] : []),
       item("other", "snapBackground", t("Snap to background"), snapToBackground, toggleSnapToBackground),
       item("other", "selectionSync", t("Same layer in all tabs"), keepSelectionSync, toggleSelectionSync),
       item("other", "sidebar", t("Side panels"), showSidebar, toggleSidebar),

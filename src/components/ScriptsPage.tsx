@@ -1,3 +1,4 @@
+import { ContextMenu } from "./ContextMenu";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { backend, errorMessage, isTauri, type OutputLine, type PythonInfo, type PythonModule, type ScriptEntry } from "../lib/backend";
 import { askUser } from "../lib/confirm";
@@ -83,6 +84,8 @@ export function ScriptsPage({ visible, scripts, shortcuts, output, running, erro
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [log, setLog] = useState(logScripts);
+  /** A script's "⋯" menu. */
+  const [assign, setAssign] = useState<{ x: number; y: number; name: string } | null>(null);
   const [scroll, setScroll] = useState({ x: 0, y: 0 });
   const console_ = useRef<HTMLDivElement>(null);
   const code = opened ? opened.code : draft;
@@ -225,10 +228,13 @@ export function ScriptsPage({ visible, scripts, shortcuts, output, running, erro
         {found.map((s) => (
           <div key={s.path} className="scripts-mine" title={s.doc ?? undefined}>
             <button type="button" className={`list-item${opened?.path === s.path ? " is-selected" : ""}`} aria-current={opened?.path === s.path ? "true" : undefined} onClick={() => load(s.path)}><bdi>{s.folder ? `${s.folder} / ${s.name}` : s.name}</bdi></button>
-            <button type="button" className="btn btn-link btn-sm" aria-label={`${t("Shortcuts")} — ${s.name}`} onClick={onShortcuts}>{shortcuts[scriptActionId(s)] || t("assign…")}</button>
+            {shortcuts[scriptActionId(s)] && <span className="k-caption muted" dir="ltr">{shortcuts[scriptActionId(s)]}</span>}
+            <button type="button" className="icon-btn" aria-haspopup="menu" aria-label={t("More for {name}", { name: s.name })} title={t("More for {name}", { name: s.name })}
+              onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setAssign({ x: box.left, y: box.bottom, name: s.name }); }}>⋯</button>
           </div>
         ))}
         {scripts.length === 0 && <p className="k-caption muted">{t("No scripts in the Scripts folder yet.")}</p>}
+        {assign && <ContextMenu x={assign.x} y={assign.y} label={assign.name} onClose={() => setAssign(null)} items={[{ label: t("assign…"), onSelect: onShortcuts }]} />}
         <div className="scripts-foot">
           <button type="button" className="btn btn-link" disabled={!isTauri} onClick={onOpenFolder}>{t("Open folder")}</button>
           <button type="button" className="btn btn-link" onClick={onReload}>{t("Reload")}</button>
@@ -294,7 +300,7 @@ export function ScriptsPage({ visible, scripts, shortcuts, output, running, erro
         </section>
         <section>
           <h2>{t("Log")}</h2>
-          <label className="scripts-row"><span className="k-caption">{t("Also write to the log file")}</span><input type="checkbox" role="switch" className="switch" checked={log} onChange={(e) => { setLog(e.target.checked); setLogScripts(e.target.checked); }} /></label>
+          <label className="scripts-row"><span className="k-caption">{t("Also write to a file")}</span><input type="checkbox" role="switch" className="switch" checked={log} onChange={(e) => { setLog(e.target.checked); setLogScripts(e.target.checked); }} /></label>
         </section>
       </aside>
     </div>

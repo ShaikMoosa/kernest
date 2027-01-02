@@ -39,7 +39,7 @@ export async function refresh(page) {
 const leftTab = (page, name) => page.locator(".left-tabs:visible .segment:visible", { hasText: name }).first().click();
 
 /** Opens a glyph in Draw from the left panel's list. */
-async function openGlyph(page, name) {
+export async function openGlyph(page, name) {
   await leftTab(page, "Glyphs");
   const find = page.getByPlaceholder("Find a glyph");
   await find.fill(name);
@@ -443,3 +443,10 @@ export const SCREENS = [
     },
   },
 ];
+SCREENS.push({
+  artboard: "Settings",
+  async open(page) {
+    await page.keyboard.press("Control+,");
+    await page.getByRole("tab", { name: "Look" }).click();
+  },
+});

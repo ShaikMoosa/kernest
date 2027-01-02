@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch } from "./app.mjs";
-import { openSample, refresh, SCREENS } from "./screens.mjs";
+import { openGlyph, openSample, refresh, SCREENS } from "./screens.mjs";
 import { prepareSpace } from "./app-sample.mjs";
 
 /** Waits until `check` passes; edits reach the font a moment after the gesture. */
@@ -2715,5 +2715,28 @@ test("Search looks as drawn", { timeout: 180_000 }, async (t) => {
   const rows = search.locator(".menu-search-item");
   assert.equal(await search.locator(".menu-search-item > svg").count(), await rows.count());
   assert.equal(await search.locator(".menu-search-item.is-active kbd", { hasText: "Enter" }).count(), 1);
+  assert.deepEqual(app.errors, []);
+});
+
+test("View options and the extra pages read as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await openGlyph(page, "H");
+  await SCREENS.find((s) => s.artboard === "ViewOptions").open(page, app);
+  const view = page.locator(".view-popover");
+  assert.deepEqual((await view.locator(".view-others label").allInnerTexts()).map((x) => x.trim()), ["Snap to background", "Preview strip", "Focus on one path", "Same layer in all tabs"]);
+  assert.deepEqual(await view.locator(".view-zoom button").allInnerTexts(), ["Glyph", "Selection", "100%", "Full screen"]);
+  assert.equal(await view.getByText("Metric names").isVisible(), false);
+  await view.locator("summary", { hasText: "More" }).click();
+  for (const name of ["Metric names", "Ascender line", "Neighbouring letters", "Side panels"]) await view.getByText(name).waitFor();
+  await page.keyboard.press("Escape");
+  await SCREENS.find((s) => s.artboard === "Plugins").open(page, app);
+  const extras = page.locator(".extras-main").last();
+  await extras.getByText("Make your own").waitFor();
+  assert.equal(await page.getByText(/Installed version/).count(), 0);
+  assert.equal(await page.getByText("Also write script and plug-in output to the log file").isVisible(), false);
   assert.deepEqual(app.errors, []);
 });
