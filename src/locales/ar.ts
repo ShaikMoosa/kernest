@@ -5195,4 +5195,5 @@ export const ar: Dict = {
   "Add style": "إضافة نمط",
   "Intermediate": "وسيطة",
   "Alternate": "بديلة",
+  "Add…": "إضافة…",
 };

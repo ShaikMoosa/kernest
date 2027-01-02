@@ -4841,4 +4841,5 @@ export const zh: Dict = {
   "Add style": "添加样式",
   "Intermediate": "中间",
   "Alternate": "替换",
+  "Add…": "添加…",
 };

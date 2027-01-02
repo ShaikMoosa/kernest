@@ -2231,7 +2231,8 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
   /* Over the drawing canvas only: the Space tab's toolbar needs the full width beside its panels. */
   [data-layout="new"] .editor-columns > .left-rail { position: absolute; top: var(--k-space-12); z-index: 30; inset-inline-start: var(--k-space-12); }
   /* Masters side by side: the headings go under the buttons. */
-  .editor-columns .master-pane-head { top: 50px; }
+  .editor-columns .master-pane-head { top: 64px; }
+  .editor-columns .master-card { top: 88px; }
   /* Panels are drawers here: they take the whole area again. */
   .editor-columns.is-split > aside { grid-column: auto; grid-row: auto; }
   [data-layout="new"] .editor-columns > .edit-sidebar { position: absolute; top: var(--k-space-12); z-index: 30; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg, 12px); box-shadow: var(--k-shadow-xl); }
@@ -2682,17 +2683,23 @@ button.stretch-face { cursor: pointer; }
 @media (max-height: 420px) { .preview-bar { padding-block: var(--k-space-4); } .preview-stage { padding-block: var(--k-space-4); } }
 
 /* Masters › Edit (SMO-539): the masters in columns over the canvas. */
-.master-pane { position: absolute; top: 0; bottom: 0; padding: 0; border: 0; border-inline-end: 1px solid var(--k-border-default); background: var(--k-editor-canvas); overflow: hidden; color: inherit; font: inherit; text-align: start; }
+.master-pane { position: absolute; top: 0; bottom: 0; padding: 0; border: 0; background: var(--k-editor-canvas); overflow: hidden; color: inherit; font: inherit; text-align: start; }
 button.master-pane { cursor: pointer; }
-button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0 0 0 1px var(--k-border-strong); }
-.master-pane.is-current { background: none; pointer-events: none; box-shadow: inset 0 0 0 2px var(--k-text-accent); }
+.master-card { position: absolute; top: 46px; bottom: 108px; inset-inline: 7px; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg); box-shadow: 0 0 0 9999px var(--k-bg-subtle); }
+button.master-pane:hover .master-card { border-color: var(--k-border-strong); }
+.master-pane.is-current { background: none; pointer-events: none; }
+.master-pane.is-current .master-card { border: 2px solid var(--k-text-accent); }
 .master-pane:focus-visible { outline: 2px solid var(--k-text-accent); outline-offset: -4px; }
 .master-pane-art { display: block; pointer-events: none; }
-.master-pane-head { position: absolute; top: var(--k-space-8); inset-inline: var(--k-space-12); display: flex; justify-content: space-between; font-weight: 600; }
+.master-pane-head, .master-pane-foot { position: absolute; display: flex; justify-content: space-between; }
+.master-pane-head { top: 22px; inset-inline: 11px; font-weight: 600; }
+.master-pane-foot { bottom: 118px; inset-inline: 21px; }
 .master-pane.is-current .master-pane-head { color: var(--k-text-accent); }
-.master-pane-settings { position: absolute; top: calc(var(--k-space-32) + var(--k-space-32)); inset-inline-end: var(--k-space-12); }
+.column-badge { position: absolute; transform: translate(-50%, calc(-100% - 12px)); padding: 2px 8px; border-radius: var(--k-radius-sm); background: var(--k-editor-selection); color: var(--k-bg-surface); font: 600 11px/16px var(--k-font-ui); white-space: nowrap; pointer-events: none; }
+.master-link { position: absolute; top: calc(46px + (100% - 154px) / 2); width: 14px; border-top: 1px solid var(--k-text-accent); transform: translateX(-7px); pointer-events: none; }
+.canvas-wrap.is-split .edit-toolbar .tool-label { display: none; }
 :root[data-layout="new"] .canvas-wrap.is-split .canvas-status { top: var(--k-space-32); }
-.between-masters { flex: none; height: clamp(150px, 28vh, 250px); display: flex; flex-direction: column; gap: var(--k-space-8); padding: var(--k-space-12) var(--k-space-16); border-top: 1px solid var(--k-border-default); background: var(--k-editor-canvas); }
+.between-masters { flex: none; height: clamp(150px, 29vh, 262px); display: flex; flex-direction: column; gap: var(--k-space-8); padding: var(--k-space-12) var(--k-space-16); border-top: 1px solid var(--k-border-default); background: var(--k-editor-canvas); }
 .between-masters .row { gap: var(--k-space-8); }
 .between-axis { display: flex; align-items: center; gap: var(--k-space-12); }
 .between-axis input { flex: 1; min-width: 0; margin: 0; accent-color: var(--k-text-accent); }

@@ -93,6 +93,8 @@ interface Props {
   x1: number;
   showZones: boolean;
   sparse?: boolean;
+  /** Masters' cards: no sidebearing lines, and the cards name the picked point. */
+  columns?: boolean;
   showHints: boolean;
   showImage: boolean;
   imgEdit: LayerImage | null;
@@ -260,7 +262,7 @@ export function EditorCanvas({
   descender,
   x0,
   x1,
-  showZones, sparse,
+  showZones, sparse, columns,
   showHints,
   showImage,
   imgEdit,
@@ -484,7 +486,7 @@ export function EditorCanvas({
         );
       })}
       {/* A tried effect shows the letter and its old shape, nothing else. */}
-      {showMetrics && effectPreview == null && !bare && (
+      {showMetrics && effectPreview == null && !bare && !columns && (
         <SpacingHandles view={view} width={layer.width} lsb={layer.lsb} rsb={layer.rsb}
           // The sidebearings cross the advance's ends at half the x-height (SMO-467).
           lean={Math.tan(((layer.metrics.italicAngle ?? 0) * Math.PI) / 180)} xHeight={layer.metrics.xHeight} capHeight={layer.metrics.capHeight}
@@ -1106,7 +1108,7 @@ export function EditorCanvas({
         );
       })()}
       {/* One picked point: what it is and where. */}
-      {activeTool === "select" && showNodes && selection.size === 1 && compSel.size === 0 && (() => {
+      {activeTool === "select" && showNodes && !columns && selection.size === 1 && compSel.size === 0 && (() => {
         const [pi, ni] = parseKey([...selection][0]);
         const n = paths[pi]?.nodes[ni];
         if (!n || !isOn(n)) return null;

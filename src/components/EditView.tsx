@@ -108,7 +108,10 @@ import { hintRow } from "../lib/ttHintNames";
 
 /** Height of a small window's panel buttons over the canvas, and of the masters' headings under them. */
 const NARROW_HEAD_SPACE = 56;
-const NARROW_SPLIT_HEAD_SPACE = 80;
+const NARROW_SPLIT_HEAD_SPACE = 122;
+/** Below the drawing in Masters' cards: the tool bar, then the card's foot. */
+const SPLIT_FOOT_SPACE = 140;
+const pickedPoint = (key: string) => { const [pi, ni] = parseKey(key); return { pi, ni }; };
 export type { EditCommand } from "./editor/shared";
 export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new CustomEvent("kernest:edit", { detail: name }));
 
@@ -1720,7 +1723,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
     const high = Math.max(ascender, ink?.maxY ?? ascender), low = Math.min(descender, ink?.minY ?? descender);
     // A mark up there also needs room over it for the bar of a picked part.
     const head = top + (high > ascender ? 60 : 0);
-    const free = Math.max(m.h - TOOLBAR_SPACE - head, 100);
+    const free = Math.max(m.h - (sideBySide ? SPLIT_FOOT_SPACE : TOOLBAR_SPACE) - head, 100);
     const h = (high - low) * 1.15;
     const w = Math.max(l.width, 200) * 1.6;
     // Side by side, the glyph fits and centres in the column being edited.
@@ -4390,6 +4393,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           x1={x1}
           showZones={showZones}
           sparse={sparse}
+          columns={split}
           showHints={showHints}
           showImage={showImage}
           imgEdit={imgEdit}
@@ -4491,7 +4495,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         />
         {split && sideBySide && (
           <MasterPanes glyph={glyph} shown={columns.shown} col={col} layerName={otherLayer?.label} width={size.w / cols} view={view} edited={layer} nodeScale={nodeScale} showNodes={showNodes}
-            onPick={onPickLayer} />
+            paths={paths} picked={selection.size === 1 && !compSel.size ? pickedPoint([...selection][0]) : undefined} onPick={onPickLayer} />
         )}
         <CanvasScrollBars width={size.w} height={size.h}
           box={boundsOf([
@@ -4512,7 +4516,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
             ]} />}
           </div>
         )}
-        {!trying && active && activeTool === "select" && !pluginTool && !layer.glyphLocked && !editingBackground && !ctxMenu && !selGuide && !anchorSel.size && (
+        {!trying && !split && active && activeTool === "select" && !pluginTool && !layer.glyphLocked && !editingBackground && !ctxMenu && !selGuide && !anchorSel.size && (
           <DrawSelectionBar paths={paths} selection={selection} comps={comps} compSel={compSel} view={view} size={size} runCommand={runCommand}
             onPaths={(next, deselect) => { setPaths(next); commit(next); if (deselect) setSelection(new Set()); }}
             onFlip={(how) => applyTransform({ ...how, allMasters: everyMaster })}
@@ -4639,13 +4643,14 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           pluginTools={pluginTools} pluginTool={pluginTool} onPluginTool={setPluginTool}
           onTool={(id) => { setTool(id); setPluginTool(null); pen.current = { path: null, pendingOut: null }; }}
           onSelectShape={setSelectShape} onAddComponent={() => setPicking(true)}
-          extra={<>{!sparse && <>{addButton}<span className="toolbar-sep" aria-hidden="true" /></>}{viewControls}</>} />
+          onAdd={split ? () => setAdding(true) : undefined}
+          extra={<>{!sparse && !split && <>{addButton}<span className="toolbar-sep" aria-hidden="true" /></>}{viewControls}</>} />
         {adding && <AddMenu groups={addGroups()} onClose={() => setAdding(false)} />}
         {tech && <p className="effect-mode part-mode k-caption muted">{t("{glyph} · small sizes", { glyph })}</p>}
         {picture && !tech && <p className="effect-mode part-mode k-caption muted">{t("{glyph} · sketch selected", { glyph })}</p>}
         {partView && !tech && <p className="effect-mode part-mode k-caption muted">{t("{glyph} · made from {parts}", { glyph, parts: comps.length === 2 ? t("{a} and {b}", { a: comps[0].base, b: comps[1].base }) : comps.map((c) => c.base).join(", ") })}</p>}
         {colourPaint && colourPaint.type !== "solid" && <p className="effect-mode k-caption muted">{t("{glyph} · {name} layer · drag the two dots to turn the gradient", { glyph, name: colourName })}</p>}
-        <p className="k-caption canvas-status">
+        {!split && <p className="k-caption canvas-status">
           <span className="status-first">
             <bdi className="status-layer" title={currentLayer?.label}>{currentLayer ? (currentLayer.kind === "master" ? currentLayer.label : `${currentLayer.masterName} · ${currentLayer.kind === "smart" ? poleName(currentLayer.label) : currentLayer.label}`) : master}</bdi>
             {comps.length > 0 && <span>{" · "}{t("made from {parts}", { parts: comps.map((c) => c.base).join(", ") })}</span>}
@@ -4653,7 +4658,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           </span>
           <span>{" · "}<span className="toolbar-hint" title={hint(activeTool, selectShape === "lasso")}>{toolStatus(activeTool, preset, selectShape === "lasso")}</span>
           {cursor && <>{" · "}<bdi dir="ltr">x {cursor.x}  y {cursor.y}</bdi></>}</span>
-        </p>
+        </p>}
       </div>
       {showSidebar && (
         <aside className="edit-sidebar" aria-label={t("Sidebar")}

@@ -2231,3 +2231,47 @@ test("Masters' list shows, hides and picks masters", { timeout: 360_000 }, async
   await eventually(async () => assert.equal(await page.locator(".between-masters:visible input[type=range]").inputValue(), "500"));
   assert.deepEqual(app.errors, []);
 });
+
+test("Masters' columns are cards with their stem and width", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  await eventually(async () => {
+    const texts = (await columns(page).allInnerTexts()).map((x) => x.split(/\n+/));
+    assert.deepEqual(texts, [["Light", "300", "Stem 50", "Width 530"], ["Regular", "400", "Stem 85", "Width 600"], ["Bold", "700", "Stem 150", "Width 730"]]);
+  });
+  assert.equal(await page.locator(".master-card:visible").count(), 3);
+  assert.equal(await page.locator(".master-link:visible").count(), 2);
+  assert.equal(await page.locator(".canvas-status:visible").count(), 0);
+  assert.equal(await page.locator("svg.canvas:visible .spacing-handle").count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Master settings" }).filter({ visible: true }).count(), 0);
+  const bar = page.locator(".edit-toolbar:visible");
+  assert.equal(await bar.locator(".tool-label:visible").count(), 0);
+  assert.equal(await bar.getByRole("button", { name: "Add", exact: true }).count(), 0);
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  await bar.getByRole("menuitemradio", { name: /^Add…/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Shift+A");
+  await page.getByRole("dialog", { name: "Add anything" }).waitFor();
+  await page.keyboard.press("Escape");
+  // One picked point is named in every column, each with its own place.
+  await page.keyboard.press("v");
+  const canvas = await page.locator("svg.canvas:visible").boundingBox();
+  const node = await page.locator("svg.canvas:visible [class^=node-corner]").evaluateAll((els) => {
+    const at = els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 }));
+    return at.sort((a, b) => a.y - b.y || b.x - a.x)[0]; // the right stem moves with the weight
+  });
+  assert.ok(node.x > canvas.x, "a point to click");
+  await page.mouse.click(node.x, node.y);
+  await eventually(async () => {
+    const badges = await page.locator(".column-badge:visible").allInnerTexts();
+    assert.equal(badges.length, 3);
+    for (const b of badges) assert.match(b, /^-?\d+, -?\d+$/);
+    assert.equal(new Set(badges).size, 3);
+  });
+  assert.equal(await page.locator("svg.canvas:visible .point-badge").count(), 0);
+  // The drawing has no bar over the cards; its actions are in the panel and the right-click menu.
+  assert.equal(await page.locator(".draw-selection-bar:visible").count(), 0);
+  assert.deepEqual(app.errors, []);
+});

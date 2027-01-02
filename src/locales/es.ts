@@ -5005,4 +5005,5 @@ export const es: Dict = {
   "Add style": "Añadir estilo",
   "Intermediate": "Intermedia",
   "Alternate": "Alternativa",
+  "Add…": "Añadir…",
 };
