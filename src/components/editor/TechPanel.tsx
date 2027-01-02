@@ -12,8 +12,6 @@ export type HintKind = Parameters<typeof makeHints>[0] | "delta";
 interface Props {
   glyph: string;
   locked: boolean;
-  /** The "Changes go to" row, as every view of the panel has it. */
-  changes: ReactNode;
   mode: HintMode;
   onMode: (mode: HintMode) => void;
   onDone: () => void;
@@ -54,7 +52,6 @@ export function TechPanel(p: Props) {
         <span className="k-caption muted">{t("font tech for {glyph}", { glyph: p.glyph })}</span>
         <button type="button" className="btn btn-primary btn-sm" onClick={p.onDone}>{t("Done")}</button>
       </header>
-      {p.changes}
       <section className="inspector-section tech-section" aria-label={t("Hints")}>
         <h3 className="inspector-title">{t("Hints")}</h3>
         <fieldset className="segmented tech-modes" aria-label={t("Hints")}>

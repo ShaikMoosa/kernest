@@ -56,7 +56,7 @@ export function CornersSection({ part, parts, disabled, onRound, onPart, onInval
       <h3 className="inspector-title">{t("Corners")}</h3>
       <div className="corner-row inspector-fields is-shape">
         <MetricField label={t("Round")} value={0} decimals disabled={disabled || !onRound} onInvalid={onInvalid} onCommit={(v) => { if (v > 0) onRound?.(v); }} />
-        <select className="select" aria-label={t("Corner part")} value={part} disabled={disabled} onChange={(e) => onPart(e.target.value || null)}>
+        <select className="select" aria-label={t("Corner part")} title={t("Corner parts go on every master, so the masters keep matching.")} value={part} disabled={disabled} onChange={(e) => onPart(e.target.value || null)}>
           <option value="">{t("No part")}</option>
           {parts.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
@@ -74,20 +74,23 @@ export function InAWord({ letter, masterId, version, onError }: { letter: string
   const [shaped, setShaped] = useState<ShapedView | null>(null);
   useEffect(() => {
     let live = true;
-    const text = ALPHABET.includes(letter) ? ALPHABET : ALPHABET + letter;
-    backend.shapeText(text, masterId).then(async (all) => {
-      // One glyph a letter: the cluster is where in the text it came from.
-      const bytes = new TextEncoder();
-      let at = 0;
-      const drawn = new Set<string>();
-      for (const c of text) {
-        if (all.lines[0]?.some((g) => g.cluster === at && g.svg)) drawn.add(c);
-        at += bytes.encode(c).length;
-      }
-      const word = await backend.shapeText(wordWith(letter, drawn), masterId);
-      if (live) setShaped(word);
-    }).catch(onError);
-    return () => { live = false; };
+    // Shaping a big font is slow: wait for a run of edits to pause.
+    const later = setTimeout(() => {
+      const text = ALPHABET.includes(letter) ? ALPHABET : ALPHABET + letter;
+      backend.shapeText(text, masterId).then(async (all) => {
+        // One glyph a letter: the cluster is where in the text it came from.
+        const bytes = new TextEncoder();
+        let at = 0;
+        const drawn = new Set<string>();
+        for (const c of text) {
+          if (all.lines[0]?.some((g) => g.cluster === at && g.svg)) drawn.add(c);
+          at += bytes.encode(c).length;
+        }
+        const word = await backend.shapeText(wordWith(letter, drawn), masterId);
+        if (live) setShaped(word);
+      }).catch(onError);
+    }, 400);
+    return () => { live = false; clearTimeout(later); };
   }, [letter, masterId, version, onError]);
   const glyphs = shaped?.lines[0] ?? [];
   const ascender = shaped?.metrics.ascender ?? 800, descender = shaped?.metrics.descender ?? -200;

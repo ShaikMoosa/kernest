@@ -1276,6 +1276,8 @@ test("the Font tech view is laid out as drawn", async () => {
     const side = page.locator(".edit-sidebar:visible");
     assert.equal(await side.locator("h2").innerText(), "Small sizes");
     await side.getByText("font tech for H").waitFor();
+    // Hints are each master's own.
+    assert.equal(await side.locator('fieldset[aria-label="Changes go to"]').count(), 0);
     for (const name of ["Hints", "At one size", "Drawing mode", "Pixel letters", "Pictures in the font"]) await side.getByRole("heading", { name, exact: true }).waitFor();
     for (const name of ["Done", "+ Stem", "+ Snap", "Compare", "+ Bitmap size", "+ Pixel tool", "+ PNG", "+ SVG"]) await side.getByRole("button", { name, exact: true }).waitFor();
     await side.getByRole("textbox", { name: "Size" }).waitFor();
@@ -1340,7 +1342,8 @@ test("the tracing view is laid out as drawn", async () => {
     await drawView(app, "DrawTrace");
     const side = page.locator(".edit-sidebar:visible");
     assert.equal(await side.locator("h2").innerText(), "Scan of A");
-    await side.locator('fieldset[aria-label="Changes go to"]').waitFor();
+    // A picture belongs to one master, so there is no "Changes go to" to pick.
+    assert.equal(await side.locator('fieldset[aria-label="Changes go to"]').count(), 0);
     for (const name of ["X", "Y", "Turn", "W", "H"]) await side.getByRole("textbox", { name, exact: true }).waitFor();
     for (const name of ["Trace to outline", "Text", "Arrow", "Circle"]) await side.getByRole("button", { name, exact: true }).waitFor();
     assert.equal(await side.getByRole("button", { name: "Crop to glyph" }).isVisible(), false);

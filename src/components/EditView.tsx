@@ -48,7 +48,7 @@ import { poleName } from "../lib/poleName";
 import { magneticSnap } from "../lib/snap";
 import { scaleSelection, selectedBounds, selectionCounts } from "../lib/infoMeasure";
 import { combineSelection, extendLasso, insidePolygon, isLassoClick, selectModeFor, type LassoPt, type SelectMode } from "../lib/lasso";
-import { deltaShifts, withDeltaShifts, canMake, canTriple, clearTriple, hasHint, hintsFor, indexOfHint, makeDelta, makeHints, makeTriple, MARKER_ON_NODE, pickNode, removeHint, reverseHint } from "../lib/ttHints";
+import { deltaShifts, shiftDeltas, canMake, canTriple, clearTriple, hasHint, hintsFor, indexOfHint, makeDelta, makeHints, makeTriple, MARKER_ON_NODE, pickNode, removeHint, reverseHint } from "../lib/ttHints";
 import { TtPanel, type TtChoice } from "./TtPanel";
 import { PaintDialog } from "./PaintDialog";
 import { PixelPreviewPanel } from "./PixelPreviewPanel";
@@ -1024,8 +1024,8 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
     setEveryMaster(on);
     localStorage.setItem("kernest.movePointsTogether", on ? "1" : "0");
   }, []);
-  /** `moved`: points were only moved, which Move together repeats in the other masters.
-   *  Resizing, turning and reshaping change this master alone. */
+  /** `moved`: points were moved, or a part was moved, resized or turned, which
+   *  "All masters" repeats in the other masters. Reshaping changes this master alone. */
   const commit = useCallback((next: EditPath[], nextComps?: Comp[], width?: number, moved = false) => {
     chain.current = chain.current.then(async () => {
       const l = latest.current.layer;
@@ -3557,7 +3557,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   const moveComp = (i: number, dx: number, dy: number) => {
     const next = comps.map((c, j) => (j === i ? movedByHand(c, dx, dy) : c));
     setComps(next);
-    commit(paths, next);
+    commit(paths, next, undefined, true);
   };
 
   // The Image and Background panels, as on the SMO-488 screen.
@@ -3852,9 +3852,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   const ttShift = ttDeltas.flatMap(({ h }) => deltaShifts(h)).find(([size]) => size === ttPpem)?.[1] ?? 0;
   const shiftAtSize = (value: number) => {
     const hints = layer?.ttHints ?? [];
-    const next = ttDeltas.length
-      ? hints.map((h, i) => (ttDeltas.some((d) => d.i === i) ? withDeltaShifts(h, [...deltaShifts(h).filter(([size]) => size !== ttPpem), ...(value ? [[ttPpem, value] as [number, number]] : [])]) : h))
-      : [...hints, ...ttPicked.filter((r) => paths[r[0]]?.nodes[r[1]]).map((r) => makeDelta(r, ttAxis === "y", ttPpem, value))];
+    const next = shiftDeltas(hints, ttDeltas.map((d) => d.i), ttPicked.filter((r) => paths[r[0]]?.nodes[r[1]]), ttAxis === "y", ttPpem, value);
     saveTt(next);
   };
   const hintMode: HintMode = layer?.noAutohint ? "off" : tool === "tt" || (layer?.ttHints?.length ?? 0) > 0 ? "hand" : "auto";
@@ -4331,7 +4329,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           onPartTransform={(i, transform) => {
             const next = comps.map((c, j) => (j === i ? { ...c, transform, dx: 0, dy: 0, align: false } : c));
             setComps(next);
-            commit(paths, next);
+            commit(paths, next, undefined, true);
           }}
           onSpacing={(change) => (change.lsb !== undefined ? setMetric("lsb", change.lsb) : setMetric("width", change.width))}
           wrapRef={wrapRef}
@@ -4648,11 +4646,11 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
             <Fold id="effectMore" title={t("More")} defaultOpen={false}>{!strokeTarget?.stroke && penStrokes}{cornerParts}</Fold>
           )}
         </>) : picture ? (
-          <PicturePanel actions={picture} onNote={(kind) => { setTool("annotate"); setAnnSub(kind); }} changes={changesGoTo} more={backgroundPanel}>
+          <PicturePanel actions={picture} onNote={(kind) => { setTool("annotate"); setAnnSub(kind); }} more={backgroundPanel}>
             {techEntry}
           </PicturePanel>
         ) : tech ? (
-          <TechPanel glyph={glyph} locked={!!layer.glyphLocked} mode={hintMode} changes={changesGoTo}
+          <TechPanel glyph={glyph} locked={!!layer.glyphLocked} mode={hintMode}
             onMode={(mode) => { setNoAutohint(mode === "off"); setTool(mode === "hand" ? "tt" : "select"); setTechOpen(true); }}
             onDone={() => { setTechOpen(false); if (tool === "tt" || tool === "pixel") setTool("select"); }}
             hand={tool === "tt" ? ttControls("panel") : null}

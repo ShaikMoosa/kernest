@@ -86,3 +86,15 @@ test("three stems make a triple, and come apart together", async () => {
   // Removing one stem of a triple leaves the other two plain.
   assert.deepEqual(removeHint(tripled, 2), [list[1], stems[0], stems[2]]);
 });
+
+test("a shift set back to 0 takes its hint away, and a shift of 0 adds none", async () => {
+  const { shiftDeltas, makeDelta, makeHints } = await import("../src/lib/ttHints.ts");
+  const snap = { kind: "anchor", horizontal: false, origin: [0, 0] };
+  const delta = makeDelta([0, 1], false, 16, 0.5);
+  assert.deepEqual(shiftDeltas([snap, delta], [1], [], false, 16, 0), [snap]);
+  assert.deepEqual(shiftDeltas([snap], [], [[0, 1]], false, 16, 0), [snap]);
+  assert.deepEqual(shiftDeltas([snap], [], [[0, 1]], false, 16, 0.5), [snap, delta]);
+  // A shift at another size keeps the hint.
+  const two = shiftDeltas([delta], [0], [], false, 12, 0.25);
+  assert.equal(shiftDeltas(two, [0], [], false, 12, 0).length, 1);
+});

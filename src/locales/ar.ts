@@ -5038,6 +5038,7 @@ export const ar: Dict = {
   "Show the fill": "إظهار التعبئة",
   "No part": "بلا جزء",
   "Round them, or put a drawn part on each corner.": "دوّرها، أو ضع جزءًا مرسومًا على كل زاوية.",
+  "Corner parts go on every master, so the masters keep matching.": "توضع أجزاء الزوايا في كل النسخ الرئيسية، حتى تبقى متطابقة.",
   "Give this glyph the left and right spacing of {name}": "إعطاء هذا المحرف تباعد {name} الأيسر والأيمن",
   "{name} has no outline to space.": "ليس في {name} مخطط لضبط تباعده.",
   "nothing selected": "لا شيء محدد",

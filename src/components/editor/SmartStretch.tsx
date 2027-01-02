@@ -67,8 +67,10 @@ const rounded = (v: number) => Math.round(v * 100) / 100;
 
 /** What to draw, for the property being shown. */
 function drawBoth(a: SmartAxis | undefined): string {
-  if (a?.name === t("Height")) return t("Draw the part short and tall. Kernest fills in everything between.");
-  if (a?.name === t("Width")) return t("Draw the part narrow and wide. Kernest fills in everything between.");
+  // A property's name is font data: it may be in English or in the app's language.
+  const named = (...names: string[]) => !!a && names.includes(a.name);
+  if (named("Height", t("Height"))) return t("Draw the part short and tall. Kernest fills in everything between.");
+  if (named("Width", t("Width"))) return t("Draw the part narrow and wide. Kernest fills in everything between.");
   return t("Draw the part at both ends. Kernest fills in everything between.");
 }
 

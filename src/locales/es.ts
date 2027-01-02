@@ -4848,6 +4848,7 @@ export const es: Dict = {
   "Show the fill": "Mostrar el relleno",
   "No part": "Sin parte",
   "Round them, or put a drawn part on each corner.": "Redondéalas o pon una parte dibujada en cada esquina.",
+  "Corner parts go on every master, so the masters keep matching.": "Las partes de esquina van en todos los másteres, para que sigan coincidiendo.",
   "Give this glyph the left and right spacing of {name}": "Dar a este glifo el espaciado izquierdo y derecho de {name}",
   "{name} has no outline to space.": "{name} no tiene contorno que espaciar.",
   "nothing selected": "nada seleccionado",

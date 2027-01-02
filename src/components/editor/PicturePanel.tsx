@@ -98,9 +98,7 @@ const NOTES: { id: AnnotSub; label: () => string; text?: () => string }[] = [
 /** The file's name without its folder or ending, which is what the picture is called. */
 export const pictureName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "");
 
-export function PicturePanel({ actions: a, onNote, changes, children, more }: { actions: PictureActions; onNote: (kind: AnnotSub) => void;
-  /** The "Changes go to" row, as every view of the panel has it. */
-  changes: ReactNode;
+export function PicturePanel({ actions: a, onNote, children, more }: { actions: PictureActions; onNote: (kind: AnnotSub) => void;
   children?: ReactNode;
   /** What else goes under "More". */
   more?: ReactNode }) {
@@ -130,7 +128,6 @@ export function PicturePanel({ actions: a, onNote, changes, children, more }: { 
         <h2 className="k-title"><bdi title={a.file}>{pictureName(image.path)}</bdi></h2>
         <span className="k-caption muted">{t("picture")}</span>
       </header>
-      {changes}
       <section className="inspector-section picture-section" aria-label={t("Position and size")}>
         <h3 className="inspector-title">{t("Position and size")}</h3>
         {!a.found && <p className="notice notice-warning k-caption">{t("Image not found: {file}", { file: a.file })}</p>}

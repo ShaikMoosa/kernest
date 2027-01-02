@@ -147,7 +147,7 @@ export function PositionSection({
       const put = (transform: number[]) => {
         const next = comps.map((c, j) => (j === index ? { ...c, transform, dx: 0, dy: 0, align: false } : c));
         setComps(next);
-        commit(paths, next);
+        commit(paths, next, undefined, true);
       };
       const set = (patch: Partial<typeof parts>) => put(componentMatrix({ ...parts, ...patch }, [oneComp.transform[4] + oneComp.dx, oneComp.transform[5] + oneComp.dy]));
       const box = partBox(oneComp);

@@ -4684,6 +4684,7 @@ export const zh: Dict = {
   "Show the fill": "显示填充",
   "No part": "无部件",
   "Round them, or put a drawn part on each corner.": "将它们倒圆，或在每个拐角放一个绘制的部件。",
+  "Corner parts go on every master, so the masters keep matching.": "拐角部件会放到所有母版上，使母版保持一致。",
   "Give this glyph the left and right spacing of {name}": "让此字形使用 {name} 的左右边距",
   "{name} has no outline to space.": "{name} 没有可设置边距的轮廓。",
   "nothing selected": "未选择任何内容",
