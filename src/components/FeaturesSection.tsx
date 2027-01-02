@@ -124,6 +124,7 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
     setUpdated(null);
     apply(() => backend.setAutomaticFeatures(next));
   };
+  const builtIn = (tag: "kern" | "mark", on: boolean) => { setUpdated(null); apply(() => backend.setBuiltInFeature(tag, on)); };
   const reorder = (from: number, to: number) => {
     const next = moveItem(view.available, from, to);
     if (next.some((tag, i) => tag !== view.available[i])) { setUpdated(null); apply(() => backend.setFeatureOrder(next)); }
@@ -179,11 +180,14 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
     return (
       <div className="ff-page" data-find={codeOnly}>
         {bar}
-        {view.diagnostics.length > 0 && (
-          <button type="button" className="fea-diag" onClick={() => setMode("code")}>{t("The feature code has errors. Open Code to see them.")}</button>
-        )}
         {updated && <output className="k-caption muted">{updated}</output>}
-        <FeatureCards view={view} text={text} masterId={cards.masterId} unitsPerEm={cards.unitsPerEm} version={version} onToggle={toggle} onReorder={reorder} onUpdate={update} onImport={cards.onImport}
+        <FeatureCards view={view} text={text} masterId={cards.masterId} unitsPerEm={cards.unitsPerEm} version={version} onToggle={toggle} onBuiltIn={builtIn} onReorder={reorder} onUpdate={update} onImport={cards.onImport} draft={draft !== null}
+          onCode={(at) => {
+            setMode("code");
+            if (at === "snippets") { if (!snippets) openSnippets(); return; }
+            const first = outline.find((e) => e.kind === "class" || e.kind === "prefix");
+            if (first) requestAnimationFrame(() => requestAnimationFrame(() => jump(first.line)));
+          }}
           onEdit={(tag, code) => {
             // The block becomes hand-written code, which replaces the generated one.
             // An unapplied edit may hold the block already.

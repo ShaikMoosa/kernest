@@ -1596,3 +1596,55 @@ test("Styles is laid out as drawn", async () => {
     await app.close();
   }
 });
+
+test("Features is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    await fontNav(page, "Features");
+    const main = page.locator(".ff-page");
+    const panel = page.locator(".fs-side:visible");
+    const card = (tag) => main.locator(".ff-card", { has: page.locator(".ff-tag", { hasText: new RegExp(`^${tag}$`) }) });
+    await card("kern").waitFor();
+    assert.deepEqual((await main.locator(".ff-tag").allInnerTexts()).slice(0, 6), ["kern", "mark", "liga", "smcp", "ss01", "frac"]);
+    const kern = card("kern").getByRole("switch", { name: "Made from your pairs" });
+    assert.equal(await kern.isChecked(), true);
+    assert.equal(await card("kern").locator(".ff-example").innerText(), "T o → To");
+    const smcp = card("smcp").getByRole("switch", { name: "Needs .sc letters" });
+    assert.equal(await smcp.isDisabled(), true);
+
+    // Kerning is listed first and stays put.
+    assert.equal((await panel.locator(".ff-order .fea-tag").allInnerTexts())[0], "kern");
+    assert.equal(await panel.getByRole("button", { name: "Move kern" }).isDisabled(), true);
+
+    // Switched off stays off, through Update too.
+    await kern.click();
+    await eventually(async () => assert.deepEqual((await app.invoke("features")).off, ["kern"]));
+    await panel.getByRole("button", { name: /^Update all/ }).click();
+    await eventually(async () => assert.equal(await kern.isChecked(), false));
+
+    await card("ss01").getByRole("button", { name: "Alternates set 1" }).click();
+    const code = main.locator(".ff-code");
+    assert.match(await code.locator("pre").innerText(), /^sub E(\.ss01)? by E\.ss01;/);
+    await code.getByText("No problems").waitFor();
+    for (const name of ["Edit by hand", "Classes and prefixes"]) await code.getByRole("button", { name, exact: true }).waitFor();
+    await code.getByRole("button", { name: /^Snippets/ }).waitFor();
+
+    assert.deepEqual(await panel.locator("h4:visible").allInnerTexts(), ["Try it", "Switched on", "Order"]);
+    assert.equal(await panel.getByRole("textbox", { name: "Type here" }).inputValue(), "HILT");
+    await panel.getByRole("combobox", { name: "Language" }).waitFor();
+    await panel.getByRole("button", { name: "Import .fea…" }).waitFor();
+
+    await app.invoke("set_features", { text: 'feature ss01 {\n  featureNames {\n    name "Straight";\n  };\n  sub E by E.ss01;\n} ss01;\n' });
+    await fontNav(page, "Styles");
+    await fontNav(page, "Features");
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+Shift+z");
+    await card("ss01").getByText("On, named “Straight”").waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

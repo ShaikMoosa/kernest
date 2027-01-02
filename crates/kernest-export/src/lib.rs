@@ -2046,7 +2046,9 @@ fn build(
                     };
                     let bytes = localized_families(&mut report, style, local, bytes);
                     // "Export kern Table": a legacy kern table next to GPOS.
-                    let bytes = if font.info.export_kern_table {
+                    let bytes = if font.info.export_kern_table
+                        && !font.feature_settings.off.contains("kern")
+                    {
                         match kern::kern_table(&bytes, &ufo, &production_to_name) {
                             Ok(Some((table, dropped))) => {
                                 if dropped > 0 {
@@ -3055,6 +3057,58 @@ pub(crate) mod tests {
             .map(|i| types[usize::from(i.get())])
             .collect();
         (used, types.len())
+    }
+
+    #[test]
+    fn kerning_and_accents_switched_off_stay_out() {
+        let mut f = kernest_core::sample::sample_font();
+        // An accent to attach: a mark glyph and an anchor for it on H.
+        let mut acute = f.glyph("T").unwrap().clone();
+        acute.name = "acutecomb".into();
+        acute.unicodes = vec![kernest_core::Codepoint(0x301)];
+        acute.left_group = None;
+        acute.right_group = None;
+        f.glyphs.push(acute);
+        for g in &mut f.glyphs {
+            let anchor = match g.name.as_str() {
+                "H" => "top",
+                "acutecomb" => "_top",
+                _ => continue,
+            };
+            for layer in &mut g.layers {
+                layer.anchors.push(kernest_core::Anchor {
+                    name: anchor.into(),
+                    x: 100.0,
+                    y: 700.0,
+                });
+            }
+        }
+        let pairs = f.kerning.clone();
+        let positioned = |f: &Font| {
+            let out = tempfile::tempdir().unwrap();
+            let r = export(f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+            assert!(r.problems.is_empty(), "{:?}", r.problems);
+            let bytes = std::fs::read(&r.files[0].path).unwrap();
+            let font = FontRef::new(&bytes).unwrap();
+            let Ok(gpos) = font.gpos() else {
+                return Vec::new();
+            };
+            let features = gpos.feature_list().unwrap();
+            features
+                .feature_records()
+                .iter()
+                .map(|r| r.feature_tag().to_string())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect()
+        };
+        assert_eq!(positioned(&f), ["kern", "mark"]);
+        f.feature_settings.off = ["kern".to_string()].into();
+        f.info.export_kern_table = true;
+        assert_eq!(positioned(&f), ["mark"]);
+        f.feature_settings.off = ["mark".to_string()].into();
+        assert_eq!(positioned(&f), ["kern"]);
+        assert_eq!(f.kerning, pairs, "the pairs stay in the font");
     }
 
     /// SMO-32: Font Info › Date goes into head.created; head.modified stays the

@@ -721,14 +721,18 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .ff-page { display: flex; flex-direction: column; gap: var(--k-space-16); flex: none; }
 .ff-page .fi-head p { margin: 0; }
 .ff-main { display: flex; flex-direction: column; gap: var(--k-space-16); min-width: 0; }
-.ff-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--k-space-12); }
+.ff-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--k-space-12); }
 .ff-card.is-selected { border-color: var(--k-accent-default); }
-.ff-card.is-missing { border-style: dashed; }
 .ff-card p, .ff-title h3 { margin: 0; }
 .ff-title { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
 .ff-pick { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .ff-tag { padding: 2px 6px; border-radius: var(--k-radius-md); background: var(--k-bg-subtle); font-size: 11px; }
-.ff-example { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ff-example { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 20px; }
+.ff-code .fea-generated { margin: 0; min-height: 96px; }
+.ff-status { width: auto; }
+.ff-ok { padding: 2px 8px; border-radius: var(--k-radius-md); background: var(--k-status-success-subtle); color: var(--k-text-success); font-weight: 600; }
+.fp-field .select { flex: 1; min-width: 0; border-color: transparent; background: none; }
+.ff-order .fea-move:disabled { cursor: default; color: var(--k-text-muted); }
 .ff-text { width: 100%; resize: vertical; padding: var(--k-space-8); border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); background: var(--k-bg-surface); color: inherit; }
 .ff-shaped { overflow: auto; flex: none; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-md); }
 .ff-shaped svg { display: block; fill: currentColor; }
