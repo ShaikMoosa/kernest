@@ -2426,3 +2426,14 @@ test("Line up handles takes the kink out, and Ctrl+Z brings it back", { timeout:
   await line.waitFor();
   assert.deepEqual(app.errors, []);
 });
+
+test("a small window still switches between Masters' screens", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await page.getByRole("group", { name: "Masters view" }).filter({ visible: true }).getByRole("button", { name: "Map" }).click({ timeout: 10_000 });
+  await page.locator(".masters-map:visible").waitFor();
+  assert.deepEqual(app.errors, []);
+});

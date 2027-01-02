@@ -4313,7 +4313,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
     <div className="editor">
       <div className={`editor-columns${split ? " is-split" : ""}`}>
       {showSidebar && (
-        <><LeftRail />
+        <><LeftRail>{split && sideBySide && !stretching && <MastersSwitch value="edit" onChange={sideBySide.onView} />}</LeftRail>
         <aside className="edit-left" aria-label={t("Layers and shapes")}>
         {split && sideBySide && stretching && <MastersSwitch value="edit" onChange={sideBySide.onView} />}
         {mastersList(<LeftTabs glyphs={glyphList} layers={layerPanels}

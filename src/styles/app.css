@@ -2767,7 +2767,11 @@ button.master-pane:hover .master-card { border-color: var(--k-border-strong); }
 .compare-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid var(--k-border-default); border-radius: 12px; background: var(--k-bg-surface); }
 .compare-card-top { display: flex; align-items: center; gap: 12px; }
 .compare-thumb { width: 48px; height: 48px; flex: none; fill: currentColor; }
-.compare-table { background: var(--k-bg-surface); }
+.compare-table { background: var(--k-bg-surface); border-collapse: separate; border-spacing: 0; border: 1px solid var(--k-border-default); border-radius: 12px; overflow: hidden; }
+.compare-table th { text-transform: none; letter-spacing: 0; font-weight: 400; padding-block: var(--k-space-8); border-bottom: 1px solid var(--k-border-default); }
+.compare-table td { padding-block: var(--k-space-8); border-bottom: 1px solid var(--k-border-default); }
+.compare-table tr:last-child td { border-bottom: 0; }
+.masters-compare .compare-side > h3.k-label { margin-top: var(--k-space-8); padding-top: var(--k-space-12); border-top: 1px solid var(--k-border-default); }
 .compare-table .compare-thumb { width: 30px; height: 30px; }
 .compare-actions { display: flex; gap: var(--k-space-8); align-items: center; }
 .compare-pickers { display: flex; flex-direction: column; gap: var(--k-space-4); margin-bottom: var(--k-space-8); }
@@ -3732,3 +3736,4 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 .colour-section .colour-pick { height: 28px; }
 .colour-section .colour-swatch { width: 32px; height: 32px; }
 .colour-wide { width: 100%; justify-content: center; }
+.compare-side .masters-switch .segment { padding-inline: 8px; }
