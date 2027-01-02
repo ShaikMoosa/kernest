@@ -33,7 +33,7 @@ use kernest_core::exportparams;
 use kernest_core::interpolate::{check_glyph, Interpolator};
 use kernest_core::kerning::pair_value;
 use kernest_core::{
-    structure, Font, Instance, KernDirection, KernPair, Layer, Master, Metrics, Shape,
+    structure, Font, Instance, KernDirection, KernPair, Layer, Master, Metrics, Shape, Sharpness,
 };
 use serde::Serialize;
 
@@ -257,7 +257,13 @@ fn compiled_order(bytes: &[u8], font: &Font) -> Option<Vec<String>> {
 /// Whether TrueType exports are to be hinted at all ("Export TrueType Hints").
 fn hints_wanted(font: &Font) -> bool {
     use kernest_core::ttparams;
-    ttparams::flag(&font.info.custom_parameters, ttparams::EXPORT_HINTS) != Some(false)
+    sharpness(font) != Some(Sharpness::Off)
+        && ttparams::flag(&font.info.custom_parameters, ttparams::EXPORT_HINTS) != Some(false)
+}
+
+/// The font's own small-size sharpness, if it has chosen one.
+fn sharpness(font: &Font) -> Option<Sharpness> {
+    font.info.hinting.as_ref().and_then(|h| h.sharpness)
 }
 
 /// The preview compile with the font's TrueType hinting applied, for the edit
@@ -279,7 +285,9 @@ pub fn hint_preview(
     // manual hints, which an autohinted export leaves out (SMO-499).
     let auto = match keep::restore(ttf, font, false)? {
         Some(own) => own.bytes,
-        None if tt::has_manual_hints(font) => ttf.to_vec(),
+        None if tt::has_manual_hints(font) || sharpness(font) == Some(Sharpness::ByHand) => {
+            ttf.to_vec()
+        }
         None => hint::autohint(
             ttf,
             &font.info.hinting.clone().unwrap_or_default(),
@@ -1309,6 +1317,12 @@ fn build(
     opts: &ExportOptions,
     over: &exportparams::Overrides,
 ) -> Result<ExportReport, String> {
+    // The font's choice wins over the export's tick; a "manual" parameter still wins over both.
+    let mut opts = opts.clone();
+    if let Some(s) = sharpness(font) {
+        opts.autohint = s == Sharpness::Automatic && !over.manual;
+    }
+    let opts = &opts;
     std::fs::create_dir_all(&opts.out_dir)
         .map_err(|e| format!("could not create {}: {e}", opts.out_dir.display()))?;
     let tmp =
@@ -1638,7 +1652,7 @@ fn build(
                 report.warnings.push(note);
             }
         }
-        let tt = if !auto && (opts.ttf || opts.woff2 || opts.woff) {
+        let tt = if wanted && !auto && (opts.ttf || opts.woff2 || opts.woff) {
             match tt::add_manual_hints(&tt, source, location, layers, layers.is_none()) {
                 Ok(Some(h)) => {
                     report

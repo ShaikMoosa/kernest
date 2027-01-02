@@ -2,7 +2,7 @@ import { useVariableChoice } from "./exportChoice";
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { documentDir } from "@tauri-apps/api/path";
-import { backend, errorMessage, isTauri, type DocStatus, type ExportDestination, type ExportedFile, type ExportFormats, type ExportPreset, type ExportReport, type FontInfo, type UfoExportReport } from "./backend";
+import { DEFAULT_HINTING, backend, errorMessage, isTauri, type DocStatus, type ExportDestination, type ExportedFile, type ExportFormats, type ExportPreset, type ExportReport, type FontInfo, type UfoExportReport } from "./backend";
 import { openExternal } from "./desktop";
 import { t, tn } from "./i18n";
 
@@ -120,6 +120,13 @@ export function useExport({ fontPath, version, onChanged, onExported, variableAl
     backend.fontInfo().then(result => { if (!cancelled) setInfo(result); }, e => { if (!cancelled) setError(errorMessage(e)); });
     return () => { cancelled = true; };
   }, [version]);
+  /** Saved in the font, so it wins over this tick and every preset (D20). */
+  async function setSharpness(on: boolean) {
+    try {
+      const result = await backend.setHinting({ ...(info?.hinting ?? DEFAULT_HINTING), sharpness: on ? "automatic" : "off" });
+      setInfo(result); onChanged(result.status);
+    } catch (e) { setError(errorMessage(e)); }
+  }
   function choosePreset(name: string) {
     setSelectedPreset(name); setPresetName(name); setError(null);
     const preset = info?.exportPresets.find(p => p.name === name);
@@ -291,7 +298,7 @@ export function useExport({ fontPath, version, onChanged, onExported, variableAl
 
   return {
     seen, reset, runSource, after,
-    info, others, everyFont, setEveryFont, variable, setVariable, statics, setStatics, formats, setFormat, setFormats,
+    setSharpness, info, others, everyFont, setEveryFont, variable, setVariable, statics, setStatics, formats, setFormat, setFormats,
     dir, setDir, setDirEdited, browse, busy, report, error, setError, installNote, destinations,
     selectedPreset, presetName, setPresetName, choosePreset, savePreset,
     allInstances, setAllInstances, selectedInstances, setSelectedInstances,

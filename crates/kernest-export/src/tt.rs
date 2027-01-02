@@ -1783,6 +1783,38 @@ mod tests {
     }
 
     #[test]
+    fn by_hand_hints_only_the_letters_with_hints_and_off_hints_none() {
+        use kernest_core::{Hinting, Sharpness};
+        let stem = hint(TtHintKind::Stem, false, [0, 0], Some([0, 1]));
+        let mut f = with_l(700.0, vec![stem]);
+        let program = |f: &Font, ch: char, tick: bool| {
+            let (bytes, _) = export_ttf(f, tick);
+            let font = FontRef::new(&bytes).unwrap();
+            let gid = font.cmap().unwrap().map_codepoint(ch).unwrap();
+            let (glyf, loca) = (font.glyf().unwrap(), font.loca(None).unwrap());
+            match loca.get_glyf(gid, &glyf).unwrap().unwrap() {
+                Glyph::Simple(s) => s.instructions().to_vec(),
+                Glyph::Composite(_) => Vec::new(),
+            }
+        };
+        let set = |f: &mut Font, sharpness| {
+            f.info.hinting = Some(Hinting {
+                sharpness: Some(sharpness),
+                ..Default::default()
+            });
+        };
+        // The font's choice wins over the export's tick.
+        set(&mut f, Sharpness::ByHand);
+        assert_eq!(program(&f, 'l', true)[0], SVTCA_X);
+        assert!(program(&f, 'H', true).is_empty());
+        set(&mut f, Sharpness::Automatic);
+        assert!(!program(&f, 'H', false).is_empty());
+        set(&mut f, Sharpness::Off);
+        assert!(program(&f, 'l', true).is_empty());
+        assert!(program(&f, 'H', true).is_empty());
+    }
+
+    #[test]
     fn manual_hints_replace_the_autohinters_for_their_glyphs_only() {
         let stem = hint(TtHintKind::Stem, false, [0, 0], Some([0, 1]));
         let f = with_l(700.0, vec![stem]);

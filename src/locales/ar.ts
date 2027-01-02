@@ -5163,4 +5163,5 @@ export const ar: Dict = {
   "COLR and SVG export": "تصدير COLR وSVG",
   "Colour layers in the font (COLR)": "طبقات الألوان في الخط (COLR)",
   "SVG colour as well": "ألوان SVG أيضًا",
+  "By hand: only the hints set on letters": "يدويًا: التلميحات المضبوطة على الحروف فقط",
 };

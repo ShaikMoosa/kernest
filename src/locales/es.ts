@@ -4973,4 +4973,5 @@ export const es: Dict = {
   "COLR and SVG export": "Exportación COLR y SVG",
   "Colour layers in the font (COLR)": "Capas de color en la fuente (COLR)",
   "SVG colour as well": "También color SVG",
+  "By hand: only the hints set on letters": "A mano: solo las instrucciones puestas en las letras",
 };

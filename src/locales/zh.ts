@@ -4809,4 +4809,5 @@ export const zh: Dict = {
   "COLR and SVG export": "COLR 与 SVG 导出",
   "Colour layers in the font (COLR)": "字体中的彩色图层 (COLR)",
   "SVG colour as well": "同时生成 SVG 彩色",
+  "By hand: only the hints set on letters": "手动：仅使用字母上设置的提示",
 };

@@ -1703,3 +1703,27 @@ test("Colour palettes is laid out as drawn", async () => {
     await app.close();
   }
 });
+
+test("Export's Sharpen small sizes shows the font's own choice and changes it", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    const sharpness = async () => (await app.invoke("font_info")).hinting?.sharpness;
+    await app.invoke("set_hinting", { hinting: { rangeMin: 8, rangeMax: 50, increaseXHeight: 14, hintComposites: false, sharpness: "byHand" } });
+    await page.getByRole("button", { name: "Export", exact: true }).first().click();
+    const tick = page.getByRole("switch", { name: "Sharpen small sizes" });
+    await tick.waitFor();
+    await page.getByText("By hand: only the hints set on letters").waitFor();
+    assert.equal(await tick.getAttribute("aria-checked"), "true");
+    await tick.click();
+    await eventually(async () => assert.equal(await sharpness(), "off"));
+    await eventually(async () => assert.equal(await tick.getAttribute("aria-checked"), "false"));
+    await tick.click();
+    await eventually(async () => assert.equal(await sharpness(), "automatic"));
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

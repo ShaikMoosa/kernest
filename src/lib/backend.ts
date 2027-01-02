@@ -1113,6 +1113,8 @@ export interface Hinting {
   ttfaTable?: boolean;
   /** Leave the hinter's details out of the version string (-n). */
   noInfo?: boolean;
+  /** The font's own choice; absent leaves it to each export's tick. */
+  sharpness?: Sharpness;
 }
 
 /** One gasp range: sizes up to `maxPpem` use `flags` (1 gridfit, 2 grayscale, 4 symmetric gridfit, 8 symmetric smoothing). */
@@ -1120,6 +1122,8 @@ export interface GaspRange {
   maxPpem: number;
   flags: number;
 }
+
+export type Sharpness = "automatic" | "byHand" | "off";
 
 export const DEFAULT_HINTING: Hinting = { rangeMin: 8, rangeMax: 50, increaseXHeight: 14, hintComposites: false };
 

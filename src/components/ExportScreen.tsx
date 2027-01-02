@@ -265,7 +265,10 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
             <div className="exs-will">
               {option("removeOverlaps", t("Join overlapping shapes"), t("in static fonts (variable fonts keep them)"))}
               {option("applyMetricsKeys", t("Update linked spacing"), t("such as =n on sidebearings"))}
-              {option("autohint", t("Sharpen small sizes"), undefined, !formats.ttf && !formats.woff2 && !formats.woff)}
+              {info?.hinting?.sharpness
+                ? <Switch label={t("Sharpen small sizes")} hint={info.hinting.sharpness === "byHand" ? t("By hand: only the hints set on letters") : undefined}
+                    checked={info.hinting.sharpness !== "off"} disabled={busy || (!formats.ttf && !formats.woff2 && !formats.woff)} onChange={x.setSharpness} />
+                : option("autohint", t("Sharpen small sizes"), undefined, !formats.ttf && !formats.woff2 && !formats.woff)}
               {option("productionNames", t("Use standard glyph names"), info?.disablesNiceNames ? t("off: Disable nice names is on in Font settings › Other") : undefined, !!info?.disablesNiceNames, formats.productionNames && !info?.disablesNiceNames)}
             </div>
           </section>
