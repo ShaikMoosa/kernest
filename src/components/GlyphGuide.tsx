@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { backend, errorMessage, type DocStatus, type FontView, type GuideLetter, type GuideReport } from "../lib/backend";
 import { askUser } from "../lib/confirm";
-import { t, translateMessage } from "../lib/i18n";
+import { listed, t, tn, translateMessage } from "../lib/i18n";
+import { GuideSlider } from "./GuideSlider";
 
 interface Props {
   font: FontView;
@@ -54,7 +55,7 @@ function NumberField({ label, value, onCommit }: { label: string; value: number 
   );
 }
 
-export function GlyphGuide({ font, onChanged, onAdd, onSetMetric, onClose, editor, onShown, switcher, onHelp }: Props) {
+export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric, onClose, editor, onShown, switcher, onHelp }: Props) {
   const [report, setReport] = useState<GuideReport | null>(null);
   // Kept, so coming back from drawing the source letter lands on its group.
   const [picked, setPicked] = useState(() => {
@@ -94,14 +95,16 @@ export function GlyphGuide({ font, onChanged, onAdd, onSetMetric, onClose, edito
   useEffect(() => () => onShown(null), [onShown]);
 
   const run = async (change: () => Promise<{ status: DocStatus }>) => {
-    if (busy) return;
+    if (busy) return false;
     setBusy(true);
     try {
       const { status } = await change();
       setProblem(null);
       onChanged?.(status);
+      return true;
     } catch (e) {
       failed(e);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -150,6 +153,12 @@ export function GlyphGuide({ font, onChanged, onAdd, onSetMetric, onClose, edito
     return glyph?.svg ? <path key={i} d={glyph.svg} transform={`translate(${at} 0) scale(1,-1)`} /> : null;
   });
   const title = t("Make from {name}", { name: group.source });
+  const previews = group.letters.filter((l) => !l.drawn).map((l) => l.name);
+  const o = font.glyphs.find((g) => g.name === report.groups.find((g) => g.source === "o")?.glyph);
+  // The ranges of the drawing, for 1000 units per em.
+  const em = font.unitsPerEm / 1000;
+  const { xHeight } = font.metrics;
+  const usable = group.outline && !blocked;
 
   return (
     <div className="guide">
@@ -218,15 +227,20 @@ export function GlyphGuide({ font, onChanged, onAdd, onSetMetric, onClose, edito
         <section>
           <h3 className="k-body-strong">{t("In a word")}</h3>
           <svg className="guide-word" viewBox={`0 ${-ascender} ${Math.max(x, 1)} ${height}`} role="img" aria-label={word}>{inWord}</svg>
-          <span className="k-caption muted">{t("Letters you haven't drawn are previews until you make them.")}</span>
+          {previews.length > 0 && <span className="k-caption muted">{tn(previews.length, "{names} is a preview until you make it.", "{names} are previews until you make them.", { names: listed(previews) })}</span>}
         </section>
         {/* o has no upright stem to set. */}
         {group.source !== "o" && (
           <section>
             <h3 className="k-body-strong">{t("Shape")}</h3>
-            <NumberField label={t("Stem thickness")} value={stem && stem.glyph === group.glyph ? stem.width : null}
-              onCommit={(v) => { run(() => backend.applyStems([{ stroke: "upright", pick: null, width: v }], [group.glyph], font.masterId, false)); }} />
-            {group.source === "n" && <NumberField label={t("Letter width")} value={source && group.outline ? source.width : null} onCommit={(v) => { run(() => backend.widenN(font.masterId, v)); }} />}
+            <GuideSlider label={t("Stem thickness")} min={40 * em} max={180 * em} value={usable && stem && stem.glyph === group.glyph ? stem.width : null}
+              onCommit={(v) => run(() => backend.applyStems([{ stroke: "upright", pick: null, width: v }], [group.glyph], font.masterId, false))} />
+            {group.source === "n" && <>
+              <GuideSlider label={t("Letter width")} min={400 * em} max={700 * em} value={usable && source ? source.width : null}
+                onCommit={(v) => run(() => backend.widenN(font.masterId, v))} />
+              <GuideSlider label={t("Arch height")} min={xHeight - 20 * em} max={xHeight + 40 * em} value={usable ? report.arch : null}
+                onCommit={(v) => run(() => backend.setArch(font.masterId, v))} />
+            </>}
           </section>
         )}
         {onSetMetric && (
@@ -237,8 +251,17 @@ export function GlyphGuide({ font, onChanged, onAdd, onSetMetric, onClose, edito
                 <NumberField key={metric} label={t(label)} value={group.outline ? source?.[metric] ?? null : null} onCommit={(v) => { onSetMetric(group.glyph, metric, v).catch(failed); }} />
               ))}
             </div>
+            {group.source === "n" && (
+              <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !group.outline || o?.lsb == null || o.rsb == null}
+                onClick={() => { run(() => backend.batchSetMetrics([group.glyph], font.masterId, { lsb: o!.lsb!, rsb: o!.rsb! }, false)); }}>{t("Match o")}</button>
+            )}
           </section>
         )}
+        <span className="spacer" />
+        <div className="guide-all">
+          <button type="button" className="btn btn-secondary" disabled={!source} onClick={() => onOpen(group.glyph)}>{t("Show all controls")}</button>
+          <span className="k-caption muted">{t("Points, layers, anchors, groups and Advanced")}</span>
+        </div>
       </aside>
     </div>
   );

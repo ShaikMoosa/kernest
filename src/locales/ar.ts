@@ -4823,7 +4823,6 @@ export const ar: Dict = {
   "Made from {name}": "مُنشأة من {name}",
   "Add {name}": "إضافة {name}",
   "Starts each letter from the parts of {name}. Adjust them after.": "يبدأ كل حرف من أجزاء {name}. عدّلها بعد ذلك.",
-  "Letters you haven't drawn are previews until you make them.": "الحروف التي لم ترسمها معاينات إلى أن تنشئها.",
   "Stem up, left": "ساق صاعدة على اليسار",
   "Stem up, right": "ساق صاعدة على اليمين",
   "Stem down, left": "ساق نازلة على اليسار",
@@ -5188,4 +5187,9 @@ export const ar: Dict = {
   "Stem and foot": "جذع وقاعدة",
   "Stem and bar": "جذع وعارضة",
   "That height doesn't work for the arch of n. Try another.": "هذا الارتفاع لا يناسب قوس الحرف n. جرّب ارتفاعاً آخر.",
+  "{names} are previews until you make them.": { zero: "{names} معاينة حتى تنشئها.", one: "{names} معاينة حتى تنشئه.", two: "{names} معاينتان حتى تنشئهما.", few: "{names} معاينات حتى تنشئها.", many: "{names} معاينات حتى تنشئها.", other: "{names} معاينات حتى تنشئها." },
+  "Arch height": "ارتفاع القوس",
+  "Match o": "طابِق مع o",
+  "Show all controls": "إظهار كل عناصر التحكم",
+  "Points, layers, anchors, groups and Advanced": "النقاط والطبقات والمراسي والمجموعات والخيارات المتقدمة",
 };

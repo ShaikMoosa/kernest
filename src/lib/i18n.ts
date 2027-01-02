@@ -97,6 +97,9 @@ export function tn(n: number, one: string, other: string, vars?: Record<string, 
   return fill(e[rule] ?? e.other ?? other, all);
 }
 
+/** "h, m and u", in the app's language. */
+export const listed = (items: string[]): string => new Intl.ListFormat(current).format(items);
+
 // ---------- Messages from the Rust side ----------
 
 interface Template {
