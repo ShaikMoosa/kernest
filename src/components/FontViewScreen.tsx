@@ -968,7 +968,7 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
           {switcher}
           {batchMenu}
         </div>
-        ) : (
+        ) : mode === "guide" ? null : (
         <div className="grid-header">
           <div className="grid-title" title={[tn(shown.length, "{n} glyph", "{n} glyphs"), shownScript ? t(shownScript) : null].filter(Boolean).join(" · ")}>
             <h2 className="k-subtitle">{activeFilter ?? (category === "All" ? t("All glyphs") : categoryName(category))}</h2>
@@ -994,9 +994,9 @@ export function FontViewScreen({ font, onSetTagsMany, onSetGroupsMany, onUpdateG
           {onAddGlyphs && <button type="button" className="btn btn-primary btn-sm" onClick={onAddGlyphs}>{t("+ Add glyphs")}</button>}
         </div>
         )}
-        {mode !== "board" && selectionBar}
+        {(mode === "grid" || mode === "list") && selectionBar}
         {mode === "guide" ? (
-          <GlyphGuide editor={guideEditor} onShown={onGuideGlyph} font={font} onChanged={onStems} onOpen={onOpenGlyph} onAdd={onAddNamed} onSetMetric={onSetMetric} onClose={() => switchMode("grid")} />
+          <GlyphGuide editor={guideEditor} onShown={onGuideGlyph} font={font} onChanged={onStems} switcher={switcher} onHelp={onHelp} onOpen={onOpenGlyph} onAdd={onAddNamed} onSetMetric={onSetMetric} onClose={() => switchMode("grid")} />
         ) : ordered.length ? (
           mode === "list" ? (
             <GlyphListView rowH={rowH} glyphs={ordered} allNames={allGlyphNames} metrics={font.metrics} selection={selection} onSelect={select} onOpen={onOpenGlyph} onEdit={listEdit} onSetExport={(names, on) => onSetExport?.(names, on)} dragProps={dragProps} dragName={dragName} dropName={dropName} imageDropTarget={imageDropTarget} />

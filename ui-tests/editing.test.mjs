@@ -1935,3 +1935,36 @@ test("a letter open in Draw and in the guide stays the same letter", { timeout: 
   await eventually(async () => assert.equal(await leftmost(app, masterId), from + 30));
   assert.deepEqual(app.errors, []);
 });
+
+test("the guide's steps read as drawn", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openGuide(app);
+  assert.equal(await page.locator(".grid-header").count(), 0, "no header row");
+  await page.locator(".guide-main").getByRole("group", { name: "Glyphs layout" }).waitFor({ timeout: 10_000 });
+  const steps = page.locator(".guide-list .guide-group");
+  const boxes = (i) => steps.nth(i).locator(".guide-box").evaluateAll((all) => all.map((b) => b.dataset.letter + (b.querySelector("svg") ? "" : "?")));
+  assert.deepEqual(await boxes(0), ["n", "o", "H", "O"]);
+  assert.match(await steps.nth(1).innerText(), /2\. Made from n\s+1 of 5/);
+  assert.deepEqual(await boxes(1), ["n", "h?", "m?", "u?", "r?"]);
+  assert.deepEqual((await boxes(3)).map((l) => l.replace("?", "")), ["H", "I", "L", "T", "E", "F"]);
+  const foot = page.locator(".guide-foot");
+  await foot.getByRole("button", { name: "All glyphs" }).waitFor();
+  await foot.getByRole("button", { name: "? Help and shortcuts" }).waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("Make all leaves a letter you already drew", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  const masterId = await openGuide(app);
+  await page.locator(".guide-list .guide-group").nth(3).click();
+  // The sample's I is drawn by hand; only F is left to make.
+  await page.getByRole("button", { name: "Make I again" }).waitFor();
+  const mine = (await app.invoke("glyph_layer", { glyph: "I", masterId })).paths;
+  await page.getByRole("button", { name: /^Make all/ }).click();
+  await page.getByRole("button", { name: "Make F again" }).waitFor();
+  assert.deepEqual((await app.invoke("glyph_layer", { glyph: "I", masterId })).paths, mine);
+});

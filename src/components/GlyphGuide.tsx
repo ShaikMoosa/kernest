@@ -16,6 +16,9 @@ interface Props {
   /** The editor of the source letter, and word of which letter it holds. */
   editor: (glyph: string) => React.ReactNode;
   onShown: (glyph: string | null) => void;
+  /** The Grid, List, Board and Guide switch, which floats over the letter. */
+  switcher: React.ReactNode;
+  onHelp?: () => void;
 }
 
 const HOW: Record<string, string> = {
@@ -29,6 +32,9 @@ const GROUP: Record<string, { same: string; word: string }> = {
   o: { same: "Same round shape.", word: "obdpqo" },
   H: { same: "Same stem and bar.", word: "HEFE" },
 };
+
+// The letters that set the look of the rest.
+const KEY_LETTERS = ["n", "o", "H", "O"];
 
 /** A number kept as typed until Enter or leaving it; Esc puts it back. */
 function NumberField({ label, value, onCommit }: { label: string; value: number | null; onCommit: (value: number) => void }) {
@@ -48,7 +54,7 @@ function NumberField({ label, value, onCommit }: { label: string; value: number 
   );
 }
 
-export function GlyphGuide({ font, onChanged, onAdd, onSetMetric, onClose, editor, onShown }: Props) {
+export function GlyphGuide({ font, onChanged, onAdd, onSetMetric, onClose, editor, onShown, switcher, onHelp }: Props) {
   const [report, setReport] = useState<GuideReport | null>(null);
   // Kept, so coming back from drawing the source letter lands on its group.
   const [picked, setPicked] = useState(() => {
@@ -121,12 +127,16 @@ export function GlyphGuide({ font, onChanged, onAdd, onSetMetric, onClose, edito
   // Make all leaves alone whatever is drawn already.
   const undrawn = group.letters.filter((l) => !l.drawn).map((l) => l.name);
   const drawing = (width: number) => `${width / 2 - height / 2} ${-ascender} ${Math.max(height, width)} ${height}`;
-  const thumb = (name: string, svg: string, width: number, preview: boolean) => (
-    <svg key={name} className={preview ? "is-preview" : undefined} viewBox={drawing(width)} aria-hidden="true">
-      <path d={svg} transform="scale(1,-1)" />
-    </svg>
+  // A letter's small box: its drawing, or its character while there is none.
+  const box = (letter: string, outline: { svg: string; width: number } | null | undefined, source = false) => (
+    <span key={letter} className={`guide-box${outline?.svg ? "" : " is-empty"}${source ? " is-source" : ""}`} data-letter={letter}>
+      {outline?.svg ? <svg viewBox={drawing(outline.width)} aria-hidden="true"><path d={outline.svg} transform="scale(1,-1)" /></svg> : <bdi>{letter}</bdi>}
+    </span>
   );
-
+  const keys = KEY_LETTERS.map((letter) => {
+    const g = font.glyphs.find((x) => x.character === letter) ?? font.glyphs.find((x) => x.name === letter);
+    return { letter, outline: g?.svg ? { svg: g.svg, width: g.width } : null };
+  });
   const known = new Map(report.groups.flatMap((g) => [
     [g.source, g.outline] as const,
     ...g.letters.map((l) => [l.name, l.svg ? l : null] as const),
@@ -148,21 +158,27 @@ export function GlyphGuide({ font, onChanged, onAdd, onSetMetric, onClose, edito
           <h3 className="k-body-strong">{t("Build your font")}</h3>
           <p className="k-caption muted">{t("Draw a few letters. Reuse them for the rest.")}</p>
         </header>
-        <div className="guide-group">
-          <span className="row"><span className="k-label">1. {t("Key letters")}</span><span className="k-caption muted">{t("{done} of {total}", { done: report.groups.filter((g) => g.outline).length, total: report.groups.length })}</span></span>
-          <span className="k-caption muted">{t("These set the look of everything else.")}</span>
-          <span className="guide-thumbs">{report.groups.map((g) => g.outline && thumb(g.source, g.outline.svg, g.outline.width, false))}</span>
+        <div className="guide-steps">
+          <div className="guide-group">
+            <span className="row"><span className="k-body-strong">1. {t("Key letters")}</span><span className="k-caption muted">{t("{done} of {total}", { done: keys.filter((k) => k.outline).length, total: keys.length })}</span></span>
+            <span className="k-caption muted">{t("These set the look of everything else.")}</span>
+            <span className="guide-thumbs">{keys.map((k) => box(k.letter, k.outline))}</span>
+          </div>
+          {report.groups.map((g, i) => (
+            <button key={g.source} type="button" className="guide-group" aria-current={g.source === group.source ? "step" : undefined} onClick={() => { setPicked(g.source); localStorage.setItem("kernest.guideGroup", g.source); setProblem(null); }}>
+              <span className="row"><span className="k-body-strong">{i + 2}. {t("Made from {name}", { name: g.source })}</span><span className="k-caption muted">{t("{done} of {total}", { done: g.letters.filter((l) => l.drawn).length + (g.outline ? 1 : 0), total: g.letters.length + 1 })}</span></span>
+              <span className="k-caption muted">{t(GROUP[g.source].same)}</span>
+              <span className="guide-thumbs">{box(g.source, g.outline, g.source === group.source)}{g.letters.map((l) => box(l.name, l.drawn ? l : null))}</span>
+            </button>
+          ))}
         </div>
-        {report.groups.map((g, i) => (
-          <button key={g.source} type="button" className="guide-group" aria-current={g.source === group.source ? "step" : undefined} onClick={() => { setPicked(g.source); localStorage.setItem("kernest.guideGroup", g.source); setProblem(null); }}>
-            <span className="row"><span className="k-label">{i + 2}. {t("Made from {name}", { name: g.source })}</span><span className="k-caption muted">{t("{done} of {total}", { done: g.letters.filter((l) => l.drawn).length, total: g.letters.length })}</span></span>
-            <span className="k-caption muted">{t(GROUP[g.source].same)}</span>
-            <span className="guide-thumbs">{g.letters.map((l) => thumb(l.name, l.svg, l.width, !l.drawn))}</span>
-          </button>
-        ))}
-        <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>{t("All glyphs")}</button>
+        <div className="guide-foot">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>{t("All glyphs")}</button>
+          {onHelp && <button type="button" className="btn btn-link" onClick={onHelp}>? {t("Help and shortcuts")}</button>}
+        </div>
       </nav>
       <div className="guide-main">
+        <div className="guide-switch">{switcher}</div>
         <div className="guide-source">
           {group.problem && <p className="notice notice-danger k-label" role="alert">{translateMessage(group.problem)}</p>}
           {shown ? <div className="guide-editor">{editor(shown)}</div>
