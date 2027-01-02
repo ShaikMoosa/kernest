@@ -3356,7 +3356,7 @@ button.master-pane:hover .master-card { border-color: var(--k-border-strong); }
 .help-lessons { list-style: none; margin: var(--k-space-12) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--k-space-12); }
 .help-lessons .extras-card { width: 100%; height: 100%; text-align: start; color: inherit; font: inherit; cursor: pointer; }
 .help-lessons .extras-card:hover { border-color: var(--k-accent-default); }
-.help-lesson-art { display: grid; place-items: center; height: 84px; border-radius: 8px; background: var(--k-bg-app); fill: var(--k-text-primary); }
+.help-lesson-art { display: grid; place-items: center; height: 84px; border-radius: 8px; background: var(--k-bg-subtle); fill: var(--k-text-primary); }
 .help-lesson { display: flex; flex-direction: column; gap: var(--k-space-16); max-width: 62ch; }
 .help-lesson > .btn-link { align-self: flex-start; }
 .help-lesson > header { display: flex; flex-direction: column; gap: var(--k-space-4); line-height: 1.3; }
@@ -3834,3 +3834,6 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 .shortcuts-side .shortcuts-learn { width: 100%; }
 .shortcuts-side .shortcuts-learn span { font-weight: 400; }
 .shortcuts-table th, .shortcuts-table td { padding-block: 6px; }
+.extras-nav .search { flex: none; width: auto; background: var(--k-bg-subtle); border-color: transparent; margin-block: var(--k-space-4); }
+.extras-nav .help-version { margin-inline: calc(-1 * var(--k-space-8)); padding: var(--k-space-12) var(--k-space-16) 0; border-top: 1px solid var(--k-border-default); }
+.help-again { color: var(--k-text-primary); text-decoration: none; }

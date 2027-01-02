@@ -2685,3 +2685,17 @@ test("A Home card says when its font was changed", { timeout: 180_000 }, async (
   await page.locator(".home-card", { hasText: "Moss" }).getByText("Edited today").waitFor();
   assert.deepEqual(app.errors, []);
 });
+
+test("Help shows the six drawn steps", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openSample(page);
+  await SCREENS.find((s) => s.artboard === "HelpHub").open(page, app);
+  const steps = page.locator(".help-steps");
+  assert.deepEqual(await steps.locator("h2").allInnerTexts(), ["Make a font", "Draw n and o", "Build h, m, u, r", "Space a word", "Add a bold", "Export"]);
+  assert.equal(await steps.getByRole("button", { name: /^Show me/ }).count(), 1);
+  await steps.getByRole("button", { name: "Show me — Draw n and o" }).click();
+  await page.getByRole("toolbar", { name: "Tools" }).waitFor();
+  assert.deepEqual(app.errors, []);
+});

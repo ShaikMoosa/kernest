@@ -14,6 +14,7 @@ import { backend, DEFAULT_USER, errorMessage, initialSettings, isTauri, type App
 import { pickPluginPackage, classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickAnyFont, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickImportFolder, pickOutlinePdfs, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
 import { settlePreset, keysFor, setOwnKeys } from "./lib/preset";
 import { clicked, REMINDER } from "./lib/keyHints";
+import { countSteps, drawnSteps } from "./lib/steps";
 import { TitleBar } from "./components/TitleBar";
 import { menuActions, withShortcuts, type MenuAction } from "./lib/menuActions";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut, scriptActionId } from "./lib/shortcuts";
@@ -279,6 +280,7 @@ export default function App() {
     const timer = setInterval(() => checkForUpdates().catch(fail), 3600000);
     return () => clearInterval(timer);
   }, [settingsReady, settings.updates.enabled, checkForUpdates, fail]);
+  const mastersSeen = useRef<{ path: string | null; count: number } | null>(null);
   const completedMilestones = useRef(settings.onboarding.completed);
   completedMilestones.current = settings.onboarding.completed;
   const recordMilestone = useCallback((milestone: Milestone) => {
@@ -286,6 +288,14 @@ export default function App() {
     completedMilestones.current = [...completedMilestones.current, milestone];
     backend.recordMilestone(milestone).then(s => setSettings(current => ({ ...current, onboarding: { ...current.onboarding, completed: s.onboarding.completed } })), fail);
   }, [fail]);
+
+  useEffect(() => {
+    if (!font) return;
+    const before = mastersSeen.current;
+    const now = { path: font.path, count: font.masters.length };
+    mastersSeen.current = now;
+    if (before && before.path === now.path && now.count > before.count) recordMilestone("instance");
+  }, [font, recordMilestone]);
 
   const show = useCallback((view: FontView) => {
     setFont(view);
@@ -933,21 +943,19 @@ export default function App() {
   const navigateTour = useStable((step: number) => {
     if (!font) return;
     if (step === 0) setActive(null);
-    if (step === 1) {
-      // Stay on a letter still waiting to be drawn, else go to an empty A or V
-      // (the sample font has shapes to trace behind them).
+    if (step === 1 || step === 2) {
+      // Stay on one of the step's letters, else the first still empty, else any at all.
       const named = (name: string | null) => font.glyphs.find(g => g.name === name);
-      const open = named(activeGlyph);
-      const empty = (g: (typeof font.glyphs)[number]) => g.lsb === null;
-      const glyph = (open && (empty(open) || open.name === "A" || open.name === "V") ? open : undefined)
-        ?? [named("A"), named("V")].find(g => g && empty(g))
-        ?? open ?? named("n") ?? font.glyphs.find(g => g.name !== "space");
+      const wanted = step === 1 ? ["n", "o"] : ["h", "m", "u", "r"];
+      const there = wanted.map(named).filter((g) => g !== undefined);
+      const glyph = there.find((g) => g.name === activeGlyph)
+        ?? there.find((g) => g.lsb === null)
+        ?? there[0] ?? font.glyphs.find(g => g.name !== "space");
       if (glyph) openGlyph(glyph.name);
       else setToast({ kind: "info", text: t("Add a glyph before starting to draw.") });
     }
-    if (step === 2) openTextWorkspace();
-    if (step === 3) openKerning();
-    if (step === 4) openInfoAt("exports");
+    if (step === 3) openTextWorkspace();
+    if (step === 4) openWorkspace("masters");
     if (step === 5) showExport();
   });
 
@@ -2186,7 +2194,15 @@ export default function App() {
     onToggleView: (v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones, backgroundNodes: toggleBackgroundNodes, snapBackground: toggleSnapToBackground, fill: toggleFillPreview })[v](),
     handleSize: settings.appearance.handleSize,
     snapDistance: settings.appearance.snapDistance ?? 6,
-    onDrawn: () => recordMilestone("drawn"),
+    onDrawn: () => {
+      const done = completedMilestones.current;
+      if (done.includes("drawn") && done.includes("built")) return;
+      backend.fontView(font?.masterId).then((view) => {
+        const now = drawnSteps(view.glyphs);
+        if (now.drawn) recordMilestone("drawn");
+        if (now.built) recordMilestone("built");
+      }, fail);
+    },
     reporters: enabledReporters,
     palettes: palettePlugins,
     pluginTools: pluginToolNames,
@@ -2408,7 +2424,7 @@ export default function App() {
     selectMaster: (id) => { backend.fontView(id).then(show, fail); },
     rightPanel: font && drawers.narrow && hasRightPanel ? drawers : undefined,
     showTour: () => setTourOpen(true),
-    tour: font && tourOn ? { done: settings.onboarding.completed.length, open: () => setTourOpen(true) } : undefined,
+    tour: font && tourOn ? { done: countSteps(settings.onboarding.completed), open: () => setTourOpen(true) } : undefined,
     status,
     inGlyph,
     pasteSvg,

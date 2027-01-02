@@ -2470,7 +2470,7 @@ export interface UfoExportReport {
 
 // ---------- Scripts, plug-ins and settings (phase 6) ----------
 
-export type Milestone = "created" | "drawn" | "spaced" | "kerned" | "instance" | "exported";
+export type Milestone = "created" | "drawn" | "built" | "spaced" | "kerned" | "instance" | "exported";
 export type CanvasElement = "cornerNode" | "smoothNode" | "zones" | "stroke" | "background" | "otherLayers" | "canvas" | "kerningNegative" | "kerningPositive";
 export interface Appearance {
   theme: "system" | "light" | "dark" | null;

@@ -246,6 +246,18 @@ mod tests {
     }
 
     #[test]
+    fn old_progress_still_loads() {
+        let settings: Settings = serde_json::from_value(serde_json::json!({
+            "onboarding": {"completed": ["created", "kerned"], "tourStep": 3},
+        }))
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        save_to(&path, &settings).unwrap();
+        assert!(load_from(&path).onboarding.completed.contains("created"));
+    }
+
+    #[test]
     fn invalid_appearance_is_rejected_without_changing_saved_settings() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");

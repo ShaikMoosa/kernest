@@ -4,6 +4,7 @@ import { handbookPages, type HelpPage as Heading } from "../lib/search";
 import { matching } from "../lib/menuFilter";
 import { t, translateMessage } from "../lib/i18n";
 import { lessons, type LessonId } from "../lib/lessons";
+import { SearchIcon } from "./Icons";
 
 interface Props {
   visible: boolean;
@@ -35,12 +36,12 @@ const art: Record<LessonId, string> = {
 
 /** The checklist, in the order of the tour's steps. */
 const steps = (): { id: Milestone; title: string; hint: string }[] => [
-  { id: "created", title: t("Make a font"), hint: t("Create or open a font") },
-  { id: "drawn", title: t("Draw a letter"), hint: t("Draw your first glyph") },
-  { id: "spaced", title: t("Space a word"), hint: t("Space letters in Words") },
-  { id: "kerned", title: t("Kern a pair"), hint: t("Bring A and V closer") },
-  { id: "instance", title: t("Add a style"), hint: t("Add a style and preview it") },
-  { id: "exported", title: t("Export"), hint: t("Export your font") },
+  { id: "created", title: t("Make a font"), hint: t("Name it and pick letters") },
+  { id: "drawn", title: t("Draw n and o"), hint: t("They shape most of the others") },
+  { id: "built", title: t("Build h, m, u, r"), hint: t("From the parts of n") },
+  { id: "spaced", title: t("Space a word"), hint: t("Fix the gaps in “humour”") },
+  { id: "instance", title: t("Add a bold"), hint: t("Draw it beside Regular") },
+  { id: "exported", title: t("Export"), hint: t("Install it and type") },
 ];
 
 /** The Help page: first steps, the Handbook and updates (SMO-542). */
@@ -87,14 +88,17 @@ export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, i
     <div className="help-page" hidden={!visible}>
       <nav className="extras-nav" aria-label={t("Help")}>
         <h1>{t("Help")}</h1>
-        <input className="text-input" type="search" placeholder={t("Search help")} aria-label={t("Search help")} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <label className="search">
+          <SearchIcon size={14} />
+          <input type="search" placeholder={t("Search help")} aria-label={t("Search help")} value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
         {nav(t("Start here"), () => { setQuery(""); setReading(null); }, !found && !lesson)}
         {nav(t("Handbook"), () => onHandbook())}
         {nav(t("Shortcuts"), onShortcuts)}
-        {nav(t("What's New"), onWhatsNew)}
+        {nav(t("What’s new"), onWhatsNew)}
         {nav(t("Report a problem"), onReport)}
-        {nav(t("About Kernest"), onAbout)}
-        <p className="help-version">{t("Version {version} · Apache License 2.0", { version: __APP_VERSION__ })}</p>
+        {nav(t("About"), onAbout)}
+        <p className="help-version">{t("Kernest {version} · Apache 2.0", { version: __APP_VERSION__ })}</p>
       </nav>
       <div className="extras-main">
         {found ? (
@@ -123,7 +127,7 @@ export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, i
             <header className="extras-head">
               <div><h1>{t("Your first font")}</h1><p className="k-caption muted">{t("{n} of 6 done", { n: done })}</p></div>
               <span className="spacer" />
-              <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(onStartAgain)}>{t("Start again")}</button>
+              <button type="button" className="btn btn-link help-again" disabled={busy} onClick={() => run(onStartAgain)}>{t("Start again")}</button>
             </header>
             <ol className="help-steps">
               {list.map((s, i) => {
@@ -135,7 +139,7 @@ export function HelpPage({ visible, onboarding, onStartAgain, onShow, updates, i
                       {ok && <span className="extras-badge is-ready">{t("Done")}</span>}
                     </div>
                     <p className="k-caption muted">{s.hint}</p>
-                    {!ok && <button type="button" className={i === next ? "btn btn-primary" : "btn btn-link"} aria-label={`${t("Show me")} — ${s.title}`} onClick={() => onShow(i)}>{t("Show me")}</button>}
+                    {i === next && <button type="button" className="btn btn-primary" aria-label={`${t("Show me")} — ${s.title}`} onClick={() => onShow(i)}>{t("Show me")}</button>}
                   </li>
                 );
               })}
