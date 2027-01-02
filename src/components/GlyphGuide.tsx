@@ -18,7 +18,7 @@ interface Props {
 const HOW: Record<string, string> = {
   h: "Taller stem", m: "Arch twice", u: "Turned round", r: "Half arch",
   b: "Stem up, left", d: "Stem up, right", p: "Stem down, left", q: "Stem down, right",
-  E: "Three arms", F: "Two arms",
+  I: "One stem", L: "Stem and foot", T: "Stem and bar", E: "Three arms", F: "Two arms",
 };
 // What each group shares with its source, and letters to judge it in.
 const GROUP: Record<string, { same: string; word: string }> = {

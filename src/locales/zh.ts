@@ -4830,4 +4830,7 @@ export const zh: Dict = {
   "Add a known parameter": "添加已知参数",
   "Written by hand only": "仅手写代码",
   "Written by hand, plus your pairs": "手写代码，加上你的字偶对",
+  "One stem": "一根竖干",
+  "Stem and foot": "竖干与底横",
+  "Stem and bar": "竖干与横画",
 };

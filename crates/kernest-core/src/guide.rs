@@ -4,6 +4,7 @@
 //! - h is n with its left stem taken up to the ascender; m is n with its arch and
 //!   right stem repeated; u is n turned round; r is n cut partway along its arch.
 //! - b, d, p and q are o with the left stem of n beside it, taken up or down.
+//! - I is the left stem of H, L that stem with a foot, T that stem under a bar.
 //! - E and F are the left stem and crossbar of H with arms added.
 
 use kurbo::{BezPath, Shape as _};
@@ -17,7 +18,7 @@ use crate::pathops::correct_direction;
 pub const GROUPS: [(&str, &[&str]); 3] = [
     ("n", &["h", "m", "u", "r"]),
     ("o", &["b", "d", "p", "q"]),
-    ("H", &["E", "F"]),
+    ("H", &["I", "L", "T", "E", "F"]),
 ];
 
 const NO_N: &str = "Draw n first, with two upright stems.";
@@ -390,18 +391,47 @@ fn from_h(h: &Stemmed, letter: &str) -> Result<(BezPath, f64), String> {
     let span = h.right.1 - h.left.0;
     let arm = |reach: f64, y0: f64, y1: f64| rect(h.left.1 - 1.0, y0, h.left.0 + span * reach, y1);
     let mut ink = combine(&h.ink, &rect(-FAR, -FAR, mid, FAR), BinaryOp::Intersection)?;
-    let mut arms = vec![
-        arm(0.8, h.cap_height - thick, h.cap_height),
-        arm(0.72, bar.min_y(), bar.max_y()),
-    ];
+    let lean = h.x_height / 2.0 * h.tan;
+    if matches!(letter, "I" | "T") {
+        // The left stem alone, serifs and all.
+        let crossbar = rect(h.left.1, bar.min_y(), FAR, bar.max_y());
+        ink = combine(&ink, &crossbar, BinaryOp::Difference)?;
+        let stem = ink.bounding_box();
+        let side = stem.min_x() + lean;
+        if letter == "I" {
+            return Ok((ink, stem.max_x() + lean + side));
+        }
+        // A narrow-sided T, its stem under the middle of the bar.
+        let (reach, side) = (span * 0.9, side * 0.4);
+        let from = side - lean;
+        let top = rect(from, h.cap_height - thick, from + reach, h.cap_height);
+        let centred = from + reach / 2.0 - (h.left.0 + h.left.1) / 2.0;
+        let ink = combine(
+            &(kurbo::Affine::translate((centred, 0.0)) * ink),
+            &top,
+            BinaryOp::Union,
+        )?;
+        return Ok((ink, from + reach + lean + side));
+    }
+    let mut arms = match letter {
+        "L" => vec![arm(0.84, 0.0, thick)],
+        _ => vec![
+            arm(0.8, h.cap_height - thick, h.cap_height),
+            arm(0.72, bar.min_y(), bar.max_y()),
+        ],
+    };
     if letter == "E" {
         arms.push(arm(0.84, 0.0, thick));
     }
     for a in arms {
         ink = combine(&ink, &a, BinaryOp::Union)?;
     }
+    // The crossbar goes with the other stem of an L.
+    if letter == "L" {
+        let crossbar = rect(h.left.1, bar.min_y(), FAR, bar.max_y());
+        ink = combine(&ink, &crossbar, BinaryOp::Difference)?;
+    }
     // Open arms need less room on their right than a stem does.
-    let lean = h.x_height / 2.0 * h.tan;
     let right = (h.width - lean - h.right_edge) * 0.6;
     let width = ink.bounding_box().max_x() + right + lean;
     Ok((ink, width))
@@ -416,7 +446,7 @@ pub fn layer(font: &Font, letter: &str, master_id: &str) -> Result<Layer, String
             let (ink, width) = from_o(&n, &o, letter)?;
             (ink, width, n.tan)
         }
-        "E" | "F" => {
+        "I" | "L" | "T" | "E" | "F" => {
             let drawn = read(font, "H", master_id, NO_H)?;
             let height = drawn.cap_height;
             let h = stemmed(font, drawn, height, NO_H)?;
@@ -665,6 +695,47 @@ mod tests {
         font.glyph_mut("n").unwrap().layers[0].shapes =
             vec![Shape::component("l", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0])];
         assert!(layer(&font, "h", &id).unwrap_err().contains("components"));
+    }
+
+    #[test]
+    fn i_l_and_t_are_made_from_h() {
+        let font = sample_font();
+        let cap = font.masters[0].metrics.cap_height;
+        let left = made(&font, "E").0.min_x;
+        let (i, i_width, i_shapes) = made(&font, "I");
+        assert_eq!((i.min_y, i.max_y, i_shapes), (0.0, cap, 1));
+        assert!((i.min_x - (i_width - i.max_x)).abs() <= 1.0);
+        let (l, l_width, l_shapes) = made(&font, "L");
+        assert_eq!((l.min_x, l.max_y, l_shapes), (left, cap, 1));
+        assert!(l.max_x - l.min_x > i.max_x - i.min_x && l_width > i_width);
+        let (t, t_width, t_shapes) = made(&font, "T");
+        assert_eq!((t.max_y, t_shapes), (cap, 1));
+        assert!((t.min_x - (t_width - t.max_x)).abs() <= 1.0);
+    }
+
+    #[test]
+    fn letters_from_an_italic_h_lean_with_it() {
+        let mut font = sample_font();
+        font.masters[0].metrics.italic_angle = 12.0;
+        let tan = 12f64.to_radians().tan();
+        for shape in &mut font.glyph_mut("H").unwrap().layers[0].shapes {
+            if let Shape::Path(p) = shape {
+                *p = sheared(p, tan);
+            }
+        }
+        let cap = font.masters[0].metrics.cap_height;
+        let l = layer(&font, "I", &font.masters[0].id).unwrap();
+        let Shape::Path(p) = &l.shapes[0] else {
+            panic!("I is a path")
+        };
+        let left_at = |y: f64| {
+            p.nodes
+                .iter()
+                .filter(|n| (n.y - y).abs() < 1.0)
+                .map(|n| n.x)
+                .fold(f64::MAX, f64::min)
+        };
+        assert!((left_at(cap) - left_at(0.0) - cap * tan).abs() <= 1.0);
     }
 
     #[test]

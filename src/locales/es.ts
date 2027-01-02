@@ -4994,4 +4994,7 @@ export const es: Dict = {
   "Add a known parameter": "Añadir un parámetro conocido",
   "Written by hand only": "Solo lo escrito a mano",
   "Written by hand, plus your pairs": "Escrito a mano, más tus pares",
+  "One stem": "Un asta",
+  "Stem and foot": "Asta y pie",
+  "Stem and bar": "Asta y barra",
 };

@@ -5184,4 +5184,7 @@ export const ar: Dict = {
   "Add a known parameter": "إضافة معامل معروف",
   "Written by hand only": "المكتوب يدويًا فقط",
   "Written by hand, plus your pairs": "مكتوب يدويًا، إضافةً إلى أزواجك",
+  "One stem": "جذع واحد",
+  "Stem and foot": "جذع وقاعدة",
+  "Stem and bar": "جذع وعارضة",
 };
