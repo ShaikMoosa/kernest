@@ -65,10 +65,10 @@ export function LookSettings({ appearance, theme, language, onChange, onboarding
         <section className="look-card">
           <h4>{t("Size and language")}</h4>
           <div className="look-row">
-            <span className="muted">{t("Interface size")}</span>
-            <div className="segmented" role="group" aria-label={t("Interface size")}>
+            <span className="muted">{t("Everything")}</span>
+            <fieldset className="segmented" aria-label={t("Everything")}>
               {UI_SCALES.map((n) => <button key={n} type="button" aria-pressed={scale === n} className={`segment${scale === n ? " is-selected" : ""}`} onClick={() => { setScale(n); applyUiScale(n); }}>{n}%</button>)}
-            </div>
+            </fieldset>
           </div>
           <div className="look-row">
             <span className="muted">{t("Points")}</span>

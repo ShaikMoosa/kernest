@@ -3,33 +3,23 @@ import { createPortal } from "react-dom";
 import { CloseIcon } from "./Icons";
 import { errorMessage, type Milestone, type Onboarding } from "../lib/backend";
 import { t } from "../lib/i18n";
+import { countSteps, STEP_IDS } from "../lib/steps";
 
 /** The six steps, named after the workspaces and pointing at their screens (SMO-542). */
 const STEPS = [
-  { title: "Open a letter", text: "Glyphs shows every letter in your font. Double-click one and you are in Draw.", target: '.glyph-cell[data-glyph="A"], .glyph-cell[data-glyph="n"], .glyph-cell, .glyph-list-row, .board-card[data-glyph="A"], .board-card[data-glyph="n"], .board-card', view: "Glyphs" },
-  { title: "Draw it", text: "The tools float at the bottom of the canvas, and the panel on the right shows what you have selected. In the sample font, A and V have a shape behind them to trace.", target: ".tab-panel:not([hidden]) .editor .edit-toolbar", view: "Draw" },
-  { title: "Space a word", text: "In Space › Words, type a word and click a letter: its spacing is on the right. In the sample font, try HIT: the I sits too far from the T.", target: ".tab-panel:not([hidden]) .textview .text-input", view: "Space|workspace" },
-  { title: "Kern a pair", text: "In Space › Pairs, press Pair and enter two letters, such as A and V, and a value.", target: ".tab-panel:not([hidden]) .pairs-head .btn-primary", view: "Space|workspace" },
-  { title: "Add a style and preview it", text: "Font › Styles lists the fonts people will choose from. Add one, then pick it in Preview. Styles need a second weight: with one, as in the sample font, press Next.", target: ".tab-panel:not([hidden]) .fs-page .fi-head", view: "Font" },
-  { title: "Export your first font", text: "Export, in the top bar, checks the font and then makes files you can install.", target: ".tab-panel:not([hidden]) .export-screen .btn-primary", view: "Export" },
+  { title: "Make a font", text: "Glyphs shows every letter in your font. Double-click one and you are in Draw.", target: '.glyph-cell[data-glyph="A"], .glyph-cell[data-glyph="n"], .glyph-cell, .glyph-list-row, .board-card[data-glyph="A"], .board-card[data-glyph="n"], .board-card', view: "Glyphs" },
+  { title: "Draw n and o", text: "The tools float at the bottom of the canvas. Draw n and o first: they shape most of the others.", target: ".tab-panel:not([hidden]) .editor .edit-toolbar", view: "Draw" },
+  { title: "Build h, m, u, r", text: "Open h and add the parts of n with Add › Component, then do the same for m, u and r.", target: ".tab-panel:not([hidden]) .editor .edit-toolbar", view: "Draw" },
+  { title: "Space a word", text: "In Space › Words, type a word such as humour and click a letter: its spacing is on the right.", target: ".tab-panel:not([hidden]) .textview .text-input", view: "Space|workspace" },
+  { title: "Add a bold", text: "Add a second weight and draw it beside Regular. Then pick it in Preview.", target: ".tab-panel:not([hidden]) .fs-page .fi-head", view: "Font" },
+  { title: "Export", text: "Export, in the top bar, checks the font and then makes files you can install.", target: ".tab-panel:not([hidden]) .export-screen .btn-primary", view: "Export" },
 ];
-const CHECKLIST: { id: Milestone; label: string; step: number }[] = [
-  { id: "created", label: "Create or open a font", step: 0 },
-  { id: "drawn", label: "Draw your first glyph", step: 1 },
-  { id: "spaced", label: "Space glyphs in the Text tab", step: 2 },
-  { id: "kerned", label: "Kern a pair", step: 3 },
-  { id: "instance", label: "Add an instance and preview it", step: 4 },
-  { id: "exported", label: "Export your font", step: 5 },
-];
-const STEP_LABELS: Partial<Record<Milestone, string>> = {
-  spaced: "Space letters in Words",
-  instance: "Add a style and preview it",
-};
+const CHECKLIST: { id: Milestone; label: string; step: number }[] = STEPS.map((s, step) => ({ id: STEP_IDS[step], label: s.title, step }));
 interface Box { left: number; top: number; width: number; height: number }
 
 /** The checklist item whose action finishes each tour step; step 0 is done once a
  *  glyph is open. */
-const DONE_BY: (Milestone | null)[] = [null, "drawn", "spaced", "kerned", "instance", "exported"];
+const DONE_BY: (Milestone | null)[] = [null, "drawn", "built", "spaced", "instance", "exported"];
 
 /** How long "Show me" keeps its target outlined. */
 const SHOWN_FOR = 3500;
@@ -93,7 +83,7 @@ export function GuidedTour({ onboarding, onChange, onNavigate, editing, open, on
     try { await onChange({ ...onboarding, tourEnabled: false }); }
     catch (e) { setError(errorMessage(e)); setBusy(false); }
   };
-  const count = onboarding.completed.length;
+  const count = countSteps(onboarding.completed);
   return <>
     {box && <div className="tour-layer" aria-hidden="true"><div className="tour-focus" style={{ left: box.left - 4, top: box.top - 4, width: box.width + 8, height: box.height + 8 }} /></div>}
     {open && createPortal(
@@ -107,7 +97,7 @@ export function GuidedTour({ onboarding, onChange, onNavigate, editing, open, on
             <progress max={6} value={count} aria-label={t("Getting-started progress")} />
             <ul className="tour-list">{CHECKLIST.map((item) => {
               const ok = onboarding.completed.includes(item.id);
-              return <li key={item.id} className={ok ? "is-complete" : ""}><span className="checklist-mark"><span className="sr-only">{ok ? t("Completed") : t("Not completed")}</span>{ok && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 12 4 4L19 6" /></svg>}</span><span>{t((STEP_LABELS[item.id]) || item.label)}</span>{!ok && <button type="button" className="btn btn-link" onClick={() => show(item.step)}>{t("Show me")}</button>}</li>;
+              return <li key={item.id} className={ok ? "is-complete" : ""}><span className="checklist-mark"><span className="sr-only">{ok ? t("Completed") : t("Not completed")}</span>{ok && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 12 4 4L19 6" /></svg>}</span><span>{t(item.label)}</span>{!ok && <button type="button" className="btn btn-link" onClick={() => show(item.step)}>{t("Show me")}</button>}</li>;
             })}</ul>
             <section className="tour-step" aria-labelledby="tour-title">
               <p className="k-caption muted">{t("Step {step} of 6 · {view}", { step: current + 1, view: t(step.view) })}</p>

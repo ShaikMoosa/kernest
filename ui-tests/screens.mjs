@@ -4,6 +4,7 @@ import { prepareDraw } from "./draw-sample.mjs";
 import { prepareFont } from "./font-sample.mjs";
 
 import { prepareMasters } from "./masters-sample.mjs";
+import { prepareHome, prepareSpace } from "./app-sample.mjs";
 
 const workspace = (page, name) => page.locator(".workspace-bar").getByRole("button", { name, exact: true }).click();
 const cell = (page, glyph) => page.locator(`[data-glyph="${glyph}"]`);
@@ -11,9 +12,14 @@ const cell = (page, glyph) => page.locator(`[data-glyph="${glyph}"]`);
 /** Past the first-run window, into the sample font with its H tab open, as the artboards show it. */
 export async function openSample(page) {
   await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.getByRole("button", { name: "Sample font", exact: true }).click();
   // The first run hides the expert controls, which the artboards show.
-  await page.evaluate(() => localStorage.setItem("kernest.simpleMode", "0"));
+  await page.evaluate(() => {
+    localStorage.setItem("kernest.simpleMode", "0");
+    // The editing tests press Kernest's own tool keys.
+    localStorage.setItem("kernest.shortcutPreset", "kernest");
+    window.dispatchEvent(new Event("kernest:preset"));
+  });
   await cell(page, "H").dblclick();
 }
 
@@ -24,7 +30,7 @@ const view = (page, name) => page.getByRole("button", { name, exact: true }).fir
 const at = { empty: [300, 450], nTopRight: [834, 323] };
 
 /** The app doesn't watch for changes made behind its back; Undo then Redo reloads it. */
-async function refresh(page) {
+export async function refresh(page) {
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Control+y");
   await page.waitForTimeout(500);
@@ -33,7 +39,7 @@ async function refresh(page) {
 const leftTab = (page, name) => page.locator(".left-tabs:visible .segment:visible", { hasText: name }).first().click();
 
 /** Opens a glyph in Draw from the left panel's list. */
-async function openGlyph(page, name) {
+export async function openGlyph(page, name) {
   await leftTab(page, "Glyphs");
   const find = page.getByPlaceholder("Find a glyph");
   await find.fill(name);
@@ -47,6 +53,15 @@ async function fontPage(page, name) {
   await page.locator(".fi-nav button", { hasText: name }).first().click();
   await page.waitForTimeout(700);
 }
+
+/** A command from the menu bar. */
+async function menu(page, top, item) {
+  await page.locator(".menubar > .menubar-entry > button", { hasText: top }).first().click();
+  await page.locator('.menubar .menu [role="menuitem"]', { hasText: item }).first().click();
+  await page.waitForTimeout(700);
+}
+
+const topButton = (page, name) => page.getByRole("button", { name, exact: true }).first().click();
 
 const fontScreen = (artboard, name) => ({ artboard, open: (page) => fontPage(page, name) });
 
@@ -266,6 +281,165 @@ export const SCREENS = [
     async open(page) {
       await view(page, "Compare");
       await page.waitForTimeout(700);
+    },
+  },
+  // Phase 7. Start screens each need an app that has not been through the others.
+  {
+    artboard: "Welcome2",
+    // Before openSample skips it.
+    fresh: true,
+    welcome: true,
+    async open() {},
+  },
+  {
+    artboard: "Main",
+    fresh: true,
+    welcome: true,
+    async open(page) {
+      await topButton(page, "Skip");
+    },
+  },
+  {
+    artboard: "Home",
+    fresh: true,
+    async open(page, app) {
+      await prepareHome(page, app.invoke);
+    },
+  },
+  {
+    artboard: "SpaceWords",
+    fresh: true,
+    async open(page, app) {
+      await prepareSpace(app.invoke);
+      await refresh(page);
+      await workspace(page, "Space");
+      const text = page.locator("input.text-input:visible");
+      await text.fill("Toulon");
+      await page.waitForTimeout(700);
+    },
+  },
+  {
+    artboard: "SpacePairs",
+    async open(page) {
+      await topButton(page, "Pairs");
+      await page.getByText("T", { exact: true }).last().click();
+    },
+  },
+  {
+    artboard: "SpaceGroups",
+    async open(page) {
+      await topButton(page, "Groups");
+      await page.waitForTimeout(700);
+    },
+  },
+  {
+    artboard: "PreviewWindow",
+    async open(page) {
+      await topButton(page, "Preview");
+      await page.waitForTimeout(1500);
+    },
+  },
+  {
+    artboard: "Export",
+    async open(page, app) {
+      await topButton(page, "Export");
+      // Never the user's own folder.
+      await page.locator(".export-folder input:visible, input[value*='Fonts']:visible").first().fill(app.exportDir);
+      await page.getByRole("button", { name: /On a website/ }).click();
+    },
+  },
+  {
+    artboard: "ExportCheck",
+    async open(page) {
+      await topButton(page, "Full check");
+      await page.getByRole("button", { name: "Check again" }).waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(700);
+    },
+  },
+  {
+    artboard: "ExportTest",
+    async open(page) {
+      await topButton(page, "Back to Export");
+      await page.getByRole("switch", { name: "Install it for me" }).setChecked(false);
+      await page.getByRole("switch", { name: "Show the folder" }).setChecked(false);
+      await page.getByRole("button", { name: /^Export \d+ files?$/ }).click();
+      await page.getByRole("heading", { name: "Your font is ready" }).waitFor({ timeout: 60_000 });
+    },
+  },
+  {
+    artboard: "Search",
+    async open(page) {
+      await workspace(page, "Draw");
+      await page.keyboard.press("Control+k");
+      await page.keyboard.type("make bolder");
+    },
+  },
+  {
+    artboard: "ViewOptions",
+    async open(page) {
+      await page.keyboard.press("Escape");
+      await page.locator("button:visible", { hasText: /^View/ }).last().click();
+    },
+  },
+  {
+    artboard: "SmallWindow",
+    size: { width: 1100, height: 760 },
+    async open(page) {
+      await page.keyboard.press("Escape");
+    },
+  },
+  {
+    artboard: "Shortcuts",
+    async open(page) {
+      await page.keyboard.press("Control+,");
+      await page.getByRole("tab", { name: "Shortcuts" }).click();
+    },
+  },
+  {
+    artboard: "Plugins",
+    async open(page) {
+      await menu(page, "Window", "Plugin Manager");
+    },
+  },
+  {
+    artboard: "Scripts",
+    async open(page) {
+      await menu(page, "Script", "Macro Panel");
+    },
+  },
+  {
+    artboard: "HelpHub",
+    async open(page) {
+      await menu(page, "Help", "Help and First Steps");
+    },
+  },
+  {
+    artboard: "SaveFiles",
+    async open(page) {
+      await menu(page, "File", "Copies, Backups and Projects");
+    },
+  },
+  {
+    artboard: "NewFont",
+    // With a font open, New opens a window of its own; the welcome page's card doesn't.
+    fresh: true,
+    welcome: true,
+    async open(page) {
+      await page.locator(".start-choice", { hasText: /new font/i }).click();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.getByRole("heading", { name: "New font" }).waitFor();
+      await page.waitForTimeout(700);
+    },
+  },
+  {
+    artboard: "Import",
+    fresh: true,
+    async open(page) {
+      await menu(page, "File", "Import");
+      await page.getByRole("button", { name: /^Drawings/ }).click();
+      await page.getByRole("button", { name: "Paste SVG" }).last().click();
+      await page.locator("textarea:visible").fill('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M10 10h80v80H10z"/></svg>');
+      await page.getByRole("button", { name: "Add to the list" }).click();
     },
   },
 ];

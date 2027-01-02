@@ -178,6 +178,10 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
   const option = (key: keyof ExportFormats, label: string, hint?: string, disabled?: boolean, on = formats[key] === true) => (
     <Switch label={label} hint={hint} checked={on} disabled={busy || disabled} onChange={(v) => setFormat(key, v)} />
   );
+  // "Kernest will" is drawn without the explanations: they are on the row's tooltip.
+  const will = (key: keyof ExportFormats, label: string, hint?: string, disabled?: boolean, on = formats[key] === true) => (
+    <div title={hint}><Switch label={label} checked={on} disabled={busy || disabled} onChange={(v) => setFormat(key, v)} /></div>
+  );
 
   if (checking && report && info) return <QualityDialog files={report.files} familyName={info.familyName} glyphNames={info.glyphOrder} onClose={() => setChecking(false)} onFontInfo={onFontInfo} onGlyph={onGlyph} />;
   if (fullCheck && info) return <FullCheckScreen version={version} visible={visible} variable={x.wantVariable} statics={x.usedStatics} formats={x.used} instances={x.allInstances ? NONE : x.selectedInstances}
@@ -198,7 +202,7 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
           <Use icon="web" title={t("On a website")} hint={t("Small files for browsers")} tag="WOFF2" pressed={formats.woff2 || formats.woff === true} disabled={busy} onClick={toggleWeb} />
           <Use icon="print" title={t("For print and Adobe apps")} hint={t("Smooth curves")} tag="OTF" pressed={formats.otf} disabled={busy} onClick={() => toggle("otf")} />
           <Use icon="variable" title={t("As one variable font")} hint={!x.canVariable || info?.incompatible ? x.variableNote : t("Every master in one file")} tag="VAR" pressed={wantVariable} disabled={busy || !x.canVariable} onClick={() => x.setVariable(!wantVariable)} />
-          <Use icon="source" title={t("To share with other font apps")} hint={t("UFO and designspace")} tag={t("Source")} pressed={source} disabled={busy} onClick={() => { keep(SOURCE_KEY, !source); setSource(!source); }} />
+          <Use icon="source" title={t("To share with other font apps")} hint={t("UFO and designspace, or .glyphs")} tag={t("Source")} pressed={source} disabled={busy} onClick={() => { keep(SOURCE_KEY, !source); setSource(!source); }} />
 
           <div className="exs-set">
             <label className="k-caption muted" htmlFor="exs-preset">{t("Saved set")}</label>
@@ -263,19 +267,19 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
           <section className="exs-card" aria-labelledby="exs-will">
             <h3 id="exs-will" className="k-body-strong">{t("Kernest will")}</h3>
             <div className="exs-will">
-              {option("removeOverlaps", t("Join overlapping shapes"), t("in static fonts (variable fonts keep them)"))}
-              {option("applyMetricsKeys", t("Update linked spacing"), t("such as =n on sidebearings"))}
+              {will("removeOverlaps", t("Join overlapping shapes"), t("in static fonts (variable fonts keep them)"))}
+              {will("applyMetricsKeys", t("Update linked spacing"), t("such as =n on sidebearings"))}
               {info?.hinting?.sharpness
-                ? <Switch label={t("Sharpen small sizes")} hint={info.hinting.sharpness === "byHand" ? t("By hand: only the hints set on letters") : undefined}
-                    checked={info.hinting.sharpness !== "off"} disabled={busy || (!formats.ttf && !formats.woff2 && !formats.woff)} onChange={x.setSharpness} />
-                : option("autohint", t("Sharpen small sizes"), undefined, !formats.ttf && !formats.woff2 && !formats.woff)}
-              {option("productionNames", t("Use standard glyph names"), info?.disablesNiceNames ? t("off: Use friendly glyph names is off in Font settings › Font tech") : undefined, !!info?.disablesNiceNames, formats.productionNames && !info?.disablesNiceNames)}
+                ? <div title={info.hinting.sharpness === "byHand" ? t("By hand: only the hints set on letters") : undefined}><Switch label={t("Sharpen small sizes")}
+                    checked={info.hinting.sharpness !== "off"} disabled={busy || (!formats.ttf && !formats.woff2 && !formats.woff)} onChange={x.setSharpness} /></div>
+                : will("autohint", t("Sharpen small sizes"), undefined, !formats.ttf && !formats.woff2 && !formats.woff)}
+              {will("productionNames", t("Use standard glyph names"), info?.disablesNiceNames ? t("off: Use friendly glyph names is off in Font settings › Font tech") : undefined, !!info?.disablesNiceNames, formats.productionNames && !info?.disablesNiceNames)}
             </div>
           </section>
 
           <section className="exs-card" aria-labelledby="exs-save">
             <h3 id="exs-save" className="k-body-strong">{t("Save to")}</h3>
-            <div className="row">
+            <div className="row export-folder">
               <input className="text-input dest-input" aria-labelledby="exs-save" value={x.dir} onChange={(e) => { x.setDir(e.target.value); x.setDirEdited(true); }} disabled={busy} spellCheck={false} />
               <button type="button" className="btn btn-secondary" onClick={x.browse} disabled={busy || !isTauri}>{t("Change…")}</button>
             </div>
@@ -290,7 +294,6 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
               {sample.map((line) => <div key={line} dir="auto">{line}</div>)}
             </div>
             {faceError && <p className="k-caption muted">{translateMessage(faceError)}</p>}
-            <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !info || !isTauri} title={t("Opens the fonts as web fonts in your browser")} onClick={() => x.trial("web", true)}>{t("Preview in browser")}</button>
           </section>
           <section>
             <h3 className="k-body-strong">{t("After export")}</h3>
@@ -299,8 +302,9 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
             <Switch label={t("Show the folder")} checked={after.folder} disabled={busy} onChange={(folder) => change({ folder })} />
           </section>
           <details className="exs-more">
-            <summary className="k-body-strong">{t("More options")}</summary>
+            <summary><span className="k-body-strong">{t("More options")}</span><span className="k-caption muted">{t("AFM, folders")}</span></summary>
             <div>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !info || !isTauri} title={t("Opens the fonts as web fonts in your browser")} onClick={() => x.trial("web", true)}>{t("Preview in browser")}</button>
               <Switch label={t("Static fonts")} checked={x.statics} disabled={busy} onChange={x.setStatics} />
               {x.statics && !!info?.instances.length && (
                 <fieldset className="field export-instance-picks" disabled={busy}>
@@ -326,7 +330,7 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
           </details>
           {x.destinations.length > 0 && (
             <details className="exs-more">
-              <summary className="k-body-strong">{t("Send to Adobe apps and other folders")}</summary>
+              <summary><span className="k-body-strong">{t("Send to Adobe apps")}</span><span className="k-caption muted">{t("needs admin rights")}</span></summary>
               <div className="dest-list">
                 {x.destinations.map((d) => (
                   <button key={d.id} type="button" className={`dest-item${x.dir.trim() === d.path ? " is-selected" : ""}`} disabled={busy} aria-pressed={x.dir.trim() === d.path}

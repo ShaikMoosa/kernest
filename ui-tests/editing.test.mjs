@@ -7,7 +7,8 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch } from "./app.mjs";
-import { openSample, SCREENS } from "./screens.mjs";
+import { openGlyph, openSample, refresh, SCREENS } from "./screens.mjs";
+import { prepareSpace } from "./app-sample.mjs";
 
 /** Waits until `check` passes; edits reach the font a moment after the gesture. */
 import { prepareDraw } from "./draw-sample.mjs";
@@ -55,9 +56,14 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
   });
 
   await step("open the sample font", async () => {
-    await page.getByRole("button", { name: "Sample font" }).click();
+    await page.getByRole("button", { name: "Sample font", exact: true }).click();
     // The first run leaves "New to type design", which hides the stroke controls.
-    await page.evaluate(() => localStorage.setItem("kernest.simpleMode", "0"));
+    await page.evaluate(() => {
+      localStorage.setItem("kernest.simpleMode", "0");
+      // A new user gets Figma's keys; the steps below press Kernest's.
+      localStorage.setItem("kernest.shortcutPreset", "kernest");
+      window.dispatchEvent(new Event("kernest:preset"));
+    });
   });
 
   // A saved filter comes back without its empty lists; editing it once blanked the window.
@@ -312,7 +318,7 @@ test("overview: spacing fields change what each selected glyph has", async (t) =
   const { page } = app;
 
   await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.getByRole("button", { name: "Sample font", exact: true }).click();
   const tile = (name) => page.locator(`[data-glyph="${name}"]`);
   await tile("n").waitFor();
   const masterId = (await app.invoke("font_view", { masterId: null })).masterId;
@@ -374,7 +380,7 @@ test("overview: assign a reference font to the selected glyphs' backgrounds", as
   });
   const { page } = app;
   await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.getByRole("button", { name: "Sample font", exact: true }).click();
   const tile = (name) => page.locator(`[data-glyph="${name}"]`);
   await tile("n").waitFor();
   const masterId = (await app.invoke("font_view", { masterId: null })).masterId;
@@ -406,7 +412,7 @@ test("overview: move the selected glyphs' outlines to their backgrounds and back
   t.after(() => app.close());
   const { page } = app;
   await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.getByRole("button", { name: "Sample font", exact: true }).click();
   const tile = (name) => page.locator(`[data-glyph="${name}"]`);
   await tile("n").waitFor();
   const masterId = (await app.invoke("font_view", { masterId: null })).masterId;
@@ -455,7 +461,7 @@ test("zoom keys and Ctrl+wheel size the grid, the board, text and previews", asy
   t.after(() => app.close());
   const { page } = app;
   await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.getByRole("button", { name: "Sample font", exact: true }).click();
   await page.locator('[data-glyph="n"]').waitFor();
   const ctrlWheel = async (target, up) => {
     await target.hover();
@@ -536,7 +542,7 @@ test("a kerning edit leaves hidden tabs alone until they are shown", async (t) =
   t.after(() => app.close());
   const { page } = app;
   await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.getByRole("button", { name: "Sample font", exact: true }).click();
   await page.locator('[data-glyph="n"]').waitFor();
   const tab = (name) => page.getByRole("button", { name, exact: true }).first().click();
   const asked = [];
@@ -569,7 +575,7 @@ test("a drag draws the selection rectangle after a key release was missed", asyn
   t.after(() => app.close());
   const { page } = app;
   await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.getByRole("button", { name: "Sample font", exact: true }).click();
   await page.locator('[data-glyph="n"]').dblclick();
   const canvas = page.locator(".canvas").first();
   await canvas.waitFor();
@@ -604,7 +610,7 @@ test("double-clicking a spacing letter opens it in its own tab", async (t) => {
   t.after(() => app.close());
   const { page } = app;
   await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.getByRole("button", { name: "Sample font", exact: true }).click();
   // The spacing letters are off until View switches them on.
   await page.evaluate(() => localStorage.setItem("kernest.neighbours", "1"));
   await page.locator('[data-glyph="n"]').dblclick();
@@ -633,7 +639,7 @@ test("a Chinese code page preset is added once and replaced by the next", async 
   t.after(() => app.close());
   const { page } = app;
   await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.getByRole("button", { name: "Sample font", exact: true }).click();
   await page.locator('[data-glyph="n"]').waitFor();
   await page.keyboard.press("Control+i");
   await page.getByRole("button", { name: "Font tech" }).click();
@@ -654,7 +660,7 @@ test("export selected outlines as PDF, edit one and bring both back", async (t) 
   t.after(() => app.close());
   const { page } = app;
   await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.getByRole("button", { name: "Sample font", exact: true }).click();
   await page.locator('[data-glyph="H"]').click();
   await page.locator('[data-glyph="O"]').click({ modifiers: ["Control"] });
 
@@ -943,6 +949,7 @@ test("neighbouring letters and the ascender line are off until View switches the
     assert.equal(await canvas.locator(".context-glyph").count(), 0);
     assert.equal(await canvas.getByText(/^Ascender/).count(), 0);
     await page.locator(".tab-panel:not([hidden]) .view-controls").getByRole("button", { name: /^View/ }).click();
+    await page.locator(".view-popover summary", { hasText: "More" }).click();
     for (const name of ["Neighbouring letters", "Ascender line"]) {
       const box = page.getByRole("checkbox", { name });
       assert.equal(await box.isChecked(), false, name);
@@ -1718,7 +1725,7 @@ test("Export's Sharpen small sizes shows the font's own choice and changes it", 
     await page.getByRole("button", { name: "Export", exact: true }).first().click();
     const tick = page.getByRole("switch", { name: "Sharpen small sizes" });
     await tick.waitFor();
-    await page.getByText("By hand: only the hints set on letters").waitFor();
+    await page.getByTitle("By hand: only the hints set on letters").waitFor();
     assert.equal(await tick.getAttribute("aria-checked"), "true");
     await tick.click();
     await eventually(async () => assert.equal(await sharpness(), "off"));
@@ -2453,5 +2460,342 @@ test("Masters' list keeps its master on an intermediate layer", { timeout: 360_0
   assert.deepEqual((await list.getByRole("list", { name: "Masters" }).locator('[aria-current="true"]').allInnerTexts()).map((s) => s.split("\n")[0]), ["Regular"]);
   assert.equal(await list.getByRole("button", { name: "Show Regular" }).isDisabled(), true);
   assert.equal(await list.getByRole("button", { name: "Open h", exact: true }).count(), 1);
+  assert.deepEqual(app.errors, []);
+});
+
+test("Space words reads as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await prepareSpace(app.invoke);
+  await refresh(page);
+  await page.locator(".workspace-bar").getByRole("button", { name: "Space", exact: true }).click();
+  await page.locator("input.text-input:visible").fill("Toulon");
+  const words = page.locator(".textview:visible");
+  await words.locator(".text-canvas svg").waitFor();
+  assert.equal(await page.locator(".text-status").count(), 0);
+  assert.equal(await page.locator(".text-tip").count(), 0);
+  // Icons only; the name stays as the button's label.
+  const move = words.getByRole("button", { name: "Select", exact: true });
+  assert.equal(await move.locator(".tool-label").isVisible(), false);
+  // The preview strip has no head: a row for each style, and the word large.
+  assert.equal(await words.locator(".text-preview-head").count(), 0);
+  await words.locator(".text-preview-word svg").waitFor();
+  // The Glyphs list and the preview strip moved into Options, not away.
+  assert.equal(await page.locator(".space-bar").getByRole("button", { name: "Glyphs", exact: true }).count(), 0);
+  await page.locator(".space-bar").getByRole("button", { name: "Options" }).click();
+  await page.locator(".text-options").getByRole("button", { name: "Glyphs", exact: true }).waitFor();
+  await page.locator(".text-options").getByRole("checkbox", { name: "Preview strip" }).uncheck();
+  assert.equal(await words.locator(".text-preview-panel").count(), 0);
+  // What the status line said when kerning is off is still said, beside the pair.
+  await page.locator(".text-options").getByRole("combobox", { name: "Kerning preview" }).selectOption({ label: "No kerning" });
+  await page.locator(".words-panel .words-status", { hasText: "Kerning preview off" }).waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("Groups, Pairs and Preview read as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await prepareSpace(app.invoke);
+  await refresh(page);
+  await page.locator(".workspace-bar").getByRole("button", { name: "Space", exact: true }).click();
+  await page.getByRole("button", { name: "Groups", exact: true }).first().click();
+  const suggest = page.getByRole("button", { name: "Suggest groups" });
+  await suggest.waitFor();
+  assert.match(await suggest.getAttribute("class"), /btn-primary/);
+  const tiles = page.locator(".groups-screen .pairs-sidebar .group-tiles").first();
+  assert.ok((await suggest.boundingBox()).y > (await tiles.boundingBox()).y, "Suggest groups is below the letters");
+  // The search is behind its icon.
+  assert.equal(await page.getByPlaceholder("Find a glyph").count(), 0);
+  await page.locator(".groups-screen").getByRole("button", { name: "Find a glyph" }).click();
+  await page.getByPlaceholder("Find a glyph").waitFor();
+
+  // Four ways to apply a pair fit the panel.
+  await page.getByRole("button", { name: "Pairs", exact: true }).first().click();
+  await page.locator(".pairs-screen .kern-table tbody tr").filter({ hasText: "A" }).first().click();
+  const panel = page.getByRole("complementary", { name: "Pair details" });
+  assert.equal(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "the panel doesn't scroll sideways");
+
+  await page.getByRole("button", { name: "Preview", exact: true }).first().click();
+  await page.getByRole("combobox", { name: "Preview text" }).waitFor();
+  const blur = page.getByRole("button", { name: "Blur", exact: true });
+  assert.equal(await blur.getAttribute("aria-pressed"), "false");
+  await blur.click();
+  assert.equal(await blur.getAttribute("aria-pressed"), "true");
+  await page.getByRole("combobox", { name: "Blur strength" }).waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("Export reads as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await page.getByRole("button", { name: "Export", exact: true }).first().click();
+  const screen = page.locator(".export-screen:visible");
+  await screen.locator(".export-folder input").fill(app.exportDir);
+  const inBrowser = screen.getByRole("button", { name: "Preview in browser" });
+  assert.equal(await inBrowser.isVisible(), false);
+  const more = screen.locator(".exs-more", { hasText: "More options" });
+  assert.match(await more.locator("summary").innerText(), /AFM, folders/);
+  assert.match(await screen.locator(".exs-more summary", { hasText: "Send to Adobe apps" }).innerText(), /needs admin rights/);
+  assert.equal(await screen.locator(".exs-will .k-caption").count(), 0);
+  assert.equal(await screen.locator(".exs-will > [title]").count() >= 1, true, "the explanations are tooltips");
+  await more.locator("summary").click();
+  await inBrowser.waitFor();
+
+  await screen.getByRole("switch", { name: "Show the folder" }).setChecked(false);
+  await screen.getByRole("switch", { name: "Install it for me" }).setChecked(false);
+  await screen.getByRole("button", { name: /^Export \d+ files?$/ }).click();
+  await page.getByRole("heading", { name: "Your font is ready" }).waitFor({ timeout: 60_000 });
+  const ready = page.locator(".rdy:visible");
+  assert.equal(await ready.getByRole("button", { name: "Check font" }).isVisible(), false);
+  await ready.getByRole("button", { name: "Back to Export" }).waitFor();
+  await ready.locator(".rdy-more summary").click();
+  await ready.getByRole("button", { name: "Check font" }).waitFor();
+  assert.equal(await ready.locator(".rdy-head.exs-card").count(), 1);
+  assert.equal(await ready.getByRole("radiogroup", { name: "Background" }).or(ready.locator(".rdy-sizes .segmented")).count(), 1);
+  assert.deepEqual(app.errors, []);
+});
+
+test("The font check reads as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await prepareSpace(app.invoke);
+  const { masterId } = await app.invoke("font_view", { masterId: null });
+  await app.invoke("update_layer", { glyph: ".notdef", masterId, width: 500, paths: [], components: null, together: false }).catch(() => app.invoke("add_glyphs", { text: ".notdef", glyphSets: [] }));
+  await refresh(page);
+  const outline = async (glyph) => (await app.invoke("glyph_layer", { glyph, masterId })).paths;
+  assert.equal((await outline(".notdef")).length, 0);
+  await page.getByRole("button", { name: "Export", exact: true }).first().click();
+  await page.getByRole("button", { name: "Full check" }).click();
+  const check = page.locator(".export-screen.fck:visible");
+  await check.getByRole("button", { name: "Check again" }).waitFor();
+  await check.locator("aside h2", { hasText: /^Check$/ }).waitFor();
+  await check.locator(".check-card").first().waitFor({ timeout: 60_000 });
+  assert.ok(await check.locator(".check-card").count() >= 2);
+  await check.getByRole("button", { name: /^Show all \d+$/ }).waitFor();
+  const wrong = check.locator(".check-card", { hasText: "run the wrong way" });
+  await wrong.first().waitFor();
+  // Both safe fixes are one step: one Undo takes them both back.
+  await check.getByRole("button", { name: "Fix what’s safe" }).click();
+  await eventually(async () => assert.ok((await outline(".notdef")).length > 0));
+  await eventually(async () => assert.equal(await wrong.count(), 0), 60_000);
+  await app.invoke("undo");
+  assert.equal((await outline(".notdef")).length, 0);
+  await app.invoke("redo");
+  assert.ok((await outline(".notdef")).length > 0);
+  assert.deepEqual(app.errors, []);
+});
+
+test("The welcome page opens what it says it opens", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  const welcome = page.locator(".welcome-page");
+  await welcome.waitFor();
+  await eventually(async () => assert.equal(await welcome.getByRole("button", { name: "Figma", exact: true }).getAttribute("aria-pressed"), "true"));
+  assert.match(await welcome.locator(".start-choice", { hasText: "Open a font" }).innerText(), /\.kernest, \.glyphs, \.glyphspackage, \.ufo/);
+  assert.match(await welcome.locator(".start-choice", { hasText: "Import from elsewhere" }).innerText(), /Fonts, SVG drawings, scans/);
+  assert.deepEqual(app.errors, []);
+});
+
+test("Home reads as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: "Skip" }).click();
+  const home = page.locator(".home");
+  await home.waitFor();
+  assert.deepEqual(await home.locator(".home-nav nav button").allInnerTexts(), ["Recent", "Projects", "Sample font", "First font in 6 steps", "Handbook", "Shortcuts", "What’s new", "Settings", "Plug-ins and scripts"]);
+  assert.equal(await home.getByRole("button", { name: "Project on GitHub" }).count(), 0);
+  await home.getByRole("button", { name: "More", exact: true }).click();
+  await home.getByRole("button", { name: "Getting started" }).waitFor();
+  await home.getByRole("button", { name: "Project on GitHub" }).waitFor();
+  await home.getByRole("checkbox", { name: "Show Home when Kernest opens" }).waitFor();
+  await home.getByText("Drop a font, SVG or picture anywhere to open it").waitFor();
+  // A drawing dropped with no font open asks for the font it goes into, then lists it.
+  const drawing = join(app.exportDir, "H.svg");
+  writeFileSync(drawing, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M10 10h80v80H10z"/></svg>');
+  await app.invoke("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: [drawing], position: { x: 700, y: 400 } } });
+  await page.getByRole("heading", { name: "New font" }).waitFor();
+  await page.getByRole("button", { name: "Create font" }).click();
+  await page.locator(".import-page").getByText("H.svg").waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("Every shortcut can be changed", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await SCREENS.find((s) => s.artboard === "Shortcuts").open(page, app);
+  const table = page.locator(".shortcuts-table");
+  const names = await table.locator("tbody th bdi").allInnerTexts();
+  assert.deepEqual(names.slice(0, 11), ["Move", "Draw", "Rectangle", "Ellipse", "Add anything", "Hand", "Cut", "Search", "Next letter", "Preview", "Export"]);
+  assert.equal(await table.getByRole("button", { name: "Change" }).count(), names.length);
+  // A key changed by hand outlives a switch of "Start from", which says so.
+  const rect = table.locator("tbody tr", { has: page.locator("th bdi", { hasText: /^Rectangle$/ }) });
+  await rect.getByRole("button", { name: "Change" }).click();
+  await page.keyboard.press("q");
+  await eventually(async () => assert.equal(await rect.locator("kbd").innerText(), "Q"));
+  await page.getByRole("button", { name: "Figma", exact: true }).click();
+  assert.equal(await rect.locator("kbd").innerText(), "Q");
+  await page.getByText("1 key you changed is kept").waitFor();
+  await page.getByRole("button", { name: "Reset them" }).click();
+  await eventually(async () => assert.equal(await rect.locator("kbd").innerText(), "R"));
+  assert.deepEqual(app.errors, []);
+});
+
+test("Learn as you go", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await page.getByRole("button", { name: "Draw", exact: true }).first().click();
+  const pen = page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: "Pen", exact: true });
+  await eventually(async () => assert.match(await pen.innerText(), /^P/m));
+  for (let i = 0; i < 3; i++) await pen.click();
+  await page.getByText("Next time, press P").waitFor();
+  await SCREENS.find((s) => s.artboard === "Shortcuts").open(page, app);
+  for (const name of ["Show keys on buttons", "Remind me of a key after 3 clicks"]) assert.equal(await page.getByRole("switch", { name }).isChecked(), true);
+  await page.getByRole("switch", { name: "Show keys on buttons" }).uncheck();
+  await page.getByRole("button", { name: "Draw", exact: true }).first().click();
+  await eventually(async () => assert.equal(await page.locator(".tool-cap").count(), 0));
+  assert.deepEqual(app.errors, []);
+});
+
+test("A Home card says when its font was changed", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.getByRole("button", { name: "Skip" }).click();
+  const font = join(app.exportDir, "Moss.glyphs");
+  writeFileSync(font, "{}");
+  await page.evaluate((path) => {
+    localStorage.setItem("kernest.recentFonts", JSON.stringify([{ path, familyName: "Moss", openedAt: 0 }]));
+  }, font);
+  await page.reload();
+  await page.locator(".home-card", { hasText: "Moss" }).getByText("Edited today").waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("Help shows the six drawn steps", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openSample(page);
+  await SCREENS.find((s) => s.artboard === "HelpHub").open(page, app);
+  const steps = page.locator(".help-steps");
+  assert.deepEqual(await steps.locator("h2").allInnerTexts(), ["Make a font", "Draw n and o", "Build h, m, u, r", "Space a word", "Add a bold", "Export"]);
+  assert.equal(await steps.getByRole("button", { name: /^Show me/ }).count(), 1);
+  await steps.getByRole("button", { name: "Show me — Draw n and o" }).click();
+  await page.getByRole("toolbar", { name: "Tools" }).waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("Search looks as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openSample(page);
+  await page.keyboard.press("Control+K");
+  const search = page.locator(".search-palette");
+  await search.locator("kbd", { hasText: "Esc" }).waitFor();
+  await search.getByText("Finds tools, glyphs, settings and help. The old names work too, such as “Offset Curve”.").waitFor();
+  await page.keyboard.type("kerning");
+  await search.locator(".search-group", { hasText: "Help" }).waitFor();
+  for (const name of await search.locator(".search-group").allInnerTexts()) assert.ok(["Best match", "Commands", "Settings", "Glyphs", "Help"].includes(name), name);
+  const rows = search.locator(".menu-search-item");
+  assert.equal(await search.locator(".menu-search-item > svg").count(), await rows.count());
+  assert.equal(await search.locator(".menu-search-item.is-active kbd", { hasText: "Enter" }).count(), 1);
+  assert.deepEqual(app.errors, []);
+});
+
+test("View options and the extra pages read as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await openGlyph(page, "H");
+  await SCREENS.find((s) => s.artboard === "ViewOptions").open(page, app);
+  const view = page.locator(".view-popover");
+  assert.deepEqual((await view.locator(".view-others label").allInnerTexts()).map((x) => x.trim()), ["Snap to background", "Preview strip", "Focus on one path", "Same layer in all tabs"]);
+  assert.deepEqual(await view.locator(".view-zoom button").allInnerTexts(), ["Glyph", "Selection", "100%", "Full screen"]);
+  assert.equal(await view.getByText("Metric names").isVisible(), false);
+  await view.locator("summary", { hasText: "More" }).click();
+  for (const name of ["Metric names", "Ascender line", "Neighbouring letters", "Side panels"]) await view.getByText(name).waitFor();
+  await page.keyboard.press("Escape");
+  await SCREENS.find((s) => s.artboard === "Plugins").open(page, app);
+  const extras = page.locator(".extras-main").last();
+  await extras.getByText("Make your own").waitFor();
+  assert.equal(await page.getByText(/Installed version/).count(), 0);
+  assert.equal(await page.getByText("Also write script and plug-in output to the log file").isVisible(), false);
+  assert.deepEqual(app.errors, []);
+});
+
+test("the phase 7 review fixes", { timeout: 240_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+
+  await t.test("a letter built from a component counts, and the step is saved", async () => {
+    await openGlyph(page, "B");
+    await page.keyboard.press("Control+Shift+C");
+    const picker = page.getByRole("dialog").last();
+    await picker.getByRole("textbox").or(picker.getByRole("searchbox")).first().fill("H");
+    await page.keyboard.press("Enter");
+    // B has no outline of its own: the component alone is what counts as drawing.
+    await eventually(async () => assert.ok((await app.invoke("get_settings")).onboarding.completed.includes("drawn")));
+    // The step h, m, u and r finish is one the app can save.
+    await app.invoke("record_milestone", { milestone: "built" });
+    assert.equal(await page.getByText("The getting-started settings are invalid.").count(), 0);
+  });
+
+  await t.test("a canvas key refuses Ctrl, and Preview on a letter leaves the Shift key alone", async () => {
+    await SCREENS.find((s) => s.artboard === "Shortcuts").open(page, app);
+    const row = (name) => page.locator(".shortcuts-page tbody tr").filter({ has: page.locator("th bdi").getByText(name, { exact: true }) });
+    await row("Rectangle").getByRole("button", { name: "Change" }).click();
+    await page.keyboard.press("Control+r");
+    await row("Rectangle").locator(".shortcut-recording").waitFor({ timeout: 3_000 });
+    await page.keyboard.press("Escape");
+    await row("Preview").getByRole("button", { name: "Change" }).click();
+    await page.keyboard.press("p");
+    await row("Draw").getByText("Already used by Preview").waitFor({ timeout: 3_000 });
+    await page.getByRole("button", { name: "Draw", exact: true }).first().click();
+    await page.keyboard.press("Shift+P");
+    await page.locator(".edit-toolbar:visible").getByRole("button", { name: "Pencil", exact: true }).waitFor({ timeout: 3_000 });
+  });
+
+  await t.test("with the right panel away in a narrow window, the reason still shows", async () => {
+    await page.setViewportSize({ width: 1100, height: 700 });
+    await page.getByRole("button", { name: "Space", exact: true }).first().click();
+    const words = page.locator(".textview:visible");
+    await words.locator(".text-canvas svg").waitFor();
+    await page.locator(".menubar > .menubar-entry > button", { hasText: "View" }).first().click();
+    const panel = page.locator('.menubar .menu [role="menuitemcheckbox"]', { hasText: "Show Right Panel" });
+    if ((await panel.getAttribute("aria-checked")) === "true") await panel.click();
+    else await page.keyboard.press("Escape");
+    await page.locator(".space-bar").getByRole("button", { name: "Options" }).click();
+    await page.locator(".text-options").getByRole("combobox", { name: "Kerning preview" }).selectOption({ label: "No kerning" });
+    await words.locator(".words-status-floating", { hasText: "Kerning preview off" }).waitFor({ state: "visible", timeout: 3_000 });
+    await page.locator(".text-options").getByRole("checkbox", { name: "Shape preview" }).check();
+    await words.locator(".words-status-floating", { hasText: "Shape preview" }).waitFor({ state: "visible", timeout: 3_000 });
+  });
   assert.deepEqual(app.errors, []);
 });

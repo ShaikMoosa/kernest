@@ -6,6 +6,7 @@ import { UserSettings } from "./UserSettings";
 import { UpdateSettings } from "./UpdateSettings";
 import type { ThemePref } from "../lib/theme";
 import { shortcutFromEvent } from "../lib/shortcuts";
+import { isCanvasKey } from "../lib/preset";
 import { ShortcutsPage } from "./ShortcutsPage";
 import { type MenuAction } from "../lib/menuActions";
 import { quietScripts, setQuietScripts } from "../lib/scriptConsole";
@@ -80,7 +81,9 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.key === "Escape") { setRecording(null); return; }
-      const text = shortcutFromEvent(e);
+      // Keys used only on the canvas may be a single key.
+      // The canvas reads its keys after the Ctrl and Alt commands, so one of those would never reach it.
+      const text = isCanvasKey(recording) && (e.ctrlKey || e.altKey) ? null : shortcutFromEvent(e, isCanvasKey(recording));
       if (text) { onSetShortcut(recording, text); setRecording(null); }
     };
     window.addEventListener("keydown", onKey, { capture: true });
@@ -161,7 +164,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
           )}
           {tab === "shortcuts" && !page && (
             <>
-              <p className="k-caption muted">{t("Click Change, then press the keys. Escape cancels.")}</p>
+              <p className="k-caption muted">{t("Click Change, then press the keys")}</p>
               <PresetPicker />
             </>
           )}
@@ -219,7 +222,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
             <div>
               <h3>{current?.label}</h3>
               {tab === "appearance" && <span className="muted">{t("Changes apply straight away")}</span>}
-              {tab === "shortcuts" && <span className="muted">{t("Click Change, then press the keys. Escape cancels.")}</span>}
+              {tab === "shortcuts" && <span className="muted">{t("Click Change, then press the keys")}</span>}
             </div>
             {tab === "shortcuts" && <PresetPicker />}
           </header>

@@ -185,20 +185,19 @@ export function NewFontDialog({ sets, onCancel, onCreate }: Props) {
         <footer>
           <button type="button" className="btn btn-link" disabled={busy} onClick={onCancel}>{t("Cancel")}</button>
           <span className="spacer" />
-          <button type="submit" className={`btn btn-primary${busy ? " is-busy" : ""}`} disabled={busy}>{busy ? t("Creating font…") : t("Create Font")}</button>
+          <button type="submit" className={`btn btn-primary${busy ? " is-busy" : ""}`} disabled={busy}>{busy ? t("Creating font…") : t("Create font")}</button>
         </footer>
       </section>
       <section className="newfont-preview" aria-label={t("Preview")}>
-        <div className="row"><h2 className="k-label">{t("Preview")}</h2><span className="spacer" /><span className="k-caption muted">{t("Nothing is created until you press Create Font")}</span></div>
+        <div className="row"><h2 className="k-label">{t("Preview")}</h2><span className="spacer" /><span className="k-caption muted">{t("Nothing is created until you press Create font")}</span></div>
         <HeightsPreview metrics={metrics} onChange={setMetrics} />
         <div className="newfont-stats">
           {stat(t("Glyphs"), total, chosenSets.map((s) => s === basic ? t("Basic Latin") : s === western ? t("Western European") : t(s.name)).join(", "))}
           {stat(t("Masters"), layout.masters.length, layout.masters.map((m) => m.name).join(", "))}
           {stat(t("Styles to export"), instances.length || layout.masters.length, (instances.length ? instances : layout.masters).map((i) => i.name).join(", "))}
         </div>
-        {chosenSets.length > 0 && <p className="newfont-sample" dir="auto">{chosenSets.map((s) => s.sample).join(" ")}</p>}
         {mode === "single"
-          ? <><p className="k-caption muted">{t("With Weight, + Width or Custom you also see the axes, master positions and suggested styles here.")}</p><details><summary>{t("Masters and styles")}</summary>{designspace}{instanceList}</details></>
+          ? <><p className="k-caption muted">{t("With Weight, + Width or Custom you also see the axes, master positions and suggested styles here.")}</p><details className="newfont-more"><summary>{t("More")}</summary>{chosenSets.length > 0 && <p className="newfont-sample" dir="auto">{chosenSets.map((s) => s.sample).join(" ")}</p>}{designspace}{instanceList}</details></>
           : <>{designspace}{instanceList}</>}
       </section>
     </form>

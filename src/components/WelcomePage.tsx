@@ -40,8 +40,8 @@ export function WelcomePage({ appearance, theme, language, onAppearance, onCompl
   const choices: { id: StartAction; icon: ReactNode; title: string; about: string }[] = [
     { id: "new", icon: <AddIcon />, title: t("Start a new font"), about: t("Name it, pick letters, draw.") },
     { id: "sample", icon: icon(<><rect x="4" y="4" width="6" height="6" /><rect x="14" y="4" width="6" height="6" /><rect x="4" y="14" width="6" height="6" /><rect x="14" y="14" width="6" height="6" /></>), title: t("Explore the sample font"), about: t("Six short lessons on real letters.") },
-    { id: "open", icon: <FolderIcon />, title: t("Open a font"), about: t("Open a .kernest font") },
-    { id: "import", icon: icon(<path d="M12 3v13m-4-4 4 4 4-4M4 16v5h16v-5" />), title: t("Import from elsewhere"), about: t("Glyphs, UFO, designspace or compiled fonts") },
+    { id: "open", icon: <FolderIcon />, title: t("Open a font"), about: ".kernest, .glyphs, .glyphspackage, .ufo" },
+    { id: "import", icon: icon(<path d="M12 3v13m-4-4 4 4 4-4M4 16v5h16v-5" />), title: t("Import from elsewhere"), about: t("Fonts, SVG drawings, scans") },
   ];
 
   return (

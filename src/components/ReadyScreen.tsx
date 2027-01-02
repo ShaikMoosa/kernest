@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { backend, errorMessage, isTauri, type ExportedFile } from "../lib/backend";
+import { Segmented } from "./ui/Segmented";
 import { t, tn, translateMessage } from "../lib/i18n";
 import { kb } from "../lib/useExport";
 import { webCss, type WebFace } from "../lib/webCss";
@@ -98,7 +99,7 @@ export function ReadyScreen({ familyName, sampleOwn, folder, files, ownFiles, we
 
   return (
     <div className="export-screen rdy">
-      <header className="rdy-head">
+      <header className="rdy-head exs-card">
         <span className="rdy-tick" aria-hidden="true">✓</span>
         <div>
           <h2 ref={heading} tabIndex={-1} className="k-subtitle">{t("Your font is ready")}</h2>
@@ -106,7 +107,10 @@ export function ReadyScreen({ familyName, sampleOwn, folder, files, ownFiles, we
         </div>
         <span className="spacer" />
         <button type="button" className="btn btn-secondary" onClick={onBack}>{t("Back to Export")}</button>
-        <button type="button" className="btn btn-secondary" disabled={busy} onClick={onCheck}>{t("Check font")}</button>
+        <details className="rdy-more">
+          <summary className="btn btn-secondary" aria-label={t("More")} title={t("More")}>⋯</summary>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={onCheck}>{t("Check font")}</button>
+        </details>
         <button type="button" className="btn btn-secondary" disabled={!isTauri} onClick={() => { revealItemInDir(files[0].path).catch((e) => onError(errorMessage(e))); }}><FolderIcon size={14} /> {t("Show folder")}</button>
         <button type="button" className="btn btn-primary" disabled={busy || !isTauri} onClick={onInstall}>{t("Install for me")}</button>
       </header>
@@ -143,10 +147,8 @@ export function ReadyScreen({ familyName, sampleOwn, folder, files, ownFiles, we
       <section className="exs-card rdy-sizes" aria-labelledby="rdy-sizes">
         <div className="exs-card-head">
           <h3 id="rdy-sizes" className="k-body-strong">{t("How it looks at real sizes")}</h3>
-          <fieldset className="row rdy-bg" aria-label={t("Background")}>
-            <button type="button" className="btn btn-secondary btn-sm" aria-pressed={!dark} onClick={() => setDark(false)}>{t("Light")}</button>
-            <button type="button" className="btn btn-secondary btn-sm" aria-pressed={dark} onClick={() => setDark(true)}>{t("Dark")}</button>
-          </fieldset>
+          <Segmented<"light" | "dark"> label={t("Background")} value={dark ? "dark" : "light"} onChange={(v) => setDark(v === "dark")}
+            options={[{ value: "light", label: t("Light") }, { value: "dark", label: t("Dark") }]} />
         </div>
         <div className={`rdy-paper${dark ? " is-dark" : ""}`} style={{ fontFamily: face ? `"${face}"` : undefined, visibility: face ? "visible" : "hidden" }}>
           {SIZES.map((size) => (

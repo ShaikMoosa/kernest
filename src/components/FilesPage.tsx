@@ -1,3 +1,4 @@
+import { ContextMenu } from "./ContextMenu";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { backend, errorMessage, type Backup, type FontView, type SaveFormat, type UserSettings } from "../lib/backend";
 import { baseName, pickImportFolder, relativeDate } from "../lib/desktop";
@@ -40,6 +41,7 @@ export function FilesPage({ visible, font, dirty, user, onUser, onSaveAs, onSave
   const [version, setVersion] = useState(3);
   const [name, setName] = useState(() => `${savedName(font)} ${t("copy")}`);
   const [folder, setFolder] = useState(() => (font.path ? parentOf(font.path) : ""));
+  const [saveMenu, setSaveMenu] = useState<{ x: number; y: number } | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const [backups, setBackups] = useState<Backup[] | null>(null);
   const [projects, setProjects] = useState(loadProjects);
@@ -151,8 +153,10 @@ export function FilesPage({ visible, font, dirty, user, onUser, onSaveAs, onSave
             <label><span className="k-caption muted">{t("Name")}</span><input className="text-input k-code" value={name} required aria-label={t("Name")} onChange={(e) => setName(e.target.value)} /></label>
             <button type="button" className="btn btn-secondary" title={folder || undefined} onClick={async () => { const picked = await pickImportFolder(t("Choose folder…")); if (picked) setFolder(picked); }}>{t("Choose folder…")}</button>
             <button type="submit" className="btn btn-primary" disabled={busy || !folder || !name.trim()}>{t("Save")}</button>
+            <button type="button" className="icon-btn" aria-haspopup="menu" aria-label={t("More")} title={t("More")} onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setSaveMenu({ x: box.left, y: box.bottom }); }}>⋯</button>
           </div>
-          <p className="k-caption muted">{folder ? <bdi dir="ltr">{folder}</bdi> : t("Choose a folder to save the copy in.")} · <button type="button" className="btn btn-link" onClick={onSaveAs}>{t("Save As… (keep working in the new file)")}</button></p>
+          {folder && <p className="k-caption muted"><bdi dir="ltr">{folder}</bdi></p>}
+          {saveMenu && <ContextMenu x={saveMenu.x} y={saveMenu.y} label={t("Save")} onClose={() => setSaveMenu(null)} items={[{ label: t("Save As… (keep working in the new file)"), onSelect: onSaveAs }]} />}
         </form>
         {error && <p role="alert" className="notice notice-danger k-label">{error}</p>}
         <div className="files-columns">

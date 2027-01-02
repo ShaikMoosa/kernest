@@ -63,7 +63,7 @@ function kindName(type: string): string {
 const KINDS = ["filter", "reporter", "palette", "tool", "general", "fileformat"];
 const kindsName = (type: string) => ({ filter: t("Effects"), reporter: t("Overlays"), palette: t("Panels"), tool: t("Tools"), general: t("Commands"), fileformat: t("File types") })[type] ?? type;
 /** Where each kind turns up once it is on. */
-const kindPlace = (type: string) => ({ filter: t("Filter menu"), reporter: t("View menu"), palette: t("Right panel"), tool: t("Drawing toolbar"), general: t("Script menu"), fileformat: t("File menu, Import and Export") })[type] ?? "";
+const kindPlace = (type: string) => ({ filter: t("Draw › Effects"), reporter: t("View menu"), palette: t("Right panel"), tool: t("Toolbar › More"), general: t("Script menu"), fileformat: t("File menu, Import and Export") })[type] ?? "";
 
 /** Whether version `a` is later than `b`, part by part. */
 const newer = (a: string, b: string) => {
@@ -208,7 +208,7 @@ export function PluginManagerDialog({ plugins, scripts, repositories, onChanged,
             {item.type && <span className="extras-badge">{item.kind === "plugin" ? kindName(item.type) : item.type}</span>}
           </div>
           <p className="k-caption muted" dir="auto">{item.description || t("No description.")}</p>
-          <p className="k-caption muted">{[item.installed ? t("Installed version {version}", { version: item.installed }) : "", update ? t("Catalogue version {version}", { version: item.entry!.version }) : "", item.entry?.minKernest ? t("Needs Kernest {version} or newer.", { version: item.entry.minKernest }) : ""].filter(Boolean).join(" · ")}</p>
+          <p className="k-caption muted">{[update ? t("Catalogue version {version}", { version: item.entry!.version }) : "", item.entry?.minKernest ? t("Needs Kernest {version} or newer.", { version: item.entry.minKernest }) : ""].filter(Boolean).join(" · ")}</p>
           <div className="extras-card-foot">
             {plugin && <label className="extras-switch"><input type="checkbox" role="switch" className="switch" checked={plugin.enabled} aria-label={t("Use {name}", { name: item.name })} onChange={(e) => onSetEnabled(item.name, e.target.checked)} /><span>{plugin.enabled ? t("On") : t("Off")}</span></label>}
             {(item.installed === null || update) && <button type="button" className="btn btn-secondary btn-sm" disabled={busy !== null} onClick={() => void install(item)}>{busy === item.name ? t("Installing…") : update ? t("Update") : t("Install")}</button>}
@@ -278,10 +278,13 @@ export function PluginManagerDialog({ plugins, scripts, repositories, onChanged,
               <p className="k-caption muted">{t("Start from a template for each kind.")}</p>
               <button type="button" className="btn btn-secondary" disabled={!isTauri} onClick={() => backend.openTemplatesFolder().catch(fail)}>{t("Templates")}</button>
             </div>
-            <label className="check-row">
-              <input type="checkbox" checked={log} onChange={(e) => { setLog(e.target.checked); setLogScripts(e.target.checked); }} />
-              <span className="k-body">{t("Also write script and plug-in output to the log file")}</span>
-            </label>
+            <details className="extras-log">
+              <summary>{t("More")}</summary>
+              <label className="check-row">
+                <input type="checkbox" checked={log} onChange={(e) => { setLog(e.target.checked); setLogScripts(e.target.checked); }} />
+                <span className="k-body">{t("Also write script and plug-in output to the log file")}</span>
+              </label>
+            </details>
           </section>
         </div>
       </div>

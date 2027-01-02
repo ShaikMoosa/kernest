@@ -24,7 +24,26 @@ export interface Place {
   onSelect: () => void;
 }
 
+/** The picture beside a row, by what it is. */
+const ICONS = {
+  effect: "M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z",
+  master: "M12 4 3 9l9 5 9-5zM3 15l9 5 9-5",
+  command: "M5 19 19 5M5 10v9h9M19 14V5h-9",
+  item: "M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z",
+  help: "M4 5h16v11H10l-5 4v-4H4z",
+};
+
+/** A command's picture: effects and masters have their own. */
+const kindOf = (path: string, label: string): keyof typeof ICONS => {
+  if (path.startsWith(t("Filter"))) return "effect";
+  // By the translated names: a word to look for would only fit one language.
+  const aboutMasters = [t("Compare Masters…"), t("Show Master Compatibility"), t("Show All Masters")].includes(label)
+    || path.split(" › ").some((part) => part === t("Master") || part === t("Masters"));
+  return aboutMasters ? "master" : "command";
+};
+
 interface Row {
+  icon: keyof typeof ICONS;
   key: string;
   label: string;
   where: string;
@@ -95,24 +114,24 @@ export function SearchPalette({ menus, glyphs, settings, places, onNeedsLetter, 
         let row: Row | null = null;
         if ("command" in target) {
           const c = commands.find((x) => x.label === target.command);
-          if (c) row = { key: `m:${c.path}/${c.label}`, label: c.label, where: intent.why, shortcut: c.shortcut, onSelect: c.onSelect };
-          else if (target.letter && onNeedsLetter && unavailable.has(target.command)) row = { key: `m:${target.command}`, label: target.command, where: t("Open a letter first"), onSelect: onNeedsLetter };
+          if (c) row = { icon: kindOf(c.path, c.label), key: `m:${c.path}/${c.label}`, label: c.label, where: intent.why, shortcut: c.shortcut, onSelect: c.onSelect };
+          else if (target.letter && onNeedsLetter && unavailable.has(target.command)) row = { icon: "command", key: `m:${target.command}`, label: target.command, where: t("Open a letter first"), onSelect: onNeedsLetter };
         } else if ("place" in target) {
           const place = places[target.place];
-          if (place) row = { key: `m:${target.place}`, label: place.label, where: place.where, onSelect: place.onSelect };
+          if (place) row = { icon: target.place === "masters" ? "master" : "command", key: `m:${target.place}`, label: place.label, where: place.where, onSelect: place.onSelect };
         } else {
           const page = help.find((h) => h.anchor === target.help);
-          if (page) row = { key: `m:${page.anchor}`, label: page.label, where: t("Handbook"), onSelect: () => onHandbook(page.anchor) };
+          if (page) row = { icon: "help", key: `m:${page.anchor}`, label: page.label, where: t("Handbook"), onSelect: () => onHandbook(page.anchor) };
         }
         if (row && !listed.has(row.label)) { listed.add(row.label); best.push(row); }
       }
     }
     const rows: { name: string; rows: Row[] }[] = [
       { name: t("Best match"), rows: best },
-      { name: t("Commands"), rows: [...named, ...found.commands.filter((c) => !listed.has(c.label))].map((c) => ({ key: `c:${c.path}/${c.label}`, label: c.label, where: c.path, shortcut: c.shortcut, onSelect: c.onSelect })) },
-      { name: t("Settings"), rows: found.settings.map((s) => ({ key: `s:${s.path}/${s.label}`, label: s.label, where: s.path, onSelect: s.onSelect })) },
-      { name: t("Glyphs"), rows: found.glyphs.map((g) => ({ key: `g:${g.name}`, label: g.name, where: [g.character?.trim(), g.unicode && `U+${g.unicode}`].filter(Boolean).join(" · "), onSelect: () => onGlyph(g.name) })) },
-      { name: t("Handbook"), rows: found.help.map((h) => ({ key: `h:${h.anchor}`, label: h.label, where: h.path, onSelect: () => onHandbook(h.anchor) })) },
+      { name: t("Commands"), rows: [...named, ...found.commands.filter((c) => !listed.has(c.label))].map((c): Row => ({ icon: kindOf(c.path, c.label), key: `c:${c.path}/${c.label}`, label: c.label, where: c.path, shortcut: c.shortcut, onSelect: c.onSelect })) },
+      { name: t("Settings"), rows: found.settings.map((s): Row => ({ icon: "item", key: `s:${s.path}/${s.label}`, label: s.label, where: s.path, onSelect: s.onSelect })) },
+      { name: t("Glyphs"), rows: found.glyphs.map((g): Row => ({ icon: "item", key: `g:${g.name}`, label: g.name, where: [g.character?.trim(), g.unicode && `U+${g.unicode}`].filter(Boolean).join(" · "), onSelect: () => onGlyph(g.name) })) },
+      { name: t("Help"), rows: found.help.map((h): Row => ({ icon: "help", key: `h:${h.anchor}`, label: h.label, where: h.path, onSelect: () => onHandbook(h.anchor) })) },
     ].filter((g) => g.rows.length);
     // Best match leads only when no command has that name.
     if (byName && rows[0]?.name === t("Best match") && rows[1]?.name === t("Commands")) [rows[0], rows[1]] = [rows[1], rows[0]];
@@ -146,6 +165,7 @@ export function SearchPalette({ menus, glyphs, settings, places, onNeedsLetter, 
               else if (e.key === "ArrowUp") { e.preventDefault(); setIndex((i) => Math.max(i - 1, 0)); }
               else if (e.key === "Enter") { e.preventDefault(); run(shown[index]); }
             }} />
+          <kbd>{"Esc"}</kbd>
         </label>
         {/* The arrows move the highlight while the input keeps the focus, so say which row it is on. */}
         <output className="sr-only">{shown[index] && `${shown[index].label} ${shown[index].where}`}</output>
@@ -159,10 +179,12 @@ export function SearchPalette({ menus, glyphs, settings, places, onNeedsLetter, 
                   <button key={`${i}:${row.key}`} type="button" tabIndex={-1} aria-current={i === index || undefined}
                     className={`menu-search-item${i === index ? " is-active" : ""}`}
                     onMouseEnter={() => setIndex(i)} onClick={() => run(row)}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[row.icon]} /></svg>
                     <span className="k-body">{row.label}</span>
                     <span className="k-caption muted">{row.where}</span>
                     <span className="spacer" />
                     {row.shortcut && <span className="k-caption muted menu-search-key">{row.shortcut}</span>}
+                    {i === index && <kbd>{t("Enter")}</kbd>}
                   </button>
                 );
               })}
@@ -170,6 +192,7 @@ export function SearchPalette({ menus, glyphs, settings, places, onNeedsLetter, 
           ))}
           {shown.length === 0 && <div className="k-caption muted menu-search-empty">{t("Nothing matches “{query}”", { query })}</div>}
         </div>
+        <p className="menu-search-foot k-caption muted">{t("Finds tools, glyphs, settings and help. The old names work too, such as “Offset Curve”.")}</p>
       </dialog>
     </div>
   );

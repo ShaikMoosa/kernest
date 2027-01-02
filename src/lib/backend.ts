@@ -1770,7 +1770,7 @@ export interface Backend {
   quickCheck(): Promise<QuickCheck>;
   /** Builds the chosen fonts aside, checks them and throws them away. */
   fullCheck(variable: boolean, statics: boolean, options: ExportFormats, instances: string[], leaveEmpty: boolean, profile: string | null): Promise<FullCheck>;
-  fixCheck(fix: "direction" | "notdef"): Promise<DocStatus>;
+  fixCheck(fixes: ("direction" | "notdef")[]): Promise<DocStatus>;
   /** Family, weight and slant of each written font file. */
   exportedFaces(files: string[]): Promise<{ family: string; weight: string; italic: boolean }[]>;
   readFontFile(path: string): Promise<ArrayBuffer>;
@@ -2099,6 +2099,8 @@ export interface Backend {
   setUserSettings(user: UserSettings): Promise<Settings>;
   /** A crash log written since the last launch, once (its file name). */
   takeCrashLog(): Promise<string | null>;
+  /** When each font was last changed on disk, in ms; null when it is not there. */
+  fontChangedTimes(paths: string[]): Promise<(number | null)[]>;
   /** Opens the Logs or Backups folder in Explorer. */
   openKernestFolder(which: "logs" | "backups"): Promise<void>;
   /** Backs up the open font if it has changes not yet saved or backed up; the backup's path. */
@@ -2468,7 +2470,7 @@ export interface UfoExportReport {
 
 // ---------- Scripts, plug-ins and settings (phase 6) ----------
 
-export type Milestone = "created" | "drawn" | "spaced" | "kerned" | "instance" | "exported";
+export type Milestone = "created" | "drawn" | "built" | "spaced" | "kerned" | "instance" | "exported";
 export type CanvasElement = "cornerNode" | "smoothNode" | "zones" | "stroke" | "background" | "otherLayers" | "canvas" | "kerningNegative" | "kerningPositive";
 export interface Appearance {
   theme: "system" | "light" | "dark" | null;
@@ -2782,7 +2784,7 @@ const tauriBackend: Backend = {
   exportAll: (variable, statics, outDir, options, leaveEmpty) => invoke("export_all", { variable, statics, outDir, ...options, leaveEmpty }),
   quickCheck: () => invoke("quick_check"),
   fullCheck: (variable, statics, options, instances, leaveEmpty, profile) => invoke("full_check", { variable, statics, ...options, instances, leaveEmpty, profile }),
-  fixCheck: (fix) => invoke("fix_check", { fix }),
+  fixCheck: (fixes) => invoke("fix_check", { fixes }),
   exportedFaces: (files) => invoke("exported_faces", { files }),
   readFontFile: (path) => invoke("read_font_file", { path }),
   exitApp: () => invoke("exit_app"),
@@ -2986,6 +2988,7 @@ const tauriBackend: Backend = {
   setAppearance: (appearance) => invoke("set_appearance", { appearance }),
   setUserSettings: (user) => invoke("set_user_settings", { user }),
   takeCrashLog: () => invoke("take_crash_log"),
+  fontChangedTimes: (paths) => invoke("font_changed_times", { paths }),
   openKernestFolder: (which) => invoke("open_kernest_folder", { which }),
   backupFont: () => invoke("backup_font"),
   listBackups: () => invoke("list_backups"),
@@ -4570,6 +4573,9 @@ const mockBackend: Backend = {
   async setUserSettings(user) {
     mockSettings.user = structuredClone(user);
     return mockSettingsView();
+  },
+  async fontChangedTimes(paths) {
+    return paths.map(() => null);
   },
   async takeCrashLog() {
     return null;

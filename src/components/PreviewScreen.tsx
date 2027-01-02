@@ -189,11 +189,11 @@ export function PreviewScreen({ source, masterId, version: latest, glyph, paragr
         {!long_ && (
           <label className="preview-text">
             <span className="k-caption muted">{t("Text")}</span>
-            <input className="text-input" value={raw.replaceAll("\n", "\\n")} dir="auto" spellCheck={false} aria-label={t("Preview text")} placeholder={t("Type text, or /glyphname")} onChange={(e) => setOwn(e.target.value)} />
+            <input className="text-input" list="preview-texts" value={raw.replaceAll("\n", "\\n")} dir="auto" spellCheck={false} aria-label={t("Preview text")} placeholder={t("Type text, or /glyphname")} onChange={(e) => setOwn(e.target.value)} />
           </label>
         )}
         {!long_ && own !== null && startText === undefined && <button type="button" className="link-btn" onClick={() => setOwn(null)}>{t("Follow the editor")}</button>}
-        <select className="select" aria-label={t("Insert sample strings")} value="" onChange={(e) => e.target.value && addSample(e.target.value)}>
+        <select className="select is-button" aria-label={t("Insert sample strings")} value="" onChange={(e) => e.target.value && addSample(e.target.value)}>
           <option value="">{t("Samples…")}</option>
           {groups.map((g, i) => (
             <optgroup key={i} label={g.name}>
@@ -213,15 +213,19 @@ export function PreviewScreen({ source, masterId, version: latest, glyph, paragr
               if (n >= 6 && n <= 400) update(long_ ? { paragraphSize: n } : { size: n });
             }} />
         )}
+        <datalist id="preview-texts">{groups.flatMap((g) => g.strings).slice(0, 40).map((sample, i) => <option key={i} value={sample}>{sample}</option>)}</datalist>
         <datalist id="preview-sizes">{[12, 14, 18, ...PREVIEW_SIZES].map((n) => <option key={n} value={n}>{n}</option>)}</datalist>
         {long_ && <button type="button" className={`btn btn-secondary btn-sm${searching ? " is-on" : ""}`} aria-pressed={searching} aria-keyshortcuts="Control+F" onClick={() => setSearching(!searching)}>{t("Find")}</button>}
         <span className="spacer" />
         <Switch label={t("Kerning")} checked={settings.kerning} disabled={!shaping} onChange={(kerning) => update({ kerning })} />
         <Switch label={t("Dark")} checked={settings.dark} onChange={(dark) => update({ dark })} />
         <button type="button" className={`btn btn-secondary btn-sm${settings.flip ? " is-on" : ""}`} aria-pressed={settings.flip} title={t("Mirror the preview left to right")} onClick={() => update({ flip: !settings.flip })}>{t("Flip")}</button>
-        <select className="select" aria-label={t("Blur")} value={settings.blur} onChange={(e) => update({ blur: Number(e.target.value) })}>
-          {PREVIEW_BLURS.map((b) => <option key={b} value={b}>{b === 0 ? t("No blur") : t("Blur {n} px", { n: b })}</option>)}
-        </select>
+        <button type="button" className={`btn btn-secondary btn-sm${settings.blur ? " is-on" : ""}`} aria-pressed={settings.blur > 0} onClick={() => update({ blur: settings.blur ? 0 : 2 })}>{t("Blur")}</button>
+        {settings.blur > 0 && (
+          <select className="select" aria-label={t("Blur strength")} value={settings.blur} onChange={(e) => update({ blur: Number(e.target.value) })}>
+            {PREVIEW_BLURS.filter((b) => b > 0).map((b) => <option key={b} value={b}>{t("Blur {n} px", { n: b })}</option>)}
+          </select>
+        )}
         {onOpenWindow && <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenWindow} title={t("Show the preview in its own window, for example on a second display")}>{t("Open in Window")}</button>}
         {extra}
       </div>

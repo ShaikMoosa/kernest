@@ -63,6 +63,8 @@ export function PairsToCheck({ pairs, current, metrics, masterId, onPick, onUse 
   const offered = shown.flatMap((p) => (values.has(p.key) ? [toStore(p, values.get(p.key)!)] : []));
   // Two pairs of the same groups are one kerning value.
   const distinct = [...new Map(offered.map((p) => [`${p.left} ${p.right}`, p])).values()];
+  // The one in the text, or the first: its Use is the next thing to press.
+  const next = at < 0 ? shown[0]?.key : current;
   return (
     <section className="text-inspector-section pairs-check">
       <div className="pairs-check-head">
@@ -73,7 +75,7 @@ export function PairsToCheck({ pairs, current, metrics, masterId, onPick, onUse 
         <>
           <ul>
             {shown.map((p) => (
-              <li key={p.key}>
+              <li key={p.key} className={p.key === next ? "is-next" : undefined}>
                 <button type="button" className={`list-item${p.key === current ? " is-selected" : ""}`} aria-pressed={p.key === current} onClick={() => onPick(p)}>
                   <svg viewBox={`0 ${-metrics.ascender} ${p.left.width + p.right.width} ${metrics.ascender - metrics.descender}`} aria-hidden="true">
                     <path d={p.left.svg} transform="scale(1 -1)" />
@@ -82,13 +84,13 @@ export function PairsToCheck({ pairs, current, metrics, masterId, onPick, onUse 
                   <span><bdi>{shownAs(p.left)} {shownAs(p.right)}</bdi></span>
                   <span className="list-meta">{values.has(p.key) ? <bdi dir="ltr">0 → {String(values.get(p.key)).replace("-", "−")}</bdi> : t("not kerned")}</span>
                 </button>
-                {values.has(p.key) && <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Use {value} for {left} {right}", { value: values.get(p.key)!, left: p.left.name, right: p.right.name })} onClick={() => onUse([toStore(p, values.get(p.key)!)])}>{t("Use")}</button>}
+                {values.has(p.key) && <button type="button" className={`btn btn-sm ${p.key === next ? "btn-primary" : "btn-secondary"}`} aria-label={t("Use {value} for {left} {right}", { value: values.get(p.key)!, left: p.left.name, right: p.right.name })} onClick={() => onUse([toStore(p, values.get(p.key)!)])}>{t("Use")}</button>}
               </li>
             ))}
           </ul>
-          <div className="row">
+          <div className="pairs-check-foot">
             {distinct.length > 1 && <button type="button" className="btn btn-secondary btn-sm" onClick={() => onUse(distinct)}>{t("Use all {count}", { count: distinct.length })}</button>}
-            <button type="button" className="btn btn-secondary btn-sm" title={t("Enter in the text field shows the next pair")} onClick={() => onPick(pairs[(at + 1) % pairs.length])}>{t("Next pair")}</button>
+            <button type="button" className="btn btn-secondary btn-sm" title={t("Enter in the text field shows the next pair")} onClick={() => onPick(pairs[(at + 1) % pairs.length])}>{t("Next pair")} <kbd className="muted" aria-hidden="true">{t("Enter")}</kbd></button>
           </div>
         </>
       )}

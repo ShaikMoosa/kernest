@@ -152,7 +152,8 @@ export function effectiveShortcut(action: ShortcutAction, overrides: Record<stri
 }
 
 /** Renders a key event as shortcut text ("Ctrl+Shift+T"), for the rebinding UI. */
-export function shortcutFromEvent(e: KeyboardEvent): string | null {
+/** `bare` also takes a key without Ctrl or Alt, as a tool's key on the canvas is. */
+export function shortcutFromEvent(e: KeyboardEvent, bare = false): string | null {
   const key = e.key;
   if (["Control", "Shift", "Alt", "Meta"].includes(key)) return null;
   const parts: string[] = [];
@@ -167,7 +168,7 @@ export function shortcutFromEvent(e: KeyboardEvent): string | null {
   const k = named[key] ?? (key.length === 1 ? key.toUpperCase() : key);
   parts.push(k);
   // A bare letter without Ctrl is not a useful app shortcut; require a modifier.
-  if (!e.ctrlKey && !e.altKey) return null;
+  if (!bare && !e.ctrlKey && !e.altKey) return null;
   return parts.join("+");
 }
 /** The keys a press stands for when searching the list: a combination, or a key that types nothing. */

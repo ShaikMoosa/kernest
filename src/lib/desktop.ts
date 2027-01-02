@@ -62,6 +62,14 @@ export async function pickFontToOpen(): Promise<string | null> {
   return typeof picked === "string" ? picked : null;
 }
 
+/** Any font that opens where it is. A folder font (.kernest, .glyphspackage, .ufo) is
+ * picked by a file inside it, as one dialog can't offer both files and folders. */
+export async function pickAnyFont(): Promise<string | null> {
+  if (!isTauri) return null;
+  const picked = await open({ multiple: false, title: t("Open a font: for a folder, pick a file inside it"), filters: [{ name: t("Font sources"), extensions: ["glyphs", "json", "plist"] }] });
+  return typeof picked === "string" ? picked : null;
+}
+
 /** A Glyphs file that is opened and saved where it is. */
 export async function pickGlyphsToOpen(): Promise<string | null> {
   if (!isTauri) return null;
@@ -413,6 +421,15 @@ export function relativeDate(ts: number): string {
   if (days <= 0) return t("Today, {time}", { time });
   if (days === 1) return t("Yesterday");
   return d.toLocaleDateString(locale, { month: "short", day: "numeric" });
+}
+
+/** "Edited today", as Home's cards say when a font was last changed on disk. */
+export function editedText(ts: number): string {
+  const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(ts).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days <= 0) return t("Edited today");
+  if (days === 1) return t("Edited yesterday");
+  if (days >= 7 && days < 14) return t("Edited last week");
+  return t("Edited {date}", { date: new Date(ts).toLocaleDateString(`${language()}-u-nu-latn`, { month: "short", day: "numeric" }) });
 }
 
 /** Where to save a new script; it opens in the Scripts folder. */

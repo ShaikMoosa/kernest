@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const MILESTONES: [&str; 6] = [
-    "created", "drawn", "spaced", "kerned", "instance", "exported",
+/// "kerned" is no longer a step, but settings saved by older versions hold it.
+pub const MILESTONES: [&str; 7] = [
+    "created", "drawn", "built", "spaced", "kerned", "instance", "exported",
 ];
 pub const COLOR_ELEMENTS: [&str; 9] = [
     "cornerNode",

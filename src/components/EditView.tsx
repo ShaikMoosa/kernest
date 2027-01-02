@@ -40,7 +40,6 @@ import { SmartDialog, type SmartDialogMode, type SmartSettings } from "./SmartDi
 import { ORIGIN_LABELS, clonePaths, deleteSelection, ellipsePath, isOn, moveSelection, mulAffine, nodeKey, originPoint, parseKey, pathsToSvg, rectPath, svgBounds, type Bounds, type EditPath, penPoints } from "../lib/outline";
 import { LeftRail } from "./LeftRail";
 import { NARROW } from "../lib/usePanelDrawers";
-import { keyText } from "../lib/preset";
 import { AddIcon } from "./Icons";
 import { pickImage, pickPng, pickSvgDrawing } from "../lib/desktop";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -61,7 +60,8 @@ import type { MenuItem } from "./TitleBar";
 import { BOX_PAD, padded, HANDLES, handlePoint, resizeFor, rotatePoint, turnBy } from "../lib/shapeBox";
 import { PluginPalettes } from "./PluginPalettes";
 import { EditToolbar, TOOLS, ViewControls, toolKey, toolStatus, type Tool, type ViewItem } from "./EditToolbar";
-import { loadPreset, subscribePreset } from "../lib/preset";
+import { matchShortcut, parseShortcut } from "../lib/shortcuts";
+import { keysFor, loadPreset, ownKeys, subscribePreset } from "../lib/preset";
 import { guideSegment } from "../lib/measureLine";
 import { CanvasScrollBars } from "./CanvasScrollBars";
 import { boundsOf } from "../lib/scrollBars";
@@ -202,6 +202,7 @@ interface Props {
   onTogglePreview?: () => void;
   /** Every Show switch the app keeps, for the View popover. */
   viewItems?: ViewItem[];
+  onFullScreen?: () => void;
   onFilter?: (name: FilterName) => void;
   /** Filters in the right panel instead of a dialog. */
   effects?: EffectsHost;
@@ -239,7 +240,7 @@ interface Props {
 
 const NONE_HIDDEN: ReadonlySet<string> = new Set();
 
-export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken, masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, onAddGlyphs, around = [], onPickAround, onTextMode, keepOnEscape, sparse, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide }: Props) {
+export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken, masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, onAddGlyphs, around = [], onPickAround, onTextMode, keepOnEscape, sparse, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide, onFullScreen }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -640,6 +641,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
   const [askPixelGlyph, setAskPixelGlyph] = useState(false);
   const [transformOpen, setTransformOpen] = useState(false);
   const preset = useSyncExternalStore(subscribePreset, loadPreset);
+  useSyncExternalStore(subscribePreset, ownKeys);
   // The selection picked by its fill (SMO-510): while it is still that selection the
   // shape shows resize and rotate handles. Any other selection change drops them.
   const [boxFor, setBoxFor] = useState<Set<string> | null>(null);
@@ -1054,7 +1056,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
         accept(bg
           ? await backend.updateBackground(glyph, masterId, next, cs, l.background?.anchors ?? [])
           : await backend.updateLayer(glyph, masterId, width ?? l.width, next, cs, moved && togetherRef.current));
-        if (!bg && next.some(path => path.nodes.length > 0)) onDrawn?.();
+        if (!bg && (cs.length > 0 || next.some(path => path.nodes.length > 0))) onDrawn?.();
       } catch (e) {
         setPaths(bg ? l.background?.paths ?? [] : l.paths);
         setComps(fromView(bg ? l.background?.components ?? [] : l.components));
@@ -2856,6 +2858,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
         try {
           accept(await backend.addComponentToAll(glyph, masterId, base));
           setSelection(new Set());
+          onDrawn?.();
         } catch (e) {
           onError(e);
         }
@@ -2872,7 +2875,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
     commit(paths, next, empty && baseWidth !== undefined ? baseWidth : undefined);
     setSelection(new Set());
     setCompSel(new Set([next.length - 1]));
-  }, [commit, glyphs, glyph, masterId, accept, onError]);
+  }, [commit, glyphs, glyph, masterId, accept, onError, onDrawn]);
 
   const decomposeSelected = useCallback((indices: number[]) => {
     chain.current = chain.current.then(async () => {
@@ -3135,13 +3138,22 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
           return;
         }
       }
+      const nextKeys = parseShortcut(keysFor("next-letter", preset));
+      if (!sparse && nextKeys && matchShortcut(e, nextKeys)) {
+        stepGlyph.current(1, false);
+        e.preventDefault();
+        return;
+      }
       if (!sparse && (e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.altKey && !e.metaKey) {
         stepGlyph.current(e.key === "Home" ? -1 : 1, e.shiftKey);
         e.preventDefault();
         return;
       }
-      if (e.key === " ") {
-        // Space: the Hand tool while held; Ctrl+Space: the Zoom tool (SMO-49).
+      const hold = parseShortcut(keysFor("hold-preview", preset));
+      // Space is held with any modifier; another key only as it was recorded, so Ctrl+C
+      // still copies and Shift+P is still the Pencil when Preview is on C or P.
+      if (hold && e.key.toLowerCase() === hold.key && (hold.key === " " || (!e.ctrlKey && !e.altKey && e.shiftKey === hold.shift))) {
+        // Space: the Hand tool and the filled letter while held; Ctrl+Space: the Zoom tool (SMO-49).
         if (e.ctrlKey) setZoomDown(true); else setSpaceDown(true);
         e.preventDefault();
         return;
@@ -3318,12 +3330,13 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
         e.preventDefault();
         return;
       }
-      if (!sparse && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "a") {
+      const add = parseShortcut(keysFor("add-anything", preset));
+      if (!sparse && add && matchShortcut(e, add)) {
         e.preventDefault();
         setAdding(true);
         return;
       }
-      const picked = !e.altKey && TOOLS.find((x) => { const k = toolKey(x.id, preset); return k.key === e.key.toLowerCase() && !!k.shift === e.shiftKey; });
+      const picked = TOOLS.find((x) => { const k = parseShortcut(toolKey(x.id, preset)); return !!k && matchShortcut(e, k); });
       if (picked) {
         setTool(picked.id);
         setPluginTool(null);
@@ -3331,7 +3344,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
       }
     };
     const onUp = (e: KeyboardEvent) => {
-      if (e.key === " ") { setSpaceDown(false); setZoomDown(false); }
+      if (e.key.toLowerCase() === parseShortcut(keysFor("hold-preview", preset))?.key) { setSpaceDown(false); setZoomDown(false); }
       if (e.key === "Control") setZoomDown(false);
       if (e.key === "Alt") setAltDown(false);
       if (e.key === "Alt" || e.key === "Control") {
@@ -3929,7 +3942,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
     const node = selection.size === 1 ? parseKey([...selection][0]) : null;
     const needsNode = outline ?? (node && isOn(paths[node[0]].nodes[node[1]]) ? undefined : t("Select one point first."));
     const pick = (next: Tool) => { setTool(next); setPluginTool(null); pen.current = { path: null, pendingOut: null }; };
-    const tool = (label: string, id: Tool, icon: AddItem["icon"]): AddItem => ({ label, icon, shortcut: keyText(toolKey(id, preset)), blocked: locked, run: () => pick(id) });
+    const tool = (label: string, id: Tool, icon: AddItem["icon"]): AddItem => ({ label, icon, shortcut: toolKey(id, preset), blocked: locked, run: () => pick(id) });
     const part = (label: string, kind: "corner" | "cap" | "segment"): AddItem => ({ label, icon: "part", words: t("Component…"), blocked: needsNode, run: () => { if (node) addPart(kind, node[0], node[1]); } });
     const effect = (label: string, name: FilterName, words: string): AddItem => ({ label, icon: "spark", words, blocked: onFilter ? outline : t("Not available here."), run: () => onFilter?.(name) });
     return [
@@ -3957,7 +3970,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
         { label: t("Sketch to trace…"), icon: "picture", words: t("Add Image…"), blocked: locked, run: () => { addImage(); } },
         { label: t("Guide"), icon: "guide", run: () => addGuideAt(mid.x, mid.y, 0) },
         { label: t("Anchor"), icon: "anchor", words: t("Add Anchor"), blocked: outline, run: () => addAnchorAt(mid.x, mid.y) },
-        { label: t("Note"), icon: "note", words: t("Annotate"), shortcut: keyText(toolKey("annotate", preset)), run: () => pick("annotate") },
+        { label: t("Note"), icon: "note", words: t("Annotate"), shortcut: toolKey("annotate", preset), run: () => pick("annotate") },
       ] },
       { title: t("Versions"), column: 2, items: [
         { label: t("Backup"), icon: "layers", blocked: locked, run: () => { addBackup(); } },
@@ -3980,13 +3993,21 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
       </button>
     </span>
   );
+  // The same focus as "Focus on This Path": the selected path, else the first.
+  const toggleFocusPath = () => {
+    if (focusPath !== null) return setFocusPath(null);
+    if (selection.size) return setFocusPath(parseKey([...selection][0])[0]);
+    setFocusPath(paths.length ? 0 : null);
+  };
   const viewControls = (
     <ViewControls
       toggles={([["nodes", "Points", showNodes], ["metrics", "Metrics", showMetrics], ["metricNames", "Metric names", metricNames], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground], ["neighbours", "Neighbouring letters", neighboursOn], ["ascender", "Ascender line", ascenderLine]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
       onToggle={(id) => (id === "metricNames" ? toggleMetricNames() : id === "neighbours" ? toggleNeighbours() : id === "ascender" ? toggleAscenderLine() : onToggleView?.(id))} showSidebar={showSidebar} onToggleSidebar={onToggleSidebar} showPreview={showPreview} onTogglePreview={onTogglePreview}
       zoom={view.s} onZoom={(f) => { const a = drawingArea(); if (a) zoomAt(f, a.cx, a.h / 2); }} onFit={fit} onActualSize={() => runCommand("zoom-actual")}
           onSelectionZoom={() => runCommand("zoom-selection")}
+          onFullScreen={onFullScreen}
           presets={viewItems ? [...viewItems,
+            { id: "focus", group: "other" as const, label: t("Focus on one path"), on: focusPath !== null, toggle: toggleFocusPath },
             { id: "metricNames", group: "helpers" as const, label: t("Metric names"), on: metricNames, toggle: toggleMetricNames },
             { id: "ascender", group: "helpers" as const, label: t("Ascender line"), on: ascenderLine, toggle: toggleAscenderLine },
             { id: "neighbours", group: "behind" as const, label: t("Neighbouring letters"), on: neighboursOn, toggle: toggleNeighbours }] : undefined} />
@@ -4651,7 +4672,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
           <div className="canvas-empty">
             <p className="k-subtitle">{t("Empty glyph")}</p>
             <p className="canvas-empty-keys k-caption muted">
-              <kbd>P</kbd> {t("Draw")} <kbd>{toolKey("rect", preset).key.toUpperCase()}</kbd> {t("Rectangle")} <kbd>{"Ctrl+V"}</kbd> {t("Paste")} <kbd>{"Ctrl+Shift+C"}</kbd> {t("Add component")}
+              <kbd>P</kbd> {t("Draw")} <kbd>{toolKey("rect", preset)}</kbd> {t("Rectangle")} <kbd>{"Ctrl+V"}</kbd> {t("Paste")} <kbd>{"Ctrl+Shift+C"}</kbd> {t("Add component")}
             </p>
           </div>
         )}
