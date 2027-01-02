@@ -7,6 +7,7 @@ import { t } from "../../lib/i18n";
 import { AddIcon } from "../Icons";
 import { Segmented } from "../ui/Segmented";
 import { Field, UpmFields, type Apply } from "./fields";
+import { FontHead } from "./FontPage";
 import { HeightsCanvas, type HeightLine } from "./HeightsCanvas";
 
 const HEIGHTS = [
@@ -82,15 +83,10 @@ export function MetricsPage({ info, apply, version, together, onTogether, onMore
 
   return (
     <div className="fm-page">
+      <FontHead id="fm-title" title={t("Heights and lines")} subtitle={t("Drag a line, or type a number")}>
+        {info.masters.length > 1 && <Segmented label={t("Master")} value={m.id} onChange={setPicked} options={info.masters.map((x) => ({ value: x.id, label: x.name }))} />}
+      </FontHead>
       <section className="fi-section" data-group="lines" aria-labelledby="fm-title">
-        <div className="fi-head">
-          <div>
-            <h2 id="fm-title" className="k-subtitle">{t("Heights and lines")}</h2>
-            <p className="k-caption muted">{t("Drag a line, or type a number")}</p>
-          </div>
-          <span className="spacer" />
-          {info.masters.length > 1 && <Segmented label={t("Master")} value={m.id} onChange={setPicked} options={info.masters.map((x) => ({ value: x.id, label: x.name }))} />}
-        </div>
         <HeightsCanvas key={m.id} lines={lines} glyphs={glyphs} onCommit={drop} />
         {info.masters.length > 1 && (
           <label className="check-row">

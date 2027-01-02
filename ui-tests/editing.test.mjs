@@ -1395,3 +1395,52 @@ test("the Draw views fit a narrow window", async () => {
   }
 });
 
+
+/** The Font screen with its sample made, on the Details page. */
+async function fontScreen(app) {
+  await openSample(app.page, app);
+  await SCREENS.find((s) => s.artboard === "FontDetails").open(app.page, app);
+}
+
+const fontNav = (page, name) => page.locator(".fi-nav button", { hasText: name }).first().click();
+
+test("every Font page has the drawn frame", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    const names = ["Details", "Heights and lines", "Styles", "Features", "Colour palettes", "Notes", "Font tech", "Glyph order", "Masters and axes"];
+    assert.deepEqual(await page.locator(".fi-nav button").allInnerTexts(), names);
+    await page.locator(".fi-nav").getByText("Every setting can be found by typing its name.").waitFor();
+    for (const name of names) {
+      await fontNav(page, name);
+      await eventually(async () => assert.equal(await page.locator(".fontinfo h2:visible").filter({ hasText: new RegExp(`^${name}$`) }).count(), 1, name));
+    }
+    // The panel stands at the window's edge, beside the cards.
+    const panel = page.locator(".fp-aside:visible");
+    for (const name of ["Details", "Styles", "Features", "Colour palettes"]) {
+      await fontNav(page, name);
+      await eventually(async () => {
+        const box = await panel.boundingBox();
+        assert.ok(Math.abs(box.x + box.width - 1440) <= 1 && box.width >= 295 && box.width <= 298, `${name}: ${JSON.stringify(box)}`);
+      });
+    }
+    // A search shows what is only in a panel, too.
+    await page.getByRole("textbox", { name: "Find a setting" }).fill("Bold Italic");
+    await page.locator(".fontinfo-scroll select[aria-label='Style link']").waitFor();
+    await page.getByRole("textbox", { name: "Find a setting" }).fill("");
+    // In a narrow window the panel goes under the cards, and nothing scrolls sideways.
+    await page.setViewportSize({ width: 1000, height: 700 });
+    for (const name of ["Details", "Styles", "Features", "Colour palettes"]) {
+      await fontNav(page, name);
+      await eventually(async () => {
+        assert.equal(await page.locator(".fontinfo-scroll .fp-aside:visible").count(), 1, name);
+        assert.equal(await page.locator(".fontinfo-scroll").evaluate((el) => el.scrollWidth - el.clientWidth), 0, `${name} scrolls sideways`);
+      });
+    }
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

@@ -627,34 +627,42 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .notice-warning { background: var(--k-status-warning-subtle); color: var(--k-text-warning); }
 .notice-success { background: var(--k-status-success-subtle); color: var(--k-text-success); }
 .fontinfo { flex: 1; display: flex; min-height: 0; background: var(--k-bg-app); }
-.fontinfo-scroll { flex: 1; overflow: auto; padding: var(--k-space-24) var(--k-space-32); display: flex; flex-direction: column; gap: var(--k-space-20); }
+.fontinfo-scroll { flex: 1; min-width: 0; overflow: auto; padding: var(--k-space-24); display: flex; flex-direction: column; gap: var(--k-space-16); }
+/* The frame of a page: its heading, and the panel docked beside the cards (under them when there is no room). */
+.fp-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--k-space-8); flex: none; }
+.fp-head[hidden] { display: none; }
+.fp-head h2, .fp-head p { margin: 0; }
+.fp-head h2 { white-space: nowrap; }
+.fp-slot { display: contents; }
+.fp-aside { width: 297px; flex: none; overflow: auto; display: flex; flex-direction: column; gap: var(--k-space-12); padding: var(--k-space-16); border-inline-start: 1px solid var(--k-border-default); background: var(--k-bg-surface); }
+.fp-aside[hidden] { display: none; }
+/* A panel's parts keep their height; the panel scrolls instead. */
+.fp-aside > * { flex: none; }
+.fontinfo-scroll .fp-aside { width: auto; overflow: visible; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-xl); }
 .fi-warnings { display: flex; flex-direction: column; gap: var(--k-space-8); }
 .fi-nav { width: 217px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: var(--k-space-12); border-inline-end: 1px solid var(--k-border-default); background: var(--k-bg-surface); overflow: auto; }
-.fi-nav .k-overline { margin: var(--k-space-12) var(--k-space-8) var(--k-space-4); }
-.fi-filter { margin-bottom: var(--k-space-4); }
+.fi-set { margin: var(--k-space-12) var(--k-space-8) var(--k-space-4); }
+.fi-filter { margin-bottom: var(--k-space-4); background: var(--k-bg-subtle); border-color: transparent; }
+.fi-foot { margin: auto calc(-1 * var(--k-space-12)) calc(-1 * var(--k-space-4)); padding: var(--k-space-12) var(--k-space-12) 0; border-top: 1px solid var(--k-border-default); }
 /* The Details page (SMO-537). */
 .fd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--k-space-16); align-items: start; flex: none; }
 .fd-grid .info-field > .text-field, .fd-grid .info-field > .metric-input { max-width: 100%; }
 .fontinfo-scroll:not([data-show="general"]):not([data-show="all"]) > .fd-grid { display: none; }
 /* Details also shows the notes, as the design does. */
-.fontinfo.is-new .fontinfo-scroll[data-show="general"] [data-group="notes"] { display: flex; }
+.fontinfo.is-new .fontinfo-scroll[data-show="general"] section[data-group="notes"] { display: flex; }
 /* The cards are a grid of their own, so the page takes the whole width. */
 .fontinfo.is-new .fontinfo-scroll > :is(.fd-grid, [data-group]) { grid-column: 1 / -1; }
-.fd-aside { width: 297px; flex: none; overflow: auto; display: flex; flex-direction: column; gap: var(--k-space-12); padding: var(--k-space-16); border-inline-start: 1px solid var(--k-border-default); background: var(--k-bg-surface); }
 .fd-aside h2 { margin: 0; }
 .fd-menu, .fd-missing { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--k-space-4); }
 .fd-menu li { padding: var(--k-space-8) var(--k-space-12); border-radius: var(--k-radius-md); font-size: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fd-menu li.is-selected { background: var(--k-bg-subtle); }
 .fd-missing span { display: inline-block; width: 18px; border-radius: var(--k-radius-md); text-align: center; background: var(--k-status-warning-subtle); color: var(--k-text-warning); font-weight: 600; }
-@media (max-width: 1100px) { .fd-aside { display: none; } }
 /* Styles (SMO-537). */
 .fs-page { display: flex; flex-direction: column; gap: var(--k-space-16); flex: none; }
 .fontinfo-scroll:not([data-show="exports"]):not([data-show="all"]) .fs-page { display: none; }
 .fs-page[hidden], .fm-page[hidden] { display: none; }
-.fs-page .fi-head { flex-wrap: wrap; }
-.fs-page .fi-head p { margin: 0; }
 .fs-empty { display: flex; flex-direction: column; align-items: start; gap: var(--k-space-12); }
-.fs-body { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: var(--k-space-16); align-items: start; }
+.fs-body { display: flex; flex-direction: column; gap: var(--k-space-16); }
 .fs-table { padding: 0; overflow: auto; }
 .fs-table ul { list-style: none; margin: 0; padding: 0; }
 .fs-columns, .fs-pick { display: grid; grid-template-columns: minmax(120px, 180px) minmax(80px, 1fr) 56px 56px 104px; align-items: center; gap: var(--k-space-8); }
@@ -669,14 +677,12 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .fs-from { font-style: normal; font-weight: 600; padding: 2px 6px; border-radius: var(--k-radius-md); background: var(--k-bg-subtle); }
 .fs-from.is-drawn { background: var(--k-status-success-subtle); color: var(--k-text-success); }
 .fs-order { padding: var(--k-space-8) var(--k-space-12); }
-.fs-side { display: flex; flex-direction: column; gap: var(--k-space-12); }
 .fs-side h3, .fs-side h4 { margin: 0; }
 .fs-side .info-field > .text-field, .fs-side .info-field > .select, .fs-side textarea { width: 100%; max-width: 100%; }
 .fs-side .fi-instance { flex-direction: column; align-items: stretch; margin-top: var(--k-space-8); }
 .fs-preview { overflow: hidden; }
 .fs-slider { display: grid; grid-template-columns: 1fr auto; gap: var(--k-space-4) var(--k-space-8); }
 .fs-slider input { grid-column: 1 / -1; width: 100%; margin: 0; }
-@media (max-width: 1100px) { .fs-body { grid-template-columns: minmax(0, 1fr); } }
 /* Features (SMO-537). `ff-plain` is today's section, which needs no box of its own. */
 .fi-none:not([hidden]) { display: flex; flex-direction: column; align-items: start; gap: var(--k-space-8); }
 .fi-none p { margin: 0; }

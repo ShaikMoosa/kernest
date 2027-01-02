@@ -3,14 +3,12 @@
 import { Fragment } from "react";
 import type { MasterView } from "../../lib/backend";
 import { t, tn } from "../../lib/i18n";
+import { FontHead } from "./FontPage";
 
 export function TechHead({ masters, onMasters }: { masters: MasterView[]; onMasters: () => void }) {
   return (
     <Fragment>
-      <div className="ft-head ft-wide" data-group="tech">
-        <h2 className="k-subtitle">{t("Font tech")}</h2>
-        <p className="k-caption muted">{t("You can ship a font without touching this page")}</p>
-      </div>
+      <FontHead id="fp-tech" group="tech" className="ft-wide" title={t("Font tech")} subtitle={t("You can ship a font without touching this page")} />
       <section className="fi-section ft-zones" data-group="tech" aria-labelledby="ft-zones">
         <div className="fi-head">
           <h2 id="ft-zones" className="k-subtitle">{t("Alignment zones and stems")}</h2>

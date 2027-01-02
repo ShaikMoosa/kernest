@@ -5,6 +5,7 @@ import { t, translateMessage } from "../lib/i18n";
 import { FeatureCards, featureBlock } from "./font/FeatureCards";
 import { AddIcon } from "./Icons";
 import { Segmented } from "./ui/Segmented";
+import { FontHead } from "./font/FontPage";
 
 /** Must match the line-height of .fea-gutter and .fea-area in app.css. */
 const LINE_HEIGHT = 20;
@@ -99,10 +100,7 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
 
   // The heading while the features can't be shown yet.
   const head = (
-    <div className="fi-head">
-      <h2 id="fi-features" className="k-subtitle">{t("Features")}</h2>
-      <span className="k-caption muted">{t("OpenType layout code. Code you write here replaces the generated feature with the same tag.")}</span>
-    </div>
+    <FontHead id="fi-features" title={t("Features")} subtitle={t("OpenType layout code. Code you write here replaces the generated feature with the same tag.")} />
   );
   if (unavailable) return <section className="fi-section" aria-labelledby="fi-features">{head}<p className="k-caption muted">{translateMessage(unavailable)}</p></section>;
   if (!view) return <section className="fi-section" aria-labelledby="fi-features">{head}<p className="k-caption muted">{t("Loading…")}</p></section>;
@@ -170,17 +168,12 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
   const shownMode = inCode ? "code" : mode;
 
   const bar = (
-    <div className="fi-head">
-      <div>
-        <h2 id="fi-features" className="k-subtitle">{t("Features")}</h2>
-        <p className="k-caption muted">{t("Clever things your font does while people type (OpenType features)")}</p>
-      </div>
-      <span className="spacer" />
+    <FontHead id="fi-features" title={t("Features")} subtitle={t("Clever things your font does while people type")}>
       <Segmented label={t("Feature view")} options={[{ value: "cards", label: t("Cards") }, { value: "code", label: t("Code") }]} value={shownMode} onChange={(next) => { setMode(next); setKeptCards(next === "cards" ? find ?? "" : ""); }} />
       <button type="button" className="btn btn-primary btn-sm" onClick={() => { setMode("code"); if (!snippets) openSnippets(); }}>
         <AddIcon size={14} /> {t("Feature")}
       </button>
-    </div>
+    </FontHead>
   );
   if (shownMode === "cards") {
     return (

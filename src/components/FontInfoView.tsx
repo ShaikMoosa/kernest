@@ -13,6 +13,7 @@ import { CHINESE_CODE_PAGES, FS_TYPE_BITS, OS2_PARAMS, fsTypeBits, toggleFsType,
 import { ForeignMasterDialog } from "./ForeignMasterDialog";
 import { pickFontSource } from "../lib/fontSources";
 import { CidSection } from "./CidSection";
+import { FontFrame, FontHead, useMatches } from "./font/FontPage";
 import { DetailsAside, DetailsPage } from "./font/DetailsPage";
 import { StylesPage } from "./font/StylesPage";
 import { ColoursPage } from "./font/ColoursPage";
@@ -425,7 +426,7 @@ interface Props {
 
 /** The two lists of pages (docs/redesign-plan.md, stage 6). */
 const navGroups = () => [
-  { label: t("About"), ids: ["general", "lines", "features", "exports", "colours", "notes"] },
+  { label: t("About"), ids: ["general", "lines", "exports", "features", "colours", "notes"] },
   { label: t("For experts"), ids: ["tech", "order", "masters"] },
 ];
 
@@ -766,6 +767,9 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
   const [picked, setPicked] = useState(0);
   const [info, setInfo] = useState<FontInfo | null>(null);
   const [settingsFilter, setSettingsFilter] = useState(askedFind);
+  // Where the pages' panels dock, beside the cards.
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const narrow = useMatches("(max-width: 1100px)");
   // Adjusted while rendering, so the page asked for never shows filtered first.
   const [answered, setAnswered] = useState(asked);
   if (asked !== answered) { setAnswered(asked); setSettingsFilter(askedFind); }
@@ -880,6 +884,11 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
   const counts: Partial<Record<string, number>> = {
     masters: info.masters.length,
     exports: info.instances.length + info.variableFonts.length,
+  };
+
+  const countNames: Partial<Record<string, string>> = {
+    masters: tn(info.masters.length, "{n} master", "{n} masters"),
+    exports: counts.exports ? tn(counts.exports, "{n} style", "{n} styles") : undefined,
   };
 
   const pages = (ids?: readonly string[]) => {
@@ -1006,6 +1015,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
 
   return (
     <FieldError.Provider value={onError}>
+    <FontFrame.Provider value={{ slot: narrow || settingsFilter.trim() ? null : slot, page }}>
     <div className="fontinfo is-new">
       <nav className="fi-nav" aria-label={t("Font settings sections")}>
         <h1 className="fi-title">{t("Font")}</h1>
@@ -1015,16 +1025,16 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
         </label>
         {navGroups().map((set) => (
           <Fragment key={set?.label ?? "all"}>
-            {set && <span className="k-overline muted">{set.label}</span>}
-            {pages(set?.ids).map(({ id, label, count }) => (
+            {set && <span className="fi-set k-caption muted">{set.label}</span>}
+            {pages(set?.ids).map(({ id, label }) => (
               <button key={id} type="button" className={`list-item${page === id && !settingsFilter.trim() ? " is-selected" : ""}`} aria-current={page === id ? "page" : undefined}
-                onClick={() => { setGroup(id); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}>
+                title={countNames[id]} onClick={() => { setGroup(id); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}>
                 <span>{label}</span>
-                {count ? <span className="list-meta">{count}</span> : null}
               </button>
             ))}
           </Fragment>
         ))}
+        <p className="fi-foot k-caption muted">{t("Every setting can be found by typing its name.")}</p>
       </nav>
       <div className="fontinfo-scroll" ref={scrollRef} data-show={settingsFilter.trim() ? "all" : page}>
         {(info.warnings.length > 0 || info.incompatible > 0) && (
@@ -1040,14 +1050,18 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
             <p className="k-body">{t("No setting in this font matches “{query}”.", { query: settingsFilter.trim() })}</p>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSettingsFilter("")}>{t("Show the page")}</button>
           </div>
+        <FontHead id="fp-general" group="general" title={t("Details")} subtitle={t("What people see in their font menu")} />
         <DetailsPage info={info} apply={apply} />
 
         <MetricsPage info={info} apply={apply} version={version} together={together} onTogether={setTogether}
           onMore={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />
 
+        {(page === "general" || !!settingsFilter.trim()) && <DetailsAside info={info} version={version} onError={onError} />}
+
         <TechHead masters={info.masters} onMasters={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />
         {(!simple || !!info.cid) && <CidSection info={info} apply={apply} group="tech" />}
 
+        <FontHead id="fp-masters" group="masters" title={t("Masters and axes")} />
         <section className="fi-section" data-group="masters" aria-labelledby="fi-axes">
           <div className="fi-head">
             <h2 id="fi-axes" className="k-subtitle">{t("Axes")}</h2>
@@ -1615,9 +1629,9 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
         <div className="fi-group-wrap" data-group="features"><FeaturesSection version={version} onChanged={onChanged} onError={onError}
           cards={{ masterId: info.masters[0]?.id ?? "", unitsPerEm: info.unitsPerEm, onImport: onImportFeatures, find: settingsFilter, onLoaded: refilter }} /></div>
 
+        <FontHead id="fi-order" group="order" title={t("Glyph order")} />
         <section className="fi-section" data-group="order" aria-labelledby="fi-order">
           <div className="fi-head">
-            <h2 id="fi-order" className="k-subtitle">{t("Glyph order")}</h2>
             <span className="k-caption muted">{t("The order glyphs export in. One name per line; .notdef is always first.")}</span>
           </div>
           <textarea
@@ -1640,9 +1654,10 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
           )}
         </section>
 
+        <FontHead id="fi-notes" group="notes" title={t("Notes")} />
         <section className="fi-section" data-group="notes" aria-labelledby="fi-notes">
           <div className="fi-head">
-            <h2 id="fi-notes" className="k-subtitle">{t("Notes")}</h2>
+            {page === "general" && <h3 className="k-subtitle">{t("Notes to yourself")}</h3>}
             <span className="k-caption muted">{t("Saved with the font, never exported. Markdown: # headings, **bold**, _italic_, - lists, [links](https://…).")}</span>
             <span className="spacer" />
             <div className="segmented" role="group" aria-label={t("Notes view")}>
@@ -1916,12 +1931,13 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
         <ColoursPage info={info} glyphs={glyphs} onSave={(palettes) => apply(() => backend.setPalettes(palettes))} perMaster={perMaster}
             cell={(value, label, onCommit) => <ColorCell value={value} label={label} onCommit={onCommit} />} />
       </div>
-      {page === "general" && !settingsFilter.trim() && <DetailsAside info={info} version={version} onError={onError} />}
+      <div className="fp-slot" ref={setSlot} />
     </div>
     {foreign && (
       <ForeignMasterDialog path={foreign.path} previews={foreign.previews} axes={info.axes}
         onCancel={() => setForeign(null)} onAdd={addForeign} />
     )}
+    </FontFrame.Provider>
     </FieldError.Provider>
   );
 }

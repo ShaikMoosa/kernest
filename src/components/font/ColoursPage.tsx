@@ -8,6 +8,7 @@ import { t } from "../../lib/i18n";
 import { ColorGlyph } from "../ColorGlyph";
 import { AddIcon, CloseIcon } from "../Icons";
 import { Segmented } from "../ui/Segmented";
+import { Docked, FontHead } from "./FontPage";
 
 /** The backgrounds a sample is drawn on, and checked against. */
 const BACKGROUNDS = { light: "#ffffff", dark: "#17191f" } as const;
@@ -59,12 +60,7 @@ export function ColoursPage({ info, glyphs, onSave, cell, perMaster }: Props) {
 
   return (
     <section className="fc-page" data-group="colours" aria-labelledby="fc-title">
-      <div className="fi-head">
-        <div>
-          <h2 id="fc-title" className="k-subtitle">{t("Colour palettes")}</h2>
-          <p className="k-caption muted">{t("Shared by every colour letter in the font (COLR and CPAL)")}</p>
-        </div>
-        <span className="spacer" />
+      <FontHead id="fc-title" title={t("Colour palettes")} subtitle={t("Shared by every colour letter in the font")}>
         {palettes.length > 0 && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSave(palettes.map((q) => [...q, "#000000ff"]))}>
             <AddIcon size={14} /> {t("Add colour")}
@@ -73,7 +69,7 @@ export function ColoursPage({ info, glyphs, onSave, cell, perMaster }: Props) {
         <button type="button" className="btn btn-primary btn-sm" onClick={() => onSave(palettes.length ? [...palettes, [...palettes[0]]] : [["#e63946ff", "#1d3557ff"]])}>
           <AddIcon size={14} /> {t("Add palette")}
         </button>
-      </div>
+      </FontHead>
 
       {palettes.length === 0 ? (
         <div className="fi-section fs-empty">
@@ -137,7 +133,7 @@ export function ColoursPage({ info, glyphs, onSave, cell, perMaster }: Props) {
             {perMaster}
           </div>
 
-          <aside className="fi-section fs-side" aria-label={t("Colour {n}", { n: c + 1 })}>
+          <Docked group="colours" label={t("Colour {n}", { n: c + 1 })} className="fs-side">
             <h3 className="k-subtitle">{t("Colour {n}", { n: c + 1 })}</h3>
             <p className="k-caption muted">{t("Palette {n}", { n: p + 1 })}</p>
             {cell(palettes[p][c], t("Colour {n}", { n: c + 1 }), (v) => set(p, c, v))}
@@ -150,7 +146,7 @@ export function ColoursPage({ info, glyphs, onSave, cell, perMaster }: Props) {
               onClick={() => onSave(palettes.map((q) => q.filter((_, k) => k !== c)))}>
               <CloseIcon size={14} /> {t("Remove colour {n}", { n: c + 1 })}
             </button>
-          </aside>
+          </Docked>
         </div>
       )}
     </section>

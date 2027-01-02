@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { backend, type FontInfo, type FontNames } from "../../lib/backend";
 import { t, tn } from "../../lib/i18n";
 import { useFace } from "../../lib/useFace";
+import { Docked } from "./FontPage";
 import { DateField, FamilyNameFields, NameField, TokensHelp, UpmFields, VersionField, type Apply } from "./fields";
 
 /** Installed fonts shown around this one, as neighbours in a menu. */
@@ -83,7 +84,7 @@ export function DetailsAside({ info, version, onError }: { info: FontInfo; versi
     undrawn > 0 && tn(undrawn, "{n} glyph not drawn", "{n} glyphs not drawn"),
   ].filter((x): x is string => !!x);
   return (
-    <aside className="fd-aside" aria-label={t("In a font menu")}>
+    <Docked group="general" label={t("In a font menu")} className="fd-aside">
       <h2 className="k-body-strong">{t("In a font menu")}</h2>
       <ul className="fd-menu">
         <li style={{ fontFamily: MENU_FONTS[0] }}>{MENU_FONTS[0]}</li>
@@ -94,6 +95,6 @@ export function DetailsAside({ info, version, onError }: { info: FontInfo; versi
       {missing.length === 0 ? <p className="k-caption muted">✓ {t("Nothing is missing.")}</p> : (
         <ul className="fd-missing">{missing.map((m) => <li key={m} className="k-caption"><span aria-hidden="true">!</span> {m}</li>)}</ul>
       )}
-    </aside>
+    </Docked>
   );
 }

@@ -9,6 +9,7 @@ import { AddIcon, CloseIcon } from "../Icons";
 import { PreviewLine } from "../PreviewPane";
 import { Switch } from "../ui/Switch";
 import { Field } from "./fields";
+import { Docked, FontHead } from "./FontPage";
 
 interface Props {
   info: FontInfo;
@@ -49,12 +50,7 @@ export function StylesPage({ info, list, picked, onPick, onChange, version, onAs
 
   return (
     <section className="fs-page" data-group="exports" aria-labelledby="fi-instances">
-      <div className="fi-head">
-        <div>
-          <h2 id="fi-instances" className="k-subtitle">{t("Styles")}</h2>
-          <p className="k-caption muted">{t("The fonts people will choose from (instances)")}</p>
-        </div>
-        <span className="spacer" />
+      <FontHead id="fi-instances" title={t("Styles")} subtitle={t("The fonts people will choose from")}>
         <button type="button" className="btn btn-secondary btn-sm" disabled={suggested.length === 0} onClick={() => add(suggested)}
           title={axes.some((a) => a.tag === "wght") ? suggested.length ? suggested.map((s) => s.name).join(", ") : t("The font has the full set") : t("Add a weight axis first")}>
           {t("Suggest a full set")}
@@ -74,7 +70,7 @@ export function StylesPage({ info, list, picked, onPick, onChange, version, onAs
           }}>
           <AddIcon size={14} /> {t("Style")}
         </button>
-      </div>
+      </FontHead>
 
       {!style ? (
         <div className="fi-section fs-empty">
@@ -144,7 +140,7 @@ function StyleSide({ info, list, at, version, onChange, onAsMaster, onPick, expe
   const drawn = info.masters.some((m) => samePlace(info.axes, m.location, style.location));
   const settle = () => { if (moving) { patch({ location: moving }); setMoving(null); } };
   return (
-    <aside className="fi-section fs-side" aria-label={style.name}>
+    <Docked group="exports" label={style.name} className="fs-side">
       <h3 className="k-subtitle">{style.name}</h3>
       <div className="fs-preview"><PreviewLine text="Hnoon" master={info.masters[0]?.id ?? ""} location={location} version={version} size={56} /></div>
 
@@ -203,6 +199,6 @@ function StyleSide({ info, list, at, version, onChange, onAsMaster, onPick, expe
         <summary className="k-caption">{t("Expert")}</summary>
         {expert}
       </details>
-    </aside>
+    </Docked>
   );
 }

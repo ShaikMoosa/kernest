@@ -5,6 +5,7 @@ import { backend, type FeaturesView, type ShapedView } from "../../lib/backend";
 import { featureOutline } from "../../lib/featureList";
 import { t, tn } from "../../lib/i18n";
 import { Switch } from "../ui/Switch";
+import { Docked } from "./FontPage";
 
 /** Plain names for the tags; a tag without one is shown as it is. */
 const NAMES: Record<string, () => string> = {
@@ -111,7 +112,7 @@ export function FeatureCards({ view, text, masterId, unitsPerEm, version, onTogg
         )}
       </div>
 
-      <aside className="fi-section fs-side" aria-label={t("Try it")}>
+      <Docked group="features" label={t("Try it")} className="fs-side">
         <TryIt tags={["kern", ...cards.filter((c) => c !== "kern" && on(c))]} masterId={masterId} unitsPerEm={unitsPerEm} version={version} features={view} />
 
         {view.available.length > 0 && (
@@ -147,7 +148,7 @@ export function FeatureCards({ view, text, masterId, unitsPerEm, version, onTogg
           </button>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onImport}>{t("Import .fea…")}</button>
         </div>
-      </aside>
+      </Docked>
     </div>
   );
 }
