@@ -71,10 +71,10 @@ export function PsHintPanel({ layer, paths, picked, selected, onSelect, onChange
           </div>
         </fieldset>
       )}
-      <p className="k-caption muted hints-note">{t("Drag ● for origin and ▲ for size onto nodes to link them.")}</p>
+      <p className="k-caption muted hints-note">{t("Drag ● for origin and ▲ for size onto points to link them.")}</p>
       <div className="hints-add">
-        <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} title={t("From the selected nodes")} onClick={() => add(true)}>{t("Add horizontal")}</button>
-        <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} title={t("From the selected nodes")} onClick={() => add(false)}>{t("Add vertical")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} title={t("From the selected points")} onClick={() => add(true)}>{t("Add horizontal")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} title={t("From the selected points")} onClick={() => add(false)}>{t("Add vertical")}</button>
         <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} title={t("A ghost hint marks a single edge, with no width")}
           onClick={() => onChange([...hints, { horizontal: true, position: 0, width: 0, ghostTop: true }])}>{t("+ Ghost")}</button>
       </div>

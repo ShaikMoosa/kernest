@@ -259,31 +259,37 @@ The order glyphs appear in the Glyphs tab is the order they export in. Drag a ce
 
 **Ctrl+F** goes to **Find a glyph**; type words from its name or its code point and press **Enter** to take the first match. In a text tab that adds it to the text. You can also type a zoom value into the zoom control: the height in screen points at which 1000 font units are shown.
 
-The **Glyphs** tab of the left panel opens another glyph; **Help and shortcuts** is at the foot of the panel, and **+** by **Anchors** in the panel on the right adds one. Nodes, anchors, guides and resize handles thicken under the pointer, and a locked glyph draws them in red. Right-click a glyph tab and choose **Open in Window** to keep a large view of that glyph beside your work.
+The **Glyphs** tab of the left panel opens another glyph; **Help and shortcuts** is at the foot of the **Layers** tab, and **+** by **Anchors** in the panel on the right adds one. Points, anchors, guides and resize handles thicken under the pointer, and a locked glyph draws them in red. Right-click a glyph tab and choose **Open in Window** to keep a large view of that glyph beside your work.
 
 A tab holds a line of text. Opening a glyph gives a tab whose line is that glyph, and you edit glyphs where they stand in the line, with their neighbours and kerning around them:
 
 - **T**, the **Text** button in the tool bar, or **Esc** with nothing selected switches to typing.
 - **Esc** again, or a double-click on a letter, edits it in place. Esc takes the letter before the cursor.
 - While editing, double-click a neighbouring letter to edit that one. The line stays where it is.
-- A glyph alone on its line is shown between spacing letters (H and O, n and o, or zeros). Double-click one to open it in its own tab.
+- With **View › Neighbouring letters** on (it is off at first), a glyph alone on its line is shown between spacing letters (H and O, n and o, or zeros). Double-click one to open it in its own tab.
 - With **Show Metrics** on, each neighbour is labelled with its left sidebearing, width and right sidebearing.
 
-Each glyph you open gets its own tab. The panel on the left has three tabs, **Layers** (layers and shapes), **Glyphs** (the glyph list; Ctrl+F brings it up) and **[Parts](#inspector-and-side-panels)**; the canvas is in the middle and the **inspector** on the right. The tool bar floats at the bottom of the canvas; its six groups (Move, Draw, Shape, Cut, Measure, More) open with the small arrow or a right-click, and the zoom and **View** buttons sit at its end, with the status line at the top of the canvas.
+Each glyph you open gets its own tab. The panel on the left has three tabs, **Layers** (one tree of the glyph's layers, with the shapes under the layer you're drawing), **Glyphs** (every glyph as a **Grid** or a **List**, drawn ones first, narrowed to a category or a saved filter by the box above; **+ Add glyphs** and **? Help** sit at its foot; Ctrl+F brings it up) and **[Parts](#inspector-and-side-panels)**; the canvas is in the middle and the **inspector** on the right. The tool bar floats at the bottom of the canvas; its six groups (Move, Draw, Shape, Cut, Measure, More) open when you hold the button or right-click it, and the zoom and **View** buttons sit at its end, with the status line at the top of the canvas.
 
-- **+ Add** (Shift+A), at the end of the tools, lists everything you can add: shapes, parts, colour, effects, helpers and versions. Type to search, also by the menu's own names; Enter takes the first match.
+- **+ Add** (Shift+A), at the end of the tools, lists everything you can add: shapes, parts, colour, effects, helpers and versions, with pencil paths, bitmap pictures, cap and segment parts under **More**. Esc closes it. Type to search, also by the menu's own names; Enter takes the first match.
 - **The bar above a selection** (Move tool) has, for whole shapes, Join, Cut out, Mask (one shape), Flip and Make part; for points, Corner, Smooth, **Level handles** (turns the handles of the selected points flat or upright, whichever is nearer, keeping their lengths), Break here, Close path and Delete; for components, Swap, Edit part, Flip, Make separate and Show uses. **⋯** opens the right-click menu. The bar steps aside while you drag.
-- **Points:** with some of a shape's points selected, the right panel has **Point** (Corner or Smooth, X and Y, the handle lengths, Match both handles, Make first point), **Curve** (Fit Curve, Smoother for super-smooth, Even out for Harmonize, Straighten), **Corners**, **Path** (Clean up, Fix direction, Points at extremes, Reverse, Open here, Join ends, Round to units, Remove overlap) and **Measure**, which gives the thickness at one point and compares it with letters that share its stems and arches.
-- **Shape names:** with one whole shape selected, name it in the panel, such as Crossbar, or double-click it (or press F2) in the Shapes list. The name is the same in every master. A font with a named shape is saved in file format 49, which older versions of Kernest can't open; remove the names to save it as before. Join, Cut out and Remove overlap give each new outline the name of the shape most of its points came from. Names are not written to UFO or Glyphs files.
+- **Whole shapes:** the panel has **Position and size** (X and Y of the bottom left corner, Turn, W, H, Slant) and six align buttons. **More** has the point X and Y refer to, Distribute and what to align to, Combine, Transform, Fit Curve and Dimensions.
+- **Below that:** **Fill** (text colour and colour layers), **Stroke**, **Corners** (type a radius to round them, or pick a drawn corner part) and **Effects**; then Spacing, Glyph, Anchors and **Font tech**.
+- **Nothing selected:** the panel has Spacing with **Same as** (the spacing of the closest letter, such as m for n) and **Centre**, then Glyph, Anchors, Colour, Guides, **In a word** and Font tech. Effects, Transform, Image, Background and the rest are under **More** at the bottom.
+- **On the canvas:** drag the circle under a sidebearing line to change that side; the numbers show the left and right sidebearings and the width. Selected shapes have a box with handles and their size, and a single selected point shows its kind and place.
+- **Changes go to**, under the panel's title, is **All masters** unless you pick **This master**: with All masters, moving, sizing, turning or aligning also moves the matching points of every compatible master.
+- **Points:** with some of a shape's points selected, the right panel has **Point** (Corner or Smooth, X and Y, the handle lengths, Match both handles, Make first point), **Curve** (a **Tightness** slider, which with one point picked sets the curves either side of it, Smoother for super-smooth, Even out for Harmonize, Straighten), **Corners** (**Round** rounds the corners of that path; the list puts a corner part on the picked point), **Path** (Clean up, Fix direction, Points at extremes, Reverse, Open here, Join ends, Round to units, Remove overlap) and **Measure**, which gives the thickness at one point and compares it with letters that share its stems and arches. **Effects** and **Font tech** follow; **Align**, **Distribute**, spacing, the glyph's details, anchors and the Fit Curve range and presets are under **More**.
+- **Shape names:** with one whole shape selected, double-click the panel's title to name it, such as Crossbar, or double-click it (or press F2) under its layer in the **Layers** tab. The name is the same in every master. A font with a named shape is saved in file format 49, which older versions of Kernest can't open; remove the names to save it as before. Join, Cut out and Remove overlap give each new outline the name of the shape most of its points came from. Names are not written to UFO or Glyphs files.
+- **View** also has **Ascender line**, which is off at first.
 - **View** has three presets. **Clean** leaves the filled letter and its neighbours, **Drawing** adds points, lines, guides, anchors, notes, background and picture, and **Everything** switches all of them on. Each single switch is still there.
 
 Each tool has a one-letter shortcut:
 
 | Tool | Key | What it does |
 |---|---|---|
-| Select | V | Click or drag to select nodes; drag to move them. Shift+V switches to lasso selection and back. |
+| Select | V | Click or drag to select points; drag to move them. Shift+V switches to lasso selection and back. |
 | Pen | P | Click to add corner points, drag to add curve points. Click the first point to close the path. |
-| Pencil | Shift+P | Draw freehand; when you let go the stroke becomes a path with few nodes. End near the start to close it. |
+| Pencil | Shift+P | Draw freehand; when you let go the stroke becomes a path with few points. End near the start to close it. |
 | Rectangle | F | Drag to draw a rectangle. |
 | Ellipse | Shift+E | Drag to draw an ellipse. |
 | Knife | E | Drag a line across the outline to cut paths where it crosses. |
@@ -294,28 +300,28 @@ Each tool has a one-letter shortcut:
 | Zoom | Z or hold Ctrl+Space | Click to zoom in 2×, Alt+click to zoom out. Drag a rectangle to fill the view with it. Holding Ctrl+Space switches to it until you let go. The zoom value stays between 20 and 40000 points. |
 
 **Editing an outline with the Pen and shape tools.** When you aren't in the middle of a new path:
-- Click a segment to add a node there. Shift+click puts it at the nearest extreme or inflection.
-- Click a node to open the path at that node.
+- Click a segment to add a point there. Shift+click puts it at the nearest extreme or inflection.
+- Click a point to open the path at that point.
 - Hold Space while dragging out a new point to move the point itself.
 - With the Select tool, drag the end of an open path onto another end to join them.
-- With one node selected, Shift+Delete breaks the path there and keeps the node. With neighbouring nodes selected, it takes out the segment between them, as Alt+Delete does.
-- Ctrl+Alt+arrows move nodes and stretch their handles in proportion. On the handle of a smooth node, the opposite handle mirrors its length and angle.
+- With one point selected, Shift+Delete breaks the path there and keeps the point. With neighbouring points selected, it takes out the segment between them, as Alt+Delete does.
+- Ctrl+Alt+arrows move points and stretch their handles in proportion. On the handle of a smooth point, the opposite handle mirrors its length and angle.
 - With Rectangle or Ellipse, Alt draws from the centre, Shift keeps it square, and a click without dragging asks for the width and height.
 
-**Italic masters.** With an italic angle set in Font settings › Masters and axes, the advance box leans, and the sidebearings (here, in the glyph list, in metrics keys and on export) are measured along the slant, crossing the edges at half the x-height. With two nodes selected, the info bar also shows their distance across the slant.
+**Italic masters.** With an italic angle set in Font settings › Masters and axes, the advance box leans, and the sidebearings (here, in the glyph list, in metrics keys and on export) are measured along the slant, crossing the edges at half the x-height. With two points selected, the info bar also shows their distance across the slant.
 
-**Pencil (Shift+P).** Drag to draw; the raw stroke shows while you draw. When you let go, Kernest fits the stroke with as few nodes as it can: straight stretches become lines, sharp turns stay corners, and the rest becomes smooth curves that stay within 1.5 screen pixels of what you drew (never tighter than 1.5 units). A stroke that ends within 12 screen pixels of its start closes. Curves that turn far are split at their extremes, with level handles there, so a drawn circle comes out as four or five smooth nodes at its top, bottom and sides. Strokes shorter than a few units draw nothing, pen pressure is ignored, and Esc cancels a stroke in progress. The new path is selected, so you can adjust it at once, and Ctrl+Z removes it.
+**Pencil (Shift+P).** Drag to draw; the raw stroke shows while you draw. When you let go, Kernest fits the stroke with as few points as it can: straight stretches become lines, sharp turns stay corners, and the rest becomes smooth curves that stay within 1.5 screen pixels of what you drew (never tighter than 1.5 units). A stroke that ends within 12 screen pixels of its start closes. Curves that turn far are split at their extremes, with level handles there, so a drawn circle comes out as four or five smooth points at its top, bottom and sides. Strokes shorter than a few units draw nothing, pen pressure is ignored, and Esc cancels a stroke in progress. The new path is selected, so you can adjust it at once, and Ctrl+Z removes it.
 
 - **Moving points:**
   - arrow keys nudge the selection by 1 unit, Shift+arrows by 10 and Ctrl+arrows by 100 (change these steps in Font settings › Font tech › Keyboard increments);
   - **Alt**+arrows, and dragging with **Alt** held, move the selected points without their handles;
-  - Enter, or double-clicking a node, switches between smooth and corner;
-  - **Delete** removes them and keeps the shape: the curve between the nodes on either side is refitted to the old outline, keeping the direction it leaves and arrives in (a straight line where everything removed was straight). Removing the end of an open path shortens it. Selected handles, and paths with quadratic curves, are deleted without refitting;
-  - **Alt+Delete** removes the segments whose two nodes are selected (click a segment to select both): a closed path opens there and an open path splits in two. With no whole segment selected, it deletes the nodes without refitting.
+  - Enter, or double-clicking a point, switches between smooth and corner;
+  - **Delete** removes them and keeps the shape: the curve between the points on either side is refitted to the old outline, keeping the direction it leaves and arrives in (a straight line where everything removed was straight). Removing the end of an open path shortens it. Selected handles, and paths with quadratic curves, are deleted without refitting;
+  - **Alt+Delete** removes the segments whose two points are selected (click a segment to select both): a closed path opens there and an open path splits in two. With no whole segment selected, it deletes the points without refitting.
 - **Duplicating by dragging:** hold **Alt** while dragging whole selected paths or components (double-click the outline to select a path) and a copy stays where they were; the selection moves on. The cursor shows a plus while Alt is held over such a selection. With only some points of a path selected, Alt-dragging moves them without their handles instead.
 - **Drawing with modifiers:** while dragging out handles with the Draw tool, hold **Alt** to move only the next segment's handle, which makes a corner. Hold **Ctrl** to keep both handles on one line while giving them different lengths.
-- **Magnetic snapping:** a node or anchor you drag snaps when it comes within a few pixels of:
-  - another node's x or y, including handles;
+- **Magnetic snapping:** a point or anchor you drag snaps when it comes within a few pixels of:
+  - another point's x or y, including handles;
   - a metric line (baseline, x-height, cap height, ascender, descender);
   - the left or right edge of the advance width, or its middle;
   - a guide.
@@ -323,12 +329,12 @@ Each tool has a one-letter shortcut:
   A red line shows what it snapped to. Hold **Ctrl** while dragging to place it freely. **Settings › Glyph editor › Snap distance** sets how close it has to come (0 turns snapping off).
 - **Selecting:**
   - Ctrl+A selects everything.
-  - Click a segment to select its two nodes; dragging it moves them with their handles. Double-click the outline to select its whole path.
-  - With one node selected, **Tab** and **Shift+Tab** go to the next and previous node along the path. They wrap around a closed path and stop at the ends of an open one.
+  - Click a segment to select its two points; dragging it moves them with their handles. Double-click the outline to select its whole path.
+  - With one point selected, **Tab** and **Shift+Tab** go to the next and previous point along the path. They wrap around a closed path and stop at the ends of an open one.
 - **Line to curve:** **Alt**+click a straight segment to turn it into a curve, with handles at a third and two thirds of its length. The outline doesn't change until you pull the handles.
-- **Super-smooth nodes:** press Alt+Shift+Enter, or Shift+double-click a node, to make the selected nodes super-smooth (G2) or turn them back into smooth nodes. A super-smooth node has a star marker. Kernest keeps it on the line between its handles at the point where the curvature is the same on both sides, so the curve flows through it with no jump in curvature. It moves there whenever its handles change, after the edit is made. Only nodes between two curves can be super-smooth. In a .glyphs file they are saved as smooth nodes at that position.
-- **Harmonize** (Path menu, Ctrl+Shift+H) moves the selected smooth nodes, or every smooth node when none are selected, to that same point once. Nodes next to a straight line, at an inflection (where the curve changes direction) or on a flat side are left as they are.
-- **Lasso selection:** to select along a free-form shape, hold the Select tool (or right-click it) and choose **Lasso Select**, or press Shift+V; the toolbar icon shows which one is on. Draw around the nodes, anchors and components you want. Where the lasso crosses itself, the parts it loops over twice are left out.
+- **Super-smooth points:** press Alt+Shift+Enter, or Shift+double-click a point, to make the selected points super-smooth (G2) or turn them back into smooth points. A super-smooth point has a star marker. Kernest keeps it on the line between its handles at the point where the curvature is the same on both sides, so the curve flows through it with no jump in curvature. It moves there whenever its handles change, after the edit is made. Only points between two curves can be super-smooth. In a .glyphs file they are saved as smooth points at that position.
+- **Harmonize** (Path menu, Ctrl+Shift+H) moves the selected smooth points, or every smooth point when none are selected, to that same point once. Points next to a straight line, at an inflection (where the curve changes direction) or on a flat side are left as they are.
+- **Lasso selection:** to select along a free-form shape, hold the Select tool (or right-click it) and choose **Lasso Select**, or press Shift+V; the toolbar icon shows which one is on. Draw around the points, anchors and components you want. Where the lasso crosses itself, the parts it loops over twice are left out.
 - **Adding and removing:** with either shape, Shift+drag adds to the selection and Ctrl+drag takes away from it. Alt+drag uses the other shape for that one drag.
 - **Zoom:** Ctrl+= and Ctrl+- zoom in and out, and Ctrl+0 fits the glyph to the window.
 - **Components** (Ctrl+Shift+C): add another glyph as a component. Kernest won't let a glyph contain itself.
@@ -342,14 +348,14 @@ Each tool has a one-letter shortcut:
 - **Clipboard:** Ctrl+X, Ctrl+C and Ctrl+V cut, copy and paste paths and components, including between glyph tabs.
 - **Sidebearings and width:** edit the left sidebearing, advance width and right sidebearing in the **Spacing** section of the panel on the right.
 - **Measuring in the panel on the right:**
-  - **One node:** type its X and Y.
-  - **One handle:** X and Y, plus **ΔX** and **ΔY** from its node and its **Length**. A length you type keeps the handle's direction.
+  - **One point:** type its X and Y.
+  - **One handle:** X and Y, plus **ΔX** and **ΔY** from its point and its **Length**. A length you type keeps the handle's direction.
   - **Two points:** the distance between them (⟷), such as a stem width, with its ΔX and ΔY.
-  - **Several points:** X and Y refer to a point of the selection's box. Pick it in the 3×3 grid, which is the same choice as the Transform panel's origin. Typing a value moves the whole selection. **W** and **H** are the selection's width and height: typing a size scales it from that same point, so with the left point picked the left edge stays put. Handles of selected nodes scale with them. The panel also counts what is selected, such as "12 nodes · 3 paths".
+  - **Several points:** X and Y refer to a point of the selection's box. Pick it in the 3×3 grid, which is the same choice as the Transform panel's origin. Typing a value moves the whole selection. **W** and **H** are the selection's width and height: typing a size scales it from that same point, so with the left point picked the left edge stays put. Handles of selected points scale with them. The panel also counts what is selected, such as "12 points · 3 paths".
   - In any of these fields, ↑ and ↓ step the value by 1, and by 10 with Shift. Every number field also takes arithmetic: `300+20`, or `+10`, `*2` and `/2` to change the current value. A leading minus is a negative number.
 - **Path › Correct Path Direction** (Ctrl+Shift+R): makes outer contours run counter-clockwise and counters (holes) clockwise, which is what the compiler expects. It also orders contours left to right, with each counter right after its outline.
 - **Path › Add Extremes:** adds points where curves reach their horizontal and vertical extremes, on cubic and quadratic (TrueType) curves. It works on the selected paths, or on all paths if none is selected.
-- **Inflections:** an inflection is where a curve changes the direction it bends, as in the middle of an S. **View › Show Inflections** marks each one with a small orange diamond. **Path › Add Nodes at Inflections** adds a node there without changing the outline, on the selected paths or on all of them. Like Add Extremes, it works across all compatible masters. Quadratic (TrueType) curves never have inflections.
+- **Inflections:** an inflection is where a curve changes the direction it bends, as in the middle of an S. **View › Show Inflections** marks each one with a small orange diamond. **Path › Add Points at Inflections** adds a point there without changing the outline, on the selected paths or on all of them. Like Add Extremes, it works across all compatible masters. Quadratic (TrueType) curves never have inflections.
 - **Every master at once:** when a glyph's masters are compatible, both path commands work out the change on the master you're editing and make the same change in every master and intermediate layer, so the glyph stays compatible.
 - **Path › Remove Overlap:** merges overlapping or touching contours of the layer you're editing into one outline (only that layer, so do it in every master to keep them compatible, or let export do it).
 - **Metrics keys:** type a key instead of a number in the LSB, Width or RSB field to make it follow another glyph:
@@ -372,9 +378,9 @@ Every edit can be undone with **Ctrl+Z** and redone with **Ctrl+Y**. **Each glyp
 
 ### Intermediate and alternate layers
 
-Every master's layers are listed (another master's open from that master), and the eye beside a layer draws it over the canvas. Drag intermediate, alternate or backup layers to reorder them within their master, and drop a backup on its master to use it. **Ctrl+click** marks several, to show together or to remove marked backups. Drag the corner of the list to resize it. In **Shapes**, drag rows to reorder and click a name to select it on the canvas (**Ctrl** adds).
+Every master's layers are listed (another master's open from that master), and the eye beside a layer draws it over the canvas. Drag intermediate, alternate or backup layers to reorder them within their master, and drop a backup on its master to use it. **Ctrl+click** marks several, to show together or to remove marked backups. The eye shows on the row you point at. Under the layer you're drawing are its shapes: drag rows to reorder and click a name to select it on the canvas (**Ctrl** adds).
 
-In the **Layers** list, **Only this master** hides the other masters and **Hide backups** hides backup layers. With a backup layer open, **Backup name** renames it.
+In the **Layers** list, **Only this master** hides the other masters and **+ › Hide backups** hides backup layers. With a backup layer open, **Backup name** renames it. The **Background** row opens **Send shape**, **Swap**, **Edit** and **Clear**.
 
 Use the **Layers** list in the left panel to switch between the master's own layer and the glyph's extra layers; **+** above the list adds new ones, and the selected layer's own actions (Move…, Ranges…, Paint…, Remove) appear below them.
 
@@ -397,7 +403,7 @@ Use the **Layers** list in the left panel to switch between the master's own lay
 ### Smart components
 
 A smart glyph is a component that stretches: each glyph that uses it sets its own values on the smart glyph's axes. For example, one `_stem` can be the stems of H, I and L at different heights.
-Open a part whose name starts with `_part.` or `_smart.` and choose **Make it stretch** (or **Smart…** in the layer menu of any other glyph). The canvas shows the part at both ends of a property, such as **Short** and **Tall**, and what Kernest makes **In between**. Click an end to draw it; **Draw it** adds an end that's missing, and **Back to the stretch view** returns. The right panel has a **Try it** slider with **From** and **To** for each property, **+ Property**, the glyphs that use the part, and under **Expert** the full smart settings. Use the glyph as a component (**Add Component**), and set its values with the sliders under **Stretch** in the panel on the right.
+Open a part whose name starts with `_part.` or `_smart.` and choose **Make it stretch** (or **Smart…** in the layer menu of any other glyph). The **Parts** tab lists its shapes and properties, and the canvas shows the part at both ends of a property, such as **Short** and **Tall**, and what Kernest makes **In between**. Click an end to draw it; **Draw it** adds an end that's missing, and **Back to the stretch view** returns. The right panel has a **Try it** slider with **From** and **To** for each property, **+ Property**, the glyphs that use the part, and under **Expert** the full smart settings. Use the glyph as a component (**Add Component**), and set its values with the sliders under **Stretch** in the panel on the right.
 
 The full settings (**Expert**) work like this:
 
@@ -419,35 +425,35 @@ Poles must match the master layer point for point. On export, smart components b
 
 Small glyphs placed onto an outline, so a serif, an ink trap or a decorative stroke is drawn once and reused everywhere. They stay live: the outline keeps its own points, and Kernest draws the components onto it wherever it's shown or exported. Change the component glyph and every place that uses it follows.
 
-Right-click an on-curve node and choose:
+Right-click an on-curve point and choose:
 
-- **Add Corner Component…:** a `_corner.name` glyph replaces the corner at that node. Draw the corner as an open path whose first point lies on the y axis above the origin and whose last point lies on the x axis, the origin being the corner (as in Glyphs; `origin`, `left` and `right` anchors work as in Glyphs too). Kernest turns, shears and slides it to fit the strokes either side of the node exactly as Glyphs does, so corner glyphs made in Glyphs place the same.
-- **Add Cap Component…:** a `_cap.name` glyph replaces the segment from the node to the next one, such as the end of a stem. Draw the cap as an open path from its first point to its last, both on the baseline, bulging upwards; Kernest stretches it to fit between the two nodes, pointing out of the shape.
-- **Add Segment Component…:** a `_segment.name` glyph replaces the segment from the node to the next one: a wave, a zigzag. Its path runs from its first point to its last (or from its `start` to its `end` anchor), is stretched to the segment's length and, on a curve, bent to follow it.
+- **Add Corner Component…:** a `_corner.name` glyph replaces the corner at that point. Draw the corner as an open path whose first point lies on the y axis above the origin and whose last point lies on the x axis, the origin being the corner (as in Glyphs; `origin`, `left` and `right` anchors work as in Glyphs too). Kernest turns, shears and slides it to fit the strokes either side of the point exactly as Glyphs does, so corner glyphs made in Glyphs place the same.
+- **Add Cap Component…:** a `_cap.name` glyph replaces the segment from the point to the next one, such as the end of a stem. Draw the cap as an open path from its first point to its last, both on the baseline, bulging upwards; Kernest stretches it to fit between the two points, pointing out of the shape.
+- **Add Segment Component…:** a `_segment.name` glyph replaces the segment from the point to the next one: a wave, a zigzag. Its path runs from its first point to its last (or from its `start` to its `end` anchor), is stretched to the segment's length and, on a curve, bent to follow it.
 
 The **Corner components** section of the panel on the right lists them. Pick another glyph, set **Width %** and **Height %**, line a corner up with the outgoing stroke (◁), the incoming stroke (▷) or halfway (◁▷), flip it (⇋), or for a cap tick **Fit to stroke width** so its height scales with its width. **×** removes one; **Decompose** turns all of the glyph's components into outline, in every master. Markers on the canvas show where they sit.
 
-**Extra nodes.** Where two closed paths cross, such as a crossbar running into a stem, there is no node to put a corner on until the overlap is removed. Turn on **View › Show Extra Nodes** to mark those crossings with small circles, then right-click one › **Add Corner Component…**, for example to cut an ink trap into the joint. The overlap stays in your drawing: wherever the glyph is drawn or exported, the two paths are merged first and the corner is fitted at the crossing. A corner on an extra node is kept as long as those two segments still cross; if they no longer do, it's left out. In `.glyphs` files it's stored the way Glyphs refers to a crossing, `origin = (path, node, path, node)` (the nodes ending the two segments).
+**Extra points.** Where two closed paths cross, such as a crossbar running into a stem, there is nowhere on the outline to put a corner until the overlap is removed. Turn on **View › Show Extra Points** to mark those crossings with small circles, then right-click one › **Add Corner Component…**, for example to cut an ink trap into the joint. The overlap stays in your drawing: wherever the glyph is drawn or exported, the two paths are merged first and the corner is fitted at the crossing. A corner on an extra point is kept as long as those two segments still cross; if they no longer do, it's left out. In `.glyphs` files it's stored the way Glyphs refers to a crossing, `origin = (path, node, path, node)` (the points ending the two segments).
 
-A component is added to the same node in every master and intermediate layer, and masters whose components differ are reported as incompatible. Corner components in Glyphs files stay live; Save As .glyphs writes Kernest's corner components as Glyphs corner components. Cap and segment components from Glyphs files are reported as left out (they work differently there), and Kernest's own caps and segments are written into the outline in a `.glyphs` copy.
+A component is added to the same point in every master and intermediate layer, and masters whose components differ are reported as incompatible. Corner components in Glyphs files stay live; Save As .glyphs writes Kernest's corner components as Glyphs corner components. Cap and segment components from Glyphs files are reported as left out (they work differently there), and Kernest's own caps and segments are written into the outline in a `.glyphs` copy.
 
 ### Path tools and filters
 
 **Extrude** now keeps only the side of the block; tick **Don't subtract the original** to keep the drawing in the result.
 
-The **Path** menu and the node right-click menu reshape existing outlines. Each change is one undoable step.
+The **Path** menu and the point right-click menu reshape existing outlines. Each change is one undoable step.
 
 - **Knife (E):** drag a line across the outline. Every path the line *crosses* is cut at the crossings and split into separate closed paths; a line that stays inside a shape does nothing. Press Esc to cancel mid-drag.
-- **Open Corner:** splits the selected corner node into two, opening the path there.
-- **Reconnect Nodes / Connect Nodes:** joins the open ends back together (Reconnect merges a corner you opened; Connect draws a segment between two selected end points).
+- **Open Corner:** splits the selected corner point into two, opening the path there.
+- **Reconnect Points / Connect Points:** joins the open ends back together (Reconnect merges a corner you opened; Connect draws a segment between two selected end points).
 - **Close Open Paths:** closes every open path in the layer.
-- **Make Node First:** rotates a closed path so the selected node becomes its first point (useful for matching point order between masters).
+- **Make Point First:** rotates a closed path so the selected point becomes its first point (useful for matching point order between masters).
 - **Reverse Selected Contours:** flips the direction of the selected paths.
-- **Tidy up Paths (Ctrl+Shift+T):** removes redundant points, such as a node that sits exactly on a straight line between its neighbours.
+- **Tidy up Paths (Ctrl+Shift+T):** removes redundant points, such as a point that sits exactly on a straight line between its neighbours.
 - **Round Coordinates:** rounds every point to whole font units.
-- **Correct Path Direction (Ctrl+Shift+R)**, **Add Extremes** and **Add Nodes at Inflections** are described under Editing a glyph above; they work across all compatible masters.
+- **Correct Path Direction (Ctrl+Shift+R)**, **Add Extremes** and **Add Points at Inflections** are described under Editing a glyph above; they work across all compatible masters.
 
-Choose a filter from the **Filter** menu or the **Effects** section of the panel on the right and it opens in the panel. The letter shows the result, with the old shape as a dashed line, while you move the sliders. **Apply to** picks the selected paths (Round corners and Offset), this glyph, or the glyphs picked in the Glyphs screen; **Changes go to** picks this master or all masters. **Apply** changes the outline as one undo step and **Cancel** or Esc leaves it. **Repeat** runs the last filter again, and **More…** holds Transformations, Transform Metrics, Interpolate with Background and plug-in filters. The filters are:
+Choose a filter from the **Filter** menu or the **Effects** section of the panel on the right and it opens in the panel. The letter shows the result, with the old shape as a dashed line, while you move the sliders. **Apply to** picks the selected paths (Round corners and Offset), this glyph, or the glyphs picked in the Glyphs screen; **Changes go to**, above the effects, picks this master or all masters. **Keep size and spacing** (on to start with) fits the result back into the letter's old height and width, so the space on each side stays as it was; turn it off to let an effect such as Offset or Extrude make the letter bigger. It doesn't apply to Make stroke, Transformations, Transform Metrics or Interpolate with Background. Below are **Stroke › Draw with a pen** and **Combine** (**Join**, **Cut out**, **Overlap**). **Apply** changes the outline as one undo step and **Cancel** or Esc leaves it. **Repeat** runs the last filter again, and **More…** holds Transformations, Transform Metrics, Interpolate with Background and plug-in filters. The filters are:
 
 - **Round Corners…:** rounds every corner by a radius you set.
 - **Offset Curve…:** grows or shrinks the outline by a horizontal and vertical offset (make a stroke, or thin a shape).
@@ -465,18 +471,18 @@ Choose a filter from the **Filter** menu or the **Effects** section of the panel
 
 ### Strokes and pen points
 
-A path can be drawn with a pen instead of being filled: an open stroke for a monoline design, or a closed path drawn as a ring. Select a path (any of its nodes) and use **Stroke** in the panel on the right. **Stroke** is at the top of the panel when the whole path is selected.
+A path can be drawn with a pen instead of being filled: an open stroke for a monoline design, or a closed path drawn as a ring. Select a path (any of its points) and use **Stroke** in the panel on the right. **Stroke** is at the top of the panel when the whole path is selected.
 
-- **Draw with a stroke:** with the Pen tool on, turn on **Draw new paths with a stroke** in the right panel and set **Width**, **Height**, **Join** and the caps. Each new path is drawn with them, and changing them also changes the path you are still drawing. Turned off, the pen draws outlines as before. (Hidden for **New to type design**.)
+- **Draw with a stroke:** with the Pen tool on, turn on **Stroke › Draw with a pen** in the right panel and set **Width**, **Height**, **Join** and the caps. Each new path is drawn with them, and changing them also changes the path you are still drawing. Turned off, the pen draws outlines as before. (Hidden for **New to type design**.)
 - **Stroke this path** gives it a 40-unit stroke. The editor then draws the stroke's outline, with the path itself as a thin line through it that you edit as usual.
 - **Width** is how thick upright strokes are and **Height** how thick level ones are; **Height same as width** gives a round pen again.
 - **Position:** where the path sits in the stroke: **Left** (the path is the stroke's left edge, as the path runs), **Centre**, **Right**, or any value from −100 to 100.
 - **Join** and **caps:** joins are miter, round or bevel. Caps (open paths, one for each end) are flat, round, square, round inset (the round tip stops at the end point), or cut along an axis through the end point: **Aligned to axis** picks level or upright, whichever is nearer a square cut.
 - **Fill** (closed paths): fills the inside too, so only the outer edge of the stroke shows.
-- **Pen points** change the pen along the path. **Add pen point** puts one on the selected node, or partway along a segment; **Place on path** moves it anywhere (2 is the second node, 2.5 halfway to the third). Each has a **Pen width**, **Pen height**, **Angle** (turns the pen, which shows when width and height differ), **Position**, and **Progression in** / **out** (0 changes evenly; towards -1 the change stays close to the point, towards 2 the point's pen is held far along the segment). The pen changes from one point to the next, through any nodes between them. An open path's ends keep the stroke's settings unless they have a point of their own; on a closed path, a single point sets the pen for the whole path. The diamonds on the canvas are the pen points; click one to edit it.
+- **Pen points** change the pen along the path. **Add pen point** puts one on the selected point, or partway along a segment; **Place on path** moves it anywhere (2 is the second point, 2.5 halfway to the third). Each has a **Pen width**, **Pen height**, **Angle** (turns the pen, which shows when width and height differ), **Position**, and **Progression in** / **out** (0 changes evenly; towards -1 the change stays close to the point, towards 2 the point's pen is held far along the segment). The pen changes from one point to the next, through any points between them. An open path's ends keep the stroke's settings unless they have a point of their own; on a closed path, a single point sets the pen for the whole path. The diamonds on the canvas are the pen points; click one to edit it.
 - **Expand Outline** turns every stroked path of the glyph into ordinary outlines, in all masters at once. **Remove stroke** fills the path again.
 
-The stroke settings apply to the same path in every master and intermediate layer, so the masters stay compatible; each master keeps its own width (and pen-point widths), which interpolate. A stroke's outline always has the same structure for the same path, whatever the width, so a thin and a heavy master interpolate in a variable font. Masters whose strokes differ in join, caps, fill, where pen points sit (which segment, or on a node) or smooth nodes are reported as incompatible.
+The stroke settings apply to the same path in every master and intermediate layer, so the masters stay compatible; each master keeps its own width (and pen-point widths), which interpolate. A stroke's outline always has the same structure for the same path, whatever the width, so a thin and a heavy master interpolate in a variable font. Masters whose strokes differ in join, caps, fill, where pen points sit (which segment, or on a point) or smooth points are reported as incompatible.
 
 Strokes are expanded to outlines when you export (TTF, OTF, WOFF2, variable fonts) and when you export UFO sources. Inner corners can leave small overlaps; static exports remove overlaps, and variable fonts allow them. Strokes are read from and written to .glyphs files (versions 2 and 3) as Glyphs' own stroke attributes and pen points; brushes are kept in the layer's user data.
 
@@ -498,9 +504,9 @@ The **Pixel** tool (X) draws a glyph out of components of a glyph named `pixel`,
 
 A **mask** is a path that cuts away from the shapes drawn before it, like a stencil, without changing their outlines. Use it to notch a stem or trim a serif while keeping both shapes editable.
 
-- Open **Shapes**, under **Layers** in the left panel. It lists the layer's paths and components in drawing order, top drawn first.
+- In the **Layers** tab, the rows under your layer are its shapes. The tree lists the layer's paths and components in drawing order, top drawn first.
 - Select a path and tick **Mask** to make it a mask: it then cuts every shape above it in the list (the shapes drawn before it), and the editor shows it as a dashed outline with the cut-away area greyed.
-- **↑** and **↓** move the selected shape. With **All masters** ticked, the same move happens in every master and intermediate layer, so the glyph stays compatible.
+- **↑** and **↓** move the selected shape. With **Reorder in all masters** ticked, the same move happens in every master and intermediate layer, so the glyph stays compatible.
 - The Mask setting applies to the same path in every master. Masters with different masks are reported as incompatible.
 
 Masks are applied when you export (fonts and UFO sources); the exported glyph has the cut outline and no mask. Save As .glyphs keeps masks, and Glyphs shows them as its own masks.
@@ -515,7 +521,15 @@ Masks are applied when you export (fonts and UFO sources); the exported glyph ha
 
 ### Hints and pixel preview
 
-Choose **Font tech** at the bottom of the panel on the right, or take the TrueType hint tool. Set **Hints** to **Automatic**, **By hand** or **Off**; by hand, pick points and use **+ Stem**, **+ Snap** or **+ More**, with the preview size, rendering and hinted samples below. The same panel holds PostScript hints, the pixel preview, the pixel tool, PNG and SVG pictures and curve compatibility. Cards beside the letter show it at 12, 16, 24 and 48 px as an export hints it. **Done** returns to drawing.
+Choose **Font tech** at the bottom of the panel on the right, or take the TrueType hint tool. The letter is shown with its hinted pixels, with cards beside it at 12, 16, 24 and 48 px as an export hints it. The panel has:
+
+- **Hints** — **Automatic**, **By hand** or **Off**. By hand, the hints are listed and named on the letter (such as **Stem 90**), and you pick points and use **+ Stem**, **+ Snap** or **+ More**, which also switches between up-and-down (Y) and sideways (X) hints.
+- **At one size** — **Size** is the preview size; **Shift** moves the picked points at that size alone.
+- **Drawing mode** — Grayscale, ClearType or DirectWrite; **Compare** lays the unhinted outline over the pixels.
+- **Pixel letters** and **Pictures in the font** — **+ Bitmap size** (the **Bitmaps and SVG** list), **+ Pixel tool**, **+ PNG** and **+ SVG**.
+- **Curve compatibility**, and under **More** the preview text, **Autohint glyph**, **Remove hints**, the hinting preview, PostScript hints and the pixel preview.
+
+**Done** returns to drawing.
 
 - **PostScript hints:** the section lists the glyph's hints. With no manual hints, Kernest derives them automatically from the master's stems, draws them faintly on the canvas and shows their count. **+ Horizontal**, **+ Vertical** and **+ Ghost** add hints; each has a direction, position and width. A width of 0 makes a *ghost hint* that marks a single edge — the button beside it picks which edge (top/bottom for horizontal hints, right/left for vertical ones). Manual hints replace the automatic ones for that glyph, and hint bands are drawn across the advance on the canvas. Every change is one undoable step.
 - **Pixel preview:** shows text at real pixel sizes, with **Hinted** and **Unhinted** columns side by side. Type a test string (it starts with the current glyph's character) and comma-separated sizes (12, 16 and 24 by default; 1–512 pixels). The hinted side uses the same TrueType hinting as the export, so zone and stem changes show up right away; the unhinted side stays the same. If hinting can't be applied — for example a mistake in the control instructions — the panel says why and the hinted side falls back to the unhinted outlines.
@@ -526,12 +540,12 @@ Choose **Font tech** at the bottom of the panel on the right, or take the TrueTy
 
 Drag a guide's round knob to move it, or drag its line elsewhere to turn it (Shift for 15° steps). **Alt+drag** drops a copy. With a guide selected, **Lock angle** stops it turning; a layer's guide can **move with** the left, right or both sidebearings when spacing changes; a master's guide can be limited to **Only in glyphs** (names separated by spaces, `*` for any text). **View › Metric names** hides the names on the metric lines.
 
-With a guide selected, **Tab** and **Shift+Tab** move to the next or previous guide and the arrow keys move it (Shift for larger steps). Double-click its round knob to turn it by 90°. With two nodes selected, right-click and choose **Add Guide Through These Nodes**.
+With a guide selected, **Tab** and **Shift+Tab** move to the next or previous guide and the arrow keys move it (Shift for larger steps). Double-click its round knob to turn it by 90°. With two points selected, right-click and choose **Add Guide Through These Points**.
 
 A guide is a straight reference line to align stems, serifs or whole glyphs against. A guide belongs either to the layer you're editing or to the master: a **global** guide is drawn in every glyph of that master, so one baseline or cap-height guide serves the whole font. Global guides are drawn in a different colour from local ones.
 
 - **Add:** right-click the canvas and choose **Add Horizontal Guide** or **Add Vertical Guide**, or drag from the strip at the left or top edge of the canvas into the glyph. Dropping back on the strip cancels.
-- **Move:** drag a guide to slide it. While you drag a node near a guide, the node snaps onto it.
+- **Move:** drag a guide to slide it. While you drag a point near a guide, the point snaps onto it.
 - **Edit:** double-click a guide to open its panel: position (X, Y), angle, a name, and a lock. A locked guide can't be dragged until you unlock it.
 - **Make global / Make local** in the panel moves the guide between the layer and the master, keeping its position, angle, name and lock.
 - **Measure** in the panel makes it a **measurement guide**: wherever it crosses the outline (components included) a small square is drawn, with the distance between each pair of crossings, as with the Measure tool. Unlike the tool, a measurement guide keeps showing its numbers whatever tool is active, as long as guides are shown. A global measurement guide measures every glyph of its master. Measurement guides are kept in Glyphs files (`showMeasurement`).
@@ -559,9 +573,9 @@ Place a scan or a sketch behind a glyph to trace it.
 
 - **Glyph › Add Image…** picks a PNG, JPEG or GIF file. The image sits behind the outline at its own size; drag it to move it (unless it's locked).
 - **Drop image files on the Glyphs tab** to place many at once, in the current master. A file named after a glyph (`a.png`, `a.ss01.jpg`) goes to that glyph, wherever you drop it; a single file with any other name goes to the cell (or List row) you drop it on, which lights up as you drag. A picture more than twice the em tall or wide is scaled down to fit between the descender and the ascender. Files that aren't PNG, JPEG or GIF, are over 50 MB, or belong to locked glyphs are listed and left out. The whole drop is one undo step.
-- Click a placed picture, or its row under **Layers**, and it gets its own panel: position, size and angle, buttons that line it up with the glyph, **Fade** to make it fainter or stronger, **Lock in place**, crop, replace and remove, and the note tools. A bar above the picture has **Fit to cap height**, **Crop**, **Lock**, **Fade** and **Remove**. Under the layers, **Send shape**, **Swap**, **Edit** and **Clear** work on the background.
+- Click a placed picture, or its row under **Layers**, and it gets its own panel: **X**, **Y**, **Turn**, **W** and **H**, buttons that line it up with the glyph, **Fade** to make it fainter or stronger, **Lock in place**, **Trace**, and the note tools. Cropping, replacing, revealing and removing it are under **More**. A bar above the picture has **Fit to cap height**, **Crop**, **Lock**, **Fade** and **Remove**. Under **Layers**, the **Background** row opens with **Send shape**, **Swap**, **Edit** and **Clear**.
 - The panel sets position (X, Y), size (W, H, in font units), rotation and lock. **Crop to glyph** shows only the part inside the glyph's width, from descender to ascender; **Reset Crop** shows all of it again. **Reveal** opens the file's folder; **Replace…** picks another file; **Remove** takes the image away.
-- **Trace to outline**, in the **Image** section (and on the picture's bar and panel once the picture is selected), adds outlines of the picture's dark shapes to the layer. It traces the part you see (crop to one letter first), where the picture stands, with points at the leftmost, rightmost, top and bottom of curves and at corners. **Detail**, in the selected picture's panel, sets how closely it follows the picture: lower is smoother with fewer points, higher keeps more of the grain. The picture stays, anything already drawn stays, and **Undo** takes the traced outlines away. It suits dark ink on light paper; expect to tidy the result, and straighten a scan that leans before tracing it (turn the picture).
+- **Trace to outline**, on the picture's bar and under **Trace** in its panel, adds outlines of the picture's dark shapes to the layer. It traces the part you see (crop to one letter first), where the picture stands, with points at the leftmost, rightmost, top and bottom of curves and at corners. **Detail**, in the selected picture's panel, sets how closely it follows the picture: lower is smoother with fewer points, higher keeps more of the grain. The picture stays, anything already drawn stays, and **Undo** takes the traced outlines away. It suits dark ink on light paper; expect to tidy the result, and straighten a scan that leans before tracing it (turn the picture).
 - Each master and layer has its own image.
 - **View › Show Image** shows or hides every image.
 
@@ -584,15 +598,21 @@ The inspector on the right follows what you select.
 
 The panel is one list of sections that fold to their title: **Position and size** (with Align and Distribute), **Combine**, Transform, Fit Curve, Dimensions, Stroke and Corner components, **Spacing**, **Glyph**, **Anchors**, Image and **Font tech** (bitmaps, SVG, hints and pixel preview). Glyph and Anchors stay reachable while something is selected, a folded Spacing still shows its numbers, and Kernest remembers which of these sections you folded.
 
-The **Parts** tab on the left shows the font's reusable pieces as pictures, in four groups: **Accents** (marks), **Building blocks** (smart parts and glyphs whose name starts with `_`), **Corners and ends** (`_corner`, `_cap`, `_segment`) and **Brushes** (`_brush`). Drag a part onto the glyph, or click it (Enter) for **Add to this glyph**, **Edit part** and **Show uses**; double-click opens it. An accent goes to its anchor; other parts land where you drop them. Corners, caps, segments and brushes go on the point you drop them on, or on the selected point. **+** creates a new part in that group.
+The **Parts** tab on the left shows the font's reusable pieces as pictures (their names without the `_part.`, `_corner.` or `_brush.` in front), with the part you have selected marked, in four groups: **Accents** (marks), **Building blocks** (smart parts and glyphs whose name starts with `_`), **Corners and ends** (`_corner`, `_cap`, `_segment`) and **Brushes** (`_brush`). Drag a part onto the glyph, or click it (Enter) for **Add to this glyph**, **Edit part** and **Show uses**; double-click opens it. An accent goes to its anchor; other parts land where you drop them. Corners, caps, segments and brushes go on the point you drop them on, or on the selected point. **+** creates a new part in that group.
 
-With one part selected, the right panel shows **Swap**, **Sits on** (its anchor, in every master), **Edit part** and **Make separate**. When it is an accent, **Build more from this** offers accented glyphs the font doesn't have yet and builds them in one step.
+With one part selected, the canvas says what the glyph is made from, the part gets a box with eight handles that scale it (Shift keeps its shape, Alt scales about its middle) and the anchor it sits on is marked. The right panel shows:
+
+- **Part** — the button swaps it, **Sits on** names its anchor (in every master), then **Edit part** and **Make separate**.
+- **Stretch** — sliders, for a part set up to stretch.
+- **Position and size** — **X** and **Y** of its lower left corner, **Turn**, **W**, **H** and **Slant**, and the align buttons. Its scale in per cent and the lock that places it by its anchors are under **More**.
+- **Build more from this** — for an accent, accented glyphs the font doesn't have yet, built in one step.
+- **Spacing** — when the glyph takes its spacing from its first part, **Follows E** (for example) and **Set by hand**, which places that part by hand and brings back the sidebearing fields.
 
 Hovering an **Align** or **Distribute** button shows the result before you click. Values apply when you press Enter or leave the field. **View › Show Sidebar**, or **Side panels** in the **View** button, hides both side panels; Kernest remembers the choice. That button also switches what the canvas shows.
 
 **Picking whole shapes.** Click inside a shape to select it; it gets handles. Drag inside a selected shape to move it. Drag from inside a shape that isn't selected to draw a selection rectangle. Drag a handle to resize (Shift keeps the proportions, Alt resizes from the centre), or drag just outside a corner to rotate (Shift turns in 15° steps). Double-click inside the shape to go back to its points. Hold Alt over another shape to see the distances to it.
 
-**Right-click** a shape, node or empty canvas for cut, copy, paste, duplicate, delete, flip, align, join, lock, anchors and guides. Right-click a tab to close it or the others.
+**Right-click** a shape, point or empty canvas for cut, copy, paste, duplicate, delete, flip, align, join, lock, anchors and guides. Right-click a tab to close it or the others.
 
 **Edit › Duplicate** (Ctrl+D) copies the selection a little to the right and below. Shift+1 fits the glyph in the window and Shift+2 fits the selection.
 
@@ -620,9 +640,9 @@ Type **/Placeholder** in the preview text (or press the **Placeholder** button) 
 
 ### Fit Curve and Dimensions panels
 
-**Fit Curve** sets how full the selected curves are. A curve segment counts as selected when both of its end points, or either of its handles, are selected. Each button moves both handles of every selected segment to that percentage of the way from its end point to the corner where the two handle lines meet: lower values give flatter, rounder curves, higher values squarer ones (a circle is about 55%). **From** and **To** set the range the eight buttons span, 55% to 85% at first; Kernest remembers them. Under the buttons the panel shows the selection's current tension, or "mixed" when the selected segments differ. Segments whose handles are parallel, point away from each other, or would only meet far beyond the segment (as on half of a two-node circle) have no usable corner and are left as they are. Each click is one undoable step.
+**Fit Curve** sets how full the selected curves are. A curve segment counts as selected when both of its end points, or either of its handles, are selected. Each button moves both handles of every selected segment to that percentage of the way from its end point to the corner where the two handle lines meet: lower values give flatter, rounder curves, higher values squarer ones (a circle is about 55%). **From** and **To** set the range the eight buttons span, 55% to 85% at first; Kernest remembers them. Under the buttons the panel shows the selection's current tension, or "mixed" when the selected segments differ. Segments whose handles are parallel, point away from each other, or would only meet far beyond the segment (as on half of a two-point circle) have no usable corner and are left as they are. Each click is one undoable step.
 
-**Dimensions** lists every master's standard stems from **Font settings › Masters**, with the master you're editing at full strength. Select two nodes and it shows the distance between them across (↔) and up and down (↕); a vertical stem that equals the distance across, or a horizontal stem that equals the distance up and down, is marked with ✓ (within half a unit). With no stems set, the panel says where to add them.
+**Dimensions** lists every master's standard stems from **Font settings › Masters**, with the master you're editing at full strength. Select two points and it shows the distance between them across (↔) and up and down (↕); a vertical stem that equals the distance across, or a horizontal stem that equals the distance up and down, is marked with ✓ (within half a unit). With no stems set, the panel says where to add them.
 
 ### Transform panel
 
@@ -636,17 +656,17 @@ The **Transform** section of the panel on the right scales, rotates, skews and m
 
 **Components.** With one component selected, the panel on the right has its X and Y, scale, rotation and skew. **Swap** changes the glyph it uses.
 
-**Aligning.** The row of align buttons lines up the selected paths, nodes, anchors and components:
+**Aligning.** The row of align buttons lines up the selected paths, points, anchors and components:
 - **Align left, centre and right** line them up horizontally; **top, middle and bottom** line them up vertically.
 - **Distribute horizontally** and **Distribute vertically** leave equal gaps between three or more of them.
 - What moves together:
-  - a path with all of its nodes selected moves as one shape;
-  - otherwise each selected node moves with its handles;
+  - a path with all of its points selected moves as one shape;
+  - otherwise each selected point moves with its handles;
   - each component and anchor moves on its own.
 - **to** picks what they line up with:
   - **Selection**: the box around the whole selection.
   - **Glyph width**: for left, centre and right, the left edge, the middle of the advance width or the right edge.
-  - **A metric line**: for top, middle and bottom, the baseline, x-height, cap height, ascender or descender. For example, select nodes, choose **x-height** and click **Align top** to put them all on the x-height.
+  - **A metric line**: for top, middle and bottom, the baseline, x-height, cap height, ascender or descender. For example, select points, choose **x-height** and click **Align top** to put them all on the x-height.
 - Each click is one step that Ctrl+Z undoes. A moved component stops following its anchors.
 
 **Boolean operations.** Three more buttons in the same row, also in the Path menu, combine closed paths:
@@ -654,14 +674,14 @@ The **Transform** section of the panel on the right scales, rotates, skews and m
 - **Subtract** takes the selected paths away from the unselected ones, for example a circle over a stem to cut a hole.
 - **Intersect** keeps only the parts where the selected paths overlap the unselected ones.
 - With nothing selected, Subtract and Intersect use the frontmost path (the last one drawn) as the selected one.
-- A path counts as selected when any of its nodes is. Each side is merged first, and only unselected paths the selected ones reach change: paths elsewhere in the glyph stay as drawn.
+- A path counts as selected when any of its points is. Each side is merged first, and only unselected paths the selected ones reach change: paths elsewhere in the glyph stay as drawn.
 - The result keeps curves and follows the usual path direction, so holes run the other way. On a compatible glyph, it applies to every master when the results still interpolate.
 - Open, locked and stroked paths, and components, take no part. If open paths were selected, Kernest says so.
 
-**Align Selection** (Path menu, Ctrl+Alt+Shift+A) lines the selected nodes, handles and anchors up on one line:
+**Align Selection** (Path menu, Ctrl+Alt+Shift+A) lines the selected points, handles and anchors up on one line:
 - It picks a vertical line when they're closer together horizontally, and a horizontal line otherwise.
 - The transform origin picks the line: the origin's column gives left, centre or right; its row gives top, middle or bottom.
-- With exactly one node and one component selected, the component moves so that its origin (its `origin` anchor, or else where the baseline starts) is on the node, and is placed by hand from then on.
+- With exactly one point and one component selected, the component moves so that its origin (its `origin` anchor, or else where the baseline starts) is on the point, and is placed by hand from then on.
 
 ### Measuring
 
@@ -677,13 +697,13 @@ While the tool is active the canvas also shows the coordinates of every point an
   - **Disable automatic alignment:** components you add from now on are placed by hand instead of by their anchors. Components already in the font keep their own setting (change one with the anchor-lock button next to its name in the panel on the right).
   - **Disable nice names:** the exported fonts keep the glyph names as they are; production names (the glyph's own or from custom glyph data) aren't used, and Export's **Use production names** is off.
 - **Master icons:** in Font settings › Masters and axes, **Icon glyph** names a glyph that is drawn, in each master, next to the master's name in the status bar of the Glyphs screen (Glyphs' "Master Icon Glyph Name" parameter). Glyphs' stock icons are kept for Save As .glyphs.
-- **View menu:** Show Nodes, Show Anchors, Show Guides, Show Background and Show Bounding Box (the rectangle around the outline) each switch their drawing on or off. So do **Show Background Nodes** (the background's points), **Show Hints** (the PostScript hint bands) and **Show Info** (the box with the selection's position and size at the top of the sidebar). With **Fill Preview** on, the glyph is filled solid while you hold the Hand or Zoom tool.
+- **View menu:** Show Points, Show Anchors, Show Guides, Show Background and Show Bounding Box (the rectangle around the outline) each switch their drawing on or off. So do **Show Background Points** (the background's points), **Show Hints** (the PostScript hint bands) and **Show Info** (the box with the selection's position and size at the top of the sidebar). With **Fill Preview** on, the glyph is filled solid while you hold the Hand or Zoom tool.
 - **Zoom and scroll:** pinch on a trackpad or Ctrl+scroll to zoom, **Ctrl+Alt+0** for Actual Size (one font unit to one screen point), and drag the bars on the right and bottom edges to scroll.
-- **View button:** **Nodes, Metrics, Anchors, Guides, Zones** and **Background** are also in the **View** button at the end of the tool bar. Kernest remembers these choices between sessions.
-- **Alignment zones** (View › Show Alignment Zones, or **Zones** in the View button) shade the master's zones (Font settings › Masters and axes) and mark nodes by height, so overshoots are easy to check:
-  - **Gold diamond:** the node sits exactly on a metric line (baseline, x-height, cap height, ascender or descender).
-  - **Ring:** the node is inside an alignment zone, as an overshoot should be.
-  - **Small warning triangle:** the node is up to 3 units outside a zone or off a metric line, which is usually a slip.
+- **View button:** **Points, Metrics, Anchors, Guides, Zones** and **Background** are also in the **View** button at the end of the tool bar. Kernest remembers these choices between sessions.
+- **Alignment zones** (View › Show Alignment Zones, or **Zones** in the View button) shade the master's zones (Font settings › Masters and axes) and mark points by height, so overshoots are easy to check:
+  - **Gold diamond:** the point sits exactly on a metric line (baseline, x-height, cap height, ascender or descender).
+  - **Ring:** the point is inside an alignment zone, as an overshoot should be.
+  - **Small warning triangle:** the point is up to 3 units outside a zone or off a metric line, which is usually a slip.
   - Hovering a mark says which it is. Brace layers use their master's zones.
 
 ## Anchors and composites
@@ -849,21 +869,21 @@ Open **Font settings** (Ctrl+I) to set:
   - **Flex hints** (off by default) write pairs of shallow curves in OTF exports, at most 20 units deep such as cupped serifs, as flex hints, so they print flat at small sizes and keep their shape when large.
   - **Control instructions:** TTFAutohint control instructions applied when exporting TrueType, one per line (for example `H point 0 yshift 0.5 @ 12`).
   - Zones and stems under **Masters and axes** guide PostScript hinting. For TrueType, ttfautohint ignores manual zones it can't use.
-  - **Manual TrueType hints** (Glyphs' TT Instructor hints: anchors, stems, align, interpolate, diagonals and deltas) are kept on each layer: a `.glyphs` file's hints come in, are saved in the `.kernest` font, and go back out with Save As .glyphs, with their node numbers adjusted for components. A delta's sizes and shifts are read and can be edited; settings Kernest doesn't read are kept as they are. Hints are attached to node numbers, so an edit that renumbers a path's nodes (adding or deleting nodes, reversing a contour, a path added in front) removes the hints on that path and says how many; Undo brings them back. Moving nodes keeps them. A font with them saves at format version 36. TTF, WOFF2 and WOFF exports compile them into each glyph's TrueType instructions (see **Manual hints in exports** below).
+  - **Manual TrueType hints** (Glyphs' TT Instructor hints: anchors, stems, align, interpolate, diagonals and deltas) are kept on each layer: a `.glyphs` file's hints come in, are saved in the `.kernest` font, and go back out with Save As .glyphs, with their point numbers adjusted for components. A delta's sizes and shifts are read and can be edited; settings Kernest doesn't read are kept as they are. Hints are attached to point numbers, so an edit that renumbers a path's points (adding or deleting points, reversing a contour, a path added in front) removes the hints on that path and says how many; Undo brings them back. Moving points keeps them. A font with them saves at format version 36. TTF, WOFF2 and WOFF exports compile them into each glyph's TrueType instructions (see **Manual hints in exports** below).
   - **TrueType Instructor (Shift+I)** places and edits these hints in the glyph editor:
-    - **Y** and **X** in its panel choose the direction: Y hints move nodes up and down, X hints move them sideways. Only that direction's hints are shown.
-    - Click a node to pick it, Shift+click to pick more (they're numbered in the order picked; click empty space to start over). Then add a hint: **Anchor** (1 node, snapped to the pixel grid), **Stem** (2 nodes, kept an even distance apart), **Align** (2 nodes: the second moves with the first), **Interpolate** (3 nodes: the first keeps its place between the other two) or **Diagonal** (4 nodes: two of one edge, then two of the other).
+    - **Y** and **X** in its panel choose the direction: Y hints move points up and down, X hints move them sideways. Only that direction's hints are shown.
+    - Click a point to pick it, Shift+click to pick more (they're numbered in the order picked; click empty space to start over). Then add a hint: **Anchor** (1 point, snapped to the pixel grid), **Stem** (2 points, kept an even distance apart), **Align** (2 points: the second moves with the first), **Interpolate** (3 points: the first keeps its place between the other two) or **Diagonal** (4 points: two of one edge, then two of the other).
     - Each hint shows as a letter on the canvas (A, S, L, I, D, and Δ for a delta). Click it to select it, then choose its **Rounding** or remove it with the × or Delete. Every change is one undo step.
-    - **Delta** (1 node) moves that node at chosen sizes only, after every other hint, to fix a pixel the hints leave out of place. It starts with a shift of an eighth of a pixel (up for Y, right for X) at the preview size, or 12 px. Select it to change each size's shift (an eighth of a pixel up to 2 pixels either way), remove a size with its ×, or **Add** another size. One delta per node and direction holds all its sizes.
-    - **Preview size** (pixels per em, 1–255; empty turns it off) draws the glyph on the canvas as a TTF export hints it at that size: its pixels on a pixel grid, with the hinted outline. It updates after every change, so you can see a hint or delta take effect.
+    - **Delta** (1 point) moves that point at chosen sizes only, after every other hint, to fix a pixel the hints leave out of place. It starts with a shift of an eighth of a pixel (up for Y, right for X) at the preview size, or 12 px. Select it to change each size's shift (an eighth of a pixel up to 2 pixels either way), remove a size with its ×, or **Add** another size. One delta per point and direction holds all its sizes.
+    - **Preview size** (**Size** in the Small sizes view; pixels per em, 1–255; empty turns it off) draws the glyph on the canvas as a TTF export hints it at that size: its pixels on a pixel grid, with the hinted outline. It updates after every change, so you can see a hint or delta take effect.
   - **Manual hints in exports:** TTF, WOFF2 and WOFF files get each hinted glyph's own TrueType program, with or without **Autohint**. With autohinting on, the glyphs you hinted by hand use your hints and every other glyph keeps the autohinter's. Per direction (Y first, then X):
-    - **Anchor** rounds the node to the pixel grid (up or down if its rounding says so). A Y anchor on a node inside an alignment zone snaps to the zone's edge, so overshoots line up with flat tops and bottoms at small sizes.
-    - **Stem** keeps the two nodes at least a pixel apart, with the distance rounded. If no earlier hint placed its first node, that node is rounded first. A stem tied to one of the master's stems uses that width at sizes where the glyph's own width is within about a pixel of it, so stems of slightly different widths come out the same.
-    - **Align** keeps the second node's distance to the first, rounded as the hint says. **Interpolate** keeps the node's place between its two reference nodes. **Diagonal** keeps a slanted stem at least a pixel wide across its edges.
-    - Nodes no hint moved follow the ones that did. Glyphs are found in the font by name, and each node by its position in the compiled outline.
-    - **Delta** moves its node by its shift at each of its sizes only, after the other hints (DELTAP1).
+    - **Anchor** rounds the point to the pixel grid (up or down if its rounding says so). A Y anchor on a point inside an alignment zone snaps to the zone's edge, so overshoots line up with flat tops and bottoms at small sizes.
+    - **Stem** keeps the two points at least a pixel apart, with the distance rounded. If no earlier hint placed its first point, that point is rounded first. A stem tied to one of the master's stems uses that width at sizes where the glyph's own width is within about a pixel of it, so stems of slightly different widths come out the same.
+    - **Align** keeps the second point's distance to the first, rounded as the hint says. **Interpolate** keeps the point's place between its two reference points. **Diagonal** keeps a slanted stem at least a pixel wide across its edges.
+    - Points no hint moved follow the ones that did. Glyphs are found in the font by name, and each point by its position in the compiled outline.
+    - **Delta** moves its point by its shift at each of its sizes only, after the other hints (DELTAP1).
     - The zones and stems the hints use become control values. A static font gets the master's (an instance between masters gets them interpolated). A variable font gets the default master's, with a `cvar` table that changes them for the other masters, so each weight keeps its own stem widths; any `cvar` the autohinter wrote is kept alongside. If the masters don't all have the same number of zones and stems (stems on the same axes), the variable font measures every stem instead.
-    - Some hints can't be compiled; the export report names the glyphs and why, and leaves those glyphs as they were (autohinted or unhinted). That happens when a hint is on a handle of a cubic curve (TrueType outlines keep only the on-curve nodes of converted curves), on a node the style's outline doesn't have, or in a glyph exported as components.
+    - Some hints can't be compiled; the export report names the glyphs and why, and leaves those glyphs as they were (autohinted or unhinted). That happens when a hint is on a handle of a cubic curve (TrueType outlines keep only the on-curve points of converted curves), on a point the style's outline doesn't have, or in a glyph exported as components.
     - A font without its own **gasp table** or the autohinter's gets the usual one, and a font without the autohinter's settings turns hinting off above the **Hinting limit** (200 pixels unless set).
     - The editor's **Pixel preview** shows the manual hints on its Hinted side too.
   - OTF exports hint every glyph's stems automatically. A master without stems (and no **Stem snap** values) still gets them: Kernest measures the typical stems from glyphs such as I, H, n and o (or, in a font without them, from all its glyphs), uses them for the hints and the stem snaps, and the export log lists the widths it measured.
@@ -932,7 +952,7 @@ A font with masks, annotations, images, interpolation curves, virtual masters or
 
 **File › Compare with Font…** opens a report comparing the open font with another font file: Font settings, master metrics, glyphs, kerning and feature code, with only the differences listed. Use it to check what changed between two versions, or between family members such as Regular and Italic. **File › Compare Masters…** compares two masters of the open font the same way. **Use Left** and **Use Right** copy a value, a width or a kerning pair across, as one undoable edit. Another font is only read, so values can be taken from it but not written to it.
 
-- **Glyphs** are compared on the default masters (or the two masters you picked): glyphs on one side only, different numbers of paths, nodes or components, the same structure with points or components moved (more than half a unit), and different widths. Click a glyph to see both versions side by side; **Open in the glyph tab** opens it in this font.
+- **Glyphs** are compared on the default masters (or the two masters you picked): glyphs on one side only, different numbers of paths, points or components, the same structure with points or components moved (more than half a unit), and different widths. Click a glyph to see both versions side by side; **Open in the glyph tab** opens it in this font.
 - **Kerning** is compared in every master the two fonts share by name; if no master names match, the two default masters are compared. **Features** are compared feature by feature and lookup by lookup (and the classes and language systems before them); click one to read both versions. Spacing inside a line doesn't count as a difference.
 - When the two fonts have different units per em, the other font's metrics, widths, outlines and kerning are scaled to this font's size first, and the report says so.
 - Type in the filter box to find a glyph, pair or field, switch sections on and off, and choose which kinds of glyph difference to list. Long sections show 200 rows at a time; **Show more** adds the next 200.
@@ -943,10 +963,10 @@ The report changes neither font.
 
 Switch the master you're editing with **View › Master**; the status bar on the Glyphs screen names it, with its icon if it has one. Previews interpolate live.
 
-- **View › Show Master Compatibility** (Ctrl+Alt+Shift+N) draws every master and intermediate layer of the glyph over the one you're editing. Each segment is green when it matches in every layer, amber when it turns more than 20° somewhere (usually a missing or misplaced point), and red when it can't be interpolated (a line in one master and a curve in another, or a point too few). The current layer's paths and components are numbered in their drawing order, and dotted lines link each path's start point, each component and each anchor across the layers, so a start point on the wrong node or shapes in a different order show at once. A component with another glyph, or an anchor some master lacks, is labelled in red. The legend says whether the glyph is compatible; click a layer in it to edit that layer.
+- **View › Show Master Compatibility** (Ctrl+Alt+Shift+N) draws every master and intermediate layer of the glyph over the one you're editing. Each segment is green when it matches in every layer, amber when it turns more than 20° somewhere (usually a missing or misplaced point), and red when it can't be interpolated (a line in one master and a curve in another, or a point too few). The current layer's paths and components are numbered in their drawing order, and dotted lines link each path's start point, each component and each anchor across the layers, so a start point on the wrong point or shapes in a different order show at once. A component with another glyph, or an anchor some master lacks, is labelled in red. The legend says whether the glyph is compatible; click a layer in it to edit that layer.
 - In that view, drag a start point onto another point of its path to start there, or onto another start point to swap the two shapes. **Filter › Shape Order…** shows every layer side by side. The font parameter **Enforce Compatibility Check** set to 0 hides the markers in Font View.
 - **View › Show All Masters** draws the outline of every other master and intermediate layer in its own colour behind the one you're editing, with the same legend.
-- **Edit › Keep Layer Selection in Sync** (on by default) keeps the selected points when you switch to another master or layer of the glyph, as long as its paths have the same points; turn it off to start with nothing selected. Kernest checks that every glyph can be interpolated, meaning the same number of paths, nodes and components in each master, and lists the glyphs that can't be in the **Incompatible** category of the Glyphs tab.
+- **Edit › Keep Layer Selection in Sync** (on by default) keeps the selected points when you switch to another master or layer of the glyph, as long as its paths have the same points; turn it off to start with nothing selected. Kernest checks that every glyph can be interpolated, meaning the same number of paths, points and components in each master, and lists the glyphs that can't be in the **Incompatible** category of the Glyphs tab.
 
 **Custom parameters** (Font settings › Font tech) lists the settings from a Glyphs source that Kernest doesn't use itself, with their values exactly as Glyphs writes them (`1`, `"text"`, `(a, b)`, `{key = value;}`). They're kept with the font and written back by Save As .glyphs. Kernest applies some of them when it exports (Export sbix Table, SBIX to SVG and Color Layers to SVG; see [Bitmaps and SVG](#bitmaps-and-svg), Color Layers to COLR; see [Layered colour fonts](#layered-colour-fonts), and the OS/2 and post ones below) and keeps the others without using them. Edit a value, switch one off with **On**, add one with **Add parameter**, or remove it; a value Glyphs couldn't read is refused.
 
@@ -964,15 +984,15 @@ Switch the master you're editing with **View › Master**; the status bar on the
 
 ### Interpolation curves
 
-Normally every node moves in a straight line from one master to the next. With the **Interpolation curves** tool (I), a node can follow a curve instead, so a turning stroke or a swinging tail doesn't shrink or kink halfway.
+Normally every point moves in a straight line from one master to the next. With the **Interpolation curves** tool (I), a point can follow a curve instead, so a turning stroke or a swinging tail doesn't shrink or kink halfway.
 
-- Edit the lower master of the two (for example Light, when Light and Bold sit on the Weight axis). Each node shows where it is here (blue), in the next master up the axis (purple) and in the next master down (yellow), with a dotted line for its path.
-- **Drag** the knob in the middle of a node's line to bend the path through that point.
-- **Click** a node to choose its curve in the panel: **Linear** (the straight line), **Intermediate point** (through a point halfway), **Handles** (a curve with two handles), or **Rotation** (a turn around a centre; **Center** puts the centre halfway between the two positions, and the direction can be **Auto**, the shorter way, **Clockwise** or **Counterclockwise**).
-- The small **timing graph** in the panel shows how far the chosen node has travelled at each step to the next master: steep parts move faster, flat parts slower. It is read-only; change the curve to change it.
+- Edit the lower master of the two (for example Light, when Light and Bold sit on the Weight axis). Each point shows where it is here (blue), in the next master up the axis (purple) and in the next master down (yellow), with a dotted line for its path.
+- **Drag** the knob in the middle of a point's line to bend the path through that point.
+- **Click** a point to choose its curve in the panel: **Linear** (the straight line), **Intermediate point** (through a point halfway), **Handles** (a curve with two handles), or **Rotation** (a turn around a centre; **Center** puts the centre halfway between the two positions, and the direction can be **Auto**, the shorter way, **Clockwise** or **Counterclockwise**).
+- The small **timing graph** in the panel shows how far the chosen point has travelled at each step to the next master: steep parts move faster, flat parts slower. It is read-only; change the curve to change it.
 - With more than one axis, pick the axis in the panel. A curve only works when there's a compatible master further up that axis with the same position on every other axis.
 
-Curves don't change the masters. When you export, Kernest adds intermediate layers a quarter, half and three quarters of the way between the two masters, with each curved node on its curve and every other point interpolated as usual. Static instances and variable fonts both follow these layers. Places that already have an intermediate layer keep it. Save As .glyphs keeps curves in Kernest's own layer data.
+Curves don't change the masters. When you export, Kernest adds intermediate layers a quarter, half and three quarters of the way between the two masters, with each curved point on its curve and every other point interpolated as usual. Static instances and variable fonts both follow these layers. Places that already have an intermediate layer keep it. Save As .glyphs keeps curves in Kernest's own layer data.
 
 ### Interpolation warnings
 
@@ -1145,10 +1165,10 @@ The command line exports projects too: `kernest-cli export web.glyphsproject --f
 Kernest makes colour fonts in the **COLRv1** format: glyphs built from coloured layers, each filled with a palette colour or a gradient. Windows 11, current browsers and design apps show them in colour. The glyph's normal outline is the black-and-white fallback for apps that don't support colour.
 
 1. **Palettes:** in Font settings › Colour palettes, choose **Add palette**, then set its colours with the swatches or as `#rrggbb` / `#rrggbbaa` (the last two digits are the opacity). Extra palettes, for example one for dark backgrounds, have the same number of colours as palette 1, which is the default.
-2. **Colour layers:** in the glyph editor, **+ Colour** in the **+** menu above the layer list adds a colour layer in every master (once a glyph has one, the **Colour layer** button under its colour layers does the same). The first one starts as a copy of the glyph's outline; later ones start empty. Pick a colour layer in the **Layer** list and draw it like any other layer. Layers stack from Colour 1 at the bottom upwards; **↓** and **↑** change the order. A master's colour layers always share its width: change the width (or a sidebearing) on the master layer or on any of its colour layers, and the others follow, in one undo step.
-3. **Paint…** chooses how the layer is filled:
+2. **Colour layers:** in the glyph editor, **+ Colour** in the **+** menu above the layer list adds a colour layer in every master (once a glyph has one, the **Colour layer** button under its colour layers does the same). The first one starts as a copy of the glyph's outline; later ones start empty. Pick a colour layer in the **Layer** list and draw it like any other layer. Layers stack from Colour 1 at the bottom upwards; **Move down** and **Move up** under **⋯** in the bar over the canvas change the order. A master's colour layers always share its width: change the width (or a sidebearing) on the master layer or on any of its colour layers, and the others follow, in one undo step.
+3. The **Fill** section on the right, or **⋯ › Paint…**, chooses how the layer is filled:
    - **Solid colour:** a palette colour, with an opacity.
-   - **Text colour (\*):** the swatch with the asterisk, on any solid colour or gradient stop, uses the colour of the surrounding text, as Glyphs' `*` does. Kernest previews it in the canvas's text colour. A Glyphs file keeps it on solid layers, without the opacity; a gradient stop set to it is written to Glyphs files as black.
+   - **Text colour (\*):** **Text colour** in the bar, or for a gradient stop **Text colour (\*)** under **More**, uses the colour of the surrounding text, as Glyphs' `*` does. Kernest previews it in the canvas's text colour. A Glyphs file keeps it on solid layers, without the opacity; a gradient stop set to it is written to Glyphs files as black.
    - **Linear gradient:** from a start point to an end point, in font units.
    - **Radial gradient:** outwards from a centre, up to a radius.
    - Gradients go through two or more colour stops, each with a palette colour, a position and an opacity.
@@ -1157,10 +1177,10 @@ Kernest makes colour fonts in the **COLRv1** format: glyphs built from coloured 
 
 Colour is edited beside the canvas:
 
-- The **Layers** tab lists the colour layers, top of the stack first, each with its picture. Click one to draw it, drag it to another place in the stack, or hide it from the canvas with the dot. **+ Colour layer** adds one; the first colour layer of a glyph comes from the **+** menu.
-- The right panel has **Fill** (Solid, Linear or Radial, the colour stops, the colour's value and **Fade**), **Font palette**, **Stroke**, **How it looks** (a short word on a light and a dark ground) and **Use on more glyphs**. With several masters, **Changes go to** picks **This master** or **All masters**.
+- The **Layers** tab lists the colour layers, top of the stack first, each with its picture. Click one to draw it, double-click it (or press F2) to name it, drag it to another place in the stack, or hide it from the canvas with the eye. Names are kept in the Kernest font file only. **+ Colour layer** adds one; the first colour layer of a glyph comes from the **+** menu. Click the **Colour** row to open the list. While you draw a colour layer, **Regular** below lists the one-colour version's shapes; click one to go back to it.
+- The right panel has **Fill** (Solid, Linear or Radial, the colour stops, the colour's value and **Fade**), **Font palette**, **Stroke**, **How it looks** (a short word on a light and a dark ground) and **Use on more glyphs**, with **Changes go to** (**This master** or **All masters**) at the top. Position, **Remove stop**, the gradient's exact points, Effects, Spacing and the rest of the glyph's settings are under **More**. While no shape is picked, the canvas shows the letter and its gradient only; click a shape to get its points.
 - Changing a colour's value changes the palette colour, so every glyph using it follows.
-- The bar over the canvas has **Solid**, **Gradient**, **Text colour**, **Copy colours to…** and **Duplicate layer**, which puts a copy of the layer just above it in every master.
+- The bar over the canvas has **Solid**, **Gradient**, **Text colour**, **Copy colours to…** and **Duplicate layer**, which puts a copy of the layer just above it in every master. Its **⋯** has **Paint…**, **Move down**, **Move up** and **Remove**.
 - **Copy colours to…** gives other glyphs the same paint and stroke, layer by layer from the bottom up. Layers a glyph doesn't have yet start as a copy of its own outline, extra layers are left alone, locked glyphs are skipped, and gradient points are scaled to each glyph's width. It is one undo step.
 
 By default a colour layer's paint is the same in every master. With **Changes go to** (the **Master** list in the **Paint…** dialog) you can give one master its own paint — gradient points, stops and opacities — while the others keep theirs; **All masters** sets every master at once. Colour layers must match point for point across masters, like the outlines, and they interpolate in variable fonts.
@@ -1204,7 +1224,7 @@ On export the switches are custom parameters (Font settings › Font tech › Cu
 
 Like the other parameters, these can go on the font or on one style (instance).
 
-Glyphs files keep bitmaps as `iColor` layers and SVG drawings as `svg` layers, in both directions. A font with bitmaps, SVG drawings or number values saves at format version 15; a font whose instances have family names of their own saves at version 16, one with vertical metrics or writing directions at version 17, one with instance naming overrides or variable font family names at version 18, and one with super-smooth nodes at version 19.
+Glyphs files keep bitmaps as `iColor` layers and SVG drawings as `svg` layers, in both directions. A font with bitmaps, SVG drawings or number values saves at format version 15; a font whose instances have family names of their own saves at version 16, one with vertical metrics or writing directions at version 17, one with instance naming overrides or variable font family names at version 18, and one with super-smooth points at version 19.
 
 ## Import
 
@@ -1333,7 +1353,7 @@ In a window narrower than 1200 pixels the left panel folds into a strip of butto
 
 **Window › Settings… › Look** and **Glyph editor** tune the editor beyond the theme. The names below are those on **Look**; where **Glyph editor** words one differently, that name follows in brackets.
 
-- **Points** (**Handle size**; Small / Medium / Large) scales the node and anchor handles on the canvas.
+- **Points** (**Handle size**; Small / Medium / Large) scales the point and anchor handles on the canvas.
 - **Interface size** (90% to 150%) makes everything in the window larger or smaller.
 - **Simple** or **Everything** (**Simple mode**): Simple hides advanced tools: the extra layer kinds, Stroke, Hints, Bitmaps and SVG, interpolation curves, the TrueType Instructor, custom parameters and CID settings. Anything a glyph or font already uses stays visible. Simple is on if you chose **New to type design** on Welcome; switch it here or with **View › Simple Mode**.
 - **Text width** (**Text line width**, in 1/1000 em) sets how wide a line of text may run before it wraps in a text tab.
@@ -1341,7 +1361,7 @@ In a window narrower than 1200 pixels the left panel folds into a strip of butto
 - **Views:**
   - **Show Unicode under letters** (**Show Unicode values in glyph cells**; on by default) shows each glyph's code point under its name.
   - **Keep the glyph editor light** and **Keep text light** (**Keep the glyph editor light in the dark theme**, **Keep text tabs light in the dark theme**) keep those canvases light while the rest of Kernest is dark, using the Light canvas colours.
-- **Canvas colours** gives a Light and a Dark value for each drawing element — corner nodes, smooth nodes, hints and zones, foreground stroke, background layer, components, canvas, and negative/positive kerning. Changes apply immediately; **Restore standard appearance** resets them.
+- **Canvas colours** gives a Light and a Dark value for each drawing element — corner points, smooth points, hints and zones, foreground stroke, background layer, components, canvas, and negative/positive kerning. Changes apply immediately; **Restore standard appearance** resets them.
 
 ### User
 
@@ -1364,7 +1384,7 @@ Every command is in the menu bar: File, Edit, Glyph, Path, Filter, View, Script,
 Search also goes by meaning, without a connection. Type what you want in everyday words, such as *bold*, *how do I make accents* or *trace a photo*, and **Best match** leads the list with the commands, screens and Handbook pages for it, each with a line saying what it does. When what you type is the start of a command's name, the commands come first, so Enter runs the one you named. It knows a fixed list of words in the app's language, so a word it doesn't know only finds names that contain it. A command that needs an open letter says so.
 
 - **File:** Open Recent, Revert to Saved, Generate Instances, Exit.
-- **Edit:** Select All, Deselect All and Invert Selection (nodes in the glyph editor, glyphs in the Glyphs tab); Find… jumps to the glyph search; Find and Replace… renames glyphs.
+- **Edit:** Select All, Deselect All and Invert Selection (points in the glyph editor, glyphs in the Glyphs tab); Find… jumps to the glyph search; Find and Replace… renames glyphs.
 - **Glyph:** New Glyph…, Duplicate Glyph (a copy named `a.001` right after the glyph), Decompose Components.
 - **View:** tabs (Next and Previous Tab with Ctrl+Tab and Ctrl+Shift+Tab, Reopen Closed Tab), Zoom In, Zoom Out, Zoom to Active Layer, Actual Size and Full Screen (F11).
 - **Window:** the Glyphs tab, Plugin Manager. **Help:** Keyboard Shortcuts, What's New, Check for Updates…, Report a Problem on GitHub….
@@ -1391,7 +1411,7 @@ Choose whose tool keys to follow on the first screen or in **Settings › Shortc
 | Knife / Ellipse tool | E / Shift+E |
 | Pen / Pencil tool | P / Shift+P |
 | Select / Lasso Select tool | V / Shift+V |
-| Harmonize / Super-smooth nodes | Ctrl+Shift+H / Alt+Shift+Enter |
+| Harmonize / Super-smooth points | Ctrl+Shift+H / Alt+Shift+Enter |
 | Align Selection | Ctrl+Alt+Shift+A |
 | Show Metrics | Ctrl+Shift+M |
 | Show Guides / Show Background | Ctrl+Shift+L / Ctrl+Shift+B |

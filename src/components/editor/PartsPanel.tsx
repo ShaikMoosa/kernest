@@ -4,6 +4,8 @@ import type { MenuItem } from "../TitleBar";
 import { backend, type DocStatus, type PartGroup, type PartView } from "../../lib/backend";
 import { focusOnMount } from "../../lib/focusOnMount";
 import { t } from "../../lib/i18n";
+import { AddIcon, SearchIcon } from "../Icons";
+import { partName } from "../../lib/partName";
 
 /** What a dragged part is called on the drag. */
 export const PART_DRAG = "application/x-kernest-part";
@@ -17,6 +19,8 @@ const GROUPS: [PartGroup, () => string, string][] = [
   ["ends", () => t("Corners and ends"), "_corner."],
   ["brushes", () => t("Brushes"), "_brush."],
 ];
+
+/** A tile has room for the part's own name, not the prefix that makes it one. */
 
 export function PartPicture({ part }: { part: PartView }) {
   if (!part.bounds) return <svg className="part-picture" aria-hidden="true" />;
@@ -33,6 +37,8 @@ interface Props {
   masterId: string;
   version: number;
   current: string;
+  /** The parts selected on the canvas, whose tiles are marked. */
+  picked: ReadonlySet<string>;
   locked: boolean;
   onOpen?: (name: string) => void;
   /** Puts the part on the glyph, at a place on the screen when it was dragged there. */
@@ -43,7 +49,7 @@ interface Props {
 }
 
 /** The left panel's Parts tab: the font's reusable pieces as pictures (SMO-538). */
-export function PartsPanel({ masterId, version, current, locked, onOpen, onPlace, onShowUses, onCreated, onError }: Props) {
+export function PartsPanel({ masterId, version, current, picked, locked, onOpen, onPlace, onShowUses, onCreated, onError }: Props) {
   const [parts, setParts] = useState<PartView[]>();
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<{ x: number; y: number; part: PartView } | null>(null);
@@ -72,7 +78,10 @@ export function PartsPanel({ masterId, version, current, locked, onOpen, onPlace
 
   return (
     <div className="parts-panel-list">
-      <input className="text-input" type="search" value={query} placeholder={t("Find a part")} aria-label={t("Find a part")} onChange={(e) => setQuery(e.target.value)} />
+      <label className="search">
+        <SearchIcon />
+        <input type="search" value={query} placeholder={t("Find a part")} aria-label={t("Find a part")} onChange={(e) => setQuery(e.target.value)} />
+      </label>
       {!parts.length && <p className="k-caption muted parts-empty">{t("No parts yet. Select shapes and choose Make part.")}</p>}
       {GROUPS.map(([group, title, prefix]) => {
         const shown = parts.filter((p) => p.group === group && p.name.toLowerCase().includes(needle));
@@ -82,7 +91,7 @@ export function PartsPanel({ masterId, version, current, locked, onOpen, onPlace
             <header className="parts-group-head">
               <h3 className="k-body-strong">{title()}</h3>
               <button type="button" className="icon-btn" aria-label={t("New part in {group}", { group: title() })} title={t("New part in {group}", { group: title() })}
-                onClick={() => setAdding({ group, name: prefix })}>+</button>
+                onClick={() => setAdding({ group, name: prefix })}><AddIcon size={14} /></button>
             </header>
             {adding?.group === group && (
               <form className="parts-new" onSubmit={(e) => { e.preventDefault(); create(); }}>
@@ -96,7 +105,7 @@ export function PartsPanel({ masterId, version, current, locked, onOpen, onPlace
               <ul className="parts-grid">
                 {shown.map((p) => (
                   <li key={p.name}>
-                    <button type="button" className={`part-card${p.name === current ? " is-selected" : ""}`} aria-haspopup="menu" title={p.name}
+                    <button type="button" className={`part-card${p.name === current || picked.has(p.name) ? " is-selected" : ""}`} aria-haspopup="menu" title={p.name}
                       draggable={!locked && p.name !== current}
                       onDragStart={(e) => e.dataTransfer.setData(PART_DRAG, JSON.stringify(p))}
                       onDoubleClick={() => { setMenu(null); onOpen?.(p.name); }}
@@ -105,7 +114,7 @@ export function PartsPanel({ masterId, version, current, locked, onOpen, onPlace
                         setMenu({ x: r.left, y: r.bottom + 4, part: p });
                       }}>
                       <PartPicture part={p} />
-                      <bdi className="k-caption">{p.name}</bdi>
+                      <bdi className="k-caption">{partName(p.name)}</bdi>
                       {p.stretches && <span className="k-caption muted">{t("stretches")}</span>}
                     </button>
                   </li>
@@ -115,7 +124,6 @@ export function PartsPanel({ masterId, version, current, locked, onOpen, onPlace
           </section>
         );
       })}
-      <p className="k-caption muted parts-hint">{t("Drag a part onto the glyph. Edit it once and every use updates.")}</p>
       {menu && <ContextMenu x={menu.x} y={menu.y} label={menu.part.name} items={items(menu.part).map((i) => (locked && i.label !== t("Edit part") && i.label !== t("Show uses") ? { label: i.label } : i))} onClose={() => setMenu(null)} />}
     </div>
   );

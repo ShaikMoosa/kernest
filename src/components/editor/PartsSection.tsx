@@ -43,7 +43,7 @@ export function PartsSection({
             return (
               <div key={i} className="part-row">
                 <div className="part-head">
-                  <span className="k-caption muted">{pt.kind === "corner" ? t("Corner") : pt.kind === "cap" ? t("Cap") : t("Segment")} · {pt.crossing ? t("extra node") : t("node {n}", { n: pt.node + 1 })}</span>
+                  <span className="k-caption muted">{pt.kind === "corner" ? t("Corner") : pt.kind === "cap" ? t("Cap") : t("Segment")} · {pt.crossing ? t("extra point") : t("point {n}", { n: pt.node + 1 })}</span>
                   <button type="button" className="icon-btn" aria-label={t("Remove {name}", { name: pt.glyph })} title={t("Remove")} disabled={disabled}
                     onClick={() => strokeCall(() => backend.setPathPart(glyph, masterId, i, null))}><CloseIcon size={14} /></button>
                 </div>

@@ -1,3 +1,4 @@
+import { svgBounds } from "../../lib/outline";
 import { type AlignOp, type Annotation, type HoiKind, type TtPreview, type ComponentEdit, type ComponentView } from "../../lib/backend";
 import { type EditPath } from "../../lib/outline";
 import { t, tn } from "../../lib/i18n";
@@ -8,6 +9,16 @@ export interface Pt { x: number; y: number }
 export interface View { s: number; ox: number; oy: number }
 /** A component as drawn: the server's outline plus a live offset while dragging. */
 export interface Comp extends ComponentView { dx: number; dy: number }
+/** The box of a part's outline where it is drawn now; null when it has none. */
+export function partBox(c: Comp) {
+  const b = svgBounds(c.svg);
+  return b && { minX: b.minX + c.dx, maxX: b.maxX + c.dx, minY: b.minY + c.dy, maxY: b.maxY + c.dy };
+}
+/** A part's matrix after scaling it about `origin`. */
+export function scaledPart(c: Comp, origin: { x: number; y: number }, sx: number, sy: number): number[] {
+  const [a, b, d, e, x, y] = c.transform;
+  return [a * sx, b * sy, d * sx, e * sy, origin.x + (x + c.dx - origin.x) * sx, origin.y + (y + c.dy - origin.y) * sy];
+}
 export type GuideScope = "local" | "global";
 export interface GuideRef { scope: GuideScope; index: number }
 export const SELECT_SHAPE_KEY = "kernest.selectShape";
@@ -106,7 +117,7 @@ export const focusFirstItem = (menu: HTMLDivElement | null) => menu?.querySelect
 /** SMO-44 · "5 nodes · 2 paths" (and handles when only handles are selected). */
 export function countLabel(c: { nodes: number; handles: number; paths: number }): string {
   const parts: string[] = [];
-  if (c.nodes) parts.push(tn(c.nodes, "{n} node", "{n} nodes"));
+  if (c.nodes) parts.push(tn(c.nodes, "{n} point", "{n} points"));
   if (c.handles && !c.nodes) parts.push(tn(c.handles, "{n} handle", "{n} handles"));
   if (c.paths) parts.push(tn(c.paths, "{n} path", "{n} paths"));
   return parts.join(" · ");
@@ -148,15 +159,15 @@ export function hoiAt(kind: HoiKind | null, p0: [number, number], p1: [number, n
 export function hint(tool: Tool, lasso = false): string {
   switch (tool) {
     case "select": return lasso
-      ? t("Draw around nodes to select them · Shift adds, Ctrl removes · Alt+drag for a rectangle · drag to move · Shift+V switches")
+      ? t("Draw around points to select them · Shift adds, Ctrl removes · Alt+drag for a rectangle · drag to move · Shift+V switches")
       : t("Click or drag to select · Shift adds, Ctrl removes · Alt+drag for a lasso · drag to move · arrows nudge (Shift ×10) · Enter smooth/corner · Delete removes");
     case "pen": return t("Click for corners, drag for curves · click the first point to close · Esc ends the path");
     case "pencil": return t("Draw freehand to make a path · end near the start to close it · Esc cancels");
     case "rect": return t("Drag to draw a rectangle · Shift for a square");
     case "pixel": return t("Click a grid cell to add or remove a pixel · drag to paint");
     case "annotate": return t("Pick a mark in the palette and click to place it · select to move or delete");
-    case "hoi": return t("Drag a node's midpoint knob to curve its way to the next master · click a node to choose the curve type");
-    case "tt": return t("Click a node, Shift+click more, then press A, S, F, G or E · click a hint to select it · Delete removes it");
+    case "hoi": return t("Drag a point's midpoint knob to curve its way to the next master · click a point to choose the curve type");
+    case "tt": return t("Click a point, Shift+click more, then press A, S, F, G or E · click a hint to select it · Delete removes it");
     case "ellipse": return t("Drag to draw an ellipse · Shift for a circle");
     case "knife": return t("Drag a line across the outline to cut paths · Esc cancels");
     case "measure": return t("Drag a line across the outline to measure distances and angles · Esc clears");

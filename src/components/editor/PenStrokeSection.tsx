@@ -2,6 +2,7 @@ import { t } from "../../lib/i18n";
 import { type StrokeCap } from "../../lib/outline";
 import { type PenStroke } from "../../lib/penStroke";
 import { MetricField } from "../MetricField";
+import { Switch } from "../ui/Switch";
 import { strokeCaps } from "./StrokeSection";
 
 /** Stroke settings for the paths the pen is about to draw. */
@@ -18,11 +19,10 @@ export function PenStrokeSection({ value, onChange, onError }: { value: PenStrok
     </>
   );
   return (
-    <section className="transform-panel stroke-panel pen-stroke" aria-label={t("Pen stroke")}>
-      <label className="check-row">
-        <input type="checkbox" checked={value.on} onChange={(e) => put({ on: e.target.checked })} />
-        <span className="k-body">{t("Draw new paths with a stroke")}</span>
-      </label>
+    <section className="inspector-section stroke-panel pen-stroke" aria-label={t("Stroke")}>
+      <h3 className="inspector-title">{t("Stroke")}</h3>
+      <Switch label={t("Draw with a pen")} checked={value.on} onChange={(on) => put({ on })} />
+      {!value.on && <p className="k-caption muted">{t("Turns a single line into a letter: width, ends, joins, or a brush.")}</p>}
       {value.on && (
         <div className="transform-body stroke-body">
           <MetricField onInvalid={onError} decimals label={t("Width")} value={value.width} onCommit={size("width")} />

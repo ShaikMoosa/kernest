@@ -427,6 +427,58 @@ pub fn anchor_choices(font: &Font, glyph: &str, key: &str) -> R<Vec<Vec<String>>
     Ok(choices)
 }
 
+/// For each shape of the layer, the anchor an aligned component sits on and where
+/// that is. `None` for paths, the first shape, components placed by hand and those
+/// with no anchor to attach to.
+pub fn sits_on(font: &Font, layer: &Layer) -> Vec<Option<(String, f64, f64)>> {
+    let mut available: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for (i, shape) in layer.shapes.iter().enumerate() {
+        let Shape::Component {
+            base,
+            transform,
+            align,
+            anchor,
+            smart,
+            ..
+        } = shape
+        else {
+            available.extend(layer.anchors.iter().map(|a| a.name.clone()));
+            out.push(None);
+            continue;
+        };
+        let Some(bl) = base_layer_for(font, base, layer, smart) else {
+            out.push(None);
+            continue;
+        };
+        let inherited = propagated_anchors(font, base, &bl);
+        let mut found = None;
+        if *align && i > 0 {
+            let marks = || {
+                inherited
+                    .iter()
+                    .filter(|a| a.name.len() > 1 && a.name.starts_with('_'))
+            };
+            let has = |n: &str| available.iter().any(|a| a == n);
+            let chosen = anchor.as_deref().filter(|w| has(w)).and_then(|w| {
+                let m = marks().find(|m| is_alternate_of(w, &m.name[1..]))?;
+                Some((w.to_string(), m))
+            });
+            let plain = || {
+                let m = marks().find(|m| has(&m.name[1..]))?;
+                Some((m.name[1..].to_string(), m))
+            };
+            found = chosen.or_else(plain).map(|(name, m)| {
+                let (x, y) = apply(transform, m.x, m.y);
+                (name, x, y)
+            });
+        }
+        available.extend(inherited.iter().map(|a| a.name.clone()));
+        out.push(found);
+    }
+    out
+}
+
 /// Font Info › Font's "Propagate Anchors" parameter, on unless unchecked.
 fn propagates(font: &Font) -> bool {
     !font.info.custom_parameters.iter().any(|p| {
@@ -2099,6 +2151,21 @@ mod tests {
         );
         assert_eq!(choices[1], Vec::<String>::new(), "the a has no alternates");
         assert_eq!(choices[2], ["top_viet"]);
+
+        let names = |f: &Font| -> Vec<Option<(String, f64, f64)>> {
+            let g = f.glyph("acircumflexacute").unwrap();
+            sits_on(f, g.layer("m01").unwrap())
+        };
+        assert_eq!(names(&f)[0], None, "the first part sits on nothing");
+        let (name, x, y) = names(&f)[2].clone().unwrap();
+        assert_eq!(name, "top");
+        // Where the acute's _top now is: on the circumflex's top.
+        let placed =
+            set_component_anchor(&f, "acircumflexacute", "m01", 2, Some("top_viet")).unwrap();
+        assert_eq!(
+            names(&placed)[2],
+            Some(("top_viet".into(), x + 120.0, y - 50.0))
+        );
 
         // Picking top_viet: the acute's _top goes to (290 + 120, 600).
         let f = set_component_anchor(&f, "acircumflexacute", "m01", 2, Some("top_viet")).unwrap();

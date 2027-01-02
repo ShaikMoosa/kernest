@@ -6,6 +6,7 @@ import { ORIGIN_LABELS, pathsToSvg } from "../../lib/outline";
 import { filterNote, filterParams, filterProblem, filterTitle, loadFilter, type Values } from "../../lib/filters";
 import { t, tn } from "../../lib/i18n";
 import { ContextMenu } from "../ContextMenu";
+import { Switch } from "../ui/Switch";
 
 /** What the app gives the editor so that filters open in its right panel. */
 export interface EffectsHost {
@@ -42,7 +43,7 @@ export function EffectCards({ effects }: { effects: EffectsHost }) {
     <div className="effect-cards">
       {CARDS.map((c) => card(c.label(), c.hint(), effects.current === c.name, () => effects.onPick(c.name)))}
       {card(t("Repeat"), t("Last effect again"), false, effects.onRepeat)}
-      {card(t("More…"), t("Metrics, plug-ins"), !!effects.current && MORE.includes(effects.current), (e) => {
+      {card(t("More…"), t("From plug-ins"), !!effects.current && MORE.includes(effects.current), (e) => {
         const r = e.currentTarget.getBoundingClientRect();
         setMenu({ x: r.left, y: r.bottom + 4 });
       })}
@@ -73,15 +74,17 @@ interface SettingsProps {
   /** Paths with a selected point. */
   selectedPaths: number[];
   locked: boolean;
+  /** "Changes go to", as the panel's switch says. */
+  allMasters: boolean;
   onPreview: (d: string | null) => void;
 }
 
-export function EffectSettings({ effects, name, glyph, masterId, version, baseD, selectedPaths, locked, onPreview }: SettingsProps) {
-  const [init] = useState(() => loadFilter(name));
-  const [v, setV] = useState<Values>(init.values);
-  const [allMasters, setAllMasters] = useState(init.allMasters);
+export function EffectSettings({ effects, name, glyph, masterId, version, baseD, selectedPaths, locked, allMasters, onPreview }: SettingsProps) {
+  const [v, setV] = useState<Values>(() => loadFilter(name).values);
   const others = effects.glyphs.length > 1 || (effects.glyphs.length === 1 && effects.glyphs[0] !== glyph);
   const canSelect = selectedPaths.length > 0 && (name === "round-corners" || name === "offset-curve");
+  /** The effects, which can be fitted back into the letter's old box. */
+  const canKeep = CARDS.some((c) => c.name === name);
   const [chosen, setScope] = useState<"selection" | "glyph" | "glyphs">("glyph");
   const scope = (chosen === "selection" && !canSelect) || (chosen === "glyphs" && !others) ? "glyph" : chosen;
   const [error, setError] = useState<string | null>(null);
@@ -103,7 +106,7 @@ export function EffectSettings({ effects, name, glyph, masterId, version, baseD,
   }, []);
 
   const base = filterParams(name, v, baseD);
-  const p = base && scope === "selection" ? { ...base, paths: selectedPaths } : base;
+  const p = base && { ...base, ...(scope === "selection" ? { paths: selectedPaths } : {}), ...(canKeep ? { keepBox: v.keepBox } : {}) };
   const key = p ? JSON.stringify(p) : null;
   const why = filterProblem(name, v, base);
 
@@ -143,7 +146,7 @@ export function EffectSettings({ effects, name, glyph, masterId, version, baseD,
     return (
       <div key={k} className="effect-field">
         <span className="k-body">{label}{suffix ? <span className="muted"> ({suffix})</span> : null}</span>
-        <input className="text-input effect-number" inputMode="decimal" aria-label={label} value={v[k] as string} onChange={(e) => set(e.target.value)} />
+        <input className="effect-number" inputMode="decimal" aria-label={label} value={v[k] as string} onChange={(e) => set(e.target.value)} />
         <input type="range" aria-label={label} min={min} max={max} step={1} value={Number(v[k]) || 0} onChange={(e) => set(e.target.value)} />
       </div>
     );
@@ -154,21 +157,9 @@ export function EffectSettings({ effects, name, glyph, masterId, version, baseD,
       <span className="k-body">{label}</span>
     </label>
   );
-  const segment = <T,>(label: string, value: T, options: [T, string][], onChange: (next: T) => void) => (
-    <div className="effect-row">
-      <span className="k-body muted">{label}</span>
-      <fieldset className="segmented" aria-label={label}>
-        {options.map(([option, text]) => (
-          <button key={text} type="button" className={`segment${value === option ? " is-selected" : ""}`} aria-pressed={value === option} onClick={() => onChange(option)}>{text}</button>
-        ))}
-      </fieldset>
-    </div>
-  );
-
   return (
     <form className="effect-settings inspector-section" aria-label={filterTitle(name)} onSubmit={submit}>
-      <h3 className="inspector-title">{filterTitle(name)}</h3>
-      <p className="k-caption muted">{filterNote(name)}</p>
+      <h3 className="inspector-title" title={filterNote(name)}>{CARDS.find((c) => c.name === name)?.label() ?? filterTitle(name)}</h3>
       {name === "round-corners" && field(t("Radius"), "radius")}
       {name === "offset-curve" && <>{field(t("Horizontal offset"), "offsetX")}{field(t("Vertical offset"), "offsetY")}{check(t("Make stroke"), "makeStroke")}</>}
       {name === "extrude" && <>{field(t("Angle"), "angle", "°")}{field(t("Distance"), "distance")}{check(t("Don't subtract the original"), "keepOriginal")}</>}
@@ -187,12 +178,19 @@ export function EffectSettings({ effects, name, glyph, masterId, version, baseD,
           ))}
         </fieldset>
       </>}
-      {(canSelect || others) && segment<"selection" | "glyph" | "glyphs">(t("Apply to"), scope, [
-        ...(canSelect ? [["selection", t("Selection")] as ["selection", string]] : []),
-        ["glyph", t("Glyph")],
-        ...(others ? [["glyphs", tn(effects.glyphs.length, "{n} glyph", "{n} glyphs")] as ["glyphs", string]] : []),
-      ], setScope)}
-      {segment(t("Changes go to"), allMasters, [[false, t("This master")], [true, t("All masters")]], setAllMasters)}
+      <div className="effect-row">
+        <span className="k-body muted">{t("Apply to")}</span>
+        <fieldset className="segmented" aria-label={t("Apply to")}>
+          {([
+            ["selection", t("Selection"), !canSelect, undefined],
+            ["glyph", t("Glyph"), false, undefined],
+            ["glyphs", tn(effects.glyphs.length, "{n} glyph", "{n} glyphs"), !others, t("Pick glyphs on the Glyphs screen first.")],
+          ] as const).map(([option, text, off, why]) => (
+            <button key={option} type="button" className={`segment${scope === option ? " is-selected" : ""}`} aria-pressed={scope === option} disabled={off} title={off ? why : undefined} onClick={() => setScope(option)}>{text}</button>
+          ))}
+        </fieldset>
+      </div>
+      {canKeep && <Switch label={t("Keep size and spacing")} checked={v.keepBox} disabled={name === "offset-curve" && v.makeStroke} onChange={(keepBox) => setV({ ...v, keepBox })} />}
       {why && <output className="notice notice-warning k-label">{why}</output>}
       {locked && <p className="notice notice-warning k-label">{t("This glyph is locked. Unlock it to edit.")}</p>}
       {error && <p className="notice notice-danger k-label">{error}</p>}

@@ -1204,7 +1204,7 @@ fn insert_corner(
     }
     let idx = (part.node + delta) % w.len();
     if !w.on(idx) {
-        return Err("off-curve node".into());
+        return Err("off-curve point".into());
     }
     let instroke = line_or_cubic(w.prev_segment(idx))?;
     let outstroke = line_or_cubic(w.next_segment(idx))?;
@@ -1477,6 +1477,58 @@ pub fn add_part(font: &Font, glyph: &str, key: &str, part: PathPart) -> R<Font> 
     Ok(f)
 }
 
+/// Puts the corner part `name` on every corner of the given paths, or (with
+/// `None`) takes their corner parts off, in every master.
+pub fn set_corners(
+    font: &Font,
+    glyph: &str,
+    key: &str,
+    paths: &[usize],
+    name: Option<&str>,
+) -> R<Font> {
+    let shown: Vec<&Path> = font
+        .glyph(glyph)
+        .and_then(|g| g.layer(key))
+        .ok_or("That layer doesn't exist.")?
+        .shapes
+        .iter()
+        .filter_map(|s| match s {
+            Shape::Path(p) => Some(p),
+            _ => None,
+        })
+        .collect();
+    let mut f = font.clone();
+    for &path in paths {
+        let Some(p) = shown.get(path) else { continue };
+        let Some(name) = name else {
+            let g = f.glyph_mut(glyph).ok_or("That glyph doesn't exist.")?;
+            for l in g
+                .layers
+                .iter_mut()
+                .filter(|l| l.color.is_none() && l.backup.is_none())
+            {
+                l.parts.retain(|q| {
+                    !(q.kind == PartKind::Corner && q.crossing.is_none() && q.path == path)
+                });
+            }
+            continue;
+        };
+        for (node, n) in p.nodes.iter().enumerate() {
+            let end = !p.closed && (node == 0 || node + 1 == p.nodes.len());
+            if n.kind == NodeKind::OffCurve || n.smooth || end {
+                continue;
+            }
+            f = add_part(
+                &f,
+                glyph,
+                key,
+                PathPart::new(PartKind::Corner, name, path, node),
+            )?;
+        }
+    }
+    Ok(f)
+}
+
 /// Changes or (with `None`) removes the part at `index` of a layer, in every
 /// partner layer too.
 pub fn set_part(
@@ -1578,16 +1630,16 @@ fn check_target(font: &Font, glyph: &str, key: &str, part: &PathPart) -> R<()> {
         })
         .nth(part.path)
         .ok_or("No path at that position.")?;
-    let n = p.nodes.get(part.node).ok_or("No node at that position.")?;
+    let n = p.nodes.get(part.node).ok_or("No point at that position.")?;
     if n.kind == NodeKind::OffCurve {
-        return Err("Choose an on-curve node.".into());
+        return Err("Choose an on-curve point.".into());
     }
     if part.kind != PartKind::Corner && !p.closed && part.node + 1 >= p.nodes.len() {
-        return Err("The last node of an open path starts no segment.".into());
+        return Err("The last point of an open path starts no segment.".into());
     }
     if let Some([p2, n2]) = part.crossing {
         if part.kind != PartKind::Corner {
-            return Err("Only corner components go on extra nodes.".into());
+            return Err("Only corner components go on extra points.".into());
         }
         if locate_crossing(l, part.path, part.node, p2, n2).is_none() {
             return Err("Those two paths don't cross there.".into());
@@ -1641,6 +1693,33 @@ mod tests {
             Shape::Path(p) => p.nodes.iter().map(|n| (n.x, n.y)).collect(),
             _ => vec![],
         }
+    }
+
+    #[test]
+    fn a_corner_part_goes_on_every_corner_and_comes_off_again() {
+        let mut f = sample_font();
+        host(&mut f);
+        add_glyph(
+            &mut f,
+            "_corner.cut",
+            Path {
+                name: String::new(),
+                closed: false,
+                nodes: vec![
+                    Node::new(0.0, 20.0, NodeKind::Line),
+                    Node::new(20.0, 0.0, NodeKind::Line),
+                ],
+                locked: false,
+                stroke: None,
+                mask: false,
+            },
+            vec![],
+        );
+        let key = f.glyph("H").unwrap().layers[0].key().to_string();
+        let on = set_corners(&f, "H", &key, &[0], Some("_corner.cut")).unwrap();
+        assert_eq!(on.glyph("H").unwrap().layers[0].parts.len(), 4);
+        let off = set_corners(&on, "H", &key, &[0], None).unwrap();
+        assert!(off.glyph("H").unwrap().layers[0].parts.is_empty());
     }
 
     #[test]

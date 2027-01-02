@@ -34,7 +34,7 @@ export function GlyphInspector({ glyph, onRename, onSetUnicodes, onSetGroups, on
   const [round, setRound] = useState(0);
   const unicodes = glyph.unicodes.join(", ");
   return (
-    <section className="inspector-section" aria-label={t("Glyph")}>
+    <section className="inspector-section glyph-inspector" aria-label={t("Glyph")}>
       <h3 className="inspector-title">{t("Glyph")}</h3>
       <div className="row">
         <Field label={t("Name")} value={glyph.name} onCommit={(v) => { if (v) onRename(v); }} />

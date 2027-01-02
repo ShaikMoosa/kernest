@@ -6,8 +6,6 @@ import { Fold } from "./Fold";
 import type { ColumnMaster } from "./MasterPanes";
 import { dropMouseFocus } from "./shared";
 
-const SAVED = "kernest.moveTogether";
-
 /** One number, saved on Enter or on leaving the field. A save that is refused
  *  (the promise rejects) puts the old number back. */
 export function NumberField({ label, name, value, disabled, onSave }: { label: string; name: string; value: number; disabled: boolean; onSave: (v: number) => void | Promise<unknown> }) {
@@ -29,7 +27,7 @@ export function NumberField({ label, name, value, disabled, onSave }: { label: s
  * Masters › the selected points across the masters: whether moving them in one moves
  * them in all, and for one point its place in each.
  */
-export function MastersPoints({ glyph, masters, masterId, edited, paths, selection, locked, onMove, onTogether, onError }: {
+export function MastersPoints({ glyph, masters, masterId, edited, paths, selection, locked, onMove, together, onTogether, onError }: {
   glyph: string;
   masters: ColumnMaster[];
   /** The master on the canvas. */
@@ -41,16 +39,11 @@ export function MastersPoints({ glyph, masters, masterId, edited, paths, selecti
   selection: ReadonlySet<string>;
   locked: boolean;
   onMove: (master: string, path: number, node: number, x: number, y: number) => void;
-  /** Told whether edits on the canvas reach every master; false once this is gone. */
+  /** Whether edits on the canvas reach every master: the panel's "Changes go to". */
+  together: boolean;
   onTogether: (on: boolean) => void;
   onError: (e: unknown) => void;
 }) {
-  const [together, setTogether] = useState(() => localStorage.getItem(SAVED) !== "0");
-  useEffect(() => {
-    onTogether(together);
-    return () => onTogether(false);
-  }, [together, onTogether]);
-
   const one = selection.size === 1 ? parseKey([...selection][0]) : null;
   const [others, setOthers] = useState<Record<string, EditPath[]>>({});
   const ids = one ? masters.filter((m) => m.id !== masterId).map((m) => m.id).join("\n") : "";
@@ -62,10 +55,6 @@ export function MastersPoints({ glyph, masters, masterId, edited, paths, selecti
     return () => { live = false; };
   }, [glyph, ids, edited, onError]);
 
-  const pick = (on: boolean) => {
-    setTogether(on);
-    localStorage.setItem(SAVED, on ? "1" : "0");
-  };
   // Points as the rest of the editor counts them: handles only when nothing else is picked.
   const count = [...selection].filter((k) => { const [pi, ni] = parseKey(k); const n = paths[pi]?.nodes[ni]; return !!n && isOn(n); }).length || selection.size;
   const title = selection.size
@@ -77,7 +66,7 @@ export function MastersPoints({ glyph, masters, masterId, edited, paths, selecti
         <span className="muted">{t("Move")}</span>
         <div className="segmented" role="group" aria-label={t("Move masters")}>
           {([[true, t("Together")], [false, t("One at a time")]] as const).map(([on, label]) => (
-            <button key={label} type="button" aria-pressed={together === on} className={`btn btn-sm ${together === on ? "btn-primary" : "btn-secondary"}`} onClick={(e) => { dropMouseFocus(e); pick(on); }}>{label}</button>
+            <button key={label} type="button" aria-pressed={together === on} className={`btn btn-sm ${together === on ? "btn-primary" : "btn-secondary"}`} onClick={(e) => { dropMouseFocus(e); onTogether(on); }}>{label}</button>
           ))}
         </div>
       </div>

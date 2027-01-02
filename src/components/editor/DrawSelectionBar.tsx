@@ -21,6 +21,8 @@ interface Props {
   onPaths: (next: EditPath[], deselect?: boolean) => void;
   onFlip: (how: { mh?: boolean; mv?: boolean }) => void;
   onMask: (path: number, mask: boolean) => void;
+  /** Opens the glyph's colour layer. */
+  onColour: () => void;
   onSwap: (component: number) => void;
   onEditPart?: (base: string) => void;
   onShowUses?: (base: string) => void;
@@ -67,7 +69,7 @@ function Float({ box, size, label, actions }: { box: { left: number; right: numb
 }
 
 /** The actions for the selected shapes, points or components (SMO-534). */
-export function DrawSelectionBar({ paths, selection, comps, compSel, view, size, runCommand, onPaths, onFlip, onMask, onSwap, onEditPart, onShowUses, onDecompose, onMore }: Props) {
+export function DrawSelectionBar({ paths, selection, comps, compSel, view, size, runCommand, onPaths, onFlip, onMask, onColour, onSwap, onEditPart, onShowUses, onDecompose, onMore }: Props) {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   if (!selection.size && !compSel.size) return null;
   const keys = [...selection].map(parseKey).filter(([pi, ni]) => paths[pi]?.nodes[ni]);
@@ -86,6 +88,8 @@ export function DrawSelectionBar({ paths, selection, comps, compSel, view, size,
     top: view.oy - Math.max(...found.map((b) => b.maxY)) * view.s,
     bottom: view.oy - Math.min(...found.map((b) => b.minY)) * view.s,
   };
+  // A single point carries its badge, which the bar stays above.
+  if (on.length === 1 && keys.length === 1 && !chosen.length) box.top -= 24;
 
   const open = (button: HTMLElement, items: MenuItem[]) => {
     const r = button.getBoundingClientRect();
@@ -107,7 +111,7 @@ export function DrawSelectionBar({ paths, selection, comps, compSel, view, size,
     const one = chosen.length === 1 ? chosen[0] : null;
     label = t("Component");
     actions = [
-      ...(one !== null ? [{ id: "swap", label: t("Swap"), disabled: comps[one].locked, onSelect: () => onSwap(one) }] : []),
+      ...(one !== null ? [{ id: "swap", label: `${t("Swap")} ▾`, disabled: comps[one].locked, onSelect: () => onSwap(one) }] : []),
       ...(one !== null && onEditPart ? [{ id: "edit", label: t("Edit part"), onSelect: () => onEditPart(comps[one].base) }] : []),
       flip,
       { id: "separate", label: t("Make separate"), onSelect: () => onDecompose(chosen) },
@@ -124,6 +128,7 @@ export function DrawSelectionBar({ paths, selection, comps, compSel, view, size,
       ...(only ? [{ id: "mask", label: t("Mask"), pressed: !!only.mask, disabled: !only.closed || only.locked, onSelect: () => onMask(touched[0], !only.mask) }] : []),
       flip,
       { id: "part", label: t("Make part"), separatorBefore: true, onSelect: () => runCommand("component-from-selection") },
+      { id: "colour", label: t("Colour"), onSelect: onColour },
       more,
     ];
   } else {

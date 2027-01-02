@@ -40,7 +40,7 @@ export function CurvesBar({
       {hoi.axes.length === 0 && <span className="k-caption">{t("Interpolation curves need two masters on an axis.")}</span>}
       {hoi.axes.length > 0 && !hoi.upName && <span className="k-caption">{t("No master further up this axis: curves go on the lower master.")}</span>}
       {hoi.upName && !hoi.up && <span className="k-caption">{t("{name} isn't compatible with this master.", { name: hoi.upName })}</span>}
-      {hoi.upName && hoi.up && !k && <span className="k-caption muted">{t("To {name}: pick a node.", { name: hoi.upName })}</span>}
+      {hoi.upName && hoi.up && !k && <span className="k-caption muted">{t("To {name}: pick a point.", { name: hoi.upName })}</span>}
       {k?.p1 && <>
         <span className="toolbar-sep" />
         <select className="metric-input" aria-label={t("Curve type")} value={type} onChange={(e) => choose(e.target.value)}>
@@ -50,7 +50,7 @@ export function CurvesBar({
           <option value="rotation">{t("Rotation")}</option>
         </select>
         <svg className="hoi-timing" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <title>{t("Interpolation timing: how far the node has travelled at each step to the next master. Steep parts move faster.")}</title>
+          <title>{t("Interpolation timing: how far the point has travelled at each step to the next master. Steep parts move faster.")}</title>
           <polyline points={timing((s) => hoiAt(kind, k.p0, k.p1!, s)).map((v, i, all) => `${(i / (all.length - 1)) * 100},${100 - v * 100}`).join(" ")} />
         </svg>
         {kind?.type === "through" && <>

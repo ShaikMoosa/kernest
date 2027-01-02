@@ -77,7 +77,7 @@ export function DimensionsSection({
               </>
             )}
             <output className="k-caption muted">
-              {span ? t("Selection: ↔ {dx} · ↕ {dy}", { dx: Math.round(span.dx * 10) / 10, dy: Math.round(span.dy * 10) / 10 }) : t("Select two nodes to compare their distance with the stems.")}
+              {span ? t("Selection: ↔ {dx} · ↕ {dy}", { dx: Math.round(span.dx * 10) / 10, dy: Math.round(span.dy * 10) / 10 }) : t("Select two points to compare their distance with the stems.")}
             </output>
           </div>
         );

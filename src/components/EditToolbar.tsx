@@ -1,7 +1,7 @@
 // The editor's floating controls (SMO-508): the tool bar at the bottom centre, with
 // related tools in a flyout, and one View popover with the zoom beside it.
 import { useSimpleMode } from "../lib/mode";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { keyText, presetToolKey, type Preset } from "../lib/preset";
 import { t } from "../lib/i18n";
 import { isPresetOn, matchingPreset } from "../lib/viewPresets";
@@ -9,7 +9,7 @@ import { Segmented } from "./ui/Segmented";
 
 export type Tool = "select" | "pen" | "pencil" | "rect" | "ellipse" | "knife" | "pixel" | "annotate" | "hoi" | "tt" | "hand" | "measure" | "zoom" | "rotate" | "scale";
 export type SelectShape = "rect" | "lasso";
-export type ViewToggle = "nodes" | "metrics" | "anchors" | "guides" | "zones" | "background" | "metricNames" | "neighbours";
+export type ViewToggle = "nodes" | "metrics" | "anchors" | "guides" | "zones" | "background" | "metricNames" | "neighbours" | "ascender";
 
 export const TOOLS: { id: Tool; key: string; shift?: boolean; label: string; icon: ReactNode }[] = [
   { id: "select", key: "v", label: "Select", icon: <path d="M6 3l12 9-6 1-3 6z" /> },
@@ -47,6 +47,14 @@ export function toolName(id: Tool, preset: Preset, lasso = false): string {
   if (id === "select" && lasso) return `${t("Lasso Select")} · Shift+V`;
   return `${t(TOOLS.find((x) => x.id === id)!.label)} · ${keyText(toolKey(id, preset))}`;
 }
+
+/** "Rectangle (R)", as the canvas's status line has it. */
+export function toolStatus(id: Tool, preset: Preset, lasso = false): string {
+  return `${toolName(id, preset, lasso).replace(" · ", " (")})`;
+}
+
+/** How long a tool button is held before its flyout opens. */
+const HOLD_MS = 400;
 
 const svg = (icon: ReactNode, size = 18) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">{icon}</svg>
@@ -96,6 +104,16 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
   ];
   // Each group button shows, and picks again, the tool last used from it.
   const [last, setLast] = useState<Record<string, string>>({});
+  // Holding a button opens its flyout, so the click that ends the hold picks nothing.
+  const hold = useRef<{ timer?: number; held: boolean }>({ held: false });
+  const release = () => window.clearTimeout(hold.current.timer);
+  useEffect(() => release, []);
+  const press = (id: string, button: number) => {
+    release();
+    hold.current.held = false;
+    if (button !== 0) return;
+    hold.current.timer = window.setTimeout(() => { hold.current.held = true; setOpen(id); }, HOLD_MS);
+  };
   return (
     <div className="edit-toolbar" role="toolbar" aria-label={t("Tools")}>
       {open && <span className="tool-menu-scrim" onPointerDown={() => setOpen(null)} />}
@@ -111,7 +129,15 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
             <button type="button" className={`tool tool-main${active ? " is-selected" : ""}`} aria-pressed={!!active}
               title={more && !active ? g.label : [shown.label, shown.shortcut].filter(Boolean).join(" · ")} aria-label={more && !active ? g.label : shown.label}
               aria-haspopup={more && !active ? "menu" : undefined}
-              onClick={() => (more && !active ? setOpen(open === g.id ? null : g.id) : pick(shown))}
+              onPointerDown={(e) => { if (!single) press(g.id, e.button); }}
+              onPointerUp={release} onPointerLeave={release} onPointerCancel={release}
+              onClick={(e) => {
+                // A key's click (no count) is never the end of a hold.
+                const held = hold.current.held && e.detail > 0;
+                hold.current.held = false;
+                if (held) return;
+                if (more && !active) setOpen(open === g.id ? null : g.id); else pick(shown);
+              }}
               onContextMenu={(e) => { e.preventDefault(); if (!single) setOpen(g.id); }}>
               {svg(more && !active ? MORE_ICON : shown.icon)}
               <span className="tool-label">{g.label}</span>

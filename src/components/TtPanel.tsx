@@ -50,6 +50,8 @@ interface Props {
   onIntent: (intent: TtIntent) => void;
   show: TtShow;
   onShow: (show: TtShow) => void;
+  /** In the Small sizes panel: the picked hint's options in place, everything else under "More". */
+  part?: "selected" | "rest";
 }
 
 /** One glyph outline at one size, drawn as the intent would show it, pixels enlarged. */
@@ -117,7 +119,7 @@ export function TtPanel(p: Props) {
 
   return (
     <aside className="tt-card" aria-label={t("TrueType Instructor")}>
-      {sel ? (
+      {p.part === "rest" ? null : sel ? (
         <section className="tt-card-section">
           <div className="tt-card-head">
             <h3 className="k-label">{t("Instruction · {name}", { name: hintName(sel) })}</h3>
@@ -158,7 +160,7 @@ export function TtPanel(p: Props) {
             </div>
           )}
           <div className="tt-card-row">
-            {!!sel.target && <button type="button" className="btn btn-secondary btn-sm" title={t("Swaps the first and second node")} disabled={p.locked} onClick={p.onReverse}>{t("Reverse")}</button>}
+            {!!sel.target && <button type="button" className="btn btn-secondary btn-sm" title={t("Swaps the first and second point")} disabled={p.locked} onClick={p.onReverse}>{t("Reverse")}</button>}
             {sel.kind === "stem" && (
               <button type="button" className="btn btn-secondary btn-sm" title={sel.triple ? t("Takes the three stems apart") : t("Shift+click two more stems first: the three keep at least a pixel between them")} disabled={p.locked || (!sel.triple && !p.canTriple)} onClick={p.onTriple}>
                 {sel.triple ? t("Remove triple hint") : t("Make triple hint")}
@@ -166,9 +168,10 @@ export function TtPanel(p: Props) {
             )}
           </div>
         </section>
-      ) : (
-        <p className="k-caption muted">{t("A Snap · S Stem · F Shift · G Interpolate · E Delta. Pick nodes, Shift+click for more.")}</p>
+      ) : p.part === "selected" ? null : (
+        <p className="k-caption muted">{t("A Snap · S Stem · F Shift · G Interpolate · E Delta. Pick points, Shift+click for more.")}</p>
       )}
+      {p.part !== "selected" && <>
       <div className="tt-card-row">
         <button type="button" className="btn btn-secondary btn-sm" title={t("Replaces this glyph's hints with Snap and Stem hints to start from")} disabled={p.locked} onClick={p.onAutohint}>{t("Autohint glyph")}</button>
         <button type="button" className="btn btn-secondary btn-sm" disabled={p.locked || !p.hasHints} onClick={p.onRemoveAll}>{t("Remove hints")}</button>
@@ -208,6 +211,7 @@ export function TtPanel(p: Props) {
           </label>
         ))}
       </section>
+      </>}
     </aside>
   );
 }

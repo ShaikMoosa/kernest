@@ -3,7 +3,7 @@ import { useState } from "react";
 import { t } from "../lib/i18n";
 import { evalField, stepValue } from "../lib/infoMeasure";
 
-export function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInvalid, decimals, autoFrom, title, stale, onSync, suffix = "" }: { suffix?: string; stale?: boolean; onSync?: () => void; label: string; value: number | null; disabled?: boolean; onCommit: (v: number) => void; metricKey?: string; onKey?: (key: string | null) => void; onInvalid?: (message: string) => void; decimals?: boolean; autoFrom?: string; title?: string }) {
+export function MetricField({ label, value, disabled, onCommit, metricKey, onKey, onInvalid, decimals, autoFrom, title, stale, onSync, suffix = "", short }: { /** The short word shown for `label`, which stays its name. */ short?: string; suffix?: string; stale?: boolean; onSync?: () => void; label: string; value: number | null; disabled?: boolean; onCommit: (v: number) => void; metricKey?: string; onKey?: (key: string | null) => void; onInvalid?: (message: string) => void; decimals?: boolean; autoFrom?: string; title?: string }) {
   const shown = value === null ? "" : `${decimals ? Math.round(value * 10) / 10 : Math.round(value)}${suffix}`;
   const [text, setText] = useState(shown);
   // A new value from outside replaces what's in the field, during render.
@@ -34,7 +34,7 @@ export function MetricField({ label, value, disabled, onCommit, metricKey, onKey
   return (
     <label className="info-field" title={autoFrom ? t("Taken from “{name}”, the first component. A number you type is kept as an offset such as =+10.", { name: autoFrom }) : onKey ? t("Type a number, or a metrics key such as =n, =|H or =o+10") : title}>
       <span className="k-caption muted">
-        {label}
+        {short ?? label}
         {autoFrom && <span className="metric-auto">{" "}{t("auto")}</span>}
         {metricKey && (
           <span className={`metric-key${stale ? " is-stale" : ""}`} title={stale ? t("Out of sync: the glyph it follows has changed") : undefined}>
@@ -46,6 +46,7 @@ export function MetricField({ label, value, disabled, onCommit, metricKey, onKey
       </span>
       <input
         className="metric-input"
+        aria-label={short ? label : undefined}
         value={text}
         disabled={disabled}
         placeholder="—"

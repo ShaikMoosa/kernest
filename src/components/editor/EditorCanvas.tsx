@@ -1,4 +1,5 @@
 import { corners, shownPart } from "../../lib/imageTransform";
+import { SpacingHandles } from "./SpacingHandles";
 import { boxPoint, showHandle } from "../../lib/smartBox";
 import { type CloudMark, type Compatibility, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type SmartHandle, type DrawItem, type ExtraNode, type Guide, type Hint, type LayerInfo, type LayerView, type Measurement, type Paint, type PathEditOperation, type TextItem } from "../../lib/backend";
 import { handleOwner, isOn, nodeKey, parseKey, pathsToSvg, svgBounds, type Bounds, type EditPath, pointAt } from "../../lib/outline";
@@ -10,7 +11,7 @@ import { ColorGlyph } from "../ColorGlyph";
 import { GradientKnobs } from "../GradientKnobs";
 import { hintsFor, indexOfHint } from "../../lib/ttHints";
 import { guideShows } from "../../lib/guides";
-import { HANDLES, gaps, handlePoint } from "../../lib/shapeBox";
+import { BOX_PAD, padded, HANDLES, gaps, handlePoint } from "../../lib/shapeBox";
 import { type Tool } from "../EditToolbar";
 import { formatDistance, rulerAngle } from "../../lib/measureLine";
 import { MeasureLabels } from "../MeasureLabels";
@@ -25,6 +26,8 @@ import { AnchorMark, ZoneHighlight, NodeMark } from "../editor/parts";
 import type { GridLine } from "../../lib/displayGrid";
 import type { PenPoint } from "../../lib/outline";
 import type { EditNode } from "../../lib/outline";
+import { PartBox } from "./PartBox";
+import { snapLabel, stemSpan } from "../../lib/ttHintNames";
 
 interface Props {
   svgRef: React.RefObject<SVGSVGElement | null>;
@@ -61,6 +64,10 @@ interface Props {
   hitAnchor: (sp: Pt) => string | null;
   around: LineGlyph[];
   boxFor: Set<string> | null;
+  /** Some points are picked, not whole shapes. */
+  pointMode: boolean;
+  onSpacing: (change: { lsb?: number; width: number }) => void;
+  onPartTransform: (index: number, transform: number[]) => void;
   wrapRef: React.RefObject<HTMLDivElement | null>;
   hitGuide: (sp: Pt) => GuideRef | null;
   setGuideSel: React.Dispatch<React.SetStateAction<GuideRef | null>>;
@@ -128,6 +135,8 @@ interface Props {
   hiddenColours?: ReadonlySet<string>;
   /** Draws the colours as they will look, with nothing faded. */
   fullColour?: boolean;
+  /** Only the letter: no points, sidebearing lines or outline fill (a colour layer with nothing picked). */
+  bare?: boolean;
   currentLayer: LayerInfo | undefined;
   altDown: boolean;
   pendingOut: Pt | null;
@@ -224,6 +233,9 @@ export function EditorCanvas({
   hitAnchor,
   around,
   boxFor,
+  pointMode,
+  onSpacing,
+  onPartTransform,
   wrapRef,
   hitGuide,
   setGuideSel,
@@ -288,6 +300,7 @@ export function EditorCanvas({
   knobPaint,
   hiddenColours,
   fullColour,
+  bare,
   currentLayer,
   altDown,
   pendingOut,
@@ -469,13 +482,13 @@ export function EditorCanvas({
           </g>
         );
       })}
-      {showMetrics && (() => {
-        // The sidebearings cross the advance's ends at half the x-height (SMO-467).
-        const lean = Math.tan(((layer.metrics.italicAngle ?? 0) * Math.PI) / 180);
-        const top = toScreen(0, ascender).y, bottom = toScreen(0, descender).y;
-        const at = (y: number) => lean * (y - layer.metrics.xHeight / 2) * view.s;
-        return <polygon className="advance-box" points={`${x0 + at(ascender)},${top} ${x1 + at(ascender)},${top} ${x1 + at(descender)},${bottom} ${x0 + at(descender)},${bottom}`} />;
-      })()}
+      {/* A tried effect shows the letter and its old shape, nothing else. */}
+      {showMetrics && effectPreview == null && !bare && (
+        <SpacingHandles view={view} width={layer.width} lsb={layer.lsb} rsb={layer.rsb}
+          // The sidebearings cross the advance's ends at half the x-height (SMO-467).
+          lean={Math.tan(((layer.metrics.italicAngle ?? 0) * Math.PI) / 180)} xHeight={layer.metrics.xHeight} capHeight={layer.metrics.capHeight}
+          handles={activeTool === "select" && !pointMode && !editingBackground && !layer.glyphLocked} onChange={onSpacing} />
+      )}
       {/* Alignment zones: faint bands across the canvas. */}
       {showZones && !editingBackground && (layer.zones ?? []).filter((z) => z.size !== 0).map((z, i) => {
         const [lo, hi] = zoneRange(z);
@@ -536,7 +549,7 @@ export function EditorCanvas({
         // The corner drawn furthest up and left holds the file's name.
         const top = at.reduce((best, c) => (c.x + c.y < best.x + best.y ? c : best));
         const name = <text key="name" x={top.x + 12} y={top.y + 22} className="image-name">{sel.path.split(/[\\/]/).pop()}</text>;
-        return [name, ...at.map((c, i) => (
+        return [!bare && name, ...at.map((c, i) => (
           <g key={`imgh${i}`}>
             <circle cx={c.x + Math.sign(c.x - mid.x) * 12} cy={c.y + Math.sign(c.y - mid.y) * 12} r={9} className="image-turn" />
             <rect x={c.x - 5} y={c.y - 5} width={10} height={10} className={`image-handle${imgCropping ? " is-crop" : ""}`} style={{ cursor: (c.x - mid.x) * (c.y - mid.y) > 0 ? "nwse-resize" : "nesw-resize" }} />
@@ -624,7 +637,7 @@ export function EditorCanvas({
         {focusPath !== null && paths[focusPath] ? <>
           <path d={pathsToSvg(paths.filter((p, i) => i !== focusPath && !p.stroke && !enginePaths.has(i)))} className="glyph-fill is-dimmed" fillRule="nonzero" pointerEvents="none" />
           {!paths[focusPath].stroke && !enginePaths.has(focusPath) && <path d={pathsToSvg([paths[focusPath]])} className="glyph-fill" fillRule="nonzero" />}
-        </> : <path d={outline} className="glyph-fill" fillRule="nonzero" style={{ fill: masterFill(masterId) }} />}
+        </> : <path d={outline} className="glyph-fill" fillRule="nonzero" style={{ fill: bare ? "none" : masterFill(masterId) }} />}
         {layer.engineAll && <path d={pathsToSvg(paths.filter((p) => !p.mask && !p.stroke))} className="glyph-fill is-masked-away" fillRule="nonzero" pointerEvents="none" />}
         {layer.strokeSvg && <path d={layer.strokeSvg} className="glyph-fill" fillRule="nonzero" pointerEvents="none" />}
         {/* Fill Preview: the glyph in the text colour while the Hand or Zoom tool is out. */}
@@ -643,7 +656,7 @@ export function EditorCanvas({
         {paths.some((p) => p.mask) && <path d={pathsToSvg(paths.filter((p) => p.mask))} className="mask-outline" fill="none" strokeWidth={1.5 / view.s} pointerEvents="none" />}
         {showExtraNodes && !editingBackground && (layer.extraNodes ?? []).map((n, i) => (
           <circle key={`xn${i}`} cx={n.x} cy={n.y} r={4.5 / view.s} className="extra-node" strokeWidth={1.5 / view.s} pointerEvents="none">
-            <title>{t("Extra node: right-click to add a corner component")}</title>
+            <title>{t("Extra point: right-click to add a corner component")}</title>
           </circle>
         ))}
         {(layer.parts ?? []).map((pt, i) => {
@@ -713,7 +726,7 @@ export function EditorCanvas({
         const kind = placeholderOf(c, glyphNames);
         const broken = kind === "missing" || kind === "circular";
         const note = kind === "missing" ? t("missing") : kind === "empty" ? t("empty") : kind === "circular" ? t("circular") : "";
-        const label = compSel.has(i) || kind ? <text x={at.x + (c.locked ? 18 : 4)} y={at.y + 14} className={`component-label${broken ? " is-missing" : ""}`}>{kind ? `${c.base} · ${note}` : c.base}</text> : null;
+        const label = kind ? <text x={at.x + (c.locked ? 18 : 4)} y={at.y + 14} className={`component-label${broken ? " is-missing" : ""}`}>{kind ? `${c.base} · ${note}` : c.base}</text> : null;
         // Locked components (SMO-62) carry a small lock at their origin.
         const lock = c.locked ? (
           <g transform={`translate(${at.x + 3} ${at.y + 3}) scale(0.5)`} className="component-lock" aria-label={t("Locked component")}>
@@ -724,7 +737,7 @@ export function EditorCanvas({
         return label || lock ? <g key={`cl${i}`}>{lock}{label}</g> : null;
       })}
       {/* Handles and nodes */}
-      {showNodes && effectPreview == null && <>
+      {showNodes && effectPreview == null && !bare && <>
         {paths.map((p, pi) => p.nodes.map((n, ni) => {
           if (isOn(n)) return null;
           const owner = handleOwner(p, ni);
@@ -992,15 +1005,46 @@ export function EditorCanvas({
               if (!o || !mp) return null;
               return (
                 <g key={`tt${index}`} className={`tt-hint tt-${hint.kind}${hint.triple ? " tt-triple" : ""}${ttSel === index || ttAlso.some((x) => indexOfHint(layer.ttHints ?? [], x) === index) ? " is-selected" : ""}`}>
-                  {tg && <line x1={o.x} y1={o.y} x2={tg.x} y2={tg.y} className={hint.kind === "align" ? "tt-line tt-dashed" : "tt-line"} />}
+                  {tg && !(techView && hint.kind === "stem") && <line x1={o.x} y1={o.y} x2={tg.x} y2={tg.y} className={hint.kind === "align" ? "tt-line tt-dashed" : "tt-line"} />}
                   {a && <line x1={a.x} y1={a.y} x2={o.x} y2={o.y} className="tt-line tt-dotted" />}
                   {b && hint.kind === "interpolate" && <line x1={b.x} y1={b.y} x2={o.x} y2={o.y} className="tt-line tt-dotted" />}
                   {a && b && hint.kind === "diagonal" && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="tt-line" />}
-                  <circle cx={mp.x} cy={mp.y} r={8} className="tt-mark" />
-                  <text x={mp.x} y={mp.y + 3.5} className="tt-mark-text" textAnchor="middle">{marks[hint.kind]}</text>
+                  {!(techView && (hint.kind === "stem" || hint.kind === "anchor")) && <>
+                    <circle cx={mp.x} cy={mp.y} r={8} className="tt-mark" />
+                    <text x={mp.x} y={mp.y + 3.5} className="tt-mark-text" textAnchor="middle">{marks[hint.kind]}</text>
+                  </>}
                 </g>
               );
             })}
+            {/* In the Small sizes view, stems and snaps are named where they are. */}
+            {techView && (layer.ttHints ?? []).map((hint, index) => {
+              const o = at(hint.origin);
+              if (!o) return null;
+              const span = stemSpan(hint, paths);
+              if (span) {
+                const tg = at(hint.target)!;
+                const label = `${t("Stem")} ${span.length}`, w = label.length * 7 + 14;
+                // The line runs the way the stem is measured, not from corner to corner.
+                const end = hint.horizontal ? { x: o.x, y: tg.y } : { x: tg.x, y: o.y };
+                const x = (o.x + end.x) / 2, y = (o.y + end.y) / 2;
+                return (
+                  <g key={`ttl${index}`}>
+                    <line x1={o.x} y1={o.y} x2={end.x} y2={end.y} className="tt-span" />
+                    <rect x={x - w / 2} y={y + 6} width={w} height={20} rx={5} className="tt-badge" />
+                    <text x={x} y={y + 20} textAnchor="middle" className="tt-label">{label}</text>
+                  </g>
+                );
+              }
+              const node = paths[hint.origin[0]]?.nodes[hint.origin[1]];
+              if (hint.kind !== "anchor" || !hint.horizontal || !node) return null;
+              return (
+                <g key={`ttl${index}`}>
+                  <circle cx={o.x} cy={o.y} r={7} className="tt-dot" />
+                  <text x={o.x + 12} y={node.y > 0 ? o.y - 8 : o.y + 18} className="tt-label">{snapLabel(node.y, layer.metrics)}</text>
+                </g>
+              );
+            })}
+            {techView && ttShow.unhinted && <path className="tt-unhinted" transform={world} d={pathsToSvg(paths) + layer.componentSvg} vectorEffect="non-scaling-stroke" />}
             {ttPoints.map(([pi, ni, n]) => {
               const p = at([pi, ni]);
               return p && <text key={`pt${pi}:${ni}`} x={p.x - 6} y={p.y + 14} textAnchor="end" className="tt-point-no">{n}</text>;
@@ -1036,19 +1080,43 @@ export function EditorCanvas({
       })()}
       {snapLine?.x !== undefined && <line x1={toScreen(snapLine.x, 0).x} x2={toScreen(snapLine.x, 0).x} y1={0} y2={size.h} className="snap-line" pointerEvents="none" />}
       {snapLine?.y !== undefined && <line x1={0} x2={size.w} y1={toScreen(0, snapLine.y).y} y2={toScreen(0, snapLine.y).y} className="snap-line" pointerEvents="none" />}
+      {activeTool === "select" && compSel.size === 1 && !editingBackground && effectPreview == null && comps.map((c, i) => compSel.has(i) && (
+        <PartBox key={`pb${i}`} comp={c} view={view} toScreen={toScreen} toWorld={toWorld} world={world}
+          handles={!c.locked && !layer.glyphLocked} onResize={(next) => onPartTransform(i, next)} />
+      ))}
       {/* A picked shape's handles and size (SMO-510). */}
-      {activeTool === "select" && boxFor === selection && (() => {
+      {activeTool === "select" && boxFor === selection && effectPreview == null && (() => {
         const b = selectedBounds(paths, selection);
         if (!b) return null;
-        const top = toScreen(b.minX, b.maxY), low = toScreen(b.maxX, b.minY);
+        const around = padded(b, BOX_PAD / view.s);
+        const top = toScreen(around.minX, around.maxY), low = toScreen(around.maxX, around.minY);
+        const size = `${Math.round(b.maxX - b.minX)} × ${Math.round(b.maxY - b.minY)}`;
+        const w = size.length * 7 + 16, mid = (top.x + low.x) / 2;
         return (
           <g className="shape-box" pointerEvents="none">
             <rect x={top.x} y={top.y} width={low.x - top.x} height={low.y - top.y} />
             {HANDLES.map((_, i) => {
-              const at = toScreen(handlePoint(b, i).x, handlePoint(b, i).y);
+              const at = toScreen(handlePoint(around, i).x, handlePoint(around, i).y);
               return <rect key={i} className={`shape-handle${hover.handle === i ? " is-hover" : ""}`} x={at.x - 4} y={at.y - 4} width={8} height={8} />;
             })}
-            <text x={(top.x + low.x) / 2} y={low.y + 18} textAnchor="middle">{Math.round(b.maxX - b.minX)} × {Math.round(b.maxY - b.minY)}</text>
+            <rect className="badge" x={mid - w / 2} y={low.y + 9} width={w} height={20} rx={4} />
+            <text x={mid} y={low.y + 23} textAnchor="middle">{size}</text>
+          </g>
+        );
+      })()}
+      {/* One picked point: what it is and where. */}
+      {activeTool === "select" && showNodes && selection.size === 1 && compSel.size === 0 && (() => {
+        const [pi, ni] = parseKey([...selection][0]);
+        const n = paths[pi]?.nodes[ni];
+        if (!n || !isOn(n)) return null;
+        const at = toScreen(n.x, n.y);
+        const text = `${n.smooth ? t("Smooth") : t("Corner")} · \u2066${Math.round(n.x)}, ${Math.round(n.y)}\u2069`;
+        const w = text.length * 6.6 + 16;
+        return (
+          <g className="point-badge" pointerEvents="none">
+            <circle cx={at.x} cy={at.y} r={9} />
+            <rect x={at.x - w / 2} y={at.y - 36} width={w} height={20} rx={4} />
+            <text x={at.x} y={at.y - 22} textAnchor="middle">{text}</text>
           </g>
         );
       })()}
@@ -1060,7 +1128,7 @@ export function EditorCanvas({
       {lassoPts && lassoPts.length > 1 && <polygon className="marquee" points={lassoPts.map((p) => `${p.x},${p.y}`).join(" ")} pointerEvents="none" />}
       {marquee && <rect className="marquee" x={Math.min(marquee.x0, marquee.x1)} y={Math.min(marquee.y0, marquee.y1)} width={Math.abs(marquee.x1 - marquee.x0)} height={Math.abs(marquee.y1 - marquee.y0)} />}
       {activeTool === "select" && currentLayer?.kind === "color" && layer?.paint && !layer.glyphLocked && (
-        <GradientKnobs key={masterId} paint={layer.paint} toScreen={toScreen} toWorld={toWorld} onPreview={setKnobPaint} onCommit={dragPaint} />
+        <GradientKnobs key={masterId} paint={layer.paint} colours={layer.palette ?? []} toScreen={toScreen} toWorld={toWorld} onPreview={setKnobPaint} onCommit={dragPaint} />
       )}
       {showHints && !editingBackground && tool !== "tt" && layer.hints.length > 0 && (
         <PsHintLayer hints={layer.hints} paths={paths} selected={selHints} onSelect={pickHints} onChange={setHints}

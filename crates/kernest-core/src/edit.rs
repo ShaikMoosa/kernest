@@ -1128,8 +1128,9 @@ fn followers(font: &Font, glyph: &str, master_id: &str, after: &Layer) -> Vec<La
         .collect()
 }
 
-/// `other` with each point moved as far as it moved from `before` to `after`; None
-/// when the outlines aren't built alike, or nothing moved. Locked paths stay.
+/// `other` with each point moved as far as it moved from `before` to `after`, and each
+/// part placed by hand changed the same way; None when nothing there can follow.
+/// Outlines and parts follow only where they are built alike. Locked ones stay.
 fn follow(before: &Layer, after: &Layer, other: &Layer) -> Option<Layer> {
     fn paths(l: &Layer) -> impl Iterator<Item = &crate::model::Path> {
         l.shapes.iter().filter_map(|s| match s {
@@ -1143,19 +1144,16 @@ fn follow(before: &Layer, after: &Layer, other: &Layer) -> Option<Layer> {
             && a.nodes.iter().zip(&b.nodes).all(|(x, y)| x.kind == y.kind)
     };
     let count = paths(before).count();
-    if paths(after).count() != count
-        || paths(other).count() != count
-        || !paths(before)
+    let same_outlines = paths(after).count() == count
+        && paths(other).count() == count
+        && paths(before)
             .zip(paths(after))
             .zip(paths(other))
-            .all(|((b, a), o)| alike(b, a) && alike(b, o))
-    {
-        return None;
-    }
+            .all(|((b, a), o)| alike(b, a) && alike(b, o));
     let mut next = other.clone();
-    let mut moved = false;
+    let mut moved = follow_parts(before, after, &mut next);
     let targets = next.shapes.iter_mut().filter_map(|s| match s {
-        Shape::Path(p) => Some(p),
+        Shape::Path(p) if same_outlines => Some(p),
         _ => None,
     });
     for ((b, a), o) in paths(before).zip(paths(after)).zip(targets) {
@@ -1175,6 +1173,68 @@ fn follow(before: &Layer, after: &Layer, other: &Layer) -> Option<Layer> {
         crate::harmonize::apply_layer(&mut next);
         next
     })
+}
+
+/// Repeats in `other` what was done by hand to the parts between `before` and
+/// `after`: the same shift, and the same turn, size and slant. True when one changed.
+fn follow_parts(before: &Layer, after: &Layer, other: &mut Layer) -> bool {
+    fn bases(l: &Layer) -> impl Iterator<Item = &str> {
+        l.shapes.iter().filter_map(|s| match s {
+            Shape::Component { base, .. } => Some(base.as_str()),
+            _ => None,
+        })
+    }
+    if !bases(before).eq(bases(after)) || !bases(before).eq(bases(other)) {
+        return false;
+    }
+    let placed = |s: &Shape| match s {
+        Shape::Component {
+            transform, align, ..
+        } => Some((*transform, *align)),
+        _ => None,
+    };
+    let targets = other.shapes.iter_mut().filter_map(|s| match s {
+        Shape::Component {
+            transform,
+            align,
+            locked,
+            ..
+        } => Some((transform, align, *locked)),
+        _ => None,
+    });
+    let mut moved = false;
+    for (((from, _), (to, aligned)), (transform, align, locked)) in before
+        .shapes
+        .iter()
+        .filter_map(placed)
+        .zip(after.shapes.iter().filter_map(placed))
+        .zip(targets)
+    {
+        // A part its anchors place is put right in each master by the alignment itself.
+        let det = from[0] * from[3] - from[2] * from[1];
+        if locked || aligned || from == to || det == 0.0 {
+            continue;
+        }
+        // The change of shape, as `to` undoing `from`: [xx, xy, yx, yy].
+        let change = [
+            (to[0] * from[3] - to[2] * from[1]) / det,
+            (to[1] * from[3] - to[3] * from[1]) / det,
+            (to[2] * from[0] - to[0] * from[2]) / det,
+            (to[3] * from[0] - to[1] * from[2]) / det,
+        ];
+        let o = *transform;
+        *transform = [
+            change[0] * o[0] + change[2] * o[1],
+            change[1] * o[0] + change[3] * o[1],
+            change[0] * o[2] + change[2] * o[3],
+            change[1] * o[2] + change[3] * o[3],
+            o[4] + to[4] - from[4],
+            o[5] + to[5] - from[5],
+        ];
+        *align = false;
+        moved = true;
+    }
+    moved
 }
 
 /// The font without its last-change times (SMO-55), which every edit, undo and
@@ -1639,6 +1699,48 @@ mod glyph_history_tests {
         }
         assert_eq!(n, MAX_GLYPH_UNDO);
         assert_eq!(width(&f, "H"), width(&sample_font(), "H") + 20.0);
+    }
+
+    #[test]
+    fn a_part_moved_or_resized_together_changes_the_same_way_in_every_master() {
+        let mut font = crate::sample::sample_font();
+        let at = |dx: f64| Shape::component("O", [1.0, 0.0, 0.0, 1.0, dx, 0.0]);
+        font.glyph_mut("H")
+            .unwrap()
+            .layer_mut("m01")
+            .unwrap()
+            .shapes
+            .push(at(10.0));
+        let (mut font, bold) =
+            crate::structure::add_master(&font, "m01", "Bold", &Default::default()).unwrap();
+        let bold_layer = font.glyph_mut("H").unwrap().layer_mut(&bold).unwrap();
+        *bold_layer.shapes.last_mut().unwrap() = at(30.0);
+        let last = |f: &Font, id: &str| match f.glyph("H").unwrap().layer(id).unwrap().shapes.last()
+        {
+            Some(Shape::Component {
+                transform, align, ..
+            }) => (*transform, *align),
+            _ => unreachable!("the part was added last"),
+        };
+        let mut history = History::default();
+        history.set_context(Scope::Glyph("H".into()));
+        let mut after = font.glyph("H").unwrap().layer("m01").unwrap().clone();
+        if let Some(Shape::Component {
+            transform, align, ..
+        }) = after.shapes.last_mut()
+        {
+            *transform = [2.0, 0.0, 0.0, 1.0, 15.0, -4.0];
+            *align = false;
+        }
+        assert!(history
+            .apply_together(&mut font, "H", "m01", after)
+            .unwrap());
+        assert_eq!(
+            last(&font, &bold),
+            ([2.0, 0.0, 0.0, 1.0, 35.0, -4.0], false)
+        );
+        history.undo(&mut font);
+        assert_eq!(last(&font, &bold), ([1.0, 0.0, 0.0, 1.0, 30.0, 0.0], true));
     }
 
     #[test]

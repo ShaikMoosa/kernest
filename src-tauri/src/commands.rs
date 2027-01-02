@@ -267,6 +267,7 @@ pub struct VerticalView {
 #[serde(rename_all = "camelCase")]
 pub struct ColorLayerView {
     key: String,
+    name: String,
     /// Outline as SVG path data in font units (y up).
     svg: String,
     paint: kernest_core::color::Paint,
@@ -289,6 +290,7 @@ pub(crate) fn color_views(
             });
             Some(ColorLayerView {
                 key: l.key().to_string(),
+                name: color.name.clone(),
                 svg: svg_path(font, l),
                 paint: color.paint.clone(),
                 stroke: color.stroke,
@@ -475,6 +477,9 @@ pub struct ComponentDto {
     /// The alternate anchors before it that it could attach to instead (SMO-89).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) anchor_choices: Vec<String>,
+    /// The anchor it is placed on, by name and position.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sits_on: Option<(String, f64, f64)>,
     /// Locked (SMO-62): the editor leaves it where it is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) locked: bool,
@@ -807,7 +812,7 @@ pub(crate) fn layer_view_font(
         .ok_or_else(|| format!("No master with id \"{}\"", layer.master_id))?;
     // Which anchors each component could attach to (SMO-89).
     let choices = kernest_core::anchors::anchor_choices(font, glyph, master_id).unwrap_or_default();
-    let (paths, components, component_svg) = outline_views(
+    let (paths, mut components, component_svg) = outline_views(
         font,
         glyph,
         &choices,
@@ -816,6 +821,16 @@ pub(crate) fn layer_view_font(
         layer.width,
         &layer.shapes,
     );
+    // Components keep the order of the layer's shapes.
+    let places = kernest_core::anchors::sits_on(font, layer);
+    let of_components = layer
+        .shapes
+        .iter()
+        .zip(places)
+        .filter(|(shape, _)| matches!(shape, Shape::Component { .. }));
+    for (dto, (_, place)) in components.iter_mut().zip(of_components) {
+        dto.sits_on = place;
+    }
     let background = layer.background.as_ref().map(|b| {
         let (paths, components, component_svg) = outline_views(
             font,
@@ -999,6 +1014,7 @@ fn outline_views(
                     placeholder: kernest_core::badrefs::placeholder(font, glyph, base, master_id),
                     anchor: anchor.clone(),
                     anchor_choices: choices.get(index).cloned().unwrap_or_default(),
+                    sits_on: None,
                     locked: *locked,
                 });
                 comp_only.shapes.push(s.clone());
@@ -1768,7 +1784,7 @@ fn apply_path_edit(
         }
         "open-corner" => {
             let [n] = nodes else {
-                return Err("Pick a node.".into());
+                return Err("Pick a point.".into());
             };
             pathops::open_corner(layer, n[0], n[1])?;
             Ok(true)
@@ -1776,7 +1792,7 @@ fn apply_path_edit(
         "reconnect-nodes" => Ok(pathops::reconnect_nodes(layer, only) > 0),
         "connect-nodes" => {
             let [a, b] = nodes else {
-                return Err("Pick two nodes.".into());
+                return Err("Pick two points.".into());
             };
             pathops::connect_nodes(layer, (a[0], a[1]), (b[0], b[1]))?;
             Ok(true)
@@ -1784,7 +1800,7 @@ fn apply_path_edit(
         "close-open-paths" => Ok(pathops::close_open_paths(layer, only) > 0),
         "make-node-first" => {
             let [n] = nodes else {
-                return Err("Pick a node.".into());
+                return Err("Pick a point.".into());
             };
             pathops::make_node_first(layer, n[0], n[1])?;
             Ok(true)
@@ -1804,7 +1820,7 @@ fn apply_path_edit(
         }
         "super-smooth" => {
             if nodes.is_empty() {
-                return Err("Pick a node.".into());
+                return Err("Pick a point.".into());
             }
             Ok(kernest_core::harmonize::toggle_super_smooth(layer, nodes)? > 0)
         }
@@ -2381,6 +2397,22 @@ pub fn set_path_part(
     })
 }
 
+/// A corner part on every corner of the picked shapes, or none, as one change.
+#[tauri::command]
+pub fn set_corner_parts(
+    state: Doc,
+    glyph: String,
+    master_id: String,
+    paths: Vec<usize>,
+    part: Option<String>,
+) -> CmdResult<LayerView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    stroke_edit(doc, &glyph, &master_id, |f| {
+        kernest_core::parts::set_corners(f, &glyph, &master_id, &paths, part.as_deref())
+    })
+}
+
 /// Decompose: the glyph's corner, cap and segment components become outline.
 #[tauri::command]
 pub fn decompose_parts(state: Doc, glyph: String, master_id: String) -> CmdResult<LayerView> {
@@ -2597,6 +2629,8 @@ pub struct FilterParams {
     pub distance: f64,
     /// Extrude: leave the drawing in the result.
     pub keep_original: bool,
+    /// The effects: fit the result back into the drawing's box and keep the width.
+    pub keep_box: bool,
     /// Hatch Outline: one bar every `spacing` units, `thickness` thick.
     pub spacing: f64,
     pub thickness: f64,
@@ -2626,6 +2660,7 @@ impl Default for FilterParams {
             angle: 0.0,
             distance: 0.0,
             keep_original: false,
+            keep_box: false,
             spacing: 0.0,
             thickness: 0.0,
             segment: 0.0,
@@ -2745,6 +2780,34 @@ fn validate_filter(name: &str, params: &FilterParams) -> CmdResult<()> {
 }
 
 /// Applies a filter to one layer clone, the way `run_filter_in` does per layer.
+/// [`apply_filter`], keeping the drawing's size and spacing when asked (not for
+/// the filters whose purpose is to change them).
+fn apply_keeping(
+    font: &Font,
+    layer: &mut Layer,
+    glyph: &str,
+    name: &str,
+    params: &FilterParams,
+) -> bool {
+    let keeps = params.keep_box
+        && !params.make_stroke
+        && matches!(
+            name,
+            "round-corners"
+                | "offset-curve"
+                | "extrude"
+                | "hatch-outline"
+                | "roughen"
+                | "rounded-font"
+        );
+    let before = keeps.then(|| layer.clone());
+    let did = apply_filter(layer, glyph, name, params);
+    if let Some(before) = before.filter(|_| did) {
+        filters::keep_box(font, &before, layer, params.paths.as_deref());
+    }
+    did
+}
+
 fn apply_filter(layer: &mut Layer, glyph: &str, name: &str, params: &FilterParams) -> bool {
     use kernest_core::morefilters as more;
     match name {
@@ -2811,7 +2874,7 @@ fn filter_preview_in(
         .layer(master_id)
         .ok_or_else(|| format!("\"{glyph}\" has no layer \"{master_id}\""))?
         .clone();
-    apply_filter(&mut layer, glyph, name, params);
+    apply_keeping(&doc.font, &mut layer, glyph, name, params);
     let mut font = doc.font.clone();
     *font
         .glyph_mut(glyph)
@@ -2891,7 +2954,7 @@ fn run_filter_in(
                 .layer(key)
                 .ok_or_else(|| format!("No layer for \"{gname}\""))?
                 .clone();
-            let did = apply_filter(&mut layer, gname, name, params);
+            let did = apply_keeping(&doc.font, &mut layer, gname, name, params);
             after.push((key.clone(), layer, did));
         }
         // Transformations, metrics and blends keep every node, so they never break
@@ -4249,7 +4312,7 @@ mod path_edit_tests {
                     kernest_core::harmonize::g2_position(&p, i).is_some()
                 }
             })
-            .expect("a smooth curve node in O");
+            .expect("a smooth curve point in O");
         let r = path_edit_in(&mut doc, "O", "m01", "super-smooth", None, &[[0, ni]], &[]).unwrap();
         assert!(r.layer.paths[0].nodes[ni].g2);
         // Every master gets the flag, so the glyph still interpolates.

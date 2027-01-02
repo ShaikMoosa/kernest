@@ -4,6 +4,7 @@ import { ContextMenu } from "../ContextMenu";
 import { backend, type SmartAxis, type SmartStretchView } from "../../lib/backend";
 import { focusOnMount } from "../../lib/focusOnMount";
 import { t, tn } from "../../lib/i18n";
+import { partName } from "../../lib/partName";
 
 /** How many values "Test it" steps through. */
 const STEPS = 16;
@@ -63,6 +64,15 @@ function endNames(a: SmartAxis): [string, string] {
 }
 
 const rounded = (v: number) => Math.round(v * 100) / 100;
+
+/** What to draw, for the property being shown. */
+function drawBoth(a: SmartAxis | undefined): string {
+  // A property's name is font data: it may be in English or in the app's language.
+  const named = (...names: string[]) => !!a && names.includes(a.name);
+  if (named("Height", t("Height"))) return t("Draw the part short and tall. Kernest fills in everything between.");
+  if (named("Width", t("Width"))) return t("Draw the part narrow and wide. Kernest fills in everything between.");
+  return t("Draw the part at both ends. Kernest fills in everything between.");
+}
 
 interface ViewProps {
   glyph: string;
@@ -134,17 +144,17 @@ export function SmartStretchCards({ glyph, stretch, locked, masterKey, onDraw, o
         <section className="stretch-card" aria-label={t("In between")}>
           <header><h3 className="k-subtitle">{t("In between")}</h3><span className="stretch-badge is-made">{t("Made for you")}</span></header>
           <div className="stretch-face">{picture(2)}</div>
-          <p className="k-caption muted">{view.axes.map((a) => `${a.name} ${rounded(stretch.tried(a))}`).join(" · ")}</p>
+          <p className="k-caption muted">{property.name} {rounded(stretch.tried(property))}</p>
         </section>
       </div>
     );
   }
   return (
-    <section ref={root} className="stretch-view" tabIndex={-1} aria-label={t("Make “{glyph}” stretch", { glyph })}>
+    <section ref={root} className="stretch-view" tabIndex={-1} aria-label={t("Make “{glyph}” stretch", { glyph: partName(glyph) })}>
       <header className="stretch-head">
         <div>
-          <h2 className="k-title">{t("Make “{glyph}” stretch", { glyph })}</h2>
-          <p className="k-caption muted">{t("Draw the part at both ends. Kernest fills in everything between.")}</p>
+          <h2 className="k-title">{t("Make “{glyph}” stretch", { glyph: partName(glyph) })}</h2>
+          <p className="k-caption muted">{drawBoth(property)}</p>
         </div>
         <button type="button" className="btn btn-secondary" disabled={!property || stretch.testing} onClick={stretch.test}>{t("Test it")}</button>
         <button type="button" className="btn btn-primary" onClick={onDone}>{t("Done")}</button>
@@ -199,8 +209,8 @@ export function SmartStretchPanel({ glyph, stretch, locked, onAxes, onAddPropert
   );
   return (
     <>
-      <header className="inspector-head">
-        <h2 className="k-title"><bdi>{glyph}</bdi></h2>
+      <header className="inspector-head is-one-line">
+        <h2 className="k-title"><bdi>{partName(glyph)}</bdi></h2>
         <span className="k-caption muted">{t("stretching part")}</span>
       </header>
       {axes.map((a) => (
@@ -228,7 +238,8 @@ export function SmartStretchPanel({ glyph, stretch, locked, onAxes, onAddPropert
         <button type="button" className="btn btn-secondary btn-sm" disabled={locked} onClick={onAddProperty}>{t("+ Property")}</button>
       </div>
       {!!view?.usedIn.length && (
-        <PanelSection title={t("Used in")}>
+        <section className="inspector-section" aria-label={t("Used in")}>
+          <h3 className="inspector-title">{t("Used in")}</h3>
           <ul className="stretch-uses">
             {view.usedIn.map((u) => (
               <li key={u.name}>
@@ -236,7 +247,7 @@ export function SmartStretchPanel({ glyph, stretch, locked, onAxes, onAddPropert
               </li>
             ))}
           </ul>
-        </PanelSection>
+        </section>
       )}
       <PanelSection title={t("Expert")} summary={t("one layer per end")} defaultOpen={false}>
         <button type="button" className="btn btn-secondary btn-sm" disabled={locked} onClick={onExpert}>{t("All smart settings…")}</button>
@@ -250,17 +261,27 @@ export function SmartStretchPanel({ glyph, stretch, locked, onAxes, onAddPropert
 }
 
 /** The left panel's Parts tab while a part's stretching is set up. */
-export function SmartStretchSummary({ glyph, stretch }: { glyph: string; stretch: Stretch }) {
+export function SmartStretchSummary({ glyph, stretch, shapes, onShape }: { glyph: string; stretch: Stretch;
+  /** The names of the part's shapes, and drawing one. */
+  shapes: string[]; onShape: (index: number) => void }) {
   const view = stretch.view;
+  const name = partName(glyph);
   return (
     <div className="parts-panel-list">
-      <h3 className="k-body-strong"><bdi>{glyph}</bdi></h3>
-      <p className="k-caption muted">{tn(view?.usedIn.length ?? 0, "Part used in {n} glyph", "Part used in {n} glyphs")}</p>
+      <h3 className="k-body-strong"><bdi>{name.charAt(0).toLocaleUpperCase() + name.slice(1)}</bdi></h3>
+      <p className="k-caption muted">{tn(view?.usedIn.length ?? 0, "Part used in {n} letter", "Part used in {n} letters")}</p>
       <ul className="stretch-summary">
+        {shapes.map((shape, i) => (
+          <li key={i}>
+            <button type="button" className="list-item" aria-label={shape} onClick={() => onShape(i)}>
+              <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M7 6h14l-4 12H3z" /></svg> <bdi>{shape}</bdi></span>
+            </button>
+          </li>
+        ))}
         {view?.axes.map((a) => (
           <li key={a.name}>
             <button type="button" className="list-item" aria-pressed={stretch.property?.name === a.name} onClick={() => stretch.pick(a.name)}>
-              <bdi>{a.name}</bdi>
+              <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M5 19L19 5M10 5h9v9M14 19H5v-9" /></svg> <bdi>{a.name}</bdi></span>
               <bdi className="k-caption muted" dir="ltr">{rounded(a.min)}–{rounded(a.max)}</bdi>
             </button>
           </li>

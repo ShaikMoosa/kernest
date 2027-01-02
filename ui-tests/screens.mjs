@@ -1,5 +1,7 @@
 // How to bring the app to the state each artboard draws. Each entry starts from
 // wherever the one before it left off, so the order matters.
+import { prepareDraw } from "./draw-sample.mjs";
+
 const workspace = (page, name) => page.locator(".workspace-bar").getByRole("button", { name, exact: true }).click();
 const cell = (page, glyph) => page.locator(`[data-glyph="${glyph}"]`);
 
@@ -14,6 +16,28 @@ export async function openSample(page) {
 
 /** The Glyphs layout switch: Grid, List or Board. */
 const view = (page, name) => page.getByRole("button", { name, exact: true }).first().click();
+
+/** Where things are on the canvas at 1440 × 900, once Draw has fitted the glyph. */
+const at = { empty: [300, 450], nTopRight: [834, 323] };
+
+/** The app doesn't watch for changes made behind its back; Undo then Redo reloads it. */
+async function refresh(page) {
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+y");
+  await page.waitForTimeout(500);
+}
+
+const leftTab = (page, name) => page.locator(".left-tabs:visible .segment:visible", { hasText: name }).first().click();
+
+/** Opens a glyph in Draw from the left panel's list. */
+async function openGlyph(page, name) {
+  await leftTab(page, "Glyphs");
+  const find = page.getByPlaceholder("Find a glyph");
+  await find.fill(name);
+  await page.locator(`.text-glyphs:visible button[title="Open ${name}"]`).click();
+  await find.fill("");
+  await page.waitForTimeout(700);
+}
 
 export const SCREENS = [
   {
@@ -58,14 +82,105 @@ export const SCREENS = [
   },
   {
     artboard: "DrawShape",
-    async open(page) {
+    async open(page, app) {
       // Draw opens the glyph selected in the grid.
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await workspace(page, "Glyphs");
       await cell(page, "H").click();
+      await prepareDraw(app.invoke, app.exportDir);
+      await refresh(page);
       await workspace(page, "Draw");
       // The crossbar is the H's third shape.
       await page.getByText("Path 3", { exact: true }).click();
+    },
+  },
+  {
+    artboard: "DrawPoints",
+    async open(page) {
+      await openGlyph(page, "n");
+      // The top right point of the n, at the size Draw fits it to.
+      await page.mouse.click(...at.empty);
+      await page.mouse.click(...at.nTopRight);
+    },
+  },
+  {
+    artboard: "DrawAdd",
+    async open(page) {
+      await page.mouse.click(...at.empty);
+      await leftTab(page, "Glyphs");
+      await page.locator("button.tool-add:visible").click();
+    },
+  },
+  {
+    artboard: "DrawParts",
+    async open(page) {
+      await page.keyboard.press("Escape");
+      await openGlyph(page, "Eacute");
+      // The accent sits above the E.
+      await page.locator("svg.canvas:visible path[data-comp=\"1\"]").click();
+      await leftTab(page, "Parts");
+    },
+  },
+  {
+    artboard: "DrawColour",
+    async open(page) {
+      await openGlyph(page, "H");
+      await leftTab(page, "Layers");
+      // The middle one of the three is the gradient the drawing calls Front.
+      await page.locator(".layers-panel:visible button[aria-expanded]", { hasText: "Colour" }).click();
+      await page.locator(".colour-layers:visible li").nth(1).locator("button").first().click();
+      // Its panel shows once no shape is selected.
+      await page.mouse.click(...at.empty);
+    },
+  },
+  {
+    artboard: "DrawEffects",
+    async open(page) {
+      await page.locator(".workspace-bar").getByRole("button", { name: "Draw", exact: true }).click();
+      await page.mouse.click(...at.empty);
+      await leftTab(page, "Layers");
+      // Back from the colour layer to the outline.
+      await page.locator("button:visible", { hasText: /^Regular/ }).first().click();
+      await page.mouse.click(...at.empty);
+      // The drawing's starting point: a shape picked, and its Effects opened.
+      await page.locator(".edit-left:visible .shape-name").last().click();
+      await page.locator(".edit-sidebar:visible").getByRole("button", { name: "Add an effect" }).click();
+      await page.locator(".effect-card:visible", { hasText: "Round corners" }).click();
+    },
+  },
+  {
+    artboard: "DrawSmart",
+    async open(page) {
+      await page.keyboard.press("Escape");
+      await openGlyph(page, "_part.stem");
+      await page.getByRole("button", { name: /^(Make it stretch|Open the stretch view)$/ }).click();
+    },
+  },
+  {
+    artboard: "DrawTech",
+    async open(page) {
+      await openGlyph(page, "H");
+      await leftTab(page, "Layers");
+      await page.locator(".tech-entry:visible").click();
+      // The drawing has hints set by hand.
+      await page.getByRole("button", { name: "By hand", exact: true }).click();
+      const more = page.locator(".tech-more:visible").getByRole("button", { name: "More", exact: true });
+      await more.click();
+      await page.getByRole("button", { name: "Autohint glyph" }).click();
+      await more.click();
+      await page.locator(".edit-sidebar:visible").evaluate((el) => el.scrollTo(0, 0));
+      await page.waitForTimeout(700);
+    },
+  },
+  {
+    artboard: "DrawTrace",
+    async open(page) {
+      // Left over from DrawTech when the drawings are photographed in order.
+      const done = page.getByRole("button", { name: "Done", exact: true });
+      if (await done.isVisible()) await done.click();
+      await openGlyph(page, "A");
+      await leftTab(page, "Layers");
+      await page.locator(".picture-layer:visible").click();
     },
   },
   {

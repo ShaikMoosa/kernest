@@ -7,6 +7,7 @@ import { corners, shownPart } from "../../lib/imageTransform";
 import { t } from "../../lib/i18n";
 import { MetricField } from "../MetricField";
 import { ContextMenu } from "../ContextMenu";
+import { Fold } from "./Fold";
 import { SelectionBar } from "../ui/SelectionBar";
 import type { AnnotSub, View } from "./shared";
 
@@ -86,15 +87,21 @@ export function PictureBar({ actions: a, view, size }: { actions: PictureActions
   );
 }
 
-const NOTES: { id: AnnotSub; label: () => string; text?: string }[] = [
-  { id: "text", label: () => t("Text note") },
+const NOTES: { id: AnnotSub; label: () => string; text?: () => string }[] = [
+  { id: "text", label: () => t("Text note"), text: () => t("Text") },
   { id: "arrow", label: () => t("Arrow") },
   { id: "circle", label: () => t("Circle") },
-  { id: "plus", label: () => t("Plus: make thicker"), text: "+" },
-  { id: "minus", label: () => t("Minus: make thinner"), text: "−" },
+  { id: "plus", label: () => t("Plus: make thicker"), text: () => "+" },
+  { id: "minus", label: () => t("Minus: make thinner"), text: () => "−" },
 ];
 
-export function PicturePanel({ actions: a, onNote, children }: { actions: PictureActions; onNote: (kind: AnnotSub) => void; children?: ReactNode }) {
+/** The file's name without its folder or ending, which is what the picture is called. */
+export const pictureName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "");
+
+export function PicturePanel({ actions: a, onNote, children, more }: { actions: PictureActions; onNote: (kind: AnnotSub) => void;
+  children?: ReactNode;
+  /** What else goes under "More". */
+  more?: ReactNode }) {
   const { image, width, height, layer } = a;
   const fixed = a.disabled || !!image.locked;
   const [draft, setDraft] = useState<number | null>(null);
@@ -117,19 +124,17 @@ export function PicturePanel({ actions: a, onNote, children }: { actions: Pictur
   ];
   return (
     <>
-      <header className="inspector-head">
-        <h2 className="k-title"><bdi title={a.file}>{image.path.split(/[\\/]/).pop()}</bdi></h2>
+      <header className="inspector-head is-one-line">
+        <h2 className="k-title"><bdi title={a.file}>{pictureName(image.path)}</bdi></h2>
         <span className="k-caption muted">{t("picture")}</span>
       </header>
       <section className="inspector-section picture-section" aria-label={t("Position and size")}>
         <h3 className="inspector-title">{t("Position and size")}</h3>
         {!a.found && <p className="notice notice-warning k-caption">{t("Image not found: {file}", { file: a.file })}</p>}
-        <div className="image-fields">
+        <div className="inspector-fields is-shape">
           <MetricField onInvalid={a.onError} label="X" value={image.x} disabled={fixed} onCommit={(v) => a.put({ ...image, x: v })} />
           <MetricField onInvalid={a.onError} label="Y" value={image.y} disabled={fixed} onCommit={(v) => a.put({ ...image, y: v })} />
-          <MetricField onInvalid={a.onError} decimals label={t("Angle")} suffix="°" value={image.angle ?? 0} disabled={fixed} onCommit={(v) => a.put({ ...image, angle: v })} />
-        </div>
-        <div className="image-fields is-pair">
+          <MetricField onInvalid={a.onError} decimals label={t("Turn")} suffix="°" value={image.angle ?? 0} disabled={fixed} onCommit={(v) => a.put({ ...image, angle: v })} />
           <MetricField onInvalid={a.onError} label={t("W")} value={width ? width * image.scaleX : null} disabled={fixed || !width} onCommit={(v) => { if (width) a.put({ ...image, scaleX: v / width }); }} />
           <MetricField onInvalid={a.onError} label={t("H")} value={height ? height * image.scaleY : null} disabled={fixed || !height} onCommit={(v) => { if (height) a.put({ ...image, scaleY: v / height }); }} />
         </div>
@@ -152,13 +157,6 @@ export function PicturePanel({ actions: a, onNote, children }: { actions: Pictur
           <span className="k-body">{t("Lock in place")}</span>
           <input type="checkbox" role="switch" className="switch" checked={!!image.locked} aria-checked={!!image.locked} disabled={a.disabled} onChange={(e) => a.put({ ...image, locked: e.target.checked })} />
         </label>
-        <div className="picture-actions">
-          <button type="button" className="btn btn-secondary btn-sm" disabled={fixed || !width} aria-pressed={a.cropping}
-            title={t("Drag the image's corners to crop it; Alt+Ctrl-drag does the same")} onClick={a.crop}>{t("Crop (Alt+Ctrl-drag)")}</button>
-          {extras(a).map((e) => <button key={e.label} type="button" className="btn btn-secondary btn-sm" disabled={!e.run} onClick={e.run}>{e.label}</button>)}
-          <button type="button" className="btn btn-secondary btn-sm" disabled={fixed} onClick={() => a.put(null)}>{t("Remove")}</button>
-        </div>
-        <p className="k-caption muted">{t("Click the image to drag its corners; drag just outside a corner to turn it. Shift stretches freely or turns in 15° steps. Transform works on a picked image, without slant.")}</p>
       </section>
       <section className="inspector-section picture-section" aria-label={t("Trace")}>
         <h3 className="inspector-title">{t("Trace")}</h3>
@@ -168,18 +166,30 @@ export function PicturePanel({ actions: a, onNote, children }: { actions: Pictur
           <input type="range" min={0} max={100} step={5} value={a.detail} disabled={a.disabled}
             onChange={(e) => a.setDetail(Number(e.target.value))} />
         </label>
-        <button type="button" className="btn btn-secondary btn-sm" disabled={a.disabled || !width} onClick={a.trace}>{t("Trace to outline")}</button>
-        <p className="k-caption muted">{t("Adds outlines of the picture's dark shapes to this layer. The picture stays; Undo takes the outlines away.")}</p>
+        <button type="button" className="btn btn-primary btn-sm" disabled={a.disabled || !width} onClick={a.trace}>{t("Trace to outline")}</button>
       </section>
       <section className="inspector-section picture-section" aria-label={t("Note")}>
         <h3 className="inspector-title">{t("Note")}</h3>
-        <div className="picture-notes">
+        <div className="segmented picture-notes">
           {NOTES.map((n) => (
-            <button key={n.id} type="button" className="btn btn-secondary btn-sm" title={n.label()} aria-label={n.label()} onClick={() => onNote(n.id)}>{n.text ?? n.label()}</button>
+            <button key={n.id} type="button" className="segment" title={n.label()} aria-label={n.text?.() ?? n.label()} onClick={() => onNote(n.id)}>{n.text?.() ?? n.label()}</button>
           ))}
         </div>
       </section>
       {children}
+      <Fold id="pictureMore" title={t("More")} defaultOpen={false}>
+        <section className="inspector-section picture-section">
+        <div className="picture-actions">
+            <button type="button" className="btn btn-secondary btn-sm" disabled={fixed || !width} aria-pressed={a.cropping}
+              title={t("Drag the image's corners to crop it; Alt+Ctrl-drag does the same")} onClick={a.crop}>{t("Crop (Alt+Ctrl-drag)")}</button>
+            {extras(a).map((e) => <button key={e.label} type="button" className="btn btn-secondary btn-sm" disabled={!e.run} onClick={e.run}>{e.label}</button>)}
+            <button type="button" className="btn btn-secondary btn-sm" disabled={fixed} onClick={() => a.put(null)}>{t("Remove")}</button>
+          </div>
+          <p className="k-caption muted">{t("Click the image to drag its corners; drag just outside a corner to turn it. Shift stretches freely or turns in 15° steps. Transform works on a picked image, without slant.")}</p>
+        <p className="k-caption muted">{t("Adds outlines of the picture's dark shapes to this layer. The picture stays; Undo takes the outlines away.")}</p>
+        </section>
+        {more}
+      </Fold>
     </>
   );
 }

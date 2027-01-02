@@ -242,6 +242,17 @@ export function withDeltaShifts(h: TtHint, shifts: [number, number][]): TtHint {
   return out;
 }
 
+/** Shift at one size: on the `selected` delta hints, else as new deltas on the `picked`
+ * nodes. A shift of 0 adds nothing, and takes away a delta it leaves with no sizes. */
+export function shiftDeltas(hints: TtHint[], selected: number[], picked: NodeRef[], horizontal: boolean, ppem: number, value: number): TtHint[] {
+  if (!selected.length) return value ? [...hints, ...picked.map((node) => makeDelta(node, horizontal, ppem, value))] : hints;
+  return hints.flatMap((h, i) => {
+    if (!selected.includes(i)) return [h];
+    const shifted = withDeltaShifts(h, [...deltaShifts(h).filter(([size]) => size !== ppem), ...(value ? [[ppem, value] as [number, number]] : [])]);
+    return ppmEntries(shifted.extra).size ? [shifted] : [];
+  });
+}
+
 /** A new delta on one node: `shift` pixels at `ppem`. */
 export function makeDelta(node: NodeRef, horizontal: boolean, ppem: number, shift: number): TtHint {
   return withDeltaShifts({ kind: "delta", horizontal, origin: node }, [[ppem, shift]]);

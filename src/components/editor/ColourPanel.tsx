@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { Fold } from "./Fold";
+import { useCallback, useEffect, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ColourPreview } from "./ColourPreview";
 import { Segmented } from "../ui/Segmented";
 import { MetricField } from "../MetricField";
@@ -26,6 +26,8 @@ export interface ColourPanelProps {
   onPalette: (status: DocStatus) => void;
   onCopy: () => void;
   onError: (e: unknown) => void;
+  /** Where the controls the drawing leaves out go: under the panel's "More". */
+  extras: HTMLElement | null;
 }
 
 const percent = (v: number) => Math.round(v * 100);
@@ -33,8 +35,8 @@ const unit = (v: number) => Math.min(1, Math.max(0, v / 100));
 const HEX = /^#?([0-9a-f]{6}|[0-9a-f]{8})$/i;
 const noStroke: ColorStroke = { color: 0, alpha: 1, width: 20, align: "center" };
 
-/** The palette's colours as buttons, and the surrounding text's colour. */
-function Swatches({ colours, value, label, disabled, onPick }: { colours: string[]; value: number; label: string; disabled: boolean; onPick: (i: number) => void }) {
+/** The palette's colours as buttons, and with `text` the surrounding text's colour. */
+function Swatches({ colours, value, label, disabled, onPick, text }: { colours: string[]; value: number; label: string; disabled: boolean; onPick: (i: number) => void; text?: boolean }) {
   const swatch = (i: number, name: string, background?: string) => (
     <button key={i} type="button" className={`colour-swatch${i === TEXT_COLOR ? " is-text" : ""}`} style={{ background }}
       aria-label={name} title={name} aria-pressed={value === i} disabled={disabled} onClick={() => onPick(i)} />
@@ -42,7 +44,7 @@ function Swatches({ colours, value, label, disabled, onPick }: { colours: string
   return (
     <fieldset className="colour-swatches" aria-label={label}>
       {colours.map((c, i) => swatch(i, t("Colour {n}", { n: i + 1 }), c))}
-      {swatch(TEXT_COLOR, t("Text colour (*)"))}
+      {text && swatch(TEXT_COLOR, t("Text colour (*)"))}
     </fieldset>
   );
 }
@@ -113,7 +115,7 @@ function HexField({ value, disabled, onCommit, onInvalid }: { value: string; dis
 }
 
 /** The right panel for a colour layer (SMO-538). */
-export function ColourPanel({ layer, paint, glyph, masterId, glyphNames, masterCount, version, locked, onSave, onPalette, onCopy, onError }: ColourPanelProps) {
+export function ColourPanel({ layer, paint, glyph, masterId, glyphNames, masterCount, version, locked, onSave, onPalette, onCopy, onError, extras }: ColourPanelProps) {
   // Masters that already differ are edited one at a time, as dragging on the canvas does.
   const [scope, setScope] = useState<"one" | "all">(layer.paintVaries ? "one" : "all");
   const [picked, setPicked] = useState(0);
@@ -156,18 +158,25 @@ export function ColourPanel({ layer, paint, glyph, masterId, glyphNames, masterC
     <MetricField label={label} value={value} disabled={locked} onInvalid={onError} onCommit={commit} />
   );
 
-  return (<>
-    {masterCount > 1 && (
-      <div className="colour-scope">
-        <span className="k-caption muted">{t("Changes go to")}</span>
-        <Segmented label={t("Changes go to")} value={scope} onChange={setScope} options={[{ value: "one", label: t("This master") }, { value: "all", label: t("All masters") }]} />
+  const section = (title: string, children: ReactNode, head?: ReactNode) => (
+    <section className="inspector-section colour-section" aria-label={title}>
+      <div className="colour-head">
+        <h3 className="inspector-title">{title}</h3>
+        {head}
       </div>
-    )}
-    <Fold id="fill" title={t("Fill")}>
+      {children}
+    </section>
+  );
+
+  return (<>
+    <div className="changes-go-to">
+      <span className="k-caption muted">{t("Changes go to")}</span>
+      <Segmented label={t("Changes go to")} value={scope} onChange={setScope} options={[{ value: "one", label: t("This master") }, { value: "all", label: t("All masters") }]} />
+    </div>
+    {section(t("Fill"), <>
       <Segmented label={t("Fill")} value={paint.type} disabled={locked} onChange={(type) => { if (type !== paint.type) save(switchPaint(paint, type, layer.width, layer.metrics.capHeight, colours.length)); }}
         options={[{ value: "solid", label: t("Solid") }, { value: "linear", label: t("Linear") }, { value: "radial", label: t("Radial") }]} />
       {paint.type !== "solid" && <StopBar stops={stops} colours={colours} picked={stopAt} disabled={locked} onPick={setPicked} onMove={(i, offset) => save(setStop(paint, i, { offset }))} />}
-      <Swatches colours={colours} value={current.color} label={t("Colour")} disabled={locked} onPick={fill} />
       <div className="colour-row">
         {current.color === TEXT_COLOR
           ? <span className="k-caption muted">{t("Takes the colour of the text around it.")}</span>
@@ -178,14 +187,48 @@ export function ColourPanel({ layer, paint, glyph, masterId, glyphNames, masterC
         <div className="point-grid">
           {button(t("+ Colour stop"), () => { save(addStop(paint)); setPicked(stops.length); })}
           {button(t("Reverse"), () => save(reverseStops(paint)))}
-          {number(t("Position (%)"), percent(stops[stopAt].offset), (v) => save(setStop(paint, stopAt, { offset: unit(v) })))}
-          {button(t("Remove stop"), () => { setPicked(0); save({ ...paint, stops: stops.filter((_, i) => i !== stopAt) }); }, stops.length <= 2)}
         </div>
       )}
-    </Fold>
-    {paint.type !== "solid" && (
-      <Fold id="gradient" title={t("Gradient points")} summary={t("or drag the dots")} defaultOpen={false}>
+    </>)}
+    {section(t("Font palette"), <>
+      <div className="colour-row">
+        <Swatches colours={colours} value={current.color} label={t("Font palette")} disabled={locked} onPick={fill} />
+        <button type="button" className="icon-btn colour-add" disabled={!info || !!override} aria-label={t("Add a colour to the palette")} title={t("Add a colour to the palette")}
+          onClick={() => savePalettes(palettes.map((p) => [...p, "#000000ff"]))}><AddIcon size={14} /></button>
+      </div>
+      <p className="k-caption muted">{t("Change a colour here and every glyph using it updates.")}</p>
+    </>, (
+      <select className="colour-palette-pick" value={shownPalette} aria-label={t("Font palette")} onChange={(e) => setPalette(Number(e.target.value))}>
+        {palettes.map((_, i) => <option key={i} value={i}>{t("Palette {n}", { n: i + 1 })}</option>)}
+      </select>
+    ))}
+    {section(t("Stroke"), stroke && (<>
+      <div className="colour-row">
+        {number(t("Width"), stroke.width, (v) => save(paint, v > 0 ? { ...stroke, width: v } : null))}
+        <MetricField label={t("Fade")} value={percent(stroke.alpha)} disabled={locked} onInvalid={onError} onCommit={(v) => save(paint, { ...stroke, alpha: unit(v) })} />
+      </div>
+      <Segmented label={t("Stroke position")} value={stroke.align} disabled={locked} onChange={(align) => save(paint, { ...stroke, align })}
+        options={[{ value: "left", label: t("Inside") }, { value: "center", label: t("Centred") }, { value: "right", label: t("Outside") }]} />
+      <Swatches text colours={colours} value={stroke.color} label={t("Stroke colour")} disabled={locked} onPick={(color) => save(paint, { ...stroke, color })} />
+    </>), (
+      <span className="colour-head-end">
+        <span className="k-caption muted">{stroke ? Math.round(stroke.width) : t("none")}</span>
+        {stroke
+          ? <button type="button" className="icon-btn" disabled={locked} aria-label={t("Remove stroke")} title={t("Remove stroke")} onClick={() => save(paint, null)}><CloseIcon size={14} /></button>
+          : <button type="button" className="icon-btn" disabled={locked} aria-label={t("+ Stroke")} title={t("+ Stroke")} onClick={() => save(paint, { ...noStroke, color: textColoured(paint) ? 0 : TEXT_COLOR })}><AddIcon size={14} /></button>}
+      </span>
+    ))}
+    {section(t("How it looks"), <>
+      <ColourPreview glyph={glyph} masterId={masterId} glyphNames={glyphNames} palette={colours} version={version} layer={layer} />
+      <p className="k-caption muted">{t("Dark backgrounds can use their own palette.")}</p>
+    </>)}
+    {section(t("Use on more glyphs"), <button type="button" className="btn btn-secondary btn-sm colour-wide" onClick={onCopy}>{t("Copy these colours to other glyphs…")}</button>)}
+    {extras && createPortal(<>
+      {section(t("Text colour"), button(t("Text colour (*)"), () => fill(TEXT_COLOR), current.color === TEXT_COLOR))}
+      {paint.type !== "solid" && section(t("Gradient points"), (
         <div className="inspector-fields">
+          {number(t("Position (%)"), percent(stops[stopAt].offset), (v) => save(setStop(paint, stopAt, { offset: unit(v) })))}
+          {button(t("Remove stop"), () => { setPicked(0); save({ ...paint, stops: stops.filter((_, i) => i !== stopAt) }); }, stops.length <= 2)}
           {paint.type === "linear" ? (<>
             {number(t("Start x"), paint.start[0], (v) => save({ ...paint, start: [v, paint.start[1]] }))}
             {number(t("Start y"), paint.start[1], (v) => save({ ...paint, start: [paint.start[0], v] }))}
@@ -197,38 +240,7 @@ export function ColourPanel({ layer, paint, glyph, masterId, glyphNames, masterC
             {number(t("Radius"), paint.radius, (v) => save({ ...paint, radius: v }))}
           </>)}
         </div>
-      </Fold>
-    )}
-    <Fold id="palette" title={t("Font palette")}>
-      {palettes.length > 1 && (
-        <select className="text-input colour-palette-pick" value={shownPalette} aria-label={t("Font palette")} onChange={(e) => setPalette(Number(e.target.value))}>
-          {palettes.map((_, i) => <option key={i} value={i}>{t("Palette {n}", { n: i + 1 })}</option>)}
-        </select>
-      )}
-      <div className="colour-row">
-        <Swatches colours={colours} value={current.color} label={t("Font palette")} disabled={locked} onPick={fill} />
-        <button type="button" className="icon-btn" disabled={!info || !!override} aria-label={t("Add a colour to the palette")} title={t("Add a colour to the palette")}
-          onClick={() => savePalettes(palettes.map((p) => [...p, "#000000ff"]))}><AddIcon size={14} /></button>
-      </div>
-      <p className="k-caption muted">{t("Change a colour here and every glyph using it updates.")}</p>
-    </Fold>
-    <Fold id="stroke" title={t("Stroke")} summary={stroke ? String(Math.round(stroke.width)) : t("none")} defaultOpen={false}>
-      {stroke ? (<>
-        <div className="colour-row">
-          {number(t("Width"), stroke.width, (v) => save(paint, v > 0 ? { ...stroke, width: v } : null))}
-          <MetricField label={t("Fade")} value={percent(stroke.alpha)} disabled={locked} onInvalid={onError} onCommit={(v) => save(paint, { ...stroke, alpha: unit(v) })} />
-          <button type="button" className="icon-btn" disabled={locked} aria-label={t("Remove stroke")} title={t("Remove stroke")} onClick={() => save(paint, null)}><CloseIcon size={14} /></button>
-        </div>
-        <Segmented label={t("Stroke position")} value={stroke.align} disabled={locked} onChange={(align) => save(paint, { ...stroke, align })}
-          options={[{ value: "left", label: t("Inside") }, { value: "center", label: t("Centred") }, { value: "right", label: t("Outside") }]} />
-        <Swatches colours={colours} value={stroke.color} label={t("Stroke colour")} disabled={locked} onPick={(color) => save(paint, { ...stroke, color })} />
-      </>) : button(t("+ Stroke"), () => save(paint, { ...noStroke, color: textColoured(paint) ? 0 : TEXT_COLOR }))}
-    </Fold>
-    <Fold id="looks" title={t("How it looks")}>
-      <ColourPreview glyph={glyph} masterId={masterId} glyphNames={glyphNames} palette={colours} version={version} layer={layer} />
-    </Fold>
-    <Fold id="copy" title={t("Use on more glyphs")}>
-      <button type="button" className="btn btn-secondary btn-sm" onClick={onCopy}>{t("Copy these colours to other glyphs…")}</button>
-    </Fold>
+      ), <span className="k-caption muted">{t("or drag the dots")}</span>)}
+    </>, extras)}
   </>);
 }

@@ -46,10 +46,12 @@ export function StrokeSection({
 }: Props) {
   return (
     <div className="transform-panel stroke-panel">
+      <h3 className="stroke-title">
       <button type="button" className="transform-head" aria-expanded={strokeOpen} onClick={() => setStrokeOpen((o) => !o)}>
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
         {t("Stroke")}
       </button>
+      </h3>
       {strokeOpen && (() => {
         const disabled = editingBackground || layer.glyphLocked;
         if (strokePath === null || !strokeTarget) {
@@ -147,7 +149,7 @@ export function StrokeSection({
                 return (
                   <div className="pen-point">
                     <MetricField key={`${q.at}-at`} onInvalid={onError} decimals label={t("Place on path")} value={q.at + 1} disabled={disabled}
-                      title={t("Counted in nodes: 2 is the second node, 2.5 halfway to the third")} onCommit={(v) => change({ at: Math.round((v - 1) * 1000) / 1000 })} />
+                      title={t("Counted in points: 2 is the second point, 2.5 halfway to the third")} onCommit={(v) => change({ at: Math.round((v - 1) * 1000) / 1000 })} />
                     {field(t("Pen width"), q.width ?? s.width, "width")}
                     {field(t("Pen height"), q.height ?? s.height ?? q.width ?? s.width, "height")}
                     {field(t("Angle"), q.angle ?? 0, "angle")}
@@ -158,7 +160,7 @@ export function StrokeSection({
                   </div>
                 );
               })()}
-              {!pens.length && <p className="k-caption muted stroke-note">{t("Pen points change the pen along the path: on a node or anywhere between two.")}</p>}
+              {!pens.length && <p className="k-caption muted stroke-note">{t("Pen points change the pen along the path: on a point or anywhere between two.")}</p>}
             </div>
             </>}
             <div className="hints-add">

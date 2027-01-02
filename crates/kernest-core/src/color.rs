@@ -198,6 +198,9 @@ fn check_stops(stops: &[ColorStop]) -> R<()> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ColorInfo {
+    /// What the person calls this layer; empty shows as "Colour n".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
     pub paint: Paint,
     /// A line drawn along the layer's paths, over the fill.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -207,6 +210,7 @@ pub struct ColorInfo {
 impl ColorInfo {
     pub fn new(paint: Paint) -> Self {
         Self {
+            name: String::new(),
             paint,
             stroke: None,
         }
@@ -422,6 +426,22 @@ pub fn set_paint(font: &Font, glyph: &str, key: &str, paint: Paint) -> R<Font> {
     for k in keys {
         let color = &mut g.layer_mut(&k).expect("layer exists").color;
         color.as_mut().expect("a colour layer").paint = paint.clone();
+    }
+    Ok(f)
+}
+
+/// Names a colour layer, in every master; an empty name goes back to "Colour n".
+pub fn rename_color_layer(font: &Font, glyph: &str, key: &str, name: &str) -> R<Font> {
+    let mut f = font.clone();
+    let g = f
+        .glyph(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
+    let (_, i) = position(g, key)?;
+    let keys = same_position(font, g, i);
+    let g = f.glyph_mut(glyph).expect("glyph exists");
+    for k in keys {
+        let color = &mut g.layer_mut(&k).expect("layer exists").color;
+        color.as_mut().expect("a colour layer").name = name.trim().to_string();
     }
     Ok(f)
 }
@@ -1290,6 +1310,23 @@ mod more_tests {
             .unwrap()
             .key()
             .to_string()
+    }
+
+    #[test]
+    fn a_colour_layer_name_goes_to_every_master_and_its_copy() {
+        let (f, bold) = two_master_color();
+        let key = first_color_key(&f, "m01");
+        let f = rename_color_layer(&f, "O", &key, "Front").unwrap();
+        let (f, _) = duplicate_color_layer(&f, "O", &key).unwrap();
+        for m in ["m01", bold.as_str()] {
+            let names: Vec<_> = f
+                .glyph("O")
+                .unwrap()
+                .color_layers(m)
+                .map(|l| l.color.as_ref().unwrap().name.clone())
+                .collect();
+            assert_eq!(names, ["Front", "Front"]);
+        }
     }
 
     /// SMO-500: a colour stroke is drawn over the fill as its own layer glyph, on the

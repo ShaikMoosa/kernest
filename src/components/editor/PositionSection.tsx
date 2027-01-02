@@ -5,7 +5,7 @@ import { t } from "../../lib/i18n";
 import { poleName } from "../../lib/poleName";
 import { handleInfo, referencePoint, scaleSelection, selectedBounds, selectionCounts, setHandleLength, setHandleOffset, twoPointDistance } from "../../lib/infoMeasure";
 import { MetricField } from "../MetricField";
-import { Comp, GuideRef, countLabel, selectionLabel } from "../editor/shared";
+import { Comp, GuideRef, countLabel, partBox, scaledPart, selectionLabel } from "../editor/shared";
 import { GuideNameField, AnchorContextField, AnchorNameField } from "../editor/parts";
 import type { EditNode } from "../../lib/outline";
 
@@ -37,6 +37,10 @@ interface Props {
   anchorSel: Set<string>;
   tf: { sx: number; sy: number; rot: number; kx: number; ky: number; mh: boolean; mv: boolean; origin: number; from: number | null; allMasters: boolean; };
   setTf: React.Dispatch<React.SetStateAction<{ sx: number; sy: number; rot: number; kx: number; ky: number; mh: boolean; mv: boolean; origin: number; from: number | null; allMasters: boolean; }>>;
+  /** Whole shapes: the drawn X, Y, Turn over W, H, Slant. */
+  shape?: { origin: number; turn: (degrees: number) => void; slant: (degrees: number) => void };
+  /** A part's lock and scale, which the drawing leaves out (under "More"). */
+  partMore?: boolean;
 }
 
 export function PositionSection({
@@ -67,11 +71,13 @@ export function PositionSection({
   anchorSel,
   tf,
   setTf,
+  shape,
+  partMore,
 }: Props) {
   return (
-    <section className="inspector-section" aria-label={t("Position and size")}>
-      <h3 className="inspector-title">{t("Position and size")}</h3>
-      <div className="inspector-fields">
+    <section className="inspector-section" aria-label={partMore ? t("Scale") : t("Position and size")}>
+      <h3 className="inspector-title">{partMore ? t("Scale") : t("Position and size")}</h3>
+      <div className={`inspector-fields${shape || (oneComp && !partMore) ? " is-shape" : ""}`}>
     {selGuide && guideSel ? (
       <>
         <div className="info-title">
@@ -128,42 +134,52 @@ export function PositionSection({
           const put = (next: typeof paths) => { setPaths(next); commit(next); };
           return (
             <>
-              <MetricField onInvalid={onError} label="ΔX" title={t("The handle's offset from its node")} value={h.dx} onCommit={(v) => put(setHandleOffset(paths, one[0], one[1], v, h.dy))} />
-              <MetricField onInvalid={onError} label="ΔY" title={t("The handle's offset from its node")} value={h.dy} onCommit={(v) => put(setHandleOffset(paths, one[0], one[1], h.dx, v))} />
+              <MetricField onInvalid={onError} label="ΔX" title={t("The handle's offset from its point")} value={h.dx} onCommit={(v) => put(setHandleOffset(paths, one[0], one[1], v, h.dy))} />
+              <MetricField onInvalid={onError} label="ΔY" title={t("The handle's offset from its point")} value={h.dy} onCommit={(v) => put(setHandleOffset(paths, one[0], one[1], h.dx, v))} />
               <MetricField onInvalid={onError} label={t("Length")} title={t("How long the handle is. A length you type keeps its direction.")} decimals value={h.length} onCommit={(v) => put(setHandleLength(paths, one[0], one[1], v))} />
             </>
           );
         })()}
       </>
-    ) : oneComp ? (
-      <>
-        <button type="button" className={`align-toggle${oneComp.align ? " is-auto" : " is-manual"}`} aria-pressed={oneComp.align} disabled={oneComp.locked}
-          title={oneComp.locked ? t("Locked component: right-click it to unlock") : oneComp.align ? t("Placed by its anchors. Click to place it by hand.") : t("Placed by hand. Click to place it by its anchors.")}
-          onClick={() => setComponentAlign([...compSel], !oneComp.align)}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <rect x="5" y="11" width="14" height="9" rx="2" />
-            {oneComp.align ? <path d="M8 11V7a4 4 0 0 1 8 0v4" /> : <path d="M8 11V7a4 4 0 0 1 7.5-2" />}
-          </svg>
-        </button>
-        <MetricField onInvalid={onError} label="X" disabled={oneComp.locked} value={oneComp.transform[4] + oneComp.dx} onCommit={(v) => moveComp([...compSel][0], v - (oneComp.transform[4] + oneComp.dx), 0)} />
-        <MetricField onInvalid={onError} label="Y" disabled={oneComp.locked} value={oneComp.transform[5] + oneComp.dy} onCommit={(v) => moveComp([...compSel][0], 0, v - (oneComp.transform[5] + oneComp.dy))} />
-        {(() => {
-          const parts = componentParts(oneComp.transform);
-          const set = (patch: Partial<typeof parts>) => {
-            const i = [...compSel][0];
-            const next = comps.map((c, j) => (j === i ? { ...c, transform: componentMatrix({ ...parts, ...patch }, [c.transform[4], c.transform[5]]), align: false } : c));
-            setComps(next);
-            commit(paths, next);
-          };
-          return <>
-            <MetricField onInvalid={onError} decimals label={t("Scale X %")} disabled={oneComp.locked} value={parts.sx} onCommit={(v) => set({ sx: v })} />
-            <MetricField onInvalid={onError} decimals label={t("Scale Y %")} disabled={oneComp.locked} value={parts.sy} onCommit={(v) => set({ sy: v })} />
-            <MetricField onInvalid={onError} decimals label={t("Rotate °")} disabled={oneComp.locked} value={parts.rotation} onCommit={(v) => set({ rotation: v })} />
-            <MetricField onInvalid={onError} decimals label={t("Skew X °")} disabled={oneComp.locked} value={parts.slant} onCommit={(v) => set({ slant: v })} />
-          </>;
-        })()}
-      </>
-    ) : oneAnchor ? (
+    ) : oneComp ? (() => {
+      const index = [...compSel][0];
+      const parts = componentParts(oneComp.transform);
+      const put = (transform: number[]) => {
+        const next = comps.map((c, j) => (j === index ? { ...c, transform, dx: 0, dy: 0, align: false } : c));
+        setComps(next);
+        commit(paths, next, undefined, true);
+      };
+      const set = (patch: Partial<typeof parts>) => put(componentMatrix({ ...parts, ...patch }, [oneComp.transform[4] + oneComp.dx, oneComp.transform[5] + oneComp.dy]));
+      const box = partBox(oneComp);
+      if (partMore) return (
+        <>
+          <button type="button" className={`align-toggle${oneComp.align ? " is-auto" : " is-manual"}`} aria-pressed={oneComp.align} disabled={oneComp.locked}
+            title={oneComp.locked ? t("Locked component: right-click it to unlock") : oneComp.align ? t("Placed by its anchors. Click to place it by hand.") : t("Placed by hand. Click to place it by its anchors.")}
+            onClick={() => setComponentAlign([...compSel], !oneComp.align)}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <rect x="5" y="11" width="14" height="9" rx="2" />
+              {oneComp.align ? <path d="M8 11V7a4 4 0 0 1 8 0v4" /> : <path d="M8 11V7a4 4 0 0 1 7.5-2" />}
+            </svg>
+          </button>
+          <MetricField onInvalid={onError} decimals label={t("Scale X %")} disabled={oneComp.locked} value={parts.sx} onCommit={(v) => set({ sx: v })} />
+          <MetricField onInvalid={onError} decimals label={t("Scale Y %")} disabled={oneComp.locked} value={parts.sy} onCommit={(v) => set({ sy: v })} />
+        </>
+      );
+      // X and Y are the lower left corner of the part as drawn, like W and H.
+      const x = box?.minX ?? oneComp.transform[4] + oneComp.dx;
+      const y = box?.minY ?? oneComp.transform[5] + oneComp.dy;
+      const w = box ? box.maxX - box.minX : 0, h = box ? box.maxY - box.minY : 0;
+      return (
+        <>
+          <MetricField onInvalid={onError} label="X" disabled={oneComp.locked} value={x} onCommit={(v) => moveComp(index, v - x, 0)} />
+          <MetricField onInvalid={onError} label="Y" disabled={oneComp.locked} value={y} onCommit={(v) => moveComp(index, 0, v - y)} />
+          <MetricField onInvalid={onError} decimals label={t("Turn")} suffix="°" disabled={oneComp.locked} value={parts.rotation} onCommit={(v) => set({ rotation: v })} />
+          <MetricField onInvalid={onError} decimals label="W" disabled={oneComp.locked || w < 1e-9} value={w} onCommit={(v) => put(scaledPart(oneComp, { x, y }, v / w, 1))} />
+          <MetricField onInvalid={onError} decimals label="H" disabled={oneComp.locked || h < 1e-9} value={h} onCommit={(v) => put(scaledPart(oneComp, { x, y }, 1, v / h))} />
+          <MetricField onInvalid={onError} decimals label={t("Slant")} suffix="°" disabled={oneComp.locked} value={parts.slant} onCommit={(v) => set({ slant: v })} />
+        </>
+      );
+    })() : oneAnchor ? (
       <>
         <AnchorNameField name={oneAnchor.name} onRename={(n) => renameAnchorTo(oneAnchor.name, n)} />
         {oneAnchor.name.startsWith("*") && oneAnchor.name.length > 1 && (
@@ -177,27 +193,29 @@ export function PositionSection({
       // distance when there are two.
       const b = selectedBounds(paths, selection);
       if (!b) return <span className="k-caption muted info-count">{selectionLabel(selection.size, 0, 0)}</span>;
-      const ref = referencePoint(b, tf.origin);
+      const ref = referencePoint(b, shape?.origin ?? tf.origin);
       const move = (dx: number, dy: number) => { const next = moveSelection(paths, selection, dx, dy); setPaths(next); commit(next, undefined, undefined, true); };
       const d = twoPointDistance(paths, selection);
       const fmt = (v: number) => String(Math.round(v * 10) / 10);
       return (
         <>
-          <fieldset className="origin-picker info-origin" aria-label={t("X and Y refer to this point of the selection")} title={t("X and Y refer to this point of the selection")}>
+          {!shape && <fieldset className="origin-picker info-origin" aria-label={t("X and Y refer to this point of the selection")} title={t("X and Y refer to this point of the selection")}>
             {ORIGIN_LABELS.map((label, i) => (
               <button key={label} type="button" aria-pressed={tf.origin === i} className={`origin-dot${tf.origin === i ? " is-active" : ""}`}
                 title={t(label)} aria-label={t(label)} onClick={() => setTf({ ...tf, origin: i })} />
             ))}
-          </fieldset>
+          </fieldset>}
           <MetricField onInvalid={onError} label="X" decimals value={ref.x} onCommit={(v) => move(v - ref.x, 0)} />
           <MetricField onInvalid={onError} label="Y" decimals value={ref.y} onCommit={(v) => move(0, v - ref.y)} />
+          {shape && <MetricField onInvalid={onError} label={t("Turn")} decimals suffix="°" value={0} onCommit={shape.turn} />}
           {/* Width and height of the selection (SMO-44): typing a size scales from the reference point. */}
           <MetricField onInvalid={onError} label="W" title={t("Width of the selection. Typing a size scales it from the point picked in the grid.")} decimals value={b.maxX - b.minX} disabled={b.maxX - b.minX < 1e-9}
-            onCommit={(v) => { const next = scaleSelection(paths, selection, v / (b.maxX - b.minX), 1, ref); setPaths(next); commit(next); }} />
+            onCommit={(v) => { const next = scaleSelection(paths, selection, v / (b.maxX - b.minX), 1, ref); setPaths(next); commit(next, undefined, undefined, true); }} />
           <MetricField onInvalid={onError} label="H" title={t("Height of the selection. Typing a size scales it from the point picked in the grid.")} decimals value={b.maxY - b.minY} disabled={b.maxY - b.minY < 1e-9}
-            onCommit={(v) => { const next = scaleSelection(paths, selection, 1, v / (b.maxY - b.minY), ref); setPaths(next); commit(next); }} />
+            onCommit={(v) => { const next = scaleSelection(paths, selection, 1, v / (b.maxY - b.minY), ref); setPaths(next); commit(next, undefined, undefined, true); }} />
+          {shape && <MetricField onInvalid={onError} label={t("Slant")} decimals suffix="°" value={0} onCommit={shape.slant} />}
           <span className="info-measure">
-            <span className="k-caption muted">{countLabel(selectionCounts(paths, selection))}</span>
+            {!shape && <span className="k-caption muted">{countLabel(selectionCounts(paths, selection))}</span>}
             {d && <>
               <span className="info-measure-value" title={t("Distance between the two selected points")}>⟷ {fmt(d.distance)}</span>
               <span className="k-caption muted">ΔX {fmt(d.dx)} · ΔY {fmt(d.dy)}</span>

@@ -17,7 +17,7 @@ export function NumberSetting({ label, caption = label, title, value, min, max, 
 }
 
 /** Tooltips the Look page and the Glyph editor page share. */
-export const snapTitle = () => t("How close a dragged node has to come to another node, a metric line or a guide to snap to it. 0 turns snapping off; holding Ctrl while dragging turns it off for that drag.");
+export const snapTitle = () => t("How close a dragged point has to come to another point, a metric line or a guide to snap to it. 0 turns snapping off; holding Ctrl while dragging turns it off for that drag.");
 export const directionTitle = () => t("Switch a text tab to right to left when its text starts with Arabic or Hebrew letters, and back to left to right for other letters");
 
 /** Settings › Glyph editor: what the Look page doesn't hold. */

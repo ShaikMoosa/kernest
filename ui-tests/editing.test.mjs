@@ -7,9 +7,10 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch } from "./app.mjs";
-import { openSample } from "./screens.mjs";
+import { openSample, SCREENS } from "./screens.mjs";
 
 /** Waits until `check` passes; edits reach the font a moment after the gesture. */
+import { prepareDraw } from "./draw-sample.mjs";
 async function eventually(check, timeout = 15_000) {
   const until = Date.now() + timeout;
   for (;;) {
@@ -132,13 +133,13 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
     await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.9);
     // Past the point that was moved: that one alone falls inside the rectangle.
     await drag(inside, { x: corner.x + 60, y: corner.y + 10 });
-    await page.getByText(/\b1 of \d+ nodes selected/).waitFor({ timeout: 10_000 });
+    await page.getByText(/\b1 of \d+ points selected/).waitFor({ timeout: 10_000 });
     assert.deepEqual((await paths()).map(points), moved.map(points), "nothing moved");
 
     // Low in the shape, clear of the bar above the selected bottom points.
     const low = { x: inside.x, y: corner.y - 12 };
     const selected = (n) => eventually(async () => {
-      const count = /(\d+) of \d+ nodes selected/;
+      const count = /(\d+) of \d+ points selected/;
       assert.equal((await page.getByText(count).first().textContent()).match(count)[1], String(n));
     });
 
@@ -164,8 +165,8 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
     // Deselect first: the bar above a selected point can lie over the shape.
     await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.9);
     await page.mouse.click(inside.x, inside.y);
-    await page.getByText(/\b4 of \d+ nodes selected/).waitFor({ timeout: 10_000 });
-    const stroke = await page.getByRole("button", { name: "Stroke", exact: true }).boundingBox();
+    await page.getByText(/\b4 of \d+ points selected/).waitFor({ timeout: 10_000 });
+    const stroke = await page.getByRole("heading", { name: "Stroke", exact: true }).boundingBox();
     assert.ok(stroke.y + stroke.height < await page.evaluate(() => innerHeight), "Stroke shows without scrolling");
     // Away from the click, so the two presses aren't read as a double-click.
     const grab = { x: inside.x - 30, y: inside.y };
@@ -195,8 +196,8 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
       return now.at(-1);
     });
     await page.keyboard.press("p");
-    await page.getByLabel("Draw new paths with a stroke").check();
-    const panel = page.getByRole("region", { name: "Pen stroke" });
+    await page.getByRole("switch", { name: "Draw with a pen" }).check();
+    const panel = page.locator("section.pen-stroke");
     await panel.getByRole("button", { name: "Bevel" }).click();
     await panel.getByLabel("Start cap").selectOption("round");
     // Typed and not entered: the click on the canvas still draws with it.
@@ -213,7 +214,7 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
     await eventually(async () => assert.equal((await paths()).at(-1).stroke.endCap, "square"));
     await page.keyboard.press("Escape");
 
-    await page.getByLabel("Draw new paths with a stroke").uncheck();
+    await page.getByRole("switch", { name: "Draw with a pen" }).uncheck();
     await at(0.62, 0.73);
     await at(0.72, 0.79);
     await eventually(async () => assert.ok(!(await last(original.length + 2)).stroke, "off: an outline"));
@@ -230,8 +231,8 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
       return now.at(-1);
     });
     await page.keyboard.press("p");
-    await page.getByLabel("Draw new paths with a stroke").check();
-    const panel = page.getByRole("region", { name: "Pen stroke" });
+    await page.getByRole("switch", { name: "Draw with a pen" }).check();
+    const panel = page.locator("section.pen-stroke");
     await at(0.4, 0.86);
     await at(0.5, 0.9);
     await drawn();
@@ -604,6 +605,8 @@ test("double-clicking a spacing letter opens it in its own tab", async (t) => {
   const { page } = app;
   await page.getByRole("button", { name: "Skip" }).click();
   await page.getByRole("button", { name: "Sample font" }).click();
+  // The spacing letters are off until View switches them on.
+  await page.evaluate(() => localStorage.setItem("kernest.neighbours", "1"));
   await page.locator('[data-glyph="n"]').dblclick();
   const panel = page.locator(".tab-panel:not([hidden])");
   const letters = panel.locator(".canvas .context-glyph");
@@ -801,3 +804,594 @@ test("on the Board, Match H and Tidy up each change the font and undo in one ste
     await app.close();
   }
 });
+
+test("the Draw status line, tool bar and shape bar read as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  // The crossbar is the H's third shape.
+  await page.locator(".shapes-panel").getByText("Path 3", { exact: true }).click();
+  await eventually(async () => assert.equal((await page.locator(".canvas-status").innerText()).replace(/\n/g, ""), "Regular · 4 of 12 points selected · Select (V)"));
+
+  // A flyout opens by holding its button, with no corner mark to click.
+  const caret = page.getByRole("button", { name: "More Shape tools" });
+  assert.equal(await caret.evaluate((e) => getComputedStyle(e).opacity), "0");
+  // Held until the flyout is there, however long the window's timer takes.
+  await page.getByRole("button", { name: "Rectangle", exact: true }).hover();
+  await page.mouse.down();
+  await page.getByRole("menu", { name: "Shape" }).waitFor();
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+
+  // Colour in the shape bar opens the glyph's colour layer, adding the first one.
+  await app.invoke("set_palettes", { palettes: [["#f5b301ff"]] });
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+y");
+  await page.locator(".shapes-panel").getByText("Path 3", { exact: true }).click();
+  const bar = page.getByRole("toolbar", { name: "Selected shapes" });
+  await bar.getByRole("button", { name: "Colour", exact: true }).click();
+  await page.getByText("colour layer 1 of 1").waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("the shape panel is ordered as drawn, and changes go to every master", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await app.invoke("add_master", { copyFrom: "m01", name: "Bold", location: {} });
+  // Undo then Redo makes the app read the new master.
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+y");
+  await page.locator(".shapes-panel").getByText("Path 3", { exact: true }).click();
+  const panel = page.locator(".edit-sidebar");
+  const scope = panel.getByRole("group", { name: "Changes go to" });
+  assert.equal(await scope.getByRole("button", { name: "All masters" }).getAttribute("aria-pressed"), "true");
+
+  const title = await panel.getByRole("heading", { name: "Path 3" }).boundingBox();
+  const where = await panel.getByText("path in H").boundingBox();
+  assert.ok(Math.abs(title.y + title.height / 2 - (where.y + where.height / 2)) < 6, "title and place share a line");
+  const section = panel.getByRole("region", { name: "Position and size" });
+  assert.deepEqual(await section.getByRole("textbox").evaluateAll((all) => all.map((e) => e.closest("label").querySelector("span").textContent)), ["X", "Y", "Turn", "W", "H", "Slant"]);
+  assert.equal(await panel.locator(".align-btn:visible").count(), 6);
+
+  const other = (await app.invoke("font_view", { masterId: null })).masters.find((m) => m.id !== "m01").id;
+  // The crossbar's left edge and width, in a master.
+  const bar = async (masterId) => {
+    const xs = (await app.invoke("glyph_layer", { glyph: "H", masterId })).paths[2].nodes.map((n) => n.x);
+    return [Math.min(...xs), Math.max(...xs) - Math.min(...xs)];
+  };
+  const type = async (name, value) => {
+    const field = section.locator("label", { has: page.getByText(name, { exact: true }) }).locator("input");
+    await field.fill(value);
+    await field.press("Enter");
+  };
+  const both = (want) => eventually(async () => assert.deepEqual([await bar("m01"), await bar(other)], [want, want]));
+  await type("X", "100");
+  await both([100, 520]);
+  await type("W", "400");
+  await both([100, 400]);
+  // A single shape aligns to something outside itself: "to", under More.
+  await panel.getByRole("button", { name: "More", exact: true }).click();
+  await panel.getByRole("combobox", { name: "Align to" }).selectOption("width");
+  await panel.getByRole("button", { name: "Align left" }).click();
+  await both([0, 400]);
+  await scope.getByRole("button", { name: "This master" }).click();
+  await type("X", "120");
+  await eventually(async () => assert.deepEqual([await bar("m01"), await bar(other)], [[120, 400], [0, 400]]));
+
+  // The rest is under More, and a double-click on the title renames the shape.
+  // Folding More away again takes the rest with it.
+  await panel.getByRole("button", { name: "More", exact: true }).click();
+  assert.equal(await panel.getByRole("button", { name: /^Distribute horizontally/ }).isVisible(), false);
+  await panel.getByRole("heading", { name: "Path 3" }).dblclick();
+  const name = panel.getByRole("textbox", { name: "Shape name" });
+  await name.fill("Crossbar");
+  await name.press("Enter");
+  await panel.getByRole("heading", { name: "Crossbar" }).waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("sections read in the drawn order", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    const panel = page.locator(".edit-sidebar");
+    await panel.waitFor();
+    const headings = () => panel.locator("h3:visible").allInnerTexts().then((all) => all.map((x) => x.split("\n")[0].trim()));
+    await page.waitForFunction(() => document.querySelector(".edit-sidebar .inspector-head")?.textContent.includes("nothing selected"));
+    assert.deepEqual(await headings(), ["Spacing", "Glyph", "Anchors", "Colour", "Guides", "In a word", "Font tech", "More"]);
+    await panel.locator(".in-a-word svg path").first().waitFor();
+    await panel.getByRole("button", { name: "Centre" }).click();
+    const right = panel.getByRole("textbox", { name: "Right", exact: true });
+    await page.waitForFunction(() => {
+      const value = (name) => document.querySelector(`.edit-sidebar input[aria-label="${name}"]`)?.value;
+      return value("Left") === value("Right");
+    });
+    await panel.getByRole("button", { name: "Same as I" }).isVisible();
+    assert.ok(await right.inputValue());
+    // A whole shape.
+    await page.locator(".shapes-panel").getByText("Path 3", { exact: true }).click();
+    await panel.getByRole("group", { name: "Changes go to" }).waitFor();
+    await panel.getByRole("heading", { name: "Fill" }).waitFor();
+    assert.deepEqual(await headings(), ["Position and size", "Fill", "Stroke", "Corners", "Effects", "Spacing", "Glyph", "Anchors", "Font tech", "More"]);
+    const round = panel.getByRole("textbox", { name: "Round", exact: true });
+    const count = async () => (await app.invoke("glyph_layer", { glyph: "H", masterId: "m01" })).paths[2].nodes.length;
+    const points = await count();
+    await round.fill("20");
+    await round.press("Enter");
+    await eventually(async () => assert.ok(await count() > points));
+  } finally {
+    await app.close();
+  }
+});
+
+test("neighbouring letters and the ascender line are off until View switches them on", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    const canvas = page.locator(".tab-panel:not([hidden]) .canvas");
+    await canvas.getByText(/^Cap height/).waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(await canvas.locator(".context-glyph").count(), 0);
+    assert.equal(await canvas.getByText(/^Ascender/).count(), 0);
+    await page.locator(".tab-panel:not([hidden]) .view-controls").getByRole("button", { name: /^View/ }).click();
+    for (const name of ["Neighbouring letters", "Ascender line"]) {
+      const box = page.getByRole("checkbox", { name });
+      assert.equal(await box.isChecked(), false, name);
+      await box.check();
+    }
+    await eventually(async () => assert.equal(await canvas.locator(".context-glyph").count(), 2));
+    await canvas.getByText(/^Ascender/).waitFor();
+  } finally {
+    await app.close();
+  }
+});
+
+test("the canvas has sidebearing handles, a shape box and a point badge", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    const canvas = page.locator(".tab-panel:not([hidden]) .canvas");
+    const layer = () => app.invoke("glyph_layer", { glyph: "H", masterId: "m01" });
+    await canvas.locator(".spacing-handle").first().waitFor();
+    await canvas.getByText("680 wide").waitFor();
+    const grip = await canvas.locator(".spacing-handle").nth(1).boundingBox();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + grip.width / 2 + 40, grip.y + grip.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await eventually(async () => assert.ok((await layer()).width > 680));
+    // A whole shape, picked in the list, gets the box and its size.
+    await page.locator(".shapes-panel").getByText("Path 3", { exact: true }).click();
+    await canvas.locator(".shape-box").getByText("520 × 80").waitFor();
+    // One point: its kind and place, and the lines stay without the handles.
+    const node = (await layer()).paths[2].nodes[0];
+    const box = await canvas.locator(".shape-box > rect").first().boundingBox();
+    await page.keyboard.press("Escape");
+    await page.mouse.click(box.x + 7, box.y + box.height - 7);
+    await canvas.locator(".point-badge").getByText(/^Corner · /).waitFor();
+    assert.equal(await canvas.locator(".spacing-handle").count(), 0);
+    assert.equal(await canvas.locator(".spacing-line").count(), 2);
+    assert.ok(node);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the Layers tab is one tree", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    const panel = page.locator(".edit-left:visible");
+    const tree = panel.locator(".layers-panel");
+    await tree.locator(".shape-row").first().waitFor();
+    assert.deepEqual(await tree.locator("h3:visible").allInnerTexts(), ["H"]);
+    assert.equal(await panel.getByRole("button", { name: /^(Shapes|Layers) ?\d*$/ }).count(), 1, "only the tab is called Layers");
+    // The shapes sit under the master's row.
+    const regular = tree.locator(".layer-item", { has: page.getByRole("button", { name: /^Regular/ }) });
+    assert.equal(await regular.locator(".shape-row").count(), 3);
+    for (const name of ["Only this master", "Reorder in all masters"]) await tree.getByRole("checkbox", { name }).waitFor();
+    // Up and down show on the row the pointer or the keyboard is on.
+    const up = regular.locator(".shape-row").nth(1).getByRole("button", { name: "Move up" });
+    const opacity = () => up.evaluate((e) => getComputedStyle(e).opacity);
+    assert.equal(await opacity(), "0");
+    await regular.locator(".shape-row").nth(1).hover();
+    assert.equal(await opacity(), "1");
+    // The background's actions belong to its row.
+    const send = tree.getByRole("button", { name: "Send shape" });
+    assert.equal(await send.count(), 0);
+    await tree.getByRole("button", { name: "Background", exact: true }).click();
+    await send.waitFor();
+    // A colour layer lists its own shapes; Regular's take you back to it.
+    await app.invoke("set_palettes", { palettes: [["#f5b301ff"]] });
+    await page.locator(".edit-sidebar").getByRole("button", { name: "Add a colour layer" }).click();
+    await tree.locator(".colour-layer").first().waitFor();
+    await tree.locator(".colour-layers .shape-row").first().waitFor();
+    await regular.getByText("one-colour version").waitFor();
+    await regular.locator(".shape-name").nth(2).click();
+    await regular.getByText("master", { exact: true }).waitFor();
+    await page.getByText(/\b4 of 12 points selected/).waitFor({ timeout: 10_000 });
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the Glyphs and Parts tabs are laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    const left = page.locator(".edit-left:visible");
+    const tab = (name) => left.locator(".segment", { hasText: name }).click();
+    await tab("Glyphs");
+    const list = left.locator(".text-glyphs");
+    // A grid, drawn letters first (this sample has no A yet).
+    await list.locator("ul.is-grid button").first().waitFor();
+    assert.equal(await list.locator("ul.is-grid button").first().getAttribute("title"), "Open E");
+    // A set narrows it.
+    await list.getByRole("combobox", { name: "Glyph set" }).selectOption({ label: "All glyphs" });
+    await list.getByRole("button", { name: "List", exact: true }).click();
+    await list.locator(".text-glyphs-name").first().waitFor();
+    await list.getByRole("button", { name: "Grid", exact: true }).click();
+    await left.getByRole("button", { name: "+ Add glyphs" }).click();
+    await page.getByRole("dialog").waitFor();
+    await page.keyboard.press("Escape");
+    await left.getByRole("button", { name: "? Help", exact: true }).waitFor();
+    // Parts: the four groups, names without their prefixes, the hint at the foot.
+    await app.invoke("add_glyphs", { text: "_part.stem", glyphSets: [] });
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+y");
+    await tab("Parts");
+    await left.locator(".part-card", { hasText: /^stem/ }).waitFor();
+    assert.deepEqual(await left.locator(".parts-group h3").allInnerTexts(), ["Accents", "Building blocks", "Corners and ends", "Brushes"]);
+    await left.getByText("Drag a part onto the glyph. Edit it once and every use updates.").waitFor();
+    assert.equal(await left.getByRole("button", { name: /Help/ }).count(), 0);
+    await tab("Layers");
+    await left.getByRole("button", { name: "? Help and shortcuts" }).waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("one point shows the drawn panel", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    // A round letter: its points have two handles.
+    await page.locator(".edit-left:visible .segment", { hasText: "Glyphs" }).click();
+    await page.locator('.text-glyphs:visible button[title="Open o"]').click();
+    const side = page.locator(".edit-sidebar:visible");
+    const points = page.locator("svg.canvas:visible circle.node-smooth");
+    await points.first().waitFor();
+    const boxes = [];
+    for (const point of await points.all()) boxes.push(await point.boundingBox());
+    const top = boxes.reduce((a, b) => (b.y < a.y ? b : a));
+    await page.mouse.click(top.x + top.width / 2, top.y + top.height / 2);
+    await side.getByRole("heading", { level: 2, name: "1 point", exact: true }).waitFor({ timeout: 10_000 });
+    const heads = await side.locator("h3:visible").allInnerTexts();
+    assert.deepEqual(heads.slice(0, 5).map((h) => h.split("\n")[0]), ["Point", "Curve", "Corners", "Path", "Measure"]);
+    for (const name of ["X", "Y", "Handle in", "Handle out"]) await side.getByRole("textbox", { name, exact: true }).waitFor();
+    await side.getByRole("slider", { name: "Tightness" }).waitFor();
+    assert.equal(await side.getByRole("button", { name: "Distribute horizontally" }).count(), 0, "align is under More");
+    await side.getByRole("button", { name: "More", exact: true }).click();
+    await side.locator(".align-btn").first().waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the Add menu is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    await page.locator("button.tool-add:visible").click();
+    const menu = page.getByRole("dialog", { name: "Add anything" });
+    await menu.getByText("Esc to close").waitFor();
+    assert.equal(await menu.locator(".add-menu-search svg").count(), 1, "a search icon");
+    const columns = menu.locator(".add-menu-column");
+    const heads = async (i) => columns.nth(i).locator("h3").allInnerTexts();
+    assert.deepEqual([await heads(0), await heads(1), await heads(2)], [["Shapes", "Parts"], ["Colour", "Effects"], ["Helpers", "Versions"]]);
+    assert.deepEqual(await menu.locator(".add-menu-more button span").allInnerTexts(), ["Pencil path", "Bitmap picture", "Cap part", "Segment part"]);
+    assert.equal(await menu.locator("section button:not(:has(svg))").count(), 0, "an icon per item");
+    // What is typed narrows all of it, More included.
+    await menu.getByRole("textbox").fill("bitmap");
+    assert.deepEqual(await menu.locator("section button span").allInnerTexts(), ["Bitmap picture"]);
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the effect view is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    const side = page.locator(".edit-sidebar:visible");
+    await page.locator(".edit-left:visible .shape-name").first().click();
+    await side.getByRole("button", { name: "Add an effect" }).first().click();
+    await side.locator(".effect-card", { hasText: "Offset" }).click();
+    const apply = side.locator('fieldset[aria-label="Apply to"] button');
+    assert.deepEqual(await apply.allInnerTexts(), ["Selection", "Glyph", "1 glyph"]);
+    for (const name of ["Keep size and spacing", "Draw with a pen"]) await side.getByRole("switch", { name }).waitFor();
+    assert.equal(await side.getByRole("switch", { name: "Keep size and spacing" }).isChecked(), true);
+    for (const name of ["Join", "Cut out", "Overlap"]) await side.getByRole("button", { name, exact: true }).waitFor();
+    // The canvas shows only the letter and its old shape.
+    await eventually(async () => assert.equal(await page.locator("svg.canvas text", { hasText: "wide" }).count(), 0));
+    // Applied with the switch on, a bolder offset leaves the size and width as they were.
+    const measure = async () => {
+      const l = await app.invoke("glyph_layer", { glyph: "H", masterId: "m01" });
+      const xs = l.paths.flatMap((p) => p.nodes.map((n) => n.x));
+      return { width: l.width, left: Math.round(Math.min(...xs)), right: Math.round(Math.max(...xs)), d: JSON.stringify(l.paths) };
+    };
+    const before = await measure();
+    await side.getByRole("textbox", { name: "Horizontal offset" }).fill("20");
+    await side.getByRole("button", { name: "Apply", exact: true }).click();
+    await eventually(async () => assert.notEqual((await measure()).d, before.d));
+    const after = await measure();
+    assert.deepEqual([after.width, after.left, after.right], [before.width, before.left, before.right]);
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the colour view is laid out as drawn, and a layer can be named", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    await prepareDraw(app.invoke, app.exportDir);
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+y");
+    await page.locator(".layers-panel:visible button[aria-expanded]", { hasText: "Colour" }).click();
+    const rows = page.locator(".colour-layers:visible li:not(.colour-under)");
+    assert.deepEqual(await rows.locator(".colour-layer").allInnerTexts(), ["Highlight", "Front", "Shadow"]);
+    await rows.nth(1).locator(".colour-layer").dblclick();
+    await page.locator(".colour-layers input").fill("Face");
+    await page.keyboard.press("Enter");
+    const side = page.locator(".edit-sidebar:visible");
+    await eventually(async () => assert.equal(await side.locator("h2").innerText(), "Face"));
+    assert.equal(await side.locator(".inspector-head > span").innerText(), "colour layer 2 of 3");
+    await side.locator('fieldset[aria-label="Changes go to"]').waitFor();
+    for (const name of ["Fill", "Font palette", "Stroke", "How it looks", "Use on more glyphs"]) await side.getByRole("heading", { name, exact: true }).waitFor();
+    await side.getByText("Dark backgrounds can use their own palette.").waitFor();
+    // Nothing on the canvas but the letter and its gradient.
+    assert.equal(await page.locator("svg.canvas circle.node-smooth, svg.canvas rect.node-corner").count(), 0);
+    assert.equal(await page.locator("svg.canvas text", { hasText: "wide" }).count(), 0);
+    await page.getByText("H · Face layer · drag the two dots to turn the gradient").waitFor();
+    await page.locator(".colour-bar").getByRole("button", { name: "More actions" }).click();
+    for (const name of ["Paint…", "Move down", "Move up", "Remove"]) await page.getByRole("menuitem", { name, exact: true }).waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the view of a part inside a glyph is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await openSample(page);
+    // Reach the part as the screenshot of the drawing does.
+    await page.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+    await page.locator('.glyph-grid [data-glyph="H"]').click();
+    await prepareDraw(app.invoke, app.exportDir);
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+y");
+    await page.waitForTimeout(800);
+    await page.locator(".workspace-bar").getByRole("button", { name: "Draw", exact: true }).click();
+    // Its first key is Esc, which clears a selection.
+    await page.locator(".edit-left:visible").getByText("Path 3", { exact: true }).click();
+    await SCREENS.find((s) => s.artboard === "DrawParts").open(page);
+    const side = page.locator(".edit-sidebar:visible");
+    await eventually(async () => assert.equal(await side.locator("h2").innerText(), "acutecomb"));
+    for (const name of ["Part", "Position and size", "Build more from this", "Spacing"]) await side.getByRole("heading", { name, exact: true }).waitFor();
+    assert.equal(await side.getByLabel("Sits on").locator("option:checked").innerText(), "top anchor");
+    for (const name of ["Edit part", "Make separate", "Set by hand"]) await side.getByRole("button", { name, exact: true }).waitFor();
+    for (const name of ["X", "Y", "Turn", "W", "H", "Slant"]) await side.getByRole("textbox", { name, exact: true }).waitFor();
+    await side.getByText("Follows E", { exact: true }).waitFor();
+    await page.getByText("Eacute · made from E and acutecomb").waitFor();
+    await page.locator(".draw-selection-bar").getByRole("button", { name: "Swap ▾" }).waitFor();
+    // Handles around the part, its anchor below it, and no name floating at the baseline.
+    const handles = page.locator("svg.canvas .part-box .shape-handle");
+    assert.equal(await handles.count(), 8);
+    assert.equal(await page.locator("svg.canvas .part-box .anchor-label").textContent(), "top");
+    assert.equal(await page.locator("svg.canvas .component-label").count(), 0);
+    // A corner handle dragged outwards scales the part.
+    const scale = async () => (await app.invoke("glyph_layer", { glyph: "Eacute", masterId: "m01" })).components[1].transform[0];
+    const corner = await handles.nth(2).boundingBox();
+    await page.mouse.move(corner.x + 4, corner.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + 44, corner.y - 36, { steps: 5 });
+    await page.mouse.up();
+    await eventually(async () => assert.ok((await scale()) > 1.05));
+    await side.getByRole("button", { name: "Set by hand", exact: true }).click();
+    await side.getByRole("textbox", { name: "Left" }).waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+/** Opens the sample with what the Draw drawings show, then the named drawing's view. */
+async function drawView(app, artboard) {
+  const { page } = app;
+  await openSample(page);
+  await page.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+  await page.locator('.glyph-grid [data-glyph="H"]').click();
+  await prepareDraw(app.invoke, app.exportDir);
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+y");
+  await page.waitForTimeout(800);
+  await page.locator(".workspace-bar").getByRole("button", { name: "Draw", exact: true }).click();
+  // The drawings' steps start with Esc, which here clears a selection.
+  await page.locator(".edit-left:visible").getByText("Path 3", { exact: true }).click();
+  await SCREENS.find((s) => s.artboard === artboard).open(page);
+}
+
+test("the stretch view is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await drawView(app, "DrawSmart");
+    await page.getByRole("heading", { name: "Make “stem” stretch" }).waitFor();
+    await page.getByText("Draw the part short and tall. Kernest fills in everything between.").waitFor();
+    await page.getByText("Height 500", { exact: true }).waitFor();
+    const side = page.locator(".edit-sidebar:visible");
+    assert.equal(await side.locator("h2").innerText(), "stem");
+    const left = page.locator(".edit-left:visible");
+    await left.getByRole("heading", { name: "Stem", exact: true }).waitFor();
+    await left.getByText("Part used in 0 letters").waitFor();
+    await left.getByRole("button", { name: "Path 1" }).waitFor();
+    await left.getByRole("button", { name: /^Height\s*200–800$/ }).waitFor();
+    await left.getByRole("button", { name: "? Help and shortcuts" }).waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the Font tech view is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await drawView(app, "DrawTech");
+    const side = page.locator(".edit-sidebar:visible");
+    assert.equal(await side.locator("h2").innerText(), "Small sizes");
+    await side.getByText("font tech for H").waitFor();
+    // Hints are each master's own.
+    assert.equal(await side.locator('fieldset[aria-label="Changes go to"]').count(), 0);
+    for (const name of ["Hints", "At one size", "Drawing mode", "Pixel letters", "Pictures in the font"]) await side.getByRole("heading", { name, exact: true }).waitFor();
+    for (const name of ["Done", "+ Stem", "+ Snap", "Compare", "+ Bitmap size", "+ Pixel tool", "+ PNG", "+ SVG"]) await side.getByRole("button", { name, exact: true }).waitFor();
+    await side.getByRole("textbox", { name: "Size" }).waitFor();
+    await side.getByRole("combobox", { name: "Shift" }).waitFor();
+    await side.getByText("For Windows screens: TrueType. For OTF: PostScript stems and ghosts.").waitFor();
+    await page.getByText("H · small sizes").waitFor();
+    // Sizes of the letter beside it, without the sidebearing lines and metric lines.
+    await page.locator(".tech-sample").nth(3).waitFor();
+    assert.equal(await page.locator("svg.canvas .metric-line").count(), 0);
+    // What the drawing leaves out is under More, and its hints are listed and named on the letter.
+    // The drawing's steps autohinted the H and closed "More" again.
+    assert.equal(await side.getByRole("button", { name: "Autohint glyph" }).isVisible(), false);
+    await side.getByRole("button", { name: /^Left stem\s*\d+$/ }).waitFor();
+    await side.getByRole("button", { name: /^Right stem\s*\d+$/ }).waitFor();
+    await page.locator("svg.canvas .tt-label", { hasText: /^Stem \d+$/ }).first().waitFor();
+    const { masterId } = await app.invoke("font_view", { masterId: null });
+    const layer = await app.invoke("glyph_layer", { glyph: "H", masterId });
+    const foot = layer.paths[0].nodes.findIndex((n) => n.y === 0);
+    await app.invoke("set_tt_hints", { glyph: "H", masterId, hints: [...layer.ttHints, { kind: "anchor", horizontal: true, origin: [0, foot] }] });
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+y");
+    await page.locator("svg.canvas .tt-label", { hasText: "Snaps to Baseline" }).waitFor();
+    await side.getByRole("button", { name: "Compare", exact: true }).click();
+    assert.equal(await side.getByRole("button", { name: "Compare", exact: true }).getAttribute("aria-pressed"), "true");
+    // The span names a stem; no second line runs from corner to corner.
+    assert.equal(await page.locator("svg.canvas:visible .tt-stem .tt-line").count(), 0);
+    // The sample letters follow a change of theme.
+    await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+    await page.waitForFunction(() => {
+      const c = [...document.querySelectorAll(".tech-sample canvas")].pop();
+      const data = c?.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      for (let i = 0; data && i < data.length; i += 4) if (data[i + 3] === 255) return data[i] > 128;
+      return false;
+    }, null, { timeout: 5000 });
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the picture's panel fits a narrow window", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await drawView(app, "DrawTrace");
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.waitForTimeout(500);
+    const side = page.locator(".edit-sidebar:visible");
+    const wide = await side.evaluate((el) => el.scrollWidth - el.clientWidth);
+    const culprits = await side.evaluate((el) => [...el.querySelectorAll("*")].filter((c) => c.getBoundingClientRect().right > el.getBoundingClientRect().left + el.clientWidth + 1).map((c) => `${c.tagName}.${c.className}`).slice(0, 6));
+    assert.equal(wide, 0, `the panel scrolls sideways: ${culprits}`);
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the tracing view is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await drawView(app, "DrawTrace");
+    const side = page.locator(".edit-sidebar:visible");
+    assert.equal(await side.locator("h2").innerText(), "Scan of A");
+    // A picture belongs to one master, so there is no "Changes go to" to pick.
+    assert.equal(await side.locator('fieldset[aria-label="Changes go to"]').count(), 0);
+    for (const name of ["X", "Y", "Turn", "W", "H"]) await side.getByRole("textbox", { name, exact: true }).waitFor();
+    for (const name of ["Trace to outline", "Text", "Arrow", "Circle"]) await side.getByRole("button", { name, exact: true }).waitFor();
+    assert.equal(await side.getByRole("button", { name: "Crop to glyph" }).isVisible(), false);
+    await page.getByText("A · sketch selected").waitFor();
+    assert.equal(await page.getByText("Empty glyph").count(), 0, "the empty hint covers the picture");
+    assert.equal(await page.locator("svg.canvas .image-name").count(), 0);
+    const left = page.locator(".edit-left:visible");
+    await left.getByRole("button", { name: "Scan of A picture" }).waitFor();
+    for (const name of ["Send shape", "Swap", "Edit", "Clear"]) await left.getByRole("button", { name, exact: true }).waitFor();
+    await side.getByRole("button", { name: "More", exact: true }).click();
+    await side.getByRole("button", { name: "Crop to glyph" }).waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the Draw views fit a narrow window", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await drawView(app, "DrawSmart");
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.waitForTimeout(500);
+    const box = async (l) => await l.boundingBox();
+    const rail = await box(page.locator(".left-rail:visible"));
+    const side = page.locator(".edit-sidebar:visible");
+    const panel = await box(side);
+    const title = await box(page.locator(".stretch-head h2"));
+    assert.ok(title.y >= rail.y + rail.height, "the left buttons cover the stretch view's title");
+    for (const card of await page.locator(".stretch-card").all()) {
+      const b = await box(card);
+      assert.ok(b.x + b.width <= panel.x, "the panel covers a stretch card");
+    }
+    // "Changes go to" wraps under its words instead of running off the panel.
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await side.locator(".changes-go-to").waitFor();
+    assert.equal(await side.evaluate((el) => el.scrollWidth - el.clientWidth), 0, "the panel scrolls sideways");
+    // A part's caption is under the buttons, not behind them.
+    await page.locator(".left-rail:visible").getByRole("button", { name: "Glyphs" }).click();
+    await page.getByPlaceholder("Find a glyph").fill("Eacute");
+    await page.locator('.text-glyphs:visible button[title="Open Eacute"]').click();
+    await page.locator("svg.canvas:visible path[data-comp=\"1\"]").click({ force: true });
+    const caption = await box(page.locator(".effect-mode:visible"));
+    assert.ok(caption.y >= rail.y + rail.height, "the left buttons cover the canvas caption");
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+

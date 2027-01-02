@@ -99,8 +99,8 @@ export function PsHintLayer({ hints, paths, selected, onSelect, onChange, toScre
       onPointerCancel: () => setDrag(null),
     };
     return end === "origin"
-      ? <circle {...common} data-end="origin" cx={p.x} cy={p.y} r={5}><title>{t("Origin: drag onto a node to link it")}</title></circle>
-      : <path {...common} data-end="size" d={`M${p.x} ${p.y - 6}L${p.x + 6} ${p.y + 5}L${p.x - 6} ${p.y + 5}Z`}><title>{t("Size: drag onto a node to link it")}</title></path>;
+      ? <circle {...common} data-end="origin" cx={p.x} cy={p.y} r={5}><title>{t("Origin: drag onto a point to link it")}</title></circle>
+      : <path {...common} data-end="size" d={`M${p.x} ${p.y - 6}L${p.x + 6} ${p.y + 5}L${p.x - 6} ${p.y + 5}Z`}><title>{t("Size: drag onto a point to link it")}</title></path>;
   };
 
   const zero = toScreen(0, 0).y;

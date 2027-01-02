@@ -251,6 +251,8 @@ export interface ColorStroke {
 /** A colour layer as drawn: its outline (SVG path data, font units, y up) and paint. */
 export interface ColorLayerView {
   key: string;
+  /** Empty shows as "Colour n". */
+  name: string;
   svg: string;
   paint: Paint;
   stroke?: ColorStroke | null;
@@ -377,6 +379,8 @@ export interface ComponentView extends ComponentEdit {
   placeholder?: "missing" | "empty" | "circular";
   /** Alternate anchors before it that it could attach to instead, such as "top_viet". */
   anchorChoices?: string[];
+  /** The anchor it is placed on: name, x, y in font units. */
+  sitsOn?: [string, number, number];
 }
 
 /** A guide line through (x, y), at `angle` degrees from horizontal. */
@@ -1690,7 +1694,7 @@ export interface Backend {
   /** Applies affine [xx, xy, yx, yy, dx, dy] around `origin` to the selection (empty = whole layer). */
   transform(glyph: string, masterId: string, selection: Selection, affine: number[], origin: [number, number], allMasters: boolean, onBackground?: boolean): Promise<LayerView>;
   /** Aligns or distributes the selection; `to` replaces the selection's box on that axis. */
-  alignSelection(glyph: string, masterId: string, selection: Selection, op: AlignOp, to?: number, origin?: number): Promise<LayerView>;
+  alignSelection(glyph: string, masterId: string, selection: Selection, op: AlignOp, to?: number, origin?: number, together?: boolean): Promise<LayerView>;
   /** What `alignSelection` would draw, without changing the font; null when nothing moves. */
   alignPreview(glyph: string, masterId: string, selection: Selection, op: AlignOp, to?: number, origin?: number): Promise<LayerView | null>;
   /** Moves the selection to / adds it to / swaps it with / clears the background. */
@@ -1719,6 +1723,8 @@ export interface Backend {
   setMasterPaint(glyph: string, key: string, masterId: string, paint: Paint): Promise<{ key: string; status: DocStatus }>;
   /** Puts a copy of a colour layer just above it, in every master. */
   duplicateColorLayer(glyph: string, key: string): Promise<{ key: string; status: DocStatus }>;
+  /** Names a colour layer, in every master; an empty name goes back to "Colour n". */
+  renameColorLayer(glyph: string, key: string, name: string): Promise<{ key: string; status: DocStatus }>;
   /** Moves a colour layer to where another is in the stack. */
   dragColorLayer(glyph: string, key: string, onto: string): Promise<{ key: string; status: DocStatus }>;
   /** Gives other glyphs this glyph's colours; answers with how many changed. */
@@ -1971,6 +1977,8 @@ export interface Backend {
   setPenPoint(glyph: string, masterId: string, path: number, from: number | null, point: PenPoint | null): Promise<LayerView>;
   expandStrokes(glyph: string, masterId: string): Promise<LayerView>;
   addPixelGlyph(size: number): Promise<DocStatus>;
+  /** A corner part on every corner of these shapes, or (null) none; one undo step. */
+  setCornerParts(glyph: string, masterId: string, paths: number[], part: string | null): Promise<LayerView>;
   addPathPart(glyph: string, masterId: string, part: PathPart): Promise<LayerView>;
   setPathMask(glyph: string, masterId: string, path: number, mask: boolean): Promise<LayerView>;
   setPathName(glyph: string, masterId: string, path: number, name: string): Promise<LayerView>;
@@ -2210,6 +2218,8 @@ export type FilterName = "round-corners" | "offset-curve" | "transformations"
 /** A filter's settings; each dialog only sends its own fields. */
 export interface FilterParams {
   radius?: number;
+  /** The effects: fit the result back into the drawing's box and keep the width. */
+  keepBox?: boolean;
   /** Round Corners and Offset Curve: only these paths. */
   paths?: number[];
   offsetX?: number;
@@ -2720,7 +2730,7 @@ const tauriBackend: Backend = {
   setGuideScope: (glyph, masterId, index, toGlobal) => invoke("set_guide_scope", { glyph, masterId, index, toGlobal }),
   transform: (glyph, masterId, selection, affine, origin, allMasters, onBackground) =>
     invoke("transform", { glyph, masterId, selection, affine, origin, allMasters, onBackground: onBackground ?? false }),
-  alignSelection: (glyph, masterId, selection, op, to, origin) => invoke("align_selection", { glyph, masterId, selection, op, to: to ?? null, origin: origin ?? null }),
+  alignSelection: (glyph, masterId, selection, op, to, origin, together) => invoke("align_selection", { glyph, masterId, selection, op, to: to ?? null, origin: origin ?? null, together: together ?? false }),
   alignPreview: (glyph, masterId, selection, op, to, origin) => invoke("align_preview", { glyph, masterId, selection, op, to: to ?? null, origin: origin ?? null }),
   backgroundEdit: (glyph, masterId, edit, selection) => invoke("background_edit", { glyph, masterId, edit, selection }),
   assignBackground: (path, glyphs, masterId) => invoke("assign_background", { path, glyphs, masterId }),
@@ -2755,6 +2765,7 @@ const tauriBackend: Backend = {
   setGlyphClipboard: (text) => invoke("set_glyph_clipboard", { text }),
   glyphClipboard: () => invoke("glyph_clipboard"),
   duplicateColorLayer: (glyph, key) => invoke("duplicate_color_layer", { glyph, key }),
+  renameColorLayer: (glyph, key, name) => invoke("rename_color_layer", { glyph, key, name }),
   copyColors: (glyph, targets) => invoke("copy_colors", { glyph, targets }),
   dragColorLayer: (glyph, key, onto) => invoke("drag_color_layer", { glyph, key, onto }),
   moveColorLayer: (glyph, key, up) => invoke("move_color_layer", { glyph, key, up }),
@@ -2883,6 +2894,7 @@ const tauriBackend: Backend = {
   expandStrokes: (glyph, masterId) => invoke("expand_strokes", { glyph, masterId }),
   addPixelGlyph: (size) => invoke("add_pixel_glyph", { size }),
   addPathPart: (glyph, masterId, part) => invoke("add_path_part", { glyph, masterId, part }),
+  setCornerParts: (glyph, masterId, paths, part) => invoke("set_corner_parts", { glyph, masterId, paths, part }),
   setPathMask: (glyph, masterId, path, mask) => invoke("set_path_mask", { glyph, masterId, path, mask }),
   setPathName: (glyph, masterId, path, name) => invoke("set_path_name", { glyph, masterId, path, name }),
   hoiView: (glyph, masterId, axis) => invoke("hoi_view", { glyph, masterId, axis }),
@@ -4157,6 +4169,9 @@ const mockBackend: Backend = {
   async reorderShapes() {
     throw "Masks need the desktop app (npm run tauri dev).";
   },
+  async setCornerParts() {
+    throw "Corner components need the desktop app (npm run tauri dev).";
+  },
   async addPathPart() {
     throw "Corner components need the desktop app (npm run tauri dev).";
   },
@@ -4234,6 +4249,9 @@ const mockBackend: Backend = {
     throw "Colour fonts need the desktop app (npm run tauri dev).";
   },
   async duplicateColorLayer() {
+    throw "Colour fonts need the desktop app (npm run tauri dev).";
+  },
+  async renameColorLayer() {
     throw "Colour fonts need the desktop app (npm run tauri dev).";
   },
   async dragColorLayer() {
