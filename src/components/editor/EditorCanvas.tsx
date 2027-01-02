@@ -27,6 +27,7 @@ import type { GridLine } from "../../lib/displayGrid";
 import type { PenPoint } from "../../lib/outline";
 import type { EditNode } from "../../lib/outline";
 import { PartBox } from "./PartBox";
+import { snapLabel, stemSpan } from "../../lib/ttHintNames";
 
 interface Props {
   svgRef: React.RefObject<SVGSVGElement | null>;
@@ -548,7 +549,7 @@ export function EditorCanvas({
         // The corner drawn furthest up and left holds the file's name.
         const top = at.reduce((best, c) => (c.x + c.y < best.x + best.y ? c : best));
         const name = <text key="name" x={top.x + 12} y={top.y + 22} className="image-name">{sel.path.split(/[\\/]/).pop()}</text>;
-        return [name, ...at.map((c, i) => (
+        return [!bare && name, ...at.map((c, i) => (
           <g key={`imgh${i}`}>
             <circle cx={c.x + Math.sign(c.x - mid.x) * 12} cy={c.y + Math.sign(c.y - mid.y) * 12} r={9} className="image-turn" />
             <rect x={c.x - 5} y={c.y - 5} width={10} height={10} className={`image-handle${imgCropping ? " is-crop" : ""}`} style={{ cursor: (c.x - mid.x) * (c.y - mid.y) > 0 ? "nwse-resize" : "nesw-resize" }} />
@@ -1008,11 +1009,42 @@ export function EditorCanvas({
                   {a && <line x1={a.x} y1={a.y} x2={o.x} y2={o.y} className="tt-line tt-dotted" />}
                   {b && hint.kind === "interpolate" && <line x1={b.x} y1={b.y} x2={o.x} y2={o.y} className="tt-line tt-dotted" />}
                   {a && b && hint.kind === "diagonal" && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="tt-line" />}
-                  <circle cx={mp.x} cy={mp.y} r={8} className="tt-mark" />
-                  <text x={mp.x} y={mp.y + 3.5} className="tt-mark-text" textAnchor="middle">{marks[hint.kind]}</text>
+                  {!(techView && (hint.kind === "stem" || hint.kind === "anchor")) && <>
+                    <circle cx={mp.x} cy={mp.y} r={8} className="tt-mark" />
+                    <text x={mp.x} y={mp.y + 3.5} className="tt-mark-text" textAnchor="middle">{marks[hint.kind]}</text>
+                  </>}
                 </g>
               );
             })}
+            {/* In the Small sizes view, stems and snaps are named where they are. */}
+            {techView && (layer.ttHints ?? []).map((hint, index) => {
+              const o = at(hint.origin);
+              if (!o) return null;
+              const span = stemSpan(hint, paths);
+              if (span) {
+                const tg = at(hint.target)!;
+                const label = `${t("Stem")} ${span.length}`, w = label.length * 7 + 14;
+                // The line runs the way the stem is measured, not from corner to corner.
+                const end = hint.horizontal ? { x: o.x, y: tg.y } : { x: tg.x, y: o.y };
+                const x = (o.x + end.x) / 2, y = (o.y + end.y) / 2;
+                return (
+                  <g key={`ttl${index}`}>
+                    <line x1={o.x} y1={o.y} x2={end.x} y2={end.y} className="tt-span" />
+                    <rect x={x - w / 2} y={y + 6} width={w} height={20} rx={5} className="tt-badge" />
+                    <text x={x} y={y + 20} textAnchor="middle" className="tt-label">{label}</text>
+                  </g>
+                );
+              }
+              const node = paths[hint.origin[0]]?.nodes[hint.origin[1]];
+              if (hint.kind !== "anchor" || !hint.horizontal || !node) return null;
+              return (
+                <g key={`ttl${index}`}>
+                  <circle cx={o.x} cy={o.y} r={7} className="tt-dot" />
+                  <text x={o.x + 12} y={node.y > 0 ? o.y - 8 : o.y + 18} className="tt-label">{snapLabel(node.y, layer.metrics)}</text>
+                </g>
+              );
+            })}
+            {techView && ttShow.unhinted && <path className="tt-unhinted" transform={world} d={pathsToSvg(paths) + layer.componentSvg} vectorEffect="non-scaling-stroke" />}
             {ttPoints.map(([pi, ni, n]) => {
               const p = at([pi, ni]);
               return p && <text key={`pt${pi}:${ni}`} x={p.x - 6} y={p.y + 14} textAnchor="end" className="tt-point-no">{n}</text>;

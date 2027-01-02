@@ -50,6 +50,8 @@ interface Props {
   onIntent: (intent: TtIntent) => void;
   show: TtShow;
   onShow: (show: TtShow) => void;
+  /** In the Small sizes panel: the picked hint's options in place, everything else under "More". */
+  part?: "selected" | "rest";
 }
 
 /** One glyph outline at one size, drawn as the intent would show it, pixels enlarged. */
@@ -117,7 +119,7 @@ export function TtPanel(p: Props) {
 
   return (
     <aside className="tt-card" aria-label={t("TrueType Instructor")}>
-      {sel ? (
+      {p.part === "rest" ? null : sel ? (
         <section className="tt-card-section">
           <div className="tt-card-head">
             <h3 className="k-label">{t("Instruction · {name}", { name: hintName(sel) })}</h3>
@@ -166,9 +168,10 @@ export function TtPanel(p: Props) {
             )}
           </div>
         </section>
-      ) : (
+      ) : p.part === "selected" ? null : (
         <p className="k-caption muted">{t("A Snap · S Stem · F Shift · G Interpolate · E Delta. Pick points, Shift+click for more.")}</p>
       )}
+      {p.part !== "selected" && <>
       <div className="tt-card-row">
         <button type="button" className="btn btn-secondary btn-sm" title={t("Replaces this glyph's hints with Snap and Stem hints to start from")} disabled={p.locked} onClick={p.onAutohint}>{t("Autohint glyph")}</button>
         <button type="button" className="btn btn-secondary btn-sm" disabled={p.locked || !p.hasHints} onClick={p.onRemoveAll}>{t("Remove hints")}</button>
@@ -208,6 +211,7 @@ export function TtPanel(p: Props) {
           </label>
         ))}
       </section>
+      </>}
     </aside>
   );
 }

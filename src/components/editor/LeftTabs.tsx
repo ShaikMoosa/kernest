@@ -13,9 +13,17 @@ const stored = (): Tab => {
 };
 
 /** The left panel: Layers, Glyphs and Parts, one at a time (SMO-534). */
-export function LeftTabs({ layers, glyphs, parts, footers }: { layers: ReactNode; glyphs: ReactNode; parts: ReactNode; footers: Record<Tab, ReactNode> }) {
+export function LeftTabs({ layers, glyphs, parts, footers, show }: { layers: ReactNode; glyphs: ReactNode; parts: ReactNode; footers: Record<Tab, ReactNode>;
+  /** A tab to bring up when a view that lives on it opens. */
+  show?: Tab }) {
   const [tab, setTab] = useState(stored);
   const root = useRef<HTMLDivElement>(null);
+  // Brought up when `show` changes, during render rather than in an effect.
+  const [shown, setShown] = useState<Tab>();
+  if (shown !== show) {
+    setShown(show);
+    if (show) setTab(show);
+  }
   const pick = (next: Tab) => {
     setTab(next);
     try { localStorage.setItem(KEY, next); } catch { /* a convenience only */ }

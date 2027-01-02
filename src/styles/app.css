@@ -2327,7 +2327,7 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 .part-preview { fill: none; stroke: var(--k-editor-selection); }
 
 /* Draw: stretching parts (SMO-538) */
-.stretch-view { position: absolute; inset: 0; z-index: 12; overflow: auto; padding: var(--k-space-24, 24px); background: var(--k-bg-canvas, var(--k-bg-surface)); outline: 0; }
+.stretch-view { position: absolute; inset: 0; z-index: 12; overflow: auto; padding: var(--k-space-24, 24px); background: var(--k-bg-app, var(--k-bg-subtle)); outline: 0; }
 .stretch-head { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--k-space-8); margin-block-end: var(--k-space-16); }
 .stretch-head > div { flex: 1; min-width: 220px; }
 .stretch-head h2, .stretch-head p, .stretch-card h3, .stretch-card p { margin: 0; }
@@ -2338,21 +2338,22 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 .stretch-badge.is-drawn { background: rgb(132 204 22 / 22%); }
 .stretch-badge.is-made { background: var(--k-accent-subtle); color: var(--k-text-accent); }
 .stretch-badge.is-wrong { background: rgb(239 68 68 / 20%); }
-.stretch-face { display: grid; place-items: center; height: 420px; max-height: 55vh; padding: var(--k-space-8); border: 0; border-radius: var(--k-radius-md); background: var(--k-bg-hover); color: inherit; }
+.stretch-face { display: grid; place-items: center; height: 420px; max-height: 55vh; padding: var(--k-space-8); border: 0; border-radius: var(--k-radius-md); background: var(--k-bg-subtle); color: inherit; }
 button.stretch-face { cursor: pointer; }
 .stretch-picture { width: 100%; height: 100%; min-height: 0; overflow: visible; }
 .stretch-face { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); justify-items: center; }
-.stretch-picture path { fill: rgb(127 127 127 / 18%); stroke: currentColor; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.stretch-picture path { fill: rgb(127 127 127 / 18%); stroke: var(--k-text-muted); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .stretch-anchor { fill: #be123c; }
 .stretch-empty { display: grid; justify-items: start; gap: var(--k-space-12); }
 .stretch-property { display: flex; flex-direction: column; gap: var(--k-space-8); padding: var(--k-space-12) var(--k-space-12); border-block-end: 1px solid var(--k-border-default); }
 .stretch-property-head { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
 .stretch-property-name { border: 0; background: none; padding: 0; color: inherit; text-align: start; }
-.stretch-property-name[aria-pressed="true"] { color: var(--k-text-accent); }
 .stretch-try { display: grid; grid-template-columns: 1fr auto; gap: var(--k-space-4); }
 .stretch-try input { grid-column: 1 / -1; width: 100%; }
 .stretch-bounds { display: grid; grid-template-columns: 1fr 1fr; gap: var(--k-space-8); }
-.stretch-bounds .metric-input { width: 100%; }
+.stretch-bounds .info-field { flex-direction: row; align-items: center; gap: var(--k-space-8); height: 28px; margin: 0; padding: 0 var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-subtle); }
+.stretch-bounds .info-field:focus-within { box-shadow: 0 0 0 1px var(--k-border-focus); }
+.stretch-bounds .metric-input { flex: 1 1 0; width: 0; min-width: 0; height: auto; min-height: 0; padding: 0; border: 0; background: transparent; text-align: start; }
 .stretch-add { padding: var(--k-space-12); border-block-end: 1px solid var(--k-border-default); }
 .stretch-uses { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--k-space-4); }
 .stretch-use { border: 0; border-radius: var(--k-radius-sm); background: none; color: inherit; font-size: 22px; min-width: 36px; padding: 2px 4px; }
@@ -2380,6 +2381,14 @@ button.stretch-face { cursor: pointer; }
 .effect-old { fill: none; stroke: var(--k-accent-default); stroke-opacity: 0.6; stroke-width: 1px; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .canvas-wrap:has(.effect-mode:not(.part-mode)) :is(.glyph-fill, .component-fill) { opacity: 0; }
 .canvas-wrap:has(.effect-mode) .canvas-status { visibility: hidden; }
+/* Small sizes: the hinted pixels under a grey outline, with stems and snaps named. */
+.canvas-wrap.is-tech :is(.glyph-fill, .component-fill) { opacity: 0; }
+.canvas-wrap.is-tech .tt-hints .tt-ppem-outline { stroke: var(--k-text-muted); }
+.tt-hints .tt-unhinted { fill: none; stroke: var(--k-editor-anchor); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.tt-hints .tt-span { stroke: var(--k-editor-anchor); stroke-width: 3; }
+.tt-hints .tt-badge { fill: var(--k-bg-surface); stroke: var(--k-editor-anchor); stroke-width: 1; }
+.tt-hints .tt-dot { fill: var(--k-editor-anchor); }
+.tt-hints .tt-label { font: 600 12px var(--k-font-ui); fill: color-mix(in srgb, var(--k-editor-anchor) 55%, var(--k-text-primary)); }
 
 /* Draw: pictures (SMO-538) */
 .picture-bar { position: absolute; z-index: 5; transform: translateX(-50%); width: max-content; }
@@ -2387,6 +2396,7 @@ button.stretch-face { cursor: pointer; }
 .picture-section p { margin: 0; }
 .picture-align, .picture-notes, .picture-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .picture-align .btn { flex: 1; min-width: 0; }
+.picture-notes.segmented { margin: 0; display: grid; grid-template-columns: repeat(3, auto) 1fr 1fr; }
 .picture-layer { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 10px; background: none; color: inherit; border: 0; border-radius: 6px; text-align: start; cursor: pointer; }
 .picture-layer:hover { background: var(--k-bg-hover); }
 .picture-layer.is-selected { background: var(--k-bg-selected); color: var(--k-accent-default); }
@@ -2394,7 +2404,18 @@ button.stretch-face { cursor: pointer; }
 .background-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 
 /* Draw: small sizes (SMO-538) */
-.tech-head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; }
+.tech-head { display: flex; align-items: center; gap: 8px; }
+.tech-head > span { margin-inline-start: auto; }
+.tech-section .tech-modes { align-self: stretch; display: grid; grid-template-columns: repeat(3, 1fr); }
+.tech-hints { list-style: none; margin: 0; padding: 0; }
+.tech-hints .list-item { width: 100%; display: flex; align-items: center; gap: 8px; }
+.tech-pair, .tech-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tech-mode { grid-template-columns: 1fr auto; }
+.tech-pair .info-field { flex-direction: row; align-items: center; gap: 8px; height: 28px; margin: 0; padding: 0 8px; border-radius: var(--k-radius-md); background: var(--k-bg-subtle); }
+.tech-pair .info-field:focus-within { box-shadow: 0 0 0 1px var(--k-border-focus); }
+.tech-pair .metric-input { flex: 1 1 0; width: 0; min-width: 0; height: auto; min-height: 0; padding: 0; border: 0; background: transparent; text-align: start; }
+.tech-more { display: flex; flex-direction: column; gap: 8px; }
+.tech-pair select.metric-input { border: 0; background-color: transparent; box-shadow: none; }
 .tech-section { display: flex; flex-direction: column; gap: 8px; }
 .tech-section p, .tech-section ul { margin: 0; }
 .tech-section .segmented { margin: 0; align-self: flex-start; border: 0; }
@@ -2403,8 +2424,8 @@ button.stretch-face { cursor: pointer; }
 .tech-section .tt-card { position: static; width: auto; max-width: none; overflow: visible; padding: 0; border: 0; box-shadow: none; background: none; }
 .tech-entry { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 8px 14px; background: none; color: inherit; border: 0; border-top: 1px solid var(--k-border-default); cursor: pointer; text-align: start; }
 .tech-entry:hover { background: var(--k-bg-hover); }
-.tech-samples { position: absolute; z-index: 4; inset-block-start: 40px; inset-inline-end: 24px; width: 200px; max-height: calc(100% - 140px); overflow: auto; display: flex; flex-direction: column; gap: 8px; }
-.tech-sample { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; overflow: hidden; background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: 8px; }
+.tech-samples { position: absolute; z-index: 4; inset-block-start: 70px; inset-inline-end: 24px; width: 220px; max-height: calc(100% - 140px); overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.tech-sample { flex: none; min-height: 96px; justify-content: space-between; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; overflow: hidden; background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: 8px; }
 .tech-sample canvas { color: var(--k-text-primary); }
 
 /* SMO-535: the Add glyphs screen fills the window below the two top bars. */

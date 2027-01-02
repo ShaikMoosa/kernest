@@ -5,6 +5,7 @@ import { backend, type DocStatus, type PartGroup, type PartView } from "../../li
 import { focusOnMount } from "../../lib/focusOnMount";
 import { t } from "../../lib/i18n";
 import { AddIcon, SearchIcon } from "../Icons";
+import { partName } from "../../lib/partName";
 
 /** What a dragged part is called on the drag. */
 export const PART_DRAG = "application/x-kernest-part";
@@ -20,7 +21,6 @@ const GROUPS: [PartGroup, () => string, string][] = [
 ];
 
 /** A tile has room for the part's own name, not the prefix that makes it one. */
-const shortName = (name: string) => name.replace(/^_(part|corner|cap|segment|brush)\./, "") || name;
 
 export function PartPicture({ part }: { part: PartView }) {
   if (!part.bounds) return <svg className="part-picture" aria-hidden="true" />;
@@ -114,7 +114,7 @@ export function PartsPanel({ masterId, version, current, picked, locked, onOpen,
                         setMenu({ x: r.left, y: r.bottom + 4, part: p });
                       }}>
                       <PartPicture part={p} />
-                      <bdi className="k-caption">{shortName(p.name)}</bdi>
+                      <bdi className="k-caption">{partName(p.name)}</bdi>
                       {p.stretches && <span className="k-caption muted">{t("stretches")}</span>}
                     </button>
                   </li>

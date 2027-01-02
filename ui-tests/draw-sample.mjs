@@ -40,7 +40,7 @@ export async function prepareDraw(invoke, dir) {
   await outline(invoke, "_part.stem", masterId, 250, [[80, 0], [170, 0], [170, 500], [80, 500]]);
   await invoke("set_smart_axes", { glyph: "_part.stem", axes: [{ name: "Height", min: 200, max: 800 }, { name: "Width", min: 60, max: 160 }] });
 
-  const file = join(dir, "scan-of-A.png");
+  const file = join(dir, "Scan of A.png");
   writeFileSync(file, scanOfA());
   await invoke("add_layer_image", { glyph: "A", masterId, file });
 

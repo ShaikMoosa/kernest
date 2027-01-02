@@ -164,12 +164,20 @@ export const SCREENS = [
       await page.locator(".tech-entry:visible").click();
       // The drawing has hints set by hand.
       await page.getByRole("button", { name: "By hand", exact: true }).click();
+      const more = page.locator(".tech-more:visible").getByRole("button", { name: "More", exact: true });
+      await more.click();
+      await page.getByRole("button", { name: "Autohint glyph" }).click();
+      await more.click();
+      await page.locator(".edit-sidebar:visible").evaluate((el) => el.scrollTo(0, 0));
+      await page.waitForTimeout(700);
     },
   },
   {
     artboard: "DrawTrace",
     async open(page) {
-      await page.getByRole("button", { name: "Done", exact: true }).click();
+      // Left over from DrawTech when the drawings are photographed in order.
+      const done = page.getByRole("button", { name: "Done", exact: true });
+      if (await done.isVisible()) await done.click();
       await openGlyph(page, "A");
       await leftTab(page, "Layers");
       await page.locator(".picture-layer:visible").click();

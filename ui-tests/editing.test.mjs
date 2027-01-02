@@ -1229,3 +1229,105 @@ test("the view of a part inside a glyph is laid out as drawn", async () => {
     await app.close();
   }
 });
+
+/** Opens the sample with what the Draw drawings show, then the named drawing's view. */
+async function drawView(app, artboard) {
+  const { page } = app;
+  await openSample(page);
+  await page.locator(".workspace-bar").getByRole("button", { name: "Glyphs", exact: true }).click();
+  await page.locator('.glyph-grid [data-glyph="H"]').click();
+  await prepareDraw(app.invoke, app.exportDir);
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+y");
+  await page.waitForTimeout(800);
+  await page.locator(".workspace-bar").getByRole("button", { name: "Draw", exact: true }).click();
+  // The drawings' steps start with Esc, which here clears a selection.
+  await page.locator(".edit-left:visible").getByText("Path 3", { exact: true }).click();
+  await SCREENS.find((s) => s.artboard === artboard).open(page);
+}
+
+test("the stretch view is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await drawView(app, "DrawSmart");
+    await page.getByRole("heading", { name: "Make “stem” stretch" }).waitFor();
+    await page.getByText("Draw the part short and tall. Kernest fills in everything between.").waitFor();
+    await page.getByText("Height 500", { exact: true }).waitFor();
+    const side = page.locator(".edit-sidebar:visible");
+    assert.equal(await side.locator("h2").innerText(), "stem");
+    const left = page.locator(".edit-left:visible");
+    await left.getByRole("heading", { name: "Stem", exact: true }).waitFor();
+    await left.getByText("Part used in 0 letters").waitFor();
+    await left.getByRole("button", { name: "Path 1" }).waitFor();
+    await left.getByRole("button", { name: /^Height\s*200–800$/ }).waitFor();
+    await left.getByRole("button", { name: "? Help and shortcuts" }).waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the Font tech view is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await drawView(app, "DrawTech");
+    const side = page.locator(".edit-sidebar:visible");
+    assert.equal(await side.locator("h2").innerText(), "Small sizes");
+    await side.getByText("font tech for H").waitFor();
+    for (const name of ["Hints", "At one size", "Drawing mode", "Pixel letters", "Pictures in the font"]) await side.getByRole("heading", { name, exact: true }).waitFor();
+    for (const name of ["Done", "+ Stem", "+ Snap", "Compare", "+ Bitmap size", "+ Pixel tool", "+ PNG", "+ SVG"]) await side.getByRole("button", { name, exact: true }).waitFor();
+    await side.getByRole("textbox", { name: "Size" }).waitFor();
+    await side.getByRole("combobox", { name: "Shift" }).waitFor();
+    await side.getByText("For Windows screens: TrueType. For OTF: PostScript stems and ghosts.").waitFor();
+    await page.getByText("H · small sizes").waitFor();
+    // Sizes of the letter beside it, without the sidebearing lines and metric lines.
+    await page.locator(".tech-sample").nth(3).waitFor();
+    assert.equal(await page.locator("svg.canvas .metric-line").count(), 0);
+    // What the drawing leaves out is under More, and its hints are listed and named on the letter.
+    // The drawing's steps autohinted the H and closed "More" again.
+    assert.equal(await side.getByRole("button", { name: "Autohint glyph" }).isVisible(), false);
+    await side.getByRole("button", { name: /^Left stem\s*\d+$/ }).waitFor();
+    await side.getByRole("button", { name: /^Right stem\s*\d+$/ }).waitFor();
+    await page.locator("svg.canvas .tt-label", { hasText: /^Stem \d+$/ }).first().waitFor();
+    const { masterId } = await app.invoke("font_view", { masterId: null });
+    const layer = await app.invoke("glyph_layer", { glyph: "H", masterId });
+    const foot = layer.paths[0].nodes.findIndex((n) => n.y === 0);
+    await app.invoke("set_tt_hints", { glyph: "H", masterId, hints: [...layer.ttHints, { kind: "anchor", horizontal: true, origin: [0, foot] }] });
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+y");
+    await page.locator("svg.canvas .tt-label", { hasText: "Snaps to Baseline" }).waitFor();
+    await side.getByRole("button", { name: "Compare", exact: true }).click();
+    assert.equal(await side.getByRole("button", { name: "Compare", exact: true }).getAttribute("aria-pressed"), "true");
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the tracing view is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await drawView(app, "DrawTrace");
+    const side = page.locator(".edit-sidebar:visible");
+    assert.equal(await side.locator("h2").innerText(), "Scan of A");
+    await side.locator('fieldset[aria-label="Changes go to"]').waitFor();
+    for (const name of ["X", "Y", "Turn", "W", "H"]) await side.getByRole("textbox", { name, exact: true }).waitFor();
+    for (const name of ["Trace to outline", "Text", "Arrow", "Circle"]) await side.getByRole("button", { name, exact: true }).waitFor();
+    assert.equal(await side.getByRole("button", { name: "Crop to glyph" }).isVisible(), false);
+    await page.getByText("A · sketch selected").waitFor();
+    assert.equal(await page.getByText("Empty glyph").count(), 0, "the empty hint covers the picture");
+    assert.equal(await page.locator("svg.canvas .image-name").count(), 0);
+    const left = page.locator(".edit-left:visible");
+    await left.getByRole("button", { name: "Scan of A picture" }).waitFor();
+    for (const name of ["Send shape", "Swap", "Edit", "Clear"]) await left.getByRole("button", { name, exact: true }).waitFor();
+    await side.getByRole("button", { name: "More", exact: true }).click();
+    await side.getByRole("button", { name: "Crop to glyph" }).waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
