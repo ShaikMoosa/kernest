@@ -1,5 +1,5 @@
-import { keysFor } from "../lib/preset";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { keysFor, ownKeys, subscribePreset } from "../lib/preset";
 import { windowControls } from "../lib/desktop";
 import { CaptionIcon, SearchIcon } from "./Icons";
 import logoUrl from "../assets/kernest-logo.svg";
@@ -36,6 +36,7 @@ export interface Menu {
  * and caption buttons. Empty areas drag the window.
  */
 export function TitleBar({ title, menus, onSearch }: { title: string; menus: Menu[]; onSearch: () => void }) {
+  useSyncExternalStore(subscribePreset, ownKeys);
   const [open, setOpen] = useState<number | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
 

@@ -61,7 +61,7 @@ import { BOX_PAD, padded, HANDLES, handlePoint, resizeFor, rotatePoint, turnBy }
 import { PluginPalettes } from "./PluginPalettes";
 import { EditToolbar, TOOLS, ViewControls, toolKey, toolStatus, type Tool, type ViewItem } from "./EditToolbar";
 import { matchShortcut, parseShortcut } from "../lib/shortcuts";
-import { keysFor, loadPreset, subscribePreset } from "../lib/preset";
+import { keysFor, loadPreset, ownKeys, subscribePreset } from "../lib/preset";
 import { guideSegment } from "../lib/measureLine";
 import { CanvasScrollBars } from "./CanvasScrollBars";
 import { boundsOf } from "../lib/scrollBars";
@@ -641,6 +641,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
   const [askPixelGlyph, setAskPixelGlyph] = useState(false);
   const [transformOpen, setTransformOpen] = useState(false);
   const preset = useSyncExternalStore(subscribePreset, loadPreset);
+  useSyncExternalStore(subscribePreset, ownKeys);
   // The selection picked by its fill (SMO-510): while it is still that selection the
   // shape shows resize and rotate handles. Any other selection change drops them.
   const [boxFor, setBoxFor] = useState<Set<string> | null>(null);
@@ -3992,6 +3993,12 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
       </button>
     </span>
   );
+  // The same focus as "Focus on This Path": the selected path, else the first.
+  const toggleFocusPath = () => {
+    if (focusPath !== null) return setFocusPath(null);
+    if (selection.size) return setFocusPath(parseKey([...selection][0])[0]);
+    setFocusPath(paths.length ? 0 : null);
+  };
   const viewControls = (
     <ViewControls
       toggles={([["nodes", "Points", showNodes], ["metrics", "Metrics", showMetrics], ["metricNames", "Metric names", metricNames], ["anchors", "Anchors", showAnchors], ["guides", "Guides", showGuides], ["zones", "Zones", showZones], ["background", "Background", showBackground], ["neighbours", "Neighbouring letters", neighboursOn], ["ascender", "Ascender line", ascenderLine]] as const).map(([id, label, on]) => ({ id, label: t(label), on }))}
@@ -4000,8 +4007,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
           onSelectionZoom={() => runCommand("zoom-selection")}
           onFullScreen={onFullScreen}
           presets={viewItems ? [...viewItems,
-            // The same focus as "Focus on This Path": the selected path, else the first.
-            { id: "focus", group: "other" as const, label: t("Focus on one path"), on: focusPath !== null, toggle: () => setFocusPath(focusPath !== null ? null : selection.size ? parseKey([...selection][0])[0] : paths.length ? 0 : null) },
+            { id: "focus", group: "other" as const, label: t("Focus on one path"), on: focusPath !== null, toggle: toggleFocusPath },
             { id: "metricNames", group: "helpers" as const, label: t("Metric names"), on: metricNames, toggle: toggleMetricNames },
             { id: "ascender", group: "helpers" as const, label: t("Ascender line"), on: ascenderLine, toggle: toggleAscenderLine },
             { id: "neighbours", group: "behind" as const, label: t("Neighbouring letters"), on: neighboursOn, toggle: toggleNeighbours }] : undefined} />

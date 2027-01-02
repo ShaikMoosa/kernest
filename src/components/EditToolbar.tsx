@@ -3,7 +3,7 @@
 import { useSimpleMode } from "../lib/mode";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { clicked, showKeysOn, subscribeHints } from "../lib/keyHints";
-import { keysFor, type Preset } from "../lib/preset";
+import { keysFor, ownKeys, subscribePreset, type Preset } from "../lib/preset";
 import { t } from "../lib/i18n";
 import { isPresetOn, matchingPreset } from "../lib/viewPresets";
 import { Segmented } from "./ui/Segmented";
@@ -93,6 +93,7 @@ interface ToolbarProps {
 export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, onAdd, onText, hasTtHints, hasCurves, pluginTools = [], pluginTool, onPluginTool, extra, iconsOnly }: ToolbarProps) {
   const [open, setOpen] = useState<string | null>(null);
   const simple = useSimpleMode();
+  useSyncExternalStore(subscribePreset, ownKeys);
   const showKeys = useSyncExternalStore(subscribeHints, showKeysOn);
   /** A key in a button's corner; the button's name and title say it already. */
   const cap = (keys: string) => showKeys && keys && <kbd className="tool-cap" aria-hidden="true">{keys.replace("Shift+", "⇧")}</kbd>;

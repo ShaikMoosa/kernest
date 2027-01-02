@@ -1,4 +1,4 @@
-import { type SetStateAction, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps } from "react";
+import { type SetStateAction, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import type { Tool } from "./components/EditToolbar";
 import { ConfirmHost } from "./components/ConfirmHost";
 import { askChoices, askUser } from "./lib/confirm";
@@ -113,6 +113,10 @@ function useViewToggle(key: string, defaultOn: boolean): [boolean, () => void] {
   }), [key]);
   return [on, toggle];
 }
+
+/** Dropped files the Import page takes, once there is a font. */
+const DRAWING_FILE = /\.(svg|pdf|eps)$/i;
+const PICTURE_FILE = /\.(png|jpe?g|gif)$/i;
 
 export default function App() {
   const [font, setFont] = useState<FontView | null>(null);
@@ -613,10 +617,10 @@ export default function App() {
           // A plug-in's folder, plugin.json or zip installs it; anything else opens.
           const path = p.paths[0];
           if (/\.(glyphs|glyphspackage|ufo|kernest|designspace|glyphsproject|ttf|otf|woff2?|fea)$/i.test(path)) openAnyRef.current(path);
-          else if (!hasFont.current && /\.(svg|pdf|eps|png|jpe?g|gif)$/i.test(path)) {
+          else if (!hasFont.current && (DRAWING_FILE.test(path) || PICTURE_FILE.test(path))) {
             // A drawing needs a font to go into: make one, then the Import page lists it.
-            const drawings = /\.(svg|pdf|eps)$/i.test(path);
-            droppedBeforeFont.current = { kind: drawings ? "drawings" : "pictures", paths: p.paths.filter((x) => (drawings ? /\.(svg|pdf|eps)$/i : /\.(png|jpe?g|gif)$/i).test(x)) };
+            const drawings = DRAWING_FILE.test(path);
+            droppedBeforeFont.current = { kind: drawings ? "drawings" : "pictures", paths: p.paths.filter((x) => (drawings ? DRAWING_FILE : PICTURE_FILE).test(x)) };
             setToast({ kind: "info", text: t("Make a font for these drawings first. They are listed once it is created.") });
             showNewFont().catch(fail);
           } else installDroppedRef.current(path).then((handled) => { if (!handled) openAnyRef.current(path); }, fail);
@@ -819,9 +823,7 @@ export default function App() {
     setMastersView("edit");
   }
   const comparing = sideBySide && mastersView !== "edit" && !!tabGlyph && (font?.masters.length ?? 0) > 1;
-  // Welcome, New font and Import are pages over the editor: what they
-  // cover takes no keys, so Delete or an arrow there can't change a glyph out of sight.
-  setOwnKeys(settings.shortcuts);
+  useLayoutEffect(() => setOwnKeys(settings.shortcuts), [settings.shortcuts]);
   // Learn as you go: the key of a button that keeps being clicked.
   useEffect(() => {
     const remind = (e: Event) => setToast({ kind: "info", text: t("Next time, press {key}", { key: (e as CustomEvent<string>).detail }) });
@@ -832,6 +834,8 @@ export default function App() {
   // Once, when what the user has done is known: which keys they start on.
   const settle = useEffectEvent(() => settlePreset(loadRecents().length > 0 || settings.onboarding.welcomeDone || settings.onboarding.tourStep > 0));
   useEffect(() => { if (settingsReady) settle(); }, [settingsReady]);
+  // Welcome, New font and Import are pages over the editor: what they
+  // cover takes no keys, so Delete or an arrow there can't change a glyph out of sight.
   const covered = welcoming || !!glyphSets || !!importRequest;
   /** The glyph being worked on: none while Map or Compare hides it, so no command reaches it. */
   const behindGlyph = comparing ? null : tabGlyph;

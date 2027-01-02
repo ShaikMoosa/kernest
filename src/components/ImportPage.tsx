@@ -65,7 +65,6 @@ const heightLabels = (): Record<HeightName, string> => ({
   "x-height to descender": t("x-height to descender"),
 });
 
-/** The Import: what to bring in on one side, and what will happen on the other (SMO-542). */
 /** The picture beside each kind of thing to import. */
 const KIND_ICONS: Record<ImportKind, string> = {
   font: "M12 4 3 9l9 5 9-5zM3 15l9 5 9-5",
@@ -76,6 +75,7 @@ const KIND_ICONS: Record<ImportKind, string> = {
   folder: "M5 12h.01M12 12h.01M19 12h.01",
 };
 
+/** The Import: what to bring in on one side, and what will happen on the other (SMO-542). */
 export function ImportPage({ request, font, glyph, plugins, drop, onCancel, onChooseFont, onFontPath, onMetrics, onFeatures, onPlugin, onDrawings, onPictures }: Props) {
   const [kind, setKind] = useState<ImportKind>(request.kind);
   const [drawings, setDrawings] = useState<Row[]>([]);

@@ -2794,6 +2794,8 @@ test("the phase 7 review fixes", { timeout: 240_000 }, async (t) => {
     await page.locator(".space-bar").getByRole("button", { name: "Options" }).click();
     await page.locator(".text-options").getByRole("combobox", { name: "Kerning preview" }).selectOption({ label: "No kerning" });
     await words.locator(".words-status-floating", { hasText: "Kerning preview off" }).waitFor({ state: "visible", timeout: 3_000 });
+    await page.locator(".text-options").getByRole("checkbox", { name: "Shape preview" }).check();
+    await words.locator(".words-status-floating", { hasText: "Shape preview" }).waitFor({ state: "visible", timeout: 3_000 });
   });
   assert.deepEqual(app.errors, []);
 });

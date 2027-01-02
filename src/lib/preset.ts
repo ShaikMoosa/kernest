@@ -78,10 +78,14 @@ const OTHER_KEYS: Record<string, string> = { "add-anything": "Shift+A", "next-le
 export const isCanvasKey = (id: string) => id.startsWith("tool-") || (id !== "search" && id in OTHER_KEYS);
 
 let own: Record<string, string> = {};
-/** The keys changed by hand, as the settings hold them; the app sets them as it renders. */
+/** The keys changed by hand, as the settings hold them. Whoever shows a key subscribes
+ * with `subscribePreset` and reads `ownKeys`. */
 export function setOwnKeys(keys: Record<string, string>) {
+  if (keys === own) return;
   own = keys;
+  window.dispatchEvent(new Event(CHANGED));
 }
+export const ownKeys = () => own;
 
 /** The keys of a tool (`tool-rect`) or of one of the keys above, "" for none. */
 export function keysFor(id: string, preset: Preset, changed: Record<string, string> = own): string {

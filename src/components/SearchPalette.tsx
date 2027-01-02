@@ -34,8 +34,13 @@ const ICONS = {
 };
 
 /** A command's picture: effects and masters have their own. */
-const kindOf = (path: string, label: string): keyof typeof ICONS =>
-  path.startsWith(t("Filter")) ? "effect" : /master/i.test(label) || path.startsWith(t("Masters")) ? "master" : "command";
+const kindOf = (path: string, label: string): keyof typeof ICONS => {
+  if (path.startsWith(t("Filter"))) return "effect";
+  // By the translated names: a word to look for would only fit one language.
+  const aboutMasters = [t("Compare Masters…"), t("Show Master Compatibility"), t("Show All Masters")].includes(label)
+    || path.split(" › ").some((part) => part === t("Master") || part === t("Masters"));
+  return aboutMasters ? "master" : "command";
+};
 
 interface Row {
   icon: keyof typeof ICONS;
@@ -113,7 +118,7 @@ export function SearchPalette({ menus, glyphs, settings, places, onNeedsLetter, 
           else if (target.letter && onNeedsLetter && unavailable.has(target.command)) row = { icon: "command", key: `m:${target.command}`, label: target.command, where: t("Open a letter first"), onSelect: onNeedsLetter };
         } else if ("place" in target) {
           const place = places[target.place];
-          if (place) row = { icon: /master/i.test(target.place) ? "master" : "command", key: `m:${target.place}`, label: place.label, where: place.where, onSelect: place.onSelect };
+          if (place) row = { icon: target.place === "masters" ? "master" : "command", key: `m:${target.place}`, label: place.label, where: place.where, onSelect: place.onSelect };
         } else {
           const page = help.find((h) => h.anchor === target.help);
           if (page) row = { icon: "help", key: `m:${page.anchor}`, label: page.label, where: t("Handbook"), onSelect: () => onHandbook(page.anchor) };

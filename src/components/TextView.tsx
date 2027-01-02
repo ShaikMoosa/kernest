@@ -938,11 +938,13 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
   };
   const large = panelLayouts.find((row) => row.id === masterId) ?? panelLayouts[0];
   /** What just happened, or why spacing and kerning are paused. */
-  const status = flash ? flash
-    : shapeOn ? null
-    : previewing ? t("Previewing an interpolated location · spacing edits are paused: choose “Current master” to edit")
-    : !vertical && kernOff ? t("Kerning preview off · kerning shortcuts are off")
-    : spacingLocked ? t("Spacing locked") : null;
+  const pausedBy = () => {
+    if (shapeOn) return t("Feature preview · spacing edits are paused: turn off Shape preview to edit");
+    if (previewing) return t("Previewing an interpolated location · spacing edits are paused: choose “Current master” to edit");
+    if (!vertical && kernOff) return t("Kerning preview off · kerning shortcuts are off");
+    return spacingLocked ? t("Spacing locked") : null;
+  };
+  const status = flash || pausedBy();
 
   return (
     <div className="textview" ref={zoomRef}>
@@ -1234,9 +1236,7 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
       <output className="k-caption words-status-floating">{status}</output>
       <aside className="text-inspector words-panel" aria-label={t("Spacing")}>
         <output className="k-caption muted words-status">{status}</output>
-        {shapeOn ? (
-          <p className="k-body muted">{t("Feature preview · spacing edits are paused: turn off Shape preview to edit")}</p>
-        ) : !current ? (
+        {!shapeOn && (!current ? (
           <p className="k-body muted">{t("Click between two letters to kern them, or next to one to space it.")}</p>
         ) : (
           <>
@@ -1295,7 +1295,7 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
               )}
             </section>
           </>
-        )}
+        ))}
           {!shapeOn && direction === "ltr" && <PairsToCheck pairs={unkerned} current={pairKey} metrics={{ ascender: asc, descender: desc }} masterId={masterId} onPick={pickPair} onUse={(pairs) => run(() => backend.applyKerningSuggestions(masterId, pairs), "kerned")} />}
           {!shapeOn && direction === "ltr" && <SuggestedSpacing key={masterId} masterId={masterId} version={version} metrics={{ ascender: asc, descender: desc }} onUse={(list) => run(() => backend.applySpacingSuggestions(masterId, list), "spaced")} />}
           <footer className="words-foot">
