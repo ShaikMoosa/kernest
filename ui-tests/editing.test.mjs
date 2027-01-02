@@ -1300,6 +1300,33 @@ test("the Font tech view is laid out as drawn", async () => {
     await page.locator("svg.canvas .tt-label", { hasText: "Snaps to Baseline" }).waitFor();
     await side.getByRole("button", { name: "Compare", exact: true }).click();
     assert.equal(await side.getByRole("button", { name: "Compare", exact: true }).getAttribute("aria-pressed"), "true");
+    // The span names a stem; no second line runs from corner to corner.
+    assert.equal(await page.locator("svg.canvas:visible .tt-stem .tt-line").count(), 0);
+    // The sample letters follow a change of theme.
+    await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+    await page.waitForFunction(() => {
+      const c = [...document.querySelectorAll(".tech-sample canvas")].pop();
+      const data = c?.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      for (let i = 0; data && i < data.length; i += 4) if (data[i + 3] === 255) return data[i] > 128;
+      return false;
+    }, null, { timeout: 5000 });
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the picture's panel fits a narrow window", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await drawView(app, "DrawTrace");
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.waitForTimeout(500);
+    const side = page.locator(".edit-sidebar:visible");
+    const wide = await side.evaluate((el) => el.scrollWidth - el.clientWidth);
+    const culprits = await side.evaluate((el) => [...el.querySelectorAll("*")].filter((c) => c.getBoundingClientRect().right > el.getBoundingClientRect().left + el.clientWidth + 1).map((c) => `${c.tagName}.${c.className}`).slice(0, 6));
+    assert.equal(wide, 0, `the panel scrolls sideways: ${culprits}`);
     assert.deepEqual(app.errors, []);
   } finally {
     await app.close();
@@ -1325,6 +1352,40 @@ test("the tracing view is laid out as drawn", async () => {
     for (const name of ["Send shape", "Swap", "Edit", "Clear"]) await left.getByRole("button", { name, exact: true }).waitFor();
     await side.getByRole("button", { name: "More", exact: true }).click();
     await side.getByRole("button", { name: "Crop to glyph" }).waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the Draw views fit a narrow window", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await drawView(app, "DrawSmart");
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.waitForTimeout(500);
+    const box = async (l) => await l.boundingBox();
+    const rail = await box(page.locator(".left-rail:visible"));
+    const side = page.locator(".edit-sidebar:visible");
+    const panel = await box(side);
+    const title = await box(page.locator(".stretch-head h2"));
+    assert.ok(title.y >= rail.y + rail.height, "the left buttons cover the stretch view's title");
+    for (const card of await page.locator(".stretch-card").all()) {
+      const b = await box(card);
+      assert.ok(b.x + b.width <= panel.x, "the panel covers a stretch card");
+    }
+    // "Changes go to" wraps under its words instead of running off the panel.
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await side.locator(".changes-go-to").waitFor();
+    assert.equal(await side.evaluate((el) => el.scrollWidth - el.clientWidth), 0, "the panel scrolls sideways");
+    // A part's caption is under the buttons, not behind them.
+    await page.locator(".left-rail:visible").getByRole("button", { name: "Glyphs" }).click();
+    await page.getByPlaceholder("Find a glyph").fill("Eacute");
+    await page.locator('.text-glyphs:visible button[title="Open Eacute"]').click();
+    await page.locator("svg.canvas:visible path[data-comp=\"1\"]").click({ force: true });
+    const caption = await box(page.locator(".effect-mode:visible"));
+    assert.ok(caption.y >= rail.y + rail.height, "the left buttons cover the canvas caption");
     assert.deepEqual(app.errors, []);
   } finally {
     await app.close();

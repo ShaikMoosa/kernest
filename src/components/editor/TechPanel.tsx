@@ -162,6 +162,16 @@ const SIZES = [12, 16, 24, 48];
 /** One line of the preview at its real size on screen, hinted as an export hints it. */
 function Line({ glyphs, ppem }: { glyphs: PixelPreview["sizes"][number]["glyphs"]; ppem: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  // The letters are painted in the text colour, so a change of theme repaints them.
+  const [repaint, setRepaint] = useState(0);
+  useEffect(() => {
+    const again = () => setRepaint((n) => n + 1);
+    const chosen = new MutationObserver(again);
+    chosen.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+    const windows = window.matchMedia("(prefers-color-scheme: dark)");
+    windows.addEventListener("change", again);
+    return () => { chosen.disconnect(); windows.removeEventListener("change", again); };
+  }, []);
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
@@ -180,7 +190,7 @@ function Line({ glyphs, ppem }: { glyphs: PixelPreview["sizes"][number]["glyphs"
       ctx.fill(new Path2D(g.hinted));
       ctx.translate(g.advance, 0);
     }
-  }, [glyphs, ppem]);
+  }, [glyphs, ppem, repaint]);
   return <canvas ref={ref} />;
 }
 

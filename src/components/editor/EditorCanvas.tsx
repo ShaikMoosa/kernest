@@ -1005,7 +1005,7 @@ export function EditorCanvas({
               if (!o || !mp) return null;
               return (
                 <g key={`tt${index}`} className={`tt-hint tt-${hint.kind}${hint.triple ? " tt-triple" : ""}${ttSel === index || ttAlso.some((x) => indexOfHint(layer.ttHints ?? [], x) === index) ? " is-selected" : ""}`}>
-                  {tg && <line x1={o.x} y1={o.y} x2={tg.x} y2={tg.y} className={hint.kind === "align" ? "tt-line tt-dashed" : "tt-line"} />}
+                  {tg && !(techView && hint.kind === "stem") && <line x1={o.x} y1={o.y} x2={tg.x} y2={tg.y} className={hint.kind === "align" ? "tt-line tt-dashed" : "tt-line"} />}
                   {a && <line x1={a.x} y1={a.y} x2={o.x} y2={o.y} className="tt-line tt-dotted" />}
                   {b && hint.kind === "interpolate" && <line x1={b.x} y1={b.y} x2={o.x} y2={o.y} className="tt-line tt-dotted" />}
                   {a && b && hint.kind === "diagonal" && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="tt-line" />}
