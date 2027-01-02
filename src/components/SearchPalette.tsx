@@ -160,7 +160,7 @@ export function SearchPalette({ menus, glyphs, settings, places, onNeedsLetter, 
               else if (e.key === "ArrowUp") { e.preventDefault(); setIndex((i) => Math.max(i - 1, 0)); }
               else if (e.key === "Enter") { e.preventDefault(); run(shown[index]); }
             }} />
-          <kbd>Esc</kbd>
+          <kbd>{"Esc"}</kbd>
         </label>
         {/* The arrows move the highlight while the input keeps the focus, so say which row it is on. */}
         <output className="sr-only">{shown[index] && `${shown[index].label} ${shown[index].where}`}</output>

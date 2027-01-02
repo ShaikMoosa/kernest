@@ -58,7 +58,12 @@ test("open the sample, draw, move a point, undo, kern and export", { timeout: 36
   await step("open the sample font", async () => {
     await page.getByRole("button", { name: "Sample font" }).click();
     // The first run leaves "New to type design", which hides the stroke controls.
-    await page.evaluate(() => localStorage.setItem("kernest.simpleMode", "0"));
+    await page.evaluate(() => {
+      localStorage.setItem("kernest.simpleMode", "0");
+      // A new user gets Figma's keys; the steps below press Kernest's.
+      localStorage.setItem("kernest.shortcutPreset", "kernest");
+      window.dispatchEvent(new Event("kernest:preset"));
+    });
   });
 
   // A saved filter comes back without its empty lists; editing it once blanked the window.
@@ -944,6 +949,7 @@ test("neighbouring letters and the ascender line are off until View switches the
     assert.equal(await canvas.locator(".context-glyph").count(), 0);
     assert.equal(await canvas.getByText(/^Ascender/).count(), 0);
     await page.locator(".tab-panel:not([hidden]) .view-controls").getByRole("button", { name: /^View/ }).click();
+    await page.locator(".view-popover summary", { hasText: "More" }).click();
     for (const name of ["Neighbouring letters", "Ascender line"]) {
       const box = page.getByRole("checkbox", { name });
       assert.equal(await box.isChecked(), false, name);
@@ -1719,7 +1725,7 @@ test("Export's Sharpen small sizes shows the font's own choice and changes it", 
     await page.getByRole("button", { name: "Export", exact: true }).first().click();
     const tick = page.getByRole("switch", { name: "Sharpen small sizes" });
     await tick.waitFor();
-    await page.getByText("By hand: only the hints set on letters").waitFor();
+    await page.getByTitle("By hand: only the hints set on letters").waitFor();
     assert.equal(await tick.getAttribute("aria-checked"), "true");
     await tick.click();
     await eventually(async () => assert.equal(await sharpness(), "off"));
@@ -2473,7 +2479,7 @@ test("Space words reads as drawn", { timeout: 180_000 }, async (t) => {
   assert.equal(await page.locator(".text-tip").count(), 0);
   // Icons only; the name stays as the button's label.
   const move = words.getByRole("button", { name: "Select", exact: true });
-  assert.equal((await move.innerText()).trim(), "");
+  assert.equal(await move.locator(".tool-label").isVisible(), false);
   // The preview strip has no head: a row for each style, and the word large.
   assert.equal(await words.locator(".text-preview-head").count(), 0);
   await words.locator(".text-preview-word svg").waitFor();

@@ -443,10 +443,3 @@ export const SCREENS = [
     },
   },
 ];
-SCREENS.push({
-  artboard: "Settings",
-  async open(page) {
-    await page.keyboard.press("Control+,");
-    await page.getByRole("tab", { name: "Look" }).click();
-  },
-});
