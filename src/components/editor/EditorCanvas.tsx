@@ -92,6 +92,7 @@ interface Props {
   x0: number;
   x1: number;
   showZones: boolean;
+  sparse?: boolean;
   showHints: boolean;
   showImage: boolean;
   imgEdit: LayerImage | null;
@@ -259,7 +260,7 @@ export function EditorCanvas({
   descender,
   x0,
   x1,
-  showZones,
+  showZones, sparse,
   showHints,
   showImage,
   imgEdit,
@@ -487,7 +488,7 @@ export function EditorCanvas({
         <SpacingHandles view={view} width={layer.width} lsb={layer.lsb} rsb={layer.rsb}
           // The sidebearings cross the advance's ends at half the x-height (SMO-467).
           lean={Math.tan(((layer.metrics.italicAngle ?? 0) * Math.PI) / 180)} xHeight={layer.metrics.xHeight} capHeight={layer.metrics.capHeight}
-          handles={activeTool === "select" && !pointMode && !editingBackground && !layer.glyphLocked} onChange={onSpacing} />
+          handles={!sparse && activeTool === "select" && !pointMode && !editingBackground && !layer.glyphLocked} onChange={onSpacing} />
       )}
       {/* Alignment zones: faint bands across the canvas. */}
       {showZones && !editingBackground && (layer.zones ?? []).filter((z) => z.size !== 0).map((z, i) => {

@@ -217,6 +217,10 @@ interface Props {
   onPickAround?: (at: { line: number; index: number }) => void;
   /** T, or Esc with nothing to cancel: back to typing. */
   onTextMode?: () => void;
+  /** Esc only clears; it doesn't leave for the text view. */
+  keepOnEscape?: boolean;
+  /** Glyphs › Guide: only what its drawing shows: no Add, no side handles, the letter's own heights. */
+  sparse?: boolean;
   /** The canvas position to open at, and where it is now. */
   startView?: View;
   startTool?: Tool;
@@ -228,7 +232,7 @@ interface Props {
 
 const NONE_HIDDEN: ReadonlySet<string> = new Set();
 
-export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, onAddGlyphs, around = [], onPickAround, onTextMode, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide }: Props) {
+export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, onAddGlyphs, around = [], onPickAround, onTextMode, keepOnEscape, sparse, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -3087,6 +3091,10 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
       // On a section's title, the selection bar, a Masters button or a panel button
       // reached by keyboard, Enter and Space press it rather than act on the points.
       if ((e.key === "Enter" || e.key === " ") && (e.target as Element | null)?.closest?.(".ui-section-title, .ui-selection-bar, .master-pane, .master-pane-settings, .between-masters, .edit-sidebar button:not([data-by-mouse])")) return;
+      // The guide's own buttons reached by keyboard take their keys too, as does a
+      // dialog's; one pressed with the mouse leaves the letter's keys working.
+      if (["Enter", " ", "Delete", "Backspace", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)
+        && (e.target as Element | null)?.closest?.(":is(.guide-list, .guide-make, .guide-side, .guide-switch) button:not([data-by-mouse]), .scrim button")) return;
       // The arrows move along the bar over the selection, not the points.
       if (e.key.startsWith("Arrow") && (e.target as Element | null)?.closest?.(".ui-selection-bar")) return;
       const { paths, comps, anchors, selection, compSel, anchorSel } = latest.current;
@@ -3099,7 +3107,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           return;
         }
       }
-      if ((e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (!sparse && (e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.altKey && !e.metaKey) {
         stepGlyph.current(e.key === "Home" ? -1 : 1, e.shiftKey);
         e.preventDefault();
         return;
@@ -3252,7 +3260,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         else if (latest.current.guideSel) setGuideSel(null);
         else if (pen.current.path !== null) pen.current = { path: null, pendingOut: null };
         else if (focusPath !== null) setFocusPath(null);
-        else if (onTextMode && !e.defaultPrevented && !selection.size && !compSel.size && !anchorSel.size && !measureNow.current && !drag.current && !document.querySelector("dialog[open], [role=dialog], [role=menu]")) { onTextMode(); return; }
+        else if (onTextMode && !keepOnEscape && !e.defaultPrevented && !selection.size && !compSel.size && !anchorSel.size && !measureNow.current && !drag.current && !document.querySelector("dialog[open], [role=dialog], [role=menu]")) { onTextMode(); return; }
         else { setSelection(new Set()); setCompSel(new Set()); setAnchorSel(new Set()); }
         setMeasureLine(null);
         setMeasurement(null);
@@ -3282,7 +3290,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         e.preventDefault();
         return;
       }
-      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "a") {
+      if (!sparse && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "a") {
         e.preventDefault();
         setAdding(true);
         return;
@@ -3310,7 +3318,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [active, picking, commit, fit, zoomAt, drawingArea, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool, onTextMode, applyFit, fitRange.min, fitRange.max]);
+  }, [active, picking, commit, fit, zoomAt, drawingArea, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool, onTextMode, keepOnEscape, sparse, applyFit, fitRange.min, fitRange.max]);
 
   const glyphNames = useMemo(() => new Set(glyphs.map((g) => g.name)), [glyphs]);
 
@@ -3326,7 +3334,10 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   const xHeight = stand.y;
   const xLine: [string, number] = [xLineNames[stand.kind], xHeight];
   const zoneLines = [0, xHeight, capHeight, ascender, descender, ...namedLines.map(([, y]) => y)];
-  const lines: [string, number][] = [...(ascenderLine ? [[t("Ascender"), ascender] as [string, number]] : []), [t("Cap height"), capHeight], xLine, [t("Baseline"), 0], [t("Descender"), descender], ...namedLines.map(([name, y]): [string, number] => [name, y])];
+  const allLines: [string, number][] = [...(ascenderLine ? [[t("Ascender"), ascender] as [string, number]] : []), [t("Cap height"), capHeight], xLine, [t("Baseline"), 0], [t("Descender"), descender], ...namedLines.map(([name, y]): [string, number] => [name, y])];
+  // A small letter is judged against the x-height, a capital against the cap height.
+  const capital = !!layer.unicode && /\p{Lu}/u.test(String.fromCodePoint(parseInt(layer.unicode, 16)));
+  const lines = sparse ? allLines.filter((_, i) => i !== allLines.findIndex(([name]) => name === (capital ? xLine[0] : t("Cap height")))) : allLines;
   const x0 = toScreen(0, 0).x, x1 = toScreen(layer.width, 0).x;
   // Stroked paths are drawn as their stroke outlines (from the engine) plus a thin
   // centre line; every other path is filled as usual.
@@ -4356,6 +4367,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           x0={x0}
           x1={x1}
           showZones={showZones}
+          sparse={sparse}
           showHints={showHints}
           showImage={showImage}
           imgEdit={imgEdit}
@@ -4605,7 +4617,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           pluginTools={pluginTools} pluginTool={pluginTool} onPluginTool={setPluginTool}
           onTool={(id) => { setTool(id); setPluginTool(null); pen.current = { path: null, pendingOut: null }; }}
           onSelectShape={setSelectShape} onAddComponent={() => setPicking(true)}
-          extra={<>{addButton}<span className="toolbar-sep" aria-hidden="true" />{viewControls}</>} />
+          extra={<>{!sparse && <>{addButton}<span className="toolbar-sep" aria-hidden="true" /></>}{viewControls}</>} />
         {adding && <AddMenu groups={addGroups()} onClose={() => setAdding(false)} />}
         {tech && <p className="effect-mode part-mode k-caption muted">{t("{glyph} · small sizes", { glyph })}</p>}
         {picture && !tech && <p className="effect-mode part-mode k-caption muted">{t("{glyph} · sketch selected", { glyph })}</p>}

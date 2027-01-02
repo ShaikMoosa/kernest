@@ -4,6 +4,7 @@
 //! - h is n with its left stem taken up to the ascender; m is n with its arch and
 //!   right stem repeated; u is n turned round; r is n cut partway along its arch.
 //! - b, d, p and q are o with the left stem of n beside it, taken up or down.
+//! - I is the left stem of H, L that stem with a foot, T that stem under a bar.
 //! - E and F are the left stem and crossbar of H with arms added.
 
 use kurbo::{BezPath, Shape as _};
@@ -17,7 +18,7 @@ use crate::pathops::correct_direction;
 pub const GROUPS: [(&str, &[&str]); 3] = [
     ("n", &["h", "m", "u", "r"]),
     ("o", &["b", "d", "p", "q"]),
-    ("H", &["E", "F"]),
+    ("H", &["I", "L", "T", "E", "F"]),
 ];
 
 const NO_N: &str = "Draw n first, with two upright stems.";
@@ -390,18 +391,47 @@ fn from_h(h: &Stemmed, letter: &str) -> Result<(BezPath, f64), String> {
     let span = h.right.1 - h.left.0;
     let arm = |reach: f64, y0: f64, y1: f64| rect(h.left.1 - 1.0, y0, h.left.0 + span * reach, y1);
     let mut ink = combine(&h.ink, &rect(-FAR, -FAR, mid, FAR), BinaryOp::Intersection)?;
-    let mut arms = vec![
-        arm(0.8, h.cap_height - thick, h.cap_height),
-        arm(0.72, bar.min_y(), bar.max_y()),
-    ];
+    let lean = h.x_height / 2.0 * h.tan;
+    if matches!(letter, "I" | "T") {
+        // The left stem alone, serifs and all.
+        let crossbar = rect(h.left.1, bar.min_y(), FAR, bar.max_y());
+        ink = combine(&ink, &crossbar, BinaryOp::Difference)?;
+        let stem = ink.bounding_box();
+        let side = stem.min_x() + lean;
+        if letter == "I" {
+            return Ok((ink, stem.max_x() + lean + side));
+        }
+        // A narrow-sided T, its stem under the middle of the bar.
+        let (reach, side) = (span * 0.9, side * 0.4);
+        let from = side - lean;
+        let top = rect(from, h.cap_height - thick, from + reach, h.cap_height);
+        let centred = from + reach / 2.0 - (h.left.0 + h.left.1) / 2.0;
+        let ink = combine(
+            &(kurbo::Affine::translate((centred, 0.0)) * ink),
+            &top,
+            BinaryOp::Union,
+        )?;
+        return Ok((ink, from + reach + lean + side));
+    }
+    let mut arms = match letter {
+        "L" => vec![arm(0.84, 0.0, thick)],
+        _ => vec![
+            arm(0.8, h.cap_height - thick, h.cap_height),
+            arm(0.72, bar.min_y(), bar.max_y()),
+        ],
+    };
     if letter == "E" {
         arms.push(arm(0.84, 0.0, thick));
     }
     for a in arms {
         ink = combine(&ink, &a, BinaryOp::Union)?;
     }
+    // The crossbar goes with the other stem of an L.
+    if letter == "L" {
+        let crossbar = rect(h.left.1, bar.min_y(), FAR, bar.max_y());
+        ink = combine(&ink, &crossbar, BinaryOp::Difference)?;
+    }
     // Open arms need less room on their right than a stem does.
-    let lean = h.x_height / 2.0 * h.tan;
     let right = (h.width - lean - h.right_edge) * 0.6;
     let width = ink.bounding_box().max_x() + right + lean;
     Ok((ink, width))
@@ -416,7 +446,7 @@ pub fn layer(font: &Font, letter: &str, master_id: &str) -> Result<Layer, String
             let (ink, width) = from_o(&n, &o, letter)?;
             (ink, width, n.tan)
         }
-        "E" | "F" => {
+        "I" | "L" | "T" | "E" | "F" => {
             let drawn = read(font, "H", master_id, NO_H)?;
             let height = drawn.cap_height;
             let h = stemmed(font, drawn, height, NO_H)?;
@@ -532,6 +562,80 @@ pub fn widen(font: &Font, master_id: &str, width: f64) -> Result<Font, String> {
             anchor.x = moved(anchor.x, anchor.y);
         }
         layer.width = width.round();
+    }
+    crate::anchors::align_dependents_in_place(&mut next, &[name.as_str()])?;
+    Ok(next)
+}
+
+/// The top of n right of its left stem: its arch, or the whole of a flat top.
+fn arch_top(n: &Stemmed) -> Option<f64> {
+    let right = rect(n.left.1 + 0.5, -FAR, FAR, FAR);
+    let part = combine(&n.ink, &right, BinaryOp::Intersection).ok()?;
+    (!part.is_empty()).then(|| part.bounding_box().max_y())
+}
+
+/// How high the arch of n reaches, if n can be read.
+pub fn arch_height(font: &Font, master_id: &str) -> Option<f64> {
+    arch_top(&read_n(font, master_id).ok()?)
+}
+
+/// Whether one straight, level edge runs from over the left stem into the rest of
+/// the letter, at the stem's top: an n with no arch standing apart from its stem.
+fn flat_topped(layer: &Layer, over_stem: impl Fn(&Node) -> bool) -> bool {
+    let nodes = || {
+        layer.shapes.iter().filter_map(|s| match s {
+            Shape::Path(p) => Some(&p.nodes),
+            Shape::Component { .. } => None,
+        })
+    };
+    let top = nodes()
+        .flatten()
+        .filter(|n| over_stem(n))
+        .map(|n| n.y)
+        .fold(f64::MIN, f64::max);
+    nodes().any(|path| {
+        path.iter().zip(path.iter().cycle().skip(1)).any(|(a, b)| {
+            b.kind == NodeKind::Line
+                && (a.y - top).abs() < 0.5
+                && (b.y - top).abs() < 0.5
+                && over_stem(a) != over_stem(b)
+        })
+    })
+}
+
+/// Makes the arch of n reach `height`. What sits above 60% of the x-height moves,
+/// so the arch keeps its thickness. Unless the top is one flat edge, the left stem
+/// stays as it is.
+pub fn set_arch(font: &Font, master_id: &str, height: f64) -> Result<Font, String> {
+    let n = read_n(font, master_id)?;
+    let xh = n.x_height;
+    let from = arch_top(&n).filter(|_| height.is_finite());
+    let (Some(from), true) = (from, height >= xh * 0.75 && height <= xh * 1.5) else {
+        return Err("That height doesn't work for the arch of n. Try another.".into());
+    };
+    let change = height - from;
+    let (tan, cut, stem) = (n.tan, xh * 0.6, n.left.1 + 0.5);
+    let name = name_of(font, "n");
+    let mut next = font.clone();
+    if let Some(layer) = next.glyph_mut(&name).and_then(|g| g.layer_mut(master_id)) {
+        let arched = !flat_topped(layer, |node| node.x - node.y * tan <= stem);
+        let moves = |x: f64, y: f64| y > cut && !(arched && x - y * tan <= stem);
+        for shape in &mut layer.shapes {
+            if let Shape::Path(p) = shape {
+                for node in &mut p.nodes {
+                    if moves(node.x, node.y) {
+                        node.x = (node.x + change * tan).round();
+                        node.y = (node.y + change).round();
+                    }
+                }
+            }
+        }
+        for anchor in &mut layer.anchors {
+            if moves(anchor.x, anchor.y) {
+                anchor.x = (anchor.x + change * tan).round();
+                anchor.y = (anchor.y + change).round();
+            }
+        }
     }
     crate::anchors::align_dependents_in_place(&mut next, &[name.as_str()])?;
     Ok(next)
@@ -668,6 +772,47 @@ mod tests {
     }
 
     #[test]
+    fn i_l_and_t_are_made_from_h() {
+        let font = sample_font();
+        let cap = font.masters[0].metrics.cap_height;
+        let left = made(&font, "E").0.min_x;
+        let (i, i_width, i_shapes) = made(&font, "I");
+        assert_eq!((i.min_y, i.max_y, i_shapes), (0.0, cap, 1));
+        assert!((i.min_x - (i_width - i.max_x)).abs() <= 1.0);
+        let (l, l_width, l_shapes) = made(&font, "L");
+        assert_eq!((l.min_x, l.max_y, l_shapes), (left, cap, 1));
+        assert!(l.max_x - l.min_x > i.max_x - i.min_x && l_width > i_width);
+        let (t, t_width, t_shapes) = made(&font, "T");
+        assert_eq!((t.max_y, t_shapes), (cap, 1));
+        assert!((t.min_x - (t_width - t.max_x)).abs() <= 1.0);
+    }
+
+    #[test]
+    fn letters_from_an_italic_h_lean_with_it() {
+        let mut font = sample_font();
+        font.masters[0].metrics.italic_angle = 12.0;
+        let tan = 12f64.to_radians().tan();
+        for shape in &mut font.glyph_mut("H").unwrap().layers[0].shapes {
+            if let Shape::Path(p) = shape {
+                *p = sheared(p, tan);
+            }
+        }
+        let cap = font.masters[0].metrics.cap_height;
+        let l = layer(&font, "I", &font.masters[0].id).unwrap();
+        let Shape::Path(p) = &l.shapes[0] else {
+            panic!("I is a path")
+        };
+        let left_at = |y: f64| {
+            p.nodes
+                .iter()
+                .filter(|n| (n.y - y).abs() < 1.0)
+                .map(|n| n.x)
+                .fold(f64::MAX, f64::min)
+        };
+        assert!((left_at(cap) - left_at(0.0) - cap * tan).abs() <= 1.0);
+    }
+
+    #[test]
     fn widening_n_keeps_its_stems_and_sidebearings() {
         let font = sample_font();
         let id = font.masters[0].id.clone();
@@ -676,6 +821,100 @@ mod tests {
         let b = bounds(&next, l).unwrap();
         assert_eq!((b.min_x, b.max_x, l.width), (75.0, 585.0, 660.0));
         assert!(widen(&font, &id, 100.0).is_err());
+    }
+
+    fn n_points(font: &Font) -> Vec<(f64, f64)> {
+        let l = font.glyph("n").unwrap().layer(&font.masters[0].id).unwrap();
+        l.shapes
+            .iter()
+            .flat_map(|s| match s {
+                Shape::Path(p) => p.nodes.iter().map(|n| (n.x, n.y)).collect(),
+                Shape::Component { .. } => Vec::new(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_flat_n_rises_with_its_whole_top() {
+        let font = sample_font();
+        let id = font.masters[0].id.clone();
+        let cut = font.masters[0].metrics.x_height * 0.6;
+        let from = arch_height(&font, &id).unwrap();
+        let next = set_arch(&font, &id, from + 20.0).unwrap();
+        assert_eq!(arch_height(&next, &id), Some(from + 20.0));
+        for ((x, y), (to_x, to_y)) in n_points(&font).into_iter().zip(n_points(&next)) {
+            assert_eq!((to_x, to_y), (x, if y > cut { y + 20.0 } else { y }));
+        }
+        assert_eq!(next.glyph("n").unwrap().layers[0].width, 600.0);
+    }
+
+    /// The sample with an n whose arch stands 10 over its left stem.
+    fn arched_font() -> Font {
+        let mut font = sample_font();
+        let xh = font.masters[0].metrics.x_height;
+        let shapes = &mut font.glyph_mut("n").unwrap().layers[0].shapes;
+        shapes.truncate(1);
+        let Shape::Path(p) = &mut shapes[0] else {
+            panic!("n is a path")
+        };
+        let corner = p.nodes[0];
+        p.nodes = [
+            (75.0, 0.0),
+            (160.0, 0.0),
+            (160.0, xh - 85.0),
+            (440.0, xh - 85.0),
+            (440.0, 0.0),
+            (525.0, 0.0),
+            (525.0, xh),
+            (300.0, xh + 10.0),
+            // The arch leaves the stem below its top, as a drawn n's does.
+            (160.0, xh - 40.0),
+            (160.0, xh),
+            (75.0, xh),
+        ]
+        .map(|(x, y)| {
+            let mut node = corner;
+            (node.x, node.y) = (x, y);
+            node
+        })
+        .to_vec();
+        font
+    }
+
+    #[test]
+    fn lowering_an_arch_past_its_stem_leaves_the_stem() {
+        let font = arched_font();
+        let id = font.masters[0].id.clone();
+        let xh = font.masters[0].metrics.x_height;
+        let once = set_arch(&font, &id, xh - 10.0).unwrap();
+        assert_eq!(arch_height(&once, &id), Some(xh - 10.0));
+        let twice = set_arch(&once, &id, xh - 20.0).unwrap();
+        assert_eq!(arch_height(&twice, &id), Some(xh - 20.0));
+        let points = n_points(&twice);
+        assert!(points.contains(&(300.0, xh - 20.0)));
+        assert!(points.contains(&(75.0, xh)) && points.contains(&(160.0, xh)));
+    }
+
+    #[test]
+    fn an_arched_n_keeps_its_left_stem_top() {
+        let font = arched_font();
+        let id = font.masters[0].id.clone();
+        let xh = font.masters[0].metrics.x_height;
+        assert_eq!(arch_height(&font, &id), Some(xh + 10.0));
+        let next = set_arch(&font, &id, xh + 30.0).unwrap();
+        let points = n_points(&next);
+        assert!(points.contains(&(300.0, xh + 30.0)));
+        assert!(points.contains(&(75.0, xh)) && points.contains(&(160.0, xh)));
+        assert!(points.contains(&(525.0, xh + 20.0)));
+    }
+
+    #[test]
+    fn an_arch_below_the_counter_is_refused() {
+        let font = sample_font();
+        let id = font.masters[0].id.clone();
+        assert!(set_arch(&font, &id, 100.0).is_err());
+        assert!(set_arch(&font, &id, 5000.0).is_err());
+        assert!(set_arch(&font, &id, f64::NAN).is_err());
     }
 
     /// The sample with its n leant by 12 degrees.

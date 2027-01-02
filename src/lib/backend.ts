@@ -99,6 +99,8 @@ export interface GuideLetter {
 }
 
 export interface GuideReport {
+  /** How high the top of n reaches; null while n can't be read. */
+  arch: number | null;
   /** Each letter drawn by hand and the ones made from it. */
   groups: {
     source: string;
@@ -1861,6 +1863,8 @@ export interface Backend {
   makeLetters(letters: string[]): Promise<{ status: DocStatus }>;
   /** Makes n wider or narrower between its stems. */
   widenN(masterId: string, width: number): Promise<{ status: DocStatus }>;
+  /** Makes the top of n reach this height. */
+  setArch(masterId: string, height: number): Promise<{ status: DocStatus }>;
   /** The glyphs with an upright stem as thick as the commonest one in `glyphs`. */
   similarStems(glyphs: string[], masterId: string): Promise<string[]>;
   /** Upright stems: what a change to these glyphs would touch; `width` adds before and after. */
@@ -2836,6 +2840,7 @@ const tauriBackend: Backend = {
   guide: (masterId) => invoke("guide", { masterId }),
   makeLetters: (letters) => invoke("make_letters", { letters }),
   widenN: (masterId, width) => invoke("widen_n", { masterId, width }),
+  setArch: (masterId, height) => invoke("set_arch", { masterId, height }),
   similarStems: (glyphs, masterId) => invoke("similar_stems", { glyphs, masterId }),
   stemPlan: (stroke, pick, glyphs, masterId, width, allMasters) => invoke("stem_plan", { stroke, pick, glyphs, masterId, width, allMasters }),
   applyStems: (changes, glyphs, masterId, allMasters) => invoke("apply_stems", { changes, glyphs, masterId, allMasters }),
@@ -3871,6 +3876,9 @@ const mockBackend: Backend = {
     throw "Shared shapes need the desktop app (npm run tauri dev).";
   },
   async widenN() {
+    throw "Shared shapes need the desktop app (npm run tauri dev).";
+  },
+  async setArch() {
     throw "Shared shapes need the desktop app (npm run tauri dev).";
   },
   async similarStems() {

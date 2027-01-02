@@ -1,4 +1,4 @@
-import { type SetStateAction, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type SetStateAction, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps } from "react";
 import type { Tool } from "./components/EditToolbar";
 import { ConfirmHost } from "./components/ConfirmHost";
 import { askChoices, askUser } from "./lib/confirm";
@@ -772,11 +772,21 @@ export default function App() {
     openTab(id);
     return id;
   }, [openTab, setEditing, uncover]);
+  /** The letter the guide has on screen. */
+  const [guideGlyph, setGuideGlyph] = useState<string | null>(null);
+  const guideRef = useRef<string | null>(null);
+  const showGuideGlyph = useCallback((name: string | null) => {
+    // A tab holding the letter the guide leaves reads it again.
+    const old = guideRef.current;
+    if (old && old !== name) setVersions((v) => ({ ...v, [old]: (v[old] ?? 0) + 1 }));
+    guideRef.current = name;
+    setGuideGlyph(name);
+  }, []);
   /** A tool the Board asked a glyph's tab to start with. */
   const [toolRequest, setToolRequest] = useState<{ tab: string; tool: Tool } | null>(null);
   const toolTaken = useCallback(() => setToolRequest(null), []);
   /** The glyph of the tab in front, seen or not. */
-  const tabGlyph = active ? editingGlyphs[active] ?? null : null;
+  const tabGlyph = active ? editingGlyphs[active] ?? null : guideGlyph;
   // Masters' Map and Compare stand in front of that tab, so picking or opening a tab leaves it.
   const [tabSeen, setTabSeen] = useState(active);
   if (tabSeen !== active) {
@@ -987,7 +997,7 @@ export default function App() {
   if (tabSource && tabSource !== lastSource) setLastSource(tabSource);
   // Other tabs keep the last text too, redrawn as the font changes.
   const previewSource = useMemo(() => {
-    if (font && (active === "preview" || (!activeGlyph && !active?.startsWith("text:")))) return lastSource && { ...lastSource, masterId: font.masterId, version: docVersion };
+    if (font && (active === null || active === "preview" || (!activeGlyph && !active?.startsWith("text:")))) return lastSource && { ...lastSource, masterId: font.masterId, version: docVersion };
     return tabSource;
   }, [font, active, activeGlyph, lastSource, docVersion, tabSource]);
   const previewSourceRef = useRef(previewSource);
@@ -1048,6 +1058,8 @@ export default function App() {
         const g = editingRef.current[id];
         if (g && names.has(g)) next[g] = (next[g] ?? 0) + 1;
       }
+      const guided = guideRef.current;
+      if (guided && names.has(guided)) next[guided] = (next[guided] ?? 0) + 1;
       return next;
     });
   }, [show]);
@@ -1102,7 +1114,7 @@ export default function App() {
 
   // A filter is tried in the glyph's right panel; leaving the
   // glyph lets it go, so it doesn't come back as a dialog.
-  const effectsInPanel = !!activeGlyph && showSidebar;
+  const effectsInPanel = !!activeGlyph && active !== null && showSidebar;
   const [filterTab, setFilterTab] = useState(active);
   if (filterTab !== active) {
     setFilterTab(active);
@@ -1945,7 +1957,8 @@ export default function App() {
   }, [font, active, show, fail, refreshAll, covered]);
 
   // Undo history in use (SMO-83): the glyph's own in its Edit View tab, the font's elsewhere.
-  const undoGlyph = font ? activeGlyph : null;
+  // The guide changes several letters at once, so it undoes through the font.
+  const undoGlyph = font && active !== null ? activeGlyph : null;
   useEffect(() => {
     if (!font) return;
     backend.setUndoContext(undoGlyph).then(setStatus, () => {});
@@ -2049,7 +2062,8 @@ export default function App() {
         e.preventDefault();
         return undoRedo(true);
       }
-      const inField = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      // A slider holds no text, so Undo still reaches the font from it.
+      const inField = (e.target instanceof HTMLInputElement && e.target.type !== "range") || e.target instanceof HTMLTextAreaElement;
       for (const a of SHORTCUT_ACTIONS) {
         const s = parseShortcut(effectiveShortcut(a, settings.shortcuts));
         if (!s || !matchShortcut(e, s)) continue;
@@ -2103,6 +2117,73 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [settings.shortcuts, font, active, inGlyph, glyphTargets, openHandbook, undoRedo, show, fail, scripts, runScriptPath]);
+
+  /** What every editor of a glyph is given, in a tab or in the guide. */
+  const editorProps = (glyph: string, font: FontView) => ({
+    onAddGlyphs: showAddGlyphs,
+    masterCount: font.masters.length,
+    glyph,
+    masterId: layerOf[glyph] ?? font.masterId,
+    masterKey: font.masterId,
+    onPickLayer: (key) => setLayerOf((m) => ({ ...m, [glyph]: key === font.masterId ? undefined : key })),
+    version: versions[glyph] ?? 0,
+    glyphs: glyphList,
+    onCommitted,
+    onStructureChanged,
+    onError: fail,
+    onWarning: (text) => setToast({ kind: "info", text }),
+    showMetrics,
+    showAnchors,
+    showNodes,
+    showGuides,
+    showBackground,
+    showImage,
+    showAnnotations,
+    showBoundingBox,
+    showCompatibility,
+    showInflections,
+    showExtraNodes,
+    showMarkCloud,
+    showAllMasters,
+    keepSelectionSync,
+    showZones,
+    showSidebar,
+    showHints,
+    showInfo,
+    fillPreview,
+    showBackgroundNodes,
+    snapToBackground,
+    onAssignBackground: assignBackgrounds,
+    onClearBackgrounds: clearBackgrounds,
+    onToggleSidebar: toggleSidebar,
+    onToggleView: (v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones, backgroundNodes: toggleBackgroundNodes, snapBackground: toggleSnapToBackground, fill: toggleFillPreview })[v](),
+    handleSize: settings.appearance.handleSize,
+    snapDistance: settings.appearance.snapDistance ?? 6,
+    onDrawn: () => recordMilestone("drawn"),
+    reporters: enabledReporters,
+    palettes: palettePlugins,
+    pluginTools: pluginToolNames,
+    onPluginRun: runPluginOnGlyph,
+    onAligned: (text) => setToast({ kind: "info", text, action: { label: t("Undo"), run: () => { undoRedo(false); } } }),
+    glyphSection: glyphSection(glyph),
+    showPreview,
+    onTogglePreview: togglePreview,
+    previewText: previewTexts[glyph],
+    onPreviewText: (text) => setPreviewTexts((m) => ({ ...m, [glyph]: text })),
+    onOpenPreviewWindow: isTauri ? openPreviewWindow : undefined,
+    onOpenGlyph: openGlyph,
+    onHelp: () => openSettingsAt("shortcuts"),
+    onFilter: setFilterDialog,
+    onImportSvg: importSvgFiles,
+    viewItems: viewItems(),
+    effects: { current: filterDialog, glyphs: fontSelection, onPick: setFilterDialog, onCancel: () => setFilterDialog(null), onApply: applyFilter,
+                          onRepeat: canRepeat ? repeatFilter : undefined, plugins: pluginFilters.map((f) => ({ name: f.name, open: () => setPluginFilter(f) })) },
+  }) satisfies Partial<ComponentProps<typeof EditView>>;
+
+  /** Glyphs › Guide: its letter is edited in place, and is the glyph at hand. */
+  const guideEditor = (glyph: string) => font && (
+    <EditView key={glyph} {...editorProps(glyph, font)} active={active === null && !covered} masterId={font.masterId} onPickLayer={() => {}} around={[]} showSidebar={false} onToggleSidebar={undefined} showAnchors={false} showZones={false} sparse keepOnEscape onTextMode={() => openTexts([glyphText(glyph)])} />
+  );
 
   /** The editor inspector's glyph properties (SMO-507). */
   const glyphSection = (name: string) => {
@@ -2584,7 +2665,7 @@ export default function App() {
             typeWith: (names) => openTexts([lineOfGlyphs(names, new Map(font.glyphs.map((g) => [g.name, g.character])))]),
           }} effects={{ current: filterDialog, glyphs: fontSelection, onPick: setFilterDialog, onCancel: () => setFilterDialog(null), onApply: applyFilter,
             onRepeat: canRepeat ? repeatFilter : undefined, plugins: pluginFilters.map((f) => ({ name: f.name, open: () => setPluginFilter(f) })) }}
-          key={font.familyName + font.path} font={font} onOpenGlyph={openGlyph} onOpenWithTool={(name, tool) => setToolRequest({ tab: openGlyph(name), tool })} onSelectionChange={setFontSelection} onAddGlyphs={showAddGlyphs} onSetExport={(names, on) => backend.setGlyphExport(names, on).then(onStructureChanged, fail)} onSetFilters={(filters) => backend.setFilters(filters).then(onStructureChanged, fail)} onSetTags={(glyph, tags) => backend.setGlyphTags(glyph, tags).then(onStructureChanged, fail)} onSetNote={(glyph, note) => backend.setGlyphNote(glyph, note).then(onStructureChanged, fail)} onSetMetricsKey={(glyph, metric, key) => backend.setMetricsKey(glyph, font.masterId, metric, key).then((r) => onStructureChanged(r.status), fail)} onSetProductionName={(glyph, name) => backend.setProductionName(glyph, name).then(onStructureChanged, fail)} onSetDirection={(glyph, direction) => backend.setWritingDirection(glyph, direction).then(onStructureChanged, fail)} onSetColorLabel={(names, layer, label) => backend.setColorLabel(names, layer, label).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetGlyphProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetVertical={(glyph, which, value) => backend.setVerticalMetric(glyph, font.masterId, which, value).then(onStructureChanged, fail)} onSetUnicodes={setUnicodes} onSetGroups={(glyph, left, right) => backend.setGlyphGroups(glyph, left, right).then(onStructureChanged, fail)} onRenameGlyphs={() => askOrganise("rename")} onSetTagsMany={(names, tags) => backend.setGlyphsTags(names, tags).then(onStructureChanged, fail)} onSetGroupsMany={(names, left, right) => backend.setGlyphsGroups(names, left, right).then(onStructureChanged, fail)} onUpdateGlyphInfo={updateGlyphInfo} onBatch={runBatch} onBatchTransform={batchTransform} onStems={onStructureChanged} onBatchMetrics={batchMetrics} imageDropTarget={imageDropTarget} showImage={showImage} onReorder={reorderGlyphs} onRenameGlyph={renameOne} onSetMetric={(glyph, metric, value) => backend.setMetric(glyph, font.masterId, metric, value).then((r) => onStructureChanged(r.status), fail)} onAddMissing={(language) => backend.addMissing(language).then((r) => onStructureChanged(r.status), fail)}
+          key={font.familyName + font.path} font={font} onOpenGlyph={openGlyph} onOpenWithTool={(name, tool) => setToolRequest({ tab: openGlyph(name), tool })} guideEditor={guideEditor} onGuideGlyph={showGuideGlyph} onSelectionChange={setFontSelection} onAddGlyphs={showAddGlyphs} onSetExport={(names, on) => backend.setGlyphExport(names, on).then(onStructureChanged, fail)} onSetFilters={(filters) => backend.setFilters(filters).then(onStructureChanged, fail)} onSetTags={(glyph, tags) => backend.setGlyphTags(glyph, tags).then(onStructureChanged, fail)} onSetNote={(glyph, note) => backend.setGlyphNote(glyph, note).then(onStructureChanged, fail)} onSetMetricsKey={(glyph, metric, key) => backend.setMetricsKey(glyph, font.masterId, metric, key).then((r) => onStructureChanged(r.status), fail)} onSetProductionName={(glyph, name) => backend.setProductionName(glyph, name).then(onStructureChanged, fail)} onSetDirection={(glyph, direction) => backend.setWritingDirection(glyph, direction).then(onStructureChanged, fail)} onSetColorLabel={(names, layer, label) => backend.setColorLabel(names, layer, label).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetGlyphProperty={(names, property, value) => backend.setGlyphProperty(names, property, value).then(onStructureChanged, (e) => { fail(e); throw e; })} onSetVertical={(glyph, which, value) => backend.setVerticalMetric(glyph, font.masterId, which, value).then(onStructureChanged, fail)} onSetUnicodes={setUnicodes} onSetGroups={(glyph, left, right) => backend.setGlyphGroups(glyph, left, right).then(onStructureChanged, fail)} onRenameGlyphs={() => askOrganise("rename")} onSetTagsMany={(names, tags) => backend.setGlyphsTags(names, tags).then(onStructureChanged, fail)} onSetGroupsMany={(names, left, right) => backend.setGlyphsGroups(names, left, right).then(onStructureChanged, fail)} onUpdateGlyphInfo={updateGlyphInfo} onBatch={runBatch} onBatchTransform={batchTransform} onStems={onStructureChanged} onBatchMetrics={batchMetrics} imageDropTarget={imageDropTarget} showImage={showImage} onReorder={reorderGlyphs} onRenameGlyph={renameOne} onSetMetric={(glyph, metric, value) => backend.setMetric(glyph, font.masterId, metric, value).then((r) => onStructureChanged(r.status), fail)} onAddMissing={(language) => backend.addMissing(language).then((r) => onStructureChanged(r.status), fail)}
             onAddNamed={(name) => backend.addGlyphs(name, []).then((r) => { onStructureChanged(r.status); setToast({ kind: "info", text: r.added.length ? tn(r.added.length, "Added {n} glyph", "Added {n} glyphs") : t("{name} is already in the font", { name }) }); }, fail)} />}
           {comparing && mastersView === "map" && (
             <MastersMap version={docVersion} names={new Set(font.glyphs.map((g) => g.name))} glyph={tabGlyph!} onSwitch={setMastersView} onSettings={() => openInfoAt("masters")} onChanged={onStructureChanged} onError={fail} />
@@ -2648,14 +2729,7 @@ export default function App() {
                   editor={(line) => {
                     const glyph = line.placed.name;
                     return (
-                      <EditView onAddGlyphs={showAddGlyphs} toolRequest={toolRequest?.tab === id ? toolRequest.tool : undefined} onToolTaken={toolTaken} sideBySide={sideBySide ? { onView: setMastersView, onSettings: () => openInfoAt("masters"), onStyleSaved: (name, already) => { if (!already) { setDocVersion((v) => v + 1); refreshStatusAfterSave().catch(fail); } setToast({ kind: "info", text: already ? t("Already a style: {name}", { name }) : t("Style saved: {name}", { name }) }); } } : undefined} masterCount={font.masters.length} glyph={glyph} masterId={layerOf[glyph] ?? font.masterId} masterKey={font.masterId} onPickLayer={(key) => setLayerOf((m) => ({ ...m, [glyph]: key === font.masterId ? undefined : key }))} version={versions[glyph] ?? 0} active={active === id && !comparing && !covered} around={line.placed.around} startView={line.startView} startTool={line.startTool} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} glyphs={glyphList} onCommitted={onCommitted} onStructureChanged={onStructureChanged} onError={fail} onWarning={(text) => setToast({ kind: "info", text })} showMetrics={showMetrics} showAnchors={showAnchors} showNodes={showNodes} showGuides={showGuides} showBackground={showBackground} showImage={showImage} showAnnotations={showAnnotations} showBoundingBox={showBoundingBox} showCompatibility={showCompatibility} showInflections={showInflections} showExtraNodes={showExtraNodes} showMarkCloud={showMarkCloud} showAllMasters={showAllMasters} keepSelectionSync={keepSelectionSync} showZones={showZones} showSidebar={showSidebar} showHints={showHints} showInfo={showInfo} fillPreview={fillPreview} showBackgroundNodes={showBackgroundNodes} snapToBackground={snapToBackground} onAssignBackground={assignBackgrounds} onClearBackgrounds={clearBackgrounds} onToggleSidebar={toggleSidebar} onToggleView={(v) => ({ nodes: toggleNodes, metrics: toggleMetrics, anchors: toggleAnchors, guides: toggleGuides, background: toggleBackground, zones: toggleZones, backgroundNodes: toggleBackgroundNodes, snapBackground: toggleSnapToBackground, fill: toggleFillPreview })[v]()} handleSize={settings.appearance.handleSize} snapDistance={settings.appearance.snapDistance ?? 6} onDrawn={() => recordMilestone("drawn")} reporters={enabledReporters} palettes={palettePlugins} pluginTools={pluginToolNames} onPluginRun={runPluginOnGlyph}
-                        onAligned={(text) => setToast({ kind: "info", text, action: { label: t("Undo"), run: () => { undoRedo(false); } } })}
-                        glyphSection={glyphSection(glyph)}
-                        showPreview={showPreview} onTogglePreview={togglePreview} previewText={previewTexts[glyph]} onPreviewText={(text) => setPreviewTexts((m) => ({ ...m, [glyph]: text }))}
-                        onOpenPreviewWindow={isTauri ? openPreviewWindow : undefined} onOpenGlyph={openGlyph} onHelp={() => openSettingsAt("shortcuts")}
-                        onFilter={setFilterDialog} onImportSvg={importSvgFiles} viewItems={viewItems()}
-                        effects={{ current: filterDialog, glyphs: fontSelection, onPick: setFilterDialog, onCancel: () => setFilterDialog(null), onApply: applyFilter,
-                          onRepeat: canRepeat ? repeatFilter : undefined, plugins: pluginFilters.map((f) => ({ name: f.name, open: () => setPluginFilter(f) })) }} />
+                      <EditView {...editorProps(glyph, font)} toolRequest={toolRequest?.tab === id ? toolRequest.tool : undefined} onToolTaken={toolTaken} sideBySide={sideBySide ? { onView: setMastersView, onSettings: () => openInfoAt("masters"), onStyleSaved: (name, already) => { if (!already) { setDocVersion((v) => v + 1); refreshStatusAfterSave().catch(fail); } setToast({ kind: "info", text: already ? t("Already a style: {name}", { name }) : t("Style saved: {name}", { name }) }); } } : undefined} active={active === id && !comparing && !covered} around={line.placed.around} startView={line.startView} startTool={line.startTool} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} />
                     );
                   }} />
               )}
