@@ -3974,7 +3974,6 @@ export const zh: Dict = {
   "Step {n}": "级别 {n}",
   "+ Step": "+ 级别",
   "Hide from users": "对用户隐藏",
-  "Expert: tag, STAT, mapping…": "专家：标签、STAT、映射…",
   "Bring in": "引入",
   "Masters from another font…": "从其他字体导入主控…",
   "Helper master for one part": "单个部件的辅助主控",
@@ -4845,4 +4844,6 @@ export const zh: Dict = {
   "Axis map": "轴映射",
   "Open the map": "打开映射图",
   "Smart glyph axes": "智能字形轴",
+  "Preview place": "预览位置",
+  "tag {tag}, STAT, mapping": "标签 {tag}、STAT、映射",
 };

@@ -4138,7 +4138,6 @@ export const es: Dict = {
   "Step {n}": "Paso {n}",
   "+ Step": "+ Paso",
   "Hide from users": "Ocultar a los usuarios",
-  "Expert: tag, STAT, mapping…": "Experto: etiqueta, STAT, asignación…",
   "Bring in": "Traer",
   "Masters from another font…": "Másteres de otra fuente…",
   "Helper master for one part": "Máster auxiliar para una parte",
@@ -5009,4 +5008,6 @@ export const es: Dict = {
   "Axis map": "Mapa de ejes",
   "Open the map": "Abrir el mapa",
   "Smart glyph axes": "Ejes de glifos inteligentes",
+  "Preview place": "Punto de vista previa",
+  "tag {tag}, STAT, mapping": "etiqueta {tag}, STAT, mapeo",
 };

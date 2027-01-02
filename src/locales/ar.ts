@@ -4328,7 +4328,6 @@ export const ar: Dict = {
   "Step {n}": "الدرجة {n}",
   "+ Step": "+ درجة",
   "Hide from users": "إخفاء عن المستخدمين",
-  "Expert: tag, STAT, mapping…": "للخبراء: الوسم وSTAT والتعيين…",
   "Bring in": "استيراد",
   "Masters from another font…": "نسخ رئيسية من خط آخر…",
   "Helper master for one part": "نسخة رئيسية مساعدة لجزء واحد",
@@ -5199,4 +5198,6 @@ export const ar: Dict = {
   "Axis map": "خريطة المحاور",
   "Open the map": "فتح الخريطة",
   "Smart glyph axes": "محاور الأشكال الذكية",
+  "Preview place": "موضع المعاينة",
+  "tag {tag}, STAT, mapping": "الوسم {tag}، STAT، التعيين",
 };

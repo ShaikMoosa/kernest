@@ -5,7 +5,7 @@
 export async function prepareMasters(invoke) {
   const { masterId: regular } = await invoke("font_view", { masterId: null });
   await invoke("make_letters", { letters: ["h", "m", "u", "r", "L", "T"] });
-  await invoke("set_axes", { axes: [{ name: "Weight", tag: "wght", min: 300, default: 400, max: 700 }] });
+  await invoke("set_axes", { axes: [{ name: "Weight", tag: "wght", min: 300, default: 400, max: 700, labels: [{ name: "Light", value: 300 }, { name: "Regular", value: 400 }, { name: "Bold", value: 700 }] }] });
   const { metrics } = (await invoke("font_info")).masters[0];
   await invoke("update_master", { id: regular, name: "Regular", location: { wght: 400 }, metrics });
   const added = async (name, wght) => (await invoke("add_master", { copyFrom: regular, name, location: { wght } })).masters.at(-1).id;

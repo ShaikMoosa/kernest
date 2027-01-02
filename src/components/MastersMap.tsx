@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { backend, type Axis, type DocStatus, type ForeignMasterPreview, type FontInfo, type Location, type TextLayout } from "../lib/backend";
 import { designBounds, locationToDesign, locationToUser } from "../lib/axisMap";
 import { pickMasterSource } from "../lib/desktop";
 import { pickFontSource } from "../lib/fontSources";
 import { t } from "../lib/i18n";
+import { LayersIcon } from "./Icons";
 import { ForeignMasterDialog } from "./ForeignMasterDialog";
 import { MapAxisPanel } from "./MapAxisPanel";
 import { MastersSwitch, type MastersView } from "./MastersSwitch";
@@ -178,6 +179,14 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChan
     }));
   };
 
+  /** The arrow keys move the dot: one step of the axis, or ten with Shift. */
+  const nudge = (e: ReactKeyboardEvent) => {
+    const [axis, by] = e.key === "ArrowLeft" ? [across, -1] : e.key === "ArrowRight" ? [across, 1] : e.key === "ArrowDown" ? [up, -1] : e.key === "ArrowUp" ? [up, 1] : [undefined, 0];
+    if (!axis) return;
+    e.preventDefault();
+    setPlace((old) => ({ ...old, [axis.tag]: rounded(axis, Math.min(axis.max, Math.max(axis.min, value(old, axis) + by * stepOf(axis) * (e.shiftKey ? 10 : 1)))) }));
+  };
+
   const sample = ["H", "m", "n", "o"].filter((n) => names.has(n));
   const text = (sample.length ? sample : [glyph]).map((n) => `/${n}`).join("");
   const master = info?.masters[0]?.id ?? "";
@@ -189,15 +198,18 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChan
     <div className="masters-compare masters-map">
       <nav className="compare-side" aria-label={t("Masters and axes")}>
         <MastersSwitch value="map" onChange={onSwitch} />
+        <section>
         <div className="map-head">
           <h3 className="k-label">{t("Masters")}</h3>
           <button type="button" className="icon-btn" aria-label={t("Add master")} title={t("Add master")} onClick={onSettings}>+</button>
         </div>
         {masters.map((m) => (
-          <button key={m.id} type="button" className="compare-jump" onClick={() => setPlace((old) => ({ ...old, ...m.at }))}>
-            <bdi>{m.name}</bdi><span className="k-caption muted">{figures(m.at)}</span>
+          <button key={m.id} type="button" className="compare-jump map-side-master" onClick={() => setPlace((old) => ({ ...old, ...m.at }))}>
+            <LayersIcon size={14} /><bdi>{m.name}</bdi><span className="k-caption muted">{figures(m.at)}</span>
           </button>
         ))}
+        </section>
+        <section>
         <div className="map-head">
           <h3 className="k-label">{t("Axes")}</h3>
           <button type="button" className="icon-btn" aria-label={t("Add axis")} title={t("Add axis")} onClick={onSettings}>+</button>
@@ -207,9 +219,12 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChan
             <bdi>{a.name}</bdi><span className="k-caption muted" dir="ltr">{range(a)}</span>
           </button>
         ))}
+        </section>
+        <section>
         <h3 className="k-label">{t("Bring in")}</h3>
         <button type="button" className="btn btn-secondary btn-sm compare-full" disabled={!axes.length} onClick={() => openForeign().catch(onError)}>{t("Masters from another font…")}</button>
         <button type="button" className="btn btn-secondary btn-sm compare-full" disabled={!axes.length} title={t("A location only glyphs with intermediate layers there use, such as a Crossbar axis that changes A, E, F and H. Other glyphs stay as they are.")} onClick={() => addHelper().catch(() => {})}>{t("Helper master for one part")}</button>
+        </section>
       </nav>
       <div className="compare-main">
         <header className="compare-head">
@@ -237,8 +252,8 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChan
         {across && (
           <>
             <div className="map-plot">
-              <svg viewBox="0 0 780 455" direction="ltr" role="img" aria-label={t("Map of masters and styles")}
-                onPointerDown={(e) => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); moveTo(e); }}
+              <svg viewBox="0 0 780 455" direction="ltr" role="group" aria-label={t("Map of masters and styles")}
+                onPointerDown={(e) => { e.preventDefault(); dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.querySelector<SVGElement>(".map-dot")?.focus(); moveTo(e); }}
                 onPointerMove={(e) => { if (dragging.current) moveTo(e); }}
                 onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }}>
                 <rect x={PLOT.x} y={PLOT.y} width={PLOT.w} height={PLOT.h} rx={8} className="map-ground" />
@@ -259,29 +274,27 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChan
                   return (
                     <g key={here[0].id}>
                       <circle cx={p.x} cy={p.y} r={7} className="map-master" />
-                      <text {...beside(p.x, 14)} y={p.y - 8} className="map-master-name">{here.map((m) => m.name).join(", ")}</text>
+                      <text {...beside(p.x, 14)} y={p.y + 4} className="map-master-name">{here.map((m) => m.name).join(", ")}</text>
                     </g>
                   );
                 })}
-                <circle cx={dot.x} cy={dot.y} r={12} className="map-dot" />
-                <text x={dot.x} y={dot.y - 20} textAnchor="middle" className="map-dot-name">{figures(place)}</text>
-                <text x={PLOT.x + PLOT.w / 2} y={440} textAnchor="middle" className="map-axis-name">{`${across.name} ${range(across)}`}</text>
-                {up && <text x={34} y={PLOT.y + PLOT.h / 2} textAnchor="middle" transform={`rotate(-90 34 ${PLOT.y + PLOT.h / 2})`} className="map-axis-name">{`${up.name} ${range(up)}`}</text>}
+                <circle cx={dot.x} cy={dot.y} r={12} className="map-dot" tabIndex={0} role="slider" aria-label={t("Preview place")}
+                  aria-valuemin={across.min} aria-valuemax={across.max} aria-valuenow={rounded(across, value(place, across))} aria-valuetext={figures(place)} onKeyDown={nudge} />
+                <rect x={dot.x - (figures(place).length * 3.5 + 12)} y={dot.y - 36} width={figures(place).length * 7 + 24} height={20} rx={5} className="map-dot-badge" />
+                <text x={dot.x} y={dot.y - 22} textAnchor="middle" className="map-dot-name">{figures(place)}</text>
+                <text x={PLOT.x + PLOT.w / 2} y={440} textAnchor="middle" className="map-axis-name">{t("{name} {min} to {max}", { name: across.name, min: across.min, max: across.max })}</text>
+                {up && <text x={34} y={PLOT.y + PLOT.h / 2} textAnchor="middle" transform={`rotate(-90 34 ${PLOT.y + PLOT.h / 2})`} className="map-axis-name">{t("{name} {min} to {max}", { name: up.name, min: up.min, max: up.max })}</text>}
               </svg>
             </div>
-            {axes.map((a) => (
-              <label key={a.tag} className="between-axis">
-                <bdi>{a.name}</bdi>
-                <input type="range" dir="ltr" min={a.min} max={a.max} step={stepOf(a)} value={rounded(a, value(place, a))} onChange={(e) => setPlace({ ...place, [a.tag]: Number(e.target.value) })} />
-                <span className="k-code">{rounded(a, value(place, a))}</span>
-              </label>
-            ))}
           </>
         )}
         {info && (
           <div className="map-cards">
-            {info.masters.slice(0, CARDS).map((m) => <Sample key={m.id} text={text} masterId={m.id} version={version} label={m.name} />)}
-            {across && <Sample text={text} masterId={master} location={design} version={version} label={t("At the dot")} />}
+            {/* As drawn: the first master, the dot, then the others. */}
+            {[info.masters.slice(0, 1), info.masters.slice(1, CARDS)].map((some, i) => [
+              i === 1 && across && <Sample key="dot" text={text} masterId={master} location={design} version={version} label={t("At the dot")} />,
+              ...some.map((m) => <Sample key={m.id} text={text} masterId={m.id} version={version} label={m.name} />),
+            ])}
           </div>
         )}
       </div>

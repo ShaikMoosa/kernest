@@ -2319,3 +2319,51 @@ test("a stem typed for one master changes that master only", { timeout: 360_000 
   await eventually(async () => assert.equal(await stem("Bold").isDisabled(), true));
   assert.deepEqual(app.errors, []);
 });
+
+/** The Masters sample on Masters › Map. */
+async function openMap(app) {
+  await openMasters(app);
+  await SCREENS.find((s) => s.artboard === "MastersMap").open(app.page, app);
+}
+
+test("the map's dot and curve move with the arrow keys", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMap(app);
+  const map = page.locator(".masters-map");
+  const dot = map.getByRole("slider", { name: "Preview place" });
+  const at = async () => Number(await dot.getAttribute("aria-valuenow"));
+  const start = await at();
+  await dot.focus();
+  await page.keyboard.press("ArrowRight");
+  await eventually(async () => assert.equal(await at(), start + 1));
+  await page.keyboard.press("Shift+ArrowLeft");
+  await eventually(async () => assert.equal(await at(), start - 9));
+  assert.equal(await map.locator("input[type=range]").count(), 0);
+  const knob = map.getByRole("slider", { name: /^Design value at/ });
+  const before = Number(await knob.getAttribute("aria-valuenow"));
+  await knob.focus();
+  await page.keyboard.press("ArrowUp");
+  await eventually(async () => {
+    const [axis] = (await app.invoke("font_info")).axes;
+    assert.ok(axis.map?.some(([, design]) => design === before + 1), "the curve is saved");
+  });
+  assert.deepEqual(app.errors, []);
+});
+
+test("the map reads as drawn", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMap(app);
+  const map = page.locator(".masters-map");
+  await eventually(async () => assert.deepEqual(await map.locator(".map-card figcaption").allInnerTexts(), ["Light", "At the dot", "Regular", "Bold"]));
+  assert.equal(await map.locator(".map-side-master svg").count(), 3);
+  await map.getByRole("switch", { name: "Hide from users" }).waitFor();
+  assert.equal(await map.locator("input.switch").count(), 1);
+  await map.getByRole("button", { name: /^Expert\s*tag wght, STAT, mapping$/ }).waitFor();
+  await map.getByText("Weight 300 to 700", { exact: true }).waitFor();
+  assert.deepEqual(await map.locator(".map-step input[type=text], .map-step input.text-field").evaluateAll((els) => els.map((e) => e.value)), ["Light", "Regular", "Bold"]);
+  assert.deepEqual(app.errors, []);
+});

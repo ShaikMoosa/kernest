@@ -2819,7 +2819,27 @@ button.master-pane:hover .master-card { border-color: var(--k-border-strong); }
 .map-curve-frame { fill: none; stroke: var(--k-border-strong); }
 .map-curve-line { fill: none; stroke: var(--k-text-accent); stroke-width: 3; }
 .map-curve-handle { fill: var(--k-bg-surface); stroke: var(--k-text-accent); stroke-width: 2; }
-.map-curve-slider { width: 100%; }
+.map-curve-handle:focus-visible, .map-dot:focus-visible { outline: none; stroke: var(--k-border-focus); stroke-width: 4; }
+.map-dot:focus { outline: none; }
+.map-dot-badge { fill: var(--k-text-accent); }
+.masters-map .map-dot-name { fill: var(--k-bg-surface); }
+.masters-map .compare-side section { display: flex; flex-direction: column; gap: var(--k-space-4); flex: none; padding-block-end: var(--k-space-12); border-bottom: 1px solid var(--k-border-default); }
+.map-side-master { justify-content: flex-start; gap: var(--k-space-8); }
+.map-side-master .k-caption { margin-inline-start: auto; }
+.masters-map .compare-jump[aria-pressed="true"] { background: none; color: inherit; font-weight: 600; }
+/* The range and the named steps as drawn: boxes with their names inside, rows that read as text. */
+.map-range .points-field { display: flex; align-items: center; gap: var(--k-space-4); padding-inline: var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-subtle); }
+.map-range .points-field .metric-input { border: 0; background: none; min-width: 0; font-weight: 600; }
+.map-range .points-field:focus-within { outline: 1px solid var(--k-border-focus); }
+.map-step .metric-input:not(:focus) { border-color: transparent; background: none; }
+.map-step .points-field input { text-align: end; }
+.map-panel .map-step { margin: 0; }
+.map-panel .map-step .metric-input { height: 24px; min-height: 0; }
+.map-panel .map-hide input.switch { width: 32px; height: 18px; flex: none; }
+.map-step .icon-btn { opacity: 0; }
+.map-step:hover .icon-btn, .map-step:focus-within .icon-btn { opacity: 1; }
+.map-expert { display: flex; align-items: center; gap: var(--k-space-8); width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.map-expert .k-caption { margin-inline-start: auto; }
 .map-step { display: flex; align-items: center; gap: var(--k-space-8); margin-bottom: var(--k-space-8); }
 .map-step > input { flex: 1; min-width: 0; }
 .map-step .points-field input { width: 64px; }
