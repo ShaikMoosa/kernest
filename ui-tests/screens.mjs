@@ -1,6 +1,7 @@
 // How to bring the app to the state each artboard draws. Each entry starts from
 // wherever the one before it left off, so the order matters.
 import { prepareDraw } from "./draw-sample.mjs";
+import { prepareFont } from "./font-sample.mjs";
 
 const workspace = (page, name) => page.locator(".workspace-bar").getByRole("button", { name, exact: true }).click();
 const cell = (page, glyph) => page.locator(`[data-glyph="${glyph}"]`);
@@ -38,6 +39,14 @@ async function openGlyph(page, name) {
   await find.fill("");
   await page.waitForTimeout(700);
 }
+
+/** A page of the Font screen, from its list on the left. */
+async function fontPage(page, name) {
+  await page.locator(".fi-nav button", { hasText: name }).first().click();
+  await page.waitForTimeout(700);
+}
+
+const fontScreen = (artboard, name) => ({ artboard, open: (page) => fontPage(page, name) });
 
 export const SCREENS = [
   {
@@ -184,12 +193,24 @@ export const SCREENS = [
     },
   },
   {
-    artboard: "FontTech",
-    async open(page) {
+    artboard: "FontDetails",
+    async open(page, app) {
+      await prepareFont(app.invoke);
+      await refresh(page);
       await workspace(page, "Font");
-      await page.getByRole("button", { name: "Font tech", exact: true }).click();
+      // The sample was made behind the app's back. A change made on the screen has it
+      // read its glyphs again; the second click puts the setting back.
+      await fontPage(page, "Heights and lines");
+      const typo = page.getByRole("checkbox", { name: "Use Typo Metrics" });
+      for (let i = 0; i < 2; i++) { await typo.click(); await page.waitForTimeout(800); }
+      await fontPage(page, "Details");
     },
   },
+  fontScreen("FontMetrics", "Heights and lines"),
+  fontScreen("FontStyles", "Styles"),
+  fontScreen("FontFeatures", "Features"),
+  fontScreen("FontColours", "Colour palettes"),
+  fontScreen("FontTech", "Font tech"),
   {
     artboard: "Settings",
     async open(page) {
