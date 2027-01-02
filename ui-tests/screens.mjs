@@ -14,7 +14,12 @@ export async function openSample(page) {
   await page.getByRole("button", { name: "Skip" }).click();
   await page.getByRole("button", { name: "Sample font" }).click();
   // The first run hides the expert controls, which the artboards show.
-  await page.evaluate(() => localStorage.setItem("kernest.simpleMode", "0"));
+  await page.evaluate(() => {
+    localStorage.setItem("kernest.simpleMode", "0");
+    // The editing tests press Kernest's own tool keys.
+    localStorage.setItem("kernest.shortcutPreset", "kernest");
+    window.dispatchEvent(new Event("kernest:preset"));
+  });
   await cell(page, "H").dblclick();
 }
 

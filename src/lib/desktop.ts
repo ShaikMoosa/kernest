@@ -62,6 +62,14 @@ export async function pickFontToOpen(): Promise<string | null> {
   return typeof picked === "string" ? picked : null;
 }
 
+/** Any font that opens where it is. A folder font (.kernest, .glyphspackage, .ufo) is
+ * picked by a file inside it, as one dialog can't offer both files and folders. */
+export async function pickAnyFont(): Promise<string | null> {
+  if (!isTauri) return null;
+  const picked = await open({ multiple: false, title: t("Open a font: for a folder, pick a file inside it"), filters: [{ name: t("Font sources"), extensions: ["glyphs", "json", "plist"] }] });
+  return typeof picked === "string" ? picked : null;
+}
+
 /** A Glyphs file that is opened and saved where it is. */
 export async function pickGlyphsToOpen(): Promise<string | null> {
   if (!isTauri) return null;

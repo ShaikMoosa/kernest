@@ -3799,3 +3799,16 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 .fck-main .exs-card > .btn { align-self: center; border-color: transparent; background: transparent; }
 .check-card .fck-pick { padding: 0; }
 .fck-side > button:last-child { border-color: transparent; background: transparent; }
+
+/* The start pages, as their artboards draw them. */
+.welcome-page .start-choice-icon { background: transparent; width: 20px; height: 20px; color: var(--k-text-accent); }
+.newfont-numbers label { background: var(--k-bg-subtle); border-radius: var(--k-radius-md); }
+.newfont-numbers input { border-color: transparent; background: transparent; }
+.newfont-numbers input:focus { border-color: var(--k-border-focus); }
+.newfont-page footer .btn-link { color: var(--k-text-primary); text-decoration: none; }
+.import-kinds .import-kind { display: flex; flex-direction: row; align-items: center; gap: var(--k-space-12); text-align: start; }
+.import-kind > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.import-kind > svg { flex: none; color: var(--k-text-accent); }
+.import-page footer .btn-link { color: var(--k-text-primary); text-decoration: none; }
+.newfont-page .newfont-numbers label { background: var(--k-bg-subtle); }
+.newfont-page .newfont-numbers label input { border-color: transparent; background: transparent; }

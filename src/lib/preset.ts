@@ -45,6 +45,17 @@ export function savePreset(preset: Preset) {
   window.dispatchEvent(new Event(CHANGED));
 }
 
+/** With nothing chosen yet, someone new starts on Figma's keys; someone who has used
+ * Kernest keeps the keys they know. */
+export function settlePreset(used: boolean) {
+  try {
+    if (localStorage.getItem(STORE) !== null) return;
+  } catch {
+    return;
+  }
+  savePreset(used ? "kernest" : "figma");
+}
+
 export function subscribePreset(listener: () => void): () => void {
   window.addEventListener(CHANGED, listener);
   return () => window.removeEventListener(CHANGED, listener);

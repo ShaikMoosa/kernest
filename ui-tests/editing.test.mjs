@@ -2590,3 +2590,15 @@ test("The font check reads as drawn", { timeout: 180_000 }, async (t) => {
   assert.ok((await outline(".notdef")).length > 0);
   assert.deepEqual(app.errors, []);
 });
+
+test("The welcome page opens what it says it opens", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  const welcome = page.locator(".welcome-page");
+  await welcome.waitFor();
+  await eventually(async () => assert.equal(await welcome.getByRole("button", { name: "Figma", exact: true }).getAttribute("aria-pressed"), "true"));
+  assert.match(await welcome.locator(".start-choice", { hasText: "Open a font" }).innerText(), /\.kernest, \.glyphs, \.glyphspackage, \.ufo/);
+  assert.match(await welcome.locator(".start-choice", { hasText: "Import from elsewhere" }).innerText(), /Fonts, SVG drawings, scans/);
+  assert.deepEqual(app.errors, []);
+});

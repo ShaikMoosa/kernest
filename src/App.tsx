@@ -11,7 +11,8 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { PREVIEW_EVENTS, type PreviewSource } from "./lib/previewEvents";
 import { defaultPreviewText } from "./lib/previewPane";
 import { backend, DEFAULT_USER, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type MetricChanges, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type NewFontSetup, type DrawingsResult, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
-import { pickPluginPackage, classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickImportFolder, pickOutlinePdfs, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
+import { pickPluginPackage, classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickAnyFont, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickImportFolder, pickOutlinePdfs, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
+import { settlePreset } from "./lib/preset";
 import { TitleBar } from "./components/TitleBar";
 import { menuActions, withShortcuts, type MenuAction } from "./lib/menuActions";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut, scriptActionId } from "./lib/shortcuts";
@@ -617,7 +618,10 @@ export default function App() {
     await changeOnboarding({ ...settings.onboarding, welcomeDone: true, experience, tourEnabled: tour, tourStep: 0 });
     setTourOpen(tour);
     if (action === "new") await showNewFont();
-    if (action === "open") await open();
+    if (action === "open") {
+      const path = await pickAnyFont();
+      if (path) await openAny(path);
+    }
     if (action === "sample") await openSample();
     if (action === "import") await importSource(false);
   };
@@ -800,6 +804,9 @@ export default function App() {
   // Welcome, New font and Import are pages over the editor: what they
   // cover takes no keys, so Delete or an arrow there can't change a glyph out of sight.
   const welcoming = settingsReady && !settings.onboarding.welcomeDone;
+  // Once, when what the user has done is known: which keys they start on.
+  const settle = useEffectEvent(() => settlePreset(loadRecents().length > 0 || settings.onboarding.welcomeDone || settings.onboarding.tourStep > 0));
+  useEffect(() => { if (settingsReady) settle(); }, [settingsReady]);
   const covered = welcoming || !!glyphSets || !!importRequest;
   /** The glyph being worked on: none while Map or Compare hides it, so no command reaches it. */
   const behindGlyph = comparing ? null : tabGlyph;
