@@ -12,3 +12,9 @@ test("keeps the artboard's markup, drops its scripts, shows the logo", () => {
 test("says so when a file is not an artboard", () => {
   assert.throws(() => staticHtml("<html></html>", "data:logo"), /x-dc/);
 });
+
+test("an artboard that links a stylesheet gets the app's own styles", () => {
+  const source = '<head><link rel="stylesheet" href="/_blob/css"></head><x-dc><div class="logo"></div></x-dc>';
+  assert.match(staticHtml(source, "data:logo", ".logo{width:64px}"), /\.logo\{width:64px\}/);
+  assert.doesNotMatch(staticHtml('<x-dc><div></div></x-dc>', "data:logo", ".logo{width:64px}"), /64px/);
+});

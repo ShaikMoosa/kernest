@@ -27,8 +27,10 @@ async function shootDesign() {
     const context = await browser.newContext({ viewport: SIZE, javaScriptEnabled: false, colorScheme: "light" });
     await context.route("**/*", (route) => route.abort());
     const page = await context.newPage();
-    for (const { artboard } of wanted) {
-      await page.setContent(staticHtml(readFileSync(path(`design/${artboard}.dc.html`), "utf8"), logo));
+    const css = ["tokens", "ui", "app"].map((f) => { try { return readFileSync(path(`src/styles/${f}.css`), "utf8"); } catch { return ""; } }).join("\n");
+    for (const { artboard, size } of wanted) {
+      await page.setViewportSize(size ?? SIZE);
+      await page.setContent(staticHtml(readFileSync(path(`design/${artboard}.dc.html`), "utf8"), logo, css));
       await page.screenshot({ path: path(`shots/design/${artboard}.png`) });
     }
   } finally {
@@ -49,18 +51,21 @@ async function shootApp(screens) {
     const { page } = app;
     await page.setViewportSize(SIZE);
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-    await openSample(page);
+    // A welcome screen is photographed before the sample is opened.
+    if (!screens[0].welcome) await openSample(page);
     // Every screen before a wanted one still opens, so each starts from the same state.
     const last = screens.findLastIndex((s) => wanted.includes(s));
     for (const screen of screens.slice(0, last + 1)) {
+      const size = screen.size ?? SIZE;
+      await page.setViewportSize(size);
       await screen.open(page, app);
       if (!wanted.includes(screen)) continue;
       // Off the controls, so no tooltip or hover colour is in the picture.
-      await page.mouse.move(SIZE.width - 1, SIZE.height - 1);
+      await page.mouse.move(size.width - 1, size.height - 1);
       await page.waitForTimeout(1000);
       const png = await page.screenshot({ path: path(`shots/app/${screen.artboard}.png`), scale: "css" });
       const got = `${png.readUInt32BE(16)} × ${png.readUInt32BE(20)}`;
-      if (got !== `${SIZE.width} × ${SIZE.height}`) throw new Error(`${screen.artboard} was photographed at ${got}.`);
+      if (got !== `${size.width} × ${size.height}`) throw new Error(`${screen.artboard} was photographed at ${got}.`);
       console.log(`${screen.artboard}: done`);
     }
     if (app.errors.length) throw new Error(`The app reported errors: ${app.errors.join("; ")}`);
