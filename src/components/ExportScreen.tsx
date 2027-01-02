@@ -269,7 +269,7 @@ export function ExportScreen({ fontPath, version, masterId, visible, onChanged, 
                 ? <Switch label={t("Sharpen small sizes")} hint={info.hinting.sharpness === "byHand" ? t("By hand: only the hints set on letters") : undefined}
                     checked={info.hinting.sharpness !== "off"} disabled={busy || (!formats.ttf && !formats.woff2 && !formats.woff)} onChange={x.setSharpness} />
                 : option("autohint", t("Sharpen small sizes"), undefined, !formats.ttf && !formats.woff2 && !formats.woff)}
-              {option("productionNames", t("Use standard glyph names"), info?.disablesNiceNames ? t("off: Disable nice names is on in Font settings › Other") : undefined, !!info?.disablesNiceNames, formats.productionNames && !info?.disablesNiceNames)}
+              {option("productionNames", t("Use standard glyph names"), info?.disablesNiceNames ? t("off: Use friendly glyph names is off in Font settings › Font tech") : undefined, !!info?.disablesNiceNames, formats.productionNames && !info?.disablesNiceNames)}
             </div>
           </section>
 

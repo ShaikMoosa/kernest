@@ -980,7 +980,7 @@ fn stand_in_name_warning(font: &Font) -> Option<String> {
             .filter(|_| !chosen)?;
         let name = cff::ps_font_name(family, style);
         Some(format!(
-            "\"{part}\" has no Latin letters, and a PostScript name can hold no others, so it was written as \"{name}\". To choose that name, write the family and style names in Latin letters and add your own with the globe button beside Family name, or set the instance's PostScript name in Font settings › Exports."
+            "\"{part}\" has no Latin letters, and a PostScript name can hold no others, so it was written as \"{name}\". To choose that name, write the family and style names in Latin letters and add your own under Name in other languages on Details, or set the instance's PostScript name in Font settings › Styles."
         ))
     })
 }
@@ -997,7 +997,7 @@ fn check_file_clashes(font: &Font, opts: &ExportOptions) -> Result<(), String> {
             let file = format!("{stem}.{ext}");
             if let Some((first, written)) = seen.get(&file.to_lowercase()) {
                 return Err(format!(
-                    "{first} and {who} would both be exported as {written}. Give one of them another style or family name in Font settings › Exports. Nothing was exported."
+                    "{first} and {who} would both be exported as {written}. Give one of them another style or family name in Font settings › Styles. Nothing was exported."
                 ));
             }
             seen.insert(file.to_lowercase(), (who, file));
@@ -2241,7 +2241,7 @@ fn variable_otf(font: &Font, vf_ttf: &[u8], subroutines: bool) -> Result<Vec<u8>
 fn variable(font: &Font, tmp: &Path) -> Result<Vec<u8>, String> {
     if font.masters.len() < 2 || font.axes.is_empty() {
         return Err(
-            "needs at least two masters and an axis (Font settings › Axes and Masters).".into(),
+            "needs at least two masters and an axis (Font settings › Masters and axes).".into(),
         );
     }
     if let Some(w) = structure::warnings(font).into_iter().next() {

@@ -133,7 +133,7 @@ export function MetricsPage({ info, apply, version, together, onTogether, onMore
 
   return (
     <div className="fm-page">
-      <FontHead id="fm-title" title={t("Heights and lines")} subtitle={t("Drag a line, or type a number")}>
+      <FontHead id="fm-title" group="lines" title={t("Heights and lines")} subtitle={t("Drag a line, or type a number")}>
         <label className="fm-pick"><span className="k-caption muted">{t("Master")}</span>
           <select className="select" value={m.id} onChange={(e) => setPicked(e.target.value)}>
             {info.masters.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}

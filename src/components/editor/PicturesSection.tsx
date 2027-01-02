@@ -99,7 +99,7 @@ export function PicturesSection({
             <div className="hints-add">
               <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => { addSvgDrawing().catch(onError); }}>{pictures.some((q) => q.kind === "svg") ? t("Replace SVG…") : t("Add SVG…")}</button>
             </div>
-            <p className="k-caption muted">{t("Export switches live in Font settings › Custom Parameters: Export sbix Table, SBIX to SVG and Color Layers to SVG.")}</p>
+            <p className="k-caption muted">{t("Export switches live in Font settings › Font tech › Custom parameters: Export sbix Table, SBIX to SVG and Color Layers to SVG.")}</p>
           </div>
         );
       })()}

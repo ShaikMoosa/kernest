@@ -72,9 +72,28 @@ function Licence({ info, apply, searching }: { info: FontInfo; apply: Apply; sea
   );
 }
 
+/** The day the font was made; the time it holds stays. */
+function Released({ value, apply }: { value: string; apply: Apply }) {
+  const saved = value.slice(0, 10);
+  const [draft, setDraft] = useState(saved);
+  const [seen, setSeen] = useState(saved);
+  if (seen !== saved) { setSeen(saved); setDraft(saved); }
+  const save = async (day: string) => {
+    if (day === saved) return;
+    const date = day ? `${day}T${value.slice(11, 19) || "00:00:00"}Z` : null;
+    if (!(await apply(() => backend.setFontDate(date)))) setDraft(saved);
+  };
+  // A year half typed reads as 0002 or 0020, so only a year fonts can hold is
+  // saved at once. Anything else waits until the box is left.
+  return (
+    <input type="date" className="metric-input text-field" value={draft}
+      onChange={(e) => { const day = e.target.value; setDraft(day); if (day >= "1904") save(day); }}
+      onBlur={() => save(draft)} />
+  );
+}
+
 export function DetailsPage({ info, apply, searching }: { info: FontInfo; apply: Apply; searching: boolean }) {
   const name = (id: keyof FontNames, label: string, find?: string) => <NameField info={info} apply={apply} id={id} label={label} width="100%" find={find} />;
-  const released = info.date ?? "";
   return (
     <div className="fd-grid">
       <section className="fi-section" data-group="general" aria-labelledby="fd-name">
@@ -87,9 +106,7 @@ export function DetailsPage({ info, apply, searching }: { info: FontInfo; apply:
             <VersionField info={info} apply={apply} />
           </label>
           <label className="info-field"><span className="k-caption muted">{t("Released")}</span>
-            {/* The day is picked here; the time the font holds stays. */}
-            <input type="date" className="metric-input text-field" value={released.slice(0, 10)}
-              onChange={(e) => apply(() => backend.setFontDate(e.target.value ? `${e.target.value}T${released.slice(11, 19) || "00:00:00"}Z` : null))} />
+            <Released value={info.date ?? ""} apply={apply} />
           </label>
         </div>
         <div className="info-field"><span className="k-caption muted">{t("Name in other languages")}</span>

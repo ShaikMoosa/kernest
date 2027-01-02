@@ -2,7 +2,7 @@ import { useVariableChoice } from "./exportChoice";
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { documentDir } from "@tauri-apps/api/path";
-import { DEFAULT_HINTING, backend, errorMessage, isTauri, type DocStatus, type ExportDestination, type ExportedFile, type ExportFormats, type ExportPreset, type ExportReport, type FontInfo, type UfoExportReport } from "./backend";
+import { DEFAULT_HINTING, backend, errorMessage, isTauri, type DocStatus, type ExportDestination, type ExportedFile, type ExportFormats, type ExportPreset, type ExportReport, type FontInfo, type Sharpness, type UfoExportReport } from "./backend";
 import { openExternal } from "./desktop";
 import { t, tn } from "./i18n";
 
@@ -151,8 +151,17 @@ export function useExport({ fontPath, version, onChanged, onExported, variableAl
   }, [version]);
   /** Saved in the font, so it wins over this tick and every preset (D20). */
   async function setSharpness(on: boolean) {
+    // Back on means what it was before: By hand or Automatic.
+    const key = `kernest.sharpnessBefore:${fontPath ?? ""}`;
+    let sharpness: Sharpness = on ? "automatic" : "off";
     try {
-      const result = await backend.setHinting({ ...(info?.hinting ?? DEFAULT_HINTING), sharpness: on ? "automatic" : "off" });
+      if (!on) localStorage.setItem(key, info?.hinting?.sharpness ?? "automatic");
+      else if (localStorage.getItem(key) === "byHand") sharpness = "byHand";
+    } catch {
+      // A convenience only.
+    }
+    try {
+      const result = await backend.setHinting({ ...(info?.hinting ?? DEFAULT_HINTING), sharpness });
       setInfo(result); onChanged(result.status);
     } catch (e) { setError(errorMessage(e)); }
   }

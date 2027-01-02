@@ -1723,8 +1723,9 @@ test("Export's Sharpen small sizes shows the font's own choice and changes it", 
     await tick.click();
     await eventually(async () => assert.equal(await sharpness(), "off"));
     await eventually(async () => assert.equal(await tick.getAttribute("aria-checked"), "false"));
+    // Back on is what it was before, not Automatic.
     await tick.click();
-    await eventually(async () => assert.equal(await sharpness(), "automatic"));
+    await eventually(async () => assert.equal(await sharpness(), "byHand"));
     assert.deepEqual(app.errors, []);
   } finally {
     await app.close();
@@ -1792,6 +1793,78 @@ test("Font tech is eight cards", async () => {
 
     await sharp.getByRole("button", { name: "Open small sizes" }).click();
     await page.locator(".tt-panel:visible, .tech-section:visible, .part-mode:visible").first().waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("a release date can be typed in Details", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    const box = page.locator(".fontinfo-scroll").getByLabel("Released", { exact: true });
+    const date = async () => (await app.invoke("font_info")).date;
+    const type = async (keys) => { for (const key of keys) { await page.keyboard.press(key); await page.waitForTimeout(150); } };
+    // Day and month are alike, so their order on this computer doesn't matter; the year is last.
+    await box.click({ position: { x: 14, y: 12 } });
+    await type("05052027");
+    await eventually(async () => assert.equal(await date(), "2027-05-05T00:00:00Z"));
+    await box.click({ position: { x: 14, y: 12 } });
+    await type(["ArrowRight", "ArrowRight", ..."2031"]);
+    await eventually(async () => assert.equal(await date(), "2031-05-05T00:00:00Z"));
+    assert.equal(await box.inputValue(), "2031-05-05");
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the Kerning switch answers when kern is written by hand", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    await app.invoke("set_features", { text: "feature kern {\n  pos T o -40;\n} kern;\n" });
+    await fontNav(page, "Features");
+    // The page reads the code again after any of its own actions.
+    await page.locator(".fs-side:visible").getByRole("button", { name: /^Update all/ }).click();
+    const card = page.locator(".ff-page .ff-card", { has: page.locator(".ff-tag", { hasText: /^kern$/ }) });
+    const kern = card.getByRole("switch");
+    await card.getByRole("switch", { name: "Written by hand, plus your pairs" }).waitFor();
+    assert.equal(await kern.isChecked(), true);
+    await kern.click();
+    await card.getByRole("switch", { name: "Written by hand only" }).waitFor();
+    assert.equal(await kern.isChecked(), false);
+    await kern.click();
+    await eventually(async () => assert.equal(await kern.isChecked(), true));
+    assert.deepEqual((await app.invoke("features")).off, []);
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("Find a setting reaches the grid's split and per-master colours", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    const find = page.getByRole("textbox", { name: "Find a setting" });
+    const main = page.locator(".tab-panel:not([hidden]) .fontinfo-scroll");
+    const seen = (name) => main.getByRole("heading", { name, exact: true }).isVisible();
+    await find.fill("Subdivision");
+    await eventually(async () => assert.equal(await seen("Drawing grid"), true));
+    assert.equal(await seen("Heights and lines"), false);
+    await find.fill("Per-master colours");
+    await eventually(async () => assert.equal(await seen("Colour palettes"), true));
+    assert.equal(await seen("Heights and lines"), false);
+    await find.fill("Line spacing");
+    await eventually(async () => assert.equal(await main.locator("#fm-spacing").isVisible(), true));
     assert.deepEqual(app.errors, []);
   } finally {
     await app.close();

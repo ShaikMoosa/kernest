@@ -290,7 +290,7 @@ export function TechPage({ info, apply, onError, searching, onMasters, onSmallSi
         </More>
       </Card>
 
-      <Card id="ft-grid" title={t("Drawing grid")} find={`${t("Grid")} ${t("Keyboard increments")}`}>
+      <Card id="ft-grid" title={t("Drawing grid")} find={`${t("Grid")} ${t("Subdivision")} ${t("Keyboard increments")}`}>
         <div className="ft-boxes">
           <Box name={t("Spacing")} value={info.grid?.spacing ?? 0} title={t("Distance between grid lines, in font units. 0 turns the grid off.")} onCommit={whole(t("Spacing"), (n) => grid(n, info.grid?.subdivision || 1))} />
           <Box name={t("Split")} value={info.grid?.subdivision ?? 1} title={t("Snap steps between two grid lines")} onCommit={whole(t("Split"), (n) => grid(info.grid?.spacing ?? 0, n))} />

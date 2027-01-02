@@ -103,7 +103,7 @@ export function ColoursPage({ info, glyphs, onSave, cell, perMaster, onPerMaster
   };
 
   return (
-    <section className="fc-page" data-group="colours" aria-labelledby="fc-title">
+    <section className="fc-page" data-group="colours" aria-labelledby="fc-title" data-find={t("Per-master colours")}>
       <FontHead id="fc-title" title={t("Colour palettes")} subtitle={t("Shared by every colour letter in the font")}>
         {palettes.length > 0 && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSave(palettes.map((q) => [...q, "#000000ff"]))}>

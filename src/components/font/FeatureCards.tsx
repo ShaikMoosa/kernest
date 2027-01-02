@@ -91,6 +91,15 @@ export function FeatureCards({ view, text, draft, masterId, unitsPerEm, version,
   const on = (name: string) => (BUILT_IN.includes(name)
     ? written.includes(name) || (can(name) && !view.off.includes(name))
     : written.includes(name) || view.automatic.includes(name));
+  // The switch of a built-in feature adds what is made from pairs or anchors.
+  // Kerning is added after code written by hand; accents are not, so that switch
+  // has nothing to do there.
+  const checked = (name: string) => (BUILT_IN.includes(name) ? can(name) ? !view.off.includes(name) : written.includes(name) : on(name));
+  const locked = (name: string) => {
+    if (name === "kern") return !can(name);
+    if (name === "mark") return !can(name) || (written.includes(name) && !view.off.includes(name));
+    return written.includes(name) || !real.includes(name);
+  };
   const codeOf = (name: string) => featureBlock(written.includes(name) ? text : view.generated, name);
   // Opens on the first feature that has code to show.
   const tag = cards.includes(picked) ? picked : cards.find((name) => codeOf(name) !== "") ?? real[0];
@@ -110,9 +119,13 @@ export function FeatureCards({ view, text, draft, masterId, unitsPerEm, version,
   const status = (name: string) => {
     const named = setName(codeOf(name));
     if (named) return t("On, named “{name}”", { name: named });
+    if (name === "kern" && written.includes(name) && view.hasKerning) {
+      return view.off.includes(name) ? t("Written by hand only") : t("Written by hand, plus your pairs");
+    }
+    if (name === "mark" && written.includes(name)) return t("Written by hand");
     if (BUILT_IN.includes(name)) {
       if (!view.hasKerning && name === "kern") return written.includes(name) ? t("Written by hand") : NEEDS.kern();
-      if (!view.hasAnchors && name === "mark") return written.includes(name) ? t("Written by hand") : NEEDS.mark();
+      if (!view.hasAnchors && name === "mark") return NEEDS.mark();
       return name === "kern" ? t("Made from your pairs") : t("Made from anchors");
     }
     if (written.includes(name)) return t("Written by hand");
@@ -137,7 +150,7 @@ export function FeatureCards({ view, text, draft, masterId, unitsPerEm, version,
                 <code className="ff-tag">{name}</code>
               </div>
               <p className="ff-example" dir="ltr">{example(name)}</p>
-              <Switch label={status(name)} checked={on(name)} disabled={BUILT_IN.includes(name) ? !can(name) : written.includes(name) || !real.includes(name)}
+              <Switch label={status(name)} checked={checked(name)} disabled={locked(name)}
                 onChange={(v) => (name === "kern" || name === "mark" ? onBuiltIn(name, v) : onToggle(name, v))} />
             </li>
           ))}

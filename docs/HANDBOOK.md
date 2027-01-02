@@ -838,7 +838,7 @@ The pages **For experts** are **Font tech** (cards for small-size sharpness, smo
 
 In **Font settings**:
 
-- The globe beside a name field holds that name in other languages; export writes them into the font's name table.
+- **Name in other languages** on **Details** holds the family name in other languages, and **Expert names** holds the other names' (**Copyright in other languages** and so on); export writes them into the font's name table.
 - **Scale the font to** a new units per em scales outlines, metrics and kerning.
 - **Named metrics** add lines such as small cap or shoulder, or another script's ascender, with a position and overshoot per master. A metric or a stem can be limited to a category, a case or a script; Edit View draws only the lines that apply to the glyph.
 - Under **Masters and axes**, drag ⠿ to reorder them, copy from **Nothing** to add an empty master, and tick **A metric typed here changes every master** to edit them together.
@@ -857,7 +857,7 @@ Open **Font settings** (Ctrl+I) to set:
 
 - **Family:** the family name, units per em and version.
 - **Date:** when the font was made, in UTC. Pick a date and time, or click **Now**; **×** clears it. Export writes it into the `head` table as the creation date, while the modified date is always the export time. Left empty, both are the export time. Fonts can't store dates before 1904. Glyphs files keep it as `date` (a Glyphs date with a time zone is turned into UTC) and UFOs as `openTypeHeadCreated`; opening a compiled font reads its creation date. A font with a date saves at format version 29.
-- **Small-size sharpness** (on **Font tech**): **Automatic** autohints on export, **By hand** uses only the hints set on letters, and **Off** adds none. The choice is saved in the font (format version 51) and **Sharpen small sizes** on Export shows the same one; until you choose, each export follows that tick. **Open small sizes** shows a letter hinted. The card's settings (see [Export](#export)):
+- **Small-size sharpness** (on **Font tech**): **Automatic** autohints on export, **By hand** uses only the hints set on letters, and **Off** adds none. The choice is saved in the font (format version 51) and **Sharpen small sizes** on Export shows the same one (off and on again there keeps **By hand**); until you choose, each export follows that tick. **Open small sizes** shows a letter hinted. The card's settings (see [Export](#export)):
   - **From** and **To:** the range of text sizes, in pixels per em, that gets hinting instructions (8 to 50 by default).
   - **Increase x-height up to** (folded, with the rest below): at sizes up to this one, the x-height is rounded up so lowercase letters stay legible (14 by default; 0 turns it off).
   - **Hint composites as whole glyphs:** hints accented letters and other composites as one shape, instead of through their components.
