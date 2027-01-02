@@ -5,6 +5,7 @@ import { t, translateMessage } from "../lib/i18n";
 import { FeatureCards, featureBlock } from "./font/FeatureCards";
 import { AddIcon } from "./Icons";
 import { Segmented } from "./ui/Segmented";
+import { FontHead } from "./font/FontPage";
 
 /** Must match the line-height of .fea-gutter and .fea-area in app.css. */
 const LINE_HEIGHT = 20;
@@ -99,10 +100,7 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
 
   // The heading while the features can't be shown yet.
   const head = (
-    <div className="fi-head">
-      <h2 id="fi-features" className="k-subtitle">{t("Features")}</h2>
-      <span className="k-caption muted">{t("OpenType layout code. Code you write here replaces the generated feature with the same tag.")}</span>
-    </div>
+    <FontHead id="fi-features" title={t("Features")} subtitle={t("OpenType layout code. Code you write here replaces the generated feature with the same tag.")} />
   );
   if (unavailable) return <section className="fi-section" aria-labelledby="fi-features">{head}<p className="k-caption muted">{translateMessage(unavailable)}</p></section>;
   if (!view) return <section className="fi-section" aria-labelledby="fi-features">{head}<p className="k-caption muted">{t("Loading…")}</p></section>;
@@ -126,6 +124,7 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
     setUpdated(null);
     apply(() => backend.setAutomaticFeatures(next));
   };
+  const builtIn = (tag: "kern" | "mark", on: boolean) => { setUpdated(null); apply(() => backend.setBuiltInFeature(tag, on)); };
   const reorder = (from: number, to: number) => {
     const next = moveItem(view.available, from, to);
     if (next.some((tag, i) => tag !== view.available[i])) { setUpdated(null); apply(() => backend.setFeatureOrder(next)); }
@@ -170,27 +169,25 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
   const shownMode = inCode ? "code" : mode;
 
   const bar = (
-    <div className="fi-head">
-      <div>
-        <h2 id="fi-features" className="k-subtitle">{t("Features")}</h2>
-        <p className="k-caption muted">{t("Clever things your font does while people type (OpenType features)")}</p>
-      </div>
-      <span className="spacer" />
+    <FontHead id="fi-features" title={t("Features")} subtitle={t("Clever things your font does while people type")}>
       <Segmented label={t("Feature view")} options={[{ value: "cards", label: t("Cards") }, { value: "code", label: t("Code") }]} value={shownMode} onChange={(next) => { setMode(next); setKeptCards(next === "cards" ? find ?? "" : ""); }} />
       <button type="button" className="btn btn-primary btn-sm" onClick={() => { setMode("code"); if (!snippets) openSnippets(); }}>
         <AddIcon size={14} /> {t("Feature")}
       </button>
-    </div>
+    </FontHead>
   );
   if (shownMode === "cards") {
     return (
       <div className="ff-page" data-find={codeOnly}>
         {bar}
-        {view.diagnostics.length > 0 && (
-          <button type="button" className="fea-diag" onClick={() => setMode("code")}>{t("The feature code has errors. Open Code to see them.")}</button>
-        )}
         {updated && <output className="k-caption muted">{updated}</output>}
-        <FeatureCards view={view} text={text} masterId={cards.masterId} unitsPerEm={cards.unitsPerEm} version={version} onToggle={toggle} onReorder={reorder} onUpdate={update} onImport={cards.onImport}
+        <FeatureCards view={view} text={text} masterId={cards.masterId} unitsPerEm={cards.unitsPerEm} version={version} onToggle={toggle} onBuiltIn={builtIn} onReorder={reorder} onUpdate={update} onImport={cards.onImport} draft={draft !== null}
+          onCode={(at) => {
+            setMode("code");
+            if (at === "snippets") { if (!snippets) openSnippets(); return; }
+            const first = outline.find((e) => e.kind === "class" || e.kind === "prefix");
+            if (first) requestAnimationFrame(() => requestAnimationFrame(() => jump(first.line)));
+          }}
           onEdit={(tag, code) => {
             // The block becomes hand-written code, which replaces the generated one.
             // An unapplied edit may hold the block already.
@@ -337,13 +334,13 @@ export function FeaturesSection({ version, onChanged, onError, cards }: Props) {
       <details className="fea-cheats">
         <summary className="k-caption">{t("Tokens and conditions (Alt+click a token to see what it stands for)")}</summary>
         <dl className="fea-cheat-list">
-          <dt><code>{"$padding"}</code> <code>{"${padding*2}"}</code></dt><dd>{t("A number value from Font settings › Masters; it varies in variable fonts.")}</dd>
+          <dt><code>{"$padding"}</code> <code>{"${padding*2}"}</code></dt><dd>{t("A number value from Font settings › Masters and axes; it varies in variable fonts.")}</dd>
           <dt><code>{"${period:LSB}"}</code> <code>{"${b:anchors.top.x}"}</code></dt><dd>{t("A glyph's width, LSB, RSB or anchor position, per master; works in expressions such as ${period:LSB*2}.")}</dd>
           <dt><code>{"[$[case == smallCaps]]"}</code></dt><dd>{t("The glyphs that match: name, category, subCategory, case, script, direction, unicode, tags, export, leftKerningGroup, rightKerningGroup, layer.width, layer.anchors.top.y. Compare with == != < > <= >= BEGINSWITH ENDSWITH CONTAINS LIKE IN, and combine with AND, OR, NOT and brackets.")}</dd>
           <dt><code>{"standalone lookup NAME { … } NAME;"}</code></dt><dd>{t("Inside a feature: a lookup that only other rules call (sub x' lookup NAME;); the feature itself doesn't run it.")}</dd>
           <dt><code>{"lookup NAME { … } ;"}</code></dt><dd>{t("The lookup's name after the closing brace is optional.")}</dd>
           <dt><code>{"#ifdef VARIABLE"}</code> … <code>{"#endif"}</code></dt><dd>{t("Code only for variable fonts (#ifndef for static ones; #else for the other kind).")}</dd>
-          <dt><code>{"condition 600 < wght < 900;"}</code></dt><dd>{t("Inside a feature: the rules after it apply only there (a feature variation in variable fonts). Values are axis values as in Font settings › Axes.")}</dd>
+          <dt><code>{"condition 600 < wght < 900;"}</code></dt><dd>{t("Inside a feature: the rules after it apply only there (a feature variation in variable fonts). Values are axis values as in Font settings › Masters and axes.")}</dd>
           <dt><code>{"pos @A 10 (wdth:80) 20;"}</code></dt><dd>{t("A value that changes across the design space, at master locations.")}</dd>
           <dt><code>{"lookupflag;"}</code> <code>{"delete x;"}</code></dt><dd>{t("Reset the lookup flags; remove a glyph (written as sub x by NULL).")}</dd>
         </dl>

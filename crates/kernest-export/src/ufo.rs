@@ -899,7 +899,7 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
     );
     ufo.lib.insert(
         "com.github.googlei18n.ufo2ft.featureWriters".into(),
-        feature_writers(),
+        feature_writers(&font.feature_settings.off),
     );
     let skip: Vec<plist::Value> = font
         .glyphs
@@ -988,24 +988,32 @@ pub fn to_ufo(src: &UfoSource) -> Result<norad::Font, String> {
 /// The compiler's automatic feature writers. The kerning writer appends: kerning from
 /// the Kerning window goes after any hand-written `kern` code instead of being dropped
 /// when the feature code has a `kern` feature (Handbook 8.2.7). The others keep the
-/// compiler's defaults.
-fn feature_writers() -> plist::Value {
-    let writer = |class: &str, append: bool| {
+/// compiler's defaults. A writer left out of the list doesn't run, which is how a
+/// feature that is switched off stays out.
+fn feature_writers(off: &std::collections::BTreeSet<String>) -> plist::Value {
+    let writer = |class: &str, mode: Option<&str>| {
         let mut d = plist::Dictionary::new();
         d.insert("class".into(), plist::Value::String(class.into()));
-        if append {
+        if let Some(mode) = mode {
             let mut opts = plist::Dictionary::new();
-            opts.insert("mode".into(), plist::Value::String("append".into()));
+            opts.insert("mode".into(), plist::Value::String(mode.into()));
             d.insert("options".into(), plist::Value::Dictionary(opts));
         }
         plist::Value::Dictionary(d)
     };
-    plist::Value::Array(vec![
-        writer("CursFeatureWriter", false),
-        writer("KernFeatureWriter", true),
-        writer("MarkFeatureWriter", false),
-        writer("GdefFeatureWriter", false),
-    ])
+    let kern = !off.contains("kern");
+    let mark = !off.contains("mark");
+    plist::Value::Array(
+        [
+            Some(writer("CursFeatureWriter", None)),
+            kern.then(|| writer("KernFeatureWriter", Some("append"))),
+            mark.then(|| writer("MarkFeatureWriter", None)),
+            Some(writer("GdefFeatureWriter", None)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+    )
 }
 
 /// The masters' line spacing and underline values at `location`: each value every

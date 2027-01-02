@@ -28,7 +28,7 @@ export const settingsIndex = (): { page: string; labels: string[] }[] => [
 
 /** Names a page was known by before, for search. */
 export const formerNames = (id: string): string[] => ({
-  general: [t("General"), t("Credits and licence")],
+  general: [t("General"), t("Credits and licence"), t("License"), t("Designer URL"), t("Manufacturer"), t("Manufacturer URL")],
   exports: [t("Styles (instances)"), t("Add instance"), t("Autohint")],
   features: [t("OpenType features")],
   masters: [t("Weights (masters)"), t("Axes")],
@@ -43,8 +43,8 @@ export const namesPage = (id: string, query: string): boolean =>
 
 /** The fields of the Font pages, so search can go straight to one. */
 export const infoFields = (): { group: string; labels: string[] }[] => [
-  { group: "general", labels: [t("Family name"), t("Version"), t("Units per em"), t("Designer"), t("Designer URL"), t("Manufacturer"), t("Manufacturer URL"), t("License"), t("License URL"), t("Copyright"), t("Trademark"), t("Description"), t("Sample text")] },
-  { group: "lines", labels: [t("Line spacing"), t("Typo ascender"), t("Typo descender"), t("Typo line gap"), t("hhea ascender"), t("hhea descender"), t("hhea line gap"), t("Win ascent"), t("Win descent"), t("Underline thickness"), t("Underline position")] },
+  { group: "general", labels: [t("Family name"), t("Version"), t("Released"), t("Designer"), t("Designer website"), t("Company"), t("Company website"), t("Licence"), t("Copyright"), t("May be embedded in documents"), t("Trademark"), t("Vendor ID"), t("Description"), t("Sample text")] },
+  { group: "lines", labels: [t("Units per em"), t("Line spacing"), t("Typo ascender"), t("Typo descender"), t("Typo line gap"), t("hhea ascender"), t("hhea descender"), t("hhea line gap"), t("Win ascent"), t("Win descent"), t("Underline thickness"), t("Underline position")] },
   { group: "exports", labels: [t("Instance name"), t("Instance family name"), t("PostScript name"), t("Full name"), t("Style map family"), t("File name"), t("Name table entries"), t("Keep Glyphs"), t("Decompose Glyphs"), t("PreFilter"), t("Filter"), t("Remove overlaps"), t("Add an export switch"), t("Variable font name"), t("Export STAT table")] },
   { group: "colours", labels: [t("Per-master colours")] },
   { group: "features", labels: [t("Snippets"), t("Tokens and conditions")] },

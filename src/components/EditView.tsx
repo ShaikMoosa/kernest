@@ -2091,7 +2091,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
     if (clickTool === "pixel") {
       const size = layer.grid?.spacing ?? 0;
       if (size < 2) {
-        onWarning?.(t("The pixel tool needs a grid spacing of 2 or more (Font settings › Grid)."));
+        onWarning?.(t("The pixel tool needs a grid spacing of 2 or more (Font settings › Font tech › Drawing grid)."));
         return;
       }
       if (!glyphNames.has("pixel")) {

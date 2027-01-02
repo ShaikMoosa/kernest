@@ -56,8 +56,10 @@ export function HeightsCanvas({ lines, glyphs, onCommit }: {
   let last = -Infinity;
   for (const l of sorted) { last = Math.max(y(l.value) + 4, last + 14); textY.set(l.key, last); }
 
-  // The letters stand side by side, each after the widths before it.
-  const letters = glyphs.map((g, i) => ({ ...g, at: 170 + glyphs.slice(0, i).reduce((sum, before) => sum + before.width * scale + 40, 0) }));
+  // The letters stand side by side, in the middle of the lines.
+  const total = glyphs.reduce((sum, g) => sum + g.width * scale + 10, -10);
+  const start = Math.max(120, 435 - total / 2);
+  const letters = glyphs.map((g, i) => ({ ...g, at: start + glyphs.slice(0, i).reduce((sum, before) => sum + before.width * scale + 10, 0) }));
   return (
     <div className="fm-canvas" ref={box} dir="ltr">
       <span className="sr-only">{shown.map((l) => `${l.label} ${l.value}`).join(", ")}</span>
@@ -65,8 +67,9 @@ export function HeightsCanvas({ lines, glyphs, onCommit }: {
         {letters.map((g) => <path key={g.name} className="fm-letter" d={g.svg} transform={`translate(${g.at} ${y(0)}) scale(${scale} ${-scale})`} />)}
         {shown.map((l) => (
           <g key={l.key}>
-            <line className={l.fixed ? "heights-line" : "fm-line"} x1={110} x2={760} y1={y(l.value)} y2={y(l.value)} />
-            <text className="heights-label" x={8} y={textY.get(l.key)}>{l.label}</text>
+            <line className="fm-line" x1={110} x2={760} y1={y(l.value)} y2={y(l.value)} />
+            {/* A long name is narrowed, so it doesn't run into its line. */}
+            <text className="heights-label" x={8} y={textY.get(l.key)} textLength={l.label.length > 15 ? 98 : undefined} lengthAdjust="spacingAndGlyphs">{l.label}</text>
             <text className="fm-value" x={776} y={textY.get(l.key)}>{`\u2066${l.value}\u2069`}</text>
           </g>
         ))}

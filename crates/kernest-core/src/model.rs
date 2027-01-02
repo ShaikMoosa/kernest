@@ -273,6 +273,18 @@ impl Grid {
     }
 }
 
+/// Whether the font is sharpened for small sizes on export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Sharpness {
+    /// The autohinter hints the font.
+    Automatic,
+    /// Only the hints set on letters.
+    ByHand,
+    /// No TrueType hints at all.
+    Off,
+}
+
 /// Settings for TrueType autohinting on export: the ttfautohint options that matter
 /// most. Kernest hints with tilvisan, a Rust port of ttfautohint.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -331,6 +343,9 @@ pub struct Hinting {
     /// Leave the autohinter's details out of the version string (`-n`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_info: bool,
+    /// The font's own choice; `None` leaves it to each export's "autohint".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharpness: Option<Sharpness>,
 }
 
 impl Default for Hinting {
@@ -352,6 +367,7 @@ impl Default for Hinting {
             fallback_scaling: false,
             ttfa_table: false,
             no_info: false,
+            sharpness: None,
         }
     }
 }

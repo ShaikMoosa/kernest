@@ -44,13 +44,40 @@ pub struct FeaturesView {
     pending: Vec<String>,
     /// Features the designer wrote by hand (never generated).
     handwritten: Vec<String>,
+    /// Automatic features, and kern or mark, that are switched off.
+    off: Vec<String>,
+    /// The characters of one kerned pair, if the font has kerning at all.
+    kern_pair: Option<[String; 2]>,
+    has_kerning: bool,
+    /// Whether an accent has an anchor to attach by.
+    has_anchors: bool,
     diagnostics: Vec<DiagnosticView>,
     status: DocStatus,
 }
 
 fn view(doc: &Document) -> FeaturesView {
     let f = &doc.font;
+    let character = |name: &str| {
+        let cp = f.glyph(name)?.unicodes.first()?;
+        char::from_u32(cp.0).map(String::from)
+    };
     FeaturesView {
+        off: f.feature_settings.off.iter().cloned().collect(),
+        kern_pair: f
+            .kerning
+            .values()
+            .flatten()
+            .find_map(|p| Some([character(&p.left)?, character(&p.right)?])),
+        has_kerning: f
+            .kerning
+            .values()
+            .chain(f.kerning_rtl.values())
+            .any(|p| !p.is_empty()),
+        has_anchors: f
+            .glyphs
+            .iter()
+            .flat_map(|g| &g.layers)
+            .any(|l| l.anchors.iter().any(|a| a.name.starts_with('_'))),
         text: f.features.clone(),
         generated: generate(f),
         automatic: f.feature_settings.automatic.iter().cloned().collect(),
@@ -127,6 +154,16 @@ pub fn set_automatic_features(state: Doc, automatic: Vec<String>) -> CmdResult<F
     edit(&state, |f| {
         let mut next = f.clone();
         kernest_core::features::set_automatic(&mut next, automatic.into_iter().collect());
+        Ok(next)
+    })
+}
+
+/// Font › Features: the Kerning and Accents switches.
+#[tauri::command]
+pub fn set_built_in_feature(state: Doc, tag: String, on: bool) -> CmdResult<FeaturesView> {
+    edit(&state, |f| {
+        let mut next = f.clone();
+        kernest_core::features::set_built_in(&mut next, &tag, on);
         Ok(next)
     })
 }

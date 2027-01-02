@@ -2,7 +2,7 @@ import { Fragment, useCallback, useContext, useEffect, useRef, useState } from "
 import { askUser } from "../lib/confirm";
 import { useSimpleMode } from "../lib/mode";
 import { HeightsDrawing } from "./HeightsDrawing";
-import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type GlyphSummary, type FontInfo, type ForeignMasterPreview, type GaspRange, type Hinting, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VirtualMaster, type NamedMetric, type Zone, type TtDeltas, type TtStem, type TtZone } from "../lib/backend";
+import { backend, errorMessage, nameRecordText, type Axis, type CustomParameter, type GlyphProcessing, type AxisValue, type DocStatus, type GlyphSummary, type FontInfo, type ForeignMasterPreview, type Instance, type Location, type MasterView, type Metrics, type NameOverrides, type NameRecord, type VariableFontSetting, type VirtualMaster, type NamedMetric, type Zone, type TtDeltas, type TtStem, type TtZone } from "../lib/backend";
 import { designBounds, designToUser, hasMap, userToDesign } from "../lib/axisMap";
 import { hasLabels, statStyleName } from "../lib/statName";
 import { pickMasterSource } from "../lib/desktop";
@@ -13,14 +13,18 @@ import { CHINESE_CODE_PAGES, FS_TYPE_BITS, OS2_PARAMS, fsTypeBits, toggleFsType,
 import { ForeignMasterDialog } from "./ForeignMasterDialog";
 import { pickFontSource } from "../lib/fontSources";
 import { CidSection } from "./CidSection";
+import { FontFrame, FontHead, useMatches } from "./font/FontPage";
 import { DetailsAside, DetailsPage } from "./font/DetailsPage";
 import { StylesPage } from "./font/StylesPage";
 import { ColoursPage } from "./font/ColoursPage";
-import { TechHead } from "./font/TechHead";
+import { TechPage } from "./font/TechPage";
 import { MetricsPage } from "./font/MetricsPage";
 import { Field } from "./font/fields";
 import { FieldError, LINE_SPACING, num } from "../lib/fontFields";
 
+import { useVariableChoice } from "../lib/exportChoice";
+import { Segmented } from "./ui/Segmented";
+import { Switch } from "./ui/Switch";
 import { t, tn, translateMessage } from "../lib/i18n";
 import { infoGroups, namesPage } from "../lib/settingsPages";
 import { useShownVersion } from "../lib/useShownVersion";
@@ -65,7 +69,7 @@ function ScopeFields({ filter, label, onChange }: { filter: string; label: strin
 const fmtCoord = (v: number) => String(Math.round(v * 100) / 100);
 
 /** One palette colour: a swatch that opens the colour picker, and the #rrggbbaa text. */
-function ColorCell({ value, label, onCommit }: { value: string; label: string; onCommit: (v: string) => unknown }) {
+function ColorCell({ value, label, tag, onCommit }: { value: string; label: string; tag?: string; onCommit: (v: string) => unknown }) {
   const ref = useRef<HTMLInputElement>(null);
   const alpha = value.length === 9 ? value.slice(7) : "ff";
   // The native "change" event fires once the picker closes (React's onChange fires while dragging).
@@ -79,11 +83,14 @@ function ColorCell({ value, label, onCommit }: { value: string; label: string; o
   return (
     <span className="color-cell">
       <input ref={ref} type="color" className="color-swatch" aria-label={label} defaultValue={value.slice(0, 7)} key={value} />
-      <Field label={label} value={value} width={96} numeric={false} onCommit={(v) => {
-        const hex = v.trim().toLowerCase();
-        if (!/^#([0-9a-f]{6}|[0-9a-f]{8})$/.test(hex)) { report(label); return false; }
-        return onCommit(hex);
-      }} />
+      <span className={tag ? "fp-field" : undefined}>
+        {tag && <span className="k-caption muted" aria-hidden="true">{tag}</span>}
+        <Field label={label} value={value} width={96} numeric={false} onCommit={(v) => {
+          const hex = v.trim().toLowerCase();
+          if (!/^#([0-9a-f]{6}|[0-9a-f]{8})$/.test(hex)) { report(label); return false; }
+          return onCommit(hex);
+        }} />
+      </span>
     </span>
   );
 }
@@ -321,72 +328,7 @@ function GlyphProcessingFields({ value, rename, remove, owner, variable, onChang
   );
 }
 
-/** ttfautohint's own defaults, shown as placeholders (option values, not prose). */
-const TTFA_DEFAULTS = { stemWidthMode: "qsq", defaultScript: "latn", fallbackScript: "none" };
-
-/** The gasp flags, in bit order. */
-const GASP_FLAGS: [number, string, string][] = [
-  [1, "Gridfit", "Snap outlines to the pixel grid (hinting) at these sizes"],
-  [2, "Grayscale", "Smooth edges with grayscale at these sizes"],
-  [4, "Symmetric gridfit", "ClearType: gridfit in both directions"],
-  [8, "Symmetric smoothing", "ClearType: smooth in both directions"],
-];
-
-/** Editor for the gasp table ("gasp Table"): one row per size range, with its flags. */
-function GaspEditor({ gasp, onApply }: { gasp: GaspRange[]; onApply: (gasp: GaspRange[]) => Promise<boolean> }) {
-  const [draft, setDraft] = useState<GaspRange[] | null>(null);
-  const rows = draft ?? gasp;
-  const set = (i: number, p: Partial<GaspRange>) => setDraft(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
-  const add = () => {
-    if (rows.length === 0) { setDraft([{ maxPpem: 8, flags: 2 }, { maxPpem: 65535, flags: 15 }]); return; }
-    const before = rows.length > 1 ? rows[rows.length - 2].maxPpem : 0;
-    const next = [...rows];
-    next.splice(rows.length - 1, 0, { maxPpem: Math.min(before + 8, 65534), flags: 15 });
-    setDraft(next);
-  };
-  return (
-    <div className="fi-gasp">
-      {rows.length === 0 && <p className="k-caption muted">{t("No gasp table: the autohinter writes its own, and unhinted fonts have none.")}</p>}
-      {rows.map((r, i) => (
-        <div key={i} className="fi-row fi-gasp-row">
-          <label className="info-field" title={t("This range covers sizes up to this many pixels per em. The last range must end at 65535.")}><span className="k-caption muted">{t("Up to (px)")}</span>
-            <Field label={t("gasp range {n} size", { n: i + 1 })} value={r.maxPpem} onCommit={(v) => {
-              const n = Number(v);
-              if (!Number.isInteger(n) || n < 0 || n > 65535) return false;
-              set(i, { maxPpem: n });
-            }} />
-          </label>
-          {GASP_FLAGS.map(([bit, en, hintEn]) => (
-            <label key={bit} className="check-row" title={t(hintEn)}>
-              <input type="checkbox" checked={(r.flags & bit) !== 0} aria-label={t("{flag} for gasp range {n}", { flag: t(en), n: i + 1 })}
-                onChange={(e) => set(i, { flags: e.target.checked ? r.flags | bit : r.flags & ~bit })} />
-              <span className="k-caption">{t(en)}</span>
-            </label>
-          ))}
-          <button className="icon-btn" aria-label={t("Remove gasp range {n}", { n: i + 1 })} onClick={() => setDraft(rows.filter((_, j) => j !== i))}><CloseIcon size={14} /></button>
-        </div>
-      ))}
-      <div className="fi-actions">
-        <button className="btn btn-secondary btn-sm" onClick={add}><AddIcon size={14} /> {t("Add range")}</button>
-        <span className="spacer" />
-        {draft && (
-          <>
-            <button className="btn btn-secondary btn-sm" onClick={() => setDraft(null)}>{t("Discard")}</button>
-            <button className="btn btn-primary btn-sm" onClick={async () => { if (await onApply(draft)) setDraft(null); }}>{t("Apply gasp table")}</button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
 /** Numbers typed as a list ("50, 80") or empty; `null` when something isn't a number. */
-function numberList(v: string): number[] | null {
-  const parts = v.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
-  const nums = parts.map(Number);
-  return nums.every(Number.isFinite) ? nums : null;
-}
-
 /** A number for each axis of a place. A component, so a caller's handler isn't read while rendering. */
 function LocationFields({ axes, loc, prefix, onChange }: { axes: Axis[]; loc: Location; prefix: string; onChange: (loc: Location) => void }) {
   return axes.map((a) => {
@@ -419,13 +361,17 @@ interface Props {
   onError: (e: unknown) => void;
   onGenerateInstances: () => void;
   onImportFeatures: () => void;
+  /** Goes to Draw's Small sizes view. */
+  onSmallSizes: () => void;
+  /** Goes to where letters are picked and coloured. */
+  onAddColour: () => void;
   /** The font's glyphs in the shown master, for the colour samples. */
   glyphs: GlyphSummary[];
 }
 
 /** The two lists of pages (docs/redesign-plan.md, stage 6). */
 const navGroups = () => [
-  { label: t("About"), ids: ["general", "lines", "features", "exports", "colours", "notes"] },
+  { label: t("About"), ids: ["general", "lines", "exports", "features", "colours", "notes"] },
   { label: t("For experts"), ids: ["tech", "order", "masters"] },
 ];
 
@@ -447,26 +393,32 @@ function AddOs2Param({ list, onChange }: { list: CustomParameter[]; onChange: (l
   );
 }
 
-/** A list of custom parameters: name, value (checkboxes for fsType), on, remove. */
-function ParamsTable({ params, onSave }: { params: CustomParameter[]; onSave: (list: CustomParameter[]) => Promise<boolean> }) {
-  // Rows go through the system clipboard, so they can move to another font.
-  const paste = async () => {
-    try {
-      const data = JSON.parse(await backend.clipboardText());
-      if (data?.format !== "kernest-parameters/1" || !Array.isArray(data.parameters)) return;
-      const added = data.parameters.filter((p: CustomParameter) => typeof p?.name === "string" && typeof p?.value === "string"
-        && !params.some((x) => x.name === p.name && x.value === p.value));
-      if (added.length) await onSave([...params, ...added]);
-    } catch {
-      // Nothing to paste.
-    }
-  };
+// Rows go through the system clipboard, so they can move to another font.
+const copyParams = (params: CustomParameter[]) => navigator.clipboard.writeText(JSON.stringify({ format: "kernest-parameters/1", parameters: params }));
+
+async function pasteParams(params: CustomParameter[], onSave: (list: CustomParameter[]) => Promise<boolean>) {
+  try {
+    const data = JSON.parse(await backend.clipboardText());
+    if (data?.format !== "kernest-parameters/1" || !Array.isArray(data.parameters)) return;
+    const added = data.parameters.filter((p: CustomParameter) => typeof p?.name === "string" && typeof p?.value === "string"
+      && !params.some((x) => x.name === p.name && x.value === p.value));
+    if (added.length) await onSave([...params, ...added]);
+  } catch {
+    // Nothing to paste.
+  }
+}
+
+/** A list of custom parameters: name, value (checkboxes for fsType), on, remove.
+ * `bare` leaves out Copy and Paste, for a card that has its own. */
+function ParamsTable({ params, onSave, bare = false }: { params: CustomParameter[]; onSave: (list: CustomParameter[]) => Promise<boolean>; bare?: boolean }) {
   return (
     <div className="fi-params" role="table" aria-label={t("Custom parameters")}>
-      <div className="row">
-        <button type="button" className="btn btn-link btn-sm" disabled={!params.length} onClick={() => navigator.clipboard.writeText(JSON.stringify({ format: "kernest-parameters/1", parameters: params }))}>{t("Copy parameters")}</button>
-        <button type="button" className="btn btn-link btn-sm" onClick={paste}>{t("Paste parameters")}</button>
-      </div>
+      {!bare && (
+        <div className="row">
+          <button type="button" className="btn btn-link btn-sm" disabled={!params.length} onClick={() => copyParams(params)}>{t("Copy parameters")}</button>
+          <button type="button" className="btn btn-link btn-sm" onClick={() => pasteParams(params, onSave)}>{t("Paste parameters")}</button>
+        </div>
+      )}
       <div className="fi-params-row fi-params-head" role="row">
         <span className="k-caption muted" role="columnheader">{t("Property")}</span>
         <span className="k-caption muted" role="columnheader">{t("Value")}</span>
@@ -760,12 +712,15 @@ function TtSettings({ params, masters, onSave }: { params: CustomParameter[]; ma
   );
 }
 
-export function FontInfoView({ version: fontVersion, onScreen = true, group, onGroup: setGroup, asked, askedFind, onFound, onChanged, onError, onGenerateInstances, onImportFeatures, glyphs }: Props) {
+export function FontInfoView({ version: fontVersion, onScreen = true, group, onGroup: setGroup, asked, askedFind, onFound, onChanged, onError, onGenerateInstances, onImportFeatures, onAddColour, onSmallSizes, glyphs }: Props) {
   const version = useShownVersion(fontVersion, onScreen);
   const simple = useSimpleMode();
   const [picked, setPicked] = useState(0);
   const [info, setInfo] = useState<FontInfo | null>(null);
   const [settingsFilter, setSettingsFilter] = useState(askedFind);
+  // Where the pages' panels dock, beside the cards.
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const narrow = useMatches("(max-width: 1100px)");
   // Adjusted while rendering, so the page asked for never shows filtered first.
   const [answered, setAnswered] = useState(asked);
   if (asked !== answered) { setAnswered(asked); setSettingsFilter(askedFind); }
@@ -800,6 +755,8 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
   const [together, setTogether] = useState(false);
   const [instances, setInstState] = useState<Instance[] | null>(null);
   const [variableFonts, setVfState] = useState<VariableFontSetting[] | null>(null);
+  const [makeVariable, setMakeVariable] = useVariableChoice();
+  const [showVariable, setShowVariable] = useState(false);
   const drafts = useRef<{ axes: Axis[] | null; instances: Instance[] | null; variableFonts: VariableFontSetting[] | null }>({ axes: null, instances: null, variableFonts: null });
   const setAxes = (v: Axis[] | null) => { drafts.current.axes = v; setAxesState(v); };
   const setInstances = (v: Instance[] | null) => { drafts.current.instances = v; setInstState(v); };
@@ -839,6 +796,8 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
   const instDraft = instances ?? info.instances;
   const curVf = () => drafts.current.variableFonts ?? info.variableFonts;
   const vfDraft = variableFonts ?? info.variableFonts;
+  // Unapplied entries and a search keep the settings in view.
+  const variableOpen = showVariable || !!variableFonts || !!settingsFilter.trim();
   // The Styles page saves at once. The draft holds the newest list meanwhile,
   // so a second change made before the first is saved builds on it.
   const commitInstances = async (next: Instance[]) => {
@@ -880,6 +839,11 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
   const counts: Partial<Record<string, number>> = {
     masters: info.masters.length,
     exports: info.instances.length + info.variableFonts.length,
+  };
+
+  const countNames: Partial<Record<string, string>> = {
+    masters: tn(info.masters.length, "{n} master", "{n} masters"),
+    exports: counts.exports ? tn(counts.exports, "{n} style", "{n} styles") : undefined,
   };
 
   const pages = (ids?: readonly string[]) => {
@@ -1006,6 +970,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
 
   return (
     <FieldError.Provider value={onError}>
+    <FontFrame.Provider value={{ slot: narrow || settingsFilter.trim() ? null : slot, page }}>
     <div className="fontinfo is-new">
       <nav className="fi-nav" aria-label={t("Font settings sections")}>
         <h1 className="fi-title">{t("Font")}</h1>
@@ -1015,16 +980,16 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
         </label>
         {navGroups().map((set) => (
           <Fragment key={set?.label ?? "all"}>
-            {set && <span className="k-overline muted">{set.label}</span>}
-            {pages(set?.ids).map(({ id, label, count }) => (
+            {set && <span className="fi-set k-caption muted">{set.label}</span>}
+            {pages(set?.ids).map(({ id, label }) => (
               <button key={id} type="button" className={`list-item${page === id && !settingsFilter.trim() ? " is-selected" : ""}`} aria-current={page === id ? "page" : undefined}
-                onClick={() => { setGroup(id); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}>
+                title={countNames[id]} onClick={() => { setGroup(id); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}>
                 <span>{label}</span>
-                {count ? <span className="list-meta">{count}</span> : null}
               </button>
             ))}
           </Fragment>
         ))}
+        <p className="fi-foot k-caption muted">{t("Every setting can be found by typing its name.")}</p>
       </nav>
       <div className="fontinfo-scroll" ref={scrollRef} data-show={settingsFilter.trim() ? "all" : page}>
         {(info.warnings.length > 0 || info.incompatible > 0) && (
@@ -1040,14 +1005,47 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
             <p className="k-body">{t("No setting in this font matches “{query}”.", { query: settingsFilter.trim() })}</p>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSettingsFilter("")}>{t("Show the page")}</button>
           </div>
-        <DetailsPage info={info} apply={apply} />
+        <FontHead id="fp-general" group="general" title={t("Details")} subtitle={t("What people see in their font menu")} />
+        <DetailsPage info={info} apply={apply} searching={!!settingsFilter.trim()} />
 
-        <MetricsPage info={info} apply={apply} version={version} together={together} onTogether={setTogether}
+        <MetricsPage info={info} apply={apply} version={version} together={together} onTogether={setTogether} searching={!!settingsFilter.trim()}
           onMore={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />
 
-        <TechHead masters={info.masters} onMasters={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />
-        {(!simple || !!info.cid) && <CidSection info={info} apply={apply} group="tech" />}
+        {(page === "general" || !!settingsFilter.trim()) && <DetailsAside info={info} apply={apply} version={version} searching={!!settingsFilter.trim()} onError={onError} />}
 
+        <TechPage info={info} apply={apply} onError={onError} searching={!!settingsFilter.trim()} onSmallSizes={onSmallSizes}
+          onMasters={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}
+          manual={<TtSettings params={info.customParameters} masters={info.masters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />}
+          familyZones={<div className="fi-hint-editor"><TtZoneEditor masterId="" zones={info.ttFamilyZones} extras={false} masters={info.masters} apply={apply} /></div>}
+          cid={(!simple || !!info.cid) && <CidSection info={info} apply={apply} group="tech" searching={!!settingsFilter.trim()} />}
+          params={<>
+            <ParamsTable bare params={info.customParameters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />
+            {(info.os2Warnings ?? []).length > 0 && (
+              <ul className="notice notice-warning k-label fi-param-warnings">
+                {info.os2Warnings!.map((w) => <li key={w}>{translateMessage(w)}</li>)}
+              </ul>
+            )}
+          </>}
+          onCopy={() => copyParams(info.customParameters)}
+          onPaste={() => pasteParams(info.customParameters, (list) => apply(() => backend.setCustomParameters(list)))}
+          paramAdders={<>
+            <AddOs2Param list={info.customParameters} onChange={(list) => apply(() => backend.setCustomParameters(list))} />
+            <select className="metric-input fi-param-add" aria-label={t("Add an export switch")} value=""
+              onChange={(e) => {
+                const [name, value] = e.target.value.split("|");
+                if (name) apply(() => backend.setCustomParameters([...info.customParameters, { name, value }]));
+              }}>
+              <option value="">{t("Add export switch…")}</option>
+              <option value="Export sbix Table|0">{t("Export sbix Table (off: leave sbix out)")}</option>
+              <option value="SBIX to SVG|128">{t("SBIX to SVG (pixel size)")}</option>
+              <option value="Color Layers to SVG|1">{t("Color Layers to SVG")}</option>
+              <option value="Export COLR Table|0">{t("Export COLR Table (off: leave colour out)")}</option>
+              <option value="Color Palette for CPAL|1">{t("Color Palette for CPAL (number, from 0)")}</option>
+              <option value="Color Palette for SVG|1">{t("Color Palette for SVG (number, from 0)")}</option>
+            </select>
+          </>} />
+
+        <FontHead id="fp-masters" group="masters" title={t("Masters and axes")} />
         <section className="fi-section" data-group="masters" aria-labelledby="fi-axes">
           <div className="fi-head">
             <h2 id="fi-axes" className="k-subtitle">{t("Axes")}</h2>
@@ -1482,21 +1480,26 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
         <StylesPage info={info} list={instDraft} picked={picked} onPick={setPicked} onChange={commitInstances} version={version}
             onAsMaster={(it) => apply(() => backend.addMasterAtInstance(it.name, it.location))} onGenerate={onGenerateInstances}
             onAxes={() => { setGroup("axes"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}
-            expert={instanceEditor} />
+            expert={instanceEditor} searching={!!settingsFilter.trim()} />
 
-        <section className="fi-section" data-group="exports" aria-labelledby="fi-variable">
-          <div className="fi-head">
-            <h2 id="fi-variable" className="k-subtitle">{t("Variable fonts")}</h2>
+        <section className="fi-section fs-variable" data-group="exports" aria-labelledby="fi-variable">
+          <h3 id="fi-variable" className="k-subtitle">{t("Variable font")}</h3>
+          <div className="fs-variable-row">
+            <div>
+              <p className="k-body-strong">{info.axes.every((a) => a.tag === "wght") ? t("One file with every weight in between") : t("One file with every style in between")}</p>
+              <p className="k-caption muted">{info.axes.length
+                ? t("{range}. Good for websites.", { range: info.axes.map((a) => t("{name} {min} to {max}", { name: a.name, min: a.min, max: a.max })).join(", ") })
+                : t("Add a weight axis first")}</p>
+            </div>
             <span className="spacer" />
-            <button className="btn btn-secondary btn-sm" disabled={info.axes.length === 0} title={info.axes.length === 0 ? t("Add an axis first") : undefined}
-              onClick={() => { const n = curVf().length + 1; setVariableFonts([...curVf(), { name: t("Variable font {n}", { n }), fileName: `${info.familyName.replace(/\s+/g, "")}-${n}`, axes: [], glyphs: [] }]); }}>
-              <AddIcon size={14} /> {t("Add variable font")}
-            </button>
+            <Switch label={t("Make it")} checked={makeVariable && info.axes.length > 0} disabled={info.axes.length === 0} onChange={setMakeVariable} />
+            <button type="button" className="btn btn-secondary btn-sm" disabled={info.axes.length === 0} aria-expanded={variableOpen}
+              onClick={() => setShowVariable((s) => !s)}>{t("Settings")}</button>
           </div>
-          <p className="k-caption muted">{t("Extra variable fonts built from this family. Each keeps a range of the axes and a set of glyphs; export writes one file per entry.")}</p>
-          {vfDraft.length === 0 ? (
+          {variableOpen && (vfDraft.length === 0 ? (
             <p className="k-caption muted">{t("No extra variable fonts. Export builds one variable font covering every axis.")}</p>
-          ) : vfDraft.map((vf, i) => {
+          ) : <p className="k-caption muted">{t("Extra variable fonts built from this family. Each keeps a range of the axes and a set of glyphs; export writes one file per entry.")}</p>)}
+          {variableOpen && vfDraft.map((vf, i) => {
             const patch = (p: Partial<VariableFontSetting>) => setVariableFonts(curVf().map((x, j) => (j === i ? { ...x, ...p } : x)));
             const setRange = (tag: string, field: "min" | "max", v: string) => {
               const val = v.trim() === "" ? null : num(v);
@@ -1603,6 +1606,14 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
             </div>
             );
           })}
+          <button type="button" className="btn btn-sm fs-another" disabled={info.axes.length === 0} title={info.axes.length === 0 ? t("Add an axis first") : undefined}
+            onClick={() => {
+              setShowVariable(true);
+              const entry = (n: number) => ({ name: t("Variable font {n}", { n }), fileName: `${info.familyName.replace(/\s+/g, "")}-${n}`, axes: [], glyphs: [] });
+              // Entries replace the one of every axis, so the first "another" keeps that too.
+              const have = curVf().length ? curVf() : [entry(1)];
+              setVariableFonts([...have, entry(have.length + 1)]);
+            }}>{t("+ Another variable font")}</button>
           {variableFonts && (
             <div className="fi-actions">
               <span className="spacer" />
@@ -1615,9 +1626,9 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
         <div className="fi-group-wrap" data-group="features"><FeaturesSection version={version} onChanged={onChanged} onError={onError}
           cards={{ masterId: info.masters[0]?.id ?? "", unitsPerEm: info.unitsPerEm, onImport: onImportFeatures, find: settingsFilter, onLoaded: refilter }} /></div>
 
+        <FontHead id="fi-order" group="order" title={t("Glyph order")} />
         <section className="fi-section" data-group="order" aria-labelledby="fi-order">
           <div className="fi-head">
-            <h2 id="fi-order" className="k-subtitle">{t("Glyph order")}</h2>
             <span className="k-caption muted">{t("The order glyphs export in. One name per line; .notdef is always first.")}</span>
           </div>
           <textarea
@@ -1640,288 +1651,46 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
           )}
         </section>
 
+        <FontHead id="fi-notes" group="notes" title={t("Notes")} />
         <section className="fi-section" data-group="notes" aria-labelledby="fi-notes">
           <div className="fi-head">
-            <h2 id="fi-notes" className="k-subtitle">{t("Notes")}</h2>
-            <span className="k-caption muted">{t("Saved with the font, never exported. Markdown: # headings, **bold**, _italic_, - lists, [links](https://…).")}</span>
-            <span className="spacer" />
-            <div className="segmented" role="group" aria-label={t("Notes view")}>
-              <button type="button" className={`segment${!notesPreview ? " is-selected" : ""}`} aria-pressed={!notesPreview} onClick={() => setNotesPreview(false)}>{t("Edit")}</button>
-              <button type="button" className={`segment${notesPreview ? " is-selected" : ""}`} aria-pressed={notesPreview} onClick={() => setNotesPreview(true)}>{t("Preview")}</button>
-            </div>
+            {page === "general" && <h3 className="k-subtitle">{t("Notes to yourself")}</h3>}
+            {page !== "general" && (
+              <>
+                <span className="k-caption muted">{t("Saved with the font, never exported. Markdown: # headings, **bold**, _italic_, - lists, [links](https://…).")}</span>
+                <span className="spacer" />
+                <Segmented label={t("Notes view")} value={notesPreview ? "preview" : "edit"} onChange={(v) => setNotesPreview(v === "preview")}
+                  options={[{ value: "edit", label: t("Edit") }, { value: "preview", label: t("Preview") }]} />
+              </>
+            )}
           </div>
-          {notesPreview ? (info.notes.trim() ? <NotesPreview text={info.notes} /> : <p className="k-caption muted">{t("No notes yet.")}</p>) : <textarea
+          {notesPreview && page !== "general" ? (info.notes.trim() ? <NotesPreview text={info.notes} /> : <p className="k-caption muted">{t("No notes yet.")}</p>) : <textarea
             className="notes-area"
             aria-label={t("Notes")}
             defaultValue={info.notes}
             key={info.notes}
-            placeholder={t("Notes to yourself about this font.")}
+            placeholder={page === "general" ? t("Saved with the font, never exported") : t("Notes to yourself about this font.")}
             onBlur={(e) => { const v = e.currentTarget.value; if (v !== info.notes) apply(() => backend.setNotes(v)); }}
             onKeyDown={(e) => { if (e.key === "Escape") { e.currentTarget.value = info.notes; e.currentTarget.blur(); } }}
           />}
         </section>
 
-        <section className="fi-section" data-group="tech" aria-labelledby="fi-params">
-          <div className="fi-head">
-            <h2 id="fi-params" className="k-subtitle">{t("Custom parameters")}</h2>
-            <span className="k-caption muted">{t("Settings from a Glyphs source. They're kept with the font and written back by Save As .glyphs. Kernest applies the OS/2 and post table ones (fsType, panose, unicodeRanges, codePageRanges, isFixedPitch, strikeout, subscript and superscript), Export sbix Table, SBIX to SVG, Color Layers to SVG, Export COLR Table, Color Palette for CPAL and Color Palette for SVG when it exports; it keeps the others without using them. Masters can have their own under Masters › Parameters.")}</span>
-            <span className="spacer" />
-            <AddOs2Param list={info.customParameters} onChange={(list) => apply(() => backend.setCustomParameters(list))} />
-            <select className="metric-input fi-param-add" aria-label={t("Add an export switch")} value=""
-              onChange={(e) => {
-                const [name, value] = e.target.value.split("|");
-                if (name) apply(() => backend.setCustomParameters([...info.customParameters, { name, value }]));
-              }}>
-              <option value="">{t("Add export switch…")}</option>
-              <option value="Export sbix Table|0">{t("Export sbix Table (off: leave sbix out)")}</option>
-              <option value="SBIX to SVG|128">{t("SBIX to SVG (pixel size)")}</option>
-              <option value="Color Layers to SVG|1">{t("Color Layers to SVG")}</option>
-              <option value="Export COLR Table|0">{t("Export COLR Table (off: leave colour out)")}</option>
-              <option value="Color Palette for CPAL|1">{t("Color Palette for CPAL (number, from 0)")}</option>
-              <option value="Color Palette for SVG|1">{t("Color Palette for SVG (number, from 0)")}</option>
-            </select>
-            <button className="btn btn-secondary btn-sm" onClick={() => apply(() => backend.setCustomParameters([...info.customParameters, { name: t("New parameter"), value: "1" }]))}>
-              <AddIcon size={14} /> {t("Add parameter")}
-            </button>
-          </div>
-          {info.customParameters.length === 0 && (
-            <p className="k-caption muted">{t("None yet. Add one above, paste copied parameters below, or import a Glyphs file that has them.")}</p>
-          )}
-          <ParamsTable params={info.customParameters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />
-          {(info.os2Warnings ?? []).length > 0 && (
-            <ul className="notice notice-warning k-label fi-param-warnings">
-              {info.os2Warnings!.map((w) => <li key={w}>{translateMessage(w)}</li>)}
-            </ul>
-          )}
-        </section>
-
-        <section className="fi-section" data-group="tech" aria-labelledby="fi-hinting">
-          <div className="fi-head">
-            <h2 id="fi-hinting" className="k-subtitle">{t("Hinting")}</h2>
-            <span className="k-caption muted">{t("TrueType autohinting on export (TTF and WOFF2). Turn it on from the Export screen.")}</span>
-          </div>
-          <div className="fi-row">
-            {([
-              ["rangeMin", "Smallest size (px)", "Hinting starts at this many pixels per em"],
-              ["rangeMax", "Largest size (px)", "Above this size the font isn't hinted"],
-              ["increaseXHeight", "Increase x-height up to (px)", "Rounds the x-height up at small sizes for legibility; 0 is off"],
-            ] as const).map(([key, en, hintEn]) => { const label = t(en), hint = t(hintEn); return (
-              <label key={key} className="info-field" title={hint}><span className="k-caption muted">{label}</span>
-                <Field label={label} value={info.hinting[key]} onCommit={(v) => {
-                  const n = num(v);
-                  if (!Number.isInteger(n)) { onError(t("{name}: enter a whole number.", { name: label })); return false; }
-                  return apply(() => backend.setHinting({ ...info.hinting, [key]: n }));
-                }} />
-              </label>
-            ); })}
-            <label className="check-row" title={t("Hint accented letters and other composites as whole glyphs, not through their components")}>
-              <input type="checkbox" checked={info.hinting.hintComposites}
-                onChange={(e) => apply(() => backend.setHinting({ ...info.hinting, hintComposites: e.target.checked }))} />
-              <span className="k-body">{t("Hint composites as whole glyphs")}</span>
-            </label>
-          </div>
-          {(() => {
-            const h = info.hinting;
-            const setH = (p: Partial<Hinting>) => apply(() => backend.setHinting({ ...h, ...p }));
-            const optNum = (key: "hintingLimit" | "fallbackStemWidth", label: string) => (v: string) => {
-              if (v.trim() === "") return setH({ [key]: undefined });
-              const n = Number(v);
-              if (!Number.isInteger(n) || n < 0 || n > 65535) { onError(t("{name}: enter a whole number.", { name: label })); return false; }
-              return setH({ [key]: n });
-            };
-            const text = (key: "stemWidthMode" | "defaultScript" | "fallbackScript" | "xHeightSnappingExceptions") => (v: string) => setH({ [key]: v.trim() === "" ? undefined : v.trim() });
-            const more = [h.hintingLimit, h.fallbackStemWidth, h.stemWidthMode, h.defaultScript, h.fallbackScript, h.xHeightSnappingExceptions].filter((x) => x != null).length
-              + [h.windowsCompatibility, h.symbol, h.adjustSubglyphs, h.fallbackScaling, h.ttfaTable, h.noInfo].filter(Boolean).length;
-            return (
-              <details className="fi-processing fi-autohint-more">
-                <summary className="k-caption">{more > 0 ? tn(more, "More autohint options ({n} set)", "More autohint options ({n} set)", { n: more }) : t("More autohint options")}</summary>
-                <div className="fi-row">
-                  <label className="info-field" title={t("Above this size no hinting instructions run at all (-G). 0 means no limit.")}><span className="k-caption muted">{t("Hinting limit (px)")}</span>
-                    <Field label={t("Hinting limit (px)")} value={h.hintingLimit ?? ""} placeholder="200" onCommit={optNum("hintingLimit", t("Hinting limit (px)"))} />
-                  </label>
-                  <label className="info-field" title={t("Stem width for glyphs the autohinter can't measure (-H). Empty uses the default master's first horizontal stem.")}><span className="k-caption muted">{t("Fallback stem width")}</span>
-                    <Field label={t("Fallback stem width")} value={h.fallbackStemWidth ?? ""} width={96} placeholder={t("From stems")} onCommit={optNum("fallbackStemWidth", t("Fallback stem width"))} />
-                  </label>
-                  <label className="info-field" title={t("Three letters for grayscale, GDI ClearType and DirectWrite ClearType: n natural, q quantized, s strong (-a). Kernest's autohinter always uses qsq.")}><span className="k-caption muted">{t("Stem width mode")}</span>
-                    <Field label={t("Stem width mode")} value={h.stemWidthMode ?? ""} placeholder={TTFA_DEFAULTS.stemWidthMode} numeric={false} onCommit={text("stemWidthMode")} />
-                  </label>
-                  <label className="info-field" title={t("The script whose rules hint glyphs no script covers (-D).")}><span className="k-caption muted">{t("Default script")}</span>
-                    <Field label={t("Default script")} value={h.defaultScript ?? ""} placeholder={TTFA_DEFAULTS.defaultScript} numeric={false} onCommit={text("defaultScript")} />
-                  </label>
-                  <label className="info-field" title={t("The script used for glyphs no script rules cover (-f). Empty leaves them unhinted.")}><span className="k-caption muted">{t("Fallback script")}</span>
-                    <Field label={t("Fallback script")} value={h.fallbackScript ?? ""} placeholder={TTFA_DEFAULTS.fallbackScript} numeric={false} onCommit={text("fallbackScript")} />
-                  </label>
-                  <label className="info-field" title={t("Sizes where the x-height isn't snapped, such as 8-12, 15 (-X). Empty lets Kernest pick them from the x-height zone.")}><span className="k-caption muted">{t("X-height snapping exceptions")}</span>
-                    <Field label={t("X-height snapping exceptions")} value={h.xHeightSnappingExceptions ?? ""} width={140} placeholder={t("Automatic")} numeric={false} onCommit={text("xHeightSnappingExceptions")} />
-                  </label>
-                </div>
-                <div className="fi-row">
-                  {([
-                    ["windowsCompatibility", "Windows compatibility", "Adds zones for usWinAscent and usWinDescent so nothing is clipped on Windows (-W)"],
-                    ["symbol", "Symbol font", "Hints the font without script rules (-s)"],
-                    ["adjustSubglyphs", "Adjust components", "Lets the hinter move the components of composite glyphs (-p)"],
-                    ["fallbackScaling", "Fallback scaling", "Scales glyphs of the fallback script instead of hinting them (-S)"],
-                    ["ttfaTable", "TTFA table", "Adds a table that records the autohint options used (-t)"],
-                    ["noInfo", "No version info", "Leaves the autohinter's details out of the version string (-n)"],
-                  ] as const).map(([key, en, hintEn]) => (
-                    <label key={key} className="check-row" title={t(hintEn)}>
-                      <input type="checkbox" checked={h[key] === true} onChange={(e) => setH({ [key]: e.target.checked || undefined })} />
-                      <span className="k-body">{t(en)}</span>
-                    </label>
-                  ))}
-                </div>
-              </details>
-            );
-          })()}
-          <h3 className="k-label fi-sub">{t("Tables")}</h3>
-          <label className="check-row" title={t("Adds a legacy kern table with the kerning as glyph pairs to static fonts, for apps that don't read GPOS kerning (Export kern Table). Variable fonts never get one.")}>
-            <input type="checkbox" checked={info.exportKernTable} onChange={(e) => apply(() => backend.setExportKernTable(e.target.checked))} />
-            <span className="k-body">{t("Export kern table")}</span>
-            <span className="k-caption muted">{t("for older apps; static fonts only")}</span>
-          </label>
-          <h3 className="k-label fi-sub">{t("gasp table")}</h3>
-          <p className="k-caption muted">{t("How TrueType exports are rendered at each size range (gasp Table). It replaces the autohinter's own table.")}</p>
-          <GaspEditor gasp={info.gasp} onApply={(gasp) => apply(() => backend.setGasp(gasp))} />
-          <h3 className="k-label fi-sub">{t("PostScript hints")}</h3>
-          <div className="fi-row">
-            {([
-              ["blueScale", "Blue scale", "How strongly overshoots are kept at small sizes; 0.039625 is the usual value"],
-              ["blueShift", "Blue shift", "How far an overshoot must reach past a zone to stay visible"],
-              ["blueFuzz", "Blue fuzz", "Extra reach around each zone when matching edges"],
-            ] as const).map(([key, en, hintEn]) => { const label = t(en), hint = t(hintEn); return (
-              <label key={key} className="info-field" title={hint}><span className="k-caption muted">{label}</span>
-                <Field label={label} value={info.psHinting[key]} onCommit={(v) => apply(() => backend.setPsHinting({ ...info.psHinting, [key]: num(v) }))} />
-              </label>
-            ); })}
-          </div>
-          <div className="fi-row">
-            {([
-              ["familyBlues", "Family blues", "The family's top zones and baseline as bottom, top pairs, such as -10, 0, 700, 710. All styles then round them alike at small sizes."],
-              ["familyOtherBlues", "Family other blues", "The family's zones below the baseline as bottom, top pairs."],
-              ["stemSnapH", "Stem snap H", "Horizontal stem widths for StemSnapH. Empty uses the masters' horizontal stems, or measures them from the glyphs."],
-              ["stemSnapV", "Stem snap V", "Vertical stem widths for StemSnapV. Empty uses the masters' vertical stems, or measures them from the glyphs."],
-            ] as const).map(([key, en, hintEn]) => { const label = t(en); return (
-              <label key={key} className="info-field" title={t(hintEn)}><span className="k-caption muted">{label}</span>
-                <Field label={label} value={(info.psHinting[key] ?? []).join(", ")} width={150} numeric={false} placeholder={key.startsWith("stem") ? t("From stems") : ""} onCommit={(v) => {
-                  const list = numberList(v);
-                  if (!list) { onError(t("{name}: enter numbers separated by commas.", { name: label })); return false; }
-                  return apply(() => backend.setPsHinting({ ...info.psHinting, [key]: list.length ? list : undefined }));
-                }} />
-              </label>
-            ); })}
-          </div>
-          <label className="check-row" title={t("Writes pairs of shallow curves, at most 20 units deep (such as cupped serifs), as flex hints, so they flatten at small sizes. OTF exports only.")}>
-            <input type="checkbox" checked={!!info.psHinting.flex} onChange={(e) => apply(() => backend.setPsHinting({ ...info.psHinting, flex: e.target.checked || undefined }))} />
-            <span className="k-body">{t("Flex hints")}</span>
-            <span className="k-caption muted">{t("shallow curves in OTF exports")}</span>
-          </label>
-          <h3 className="k-label fi-sub">{t("Manual TrueType hinting")}</h3>
-          <p className="k-caption muted">{t("Settings for the hints made with the TrueType Instructor. A master or an export style can set its own as custom parameters.")}</p>
-          <TtSettings params={info.customParameters} masters={info.masters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />
-          <div className="fi-hint-editor">
-            <h3 className="k-body-strong">{t("Family zones")}</h3>
-            <p className="k-caption muted">{t("Used by every style up to the size set above, so the family lines up at small sizes. Give as many zones as each master has, in the same order.")}</p>
-            <TtZoneEditor masterId="" zones={info.ttFamilyZones} extras={false} masters={info.masters} apply={apply} />
-          </div>
-          <h3 className="k-label fi-sub">{t("Control instructions")}</h3>
-          <p className="k-caption muted">{t("TTFAutohint control instructions, applied when exporting TrueType. One instruction per line.")}</p>
-          <textarea
-            className="notes-area control-area"
-            aria-label={t("Control instructions")}
-            spellCheck={false}
-            defaultValue={info.controlInstructions}
-            key={info.controlInstructions}
-            placeholder={t("e.g. H point 0 yshift 0.5 @ 12")}
-            onBlur={(e) => { const v = e.currentTarget.value; if (v !== info.controlInstructions) apply(() => backend.setControlInstructions(v)); }}
-            onKeyDown={(e) => { if (e.key === "Escape") { e.currentTarget.value = info.controlInstructions; e.currentTarget.blur(); } }}
-          />
-          <p className="k-caption muted">{t("Zones and stems under Masters guide PostScript hinting. For TrueType, ttfautohint ignores manual zones it can't use.")}</p>
-        </section>
-
-        <section className="fi-section" data-group="tech" aria-labelledby="fi-grid">
-          <div className="fi-head">
-            <h2 id="fi-grid" className="k-subtitle">{t("Grid")}</h2>
-            <span className="k-caption muted">{t("Snap points to a grid while drawing and dragging. Spacing 0 turns the grid off.")}</span>
-          </div>
-          <div className="fi-row">
-            <label className="info-field" title={t("Distance between grid lines, in font units")}>
-              <span className="k-caption muted">{t("Spacing")}</span>
-              <Field label={t("Spacing")} value={info.grid?.spacing ?? 0} onCommit={(v) => {
-                const n = num(v);
-                if (!Number.isInteger(n) || n < 0 || n > 65535) { onError(t("{name}: enter a whole number.", { name: t("Spacing") })); return false; }
-                return apply(() => backend.setGrid({ spacing: n, subdivision: info.grid?.subdivision || 1 }));
-              }} />
-            </label>
-            <label className="info-field" title={t("Snap steps between two grid lines")}>
-              <span className="k-caption muted">{t("Subdivision")}</span>
-              <Field label={t("Subdivision")} value={info.grid?.subdivision ?? 1} onCommit={(v) => {
-                const n = num(v);
-                if (!Number.isInteger(n) || n < 0 || n > 65535) { onError(t("{name}: enter a whole number.", { name: t("Subdivision") })); return false; }
-                return apply(() => backend.setGrid({ spacing: info.grid?.spacing ?? 0, subdivision: n }));
-              }} />
-            </label>
-          </div>
-        </section>
-
-        <section className="fi-section" data-group="tech" aria-labelledby="fi-keys">
-          <div className="fi-head">
-            <h2 id="fi-keys" className="k-subtitle">{t("Keyboard increments")}</h2>
-            <span className="k-caption muted">{t("How far the arrow keys move a selection in the edit view, in font units.")}</span>
-          </div>
-          <div className="fi-row">
-            {([["small", t("Arrow keys")], ["big", t("With Shift")], ["huge", t("With Ctrl")]] as const).map(([key, label]) => (
-              <label key={key} className="info-field">
-                <span className="k-caption muted">{label}</span>
-                <Field label={t("Keyboard increment: {which}", { which: label })} value={info.keyboardIncrements[key]} onCommit={(v) => {
-                  const n = num(v);
-                  if (!Number.isFinite(n) || n <= 0 || n > 10000) { onError(t("{name}: enter a number above 0, up to 10000.", { name: label })); return false; }
-                  return apply(() => backend.setKeyboardIncrements({ ...info.keyboardIncrements, [key]: n }));
-                }} />
-              </label>
-            ))}
-          </div>
-        </section>
-
-        <section className="fi-section" data-group="tech" aria-labelledby="fi-switches">
-          <div className="fi-head">
-            <h2 id="fi-switches" className="k-subtitle">{t("Components and names")}</h2>
-          </div>
-          <label className="check-row check-row-wrap">
-            <input type="checkbox" checked={info.disablesAutomaticAlignment} onChange={(e) => apply(() => backend.setOtherSwitches(e.target.checked, info.disablesNiceNames))} />
-            <span className="k-body">{t("Disable automatic alignment")}</span>
-            <span className="k-caption muted">{t("New components are placed by hand, not by their anchors. Components already in the font keep their own setting.")}</span>
-          </label>
-          <label className="check-row check-row-wrap">
-            <input type="checkbox" checked={info.disablesNiceNames} onChange={(e) => apply(() => backend.setOtherSwitches(info.disablesAutomaticAlignment, e.target.checked))} />
-            <span className="k-body">{t("Disable nice names")}</span>
-            <span className="k-caption muted">{t("Exported fonts keep these glyph names; production names aren't used.")}</span>
-          </label>
-        </section>
-
-        <section className="fi-section" data-group="tech" aria-labelledby="fi-glyphs-version">
-          <div className="fi-head">
-            <h2 id="fi-glyphs-version" className="k-subtitle">{t(".glyphs format")}</h2>
-            <span className="k-caption muted">{t("The version .glyphs files are saved in. Saving warns about anything the version can't hold.")}</span>
-          </div>
-          <label className="info-field">
-            <span className="k-caption muted">{t("Format version")}</span>
-            <select className="select" value={info.glyphsVersion} onChange={(e) => apply(() => backend.setGlyphsVersion(Number(e.target.value)))}>
-              <option value={4}>{t("Glyphs {n}", { n: 4 })}</option>
-              <option value={3}>{t("Glyphs {n}", { n: 3 })}</option>
-              <option value={2}>{t("Glyphs {n}", { n: 2 })}</option>
-            </select>
-          </label>
-        </section>
-
         <ColoursPage info={info} glyphs={glyphs} onSave={(palettes) => apply(() => backend.setPalettes(palettes))} perMaster={perMaster}
-            cell={(value, label, onCommit) => <ColorCell value={value} label={label} onCommit={onCommit} />} />
+            onPerMaster={async (on) => {
+              for (const m of info.masters) {
+                if (!(await apply(() => backend.setMasterPalettes(m.id, on ? info.palettes.map((p) => [...p]) : null)))) return;
+              }
+            }}
+            onParameters={(list) => apply(() => backend.setCustomParameters(list))} onAddColour={onAddColour}
+            cell={(value, label, onCommit) => <ColorCell value={value} label={label} tag={t("Hex")} onCommit={onCommit} />} />
       </div>
-      {page === "general" && !settingsFilter.trim() && <DetailsAside info={info} version={version} onError={onError} />}
+      <div className="fp-slot" ref={setSlot} />
     </div>
     {foreign && (
       <ForeignMasterDialog path={foreign.path} previews={foreign.previews} axes={info.axes}
         onCancel={() => setForeign(null)} onAdd={addForeign} />
     )}
+    </FontFrame.Provider>
     </FieldError.Provider>
   );
 }

@@ -195,6 +195,7 @@ fn main() {
             features::features,
             features::set_features,
             features::set_automatic_features,
+            features::set_built_in_feature,
             features::update_features,
             features::set_feature_order,
             features::feature_snippets,

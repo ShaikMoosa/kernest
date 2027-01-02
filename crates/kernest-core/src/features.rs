@@ -893,6 +893,19 @@ pub fn set_automatic(font: &mut Font, automatic: BTreeSet<String>) {
     settings.automatic = automatic;
 }
 
+/// Switches the kerning or the accent positioning written at export on or off
+/// (Font › Features). Other tags are left alone.
+pub fn set_built_in(font: &mut Font, tag: &str, on: bool) {
+    if tag != "kern" && tag != "mark" {
+        return;
+    }
+    if on {
+        font.feature_settings.off.remove(tag);
+    } else {
+        font.feature_settings.off.insert(tag.to_string());
+    }
+}
+
 /// The available automatic features that are neither on nor switched off: what
 /// Update would add.
 pub fn pending(font: &Font) -> Vec<String> {
@@ -1474,6 +1487,18 @@ mod tests {
         on.insert("ss01".to_string());
         set_automatic(&mut f, on);
         assert!(f.feature_settings.off.is_empty());
+    }
+
+    #[test]
+    fn kerning_and_accents_stay_off_through_update() {
+        let mut f = font_with(&["a", "a.ss01"]);
+        set_built_in(&mut f, "kern", false);
+        set_built_in(&mut f, "ss01", false);
+        update(&mut f);
+        set_automatic(&mut f, ["ss01".to_string()].into());
+        assert!(f.feature_settings.off.contains("kern"));
+        set_built_in(&mut f, "kern", true);
+        assert!(!f.feature_settings.off.contains("kern"));
     }
 
     #[test]

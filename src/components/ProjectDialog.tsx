@@ -213,7 +213,7 @@ export function ProjectDialog({ view, onChange, onClose }: Props) {
                     onChange={(e) => { const v = classValue(e.target.value); if (v !== null) edit({ widthClass: v }, false); }} onBlur={() => commit(draft)} /></label>
                   <label className="field"><span className="k-caption muted">{t("Export Folder")}</span><input className="text-input" value={exportFolderOf(current.customParameters)} placeholder={t("A folder inside the export destination")} disabled={busy}
                     onChange={(e) => edit({ customParameters: withExportFolder(current.customParameters, e.target.value) }, false)} onBlur={() => commit(draft)} /></label>
-                  <p className="k-caption muted">{t("Other instance settings (naming, custom parameters, glyph changes) are kept as they are; edit them in the font's Font settings › Exports and use the font's instances again.")}</p>
+                  <p className="k-caption muted">{t("Other instance settings (naming, custom parameters, glyph changes) are kept as they are; edit them in the font's Font settings › Styles and use the font's instances again.")}</p>
                 </div>
               ) : <div className="project-editor" />}
             </div>

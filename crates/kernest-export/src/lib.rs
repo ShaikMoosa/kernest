@@ -33,7 +33,7 @@ use kernest_core::exportparams;
 use kernest_core::interpolate::{check_glyph, Interpolator};
 use kernest_core::kerning::pair_value;
 use kernest_core::{
-    structure, Font, Instance, KernDirection, KernPair, Layer, Master, Metrics, Shape,
+    structure, Font, Instance, KernDirection, KernPair, Layer, Master, Metrics, Shape, Sharpness,
 };
 use serde::Serialize;
 
@@ -257,7 +257,13 @@ fn compiled_order(bytes: &[u8], font: &Font) -> Option<Vec<String>> {
 /// Whether TrueType exports are to be hinted at all ("Export TrueType Hints").
 fn hints_wanted(font: &Font) -> bool {
     use kernest_core::ttparams;
-    ttparams::flag(&font.info.custom_parameters, ttparams::EXPORT_HINTS) != Some(false)
+    sharpness(font) != Some(Sharpness::Off)
+        && ttparams::flag(&font.info.custom_parameters, ttparams::EXPORT_HINTS) != Some(false)
+}
+
+/// The font's own small-size sharpness, if it has chosen one.
+fn sharpness(font: &Font) -> Option<Sharpness> {
+    font.info.hinting.as_ref().and_then(|h| h.sharpness)
 }
 
 /// The preview compile with the font's TrueType hinting applied, for the edit
@@ -279,7 +285,9 @@ pub fn hint_preview(
     // manual hints, which an autohinted export leaves out (SMO-499).
     let auto = match keep::restore(ttf, font, false)? {
         Some(own) => own.bytes,
-        None if tt::has_manual_hints(font) => ttf.to_vec(),
+        None if tt::has_manual_hints(font) || sharpness(font) == Some(Sharpness::ByHand) => {
+            ttf.to_vec()
+        }
         None => hint::autohint(
             ttf,
             &font.info.hinting.clone().unwrap_or_default(),
@@ -972,7 +980,7 @@ fn stand_in_name_warning(font: &Font) -> Option<String> {
             .filter(|_| !chosen)?;
         let name = cff::ps_font_name(family, style);
         Some(format!(
-            "\"{part}\" has no Latin letters, and a PostScript name can hold no others, so it was written as \"{name}\". To choose that name, write the family and style names in Latin letters and add your own with the globe button beside Family name, or set the instance's PostScript name in Font settings › Exports."
+            "\"{part}\" has no Latin letters, and a PostScript name can hold no others, so it was written as \"{name}\". To choose that name, write the family and style names in Latin letters and add your own under Name in other languages on Details, or set the instance's PostScript name in Font settings › Styles."
         ))
     })
 }
@@ -989,7 +997,7 @@ fn check_file_clashes(font: &Font, opts: &ExportOptions) -> Result<(), String> {
             let file = format!("{stem}.{ext}");
             if let Some((first, written)) = seen.get(&file.to_lowercase()) {
                 return Err(format!(
-                    "{first} and {who} would both be exported as {written}. Give one of them another style or family name in Font settings › Exports. Nothing was exported."
+                    "{first} and {who} would both be exported as {written}. Give one of them another style or family name in Font settings › Styles. Nothing was exported."
                 ));
             }
             seen.insert(file.to_lowercase(), (who, file));
@@ -1309,6 +1317,12 @@ fn build(
     opts: &ExportOptions,
     over: &exportparams::Overrides,
 ) -> Result<ExportReport, String> {
+    // The font's choice wins over the export's tick; a "manual" parameter still wins over both.
+    let mut opts = opts.clone();
+    if let Some(s) = sharpness(font) {
+        opts.autohint = s == Sharpness::Automatic && !over.manual;
+    }
+    let opts = &opts;
     std::fs::create_dir_all(&opts.out_dir)
         .map_err(|e| format!("could not create {}: {e}", opts.out_dir.display()))?;
     let tmp =
@@ -1638,7 +1652,7 @@ fn build(
                 report.warnings.push(note);
             }
         }
-        let tt = if !auto && (opts.ttf || opts.woff2 || opts.woff) {
+        let tt = if wanted && !auto && (opts.ttf || opts.woff2 || opts.woff) {
             match tt::add_manual_hints(&tt, source, location, layers, layers.is_none()) {
                 Ok(Some(h)) => {
                     report
@@ -2046,7 +2060,9 @@ fn build(
                     };
                     let bytes = localized_families(&mut report, style, local, bytes);
                     // "Export kern Table": a legacy kern table next to GPOS.
-                    let bytes = if font.info.export_kern_table {
+                    let bytes = if font.info.export_kern_table
+                        && !font.feature_settings.off.contains("kern")
+                    {
                         match kern::kern_table(&bytes, &ufo, &production_to_name) {
                             Ok(Some((table, dropped))) => {
                                 if dropped > 0 {
@@ -2225,7 +2241,7 @@ fn variable_otf(font: &Font, vf_ttf: &[u8], subroutines: bool) -> Result<Vec<u8>
 fn variable(font: &Font, tmp: &Path) -> Result<Vec<u8>, String> {
     if font.masters.len() < 2 || font.axes.is_empty() {
         return Err(
-            "needs at least two masters and an axis (Font settings › Axes and Masters).".into(),
+            "needs at least two masters and an axis (Font settings › Masters and axes).".into(),
         );
     }
     if let Some(w) = structure::warnings(font).into_iter().next() {
@@ -3055,6 +3071,58 @@ pub(crate) mod tests {
             .map(|i| types[usize::from(i.get())])
             .collect();
         (used, types.len())
+    }
+
+    #[test]
+    fn kerning_and_accents_switched_off_stay_out() {
+        let mut f = kernest_core::sample::sample_font();
+        // An accent to attach: a mark glyph and an anchor for it on H.
+        let mut acute = f.glyph("T").unwrap().clone();
+        acute.name = "acutecomb".into();
+        acute.unicodes = vec![kernest_core::Codepoint(0x301)];
+        acute.left_group = None;
+        acute.right_group = None;
+        f.glyphs.push(acute);
+        for g in &mut f.glyphs {
+            let anchor = match g.name.as_str() {
+                "H" => "top",
+                "acutecomb" => "_top",
+                _ => continue,
+            };
+            for layer in &mut g.layers {
+                layer.anchors.push(kernest_core::Anchor {
+                    name: anchor.into(),
+                    x: 100.0,
+                    y: 700.0,
+                });
+            }
+        }
+        let pairs = f.kerning.clone();
+        let positioned = |f: &Font| {
+            let out = tempfile::tempdir().unwrap();
+            let r = export(f, &ExportOptions::ttf(false, true, out.path())).unwrap();
+            assert!(r.problems.is_empty(), "{:?}", r.problems);
+            let bytes = std::fs::read(&r.files[0].path).unwrap();
+            let font = FontRef::new(&bytes).unwrap();
+            let Ok(gpos) = font.gpos() else {
+                return Vec::new();
+            };
+            let features = gpos.feature_list().unwrap();
+            features
+                .feature_records()
+                .iter()
+                .map(|r| r.feature_tag().to_string())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect()
+        };
+        assert_eq!(positioned(&f), ["kern", "mark"]);
+        f.feature_settings.off = ["kern".to_string()].into();
+        f.info.export_kern_table = true;
+        assert_eq!(positioned(&f), ["mark"]);
+        f.feature_settings.off = ["mark".to_string()].into();
+        assert_eq!(positioned(&f), ["kern"]);
+        assert_eq!(f.kerning, pairs, "the pairs stay in the font");
     }
 
     /// SMO-32: Font Info › Date goes into head.created; head.modified stays the

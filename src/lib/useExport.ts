@@ -1,7 +1,8 @@
+import { useVariableChoice } from "./exportChoice";
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { documentDir } from "@tauri-apps/api/path";
-import { backend, errorMessage, isTauri, type DocStatus, type ExportDestination, type ExportedFile, type ExportFormats, type ExportPreset, type ExportReport, type FontInfo, type UfoExportReport } from "./backend";
+import { DEFAULT_HINTING, backend, errorMessage, isTauri, type DocStatus, type ExportDestination, type ExportedFile, type ExportFormats, type ExportPreset, type ExportReport, type FontInfo, type Sharpness, type UfoExportReport } from "./backend";
 import { openExternal } from "./desktop";
 import { t, tn } from "./i18n";
 
@@ -45,6 +46,26 @@ function saveFormats(f: ExportFormats) {
   }
 }
 
+// Export's ticks are kept on this computer. Font tech shows two of them, so a
+// change in either place is told to the other.
+const FORMATS_EVENT = "kernest-export-formats";
+
+export function saveExportChoice(key: "autohint" | "afm", value: boolean) {
+  saveFormats({ ...loadFormats(), [key]: value });
+  window.dispatchEvent(new Event(FORMATS_EVENT));
+}
+
+/** Export's saved ticks, followed as they change. */
+export function useExportChoice(): ExportFormats {
+  const [saved, setSaved] = useState(loadFormats);
+  useEffect(() => {
+    const look = () => setSaved(loadFormats());
+    window.addEventListener(FORMATS_EVENT, look);
+    return () => window.removeEventListener(FORMATS_EVENT, look);
+  }, []);
+  return saved;
+}
+
 export const kb = (n: number) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`);
 export const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
@@ -78,10 +99,19 @@ interface Options {
 /** What the Export screen knows and does. */
 export function useExport({ fontPath, version, onChanged, onExported, variableAlone = false }: Options) {
   const [info, setInfo] = useState<FontInfo | null>(null);
-  const [variable, setVariable] = useState(true);
+  const [variable, setVariable] = useVariableChoice();
   const [statics, setStatics] = useState(true);
   const [formats, setFormats] = useState<ExportFormats>(loadFormats);
-  const setFormat = (k: keyof ExportFormats, v: boolean) => setFormats((f) => ({ ...f, [k]: v }));
+  const setFormat = (k: keyof ExportFormats, v: boolean) => {
+    setFormats((f) => ({ ...f, [k]: v }));
+    if (k === "autohint" || k === "afm") saveExportChoice(k, v);
+  };
+  // What Font tech changes while this screen is open.
+  useEffect(() => {
+    const look = () => setFormats((f) => { const { autohint, afm } = loadFormats(); return { ...f, autohint, afm }; });
+    window.addEventListener(FORMATS_EVENT, look);
+    return () => window.removeEventListener(FORMATS_EVENT, look);
+  }, []);
   const [dir, setDir] = useState(() => loadDir() || (fontPath ? fontPath.replace(/[\\/][^\\/]+$/, "") : ""));
   const [busy, setBusy] = useState(false);
   // SMO-465: the fonts open in other windows can be exported in the same run.
@@ -119,6 +149,22 @@ export function useExport({ fontPath, version, onChanged, onExported, variableAl
     backend.fontInfo().then(result => { if (!cancelled) setInfo(result); }, e => { if (!cancelled) setError(errorMessage(e)); });
     return () => { cancelled = true; };
   }, [version]);
+  /** Saved in the font, so it wins over this tick and every preset (D20). */
+  async function setSharpness(on: boolean) {
+    // Back on means what it was before: By hand or Automatic.
+    const key = `kernest.sharpnessBefore:${fontPath ?? ""}`;
+    let sharpness: Sharpness = on ? "automatic" : "off";
+    try {
+      if (!on) localStorage.setItem(key, info?.hinting?.sharpness ?? "automatic");
+      else if (localStorage.getItem(key) === "byHand") sharpness = "byHand";
+    } catch {
+      // A convenience only.
+    }
+    try {
+      const result = await backend.setHinting({ ...(info?.hinting ?? DEFAULT_HINTING), sharpness });
+      setInfo(result); onChanged(result.status);
+    } catch (e) { setError(errorMessage(e)); }
+  }
   function choosePreset(name: string) {
     setSelectedPreset(name); setPresetName(name); setError(null);
     const preset = info?.exportPresets.find(p => p.name === name);
@@ -290,7 +336,7 @@ export function useExport({ fontPath, version, onChanged, onExported, variableAl
 
   return {
     seen, reset, runSource, after,
-    info, others, everyFont, setEveryFont, variable, setVariable, statics, setStatics, formats, setFormat, setFormats,
+    setSharpness, info, others, everyFont, setEveryFont, variable, setVariable, statics, setStatics, formats, setFormat, setFormats,
     dir, setDir, setDirEdited, browse, busy, report, error, setError, installNote, destinations,
     selectedPreset, presetName, setPresetName, choosePreset, savePreset,
     allInstances, setAllInstances, selectedInstances, setSelectedInstances,

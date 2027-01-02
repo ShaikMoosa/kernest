@@ -639,6 +639,7 @@ test("a Chinese code page preset is added once and replaced by the next", async 
   await page.getByRole("button", { name: "Font tech" }).click();
   const add = page.locator('.tab-panel:not([hidden]) [data-group="tech"] select[aria-label="Add an OS/2 parameter"]');
   const value = page.locator('.tab-panel:not([hidden]) textarea[aria-label="codePageRanges value"]');
+  await page.locator('.tab-panel:not([hidden]) .ft-params summary').click();
   await add.selectOption("(1252, 936)");
   await eventually(async () => assert.equal(await value.inputValue(), "(1252, 936)"));
   await add.selectOption("(1252, 936, 950)");
@@ -1395,3 +1396,477 @@ test("the Draw views fit a narrow window", async () => {
   }
 });
 
+
+/** The Font screen with its sample made, on the Details page. */
+async function fontScreen(app) {
+  await openSample(app.page, app);
+  await SCREENS.find((s) => s.artboard === "FontDetails").open(app.page, app);
+}
+
+const fontNav = (page, name) => page.locator(".fi-nav button", { hasText: name }).first().click();
+
+test("every Font page has the drawn frame", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    const names = ["Details", "Heights and lines", "Styles", "Features", "Colour palettes", "Notes", "Font tech", "Glyph order", "Masters and axes"];
+    assert.deepEqual(await page.locator(".fi-nav button").allInnerTexts(), names);
+    await page.locator(".fi-nav").getByText("Every setting can be found by typing its name.").waitFor();
+    for (const name of names) {
+      await fontNav(page, name);
+      await eventually(async () => assert.equal(await page.locator(".fontinfo h2:visible").filter({ hasText: new RegExp(`^${name}$`) }).count(), 1, name));
+    }
+    // The panel stands at the window's edge, beside the cards.
+    const panel = page.locator(".fp-aside:visible");
+    for (const name of ["Details", "Styles", "Features", "Colour palettes"]) {
+      await fontNav(page, name);
+      await eventually(async () => {
+        const box = await panel.boundingBox();
+        assert.ok(Math.abs(box.x + box.width - 1440) <= 1 && box.width >= 295 && box.width <= 298, `${name}: ${JSON.stringify(box)}`);
+      });
+    }
+    // A search shows what is only in a panel, too.
+    await page.getByRole("textbox", { name: "Find a setting" }).fill("Bold Italic");
+    await page.locator(".fontinfo-scroll select[aria-label='Style link']").waitFor();
+    await page.getByRole("textbox", { name: "Find a setting" }).fill("");
+    // In a narrow window the panel goes under the cards, and nothing scrolls sideways.
+    await page.setViewportSize({ width: 1000, height: 700 });
+    for (const name of ["Details", "Styles", "Features", "Colour palettes"]) {
+      await fontNav(page, name);
+      await eventually(async () => {
+        assert.equal(await page.locator(".fontinfo-scroll .fp-aside:visible").count(), 1, name);
+        assert.equal(await page.locator(".fontinfo-scroll").evaluate((el) => el.scrollWidth - el.clientWidth), 0, `${name} scrolls sideways`);
+      });
+    }
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("Details is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    const main = page.locator(".fontinfo-scroll");
+    const info = () => app.invoke("font_info");
+    assert.deepEqual(await main.locator(".fi-section h3:visible").allInnerTexts(), ["Name", "People", "Licence", "Description", "Notes to yourself"]);
+    for (const label of ["Family name", "Version", "Released", "Designer", "Designer website", "Company", "Company website"]) await main.getByLabel(label, { exact: true }).waitFor();
+    await main.getByText("Name in other languages", { exact: true }).waitFor();
+    const top = async (label) => (await main.getByLabel(label, { exact: true }).boundingBox()).y;
+    assert.equal(await top("Designer"), await top("Designer website"), "People is two columns");
+    assert.equal(await main.locator("[aria-label='Units per em']:visible").count(), 0);
+
+    await main.getByRole("combobox", { name: "May be embedded in documents" }).selectOption({ label: "Preview and print only" });
+    await eventually(async () => assert.deepEqual((await info()).customParameters.find((p) => p.name === "fsType")?.value, "(2)"));
+
+    const licence = (name) => main.getByRole("group", { name: "Licence" }).getByRole("button", { name });
+    await licence("Open (OFL)").click();
+    await eventually(async () => assert.equal((await info()).names.licenseUrl, "https://openfontlicense.org"));
+    assert.match((await info()).names.license, /^This Font Software is licensed under the SIL Open Font License, Version 1\.1\./);
+    // The standard text goes without asking; the person's own does not.
+    await licence("Commercial").click();
+    await eventually(async () => assert.equal((await info()).names.license, ""));
+    await main.getByLabel("Licence text", { exact: true }).fill("Mine alone");
+    await main.getByLabel("Licence text", { exact: true }).press("Enter");
+    await eventually(async () => assert.equal((await info()).names.license, "Mine alone"));
+    await licence("Open (OFL)").click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    assert.equal((await info()).names.license, "Mine alone");
+
+    const panel = page.locator(".fd-aside");
+    assert.deepEqual((await panel.locator(".fd-ready li").allInnerTexts()).map((s) => s.replace(/\s+/g, " ")).slice(0, 3), ["✓ Family name", "✓ Version", "! No designer"]);
+    assert.equal(await panel.getByLabel("Vendor ID").isVisible(), false);
+    await panel.getByText("Expert names").click();
+    await panel.getByLabel("Vendor ID").waitFor();
+    await panel.getByRole("textbox", { name: "Trademark", exact: true }).waitFor();
+
+    await main.getByRole("textbox", { name: "Notes", exact: true }).fill("Check the spacing.");
+    await main.getByLabel("Family name", { exact: true }).click();
+    await eventually(async () => assert.equal((await info()).notes, "Check the spacing."));
+    await fontNav(page, "Notes");
+    assert.equal(await main.getByRole("textbox", { name: "Notes", exact: true }).inputValue(), "Check the spacing.");
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("Heights and lines is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    await fontNav(page, "Heights and lines");
+    const main = page.locator(".fm-page");
+    const panel = page.locator(".fm-side");
+    const master = () => app.invoke("font_info").then((i) => i.masters[0]);
+    assert.deepEqual(await panel.locator("h3:visible").allInnerTexts(), ["Lines", "Slant", "Stems", "Font size"]);
+    assert.deepEqual(await main.locator(".fi-section h3:visible").allInnerTexts(), ["Line spacing", "Round letters overshoot"]);
+    for (const name of ["Ascender", "Cap height", "x-height", "Baseline", "Descender", "Angle", "Upright", "Flat", "Units per em"]) await panel.getByRole("textbox", { name, exact: true }).waitFor();
+    for (const name of ["+ Line of my own", "Measure from H and n", "Scale…"]) await panel.getByRole("button", { name, exact: true }).waitFor();
+    await main.getByRole("combobox", { name: "Master" }).waitFor();
+    await main.getByText("1.2 × size").waitFor();
+    assert.equal(await main.locator(".fm-letter").count(), 3, "H, h and n are drawn");
+    assert.equal(await panel.getByRole("checkbox", { name: "Use Typo Metrics" }).isVisible(), false);
+
+    // A stem typed wrong is refused; measuring puts the letters' own back.
+    const upright = panel.getByRole("textbox", { name: "Upright", exact: true });
+    await upright.fill("120");
+    await upright.press("Enter");
+    await eventually(async () => assert.equal((await master()).stems.find((s) => !s.horizontal).value, 120));
+    await upright.fill("wide");
+    await upright.press("Enter");
+    await eventually(async () => assert.equal(await upright.inputValue(), "120"));
+    await panel.getByRole("button", { name: "Measure from H and n" }).click();
+    await eventually(async () => assert.deepEqual((await master()).stems.map((s) => s.value), [90, 80]));
+
+    const overshoot = main.getByRole("slider", { name: "Amount" });
+    await overshoot.focus();
+    await overshoot.press("ArrowRight");
+    await overshoot.press("ArrowRight");
+    await eventually(async () => assert.deepEqual((await master()).alignmentZones.map((z) => z.size), [-12, 12, 12, 12, -10]));
+
+    await panel.getByText("Expert", { exact: true }).click();
+    await panel.getByRole("checkbox", { name: "Use Typo Metrics" }).waitFor();
+    await panel.getByRole("checkbox", { name: "A metric typed here changes every master" }).waitFor();
+    await panel.getByRole("button", { name: "Scale…" }).click();
+    await panel.getByRole("textbox", { name: "Scale the font to" }).waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("Styles is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    await fontNav(page, "Styles");
+    const main = page.locator(".fs-page");
+    const panel = page.locator(".fs-side");
+    const list = () => app.invoke("font_info").then((i) => i.instances);
+    assert.deepEqual(await main.locator(".fs-columns > span:not(:empty)").allInnerTexts(), ["Looks like", "Name", "Weight", "Width", "Where from"]);
+    for (const name of ["Suggest a full set", "Style"]) await main.getByRole("button", { name, exact: true }).waitFor();
+    const regular = main.getByRole("button", { name: /^Regular/ });
+    await regular.click();
+    assert.match(await regular.innerText(), /400\s+Normal\s+Made for you/);
+    assert.deepEqual(await panel.locator("h4:visible").allInnerTexts(), ["Preview", "Position", "In menus", "When exporting"]);
+    await panel.getByRole("textbox", { name: "Instance name" }).waitFor();
+    await panel.getByRole("switch", { name: "Export this style" }).waitFor();
+    await panel.getByRole("switch", { name: "Automatic hints" }).waitFor();
+    await panel.getByRole("button", { name: "Turn into a master" }).waitFor();
+    assert.equal(await panel.getByRole("combobox", { name: "Style link" }).isVisible(), false);
+
+    // Regular's buttons: Bold is linked already, and unlinking changes Bold.
+    const bold = panel.getByRole("combobox", { name: "Bold button gives" });
+    assert.equal(await bold.locator("option:checked").innerText(), "Bold");
+    await bold.selectOption({ label: "None" });
+    await eventually(async () => assert.equal((await list()).find((i) => i.name === "Bold").styleLink, undefined));
+    await bold.selectOption({ label: "Black" });
+    await eventually(async () => assert.deepEqual((await list()).find((i) => i.name === "Black").styleLink, { bold: true, italic: false, base: "Regular" }));
+    await panel.getByRole("combobox", { name: "Italic button gives" }).waitFor();
+
+    // The rest is under ⋯.
+    await main.getByRole("button", { name: "More actions" }).click();
+    for (const name of ["Move up", "Move down", "Remove instance", "Add for each master", "Generate as New Font"]) await page.getByRole("menuitem", { name, exact: true }).waitFor();
+    await page.getByRole("menuitem", { name: "Move down" }).click();
+    await eventually(async () => assert.equal((await list())[2].name, "Regular"));
+
+    const variable = page.locator(".fs-variable");
+    await variable.getByText("Weight 300 to 700. Good for websites.").waitFor();
+    const make = variable.getByRole("switch", { name: "Make it" });
+    assert.equal(await make.isChecked(), true);
+    await make.click();
+    await variable.getByRole("button", { name: "Settings" }).waitFor();
+    assert.equal(await variable.getByRole("textbox", { name: "Variable font name" }).count(), 0);
+    await variable.getByRole("button", { name: "+ Another variable font" }).click();
+    await eventually(async () => assert.equal(await variable.getByRole("textbox", { name: "Variable font name" }).count(), 2));
+    // Export makes the same choice.
+    await page.getByRole("button", { name: "Export", exact: true }).first().click();
+    await eventually(async () => assert.equal(await page.getByRole("button", { name: /As one variable font/ }).getAttribute("aria-pressed"), "false"));
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("Features is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    await fontNav(page, "Features");
+    const main = page.locator(".ff-page");
+    const panel = page.locator(".fs-side:visible");
+    const card = (tag) => main.locator(".ff-card", { has: page.locator(`.ff-tag:text-is("${tag}")`) });
+    await card("kern").waitFor();
+    assert.deepEqual((await main.locator(".ff-tag").allInnerTexts()).slice(0, 6), ["kern", "mark", "liga", "smcp", "ss01", "frac"]);
+    const kern = card("kern").getByRole("switch", { name: "Made from your pairs" });
+    assert.equal(await kern.isChecked(), true);
+    assert.equal(await card("kern").locator(".ff-example").innerText(), "T o → To");
+    const smcp = card("smcp").getByRole("switch", { name: "Needs .sc letters" });
+    assert.equal(await smcp.isDisabled(), true);
+
+    // Kerning is listed first and stays put.
+    assert.equal((await panel.locator(".ff-order .fea-tag").allInnerTexts())[0], "kern");
+    assert.equal(await panel.getByRole("button", { name: "Move kern" }).isDisabled(), true);
+
+    // Switched off stays off, through Update too.
+    await kern.click();
+    await eventually(async () => assert.deepEqual((await app.invoke("features")).off, ["kern"]));
+    await panel.getByRole("button", { name: /^Update all/ }).click();
+    await eventually(async () => assert.equal(await kern.isChecked(), false));
+
+    await card("ss01").getByRole("button", { name: "Alternates set 1" }).click();
+    const code = main.locator(".ff-code");
+    assert.match(await code.locator("pre").innerText(), /^sub E(\.ss01)? by E\.ss01;/);
+    await code.getByText("No problems").waitFor();
+    for (const name of ["Edit by hand", "Classes and prefixes"]) await code.getByRole("button", { name, exact: true }).waitFor();
+    await code.getByRole("button", { name: /^Snippets/ }).waitFor();
+
+    assert.deepEqual(await panel.locator("h4:visible").allInnerTexts(), ["Try it", "Switched on", "Order"]);
+    assert.equal(await panel.getByRole("textbox", { name: "Type here" }).inputValue(), "HILT");
+    await panel.getByRole("combobox", { name: "Language" }).waitFor();
+    await panel.getByRole("button", { name: "Import .fea…" }).waitFor();
+
+    await app.invoke("set_features", { text: 'feature ss01 {\n  featureNames {\n    name "Straight";\n  };\n  sub E by E.ss01;\n} ss01;\n' });
+    await fontNav(page, "Styles");
+    await fontNav(page, "Features");
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+Shift+z");
+    await card("ss01").getByText("On, named “Straight”").waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("Colour palettes is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    await fontNav(page, "Colour palettes");
+    const main = page.locator(".fc-page");
+    const panel = page.locator(".fs-side:visible");
+    const font = () => app.invoke("font_info");
+    await main.locator(".fc-palette").first().waitFor();
+    assert.deepEqual(await main.locator("h3:visible").allInnerTexts(), ["Normal", "Dark", "Letters with colour", "Contrast", "Where colour works"]);
+    for (const name of ["Colour", "Palette", "Add colour to more letters"]) await main.getByRole("button", { name, exact: true }).waitFor();
+    // A colour code reads left to right in every language.
+    assert.equal(await main.locator(".fc-swatch code").first().getAttribute("dir"), "ltr");
+    assert.deepEqual(await main.locator(".fc-tile title").allTextContents(), ["I", "L", "T"]);
+    const check = main.locator(".fc-checks li", { hasText: "Yellow on white" }).first();
+    assert.match(await check.innerText(), /Hard to read/);
+    await main.locator(".fc-checks li", { hasText: "Good" }).first().waitFor();
+    for (const text of ["Browsers", "Office on Windows", "Everywhere else"]) await main.getByText(text, { exact: true }).waitFor();
+
+    await main.getByRole("button", { name: "More for Dark" }).click();
+    for (const name of ["On white", "On dark", "Remove palette"]) await page.getByRole("menuitem", { name, exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+
+    assert.equal(await panel.locator("h3").innerText(), "Yellow");
+    await panel.getByText("colour 1", { exact: true }).waitFor();
+    assert.deepEqual(await panel.locator("h4:visible").allInnerTexts(), ["Colour", "Used by", "Per master"]);
+    await panel.getByText("Changing it updates these letters.").waitFor();
+    await panel.getByRole("slider", { name: "Fade" }).waitFor();
+
+    // A hex that isn't one is refused and the colour kept.
+    const hex = panel.locator(".metric-input[aria-label='Colour 1']");
+    await hex.fill("gold");
+    await hex.press("Enter");
+    await eventually(async () => assert.equal(await hex.inputValue(), "#f5b301"));
+
+    const each = panel.getByRole("switch", { name: "Different colour in each master" });
+    await each.click();
+    await eventually(async () => assert.equal(Object.keys((await font()).masterPalettes).length, 2));
+    await each.click();
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await eventually(async () => assert.equal(Object.keys((await font()).masterPalettes).length, 0));
+
+    await panel.getByText("Expert", { exact: true }).click();
+    await panel.getByRole("switch", { name: "SVG colour as well" }).click();
+    await eventually(async () => assert.deepEqual((await font()).customParameters.filter((p) => p.name === "Color Layers to SVG").map((p) => p.value), ["1"]));
+    await panel.getByRole("button", { name: "Remove colour 1" }).waitFor();
+
+    await main.getByRole("button", { name: "Add colour to more letters" }).click();
+    await page.locator(".fc-page").waitFor({ state: "hidden" });
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("Export's Sharpen small sizes shows the font's own choice and changes it", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    const sharpness = async () => (await app.invoke("font_info")).hinting?.sharpness;
+    await app.invoke("set_hinting", { hinting: { rangeMin: 8, rangeMax: 50, increaseXHeight: 14, hintComposites: false, sharpness: "byHand" } });
+    await page.getByRole("button", { name: "Export", exact: true }).first().click();
+    const tick = page.getByRole("switch", { name: "Sharpen small sizes" });
+    await tick.waitFor();
+    await page.getByText("By hand: only the hints set on letters").waitFor();
+    assert.equal(await tick.getAttribute("aria-checked"), "true");
+    await tick.click();
+    await eventually(async () => assert.equal(await sharpness(), "off"));
+    await eventually(async () => assert.equal(await tick.getAttribute("aria-checked"), "false"));
+    // Back on is what it was before, not Automatic.
+    await tick.click();
+    await eventually(async () => assert.equal(await sharpness(), "byHand"));
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("Font tech is eight cards", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    await fontNav(page, "Font tech");
+    const main = page.locator(".tab-panel:not([hidden]) .fontinfo-scroll");
+    const card = (name) => main.locator("section.ft-card", { has: page.getByRole("heading", { name, exact: true }) });
+    const font = () => app.invoke("font_info");
+    await card("Small-size sharpness").waitFor();
+    assert.deepEqual(await main.locator("h3:visible").allInnerTexts(),
+      ["Small-size sharpness", "Smoothing by size", "Alignment zones and stems", "Drawing grid", "Large character sets (CID)", "Parts and names", "Old apps", "File format", "Custom parameters"]);
+    const badge = main.locator(".ft-badge");
+    assert.equal(await badge.innerText(), "All automatic");
+
+    const sharp = card("Small-size sharpness");
+    for (const name of ["Automatic", "By hand", "Off"]) await sharp.getByRole("button", { name, exact: true }).waitFor();
+    assert.equal(await sharp.getByRole("button", { name: "Automatic", exact: true }).getAttribute("aria-pressed"), "true");
+    for (const [name, value] of [["From", "8"], ["To", "50"], ["Limit", "200"]]) assert.equal(await sharp.getByRole("textbox", { name, exact: true }).inputValue(), value);
+    for (const name of ["From", "To", "Limit"]) {
+      const box = sharp.getByRole("textbox", { name, exact: true });
+      assert.ok(await box.evaluate((e) => e.scrollWidth <= e.clientWidth), `${name} is cut off`);
+    }
+    await sharp.getByRole("button", { name: "By hand", exact: true }).click();
+    await eventually(async () => assert.equal((await font()).hinting.sharpness, "byHand"));
+    await eventually(async () => assert.equal(await badge.innerText(), "Some set by hand"));
+    const from = sharp.getByRole("textbox", { name: "From", exact: true });
+    await from.fill("x");
+    await from.press("Enter");
+    await eventually(async () => assert.equal(await from.inputValue(), "8"));
+
+    await card("Smoothing by size").getByRole("button", { name: "Range" }).click();
+    await eventually(async () => assert.equal((await font()).gasp.length, 2));
+    await card("Smoothing by size").getByText("up to 8 px", { exact: true }).waitFor();
+
+    const zones = card("Alignment zones and stems");
+    for (const text of ["Zones", "Stems"]) await zones.getByText(text, { exact: true }).first().waitFor();
+    await zones.getByRole("button", { name: "Edit", exact: true }).waitFor();
+    for (const name of ["Spacing", "Split", "Arrow", "Shift", "Ctrl"]) await card("Drawing grid").getByRole("textbox", { name, exact: true }).waitFor();
+    await card("Large character sets (CID)").getByRole("switch", { name: "Export as a CID-keyed font" }).waitFor();
+    for (const name of ["Accents follow their base letter", "Use friendly glyph names"]) {
+      assert.equal(await card("Parts and names").getByRole("switch", { name }).getAttribute("aria-checked"), "true");
+    }
+
+    const old = card("Old apps");
+    await old.getByRole("switch", { name: "Add a kern table" }).click();
+    await eventually(async () => assert.equal((await font()).exportKernTable, true));
+    await old.getByRole("switch", { name: "Write AFM files" }).click();
+    await eventually(async () => assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("kernest.exportFormats")).afm), true));
+
+    await card("File format").getByRole("button", { name: "2", exact: true }).click();
+    await eventually(async () => assert.equal((await font()).glyphsVersion, 2));
+
+    const params = card("Custom parameters");
+    for (const name of ["Copy", "Paste"]) await params.getByRole("button", { name, exact: true }).waitFor();
+    await params.getByRole("button", { name: "Parameter" }).click();
+    await eventually(async () => assert.equal((await font()).customParameters.length, 1));
+
+    await sharp.getByRole("button", { name: "Open small sizes" }).click();
+    await page.locator(".tt-panel:visible, .tech-section:visible, .part-mode:visible").first().waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("a release date can be typed in Details", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    const box = page.locator(".fontinfo-scroll").getByLabel("Released", { exact: true });
+    const date = async () => (await app.invoke("font_info")).date;
+    const type = async (keys) => { for (const key of keys) { await page.keyboard.press(key); await page.waitForTimeout(150); } };
+    // Day and month are alike, so their order on this computer doesn't matter; the year is last.
+    await box.click({ position: { x: 14, y: 12 } });
+    await type("05052027");
+    await eventually(async () => assert.equal(await date(), "2027-05-05T00:00:00Z"));
+    await box.click({ position: { x: 14, y: 12 } });
+    await type(["ArrowRight", "ArrowRight", ..."2031"]);
+    await eventually(async () => assert.equal(await date(), "2031-05-05T00:00:00Z"));
+    assert.equal(await box.inputValue(), "2031-05-05");
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the Kerning switch answers when kern is written by hand", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    await app.invoke("set_features", { text: "feature kern {\n  pos T o -40;\n} kern;\n" });
+    await fontNav(page, "Features");
+    // The page reads the code again after any of its own actions.
+    await page.locator(".fs-side:visible").getByRole("button", { name: /^Update all/ }).click();
+    const card = page.locator(".ff-page .ff-card", { has: page.locator(".ff-tag", { hasText: /^kern$/ }) });
+    const kern = card.getByRole("switch");
+    await card.getByRole("switch", { name: "Written by hand, plus your pairs" }).waitFor();
+    assert.equal(await kern.isChecked(), true);
+    await kern.click();
+    await card.getByRole("switch", { name: "Written by hand only" }).waitFor();
+    assert.equal(await kern.isChecked(), false);
+    await kern.click();
+    await eventually(async () => assert.equal(await kern.isChecked(), true));
+    assert.deepEqual((await app.invoke("features")).off, []);
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("Find a setting reaches the grid's split and per-master colours", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    const find = page.getByRole("textbox", { name: "Find a setting" });
+    const main = page.locator(".tab-panel:not([hidden]) .fontinfo-scroll");
+    const seen = (name) => main.getByRole("heading", { name, exact: true }).isVisible();
+    await find.fill("Subdivision");
+    await eventually(async () => assert.equal(await seen("Drawing grid"), true));
+    assert.equal(await seen("Heights and lines"), false);
+    await find.fill("Per-master colours");
+    await eventually(async () => assert.equal(await seen("Colour palettes"), true));
+    assert.equal(await seen("Heights and lines"), false);
+    await find.fill("Line spacing");
+    await eventually(async () => assert.equal(await main.locator("#fm-spacing").isVisible(), true));
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

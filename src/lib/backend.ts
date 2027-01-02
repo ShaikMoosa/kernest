@@ -1113,6 +1113,8 @@ export interface Hinting {
   ttfaTable?: boolean;
   /** Leave the hinter's details out of the version string (-n). */
   noInfo?: boolean;
+  /** The font's own choice; absent leaves it to each export's tick. */
+  sharpness?: Sharpness;
 }
 
 /** One gasp range: sizes up to `maxPpem` use `flags` (1 gridfit, 2 grayscale, 4 symmetric gridfit, 8 symmetric smoothing). */
@@ -1120,6 +1122,8 @@ export interface GaspRange {
   maxPpem: number;
   flags: number;
 }
+
+export type Sharpness = "automatic" | "byHand" | "off";
 
 export const DEFAULT_HINTING: Hinting = { rangeMin: 8, rangeMax: 50, increaseXHeight: 14, hintComposites: false };
 
@@ -1432,6 +1436,13 @@ export interface FeaturesView {
   pending: string[];
   /** Features the designer wrote by hand (never generated). */
   handwritten: string[];
+  /** Automatic features, and kern or mark, that are switched off. */
+  off: string[];
+  /** The characters of one kerned pair. */
+  kernPair: [string, string] | null;
+  hasKerning: boolean;
+  /** Whether an accent has an anchor to attach by. */
+  hasAnchors: boolean;
   diagnostics: FeatureDiagnostic[];
   status: DocStatus;
 }
@@ -1626,6 +1637,8 @@ export interface Backend {
   features(): Promise<FeaturesView>;
   setFeatures(text: string): Promise<FeaturesView>;
   setAutomaticFeatures(automatic: string[]): Promise<FeaturesView>;
+  /** Switches the kerning or accent positioning written at export. */
+  setBuiltInFeature(tag: "kern" | "mark", on: boolean): Promise<FeaturesView>;
   /** Features › Update: switches on every newly available automatic feature, except those switched off. */
   updateFeatures(): Promise<FeaturesView>;
   /** The order the generated features are written in (dragged in the list). */
@@ -2690,6 +2703,7 @@ const tauriBackend: Backend = {
   features: () => invoke("features"),
   setFeatures: (text) => invoke("set_features", { text }),
   setAutomaticFeatures: (automatic) => invoke("set_automatic_features", { automatic }),
+  setBuiltInFeature: (tag, on) => invoke("set_built_in_feature", { tag, on }),
   updateFeatures: () => invoke("update_features"),
   setFeatureOrder: (order) => invoke("set_feature_order", { order }),
   featureSnippets: () => invoke("feature_snippets"),
@@ -3481,6 +3495,9 @@ const mockBackend: Backend = {
     throw "The Features editor needs the desktop app (npm run tauri dev).";
   },
   async setAutomaticFeatures() {
+    throw "The Features editor needs the desktop app (npm run tauri dev).";
+  },
+  async setBuiltInFeature() {
     throw "The Features editor needs the desktop app (npm run tauri dev).";
   },
   async updateFeatures() {

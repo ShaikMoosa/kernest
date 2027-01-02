@@ -44,3 +44,33 @@ export function styleValue(axes: Axis[], instance: Instance, tag: string): numbe
   const design = instance.location[tag];
   return design === undefined ? axis.default : Math.round(designToUser(axis, design) * 100) / 100;
 }
+
+// Which style the Bold and Italic buttons of an app give. The font keeps this on
+// the other style (its "bold of …" link), so these read and write it from this end.
+
+type Button = "bold" | "italic";
+
+/** The plain style of a family: no base, or "Regular", both name it. */
+const family = (base: string) => (base.trim().toLowerCase() === "regular" ? "" : base.trim().toLowerCase());
+
+/** Where `button` leads from `list[at]`, and the style there now (-1: none). */
+function target(list: Instance[], at: number, button: Button) {
+  const own = list[at].styleLink;
+  const base = own ? own.base || "Regular" : list[at].name;
+  const bold = button === "bold" || !!own?.bold;
+  const italic = button === "italic" || !!own?.italic;
+  const value = list.findIndex((x, i) => i !== at && x.styleLink?.bold === bold && x.styleLink.italic === italic && family(x.styleLink.base) === family(base));
+  return { base, bold, italic, value };
+}
+
+/** `fixed`: the picked style is that button's style already. */
+export function buttonGives(list: Instance[], at: number, button: Button): { value: number; fixed: boolean } {
+  const fixed = !!list[at].styleLink?.[button];
+  return { value: fixed ? -1 : target(list, at, button).value, fixed };
+}
+
+/** `list` with `button` on `list[at]` giving `list[to]`; -1 for none. */
+export function setButtonGives(list: Instance[], at: number, button: Button, to: number): Instance[] {
+  const { base, bold, italic, value } = target(list, at, button);
+  return list.map((x, i) => (i === to ? { ...x, styleLink: { bold, italic, base } } : i === value ? { ...x, styleLink: undefined } : x));
+}
