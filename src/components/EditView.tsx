@@ -1,10 +1,9 @@
 import { askUser } from "../lib/confirm";
 import { corners, cropTo, imageBounds, resize, rotate, shownPart, toImage, transformImage } from "../lib/imageTransform";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { endNear, featureT, insertOnSegment, joinEnds, mirrorHandle, nearestT, nudgeProportional, openAt } from "../lib/pathGestures";
 import { TextGlyphList } from "./TextGlyphList";
 import { useSimpleMode } from "../lib/mode";
-import { Fold } from "./editor/Fold";
 import { AddMenu, type AddGroup, type AddItem } from "./editor/AddMenu";
 import { PointPanel } from "./editor/PointPanel";
 import { ShapeName } from "./editor/ShapeName";
@@ -18,6 +17,8 @@ import { HandHints, TechPanel, TechSamples, type HintMode } from "./editor/TechP
 import { SmartStretchCards, SmartStretchPanel, SmartStretchSummary, useSmartStretch } from "./editor/SmartStretch";
 import { DrawSelectionBar } from "./editor/DrawSelectionBar";
 import { MasterPanes, useColumnMasters } from "./editor/MasterPanes";
+import { MastersList, useHiddenMasters } from "./editor/MastersList";
+import { Fold } from "./editor/Fold";
 import { BetweenMasters } from "./editor/BetweenMasters";
 import { MastersMatch } from "./editor/MastersMatch";
 import { MastersPoints } from "./editor/MastersPoints";
@@ -31,7 +32,7 @@ import { SelectionBar, type BarAction } from "./ui/SelectionBar";
 import { boxValue, showHandle } from "../lib/smartBox";
 import { switchPaint, textColoured } from "../lib/paint";
 import { TEXT_COLOR } from "./ColorGlyph";
-import { type MetricChanges, type FilterName, type PluginInfo, type PluginParams, backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PartView, type PathPart, type SmartHandle, type SmartAxis, type Axis, type BackgroundEdit, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type TextItem } from "../lib/backend";
+import { type MetricChanges, type FilterName, type PluginInfo, type PluginParams, backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PartView, type PathPart, type SmartHandle, type SmartAxis, type Axis, type BackgroundEdit, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Location, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type TextItem } from "../lib/backend";
 import { gridLines, xLineFor } from "../lib/displayGrid";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
@@ -113,7 +114,7 @@ export const sendEditCommand = (name: EditCommand) => window.dispatchEvent(new C
 
 interface Props {
   /** Masters › Edit: the masters in columns, and the way to their settings. */
-  sideBySide?: { onSettings: () => void; onStyleSaved: (name: string, already: boolean) => void; onView: (view: MastersView) => void };
+  sideBySide?: { onSettings: () => void; onStyles: () => void; onStyleSaved: (name: string, already: boolean) => void; onView: (view: MastersView) => void };
   glyph: string;
   masterId: string;
   /** Bumped by the app when the layer changed elsewhere (undo/redo). */
@@ -1685,12 +1686,16 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   const columnMasters = useColumnMasters(!!sideBySide, version);
   // A layer that isn't a master, such as a colour layer, takes its own master's column.
   const otherLayer = currentLayer && currentLayer.kind !== "master" ? currentLayer : undefined;
-  const columns = masterColumns(columnMasters, columnMasters.findIndex((m) => m.id === (otherLayer?.masterId ?? masterId)));
-  const split = !!sideBySide && columns.shown.length > 1;
+  const [hiddenMasters, showMaster] = useHiddenMasters();
+  const columns = masterColumns(columnMasters, columnMasters.findIndex((m) => m.id === (otherLayer?.masterId ?? masterId)), hiddenMasters);
+  // Side by side stays with one column left, so its panels don't go with the others.
+  const split = !!sideBySide && columnMasters.length > 1;
+  /** Where a style's eye last sent the strip below. */
+  const [styleAt, setStyleAt] = useState<Location>();
   const cols = split ? columns.shown.length : 1;
   const col = split ? columns.col : 0;
   /** The columns as `fit`, the zoom commands and the wheel read them. */
-  const splitAt = useRef({ cols: 1, col: 0 });
+  const splitAt = useRef({ cols: 1, col: 0, split: false });
   /** The part of the canvas being drawn in: all of it, or the edited master's column. */
   const drawingArea = useCallback(() => {
     const m = measured.current;
@@ -1707,7 +1712,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
     // Fit above the floating tool bar, so the descender isn't behind it.
     // Side by side, the masters' headings and the status line are at the top: fit below them.
     // A small window's panel buttons sit at the top: fit below them too.
-    const narrow = window.matchMedia(NARROW).matches, sideBySide = splitAt.current.cols > 1;
+    const narrow = window.matchMedia(NARROW).matches, sideBySide = splitAt.current.split;
     const below = sideBySide ? NARROW_SPLIT_HEAD_SPACE : NARROW_HEAD_SPACE;
     const top = narrow ? below : sideBySide ? SPLIT_HEAD_SPACE : 0;
     // Marks above the ascender (or below the descender) are fitted too.
@@ -1727,7 +1732,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
 
   useEffect(() => {
     const was = splitAt.current;
-    splitAt.current = { cols, col };
+    splitAt.current = { cols, col, split };
     if (!fitted.current || !measured.current) return;
     if (was.cols !== cols) fit();
     else if (was.col !== col) {
@@ -1739,7 +1744,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         return next;
       });
     }
-  }, [cols, col, fit]);
+  }, [cols, col, split, fit]);
 
   // Fits on opening, and again when the canvas changes size while still as fitted.
   const fittedSize = useRef(size);
@@ -4248,14 +4253,31 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   const letter = layer.unicode ? String.fromCodePoint(parseInt(layer.unicode, 16)) : "";
   /** Whether the panel is showing its main view on Masters, where the masters are checked. */
   const matchShown = split && showSidebar && !stretching && !(trying && effects) && !picture && !tech;
+  /** Masters has its own list on the left, with the layers and the rest under More. */
+  const mastersList = (tabs: ReactNode) => !split || !sideBySide || stretching ? tabs : (
+    <MastersList switcher={<MastersSwitch value="edit" onChange={sideBySide.onView} />} version={version} masterId={masterId} hidden={hiddenMasters} glyph={glyph} onPick={(id) => onPickLayer?.(id)} onShow={showMaster}
+      onStyle={(location) => setStyleAt({ ...location })} onAddMaster={sideBySide.onSettings} onAddStyle={sideBySide.onStyles} onOpenGlyph={active ? onOpenGlyph : undefined}
+      special={<>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("brace", false)}>+ {t("Intermediate")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("bracket", false)}>+ {t("Alternate")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={addColorLayer}>+ {t("Colour")}</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={addBackup}>+ {t("Backup")}</button>
+      </>}>
+      <Fold id="masters-more" title={t("More")} defaultOpen={false}>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={sideBySide.onSettings}>{t("Master settings")}</button>
+        {tabs}
+      </Fold>
+      {onHelp && <button type="button" className="btn btn-link edit-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>}
+    </MastersList>
+  );
   return (
     <div className="editor">
-      <div className="editor-columns">
+      <div className={`editor-columns${split ? " is-split" : ""}`}>
       {showSidebar && (
         <><LeftRail />
         <aside className="edit-left" aria-label={t("Layers and shapes")}>
-        {split && sideBySide && <MastersSwitch value="edit" onChange={sideBySide.onView} />}
-          <LeftTabs glyphs={glyphList} layers={layerPanels}
+        {split && sideBySide && stretching && <MastersSwitch value="edit" onChange={sideBySide.onView} />}
+        {mastersList(<LeftTabs glyphs={glyphList} layers={layerPanels}
             footers={{
               layers: onHelp && <button type="button" className="btn btn-link edit-help" onClick={onHelp}>? {t("Help and shortcuts")}</button>,
               glyphs: (
@@ -4270,7 +4292,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
             parts={stretching ? <SmartStretchSummary glyph={glyph} stretch={stretch} shapes={paths.map((path, n) => path.name || t("Path {n}", { n: n + 1 }))}
               onShape={(n) => { setStretchingGlyph(null); setSelection(new Set(paths[n].nodes.map((_, ni) => nodeKey(n, ni)))); }} /> : <PartsPanel masterId={master} version={version * 100000 + layerRev} current={glyph} picked={new Set([...compSel].map((i) => comps[i]?.base ?? ""))} locked={!!layer.glyphLocked || editingBackground} onOpen={onOpenGlyph}
               onPlace={placePart} onShowUses={onOpenGlyph ? showUsers : undefined} onError={onError}
-              onCreated={(s, name) => { onStructureChanged?.(s); onOpenGlyph?.(name); }} />} />
+              onCreated={(s, name) => { onStructureChanged?.(s); onOpenGlyph?.(name); }} />} />)}
         {shapeWindow && <ShapeOrderDialog glyph={glyph} masterId={masterId} onReorder={reorderLayer} onClose={() => setShapeWindow(false)} />}
         </aside></>
       )}
@@ -4469,7 +4491,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         />
         {split && sideBySide && (
           <MasterPanes glyph={glyph} shown={columns.shown} col={col} layerName={otherLayer?.label} width={size.w / cols} view={view} edited={layer} nodeScale={nodeScale} showNodes={showNodes}
-            onPick={onPickLayer} onSettings={sideBySide.onSettings} />
+            onPick={onPickLayer} />
         )}
         <CanvasScrollBars width={size.w} height={size.h}
           box={boundsOf([
@@ -4841,10 +4863,10 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         </>}
         </aside>
       )}
-      </div>
       {split && sideBySide && (
-        <BetweenMasters active={active} glyph={glyph} names={glyphNames} masterId={master} version={version} edited={layer} onSaved={sideBySide.onStyleSaved} onError={onError} />
+        <BetweenMasters active={active} glyph={glyph} names={glyphNames} masterId={master} version={version} edited={layer} at={styleAt} onSaved={sideBySide.onStyleSaved} onError={onError} />
       )}
+      </div>
       {showPreview && (
         <PreviewDock current={glyph} text={previewText ?? defaultPreviewText(glyph)} masterId={master} version={version * 100000 + layerRev}
           onTextChange={onPreviewText} onOpenGlyph={onOpenGlyph} onOpenWindow={onOpenPreviewWindow} onClose={onTogglePreview} />

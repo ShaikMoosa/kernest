@@ -52,7 +52,7 @@ const Drawing = memo(function Drawing({ layer, view, nodeScale, showNodes }: { l
  * Masters › Edit: the masters beside each other. The one being edited is the real
  * canvas showing through its column; the others cover theirs, and a click edits them.
  */
-export function MasterPanes({ glyph, shown, col, layerName, width, view, edited, nodeScale, showNodes, onPick, onSettings }: {
+export function MasterPanes({ glyph, shown, col, layerName, width, view, edited, nodeScale, showNodes, onPick }: {
   glyph: string;
   shown: ColumnMaster[];
   col: number;
@@ -66,7 +66,6 @@ export function MasterPanes({ glyph, shown, col, layerName, width, view, edited,
   nodeScale: number;
   showNodes: boolean;
   onPick?: (id: string) => void;
-  onSettings: () => void;
 }) {
   const [layers, setLayers] = useState<{ glyph: string; byId: Record<string, LayerView> }>({ glyph, byId: {} });
   const others = shown.filter((_, i) => i !== col).map((m) => m.id).join("\n");
@@ -104,7 +103,6 @@ export function MasterPanes({ glyph, shown, col, layerName, width, view, edited,
           </button>
         );
       })}
-      <button type="button" className="btn btn-secondary btn-sm master-pane-settings" onClick={(e) => { dropMouseFocus(e); onSettings(); }}>{t("Master settings")}</button>
     </>
   );
 }

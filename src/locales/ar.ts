@@ -5192,4 +5192,7 @@ export const ar: Dict = {
   "Match o": "طابِق مع o",
   "Show all controls": "إظهار كل عناصر التحكم",
   "Points, layers, anchors, groups and Advanced": "النقاط والطبقات والمراسي والمجموعات والخيارات المتقدمة",
+  "Add style": "إضافة نمط",
+  "Intermediate": "وسيطة",
+  "Alternate": "بديلة",
 };

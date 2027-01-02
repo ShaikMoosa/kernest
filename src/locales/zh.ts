@@ -4838,4 +4838,7 @@ export const zh: Dict = {
   "Match o": "与 o 一致",
   "Show all controls": "显示全部控件",
   "Points, layers, anchors, groups and Advanced": "节点、图层、锚点、组和高级选项",
+  "Add style": "添加样式",
+  "Intermediate": "中间",
+  "Alternate": "替换",
 };

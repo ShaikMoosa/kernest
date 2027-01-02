@@ -2232,7 +2232,8 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
   [data-layout="new"] .editor-columns > .left-rail { position: absolute; top: var(--k-space-12); z-index: 30; inset-inline-start: var(--k-space-12); }
   /* Masters side by side: the headings go under the buttons. */
   .editor-columns .master-pane-head { top: 50px; }
-  .editor-columns .master-pane-settings { top: 80px; }
+  /* Panels are drawers here: they take the whole area again. */
+  .editor-columns.is-split > aside { grid-column: auto; grid-row: auto; }
   [data-layout="new"] .editor-columns > .edit-sidebar { position: absolute; top: var(--k-space-12); z-index: 30; border: 1px solid var(--k-border-default); border-radius: var(--k-radius-lg, 12px); box-shadow: var(--k-shadow-xl); }
   /* Clear of the toolbar and zoom at the foot of the canvas. */
   [data-layout="new"] .editor-columns > .edit-sidebar { inset-inline-end: var(--k-space-12); max-height: calc(100% - 140px); overflow: auto; }
@@ -2708,6 +2709,29 @@ button.master-pane:hover, button.master-pane:focus-visible { box-shadow: inset 0
 .points-field input { width: 100%; min-width: 0; }
 .stem-value { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; text-align: center; }
 .masters-switch { display: flex; padding: var(--k-space-8) 0; }
+/* Masters › Edit: the panels run the full height, the strip sits under the middle. */
+.editor-columns.is-split { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto; }
+.editor-columns.is-split > .left-rail { grid-column: 1; grid-row: 1 / span 2; }
+.editor-columns.is-split > .edit-left { grid-column: 2; grid-row: 1 / span 2; }
+.editor-columns.is-split > .canvas-wrap { grid-column: 3; grid-row: 1; }
+.editor-columns.is-split > .between-masters { grid-column: 3; grid-row: 2; }
+.editor-columns.is-split > .edit-sidebar { grid-column: 4; grid-row: 1 / span 2; }
+.masters-list { display: flex; flex-direction: column; gap: var(--k-space-12); flex: 1; }
+.masters-list .masters-switch { padding: 0; }
+.masters-list section { display: flex; flex-direction: column; gap: var(--k-space-4); flex: none; padding-block-end: var(--k-space-12); border-bottom: 1px solid var(--k-border-default); }
+.masters-list ul { list-style: none; margin: 0; padding: 0; }
+.masters-list-head { display: flex; align-items: center; justify-content: space-between; min-height: 24px; padding-inline: var(--k-space-8); }
+.masters-list-head h3 { margin: 0; }
+.masters-list-row { display: flex; align-items: center; gap: var(--k-space-4); padding-inline-end: var(--k-space-4); border-radius: var(--k-radius-md); }
+.masters-list-row.is-current { background: var(--k-bg-selected); color: var(--k-accent-default); }
+.masters-list-row .icon-btn[aria-pressed="false"] { opacity: 0.35; }
+.masters-list-name { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: var(--k-space-8); padding: var(--k-space-8); border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.masters-list-special { display: flex; flex-wrap: wrap; gap: var(--k-space-4); padding-inline: var(--k-space-4); }
+.masters-list-more { display: flex; flex-direction: column; gap: var(--k-space-8); margin-top: auto; }
+/* Three rows of letters as drawn, then the list scrolls. */
+.edit-left .masters-list-glyphs .text-glyphs { flex: none; display: flex; }
+.edit-left .masters-list-glyphs .text-glyphs ul { max-height: 148px; }
+.masters-list .edit-help { margin-inline: 0; }
 .masters-compare { flex: 1; min-height: 0; display: flex; }
 .compare-side { width: 217px; flex: none; display: flex; flex-direction: column; gap: var(--k-space-4); padding: var(--k-space-12); border-inline-end: 1px solid var(--k-border-default); }
 .compare-jump { display: flex; justify-content: space-between; align-items: center; gap: var(--k-space-8); height: 28px; padding: 0 var(--k-space-8); border: 0; border-radius: var(--k-radius-md); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }

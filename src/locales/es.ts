@@ -5002,4 +5002,7 @@ export const es: Dict = {
   "Match o": "Igualar con la o",
   "Show all controls": "Mostrar todos los controles",
   "Points, layers, anchors, groups and Advanced": "Puntos, capas, anclas, grupos y Avanzado",
+  "Add style": "Añadir estilo",
+  "Intermediate": "Intermedia",
+  "Alternate": "Alternativa",
 };

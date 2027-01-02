@@ -2729,7 +2729,7 @@ export default function App() {
                   editor={(line) => {
                     const glyph = line.placed.name;
                     return (
-                      <EditView {...editorProps(glyph, font)} toolRequest={toolRequest?.tab === id ? toolRequest.tool : undefined} onToolTaken={toolTaken} sideBySide={sideBySide ? { onView: setMastersView, onSettings: () => openInfoAt("masters"), onStyleSaved: (name, already) => { if (!already) { setDocVersion((v) => v + 1); refreshStatusAfterSave().catch(fail); } setToast({ kind: "info", text: already ? t("Already a style: {name}", { name }) : t("Style saved: {name}", { name }) }); } } : undefined} active={active === id && !comparing && !covered} around={line.placed.around} startView={line.startView} startTool={line.startTool} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} />
+                      <EditView {...editorProps(glyph, font)} toolRequest={toolRequest?.tab === id ? toolRequest.tool : undefined} onToolTaken={toolTaken} sideBySide={sideBySide ? { onView: setMastersView, onSettings: () => openInfoAt("masters"), onStyles: () => openInfoAt("exports"), onStyleSaved: (name, already) => { if (!already) { setDocVersion((v) => v + 1); refreshStatusAfterSave().catch(fail); } setToast({ kind: "info", text: already ? t("Already a style: {name}", { name }) : t("Style saved: {name}", { name }) }); } } : undefined} active={active === id && !comparing && !covered} around={line.placed.around} startView={line.startView} startTool={line.startTool} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} />
                     );
                   }} />
               )}

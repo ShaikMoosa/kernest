@@ -2190,3 +2190,44 @@ test("the guide keeps the editor's other keys to itself", { timeout: 360_000 }, 
   await page.locator(".guide-main").waitFor();
   assert.match(await page.locator(".guide-side").innerText(), /h, m, u and r are previews/);
 });
+
+/** The Masters sample with n open on Masters › Edit. */
+async function openMasters(app) {
+  const { page } = app;
+  await openSample(page);
+  await SCREENS.find((s) => s.artboard === "MastersEdit").open(page, app);
+}
+const columns = (page) => page.locator(".master-pane:visible");
+const mastersList = (page) => page.locator(".masters-list:visible");
+
+test("Masters' list shows, hides and picks masters", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  const list = mastersList(page);
+  const rows = (name) => list.getByRole("list", { name }).locator("li").allInnerTexts();
+  assert.deepEqual((await rows("Masters")).map((r) => r.split(/\s+/)), [["Light", "300"], ["Regular", "400"], ["Bold", "700"]]);
+  assert.deepEqual((await rows("Styles")).map((r) => r.split(/\s+/)), [["Medium", "500"], ["SemiBold", "600"]]);
+  for (const name of ["+ Intermediate", "+ Alternate", "+ Colour", "+ Backup", "? Help and shortcuts"]) await list.getByRole("button", { name, exact: true }).waitFor();
+  // The side panels run the full height, with the strip under the middle only.
+  const box = async (selector) => page.locator(`${selector}:visible`).boundingBox();
+  const [left, right, strip] = [await box(".edit-left"), await box(".edit-sidebar"), await box(".between-masters")];
+  assert.ok(left.y + left.height >= strip.y + strip.height - 1, "the left panel reaches the foot");
+  assert.ok(right.y + right.height >= strip.y + strip.height - 1, "the right panel reaches the foot");
+  assert.ok(strip.x >= left.x + left.width - 1 && strip.x + strip.width <= right.x + 1, "the strip stays between them");
+  // Letters first in the grid, as in Draw.
+  assert.match(await list.locator(".glyph-tile").first().getAttribute("aria-label"), /^Open \p{L}/u);
+  await list.getByRole("button", { name: "Show Bold" }).click();
+  await eventually(async () => assert.equal(await columns(page).count(), 2));
+  assert.equal(await list.getByRole("button", { name: "Show Regular" }).isDisabled(), true, "the edited master stays");
+  await list.getByRole("button", { name: "Show Light" }).click();
+  await eventually(async () => assert.equal(await columns(page).count(), 1));
+  await list.waitFor();
+  await page.getByRole("group", { name: "Masters view" }).waitFor();
+  await list.getByRole("button", { name: /^Bold/ }).click();
+  await eventually(async () => assert.match(await page.locator(".master-pane.is-current:visible").innerText(), /Bold/));
+  await list.getByRole("button", { name: "Show Medium" }).click();
+  await eventually(async () => assert.equal(await page.locator(".between-masters:visible input[type=range]").inputValue(), "500"));
+  assert.deepEqual(app.errors, []);
+});
