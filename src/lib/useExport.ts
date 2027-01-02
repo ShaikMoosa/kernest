@@ -46,6 +46,26 @@ function saveFormats(f: ExportFormats) {
   }
 }
 
+// Export's ticks are kept on this computer. Font tech shows two of them, so a
+// change in either place is told to the other.
+const FORMATS_EVENT = "kernest-export-formats";
+
+export function saveExportChoice(key: "autohint" | "afm", value: boolean) {
+  saveFormats({ ...loadFormats(), [key]: value });
+  window.dispatchEvent(new Event(FORMATS_EVENT));
+}
+
+/** Export's saved ticks, followed as they change. */
+export function useExportChoice(): ExportFormats {
+  const [saved, setSaved] = useState(loadFormats);
+  useEffect(() => {
+    const look = () => setSaved(loadFormats());
+    window.addEventListener(FORMATS_EVENT, look);
+    return () => window.removeEventListener(FORMATS_EVENT, look);
+  }, []);
+  return saved;
+}
+
 export const kb = (n: number) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`);
 export const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
@@ -82,7 +102,16 @@ export function useExport({ fontPath, version, onChanged, onExported, variableAl
   const [variable, setVariable] = useVariableChoice();
   const [statics, setStatics] = useState(true);
   const [formats, setFormats] = useState<ExportFormats>(loadFormats);
-  const setFormat = (k: keyof ExportFormats, v: boolean) => setFormats((f) => ({ ...f, [k]: v }));
+  const setFormat = (k: keyof ExportFormats, v: boolean) => {
+    setFormats((f) => ({ ...f, [k]: v }));
+    if (k === "autohint" || k === "afm") saveExportChoice(k, v);
+  };
+  // What Font tech changes while this screen is open.
+  useEffect(() => {
+    const look = () => setFormats((f) => { const { autohint, afm } = loadFormats(); return { ...f, autohint, afm }; });
+    window.addEventListener(FORMATS_EVENT, look);
+    return () => window.removeEventListener(FORMATS_EVENT, look);
+  }, []);
   const [dir, setDir] = useState(() => loadDir() || (fontPath ? fontPath.replace(/[\\/][^\\/]+$/, "") : ""));
   const [busy, setBusy] = useState(false);
   // SMO-465: the fonts open in other windows can be exported in the same run.

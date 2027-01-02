@@ -2,6 +2,7 @@ import { useState } from "react";
 import { backend, type FontInfo } from "../lib/backend";
 import { pickCidMapping } from "../lib/desktop";
 import { t, tn } from "../lib/i18n";
+import { Switch } from "./ui/Switch";
 
 /** Splits `Adobe-Japan1-7` into its parts (the ordering may hold hyphens). */
 export function splitRos(s: string): { registry: string; ordering: string; supplement: number } | null {
@@ -27,7 +28,7 @@ function RosField({ label, value, width, onCommit }: { label: string; value: str
  * Font Info › CID-keyed font (SMO-59, Handbook 5.4.6): the character collection
  * (Registry-Ordering-Supplement) and the glyph-to-CID mapping used by OTF exports.
  */
-export function CidSection({ info, apply, group }: { info: FontInfo; apply: (task: () => Promise<FontInfo>) => Promise<boolean>; group: string }) {
+export function CidSection({ info, apply, group, searching }: { info: FontInfo; apply: (task: () => Promise<FontInfo>) => Promise<boolean>; group: string; searching: boolean }) {
   const cid = info.cid;
   const set = (registry: string, ordering: string, supplement: number) =>
     apply(() => backend.setCid({ registry, ordering, supplement }));
@@ -38,14 +39,14 @@ export function CidSection({ info, apply, group }: { info: FontInfo; apply: (tas
     if (path) await apply(() => backend.importCidMapping(path));
   };
   return (
-    <section className="fi-section" data-group={group} aria-labelledby="fi-cid">
-      <h2 id="fi-cid" className="k-subtitle">{t("CID-keyed font")}</h2>
+    <section className="fi-section ft-card" data-group={group} aria-labelledby="fi-cid" data-find={t("CID-keyed font")}>
+      <div className="ft-card-head"><h3 id="fi-cid" className="k-subtitle">{t("Large character sets (CID)")}</h3></div>
+      <Switch label={t("Export as a CID-keyed font")} checked={cid !== null}
+        onChange={(on) => apply(() => backend.setCid(on ? { registry: "Adobe", ordering: "Identity", supplement: 0 } : null))} />
+      <details className="ft-more" open={searching || !!cid || undefined}>
+        <summary className="k-caption muted">{t("Collection, registry, ordering, supplement, mapping")}</summary>
+        <div className="fd-expert-body">
       <p className="k-caption muted">{t("For large CJK character sets: OTF exports get a CID-keyed CFF table for a character collection such as Adobe-Japan1. Each glyph's CID comes from the imported mapping, else from a cid01234 glyph name, else (Identity collections) from its place in the glyph order.")}</p>
-      <label className="check-row">
-        <input type="checkbox" checked={cid !== null}
-          onChange={(e) => apply(() => backend.setCid(e.target.checked ? { registry: "Adobe", ordering: "Identity", supplement: 0 } : null))} />
-        <span className="k-body">{t("Export OTF as a CID-keyed font")}</span>
-      </label>
       {cid && (
         <>
           <div className="fi-row">
@@ -78,6 +79,8 @@ export function CidSection({ info, apply, group }: { info: FontInfo; apply: (tas
           </div>
         </>
       )}
+        </div>
+      </details>
     </section>
   );
 }

@@ -639,6 +639,7 @@ test("a Chinese code page preset is added once and replaced by the next", async 
   await page.getByRole("button", { name: "Font tech" }).click();
   const add = page.locator('.tab-panel:not([hidden]) [data-group="tech"] select[aria-label="Add an OS/2 parameter"]');
   const value = page.locator('.tab-panel:not([hidden]) textarea[aria-label="codePageRanges value"]');
+  await page.locator('.tab-panel:not([hidden]) .ft-params summary').click();
   await add.selectOption("(1252, 936)");
   await eventually(async () => assert.equal(await value.inputValue(), "(1252, 936)"));
   await add.selectOption("(1252, 936, 950)");
@@ -1722,6 +1723,69 @@ test("Export's Sharpen small sizes shows the font's own choice and changes it", 
     await eventually(async () => assert.equal(await tick.getAttribute("aria-checked"), "false"));
     await tick.click();
     await eventually(async () => assert.equal(await sharpness(), "automatic"));
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});
+
+test("Font tech is eight cards", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    await fontNav(page, "Font tech");
+    const main = page.locator(".tab-panel:not([hidden]) .fontinfo-scroll");
+    const card = (name) => main.locator("section.ft-card", { has: page.getByRole("heading", { name, exact: true }) });
+    const font = () => app.invoke("font_info");
+    await card("Small-size sharpness").waitFor();
+    assert.deepEqual(await main.locator("h3:visible").allInnerTexts(),
+      ["Small-size sharpness", "Smoothing by size", "Alignment zones and stems", "Drawing grid", "Large character sets (CID)", "Parts and names", "Old apps", "File format", "Custom parameters"]);
+    const badge = main.locator(".ft-badge");
+    assert.equal(await badge.innerText(), "All automatic");
+
+    const sharp = card("Small-size sharpness");
+    for (const name of ["Automatic", "By hand", "Off"]) await sharp.getByRole("button", { name, exact: true }).waitFor();
+    assert.equal(await sharp.getByRole("button", { name: "Automatic", exact: true }).getAttribute("aria-pressed"), "true");
+    for (const [name, value] of [["From", "8"], ["To", "50"], ["Limit", "200"]]) assert.equal(await sharp.getByRole("textbox", { name, exact: true }).inputValue(), value);
+    await sharp.getByRole("button", { name: "By hand", exact: true }).click();
+    await eventually(async () => assert.equal((await font()).hinting.sharpness, "byHand"));
+    await eventually(async () => assert.equal(await badge.innerText(), "Some set by hand"));
+    const from = sharp.getByRole("textbox", { name: "From", exact: true });
+    await from.fill("x");
+    await from.press("Enter");
+    await eventually(async () => assert.equal(await from.inputValue(), "8"));
+
+    await card("Smoothing by size").getByRole("button", { name: "Range" }).click();
+    await eventually(async () => assert.equal((await font()).gasp.length, 2));
+    await card("Smoothing by size").getByText("up to 8 px", { exact: true }).waitFor();
+
+    const zones = card("Alignment zones and stems");
+    for (const text of ["Zones", "Stems"]) await zones.getByText(text, { exact: true }).first().waitFor();
+    await zones.getByRole("button", { name: "Edit", exact: true }).waitFor();
+    for (const name of ["Spacing", "Split", "Arrow", "Shift", "Ctrl"]) await card("Drawing grid").getByRole("textbox", { name, exact: true }).waitFor();
+    await card("Large character sets (CID)").getByRole("switch", { name: "Export as a CID-keyed font" }).waitFor();
+    for (const name of ["Accents follow their base letter", "Use friendly glyph names"]) {
+      assert.equal(await card("Parts and names").getByRole("switch", { name }).getAttribute("aria-checked"), "true");
+    }
+
+    const old = card("Old apps");
+    await old.getByRole("switch", { name: "Add a kern table" }).click();
+    await eventually(async () => assert.equal((await font()).exportKernTable, true));
+    await old.getByRole("switch", { name: "Write AFM files" }).click();
+    await eventually(async () => assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("kernest.exportFormats")).afm), true));
+
+    await card("File format").getByRole("button", { name: "2", exact: true }).click();
+    await eventually(async () => assert.equal((await font()).glyphsVersion, 2));
+
+    const params = card("Custom parameters");
+    for (const name of ["Copy", "Paste"]) await params.getByRole("button", { name, exact: true }).waitFor();
+    await params.getByRole("button", { name: "Parameter" }).click();
+    await eventually(async () => assert.equal((await font()).customParameters.length, 1));
+
+    await sharp.getByRole("button", { name: "Open small sizes" }).click();
+    await page.locator(".tt-panel:visible, .tech-section:visible, .part-mode:visible").first().waitFor();
     assert.deepEqual(app.errors, []);
   } finally {
     await app.close();
