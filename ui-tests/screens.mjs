@@ -3,6 +3,8 @@
 import { prepareDraw } from "./draw-sample.mjs";
 import { prepareFont } from "./font-sample.mjs";
 
+import { prepareMasters } from "./masters-sample.mjs";
+
 const workspace = (page, name) => page.locator(".workspace-bar").getByRole("button", { name, exact: true }).click();
 const cell = (page, glyph) => page.locator(`[data-glyph="${glyph}"]`);
 
@@ -233,6 +235,37 @@ export const SCREENS = [
     artboard: "Settings",
     async open(page) {
       await page.keyboard.press("Control+,");
+    },
+  },
+  {
+    artboard: "MastersEdit",
+    // Its own sample: the screens before leave colour layers in one master only.
+    fresh: true,
+    async open(page, app) {
+      await prepareMasters(app.invoke);
+      // openSample leaves H open in Draw.
+      await workspace(page, "Glyphs");
+      await view(page, "Grid");
+      await refresh(page);
+      await cell(page, "n").dblclick();
+      await page.locator("svg.canvas:visible").waitFor();
+      await workspace(page, "Masters");
+      await page.locator(".master-pane:visible").nth(2).waitFor();
+      await page.waitForTimeout(700);
+    },
+  },
+  {
+    artboard: "MastersMap",
+    async open(page) {
+      await view(page, "Map");
+      await page.waitForTimeout(700);
+    },
+  },
+  {
+    artboard: "MastersCompare",
+    async open(page) {
+      await view(page, "Compare");
+      await page.waitForTimeout(700);
     },
   },
 ];
