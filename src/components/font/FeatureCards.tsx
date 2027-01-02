@@ -173,7 +173,7 @@ export function FeatureCards({ view, text, draft, masterId, unitsPerEm, version,
             <div className="fi-row">
               {view.diagnostics.length > 0
                 ? <button type="button" className="fea-diag ff-status" onClick={() => onCode("classes")}>{t("The feature code has errors. Open Code to see them.")}</button>
-                : !draft && <span className="ff-ok k-caption" role="status">{t("No problems")}</span>}
+                : !draft && <output className="ff-ok k-caption">{t("No problems")}</output>}
               <span className="spacer" />
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => onCode("snippets")}>{t("Snippets")} ▾</button>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => onCode("classes")}>{t("Classes and prefixes")}</button>

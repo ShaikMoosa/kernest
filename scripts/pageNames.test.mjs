@@ -8,7 +8,7 @@ const PAGES = ["Details", "Heights and lines", "Styles", "Features", "Colour pal
 test("messages name Font pages that exist", () => {
   const src = new URL("../src/", import.meta.url);
   const wrong = readdirSync(src, { recursive: true })
-    .filter((f) => /\.tsx?$/.test(f) && !/^locales/.test(f))
+    .filter((f) => /\.tsx?$/.test(f) && !f.startsWith("locales"))
     .flatMap((f) => [...readFileSync(new URL(f.replaceAll("\\", "/"), src), "utf8").matchAll(/\btn?\(\s*"[^"]*?(Font [Ss]ettings › [^"]*)"/g)]
       .map((m) => m[1]))
     .filter((ref) => !PAGES.some((p) => ref.slice(ref.indexOf("›") + 2).startsWith(p)));

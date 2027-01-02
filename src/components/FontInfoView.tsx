@@ -23,6 +23,7 @@ import { Field } from "./font/fields";
 import { FieldError, LINE_SPACING, num } from "../lib/fontFields";
 
 import { useVariableChoice } from "../lib/exportChoice";
+import { Segmented } from "./ui/Segmented";
 import { Switch } from "./ui/Switch";
 import { t, tn, translateMessage } from "../lib/i18n";
 import { infoGroups, namesPage } from "../lib/settingsPages";
@@ -1658,10 +1659,8 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
               <>
                 <span className="k-caption muted">{t("Saved with the font, never exported. Markdown: # headings, **bold**, _italic_, - lists, [links](https://…).")}</span>
                 <span className="spacer" />
-                <div className="segmented" role="group" aria-label={t("Notes view")}>
-                  <button type="button" className={`segment${!notesPreview ? " is-selected" : ""}`} aria-pressed={!notesPreview} onClick={() => setNotesPreview(false)}>{t("Edit")}</button>
-                  <button type="button" className={`segment${notesPreview ? " is-selected" : ""}`} aria-pressed={notesPreview} onClick={() => setNotesPreview(true)}>{t("Preview")}</button>
-                </div>
+                <Segmented label={t("Notes view")} value={notesPreview ? "preview" : "edit"} onChange={(v) => setNotesPreview(v === "preview")}
+                  options={[{ value: "edit", label: t("Edit") }, { value: "preview", label: t("Preview") }]} />
               </>
             )}
           </div>

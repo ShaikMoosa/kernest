@@ -1607,7 +1607,7 @@ test("Features is laid out as drawn", async () => {
     await fontNav(page, "Features");
     const main = page.locator(".ff-page");
     const panel = page.locator(".fs-side:visible");
-    const card = (tag) => main.locator(".ff-card", { has: page.locator(".ff-tag", { hasText: new RegExp(`^${tag}$`) }) });
+    const card = (tag) => main.locator(".ff-card", { has: page.locator(`.ff-tag:text-is("${tag}")`) });
     await card("kern").waitFor();
     assert.deepEqual((await main.locator(".ff-tag").allInnerTexts()).slice(0, 6), ["kern", "mark", "liga", "smcp", "ss01", "frac"]);
     const kern = card("kern").getByRole("switch", { name: "Made from your pairs" });
