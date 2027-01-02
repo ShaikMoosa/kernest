@@ -5234,4 +5234,8 @@ export const ar: Dict = {
   "Learn as you go": "تعلَّم أثناء العمل",
   "Show keys on buttons": "إظهار المفاتيح على الأزرار",
   "Remind me of a key after 3 clicks": "ذكّرني بالمفتاح بعد 3 نقرات",
+  "Edited today": "عُدِّل اليوم",
+  "Edited yesterday": "عُدِّل أمس",
+  "Edited last week": "عُدِّل الأسبوع الماضي",
+  "Edited {date}": "عُدِّل في {date}",
 };

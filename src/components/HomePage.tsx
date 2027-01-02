@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import type { UpdateInfo } from "../lib/backend";
-import { baseName, openExternal, relativeDate, REPO_URL, setShowStartAtLaunch, showStartAtLaunch, type RecentFont } from "../lib/desktop";
+import { backend, type UpdateInfo } from "../lib/backend";
+import { baseName, editedText, openExternal, relativeDate, REPO_URL, setShowStartAtLaunch, showStartAtLaunch, type RecentFont } from "../lib/desktop";
 import { loadHomeCard, type HomeCard } from "../lib/homeCards";
 import { t } from "../lib/i18n";
 import { ContextMenu } from "./ContextMenu";
@@ -59,6 +59,15 @@ export function HomePage({ recents, onNew, onOpen, onOpenGlyphs, onOpenPackage, 
   const [query, setQuery] = useState("");
   const [atLaunch, setAtLaunch] = useState(showStartAtLaunch);
   const [more, setMore] = useState(false);
+  const [changed, setChanged] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let live = true;
+    const paths = recents.map((r) => r.path);
+    backend.fontChangedTimes(paths).then((times) => {
+      if (live) setChanged(Object.fromEntries(paths.flatMap((p, i) => (times[i] ? [[p, times[i]]] : []))));
+    }, () => {});
+    return () => { live = false; };
+  }, [recents]);
   const [menu, setMenu] = useState<{ x: number; y: number; font: RecentFont } | null>(null);
   const [openMenu, setOpenMenu] = useState<{ x: number; y: number } | null>(null);
   const q = query.trim().toLowerCase();
@@ -134,7 +143,7 @@ export function HomePage({ recents, onNew, onOpen, onOpenGlyphs, onOpenPackage, 
                 <Letters card={f.card} />
                 <span className="k-body-strong"><bdi>{f.familyName}</bdi></span>
                 <span className="k-caption muted"><bdi>{baseName(f.path)}</bdi></span>
-                <span className="k-caption muted">{relativeDate(f.openedAt)}</span>
+                <span className="k-caption muted">{changed[f.path] ? editedText(changed[f.path]) : relativeDate(f.openedAt)}</span>
               </button>
               <button type="button" className="icon-btn home-more" aria-haspopup="menu" aria-label={t("More for {name}", { name: f.familyName })} title={t("More for {name}", { name: f.familyName })}
                 onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setMenu({ x: box.left, y: box.bottom, font: f }); }}>···</button>

@@ -4880,4 +4880,8 @@ export const zh: Dict = {
   "Learn as you go": "边用边学",
   "Show keys on buttons": "在按钮上显示按键",
   "Remind me of a key after 3 clicks": "点击 3 次后提醒我按键",
+  "Edited today": "今天编辑过",
+  "Edited yesterday": "昨天编辑过",
+  "Edited last week": "上周编辑过",
+  "Edited {date}": "编辑于 {date}",
 };

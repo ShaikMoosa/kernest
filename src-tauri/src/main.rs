@@ -3,6 +3,7 @@
 
 mod anchors;
 mod backups;
+mod changed;
 mod clipboard;
 mod commands;
 mod docs;
@@ -227,6 +228,7 @@ fn main() {
             project::project_close,
             project::project_export,
             safety::take_crash_log,
+            changed::font_changed_times,
             safety::open_kernest_folder,
             safety::backup_font,
             settings::set_user_settings,

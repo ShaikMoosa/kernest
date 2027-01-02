@@ -2099,6 +2099,8 @@ export interface Backend {
   setUserSettings(user: UserSettings): Promise<Settings>;
   /** A crash log written since the last launch, once (its file name). */
   takeCrashLog(): Promise<string | null>;
+  /** When each font was last changed on disk, in ms; null when it is not there. */
+  fontChangedTimes(paths: string[]): Promise<(number | null)[]>;
   /** Opens the Logs or Backups folder in Explorer. */
   openKernestFolder(which: "logs" | "backups"): Promise<void>;
   /** Backs up the open font if it has changes not yet saved or backed up; the backup's path. */
@@ -2986,6 +2988,7 @@ const tauriBackend: Backend = {
   setAppearance: (appearance) => invoke("set_appearance", { appearance }),
   setUserSettings: (user) => invoke("set_user_settings", { user }),
   takeCrashLog: () => invoke("take_crash_log"),
+  fontChangedTimes: (paths) => invoke("font_changed_times", { paths }),
   openKernestFolder: (which) => invoke("open_kernest_folder", { which }),
   backupFont: () => invoke("backup_font"),
   listBackups: () => invoke("list_backups"),
@@ -4570,6 +4573,9 @@ const mockBackend: Backend = {
   async setUserSettings(user) {
     mockSettings.user = structuredClone(user);
     return mockSettingsView();
+  },
+  async fontChangedTimes(paths) {
+    return paths.map(() => null);
   },
   async takeCrashLog() {
     return null;

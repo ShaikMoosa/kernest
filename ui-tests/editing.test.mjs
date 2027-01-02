@@ -2670,3 +2670,18 @@ test("Learn as you go", { timeout: 180_000 }, async (t) => {
   await eventually(async () => assert.equal(await page.locator(".tool-cap").count(), 0));
   assert.deepEqual(app.errors, []);
 });
+
+test("A Home card says when its font was changed", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.getByRole("button", { name: "Skip" }).click();
+  const font = join(app.exportDir, "Moss.glyphs");
+  writeFileSync(font, "{}");
+  await page.evaluate((path) => {
+    localStorage.setItem("kernest.recentFonts", JSON.stringify([{ path, familyName: "Moss", openedAt: 0 }]));
+  }, font);
+  await page.reload();
+  await page.locator(".home-card", { hasText: "Moss" }).getByText("Edited today").waitFor();
+  assert.deepEqual(app.errors, []);
+});

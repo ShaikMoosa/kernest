@@ -423,6 +423,15 @@ export function relativeDate(ts: number): string {
   return d.toLocaleDateString(locale, { month: "short", day: "numeric" });
 }
 
+/** "Edited today", as Home's cards say when a font was last changed on disk. */
+export function editedText(ts: number): string {
+  const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(ts).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days <= 0) return t("Edited today");
+  if (days === 1) return t("Edited yesterday");
+  if (days >= 7 && days < 14) return t("Edited last week");
+  return t("Edited {date}", { date: new Date(ts).toLocaleDateString(`${language()}-u-nu-latn`, { month: "short", day: "numeric" }) });
+}
+
 /** Where to save a new script; it opens in the Scripts folder. */
 export async function pickScriptSavePath(folder: string): Promise<string | null> {
   if (!isTauri) return null;

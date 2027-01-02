@@ -5044,4 +5044,8 @@ export const es: Dict = {
   "Learn as you go": "Aprende sobre la marcha",
   "Show keys on buttons": "Mostrar las teclas en los botones",
   "Remind me of a key after 3 clicks": "Recordarme la tecla tras 3 clics",
+  "Edited today": "Editada hoy",
+  "Edited yesterday": "Editada ayer",
+  "Edited last week": "Editada la semana pasada",
+  "Edited {date}": "Editada el {date}",
 };
