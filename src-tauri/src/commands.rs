@@ -3227,6 +3227,8 @@ pub struct GuideGroup {
 #[derive(Serialize)]
 pub struct GuideReport {
     groups: Vec<GuideGroup>,
+    /// How high the top of n reaches; none while n can't be read.
+    arch: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -3292,7 +3294,8 @@ pub fn guide(state: Doc, master_id: String) -> CmdResult<GuideReport> {
             }
         })
         .collect();
-    Ok(GuideReport { groups })
+    let arch = guide::arch_height(font, &master_id);
+    Ok(GuideReport { groups, arch })
 }
 
 /// Makes these letters in every master (one undoable step).
@@ -3318,6 +3321,17 @@ pub fn widen_n(state: Doc, master_id: String, width: f64) -> CmdResult<BatchResu
     let n = kernest_core::guide::name_of(&doc.font, "n");
     ensure_glyph_unlocked(&doc.font, &n)?;
     let next = kernest_core::guide::widen(&doc.font, &master_id, width)?;
+    apply_batch(doc, next)
+}
+
+/// Makes the arch of n reach `height` (one undoable step).
+#[tauri::command]
+pub fn set_arch(state: Doc, master_id: String, height: f64) -> CmdResult<BatchResult> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let n = kernest_core::guide::name_of(&doc.font, "n");
+    ensure_glyph_unlocked(&doc.font, &n)?;
+    let next = kernest_core::guide::set_arch(&doc.font, &master_id, height)?;
     apply_batch(doc, next)
 }
 

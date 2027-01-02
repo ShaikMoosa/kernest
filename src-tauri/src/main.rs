@@ -325,6 +325,7 @@ fn main() {
             commands::guide,
             commands::make_letters,
             commands::widen_n,
+            commands::set_arch,
             commands::similar_stems,
             commands::stem_plan,
             commands::apply_stems,

@@ -4997,4 +4997,5 @@ export const es: Dict = {
   "One stem": "Un asta",
   "Stem and foot": "Asta y pie",
   "Stem and bar": "Asta y barra",
+  "That height doesn't work for the arch of n. Try another.": "Esa altura no sirve para el arco de la n. Prueba otra.",
 };

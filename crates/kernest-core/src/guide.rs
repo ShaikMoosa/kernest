@@ -567,6 +567,63 @@ pub fn widen(font: &Font, master_id: &str, width: f64) -> Result<Font, String> {
     Ok(next)
 }
 
+/// How high the top of n reaches, if n can be read.
+pub fn arch_height(font: &Font, master_id: &str) -> Option<f64> {
+    read_n(font, master_id)
+        .ok()
+        .map(|n| n.ink.bounding_box().max_y())
+}
+
+/// Makes the top of n reach `height`. What sits above 60% of the x-height moves,
+/// so the arch keeps its thickness. Where the arch stands higher than the left
+/// stem, that stem stays as it is.
+pub fn set_arch(font: &Font, master_id: &str, height: f64) -> Result<Font, String> {
+    let n = read_n(font, master_id)?;
+    let xh = n.x_height;
+    if !height.is_finite() || height < xh * 0.75 || height > xh * 1.5 {
+        return Err("That height doesn't work for the arch of n. Try another.".into());
+    }
+    let change = height - n.ink.bounding_box().max_y();
+    let (tan, cut, stem) = (n.tan, xh * 0.6, n.left.1 + 0.5);
+    let name = name_of(font, "n");
+    let mut next = font.clone();
+    if let Some(layer) = next.glyph_mut(&name).and_then(|g| g.layer_mut(master_id)) {
+        let top = |over_stem: bool| {
+            layer
+                .shapes
+                .iter()
+                .filter_map(|s| match s {
+                    Shape::Path(p) => Some(&p.nodes),
+                    Shape::Component { .. } => None,
+                })
+                .flatten()
+                .filter(|node| (node.x - node.y * tan <= stem) == over_stem)
+                .map(|node| node.y)
+                .fold(f64::MIN, f64::max)
+        };
+        let arched = top(false) > top(true) + 0.5;
+        let moves = |x: f64, y: f64| y > cut && !(arched && x - y * tan <= stem);
+        for shape in &mut layer.shapes {
+            if let Shape::Path(p) = shape {
+                for node in &mut p.nodes {
+                    if moves(node.x, node.y) {
+                        node.x = (node.x + change * tan).round();
+                        node.y = (node.y + change).round();
+                    }
+                }
+            }
+        }
+        for anchor in &mut layer.anchors {
+            if moves(anchor.x, anchor.y) {
+                anchor.x = (anchor.x + change * tan).round();
+                anchor.y = (anchor.y + change).round();
+            }
+        }
+    }
+    crate::anchors::align_dependents_in_place(&mut next, &[name.as_str()])?;
+    Ok(next)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -747,6 +804,75 @@ mod tests {
         let b = bounds(&next, l).unwrap();
         assert_eq!((b.min_x, b.max_x, l.width), (75.0, 585.0, 660.0));
         assert!(widen(&font, &id, 100.0).is_err());
+    }
+
+    fn n_points(font: &Font) -> Vec<(f64, f64)> {
+        let l = font.glyph("n").unwrap().layer(&font.masters[0].id).unwrap();
+        l.shapes
+            .iter()
+            .flat_map(|s| match s {
+                Shape::Path(p) => p.nodes.iter().map(|n| (n.x, n.y)).collect(),
+                Shape::Component { .. } => Vec::new(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_flat_n_rises_with_its_whole_top() {
+        let font = sample_font();
+        let id = font.masters[0].id.clone();
+        let cut = font.masters[0].metrics.x_height * 0.6;
+        let from = arch_height(&font, &id).unwrap();
+        let next = set_arch(&font, &id, from + 20.0).unwrap();
+        assert_eq!(arch_height(&next, &id), Some(from + 20.0));
+        for ((x, y), (to_x, to_y)) in n_points(&font).into_iter().zip(n_points(&next)) {
+            assert_eq!((to_x, to_y), (x, if y > cut { y + 20.0 } else { y }));
+        }
+        assert_eq!(next.glyph("n").unwrap().layers[0].width, 600.0);
+    }
+
+    #[test]
+    fn an_arched_n_keeps_its_left_stem_top() {
+        let mut font = sample_font();
+        let id = font.masters[0].id.clone();
+        let xh = font.masters[0].metrics.x_height;
+        let Shape::Path(p) = &mut font.glyph_mut("n").unwrap().layers[0].shapes[0] else {
+            panic!("n is a path")
+        };
+        let corner = p.nodes[0];
+        p.nodes = [
+            (75.0, 0.0),
+            (160.0, 0.0),
+            (160.0, xh - 85.0),
+            (440.0, xh - 85.0),
+            (440.0, 0.0),
+            (525.0, 0.0),
+            (525.0, xh),
+            (300.0, xh + 10.0),
+            (160.0, xh),
+            (75.0, xh),
+        ]
+        .map(|(x, y)| {
+            let mut node = corner;
+            (node.x, node.y) = (x, y);
+            node
+        })
+        .to_vec();
+        assert_eq!(arch_height(&font, &id), Some(xh + 10.0));
+        let next = set_arch(&font, &id, xh + 30.0).unwrap();
+        let points = n_points(&next);
+        assert!(points.contains(&(300.0, xh + 30.0)));
+        assert!(points.contains(&(75.0, xh)) && points.contains(&(160.0, xh)));
+        assert!(points.contains(&(525.0, xh + 20.0)));
+    }
+
+    #[test]
+    fn an_arch_below_the_counter_is_refused() {
+        let font = sample_font();
+        let id = font.masters[0].id.clone();
+        assert!(set_arch(&font, &id, 100.0).is_err());
+        assert!(set_arch(&font, &id, 5000.0).is_err());
+        assert!(set_arch(&font, &id, f64::NAN).is_err());
     }
 
     /// The sample with its n leant by 12 degrees.

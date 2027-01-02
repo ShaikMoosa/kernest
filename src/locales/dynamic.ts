@@ -577,6 +577,7 @@ export const DYNAMIC_KEYS = [
   "n is built from components. Decompose it first.",
   "The ascender must be above the x-height.",
   "That width leaves no room between the stems of n. Try another.",
+  "That height doesn't work for the arch of n. Try another.",
   "Stem up, left",
   "Stem up, right",
   "Stem down, left",

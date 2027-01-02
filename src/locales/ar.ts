@@ -5187,4 +5187,5 @@ export const ar: Dict = {
   "One stem": "جذع واحد",
   "Stem and foot": "جذع وقاعدة",
   "Stem and bar": "جذع وعارضة",
+  "That height doesn't work for the arch of n. Try another.": "هذا الارتفاع لا يناسب قوس الحرف n. جرّب ارتفاعاً آخر.",
 };

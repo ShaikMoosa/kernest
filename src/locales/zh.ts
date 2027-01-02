@@ -4833,4 +4833,5 @@ export const zh: Dict = {
   "One stem": "一根竖干",
   "Stem and foot": "竖干与底横",
   "Stem and bar": "竖干与横画",
+  "That height doesn't work for the arch of n. Try another.": "这个高度不适合 n 的拱形。请换一个。",
 };
