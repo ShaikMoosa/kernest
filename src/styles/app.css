@@ -1990,9 +1990,10 @@ input[type="checkbox"]:not(.switch):not(:disabled):hover { filter: brightness(0.
 button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; }
 
 /* Narrow window: the right panel stays; the left one folds into a rail that opens it as a drawer. */
-.left-rail { display: none; }
+.left-rail, .words-status-floating { display: none; }
 @media (max-width: 1199px) {
   [data-end-hidden="yes"] .edit-sidebar, [data-end-hidden="yes"] .text-inspector { display: none; }
+  [data-end-hidden="yes"] .words-status-floating:not(:empty) { display: block; position: absolute; z-index: 5; inset-block-start: 56px; inset-inline-end: 12px; max-width: 360px; margin: 0; padding: 6px 10px; background: var(--k-bg-surface); border: 1px solid var(--k-border-default); border-radius: 6px; }
   .editor-columns, .textview, .fontview { position: relative; }
   .left-rail { display: flex; gap: var(--k-space-6); flex: none; }
   .left-rail .btn { height: 30px; padding-inline: 10px; font-weight: 600; }

@@ -12,7 +12,7 @@ const cell = (page, glyph) => page.locator(`[data-glyph="${glyph}"]`);
 /** Past the first-run window, into the sample font with its H tab open, as the artboards show it. */
 export async function openSample(page) {
   await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Sample font" }).click();
+  await page.getByRole("button", { name: "Sample font", exact: true }).click();
   // The first run hides the expert controls, which the artboards show.
   await page.evaluate(() => {
     localStorage.setItem("kernest.simpleMode", "0");

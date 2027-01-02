@@ -5249,4 +5249,8 @@ export const ar: Dict = {
   "Also write to a file": "الكتابة أيضًا إلى ملف",
   "Draw › Effects": "الرسم › التأثيرات",
   "Toolbar › More": "شريط الأدوات › المزيد",
+  "Press a key, with or without Shift": "اضغط مفتاحًا، مع Shift أو بدونه",
+  "Previous glyph": "المحرف السابق",
+  "Next glyph": "المحرف التالي",
+  "Smooth or corner point": "نقطة ملساء أو ركنية",
 };

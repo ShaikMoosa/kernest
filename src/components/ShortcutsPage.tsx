@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { ScriptEntry } from "../lib/backend";
 import { NO_SHORTCUT, type MenuAction } from "../lib/menuActions";
-import { keysFor, loadPreset, subscribePreset } from "../lib/preset";
+import { isCanvasKey, keysFor, loadPreset, subscribePreset } from "../lib/preset";
 import { rowMatches, sameKeys, searchKeys } from "../lib/shortcuts";
 import { shortcutRows, type ShortcutRow } from "../lib/shortcutRows";
 import { t, tn } from "../lib/i18n";
@@ -128,7 +128,7 @@ export function ShortcutsPage({ shortcuts, menuActions, scripts, recording, onRe
                   {r.taken && <span className="k-caption muted">{t("Already used by {action}, which comes first.", { action: r.taken })}</span>}
                 </th>
                 <td className="muted"><bdi>{r.where}</bdi></td>
-                <td>{recording === r.id ? <span className="shortcut-recording k-label">{t("Press keys…")}</span> : <Keys text={r.current} />}</td>
+                <td>{recording === r.id ? <span className="shortcut-recording k-label">{isCanvasKey(r.id) ? t("Press a key, with or without Shift") : t("Press keys…")}</span> : <Keys text={r.current} />}</td>
                 <td><div className="shortcuts-actions">
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => onRecord(recording === r.id ? null : r.id)}>{recording === r.id ? t("Cancel") : t("Change")}</button>
                   {shortcuts[r.id] !== undefined || (r.current && !r.builtin)

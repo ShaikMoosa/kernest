@@ -257,6 +257,21 @@ mod tests {
         assert!(load_from(&path).onboarding.completed.contains("created"));
     }
 
+    /// The ids src/lib/steps.ts records: one the check refuses shows an error on every edit.
+    #[test]
+    fn every_first_step_can_be_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut settings = Settings::default();
+        for id in [
+            "created", "drawn", "built", "spaced", "instance", "exported",
+        ] {
+            settings.onboarding.completed.insert(id.into());
+        }
+        save_to(&path, &settings).unwrap();
+        assert!(load_from(&path).onboarding.completed.contains("built"));
+    }
+
     #[test]
     fn invalid_appearance_is_rejected_without_changing_saved_settings() {
         let dir = tempfile::tempdir().unwrap();

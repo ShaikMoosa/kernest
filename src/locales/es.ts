@@ -5059,4 +5059,8 @@ export const es: Dict = {
   "Also write to a file": "Escribir también en un archivo",
   "Draw › Effects": "Dibujar › Efectos",
   "Toolbar › More": "Barra de herramientas › Más",
+  "Press a key, with or without Shift": "Pulsa una tecla, con o sin Mayús",
+  "Previous glyph": "Glifo anterior",
+  "Next glyph": "Glifo siguiente",
+  "Smooth or corner point": "Punto suave o de esquina",
 };

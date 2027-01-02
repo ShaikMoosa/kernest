@@ -48,12 +48,20 @@ export function shortcutRows(overrides: Record<string, string>, menuActions: Men
   const same = new Set([...first, ...SHORTCUT_ACTIONS.map((a) => ({ kind: "command", current: a.default }))].filter((r) => r.kind !== "tool" && r.current).map((r) => r.current.toLowerCase()));
   // Tool keys work only on the canvas, so they clash only with each other.
   const canvas = new Map<string, string>();
+  // The canvas reads its own fixed keys first, then these three, then the tools.
+  const reserved: [string, string][] = [["T", t("Text")], ["Shift+V", t("Lasso Select")], ["Shift+!", t("Zoom to fit")], ["Shift+@", t("Zoom to Selection")],
+    ["Home", t("Previous glyph")], ["End", t("Next glyph")], ["Del", t("Delete")], ["Backspace", t("Delete")], ["Enter", t("Smooth or corner point")]];
+  for (const [keys, label] of reserved) canvas.set(keys.toLowerCase(), label);
+  for (const id of ["next-letter", "hold-preview", "add-anything"]) {
+    const row = first.find((r) => r.id === id);
+    if (row?.current && !canvas.has(row.current.toLowerCase())) canvas.set(row.current.toLowerCase(), row.label);
+  }
   return order.map((row) => {
     if (row.current && row.kind === "tool") {
       const keys = row.current.toLowerCase();
       const taken = canvas.get(keys);
       if (taken === undefined) canvas.set(keys, row.label);
-      return taken === undefined ? row : { ...row, taken };
+      return taken === undefined || taken === row.label ? row : { ...row, taken };
     }
     if (!row.current) return row;
     const keys = row.current.toLowerCase();

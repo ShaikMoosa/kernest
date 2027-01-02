@@ -82,7 +82,8 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
       e.stopImmediatePropagation();
       if (e.key === "Escape") { setRecording(null); return; }
       // Keys used only on the canvas may be a single key.
-      const text = shortcutFromEvent(e, isCanvasKey(recording));
+      // The canvas reads its keys after the Ctrl and Alt commands, so one of those would never reach it.
+      const text = isCanvasKey(recording) && (e.ctrlKey || e.altKey) ? null : shortcutFromEvent(e, isCanvasKey(recording));
       if (text) { onSetShortcut(recording, text); setRecording(null); }
     };
     window.addEventListener("keydown", onKey, { capture: true });

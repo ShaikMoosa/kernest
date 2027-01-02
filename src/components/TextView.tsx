@@ -937,6 +937,12 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
     return <svg width={Math.max(1, x)} height={(rasc - row.layout.metrics.descender + reach.drop) * sc} aria-label={row.name}>{items}</svg>;
   };
   const large = panelLayouts.find((row) => row.id === masterId) ?? panelLayouts[0];
+  /** What just happened, or why spacing and kerning are paused. */
+  const status = flash ? flash
+    : shapeOn ? null
+    : previewing ? t("Previewing an interpolated location · spacing edits are paused: choose “Current master” to edit")
+    : !vertical && kernOff ? t("Kerning preview off · kerning shortcuts are off")
+    : spacingLocked ? t("Spacing locked") : null;
 
   return (
     <div className="textview" ref={zoomRef}>
@@ -1224,12 +1230,10 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
         </section>
       )}
       </div>
+      {/* The same line over the text, for a narrow window with the panel put away. */}
+      <p className="k-caption words-status-floating" role="status">{status}</p>
       <aside className="text-inspector words-panel" aria-label={t("Spacing")}>
-        <p className="k-caption muted words-status" role="status">{flash ? flash
-          : shapeOn ? null
-          : previewing ? t("Previewing an interpolated location · spacing edits are paused: choose “Current master” to edit")
-          : !vertical && kernOff ? t("Kerning preview off · kerning shortcuts are off")
-          : spacingLocked ? t("Spacing locked") : null}</p>
+        <p className="k-caption muted words-status" role="status">{status}</p>
         {shapeOn ? (
           <p className="k-body muted">{t("Feature preview · spacing edits are paused: turn off Shape preview to edit")}</p>
         ) : !current ? (

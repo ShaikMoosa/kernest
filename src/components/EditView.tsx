@@ -1055,7 +1055,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
         accept(bg
           ? await backend.updateBackground(glyph, masterId, next, cs, l.background?.anchors ?? [])
           : await backend.updateLayer(glyph, masterId, width ?? l.width, next, cs, moved && togetherRef.current));
-        if (!bg && next.some(path => path.nodes.length > 0)) onDrawn?.();
+        if (!bg && (cs.length > 0 || next.some(path => path.nodes.length > 0))) onDrawn?.();
       } catch (e) {
         setPaths(bg ? l.background?.paths ?? [] : l.paths);
         setComps(fromView(bg ? l.background?.components ?? [] : l.components));
@@ -2857,6 +2857,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
         try {
           accept(await backend.addComponentToAll(glyph, masterId, base));
           setSelection(new Set());
+          onDrawn?.();
         } catch (e) {
           onError(e);
         }
@@ -2873,7 +2874,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
     commit(paths, next, empty && baseWidth !== undefined ? baseWidth : undefined);
     setSelection(new Set());
     setCompSel(new Set([next.length - 1]));
-  }, [commit, glyphs, glyph, masterId, accept, onError]);
+  }, [commit, glyphs, glyph, masterId, accept, onError, onDrawn]);
 
   const decomposeSelected = useCallback((indices: number[]) => {
     chain.current = chain.current.then(async () => {
@@ -3148,7 +3149,9 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
         return;
       }
       const hold = parseShortcut(keysFor("hold-preview", preset));
-      if (hold && e.key.toLowerCase() === hold.key) {
+      // Space is held with any modifier; another key only as it was recorded, so Ctrl+C
+      // still copies and Shift+P is still the Pencil when Preview is on C or P.
+      if (hold && e.key.toLowerCase() === hold.key && (hold.key === " " || (!e.ctrlKey && !e.altKey && e.shiftKey === hold.shift))) {
         // Space: the Hand tool and the filled letter while held; Ctrl+Space: the Zoom tool (SMO-49).
         if (e.ctrlKey) setZoomDown(true); else setSpaceDown(true);
         e.preventDefault();

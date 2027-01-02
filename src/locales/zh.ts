@@ -4895,4 +4895,8 @@ export const zh: Dict = {
   "Also write to a file": "同时写入文件",
   "Draw › Effects": "绘制 › 效果",
   "Toolbar › More": "工具栏 › 更多",
+  "Press a key, with or without Shift": "按一个键，可加 Shift",
+  "Previous glyph": "上一个字形",
+  "Next glyph": "下一个字形",
+  "Smooth or corner point": "平滑点或角点",
 };
