@@ -2437,3 +2437,21 @@ test("a small window still switches between Masters' screens", { timeout: 360_00
   await page.locator(".masters-map:visible").waitFor();
   assert.deepEqual(app.errors, []);
 });
+
+test("Masters' list keeps its master on an intermediate layer", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  const list = mastersList(page);
+  await list.getByRole("button", { name: "+ Intermediate" }).click();
+  await page.getByRole("dialog").locator("input").fill("500");
+  await page.getByRole("dialog").locator(".btn-primary").click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  // The layer is on the canvas once its column is named after it.
+  await page.waitForTimeout(1500);
+  assert.deepEqual((await list.getByRole("list", { name: "Masters" }).locator('[aria-current="true"]').allInnerTexts()).map((s) => s.split("\n")[0]), ["Regular"]);
+  assert.equal(await list.getByRole("button", { name: "Show Regular" }).isDisabled(), true);
+  assert.equal(await list.getByRole("button", { name: "Open h", exact: true }).count(), 1);
+  assert.deepEqual(app.errors, []);
+});

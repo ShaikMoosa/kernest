@@ -4877,4 +4877,5 @@ export const zh: Dict = {
   "{who}: a stroke gets thinner near {x}, {y} on path {n} halfway to {ref}": "{who}：到 {ref} 的中间处，路径 {n} 在 {x}, {y} 附近的笔画变细",
   "A stroke gets thinner in the middle": "中间状态时有笔画变细",
   "a stroke gets thinner in between": "中间有笔画变细",
+  "Lining up these handles would bend the curve beside them.": "对齐这些控制柄会使旁边的曲线弯折。",
 };

@@ -1599,21 +1599,50 @@ pub fn set_master_stem(
 ) -> CmdResult<LayerView> {
     let mut guard = lock(&state)?;
     let doc = doc_mut(&mut guard)?;
-    ensure_glyph_unlocked(&doc.font, &glyph)?;
+    master_stem(doc, &glyph, &master_id, width)
+}
+
+fn master_stem(
+    doc: &mut Document,
+    glyph: &str,
+    master_id: &str,
+    width: f64,
+) -> CmdResult<LayerView> {
+    ensure_glyph_unlocked(&doc.font, glyph)?;
     let changed = Stroke::Upright.change(
         &doc.font,
-        std::slice::from_ref(&glyph),
-        &master_id,
+        &[glyph.to_string()],
+        master_id,
         None,
         width,
         false,
     )?;
     let next = changed
-        .glyph(&glyph)
-        .and_then(|g| g.layer(&master_id))
+        .glyph(glyph)
+        .and_then(|g| g.layer(master_id))
         .cloned()
         .ok_or("That layer doesn't exist.")?;
-    record_layer(doc, &glyph, &master_id, next)
+    let alone = changed
+        .glyphs
+        .iter()
+        .zip(&doc.font.glyphs)
+        .all(|(after, before)| after.name == glyph || after == before);
+    if alone {
+        return record_layer(doc, glyph, master_id, next);
+    }
+    // Composites built from it moved too.
+    let mut font = changed;
+    if let Some(before) = doc.font.glyph(glyph).and_then(|g| g.layer(master_id)) {
+        kernest_core::linkmetrics::follow_shift(&mut font, glyph, master_id, before);
+    }
+    if doc
+        .history
+        .apply_font(&mut doc.font, font)
+        .map_err(|e| e.to_string())?
+    {
+        doc.revision += 1;
+    }
+    layer_view_of(doc, glyph, master_id)
 }
 
 /// Sets the left sidebearing, right sidebearing or advance width ("lsb" | "rsb" | "width"),
@@ -3820,6 +3849,29 @@ pub(crate) fn plain(font: &Font) -> Font {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_typed_stem_takes_the_composites_along() {
+        let mut f = sample::sample_font();
+        let mut composite = f.glyph("H").unwrap().clone();
+        composite.name = "H.alt".into();
+        composite.unicodes.clear();
+        for layer in &mut composite.layers {
+            layer.anchors.clear();
+            layer.shapes = vec![serde_json::from_value(
+                serde_json::json!({ "type": "component", "base": "H" }),
+            )
+            .unwrap()];
+        }
+        f.glyphs.push(composite);
+        let mut doc = Document::new(f, None);
+        let width =
+            |doc: &Document, name: &str| doc.font.glyph(name).unwrap().layer("m01").unwrap().width;
+        let before = width(&doc, "H");
+        master_stem(&mut doc, "H", "m01", 40.0).unwrap();
+        assert_ne!(width(&doc, "H"), before);
+        assert_eq!(width(&doc, "H.alt"), width(&doc, "H"));
+    }
+
     #[test]
     fn fix_every_repairs_all_glyphs_with_safe_fixes() {
         let (mut f, bold) = kernest_core::structure::add_master(

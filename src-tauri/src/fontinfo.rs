@@ -1451,4 +1451,23 @@ mod tests {
         assert_eq!(found[0].glyph, "H");
         assert!(!found[0].problem.fixable && found[0].problem.blocks);
     }
+
+    #[test]
+    fn a_large_font_that_cannot_blend_is_checked_quickly() {
+        let (mut f, bold) =
+            structure::add_master(&sample_font(), "m01", "Bold", &BTreeMap::new()).unwrap();
+        let mut h = f.glyph("H").unwrap().clone();
+        h.layer_mut(&bold).unwrap().shapes.pop();
+        f.glyphs = (0..1500)
+            .map(|i| {
+                let mut g = h.clone();
+                g.name = format!("H.{i}");
+                g.unicodes.clear();
+                g
+            })
+            .collect();
+        let start = std::time::Instant::now();
+        assert_eq!(mismatches(&f, None).len(), 1500);
+        assert!(start.elapsed().as_secs() < 3, "{:?}", start.elapsed());
+    }
 }

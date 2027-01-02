@@ -4294,7 +4294,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
   </>);
   /** Masters has its own list on the left, with the layers and the rest under More. */
   const mastersList = (tabs: ReactNode) => !split || !sideBySide || stretching ? tabs : (
-    <MastersList switcher={<MastersSwitch value="edit" onChange={sideBySide.onView} />} version={version} masterId={masterId} hidden={hiddenMasters} glyph={glyph} onPick={(id) => onPickLayer?.(id)} onShow={showMaster}
+    <MastersList switcher={<MastersSwitch value="edit" onChange={sideBySide.onView} />} version={version} masterId={otherLayer?.masterId ?? masterId} hidden={hiddenMasters} glyph={glyph} onPick={(id) => onPickLayer?.(id)} onShow={showMaster}
       onStyle={(location) => setStyleAt({ ...location })} onAddMaster={sideBySide.onSettings} onAddStyle={sideBySide.onStyles} onOpenGlyph={active ? onOpenGlyph : undefined}
       special={<>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => openLayerDialog("brace", false)}>+ {t("Intermediate")}</button>

@@ -857,4 +857,5 @@ export const ENGINE_MESSAGES = [
   // Masters › Compare.
   "The order of the shapes alone won't fix this glyph.",
   "There is no kink to line up.",
+  "Lining up these handles would bend the curve beside them.",
 ];
