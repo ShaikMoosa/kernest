@@ -67,6 +67,29 @@ export function presetToolKey(tool: string, preset: Preset): Key | null {
   return tool === "rect" || tool === "ellipse" ? SHAPE_KEYS[preset][tool] : null;
 }
 
+/** The other tools' keys, which no preset changes. */
+const TOOL_KEYS: Record<string, Key> = {
+  select: { key: "v" }, pen: { key: "p" }, pencil: { key: "p", shift: true }, knife: { key: "e" }, pixel: { key: "x" }, annotate: { key: "a" },
+  hoi: { key: "i" }, tt: { key: "i", shift: true }, measure: { key: "l" }, zoom: { key: "z" }, hand: { key: "h" },
+};
+/** Keys outside the tools that no menu command holds. */
+const OTHER_KEYS: Record<string, string> = { "add-anything": "Shift+A", "next-letter": "PageDown", search: "Ctrl+K" };
+
+let own: Record<string, string> = {};
+/** The keys changed by hand, as the settings hold them; the app sets them as it renders. */
+export function setOwnKeys(keys: Record<string, string>) {
+  own = keys;
+}
+
+/** The keys of a tool (`tool-rect`) or of one of the keys above, "" for none. */
+export function keysFor(id: string, preset: Preset, changed: Record<string, string> = own): string {
+  const mine = changed[id];
+  if (mine !== undefined) return mine === "none" ? "" : mine;
+  if (!id.startsWith("tool-")) return OTHER_KEYS[id] ?? "";
+  const tool = id.slice(5);
+  return keyText(presetToolKey(tool, preset) ?? TOOL_KEYS[tool]);
+}
+
 export function keyText(k: Key): string {
   return `${k.shift ? "Shift+" : ""}${k.key.toUpperCase()}`;
 }

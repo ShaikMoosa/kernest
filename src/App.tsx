@@ -12,7 +12,7 @@ import { PREVIEW_EVENTS, type PreviewSource } from "./lib/previewEvents";
 import { defaultPreviewText } from "./lib/previewPane";
 import { backend, DEFAULT_USER, errorMessage, initialSettings, isTauri, type Appearance, type Milestone, type Onboarding, type UpdateInfo, type BatchOperation, type ClipGlyph, type MetricChanges, type CompareView, type FamilyReport, type DocStatus, type FeatureImportPreview, type FilterName, type FilterParams, type FontView, type KernDirection, type KernestLink, type GlyphSetInfo, type NewFontSetup, type DrawingsResult, type KeepSide, type MetricsSourceInfo, type OutputLine, type PasteMode, type PasteParts, type PluginInfo, type PluginParams, type ScriptEntry, type SaveFormat, type Settings, type SvgPlacement, type UserSettings } from "./lib/backend";
 import { pickPluginPackage, classifyPath, forgetRecent, sourceRoot, isNativeSource, kernestRoot, HANDBOOK_URL, REPO_URL, loadRecents, openExternal, pickCompareSource, pickFeaFile, pickAnyFont, pickFontToOpen, pickGlyphsSavePath, pickGlyphsPackageToOpen, pickGlyphsToOpen, pickMetricsSource, pickMetricsSavePath, pickImportFolder, pickOutlinePdfs, pickSaveAsPath, pickScript, pickSourceToImport, pickSvgFiles, pickUfoToOpen, rememberRecent, showStartAtLaunch, type RecentFont, pickImages, pickMasterSource } from "./lib/desktop";
-import { settlePreset } from "./lib/preset";
+import { settlePreset, keysFor, setOwnKeys } from "./lib/preset";
 import { TitleBar } from "./components/TitleBar";
 import { menuActions, withShortcuts, type MenuAction } from "./lib/menuActions";
 import { SHORTCUT_ACTIONS, effectiveShortcut, matchShortcut, parseShortcut, scriptActionId } from "./lib/shortcuts";
@@ -810,6 +810,7 @@ export default function App() {
   const comparing = sideBySide && mastersView !== "edit" && !!tabGlyph && (font?.masters.length ?? 0) > 1;
   // Welcome, New font and Import are pages over the editor: what they
   // cover takes no keys, so Delete or an arrow there can't change a glyph out of sight.
+  setOwnKeys(settings.shortcuts);
   const welcoming = settingsReady && !settings.onboarding.welcomeDone;
   // Once, when what the user has done is known: which keys they start on.
   const settle = useEffectEvent(() => settlePreset(loadRecents().length > 0 || settings.onboarding.welcomeDone || settings.onboarding.tourStep > 0));
@@ -968,7 +969,8 @@ export default function App() {
   const menuKeys = useRef<{ search: () => void; fullScreen: () => void; cycle: (dir: 1 | -1) => void }>({ search: () => {}, fullScreen: () => {}, cycle: () => {} });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.altKey && !e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "q") || (e.ctrlKey && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === "k" || e.key === "/"))) { e.preventDefault(); menuKeys.current.search(); }
+      const find = parseShortcut(keysFor("search", "kernest"));
+      if ((e.altKey && !e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "q") || (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "/") || (!!find && matchShortcut(e, find))) { e.preventDefault(); menuKeys.current.search(); }
       else if (e.key === "F11") { e.preventDefault(); menuKeys.current.fullScreen(); }
       else if (e.ctrlKey && !e.altKey && e.key === "Tab") { e.preventDefault(); menuKeys.current.cycle(e.shiftKey ? -1 : 1); }
     };

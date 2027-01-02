@@ -40,7 +40,6 @@ import { SmartDialog, type SmartDialogMode, type SmartSettings } from "./SmartDi
 import { ORIGIN_LABELS, clonePaths, deleteSelection, ellipsePath, isOn, moveSelection, mulAffine, nodeKey, originPoint, parseKey, pathsToSvg, rectPath, svgBounds, type Bounds, type EditPath, penPoints } from "../lib/outline";
 import { LeftRail } from "./LeftRail";
 import { NARROW } from "../lib/usePanelDrawers";
-import { keyText } from "../lib/preset";
 import { AddIcon } from "./Icons";
 import { pickImage, pickPng, pickSvgDrawing } from "../lib/desktop";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -61,7 +60,8 @@ import type { MenuItem } from "./TitleBar";
 import { BOX_PAD, padded, HANDLES, handlePoint, resizeFor, rotatePoint, turnBy } from "../lib/shapeBox";
 import { PluginPalettes } from "./PluginPalettes";
 import { EditToolbar, TOOLS, ViewControls, toolKey, toolStatus, type Tool, type ViewItem } from "./EditToolbar";
-import { loadPreset, subscribePreset } from "../lib/preset";
+import { matchShortcut, parseShortcut } from "../lib/shortcuts";
+import { keysFor, loadPreset, subscribePreset } from "../lib/preset";
 import { guideSegment } from "../lib/measureLine";
 import { CanvasScrollBars } from "./CanvasScrollBars";
 import { boundsOf } from "../lib/scrollBars";
@@ -3135,6 +3135,12 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
           return;
         }
       }
+      const nextKeys = parseShortcut(keysFor("next-letter", preset));
+      if (!sparse && nextKeys && matchShortcut(e, nextKeys)) {
+        stepGlyph.current(1, false);
+        e.preventDefault();
+        return;
+      }
       if (!sparse && (e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.altKey && !e.metaKey) {
         stepGlyph.current(e.key === "Home" ? -1 : 1, e.shiftKey);
         e.preventDefault();
@@ -3318,12 +3324,13 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
         e.preventDefault();
         return;
       }
-      if (!sparse && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "a") {
+      const add = parseShortcut(keysFor("add-anything", preset));
+      if (!sparse && add && matchShortcut(e, add)) {
         e.preventDefault();
         setAdding(true);
         return;
       }
-      const picked = !e.altKey && TOOLS.find((x) => { const k = toolKey(x.id, preset); return k.key === e.key.toLowerCase() && !!k.shift === e.shiftKey; });
+      const picked = TOOLS.find((x) => { const k = parseShortcut(toolKey(x.id, preset)); return !!k && matchShortcut(e, k); });
       if (picked) {
         setTool(picked.id);
         setPluginTool(null);
@@ -3929,7 +3936,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
     const node = selection.size === 1 ? parseKey([...selection][0]) : null;
     const needsNode = outline ?? (node && isOn(paths[node[0]].nodes[node[1]]) ? undefined : t("Select one point first."));
     const pick = (next: Tool) => { setTool(next); setPluginTool(null); pen.current = { path: null, pendingOut: null }; };
-    const tool = (label: string, id: Tool, icon: AddItem["icon"]): AddItem => ({ label, icon, shortcut: keyText(toolKey(id, preset)), blocked: locked, run: () => pick(id) });
+    const tool = (label: string, id: Tool, icon: AddItem["icon"]): AddItem => ({ label, icon, shortcut: toolKey(id, preset), blocked: locked, run: () => pick(id) });
     const part = (label: string, kind: "corner" | "cap" | "segment"): AddItem => ({ label, icon: "part", words: t("Component…"), blocked: needsNode, run: () => { if (node) addPart(kind, node[0], node[1]); } });
     const effect = (label: string, name: FilterName, words: string): AddItem => ({ label, icon: "spark", words, blocked: onFilter ? outline : t("Not available here."), run: () => onFilter?.(name) });
     return [
@@ -3957,7 +3964,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
         { label: t("Sketch to trace…"), icon: "picture", words: t("Add Image…"), blocked: locked, run: () => { addImage(); } },
         { label: t("Guide"), icon: "guide", run: () => addGuideAt(mid.x, mid.y, 0) },
         { label: t("Anchor"), icon: "anchor", words: t("Add Anchor"), blocked: outline, run: () => addAnchorAt(mid.x, mid.y) },
-        { label: t("Note"), icon: "note", words: t("Annotate"), shortcut: keyText(toolKey("annotate", preset)), run: () => pick("annotate") },
+        { label: t("Note"), icon: "note", words: t("Annotate"), shortcut: toolKey("annotate", preset), run: () => pick("annotate") },
       ] },
       { title: t("Versions"), column: 2, items: [
         { label: t("Backup"), icon: "layers", blocked: locked, run: () => { addBackup(); } },
@@ -4651,7 +4658,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
           <div className="canvas-empty">
             <p className="k-subtitle">{t("Empty glyph")}</p>
             <p className="canvas-empty-keys k-caption muted">
-              <kbd>P</kbd> {t("Draw")} <kbd>{toolKey("rect", preset).key.toUpperCase()}</kbd> {t("Rectangle")} <kbd>{"Ctrl+V"}</kbd> {t("Paste")} <kbd>{"Ctrl+Shift+C"}</kbd> {t("Add component")}
+              <kbd>P</kbd> {t("Draw")} <kbd>{toolKey("rect", preset)}</kbd> {t("Rectangle")} <kbd>{"Ctrl+V"}</kbd> {t("Paste")} <kbd>{"Ctrl+Shift+C"}</kbd> {t("Add component")}
             </p>
           </div>
         )}

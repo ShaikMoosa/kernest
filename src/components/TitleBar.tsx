@@ -1,3 +1,4 @@
+import { keysFor } from "../lib/preset";
 import { useEffect, useRef, useState } from "react";
 import { windowControls } from "../lib/desktop";
 import { CaptionIcon, SearchIcon } from "./Icons";
@@ -80,10 +81,10 @@ export function TitleBar({ title, menus, onSearch }: { title: string; menus: Men
       <div className="titlebar-title k-label" data-tauri-drag-region>
         {title}
       </div>
-      <button type="button" className="titlebar-search" onClick={onSearch} title={t("Search menus (Ctrl+K)")} aria-label={t("Search menus")}>
+      <button type="button" className="titlebar-search" onClick={onSearch} title={[t("Search menus"), keysFor("search", "kernest")].filter(Boolean).join(" · ")} aria-label={t("Search menus")}>
         <SearchIcon size={14} />
         <span>{t("Search")}</span>
-        <kbd>{"Ctrl+K"}</kbd>
+        {keysFor("search", "kernest") && <kbd>{keysFor("search", "kernest")}</kbd>}
       </button>
       <div className="captions">
         <button className="caption" aria-label={t("Minimize")} onClick={windowControls.minimize}>

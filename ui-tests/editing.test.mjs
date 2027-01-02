@@ -2627,3 +2627,27 @@ test("Home reads as drawn", { timeout: 180_000 }, async (t) => {
   await page.locator(".import-page").getByText("H.svg").waitFor();
   assert.deepEqual(app.errors, []);
 });
+
+test("Every shortcut can be changed", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await SCREENS.find((s) => s.artboard === "Shortcuts").open(page, app);
+  const table = page.locator(".shortcuts-table");
+  const names = await table.locator("tbody th bdi").allInnerTexts();
+  assert.deepEqual(names.slice(0, 11), ["Move", "Draw", "Rectangle", "Ellipse", "Add anything", "Hand", "Cut", "Search", "Next letter", "Preview", "Export"]);
+  assert.equal(await table.getByRole("button", { name: "Change" }).count(), names.length);
+  // A key changed by hand outlives a switch of "Start from", which says so.
+  const rect = table.locator("tbody tr", { has: page.locator("th bdi", { hasText: /^Rectangle$/ }) });
+  await rect.getByRole("button", { name: "Change" }).click();
+  await page.keyboard.press("q");
+  await eventually(async () => assert.equal(await rect.locator("kbd").innerText(), "Q"));
+  await page.getByRole("button", { name: "Figma", exact: true }).click();
+  assert.equal(await rect.locator("kbd").innerText(), "Q");
+  await page.getByText("1 key you changed is kept").waitFor();
+  await page.getByRole("button", { name: "Reset them" }).click();
+  await eventually(async () => assert.equal(await rect.locator("kbd").innerText(), "R"));
+  assert.deepEqual(app.errors, []);
+});

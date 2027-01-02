@@ -46,9 +46,16 @@ export function shortcutRows(overrides: Record<string, string>, menuActions: Men
   const owner = new Map<string, string>();
   // A menu item with a command's own key is that command under its menu's name, not a second action.
   const same = new Set([...first, ...SHORTCUT_ACTIONS.map((a) => ({ kind: "command", current: a.default }))].filter((r) => r.kind !== "tool" && r.current).map((r) => r.current.toLowerCase()));
+  // Tool keys work only on the canvas, so they clash only with each other.
+  const canvas = new Map<string, string>();
   return order.map((row) => {
-    // A tool key works only on the canvas, where no other action is a bare key.
-    if (!row.current || row.kind === "tool") return row;
+    if (row.current && row.kind === "tool") {
+      const keys = row.current.toLowerCase();
+      const taken = canvas.get(keys);
+      if (taken === undefined) canvas.set(keys, row.label);
+      return taken === undefined ? row : { ...row, taken };
+    }
+    if (!row.current) return row;
     const keys = row.current.toLowerCase();
     if (row.builtin && overrides[row.id] === undefined && same.has(keys)) return row;
     const taken = owner.get(keys);

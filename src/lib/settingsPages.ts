@@ -21,7 +21,7 @@ export const settingsIndex = (): { page: string; labels: string[] }[] => [
   { page: "appearance", labels: [t("Theme"), t("Interface size"), t("Points"), t("Language"), t("Simple mode"), t("Show Unicode under letters"), t("Show tips while I work"), t("Canvas colours"), t("Keep the glyph editor light"), t("Keep text light"), t("Sample texts"), t("Snap"), t("Text width"), t("Text direction follows the language")] },
   { page: "editor", labels: [t("Handle size"), t("Snap distance (px)"), t("Text line width (1/1000 em)"), t("Canvas colours"), t("Restore standard appearance")] },
   { page: "user", labels: [t("Keep glyph names from imported files"), t("Turn off automatic alignment for imported files"), t("Back up every (minutes, 0 = never)"), t("Backups kept per font"), t("Open Backups Folder"), t("Open Logs Folder")] },
-  { page: "shortcuts", labels: [t("Start from"), t("Search, or press keys"), t("Two actions, one key"), t("Print a sheet"), t("Reset All")] },
+  { page: "shortcuts", labels: [t("Start from"), t("Search, or press keys"), t("Two actions, one key"), t("Print a sheet"), t("Reset all")] },
   { page: "plugins", labels: [t("Open Plugins Folder"), t("Scripts")] },
   { page: "python", labels: [t("Custom Python path"), t("Open the console only when a script prints something or fails")] },
 ];
