@@ -68,7 +68,8 @@ export function HeightsCanvas({ lines, glyphs, onCommit }: {
         {shown.map((l) => (
           <g key={l.key}>
             <line className="fm-line" x1={110} x2={760} y1={y(l.value)} y2={y(l.value)} />
-            <text className="heights-label" x={8} y={textY.get(l.key)}>{l.label}</text>
+            {/* A long name is narrowed, so it doesn't run into its line. */}
+            <text className="heights-label" x={8} y={textY.get(l.key)} textLength={l.label.length > 15 ? 98 : undefined} lengthAdjust="spacingAndGlyphs">{l.label}</text>
             <text className="fm-value" x={776} y={textY.get(l.key)}>{`\u2066${l.value}\u2069`}</text>
           </g>
         ))}

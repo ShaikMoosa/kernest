@@ -130,7 +130,7 @@ export function ColoursPage({ info, glyphs, onSave, cell, perMaster, onPerMaster
                     <button key={j} type="button" className="fc-swatch" aria-pressed={i === p && j === c}
                       aria-label={t("Palette {p}, colour {c}", { p: i + 1, c: j + 1 })} onClick={() => setPicked({ palette: i, colour: j })}>
                       <span style={{ background: value }} />
-                      <code>{value.slice(0, 7)}</code>
+                      <code dir="ltr">{value.slice(0, 7)}</code>
                     </button>
                   ))}
                 </div>

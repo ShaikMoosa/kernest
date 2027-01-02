@@ -112,7 +112,7 @@ function Box({ name, unit, value, onCommit, title, placeholder }: {
   return (
     <label className="fp-field ft-box" title={title}>
       <span className="k-caption muted">{name}</span>
-      <Field label={name} value={value} placeholder={placeholder} width={unit ? `${String(value).length}ch` : "100%"} onCommit={onCommit} />
+      <Field label={name} value={value} placeholder={placeholder} width={unit ? `${String(value).length + 1}ch` : "100%"} onCommit={onCommit} />
       {unit && <span className="k-code">{unit}</span>}
     </label>
   );

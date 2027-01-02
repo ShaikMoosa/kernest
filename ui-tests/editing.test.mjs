@@ -1663,6 +1663,8 @@ test("Colour palettes is laid out as drawn", async () => {
     await main.locator(".fc-palette").first().waitFor();
     assert.deepEqual(await main.locator("h3:visible").allInnerTexts(), ["Normal", "Dark", "Letters with colour", "Contrast", "Where colour works"]);
     for (const name of ["Colour", "Palette", "Add colour to more letters"]) await main.getByRole("button", { name, exact: true }).waitFor();
+    // A colour code reads left to right in every language.
+    assert.equal(await main.locator(".fc-swatch code").first().getAttribute("dir"), "ltr");
     assert.deepEqual(await main.locator(".fc-tile title").allTextContents(), ["I", "L", "T"]);
     const check = main.locator(".fc-checks li", { hasText: "Yellow on white" }).first();
     assert.match(await check.innerText(), /Hard to read/);
@@ -1749,6 +1751,10 @@ test("Font tech is eight cards", async () => {
     for (const name of ["Automatic", "By hand", "Off"]) await sharp.getByRole("button", { name, exact: true }).waitFor();
     assert.equal(await sharp.getByRole("button", { name: "Automatic", exact: true }).getAttribute("aria-pressed"), "true");
     for (const [name, value] of [["From", "8"], ["To", "50"], ["Limit", "200"]]) assert.equal(await sharp.getByRole("textbox", { name, exact: true }).inputValue(), value);
+    for (const name of ["From", "To", "Limit"]) {
+      const box = sharp.getByRole("textbox", { name, exact: true });
+      assert.ok(await box.evaluate((e) => e.scrollWidth <= e.clientWidth), `${name} is cut off`);
+    }
     await sharp.getByRole("button", { name: "By hand", exact: true }).click();
     await eventually(async () => assert.equal((await font()).hinting.sharpness, "byHand"));
     await eventually(async () => assert.equal(await badge.innerText(), "Some set by hand"));

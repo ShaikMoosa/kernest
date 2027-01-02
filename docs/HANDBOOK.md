@@ -313,7 +313,7 @@ Each tool has a one-letter shortcut:
 **Pencil (Shift+P).** Drag to draw; the raw stroke shows while you draw. When you let go, Kernest fits the stroke with as few points as it can: straight stretches become lines, sharp turns stay corners, and the rest becomes smooth curves that stay within 1.5 screen pixels of what you drew (never tighter than 1.5 units). A stroke that ends within 12 screen pixels of its start closes. Curves that turn far are split at their extremes, with level handles there, so a drawn circle comes out as four or five smooth points at its top, bottom and sides. Strokes shorter than a few units draw nothing, pen pressure is ignored, and Esc cancels a stroke in progress. The new path is selected, so you can adjust it at once, and Ctrl+Z removes it.
 
 - **Moving points:**
-  - arrow keys nudge the selection by 1 unit, Shift+arrows by 10 and Ctrl+arrows by 100 (change these steps in Font settings › Font tech › Keyboard increments);
+  - arrow keys nudge the selection by 1 unit, Shift+arrows by 10 and Ctrl+arrows by 100 (change these steps in Font settings › Font tech › Drawing grid: **Arrow**, **Shift** and **Ctrl**);
   - **Alt**+arrows, and dragging with **Alt** held, move the selected points without their handles;
   - Enter, or double-clicking a point, switches between smooth and corner;
   - **Delete** removes them and keeps the shape: the curve between the points on either side is refitted to the old outline, keeping the direction it leaves and arrives in (a straight line where everything removed was straight). Removing the end of an open path shortens it. Selected handles, and paths with quadratic curves, are deleted without refitting;
@@ -494,7 +494,7 @@ In the Stroke panel, choose the brush from **Brush** (the list shows every glyph
 
 ### The pixel tool
 
-The **Pixel** tool (X) draws a glyph out of components of a glyph named `pixel`, placed on the grid (Font settings › Grid; the spacing must be 2 or more and sets the pixel size).
+The **Pixel** tool (X) draws a glyph out of components of a glyph named `pixel`, placed on the grid (Font settings › Font tech › Drawing grid; the spacing must be 2 or more and sets the pixel size).
 
 - Click a grid cell to add a pixel there, or click a pixel to remove it. Drag to paint (or erase) a run of cells; the whole drag is one undoable step.
 - If the font has no `pixel` glyph yet, Kernest offers to create one: a square the size of the grid, not exported.
@@ -691,11 +691,11 @@ While the tool is active the canvas also shows the coordinates of every point an
 
 ### Grid and view toggles
 
-- **Grid:** Font settings › Font tech › Grid has **Spacing** and **Subdivision**. Points snap to a grid of Spacing ÷ Subdivision units while drawing and dragging. Spacing 0 turns the grid off.
+- **Grid:** Font settings › Font tech › Drawing grid has **Spacing** and **Split**. Points snap to a grid of Spacing ÷ Split units while drawing and dragging. Spacing 0 turns the grid off.
 - **Other settings** (Font settings › Font tech), kept in the font and in `.glyphs` files as Glyphs keeps them:
-  - **Keyboard increments:** how far the arrow keys move a selection — plain, with Shift and with Ctrl (1, 10 and 100 unless set).
-  - **Disable automatic alignment:** components you add from now on are placed by hand instead of by their anchors. Components already in the font keep their own setting (change one with the anchor-lock button next to its name in the panel on the right).
-  - **Disable nice names:** the exported fonts keep the glyph names as they are; production names (the glyph's own or from custom glyph data) aren't used, and Export's **Use production names** is off.
+  - **Arrow**, **Shift** and **Ctrl** (on **Drawing grid**): how far the arrow keys move a selection — plain, with Shift and with Ctrl (1, 10 and 100 unless set).
+  - **Accents follow their base letter** (on **Parts and names**), switched off: components you add from now on are placed by hand instead of by their anchors. Components already in the font keep their own setting (change one with the anchor-lock button next to its name in the panel on the right).
+  - **Use friendly glyph names** (on **Parts and names**), switched off: the exported fonts keep the glyph names as they are; production names (the glyph's own or from custom glyph data) aren't used, and Export's **Use production names** is off.
 - **Master icons:** in Font settings › Masters and axes, **Icon glyph** names a glyph that is drawn, in each master, next to the master's name in the status bar of the Glyphs screen (Glyphs' "Master Icon Glyph Name" parameter). Glyphs' stock icons are kept for Save As .glyphs.
 - **View menu:** Show Points, Show Anchors, Show Guides, Show Background and Show Bounding Box (the rectangle around the outline) each switch their drawing on or off. So do **Show Background Points** (the background's points), **Show Hints** (the PostScript hint bands) and **Show Info** (the box with the selection's position and size at the top of the sidebar). With **Fill Preview** on, the glyph is filled solid while you hold the Hand or Zoom tool.
 - **Zoom and scroll:** pinch on a trackpad or Ctrl+scroll to zoom, **Ctrl+Alt+0** for Actual Size (one font unit to one screen point), and drag the bars on the right and bottom edges to scroll.
@@ -828,9 +828,9 @@ The **Font** workspace (Ctrl+I, **Font settings**) lists its pages under **About
 
 **Heights and lines** draws the master's ascender, cap height, x-height, baseline and descender with your H, h and n between them. Drag a line's handle, or focus it and use the arrow keys (Shift for 10 at a time); each change is one undo step. **Line of my own** adds a named metric line. Below are the same numbers to type, the italic angle, line spacing (**Automatic** or **By hand**), stem widths, units per em and the underline. Zones, TrueType hints and master parameters stay on **Masters and axes**.
 
-**Colour palettes** is its own page. Each palette shows its colours and your colour letters drawn in them, **On white** or **On dark** (the choice is only for looking and isn't saved in the font). Pick a colour to change it or its opacity and see which letters use it. **Contrast** lists colours that are hard to read on their palette's background. **Add colour**, **Add palette** and per-master colours work as before.
+**Colour palettes** is its own page. Each palette is a row with its colours and your colour letters drawn in them; the first is **Normal** on white and the second **Dark** on dark, and its **⋯** switches **On white** or **On dark** (only for looking, not saved in the font) or removes it. Pick a colour to change it or how much it is faded in the panel on the right, and see which letters use it. **Contrast** says which colours are hard to read on their palette's background. **+ Colour**, **+ Palette** and **Different colour in each master** add to them, and **Expert** holds the COLR and SVG export switches and **Remove colour**.
 
-The pages **For experts** are **Font tech** (where each master's zones and stems are counted, hinting, the kern and gasp tables, the grid, keyboard increments, components and names, the .glyphs format, the CID-keyed font and custom parameters), **Glyph order**, and **Masters and axes**, which holds both on one page. Search still finds them by their old names, such as **Other** and **Axes**.
+The pages **For experts** are **Font tech** (cards for small-size sharpness, smoothing by size, zones and stems, the drawing grid, large character sets, parts and names, old apps, the file format and custom parameters; the rarer settings fold open inside their card), **Glyph order**, and **Masters and axes**, which holds both on one page. Search still finds them by their old names, such as **Other** and **Axes**.
 
 **Find a setting** also matches a field's tooltip and a page's name, and shows the code view under **Features** when only the code holds what you typed. **Ctrl+K** lists the fields too: choosing one opens **Font** filtered to it.
 
@@ -842,7 +842,7 @@ In **Font settings**:
 - **Scale the font to** a new units per em scales outlines, metrics and kerning.
 - **Named metrics** add lines such as small cap or shoulder, or another script's ascender, with a position and overshoot per master. A metric or a stem can be limited to a category, a case or a script; Edit View draws only the lines that apply to the glyph.
 - Under **Masters and axes**, drag ⠿ to reorder them, copy from **Nothing** to add an empty master, and tick **A metric typed here changes every master** to edit them together.
-- An axis can be **Hidden** from apps' sliders. **Copy parameters** and **Paste parameters** move custom parameters between fonts.
+- An axis can be **Hidden** from apps' sliders. **Copy** and **Paste** on **Custom parameters** move them between fonts.
 
 
 **Instance as master** (Font settings › Styles) adds a master at the chosen instance, with the outlines the font interpolates there. Drag styles in the list to reorder them.
@@ -857,13 +857,13 @@ Open **Font settings** (Ctrl+I) to set:
 
 - **Family:** the family name, units per em and version.
 - **Date:** when the font was made, in UTC. Pick a date and time, or click **Now**; **×** clears it. Export writes it into the `head` table as the creation date, while the modified date is always the export time. Left empty, both are the export time. Fonts can't store dates before 1904. Glyphs files keep it as `date` (a Glyphs date with a time zone is turned into UTC) and UFOs as `openTypeHeadCreated`; opening a compiled font reads its creation date. A font with a date saves at format version 29.
-- **Hinting** (on **Font tech**): the settings for autohinting on export (see [Export](#export)):
-  - **Smallest size** and **Largest size:** the range of text sizes, in pixels per em, that gets hinting instructions (8 to 50 by default).
-  - **Increase x-height up to:** at sizes up to this one, the x-height is rounded up so lowercase letters stay legible (14 by default; 0 turns it off).
+- **Small-size sharpness** (on **Font tech**): **Automatic** autohints on export, **By hand** uses only the hints set on letters, and **Off** adds none. The choice is saved in the font (format version 51) and **Sharpen small sizes** on Export shows the same one; until you choose, each export follows that tick. **Open small sizes** shows a letter hinted. The card's settings (see [Export](#export)):
+  - **From** and **To:** the range of text sizes, in pixels per em, that gets hinting instructions (8 to 50 by default).
+  - **Increase x-height up to** (folded, with the rest below): at sizes up to this one, the x-height is rounded up so lowercase letters stay legible (14 by default; 0 turns it off).
   - **Hint composites as whole glyphs:** hints accented letters and other composites as one shape, instead of through their components.
-  - **More autohint options** hold the rest of ttfautohint's settings: **Hinting limit** (above this size no instructions run; 0 means no limit), **Fallback stem width** (empty uses the default master's first horizontal stem), **Default script** and **Fallback script** (script tags such as `latn`), **X-height snapping exceptions** (sizes such as `8-12, 15`; empty lets Kernest pick them from the x-height zone), **Windows compatibility**, **Symbol font**, **Adjust components**, **Fallback scaling**, **TTFA table** and **No version info**. **Stem width mode** is kept for Glyphs files, but Kernest's autohinter always uses `qsq` and the export says so. Glyphs' TTFAutohint options parameter fills these in; options Kernest can't use (such as `--family-suffix`) are named when the file opens.
-  - **Export kern table** (under Tables) adds a legacy `kern` table to static fonts, as Glyphs' Export kern Table does: the kerning as glyph pairs (group kerning expanded, a glyph's own pair winning over its group's), for older apps that don't read kerning from GPOS. One table holds at most 10920 pairs; when the expanded group kerning has more, the strongest kerns are kept and the export says how many were left out. Variable fonts never get one. Other table switches from Glyphs files, such as Export morx Table, are kept but not written; the export says so.
-  - **gasp table:** how TrueType exports are rendered at each range of sizes, with Gridfit, Grayscale, Symmetric gridfit and Symmetric smoothing for each. **Add range** starts with the usual two ranges (8 px grayscale, then everything up to 65535 with every flag); ranges must rise and the last must end at 65535. The table goes into every TTF, WOFF2 and WOFF export, hinted or not, in place of the autohinter's own. Empty leaves it to the autohinter (Glyphs' gasp Table).
+  - The fold also holds the rest of ttfautohint's settings; the **Limit** box on the card is the hinting limit. They are: **Hinting limit** (above this size no instructions run; 0 means no limit), **Fallback stem width** (empty uses the default master's first horizontal stem), **Default script** and **Fallback script** (script tags such as `latn`), **X-height snapping exceptions** (sizes such as `8-12, 15`; empty lets Kernest pick them from the x-height zone), **Windows compatibility**, **Symbol font**, **Adjust components**, **Fallback scaling**, **TTFA table** and **No version info**. **Stem width mode** is kept for Glyphs files, but Kernest's autohinter always uses `qsq` and the export says so. Glyphs' TTFAutohint options parameter fills these in; options Kernest can't use (such as `--family-suffix`) are named when the file opens.
+  - **Add a kern table** (on **Old apps**) adds a legacy `kern` table to static fonts, as Glyphs' Export kern Table does: the kerning as glyph pairs (group kerning expanded, a glyph's own pair winning over its group's), for older apps that don't read kerning from GPOS. One table holds at most 10920 pairs; when the expanded group kerning has more, the strongest kerns are kept and the export says how many were left out. Variable fonts never get one. Other table switches from Glyphs files, such as Export morx Table, are kept but not written; the export says so.
+  - **Smoothing by size** (the gasp table): how TrueType exports are rendered at each range of sizes, with Gridfit, Grayscale, Symmetric gridfit and Symmetric smoothing for each. **+ Range** starts with the usual two ranges (8 px grayscale, then everything up to 65535 with every flag); ranges must rise and the last must end at 65535. The table goes into every TTF, WOFF2 and WOFF export, hinted or not, in place of the autohinter's own. Empty leaves it to the autohinter (Glyphs' gasp Table).
   - **PostScript hints:** **Blue scale**, **Blue shift** and **Blue fuzz** control how OTF exports keep overshoots near zones; the defaults are the usual PostScript values.
   - **Family blues** and **Family other blues** give the family's zones as bottom, top pairs (such as `-10, 0, 700, 710`), so every style rounds them alike at small sizes. **Stem snap H** and **Stem snap V** replace the stem widths that otherwise come from the masters' stems. They go into the OTF's Private DICT.
   - **Flex hints** (off by default) write pairs of shallow curves in OTF exports, at most 20 units deep such as cupped serifs, as flex hints, so they print flat at small sizes and keep their shape when large.
@@ -968,7 +968,7 @@ Switch the master you're editing with **View › Master**; the status bar on the
 - **View › Show All Masters** draws the outline of every other master and intermediate layer in its own colour behind the one you're editing, with the same legend.
 - **Edit › Keep Layer Selection in Sync** (on by default) keeps the selected points when you switch to another master or layer of the glyph, as long as its paths have the same points; turn it off to start with nothing selected. Kernest checks that every glyph can be interpolated, meaning the same number of paths, points and components in each master, and lists the glyphs that can't be in the **Incompatible** category of the Glyphs tab.
 
-**Custom parameters** (Font settings › Font tech) lists the settings from a Glyphs source that Kernest doesn't use itself, with their values exactly as Glyphs writes them (`1`, `"text"`, `(a, b)`, `{key = value;}`). They're kept with the font and written back by Save As .glyphs. Kernest applies some of them when it exports (Export sbix Table, SBIX to SVG and Color Layers to SVG; see [Bitmaps and SVG](#bitmaps-and-svg), Color Layers to COLR; see [Layered colour fonts](#layered-colour-fonts), and the OS/2 and post ones below) and keeps the others without using them. Edit a value, switch one off with **On**, add one with **Add parameter**, or remove it; a value Glyphs couldn't read is refused.
+**Custom parameters** (Font settings › Font tech) lists the settings from a Glyphs source that Kernest doesn't use itself, with their values exactly as Glyphs writes them (`1`, `"text"`, `(a, b)`, `{key = value;}`). They're kept with the font and written back by Save As .glyphs. Kernest applies some of them when it exports (Export sbix Table, SBIX to SVG and Color Layers to SVG; see [Bitmaps and SVG](#bitmaps-and-svg), Color Layers to COLR; see [Layered colour fonts](#layered-colour-fonts), and the OS/2 and post ones below) and keeps the others without using them. Edit a value, switch one off with **On**, add one with **+ Parameter**, or remove it; a value Glyphs couldn't read is refused.
 
 - **OS/2 and post parameters:** **Add OS/2 parameter…** adds one with a starting value. Kernest writes them into the exported fonts:
   - `fsType`: embedding permissions, shown as checkboxes (Restricted license, Preview & print and Editable exclude each other; No subsetting and Bitmap embedding only add to them). Empty means installable.
@@ -1105,7 +1105,7 @@ And what happens before building:
 
 - **Remove overlaps** merges overlapping contours in static fonts. Variable fonts keep them, because their masters must stay compatible.
 - **Apply metrics keys** re-applies every metrics key, so sidebearings are up to date.
-- **Autohint** adds TrueType hinting instructions to TTF, WOFF2 and WOFF files, static and variable, using the settings in Font settings › Font tech, including any control instructions. Hinting makes text crisper at small sizes on Windows. OTF files aren't affected. Kernest hints with [tilvisan](https://github.com/simoncozens/tilvisan), a Rust port of ttfautohint.
+- **Autohint** (**Sharpen small sizes**) adds TrueType hinting instructions to TTF, WOFF2 and WOFF files, static and variable, using the settings in Font settings › Font tech, including any control instructions. Hinting makes text crisper at small sizes on Windows. OTF files aren't affected. Kernest hints with [tilvisan](https://github.com/simoncozens/tilvisan), a Rust port of ttfautohint.
 - **Use production names** renames glyphs in compiled fonts to their production names (set per glyph in the Glyphs tab); without it, compiled fonts keep the working names. UFO sources always carry the working → production mapping.
 - **Write AFM** writes an Adobe Font Metrics 4.1 (`.afm`) file next to each static font, for legacy workflows: the font's names and metrics, every glyph's character code, advance and bounding box, and the kerning flattened to glyph pairs. Glyphs without a Unicode value take character code `-1`. It needs static fonts.
 
@@ -1119,7 +1119,7 @@ When the export finishes, the window lists anything that went wrong (a format th
 
 Large CJK fonts are often built as CID-keyed fonts: instead of glyph names, each glyph carries a number (a CID) in a character collection such as Adobe-Japan1, which apps and printing workflows know.
 
-- In **Font settings › Font tech › CID-keyed font**, tick **Export OTF as a CID-keyed font** and pick a collection (Adobe-Japan1-7, Adobe-GB1-6, Adobe-CNS1-7, Adobe-Korea1-2, Adobe-KR-9 or Adobe-Identity-0), or type your own registry, ordering and supplement.
+- In **Font settings › Font tech › Large character sets (CID)**, switch on **Export as a CID-keyed font** and pick a collection (Adobe-Japan1-7, Adobe-GB1-6, Adobe-CNS1-7, Adobe-Korea1-2, Adobe-KR-9 or Adobe-Identity-0), or type your own registry, ordering and supplement.
 - **Import Mapping…** reads which CID each glyph gets: a text file with a CID and a glyph name on each line (either order), such as an AFDKO `mergefonts` map. Blank lines and `#` comments are skipped. **Clear Mapping** removes it.
 - A glyph not in the mapping uses the number in a `cid01234` style name. In an Identity collection, the rest follow the glyph order; in other collections they're numbered after the highest CID in use, and the export lists them. So do glyphs that ask for a CID another glyph already has.
 
@@ -1164,7 +1164,7 @@ The command line exports projects too: `kernest-cli export web.glyphsproject --f
 
 Kernest makes colour fonts in the **COLRv1** format: glyphs built from coloured layers, each filled with a palette colour or a gradient. Windows 11, current browsers and design apps show them in colour. The glyph's normal outline is the black-and-white fallback for apps that don't support colour.
 
-1. **Palettes:** in Font settings › Colour palettes, choose **Add palette**, then set its colours with the swatches or as `#rrggbb` / `#rrggbbaa` (the last two digits are the opacity). Extra palettes, for example one for dark backgrounds, have the same number of colours as palette 1, which is the default.
+1. **Palettes:** in Font settings › Colour palettes, choose **+ Palette**, then set its colours with the swatches or as `#rrggbb` / `#rrggbbaa` (the last two digits are the opacity). Extra palettes, for example one for dark backgrounds, have the same number of colours as palette 1, which is the default.
 2. **Colour layers:** in the glyph editor, **+ Colour** in the **+** menu above the layer list adds a colour layer in every master (once a glyph has one, the **Colour layer** button under its colour layers does the same). The first one starts as a copy of the glyph's outline; later ones start empty. Pick a colour layer in the **Layer** list and draw it like any other layer. Layers stack from Colour 1 at the bottom upwards; **Move down** and **Move up** under **⋯** in the bar over the canvas change the order. A master's colour layers always share its width: change the width (or a sidebearing) on the master layer or on any of its colour layers, and the others follow, in one undo step.
 3. The **Fill** section on the right, or **⋯ › Paint…**, chooses how the layer is filled:
    - **Solid colour:** a palette colour, with an opacity.
@@ -1185,7 +1185,7 @@ Colour is edited beside the canvas:
 
 By default a colour layer's paint is the same in every master. With **Changes go to** (the **Master** list in the **Paint…** dialog) you can give one master its own paint — gradient points, stops and opacities — while the others keep theirs; **All masters** sets every master at once. Colour layers must match point for point across masters, like the outlines, and they interpolate in variable fonts.
 
-For colour that changes between masters, **Per-master colours** (Font settings › Colour palettes) gives a master its own palette: tick the master, then edit its colours. On export Kernest stacks the masters' colours as cross-fading layers, so a variable font shows each master's palette exactly at its location and blends between them.
+For colour that changes between masters, **Different colour in each master** (Font settings › Colour palettes) gives every master its own palette: switch it on, then edit each master's colours under the cards. On export Kernest stacks the masters' colours as cross-fading layers, so a variable font shows each master's palette exactly at its location and blends between them.
 
 On export, every colour layer becomes a glyph of its own, and a stroke becomes another over it (`O.color0`, `O.color1`, …), and Kernest writes the `COLR` and `CPAL` tables into TTF, OTF, WOFF2 and WOFF files, static and variable. Every palette goes into `CPAL` in order; apps show the first one unless you pick another. Glyphs whose layers are all solid, opaque colours also get a COLRv0 record, so Windows 10 and older apps can show them in colour too. In variable fonts, gradient points, stop positions and opacities that differ between masters are written as COLRv1 variation deltas, so they interpolate along with the outlines.
 
@@ -1213,7 +1213,7 @@ Some apps show colour glyphs from pictures instead of COLR layers. The **Bitmaps
 - Click a picture in the list to show it on the canvas, and set its position there. Like placed images, pictures and SVG files are referenced by path, relative to the font file, so keep them in a folder next to the font.
 - The outline stays the fallback wherever pictures aren't supported.
 
-On export the switches are custom parameters (Font settings › Font tech › Custom parameters › **Add export switch…**), as in Glyphs:
+On export the switches are custom parameters (Font settings › Font tech › Custom parameters › **Add a known parameter** › **Add export switch…**), as in Glyphs:
 
 - **Export sbix Table** — `0` leaves the bitmaps out.
 - **SBIX to SVG** — a pixel size: glyphs without an SVG drawing get one made from their bitmap at that size (or the next larger one).
