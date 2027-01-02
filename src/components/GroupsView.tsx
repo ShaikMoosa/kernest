@@ -91,6 +91,8 @@ export function GroupsView({ modes, masterId, version: fontVersion, onScreen = t
   const [adding, setAdding] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (searching) searchRef.current?.focus(); }, [searching]);
   const [allMasters, setAllMasters] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; group: string } | null>(null);
@@ -294,7 +296,7 @@ export function GroupsView({ modes, masterId, version: fontVersion, onScreen = t
             <h3 className="k-body-strong">{t("Without a group")}</h3>
             <button type="button" className="icon-btn" aria-label={t("Find a glyph")} title={t("Find a glyph")} aria-pressed={searching} onClick={() => { setSearching(!searching); setQuery(""); }}><SearchIcon /></button>
           </div>
-          {searching && <label className="search"><SearchIcon /><input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Find a glyph")} aria-label={t("Find a glyph")} /></label>}
+          {searching && <label className="search"><SearchIcon /><input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Find a glyph")} aria-label={t("Find a glyph")} /></label>}
           <div className="group-tiles">{loose.slice(0, LOOSE_SHOWN).map((g) => tile(g, ""))}</div>
           {loose.length > LOOSE_SHOWN && <p className="k-caption muted">{t("{count} more: search to find them.", { count: loose.length - LOOSE_SHOWN })}</p>}
           <button type="button" className="btn btn-primary btn-sm" onClick={suggest}>{t("Suggest groups")}</button>

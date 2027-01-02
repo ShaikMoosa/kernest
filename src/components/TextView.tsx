@@ -1231,9 +1231,9 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
       )}
       </div>
       {/* The same line over the text, for a narrow window with the panel put away. */}
-      <p className="k-caption words-status-floating" role="status">{status}</p>
+      <output className="k-caption words-status-floating">{status}</output>
       <aside className="text-inspector words-panel" aria-label={t("Spacing")}>
-        <p className="k-caption muted words-status" role="status">{status}</p>
+        <output className="k-caption muted words-status">{status}</output>
         {shapeOn ? (
           <p className="k-body muted">{t("Feature preview · spacing edits are paused: turn off Shape preview to edit")}</p>
         ) : !current ? (

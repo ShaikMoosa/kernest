@@ -276,14 +276,14 @@ export function ImportPage({ request, font, glyph, plugins, drop, onCancel, onCh
             <legend>{t("Placement")}</legend>
             <div className="import-choice"><span>{t("Fit to")}</span><Segmented label={t("Fit to")} value={options.fit} onChange={(fit: Fit) => change({ fit })} options={[{ value: "height", label: t("Letter height") }, { value: "keep", label: t("Keep size") }, { value: "em", label: t("Em") }]} /></div>
             <div className="import-choice"><span>{t("Position")}</span><Segmented label={t("Position")} value={options.fit === "keep" && options.asDrawn ? "drawn" : "baseline"} onChange={(v: string) => change(v === "drawn" ? { fit: "keep", asDrawn: true } : { asDrawn: false })} options={[{ value: "baseline", label: t("On baseline") }, { value: "drawn", label: t("As drawn") }]} /></div>
-            <label className="import-switch"><span>{t("Correct path direction")}</span><input type="checkbox" role="switch" className="switch" checked={options.direction} onChange={(e) => change({ direction: e.target.checked })} /></label>
-            <label className="import-switch"><span>{t("Add points at extremes")}</span><input type="checkbox" role="switch" className="switch" checked={options.extremes} onChange={(e) => change({ extremes: e.target.checked })} /></label>
+            <label className="import-switch"><span>{t("Correct path direction")}</span><input type="checkbox" role="switch" className="switch" aria-checked={options.direction} checked={options.direction} onChange={(e) => change({ direction: e.target.checked })} /></label>
+            <label className="import-switch"><span>{t("Add points at extremes")}</span><input type="checkbox" role="switch" className="switch" aria-checked={options.extremes} checked={options.extremes} onChange={(e) => change({ extremes: e.target.checked })} /></label>
           </fieldset>
           <fieldset>
             <legend>{t("When a glyph has a drawing")}</legend>
             <Segmented label={t("When a glyph has a drawing")} value={options.existing} onChange={(existing: Existing) => change({ existing })} options={[{ value: "replace", label: t("Replace") }, { value: "background", label: t("Put in background") }, { value: "skip", label: t("Skip") }]} />
             <p className="k-caption muted">{t("Undo brings every old drawing back in one step.")}</p>
-            <label className="import-switch"><span>{t("Keep a backup layer")}</span><input type="checkbox" role="switch" className="switch" checked={options.backup && options.existing !== "skip"} disabled={options.existing === "skip"} onChange={(e) => change({ backup: e.target.checked })} /></label>
+            <label className="import-switch"><span>{t("Keep a backup layer")}</span><input type="checkbox" role="switch" className="switch" aria-checked={options.backup && options.existing !== "skip"} checked={options.backup && options.existing !== "skip"} disabled={options.existing === "skip"} onChange={(e) => change({ backup: e.target.checked })} /></label>
           </fieldset>
         </div>
       )}

@@ -44,7 +44,7 @@ export function ShortcutsPage({ shortcuts, menuActions, scripts, recording, onRe
   const showKeys = useSyncExternalStore(subscribeHints, showKeysOn);
   const remind = useSyncExternalStore(subscribeHints, () => loadHints().remind);
   const learn = (label: string, on: boolean, change: (on: boolean) => void) => (
-    <label className="shortcuts-learn"><span className="k-label">{label}</span><input type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => change(e.target.checked)} /></label>
+    <label className="shortcuts-learn"><span className="k-label">{label}</span><input type="checkbox" role="switch" className="switch" aria-checked={on} checked={on} onChange={(e) => change(e.target.checked)} /></label>
   );
 
   // While the search box has the keyboard, a combination is what to look for, not a command.
@@ -113,10 +113,10 @@ export function ShortcutsPage({ shortcuts, menuActions, scripts, recording, onRe
           </div>
         </div>
         {kept.length > 0 && (
-          <p className="k-caption muted row" role="status">
+          <output className="k-caption muted row">
             {tn(kept.length, "{n} key you changed is kept", "{n} keys you changed are kept")}
             <button type="button" className="link-btn" onClick={() => kept.forEach((r) => onSetShortcut(r.id, ""))}>{t("Reset them")}</button>
-          </p>
+          </output>
         )}
         <table className="shortcuts-table">
           <thead><tr><th scope="col">{t("Action")}</th><th scope="col">{t("Where")}</th><th scope="col">{t("Keys")}</th><th scope="col"><span className="sr-only">{t("Change")}</span></th></tr></thead>

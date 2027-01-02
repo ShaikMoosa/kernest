@@ -213,7 +213,7 @@ export function PreviewScreen({ source, masterId, version: latest, glyph, paragr
               if (n >= 6 && n <= 400) update(long_ ? { paragraphSize: n } : { size: n });
             }} />
         )}
-        <datalist id="preview-texts">{groups.flatMap((g) => g.strings).slice(0, 40).map((sample, i) => <option key={i} value={sample} />)}</datalist>
+        <datalist id="preview-texts">{groups.flatMap((g) => g.strings).slice(0, 40).map((sample, i) => <option key={i} value={sample}>{sample}</option>)}</datalist>
         <datalist id="preview-sizes">{[12, 14, 18, ...PREVIEW_SIZES].map((n) => <option key={n} value={n}>{n}</option>)}</datalist>
         {long_ && <button type="button" className={`btn btn-secondary btn-sm${searching ? " is-on" : ""}`} aria-pressed={searching} aria-keyshortcuts="Control+F" onClick={() => setSearching(!searching)}>{t("Find")}</button>}
         <span className="spacer" />

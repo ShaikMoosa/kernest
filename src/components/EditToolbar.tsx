@@ -269,7 +269,7 @@ export function ViewControls({ toggles, onToggle, showSidebar, onToggleSidebar, 
           </div>
           <div className="view-others">
             {OTHERS.flatMap((id) => presets.filter((i) => i.id === id)).map((i) => (
-              <label key={i.id} className="view-switch"><span className="k-body">{i.label}</span><input type="checkbox" role="switch" className="switch" checked={i.on} onChange={i.toggle} /></label>
+              <label key={i.id} className="view-switch"><span className="k-body">{i.label}</span><input type="checkbox" role="switch" className="switch" aria-checked={i.on} checked={i.on} onChange={i.toggle} /></label>
             ))}
           </div>
           <div className="view-zoom">

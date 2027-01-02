@@ -300,7 +300,7 @@ export function ScriptsPage({ visible, scripts, shortcuts, output, running, erro
         </section>
         <section>
           <h2>{t("Log")}</h2>
-          <label className="scripts-row"><span className="k-caption">{t("Also write to a file")}</span><input type="checkbox" role="switch" className="switch" checked={log} onChange={(e) => { setLog(e.target.checked); setLogScripts(e.target.checked); }} /></label>
+          <label className="scripts-row"><span className="k-caption">{t("Also write to a file")}</span><input type="checkbox" role="switch" className="switch" aria-checked={log} checked={log} onChange={(e) => { setLog(e.target.checked); setLogScripts(e.target.checked); }} /></label>
         </section>
       </aside>
     </div>

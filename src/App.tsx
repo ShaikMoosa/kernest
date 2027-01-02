@@ -627,7 +627,7 @@ export default function App() {
       offOpen.then((f) => f());
       offDrop.then((f) => f());
     };
-  }, [fail]);
+  }, [fail, showNewFont]);
 
   const finishWelcome = async (action: StartAction | null, experience: "beginner" | "experienced") => {
     // New to type design: start with the expert tools out of the way.
@@ -939,25 +939,6 @@ export default function App() {
     if (!isTauri) return fail(t("The preview window needs the desktop app (npm run tauri dev)."));
     backend.openPreviewWindow().catch(fail);
   }, [fail]);
-  // Stable, so it can use the screens named further down: they run only on a click.
-  const navigateTour = useStable((step: number) => {
-    if (!font) return;
-    if (step === 0) setActive(null);
-    if (step === 1 || step === 2) {
-      // Stay on one of the step's letters, else the first still empty, else any at all.
-      const named = (name: string | null) => font.glyphs.find(g => g.name === name);
-      const wanted = step === 1 ? ["n", "o"] : ["h", "m", "u", "r"];
-      const there = wanted.map(named).filter((g) => g !== undefined);
-      const glyph = there.find((g) => g.name === activeGlyph)
-        ?? there.find((g) => g.lsb === null)
-        ?? there[0] ?? font.glyphs.find(g => g.name !== "space");
-      if (glyph) openGlyph(glyph.name);
-      else setToast({ kind: "info", text: t("Add a glyph before starting to draw.") });
-    }
-    if (step === 3) openTextWorkspace();
-    if (step === 4) openWorkspace("masters");
-    if (step === 5) showExport();
-  });
 
   const closeTab = useCallback((name: string) => {
     setTabs((t) => {
@@ -2043,6 +2024,24 @@ export default function App() {
       openInfoAt(to === "masters" ? "masters" : fontPage);
     }
   };
+  const navigateTour = useStable((step: number) => {
+    if (!font) return;
+    if (step === 0) setActive(null);
+    if (step === 1 || step === 2) {
+      // Stay on one of the step's letters, else the first still empty, else any at all.
+      const named = (name: string | null) => font.glyphs.find(g => g.name === name);
+      const wanted = step === 1 ? ["n", "o"] : ["h", "m", "u", "r"];
+      const there = wanted.map(named).filter((g) => g !== undefined);
+      const glyph = there.find((g) => g.name === activeGlyph)
+        ?? there.find((g) => g.lsb === null)
+        ?? there[0] ?? font.glyphs.find(g => g.name !== "space");
+      if (glyph) openGlyph(glyph.name);
+      else setToast({ kind: "info", text: t("Add a glyph before starting to draw.") });
+    }
+    if (step === 3) openTextWorkspace();
+    if (step === 4) openWorkspace("masters");
+    if (step === 5) showExport();
+  });
 
   const inGlyph = font !== null && activeGlyph !== null;
 
