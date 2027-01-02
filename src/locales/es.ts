@@ -3942,7 +3942,6 @@ export const es: Dict = {
   "Right sides laid on top of each other. They should match.": "Los lados derechos superpuestos. Deberían coincidir.",
   "Left sides laid on top of each other. They should match.": "Los lados izquierdos superpuestos. Deberían coincidir.",
   "Space on this side": "Espacio en este lado",
-  "{side} of {glyph}": "{side} de {glyph}",
   "Keep all letters the same": "Mantener iguales todas las letras",
   "The others follow {glyph} with a metrics key.": "Las demás siguen a {glyph} con una clave de métricas.",
   "Groups apply to every master.": "Los grupos valen para todos los másteres.",
@@ -5037,4 +5036,5 @@ export const es: Dict = {
   "A stroke gets thinner in the middle": "Un trazo se adelgaza en los pesos intermedios",
   "a stroke gets thinner in between": "un trazo se adelgaza en medio",
   "Lining up these handles would bend the curve beside them.": "Alinear estos manejadores curvaría el trazo contiguo.",
+  "Blur strength": "Intensidad del desenfoque",
 };

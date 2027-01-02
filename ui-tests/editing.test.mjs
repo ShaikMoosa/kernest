@@ -2488,3 +2488,39 @@ test("Space words reads as drawn", { timeout: 180_000 }, async (t) => {
   await page.locator(".words-panel .words-status", { hasText: "Kerning preview off" }).waitFor();
   assert.deepEqual(app.errors, []);
 });
+
+test("Groups, Pairs and Preview read as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await prepareSpace(app.invoke);
+  await refresh(page);
+  await page.locator(".workspace-bar").getByRole("button", { name: "Space", exact: true }).click();
+  await page.getByRole("button", { name: "Groups", exact: true }).first().click();
+  const suggest = page.getByRole("button", { name: "Suggest groups" });
+  await suggest.waitFor();
+  assert.match(await suggest.getAttribute("class"), /btn-primary/);
+  const tiles = page.locator(".groups-screen .pairs-sidebar .group-tiles").first();
+  assert.ok((await suggest.boundingBox()).y > (await tiles.boundingBox()).y, "Suggest groups is below the letters");
+  // The search is behind its icon.
+  assert.equal(await page.getByPlaceholder("Find a glyph").count(), 0);
+  await page.locator(".groups-screen").getByRole("button", { name: "Find a glyph" }).click();
+  await page.getByPlaceholder("Find a glyph").waitFor();
+
+  // Four ways to apply a pair fit the panel.
+  await page.getByRole("button", { name: "Pairs", exact: true }).first().click();
+  await page.locator(".pairs-screen .kern-table tbody tr").filter({ hasText: "A" }).first().click();
+  const panel = page.getByRole("complementary", { name: "Pair details" });
+  assert.equal(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "the panel doesn't scroll sideways");
+
+  await page.getByRole("button", { name: "Preview", exact: true }).first().click();
+  await page.getByRole("combobox", { name: "Preview text" }).waitFor();
+  const blur = page.getByRole("button", { name: "Blur", exact: true });
+  assert.equal(await blur.getAttribute("aria-pressed"), "false");
+  await blur.click();
+  assert.equal(await blur.getAttribute("aria-pressed"), "true");
+  await page.getByRole("combobox", { name: "Blur strength" }).waitFor();
+  assert.deepEqual(app.errors, []);
+});

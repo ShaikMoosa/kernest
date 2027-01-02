@@ -3741,10 +3741,10 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 /* Space words, as its artboard draws it. */
 .edit-toolbar.is-icons .tool-label { display: none; } .edit-toolbar.is-icons .tool-main { min-width: 36px; width: 36px; padding-inline: 0; }
 .words-status:empty { display: none; }
-.words-panel .info-field { flex-direction: row; align-items: center; gap: var(--k-space-6); min-height: 28px; padding-inline: var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-subtle); }
-.words-panel .info-field .metric-input { flex: 1; min-width: 0; height: 28px; border-color: transparent; background: transparent; text-align: start; }
-.words-panel .info-field .metric-input:focus { border-color: var(--k-border-focus); }
-.words-panel .info-field > .k-caption { white-space: nowrap; }
+.words-panel .info-field, .pairs-block .info-field { flex-direction: row; align-items: center; gap: var(--k-space-6); min-height: 28px; padding-inline: var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-subtle); }
+.words-panel .info-field .metric-input, .pairs-block .info-field .metric-input { flex: 1; min-width: 0; height: 28px; border-color: transparent; background: transparent; text-align: start; }
+.words-panel .info-field .metric-input:focus, .pairs-block .info-field .metric-input:focus { border-color: var(--k-border-focus); }
+.words-panel .info-field > .k-caption, .pairs-block .info-field > .k-caption { white-space: nowrap; }
 .words-head .info-field { width: 110px; flex: none; }
 .pairs-check ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--k-space-4); }
 .pairs-check li { display: flex; align-items: center; gap: var(--k-space-8); padding: var(--k-space-4) var(--k-space-8); border-radius: var(--k-radius-md); }
@@ -3757,3 +3757,10 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 .text-preview-panel .text-preview-rows { flex: none; max-width: 45%; padding: var(--k-space-12) var(--k-space-16); }
 .text-preview-word { flex: 1; min-width: 0; overflow: auto; display: flex; justify-content: center; padding: var(--k-space-8) var(--k-space-16); }
 .text-preview-word svg { fill: var(--k-text-on-inverse); flex: none; }
+
+/* Pairs, Groups and Preview, as their artboards draw them. */
+.pairs-panel .pairs-row .segmented { flex: 0 1 auto; margin: 0; }
+.pairs-panel .pairs-block > .segmented { flex-wrap: wrap; margin: 0; }
+.pairs-panel .pairs-block > .segmented .segment { flex: 1 1 auto; }
+.kern-search, .groups-screen .search { background: var(--k-bg-subtle); border-color: transparent; }
+.select.is-button { appearance: none; width: auto; text-align: center; cursor: pointer; }

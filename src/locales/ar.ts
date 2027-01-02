@@ -4132,7 +4132,6 @@ export const ar: Dict = {
   "Right sides laid on top of each other. They should match.": "الجوانب اليمنى متراكبة. ينبغي أن تتطابق.",
   "Left sides laid on top of each other. They should match.": "الجوانب اليسرى متراكبة. ينبغي أن تتطابق.",
   "Space on this side": "المسافة على هذا الجانب",
-  "{side} of {glyph}": "{side} لـ {glyph}",
   "Keep all letters the same": "إبقاء كل الحروف متماثلة",
   "The others follow {glyph} with a metrics key.": "تتبع البقية {glyph} بمفتاح قياسات.",
   "Groups apply to every master.": "تنطبق المجموعات على كل الأصول.",
@@ -5227,4 +5226,5 @@ export const ar: Dict = {
   "A stroke gets thinner in the middle": "إحدى الضربات تصبح أنحف في الوسط",
   "a stroke gets thinner in between": "إحدى الضربات تصبح أنحف في الوسط",
   "Lining up these handles would bend the curve beside them.": "محاذاة هذه المقابض ستثني المنحنى المجاور.",
+  "Blur strength": "شدة التمويه",
 };

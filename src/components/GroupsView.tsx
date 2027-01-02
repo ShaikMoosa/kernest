@@ -90,6 +90,7 @@ export function GroupsView({ modes, masterId, version: fontVersion, onScreen = t
   const [drafts, setDrafts] = useState<string[]>([]);
   const [adding, setAdding] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
   const [allMasters, setAllMasters] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; group: string } | null>(null);
@@ -289,14 +290,15 @@ export function GroupsView({ modes, masterId, version: fontVersion, onScreen = t
       <aside className="pairs-sidebar" aria-label={t("Without a group")} data-drop="">
         {modes}
         <section>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={suggest}>{t("Suggest groups")}</button>
-          <p className="k-caption muted">{t("Based on how alike the sides look.")}</p>
-        </section>
-        <section>
-          <h3 className="k-body-strong">{t("Without a group")}</h3>
-          <label className="search"><SearchIcon /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Find a glyph")} aria-label={t("Find a glyph")} /></label>
+          <div className="pairs-row">
+            <h3 className="k-body-strong">{t("Without a group")}</h3>
+            <button type="button" className="icon-btn" aria-label={t("Find a glyph")} title={t("Find a glyph")} aria-pressed={searching} onClick={() => { setSearching(!searching); setQuery(""); }}><SearchIcon /></button>
+          </div>
+          {searching && <label className="search"><SearchIcon /><input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Find a glyph")} aria-label={t("Find a glyph")} /></label>}
           <div className="group-tiles">{loose.slice(0, LOOSE_SHOWN).map((g) => tile(g, ""))}</div>
           {loose.length > LOOSE_SHOWN && <p className="k-caption muted">{t("{count} more: search to find them.", { count: loose.length - LOOSE_SHOWN })}</p>}
+          <button type="button" className="btn btn-primary btn-sm" onClick={suggest}>{t("Suggest groups")}</button>
+          <p className="k-caption muted">{t("Based on how alike the sides look.")}</p>
         </section>
         <section>
           <h3 className="k-body-strong">{t("Linked spacing")}</h3>
@@ -395,6 +397,13 @@ export function GroupsView({ modes, masterId, version: fontVersion, onScreen = t
         {current ? (
           <>
             <div className="pairs-row"><h3 className="k-subtitle">{t("Group {group}", { group: current })}</h3><span className="k-caption muted">{sideName}</span></div>
+            {key && (
+              <div className="pairs-row">
+                <span className="k-caption muted">{t("Changes go to")}</span>
+                <Segmented label={t("Changes go to")} value={allMasters ? "all" : "one"} onChange={(v) => setAllMasters(v === "all")}
+                  options={[{ value: "one", label: t("This master") }, { value: "all", label: t("All masters") }]} />
+              </div>
+            )}
             <section className="pairs-block">
               <h3 className="k-body-strong">{t("Letters")}</h3>
               <div className="group-chips">
@@ -419,15 +428,10 @@ export function GroupsView({ modes, masterId, version: fontVersion, onScreen = t
               <section className="pairs-block">
                 <h3 className="k-body-strong">{t("Space on this side")}</h3>
                 <label className="info-field">
-                  <span className="k-caption muted">{t("{side} of {glyph}", { side: side === "right" ? t("Right") : t("Left"), glyph: key.name })}</span>
+                  <span className="k-caption muted">{side === "right" ? t("Right") : t("Left")}</span>
                   <Field label={t("Space on this side")} value={key[metric] === null ? "" : String(Math.round(key[metric]!))} disabled={key[metric] === null} onCommit={space} />
                 </label>
                 <Switch label={t("Keep all letters the same")} checked={keptSame} disabled={!others.length} onChange={keepSame} hint={t("The others follow {glyph} with a metrics key.", { glyph: key.name })} />
-                <div className="pairs-row">
-                  <span className="k-caption muted">{t("Changes go to")}</span>
-                  <Segmented label={t("Changes go to")} value={allMasters ? "all" : "one"} onChange={(v) => setAllMasters(v === "all")}
-                    options={[{ value: "one", label: t("This master") }, { value: "all", label: t("All masters") }]} />
-                </div>
               </section>
             )}
             <section className="pairs-block">

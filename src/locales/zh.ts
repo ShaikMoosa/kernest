@@ -3778,7 +3778,6 @@ export const zh: Dict = {
   "Right sides laid on top of each other. They should match.": "右侧叠放在一起，应当吻合。",
   "Left sides laid on top of each other. They should match.": "左侧叠放在一起，应当吻合。",
   "Space on this side": "这一侧的间距",
-  "{side} of {glyph}": "{glyph} 的{side}",
   "Keep all letters the same": "所有字母保持一致",
   "The others follow {glyph} with a metrics key.": "其他字母通过度量键跟随 {glyph}。",
   "Groups apply to every master.": "组适用于所有主控。",
@@ -4873,4 +4872,5 @@ export const zh: Dict = {
   "A stroke gets thinner in the middle": "中间状态时有笔画变细",
   "a stroke gets thinner in between": "中间有笔画变细",
   "Lining up these handles would bend the curve beside them.": "对齐这些控制柄会使旁边的曲线弯折。",
+  "Blur strength": "模糊强度",
 };
