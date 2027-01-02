@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { backend, type DocStatus, type MasterInfo, type Mismatch } from "../lib/backend";
-import { t, tn, translateMessage } from "../lib/i18n";
+import { t, tn } from "../lib/i18n";
+import { mismatchDetail, mismatchHappens, mismatchTitle } from "../lib/mismatch";
 import { pathsToSvg } from "../lib/outline";
 import { ComparePanel } from "./ComparePanel";
 import type { Section } from "./CompareDialog";
@@ -36,8 +37,8 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onReport, o
   masters: MasterInfo[];
   version: number;
   onSwitch: (view: MastersView) => void;
-  /** Opens a glyph in Masters › Edit. */
-  onOpen: (glyph: string) => void;
+  /** Opens a glyph in Masters › Edit, on a point when one is given. */
+  onOpen: (glyph: string, point?: Mismatch["extra"]) => void;
   /** The report on two masters, opened at one kind of difference. */
   onReport: (a: string, b: string, only: Section) => void;
   /** File › Compare Fonts…: this font against a file. */
@@ -52,6 +53,8 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onReport, o
   const [picked, setPicked] = useState<string | null>(null);
   const [chosen, setChosen] = useState<[string, string] | null>(null);
   const [counts, setCounts] = useState<{ spacing: number; kerning: number; details: number } | null>(null);
+  /** The list last asked for on the left. */
+  const [section, setSection] = useState<"blocked" | "odd">("blocked");
   const blocked = useRef<HTMLElement>(null);
   const odd = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -98,8 +101,8 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onReport, o
     setChosen(next);
   };
   const rest = (list: Mismatch[]) => list.length > LISTED && <p className="k-caption muted">{tn(list.length - LISTED, "{n} more glyph", "{n} more glyphs")}</p>;
-  const jump = (to: typeof blocked, label: string, count: number) => (
-    <button type="button" className="compare-jump" onClick={() => to.current?.scrollIntoView({ block: "start" })}>
+  const jump = (to: typeof blocked, name: "blocked" | "odd", label: string, count: number) => (
+    <button type="button" className="compare-jump" aria-pressed={section === name} onClick={() => { setSection(name); to.current?.scrollIntoView({ block: "start" }); }}>
       <span>{label}</span><span className="k-caption muted">{found ? count : "…"}</span>
     </button>
   );
@@ -108,17 +111,19 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onReport, o
     <div className="masters-compare">
       <nav className="compare-side" aria-label={t("What to show")}>
         <MastersSwitch value="compare" onChange={onSwitch} />
+        <h3 className="k-label">{t("Compare")}</h3>
         <div className="compare-pickers">
-          {([0, 1] as const).map((side) => (
+          {([0, 1] as const).map((side) => [
+            side === 1 && <span key="with" className="k-caption muted">{t("with")}</span>,
             <select key={side} className="select" aria-label={side === 0 ? t("First master") : t("Second master")} value={pair[side].id} onChange={(e) => choose(side, e.target.value)}>
               {masters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-          ))}
+            </select>,
+          ])}
         </div>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onOtherFont}>{t("Another font…")}</button>
         <h3 className="k-label">{t("Show")}</h3>
-        {jump(blocked, t("Can’t blend"), cant.length)}
-        {jump(odd, t("Look odd"), looks.length)}
+        {jump(blocked, "blocked", t("Can’t blend"), cant.length)}
+        {jump(odd, "odd", t("Look odd"), looks.length)}
         {report("glyphs", t("Spacing"), counts?.spacing, t("Glyphs whose widths differ between these masters"))}
         {report("kerning", t("Kerning"), counts?.kerning, t("Kerning pairs that differ between these masters"))}
         {report("masters", t("Font details"), counts?.details, t("Master metrics that differ"))}
@@ -137,12 +142,21 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onReport, o
         <section ref={blocked} aria-label={t("Can’t blend")}>
           <ul className="compare-cards">
             {cant.slice(0, LISTED).map((m) => (
-              <li key={m.glyph} className="compare-card">
+              <li key={m.glyph} className={`compare-card${shown === m.glyph ? " is-current" : ""}`}>
                 <div className="compare-card-top">
-                  {pair.map((master) => <Thumb key={master.id} glyph={m.glyph} master={master} version={version * 1000 + fixes} />)}
-                  <div><button type="button" className="compare-pick" aria-pressed={shown === m.glyph} onClick={() => setPicked(m.glyph)}><bdi>{m.glyph}</bdi></button><p className="muted">{translateMessage(m.message)}</p></div>
+                  <Thumb glyph={m.glyph} master={first} version={version * 1000 + fixes} />
+                  <span className="muted" aria-hidden="true">→</span>
+                  <Thumb glyph={m.glyph} master={second} version={version * 1000 + fixes} />
+                  <div>
+                    <button type="button" className="compare-pick" aria-pressed={shown === m.glyph} aria-label={`${m.glyph}: ${mismatchTitle(m)}`} onClick={() => setPicked(m.glyph)}>{mismatchTitle(m)}</button>
+                    <p className="muted">{mismatchDetail(m)}</p>
+                  </div>
                 </div>
-                <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Open {name}", { name: m.glyph })} onClick={() => onOpen(m.glyph)}>{t("Open")}</button>
+                <div className="compare-actions">
+                  {m.orderable && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} aria-label={t("Match the order of {name}", { name: m.glyph })} onClick={() => { setPicked(m.glyph); fix(async () => (await backend.matchShapeOrder(m.glyph)).status); }}>{t("Match the order")}</button>}
+                  {m.extra && <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Show the point in {name}", { name: m.glyph })} onClick={() => onOpen(m.glyph, m.extra)}>{t("Show the point")}</button>}
+                  <button type="button" className="btn btn-link btn-sm" aria-label={t("Open {name}", { name: m.glyph })} onClick={() => onOpen(m.glyph)}>{t("Open both")}</button>
+                </div>
               </li>
             ))}
           </ul>
@@ -158,10 +172,11 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onReport, o
                   <tr key={m.glyph}>
                     <td><Thumb glyph={m.glyph} master={first} version={version * 1000 + fixes} /></td>
                     <td><button type="button" className="compare-pick" aria-pressed={shown === m.glyph} onClick={() => setPicked(m.glyph)}><bdi>{m.glyph}</bdi></button></td>
-                    <td>{translateMessage(m.message)}</td>
+                    <td>{mismatchHappens(m)}</td>
                     <td className="compare-actions">
-                      {m.fixable && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} aria-label={t("Fix {name}", { name: m.glyph })} onClick={() => fix(async () => (await backend.fixInterpolation(m.glyph)).status)}>{t("Fix")}</button>}
-                      <button type="button" className="btn btn-link btn-sm" aria-label={t("Open {name}", { name: m.glyph })} onClick={() => onOpen(m.glyph)}>{t("Open")}</button>
+                      {m.fixable
+                        ? <button type="button" className="btn btn-secondary btn-sm" disabled={busy} aria-label={t("Fix {name}", { name: m.glyph })} onClick={() => fix(async () => (await backend.fixInterpolation(m.glyph)).status)}>{m.kind === "start" ? t("Move start point") : t("Fix")}</button>
+                        : <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Open {name}", { name: m.glyph })} onClick={() => onOpen(m.glyph)}>{t("Open both")}</button>}
                     </td>
                   </tr>
                 ))}

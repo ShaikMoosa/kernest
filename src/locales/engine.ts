@@ -853,4 +853,6 @@ export const ENGINE_MESSAGES = [
   "\"{path}\" isn't a full file path.",
   "The names in other languages of these instances weren't kept: {list}.",
   "A font can't be saved inside itself. Choose a folder outside \"{path}\".",
+  // Masters › Compare.
+  "The order of the shapes alone won't fix this glyph.",
 ];

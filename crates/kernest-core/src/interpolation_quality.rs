@@ -33,6 +33,277 @@ pub enum Finding {
     Kink { path: usize, x: f64, y: f64 },
 }
 
+/// What kind of thing is wrong with a glyph's masters.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Order,
+    Points,
+    Start,
+    Direction,
+    Kink,
+    Other,
+}
+
+/// A point one master has and the other doesn't.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Extra {
+    pub master: String,
+    pub path: usize,
+    pub node: usize,
+}
+
+/// The first thing wrong with a glyph, as Masters › Compare and Edit name it.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Problem {
+    pub kind: Kind,
+    /// The engine's own sentence, for what has no shorter wording.
+    pub message: String,
+    /// The master that differs, and the one it differs from.
+    pub master: String,
+    pub reference: String,
+    /// Shape n of the reference is shape m of `master`, from 1.
+    pub shape: Option<[usize; 2]>,
+    /// Points in the reference and in `master`.
+    pub points: Option<[usize; 2]>,
+    pub extra: Option<Extra>,
+    /// The style nearest to where a kink shows.
+    pub near: Option<String>,
+    /// Whether [`fix`] repairs it.
+    pub fixable: bool,
+    /// Whether the masters can't be blended at all.
+    pub blocks: bool,
+    /// Whether [`match_order`] repairs it.
+    pub orderable: bool,
+}
+
+/// The master layers and brace layers other than the default's: key and name.
+fn other_layers(font: &Font, glyph: &str) -> Vec<(String, String)> {
+    let Some(g) = font.glyph(glyph) else {
+        return Vec::new();
+    };
+    let def = &default_master(font).id;
+    font.masters
+        .iter()
+        .filter(|m| m.id != *def && g.layer(&m.id).is_some())
+        .map(|m| (m.id.clone(), m.name.clone()))
+        .chain(
+            g.brace_layers()
+                .map(|l| (l.key().to_string(), l.label().unwrap_or_default())),
+        )
+        .collect()
+}
+
+/// For each path of `a`, the path of `b` built the same way that sits nearest to it.
+fn same_built(a: &Layer, b: &Layer) -> Option<Vec<usize>> {
+    let (ap, bp) = (paths(a), paths(b));
+    if ap.len() != bp.len() {
+        return None;
+    }
+    let centre = |l: &Layer, p: &Path| {
+        let (x0, y0, x1, y1) = bounds_of(l);
+        let (px0, py0, px1, py1) = path_bounds(p);
+        let (w, h) = ((x1 - x0).max(1.0), (y1 - y0).max(1.0));
+        [
+            ((px0 + px1) / 2.0 - x0) / w,
+            ((py0 + py1) / 2.0 - y0) / h,
+            (px1 - px0) / w,
+            (py1 - py0) / h,
+        ]
+    };
+    let mut pairs = Vec::new();
+    for (i, p) in ap.iter().enumerate() {
+        for (j, q) in bp.iter().enumerate() {
+            if p.closed == q.closed && pattern(&p.nodes) == pattern(&q.nodes) {
+                let apart: f64 = centre(a, p)
+                    .iter()
+                    .zip(centre(b, q))
+                    .map(|(x, y)| (x - y).powi(2))
+                    .sum();
+                pairs.push((apart, i, j));
+            }
+        }
+    }
+    pairs.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut found = vec![usize::MAX; ap.len()];
+    let mut used = vec![false; bp.len()];
+    for (_, i, j) in pairs {
+        if found[i] == usize::MAX && !used[j] {
+            found[i] = j;
+            used[j] = true;
+        }
+    }
+    found.iter().all(|&j| j != usize::MAX).then_some(found)
+}
+
+/// Puts the paths of the other masters in the default master's order, when that is
+/// all that keeps the glyph from blending.
+pub fn match_order(font: &Font, glyph: &str) -> R<Font> {
+    let g = font
+        .glyph(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
+    if g.locked {
+        return Err("Unlock the glyph first.".into());
+    }
+    let cant = || "The order of the shapes alone won't fix this glyph.".to_string();
+    let reference = g.layer(&default_master(font).id).ok_or_else(cant)?.clone();
+    let mut f = font.clone();
+    let mut moved = false;
+    for (key, _) in other_layers(font, glyph) {
+        let g = f.glyph_mut(glyph).expect("glyph exists");
+        let layer = g.layer_mut(&key).ok_or_else(cant)?;
+        let Some(to) = same_built(&reference, layer) else {
+            continue;
+        };
+        if to.iter().enumerate().all(|(i, &j)| i == j) {
+            continue;
+        }
+        let old: Vec<Path> = paths(layer).into_iter().cloned().collect();
+        let mut new = to.iter().map(|&j| old[j].clone());
+        for s in &mut layer.shapes {
+            if let Shape::Path(p) = s {
+                *p = new.next().expect("same number of paths");
+            }
+        }
+        moved = true;
+    }
+    if !moved || !check_glyph(&f, glyph).is_empty() {
+        return Err(cant());
+    }
+    Ok(f)
+}
+
+/// The point of `long` that `short` has no counterpart for.
+fn extra_node(long: &Path, short: &Path) -> usize {
+    let unit = |p: &Path| {
+        let (x0, y0, x1, y1) = path_bounds(p);
+        let (w, h) = ((x1 - x0).max(1.0), (y1 - y0).max(1.0));
+        p.nodes
+            .iter()
+            .map(|n| ((n.x - x0) / w, (n.y - y0) / h))
+            .collect::<Vec<_>>()
+    };
+    let (a, b) = (unit(long), unit(short));
+    let apart = |i: usize| {
+        b.iter()
+            .map(|q| (a[i].0 - q.0).powi(2) + (a[i].1 - q.1).powi(2))
+            .fold(f64::MAX, f64::min)
+    };
+    (0..a.len())
+        .filter(|&i| long.nodes[i].on_curve())
+        .max_by(|&i, &j| apart(i).total_cmp(&apart(j)))
+        .unwrap_or(0)
+}
+
+/// The first style nearest to halfway between the default master and `key`'s.
+fn nearest_style(font: &Font, key: &str) -> Option<String> {
+    let def = default_master(font);
+    let other = font.master(key)?;
+    let tags: Vec<&String> = font.axes.iter().map(|a| &a.tag).collect();
+    let at =
+        |l: &std::collections::BTreeMap<String, f64>, tag: &str| l.get(tag).copied().unwrap_or(0.0);
+    let apart = |l: &std::collections::BTreeMap<String, f64>| {
+        tags.iter()
+            .map(|t| (at(l, t) - (at(&def.location, t) + at(&other.location, t)) / 2.0).powi(2))
+            .sum::<f64>()
+    };
+    font.instances
+        .iter()
+        .min_by(|a, b| apart(&a.location).total_cmp(&apart(&b.location)))
+        .map(|i| i.name.clone())
+}
+
+/// The first thing wrong with the glyph's masters: what keeps them from blending,
+/// else what blends badly (repairable things first).
+pub fn problem(font: &Font, glyph: &str) -> Option<Problem> {
+    let def = default_master(font);
+    let reference = def.name.clone();
+    let blank = |kind, message, master| Problem {
+        kind,
+        message,
+        master,
+        reference: reference.clone(),
+        shape: None,
+        points: None,
+        extra: None,
+        near: None,
+        fixable: false,
+        blocks: false,
+        orderable: false,
+    };
+    if let Some(issue) = check_glyph(font, glyph).into_iter().next() {
+        let mut out = blank(Kind::Other, issue, String::new());
+        out.blocks = true;
+        out.orderable = match_order(font, glyph).is_ok();
+        let g = font.glyph(glyph)?;
+        let base = g.layer(&def.id)?;
+        for (key, who) in other_layers(font, glyph) {
+            let layer = g.layer(&key)?;
+            if crate::interpolate::compare(&who, base, &reference, layer).is_empty() {
+                continue;
+            }
+            out.master = who;
+            let (rp, lp) = (paths(base), paths(layer));
+            if out.orderable {
+                if let Some((i, &j)) = same_built(base, layer)
+                    .as_deref()
+                    .and_then(|to| to.iter().enumerate().find(|(i, j)| i != *j))
+                {
+                    out.kind = Kind::Order;
+                    out.shape = Some([i + 1, j + 1]);
+                }
+            } else if rp.len() == lp.len() {
+                if let Some((i, (a, b))) = rp
+                    .iter()
+                    .zip(&lp)
+                    .enumerate()
+                    .find(|(_, (a, b))| a.nodes.len() != b.nodes.len())
+                {
+                    out.kind = Kind::Points;
+                    out.points = Some([a.nodes.len(), b.nodes.len()]);
+                    let (master, long, short) = if b.nodes.len() > a.nodes.len() {
+                        (key.clone(), b, a)
+                    } else {
+                        (def.id.clone(), a, b)
+                    };
+                    out.extra = Some(Extra {
+                        master,
+                        path: i,
+                        node: extra_node(long, short),
+                    });
+                }
+            }
+            break;
+        }
+        return Some(out);
+    }
+    let mut all: Vec<(Finding, String, String)> = analyse(font, glyph)
+        .into_iter()
+        .flat_map(|l| {
+            let (key, who) = (l.key, l.who);
+            l.findings
+                .into_iter()
+                .map(move |f| (f, key.clone(), who.clone()))
+        })
+        .collect();
+    // Stable, so the order stays otherwise.
+    all.sort_by_key(|(f, ..)| matches!(f, Finding::Kink { .. }));
+    let (first, key, who) = all.into_iter().next()?;
+    let (message, _) = first_warning(font, glyph)?;
+    let kind = match first {
+        Finding::Direction { .. } => Kind::Direction,
+        Finding::StartPoint { .. } => Kind::Start,
+        Finding::Order { .. } => Kind::Order,
+        Finding::Kink { .. } => Kind::Kink,
+    };
+    let mut out = blank(kind, message, who);
+    out.fixable = kind != Kind::Kink;
+    if kind == Kind::Kink {
+        out.near = nearest_style(font, &key);
+    }
+    Some(out)
+}
+
 /// Findings for one layer of a glyph.
 #[derive(Debug, Clone)]
 pub struct LayerFindings {
@@ -661,6 +932,59 @@ mod tests {
             structure::add_master(&f, "m01", "Bold", &BTreeMap::from([("wght".into(), 700.0)]))
                 .unwrap();
         (f, bold)
+    }
+
+    /// A point more on the first edge of shape `shape` of O in master `id`.
+    fn add_point(f: &mut Font, id: &str, shape: usize) {
+        let layer = f.glyph_mut("O").unwrap().layer_mut(id).unwrap();
+        let Shape::Path(p) = &mut layer.shapes[shape] else {
+            panic!("a path")
+        };
+        let mut n = *p.nodes.iter().find(|n| n.on_curve()).unwrap();
+        n.x += 7.0;
+        n.y += 7.0;
+        p.nodes.insert(1, n);
+    }
+
+    #[test]
+    fn swapped_shapes_of_different_kinds_are_put_back() {
+        let (mut f, bold) = two_masters();
+        add_point(&mut f, "m01", 1);
+        add_point(&mut f, &bold, 1);
+        let layer = f.glyph_mut("O").unwrap().layer_mut(&bold).unwrap();
+        layer.shapes.swap(0, 1);
+        let p = problem(&f, "O").unwrap();
+        assert!(p.blocks && p.orderable);
+        assert_eq!((p.kind, p.shape), (Kind::Order, Some([1, 2])));
+        assert_eq!(p.master, "Bold");
+        let fixed = match_order(&f, "O").unwrap();
+        assert!(check_glyph(&fixed, "O").is_empty());
+    }
+
+    #[test]
+    fn an_extra_point_is_counted_and_found() {
+        let (mut f, bold) = two_masters();
+        add_point(&mut f, &bold, 0);
+        let p = problem(&f, "O").unwrap();
+        assert!(p.blocks && !p.orderable);
+        assert_eq!(p.kind, Kind::Points);
+        assert_eq!(p.points, Some([12, 13]));
+        let extra = p.extra.unwrap();
+        assert_eq!((extra.master, extra.path, extra.node), (bold, 0, 1));
+        assert!(match_order(&f, "O").is_err());
+    }
+
+    #[test]
+    fn a_moved_start_point_is_its_own_kind() {
+        let (mut f, bold) = two_masters();
+        let layer = f.glyph_mut("O").unwrap().layer_mut(&bold).unwrap();
+        if let Shape::Path(p) = &mut layer.shapes[0] {
+            p.nodes.rotate_left(3);
+        }
+        let p = problem(&f, "O").unwrap();
+        assert!(!p.blocks && p.fixable);
+        assert_eq!((p.kind, p.master.as_str()), (Kind::Start, "Bold"));
+        assert!(problem(&two_masters().0, "O").is_none());
     }
 
     #[test]

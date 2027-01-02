@@ -96,6 +96,7 @@ fn main() {
             commands::close_font,
             commands::font_view,
             commands::fix_interpolation,
+            commands::match_shape_order,
             fontinfo::masters_match,
             fontinfo::master_figures,
             commands::fix_all_interpolation,

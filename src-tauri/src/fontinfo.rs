@@ -1190,12 +1190,8 @@ pub fn compatibility(state: Doc) -> CmdResult<Vec<GlyphIssues>> {
 #[serde(rename_all = "camelCase")]
 pub struct Mismatch {
     glyph: String,
-    /// The first thing wrong with it.
-    message: String,
-    /// Whether `fix_interpolation` can repair it.
-    fixable: bool,
-    /// Whether the masters can't be blended at all, rather than blending badly.
-    blocks: bool,
+    #[serde(flatten)]
+    problem: kernest_core::interpolation_quality::Problem,
 }
 
 use kernest_core::interpolation_quality::ShapeMatch;
@@ -1252,18 +1248,10 @@ fn mismatches(f: &Font, only: Option<&str>) -> Vec<Mismatch> {
         .iter()
         .filter(|g| only.is_none_or(|name| g.name == name))
         .filter_map(|g| {
-            let found = |message, fixable, blocks| Mismatch {
+            Some(Mismatch {
                 glyph: g.name.clone(),
-                message,
-                fixable,
-                blocks,
-            };
-            if let Some(issue) = check_glyph(f, &g.name).into_iter().next() {
-                return Some(found(issue, false, true));
-            }
-            let (warning, fixable) =
-                kernest_core::interpolation_quality::first_warning(f, &g.name)?;
-            Some(found(warning, fixable, false))
+                problem: kernest_core::interpolation_quality::problem(f, &g.name)?,
+            })
         })
         .collect()
 }
@@ -1461,6 +1449,6 @@ mod tests {
         assert_eq!(mismatches(&f, None).len(), 1);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].glyph, "H");
-        assert!(!found[0].fixable && found[0].blocks);
+        assert!(!found[0].problem.fixable && found[0].problem.blocks);
     }
 }

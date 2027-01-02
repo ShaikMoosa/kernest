@@ -1831,6 +1831,8 @@ export interface Backend {
   copyMasterShapes(glyph: string, from: string, to: string): Promise<DocStatus>;
   /** The glyph's stem and width in each master (Masters › "Stem and width"). */
   masterFigures(glyph: string): Promise<MasterFigures[]>;
+  /** Puts the other masters' shapes in the default master's order (one undo step). */
+  matchShapeOrder(glyph: string): Promise<{ status: DocStatus }>;
   /** Compiles a variable font and/or static fonts (TrueType) into `outDir`. */
   exportFont(variable: boolean, statics: boolean, outDir: string, options?: ExportFormats, instances?: string[], skip?: string[], leaveEmpty?: boolean): Promise<ExportReport>;
   /** The files an export with these choices would write. */
@@ -2824,6 +2826,7 @@ const tauriBackend: Backend = {
   shapeMatches: (glyph, from, to) => invoke("shape_matches", { glyph, from, to }),
   copyMasterShapes: (glyph, from, to) => invoke("copy_master_shapes", { glyph, from, to }),
   masterFigures: (glyph) => invoke("master_figures", { glyph }),
+  matchShapeOrder: (glyph) => invoke("match_shape_order", { glyph }),
   exportFont: (variable, statics, outDir, options, instances, skip, leaveEmpty) => invoke("export_font", { variable, statics, outDir, ...options, instances, skip, leaveEmpty }),
   exportPlan: (variable, statics, options, instances, everyFont) => invoke("export_plan", { variable, statics, ...options, woff: options.woff === true, instances, everyFont }),
   installExported: (files) => invoke("install_exported", { files }),
@@ -3072,10 +3075,25 @@ export interface MasterFigures {
 /** A glyph whose masters don't match, with the first thing wrong and whether it can be repaired. */
 export interface Mismatch {
   glyph: string;
+  kind: "order" | "points" | "start" | "direction" | "kink" | "other";
+  /** The engine's own sentence, for what has no shorter wording. */
   message: string;
+  /** The master that differs, and the one it differs from. */
+  master: string;
+  reference: string;
+  /** Shape n of the reference is shape m of `master`, from 1. */
+  shape: [number, number] | null;
+  /** Points in the reference and in `master`. */
+  points: [number, number] | null;
+  /** A point one master has and the other doesn't. */
+  extra: { master: string; path: number; node: number } | null;
+  /** The style nearest to where a kink shows. */
+  near: string | null;
   fixable: boolean;
   /** The masters can't be blended at all, rather than blending badly. */
   blocks: boolean;
+  /** "Match the order" repairs it. */
+  orderable: boolean;
 }
 
 /** One shape of a glyph in two masters, numbered by its place in the first. */
@@ -4403,6 +4421,9 @@ const mockBackend: Backend = {
   },
   async fixAllInterpolation() {
     throw "Fixing interpolation needs the desktop app (npm run tauri dev).";
+  },
+  async matchShapeOrder() {
+    throw "Shared shapes need the desktop app (npm run tauri dev).";
   },
   async masterFigures() {
     return [];

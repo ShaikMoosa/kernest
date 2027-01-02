@@ -230,13 +230,16 @@ interface Props {
   startTool?: Tool;
   /** A tool asked for from outside (the Board's tool bar). */
   toolRequest?: Tool;
+  /** A point to pick once its master is on the canvas. */
+  pointRequest?: { master: string; path: number; node: number };
+  onPointTaken?: () => void;
   onToolTaken?: () => void;
   onView?: (view: View) => void;
 }
 
 const NONE_HIDDEN: ReadonlySet<string> = new Set();
 
-export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, onAddGlyphs, around = [], onPickAround, onTextMode, keepOnEscape, sparse, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide }: Props) {
+export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken, masterCount, glyph, masterId, version, active, glyphs, onCommitted, onStructureChanged, onDrawn, handleSize = "medium", onError, onWarning, showMetrics = true, showAnchors = true, showNodes = true, showGuides = true, showZones = true, snapDistance = 6, showBackground = true, showImage = true, showAnnotations = true, showBoundingBox = false, showCompatibility = false, showInflections = false, showExtraNodes = false, showMarkCloud = true, showAllMasters = false, keepSelectionSync = true, showSidebar = true, showHints = true, showInfo = true, fillPreview = true, showBackgroundNodes = false, snapToBackground = true, onAssignBackground, onClearBackgrounds, onToggleSidebar, onToggleView, masterKey, onPickLayer, reporters = [], palettes = [], pluginTools = [], onPluginRun, showPreview = false, onTogglePreview, previewText, onPreviewText, onOpenPreviewWindow, onOpenGlyph, glyphSection, onAligned, onHelp, onAddGlyphs, around = [], onPickAround, onTextMode, keepOnEscape, sparse, startView, startTool, onView, viewItems, onFilter, onImportSvg, effects, sideBySide }: Props) {
   const master = masterKey ?? masterId;
   const nodeScale = handleSize === "small" ? 0.75 : handleSize === "large" ? 1.5 : 1;
   // ---------- Reporter plug-ins ----------
@@ -836,6 +839,13 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
     });
     return () => { cancelled = true; };
   }, [glyph, masterId, version, onError, master, onPickLayer]);
+  // A point asked for from Compare, once its own master is the one loaded.
+  useEffect(() => {
+    const loaded = loadedLayer.current;
+    if (!pointRequest || !layer || loaded?.glyph !== glyph || loaded.key !== pointRequest.master) return;
+    setSelection(new Set([nodeKey(pointRequest.path, pointRequest.node)]));
+    onPointTaken?.();
+  }, [pointRequest, onPointTaken, layer, glyph]);
 
   const accept = useCallback((l: LayerView, bgOverride?: boolean) => {
     setLayer(l);

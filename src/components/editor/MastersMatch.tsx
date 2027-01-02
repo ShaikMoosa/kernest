@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { backend, type LayerView, type Mismatch } from "../../lib/backend";
-import { t, tn, translateMessage } from "../../lib/i18n";
+import { t, tn } from "../../lib/i18n";
+import { mismatchShort } from "../../lib/mismatch";
 import { dropMouseFocus } from "./shared";
 
 /** How many other glyphs are listed at once. */
@@ -55,7 +56,7 @@ export function MastersMatch({ active, edited, version, onFix, onShow, onError }
   const row = (m: Mismatch) => (
     <li key={m.glyph} className="match-row">
       <span className="match-mark is-bad" aria-hidden="true">!</span>
-      <span className="match-text"><bdi>{m.glyph}</bdi>: {translateMessage(m.message)}</span>
+      <span className="match-text"><bdi>{m.glyph}</bdi>: {mismatchShort(m)}</span>
       {m.fixable
         ? <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Fix {name}", { name: m.glyph })} onClick={(e) => { dropMouseFocus(e); onFix(m.glyph).then(() => setFixes((n) => n + 1), onError); }}>{t("Fix")}</button>
         : m.glyph !== edited.glyph && onShow && <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Show {name}", { name: m.glyph })} onClick={(e) => { dropMouseFocus(e); onShow(m.glyph); }}>{t("Show")}</button>}

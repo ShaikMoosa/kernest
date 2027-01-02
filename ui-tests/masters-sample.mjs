@@ -24,12 +24,12 @@ export async function prepareMasters(invoke) {
     const [a, b] = path.nodes;
     return { ...path, nodes: [a, { ...a, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, ...path.nodes.slice(1)] };
   };
-  // "Different shape order": m's last shape has a point more, and stands first in Bold.
+  // "Different shape order": H's last shape has a point more, and stands first in Bold.
   for (const id of [light, regular, bold]) {
-    const layer = await paths("m", id);
+    const layer = await paths("H", id);
     const last = extra(layer.paths.at(-1));
     const rest = layer.paths.slice(0, -1);
-    await save("m", id, { width: layer.width, paths: id === bold ? [last, ...rest] : [...rest, last] });
+    await save("H", id, { width: layer.width, paths: id === bold ? [last, ...rest] : [...rest, last] });
   }
   // "One extra point": E in Bold.
   const e = await paths("E", bold);

@@ -2732,6 +2732,12 @@ button.master-pane:hover .master-card { border-color: var(--k-border-strong); }
 .masters-section .points-field:focus-within { outline: 1px solid var(--k-border-focus); }
 .masters-section .points-field .metric-input { width: 100%; min-width: 0; border: 0; background: none; text-align: start; font-weight: 600; }
 .masters-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
+.compare-card.is-current { border-color: var(--k-border-strong); }
+.compare-card .compare-pick, .compare-card .compare-pick[aria-pressed="true"] { color: inherit; text-decoration: none; text-align: start; }
+.compare-card .btn-link { color: var(--k-text-secondary); text-decoration: none; font-weight: 600; }
+.compare-card .compare-actions { display: flex; gap: var(--k-space-8); }
+.compare-card .compare-thumb:first-child { opacity: 0.6; }
+.masters-compare .compare-side .compare-pickers > span { align-self: center; }
 .masters-list { display: flex; flex-direction: column; gap: var(--k-space-12); flex: 1; }
 .masters-list .masters-switch { padding: 0; }
 .masters-list section { display: flex; flex-direction: column; gap: var(--k-space-4); flex: none; padding-block-end: var(--k-space-12); border-bottom: 1px solid var(--k-border-default); }

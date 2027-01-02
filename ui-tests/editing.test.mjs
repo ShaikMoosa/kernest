@@ -2367,3 +2367,31 @@ test("the map reads as drawn", { timeout: 360_000 }, async (t) => {
   assert.deepEqual(await map.locator(".map-step input[type=text], .map-step input.text-field").evaluateAll((els) => els.map((e) => e.value)), ["Light", "Regular", "Bold"]);
   assert.deepEqual(app.errors, []);
 });
+
+test("Compare's cards name the problem and fix what they can", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  await SCREENS.find((s) => s.artboard === "MastersCompare").open(page, app);
+  const compare = page.locator(".masters-compare");
+  const titles = async () => compare.locator(".compare-card .compare-pick").allInnerTexts();
+  await eventually(async () => assert.deepEqual(await titles(), ["One extra point", "Different shape order"]));
+  await compare.getByRole("heading", { name: "Compare" }).waitFor();
+  await compare.getByText("with", { exact: true }).waitFor();
+  await compare.getByText("Shape 1 in Regular is shape 2 in Bold").waitFor();
+  await compare.getByText("Regular has 4 points, Bold has 5").waitFor();
+  await compare.getByText("The start point is on another side").waitFor();
+  await compare.getByRole("button", { name: "Fix o" }).filter({ hasText: "Move start point" }).waitFor();
+  await compare.getByRole("button", { name: "Match the order of H" }).click();
+  await eventually(async () => assert.deepEqual(await titles(), ["One extra point"]));
+  await page.keyboard.press("Control+z");
+  await eventually(async () => assert.deepEqual(await titles(), ["One extra point", "Different shape order"]));
+  // "Show the point" opens the letter on the master that has it, with it picked.
+  await compare.getByRole("button", { name: "Show the point in E" }).click();
+  await eventually(async () => {
+    assert.match(await page.locator(".master-pane.is-current:visible").innerText(), /^Bold/);
+    assert.equal(await page.locator(".column-badge:visible").count() > 0, true);
+  });
+  assert.deepEqual(app.errors, []);
+});

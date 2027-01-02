@@ -4855,6 +4855,16 @@ pub struct InterpolationFixed {
 
 /// Lines up contour order, direction and start points in every master and
 /// intermediate layer with the default master (one undo step).
+/// Masters › Compare › "Match the order": the other masters' shapes put in the
+/// default master's order, as one step.
+#[tauri::command]
+pub fn match_shape_order(state: Doc, glyph: String) -> CmdResult<BatchResult> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let next = kernest_core::interpolation_quality::match_order(&doc.font, &glyph)?;
+    apply_batch(doc, next)
+}
+
 #[tauri::command]
 pub fn fix_interpolation(state: Doc, glyph: String) -> CmdResult<InterpolationFixed> {
     let mut guard = lock(&state)?;
