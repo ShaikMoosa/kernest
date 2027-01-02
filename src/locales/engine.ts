@@ -855,4 +855,5 @@ export const ENGINE_MESSAGES = [
   "A font can't be saved inside itself. Choose a folder outside \"{path}\".",
   // Masters › Compare.
   "The order of the shapes alone won't fix this glyph.",
+  "There is no kink to line up.",
 ];

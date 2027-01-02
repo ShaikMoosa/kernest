@@ -32,7 +32,7 @@ import { SelectionBar, type BarAction } from "./ui/SelectionBar";
 import { boxValue, showHandle } from "../lib/smartBox";
 import { switchPaint, textColoured } from "../lib/paint";
 import { TEXT_COLOR } from "./ColorGlyph";
-import { type MetricChanges, type FilterName, type PluginInfo, type PluginParams, backend, errorMessage, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PartView, type PathPart, type SmartHandle, type SmartAxis, type Axis, type BackgroundEdit, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Location, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type TextItem } from "../lib/backend";
+import { type MetricChanges, type FilterName, type PluginInfo, type PluginParams, backend, errorMessage, type Mismatch, type CloudMark, type Compatibility, type GlyphUse, type AlignOp, type Annotation, type HoiKind, type NodeRef, type TtHint, type TtPreview, type TtIntent, type HoiView, type GlyphPicture, type ImageData, type LayerImage, type PartView, type PathPart, type SmartHandle, type SmartAxis, type Axis, type BackgroundEdit, type DocStatus, type DrawItem, type ExtraNode, type Guide, type Hint, type ColorStroke, type LayerInfo, type LayerView, type Location, type Measurement, type MetricName, type Paint, type PaletteInfo, type PathEditOperation, type Selection, type TextItem } from "../lib/backend";
 import { gridLines, xLineFor } from "../lib/displayGrid";
 import { VariationPreview } from "./VariationPreview";
 import { LayerDialog, type LayerDialogMode } from "./LayerDialog";
@@ -387,8 +387,8 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
   }, [glyph, masterId, onCommitted, onPickLayer, onError]);
 
   /** Masters › "Do the masters match?": repairs a glyph, which may not be this one. */
-  const fixMasters = useCallback(async (name: string) => {
-    const r = await backend.fixInterpolation(name);
+  const fixMasters = useCallback(async (name: string, kind: Mismatch["kind"]) => {
+    const r = kind === "kink" ? await backend.lineUpHandles(name) : await backend.fixInterpolation(name);
     await onStructureChanged?.(r.status);
   }, [onStructureChanged]);
 

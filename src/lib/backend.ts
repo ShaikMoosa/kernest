@@ -1833,6 +1833,8 @@ export interface Backend {
   masterFigures(glyph: string): Promise<MasterFigures[]>;
   /** Puts the other masters' shapes in the default master's order (one undo step). */
   matchShapeOrder(glyph: string): Promise<{ status: DocStatus }>;
+  /** Stops smooth points kinking between the masters (one undo step). */
+  lineUpHandles(glyph: string): Promise<{ status: DocStatus }>;
   /** Compiles a variable font and/or static fonts (TrueType) into `outDir`. */
   exportFont(variable: boolean, statics: boolean, outDir: string, options?: ExportFormats, instances?: string[], skip?: string[], leaveEmpty?: boolean): Promise<ExportReport>;
   /** The files an export with these choices would write. */
@@ -2827,6 +2829,7 @@ const tauriBackend: Backend = {
   copyMasterShapes: (glyph, from, to) => invoke("copy_master_shapes", { glyph, from, to }),
   masterFigures: (glyph) => invoke("master_figures", { glyph }),
   matchShapeOrder: (glyph) => invoke("match_shape_order", { glyph }),
+  lineUpHandles: (glyph) => invoke("line_up_handles", { glyph }),
   exportFont: (variable, statics, outDir, options, instances, skip, leaveEmpty) => invoke("export_font", { variable, statics, outDir, ...options, instances, skip, leaveEmpty }),
   exportPlan: (variable, statics, options, instances, everyFont) => invoke("export_plan", { variable, statics, ...options, woff: options.woff === true, instances, everyFont }),
   installExported: (files) => invoke("install_exported", { files }),
@@ -4421,6 +4424,9 @@ const mockBackend: Backend = {
   },
   async fixAllInterpolation() {
     throw "Fixing interpolation needs the desktop app (npm run tauri dev).";
+  },
+  async lineUpHandles() {
+    throw "Shared shapes need the desktop app (npm run tauri dev).";
   },
   async matchShapeOrder() {
     throw "Shared shapes need the desktop app (npm run tauri dev).";

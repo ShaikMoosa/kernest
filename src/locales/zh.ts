@@ -4871,4 +4871,7 @@ export const zh: Dict = {
   "Open both": "同时打开",
   "Move start point": "移动起点",
   "The order of the shapes alone won't fix this glyph.": "仅调整形状顺序无法修复此字形。",
+  "Line up handles": "对齐控制柄",
+  "Line up handles in {name}": "对齐 {name} 中的控制柄",
+  "There is no kink to line up.": "没有需要对齐的折角。",
 };

@@ -173,6 +173,105 @@ pub fn match_order(font: &Font, glyph: &str) -> R<Font> {
     Ok(f)
 }
 
+/// Moves what meets at node `i` of `b` so that the two sides of it are in the same
+/// proportion as in `a`, without turning either side. A handle moves; a point moves
+/// only along a straight line, when both sides are lines.
+fn line_up(a: &Path, b: &mut Path, i: usize, round: bool) {
+    let n = b.nodes.len();
+    let (p, q) = ((i + n - 1) % n, (i + 1) % n);
+    let length = |path: &Path, j: usize| {
+        (path.nodes[j].x - path.nodes[i].x).hypot(path.nodes[j].y - path.nodes[i].y)
+    };
+    let (def_in, def_out) = (length(a, p), length(a, q));
+    let (len_in, len_out) = (length(b, p), length(b, q));
+    if def_in < 1e-6 || def_out < 1e-6 || len_in < 1e-6 || len_out < 1e-6 {
+        return;
+    }
+    let ratio = def_in / def_out;
+    let (curve_in, curve_out) = (!b.nodes[p].on_curve(), !b.nodes[q].on_curve());
+    let tidy = |v: f64| if round { v.round() } else { v };
+    let at = (b.nodes[i].x, b.nodes[i].y);
+    let mut stretch = |j: usize, to: f64, was: f64| {
+        let node = &mut b.nodes[j];
+        node.x = tidy(at.0 + (node.x - at.0) * to / was);
+        node.y = tidy(at.1 + (node.y - at.1) * to / was);
+    };
+    match (curve_in, curve_out) {
+        (true, true) => {
+            let out = (len_in + len_out) / (1.0 + ratio);
+            stretch(p, out * ratio, len_in);
+            stretch(q, out, len_out);
+        }
+        (false, true) => stretch(q, len_in / ratio, len_out),
+        (true, false) => stretch(p, len_out * ratio, len_in),
+        (false, false) => {
+            let t = ratio / (1.0 + ratio);
+            let (from, to) = (b.nodes[p], b.nodes[q]);
+            b.nodes[i].x = tidy(from.x + (to.x - from.x) * t);
+            b.nodes[i].y = tidy(from.y + (to.y - from.y) * t);
+        }
+    }
+}
+
+/// Makes every smooth point that kinks between the masters stay straight, by giving
+/// the other masters the default master's proportions there.
+pub fn line_up_handles(font: &Font, glyph: &str) -> R<Font> {
+    let g = font
+        .glyph(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
+    if g.locked {
+        return Err("Unlock the glyph first.".into());
+    }
+    if !check_glyph(font, glyph).is_empty() {
+        return Err(
+            "This glyph's masters can't be interpolated yet; make them compatible first.".into(),
+        );
+    }
+    let none = || "There is no kink to line up.".to_string();
+    let reference = g.layer(&default_master(font).id).ok_or_else(none)?.clone();
+    let mut f = font.clone();
+    let (mut moved, mut locked) = (false, false);
+    for (key, _) in other_layers(font, glyph) {
+        let g = f.glyph_mut(glyph).expect("glyph exists");
+        let layer = g.layer_mut(&key).ok_or_else(none)?;
+        let kinked: Vec<usize> = findings(&reference, layer)
+            .into_iter()
+            .filter_map(|f| match f {
+                Finding::Kink { path, .. } => Some(path),
+                _ => None,
+            })
+            .collect();
+        let shapes = layer.shapes.iter_mut().filter_map(|s| match s {
+            Shape::Path(p) => Some(p),
+            _ => None,
+        });
+        for (pi, (b, a)) in shapes.zip(paths(&reference)).enumerate() {
+            if !kinked.contains(&pi) {
+                continue;
+            }
+            if b.locked {
+                locked = true;
+                continue;
+            }
+            for i in kinks(a, b) {
+                // Whole units, unless a short handle then still kinks.
+                let exact = b.clone();
+                line_up(a, b, i, true);
+                if kinks(a, b).contains(&i) {
+                    *b = exact;
+                    line_up(a, b, i, false);
+                }
+                moved = true;
+            }
+        }
+    }
+    match (moved, locked) {
+        (true, _) => Ok(f),
+        (false, true) => Err("Unlock the path first.".into()),
+        (false, false) => Err(none()),
+    }
+}
+
 /// The point of `long` that `short` has no counterpart for.
 fn extra_node(long: &Path, short: &Path) -> usize {
     let unit = |p: &Path| {
@@ -524,8 +623,9 @@ fn angle_deg(ax: f64, ay: f64, bx: f64, by: f64) -> Option<f64> {
     )
 }
 
-/// Smooth points of `a` that are straight in both paths but bend halfway between them.
-fn kinks(a: &Path, b: &Path) -> Vec<(f64, f64)> {
+/// Smooth points that are straight in both paths but bend halfway between them,
+/// by their place among the nodes.
+fn kinks(a: &Path, b: &Path) -> Vec<usize> {
     let n = a.nodes.len();
     let mut out = Vec::new();
     for i in 0..n {
@@ -559,7 +659,7 @@ fn kinks(a: &Path, b: &Path) -> Vec<(f64, f64)> {
             .collect();
         if let (Some(ta), Some(tb), Some(tm)) = (turn(&a.nodes), turn(&b.nodes), turn(&mid)) {
             if ta < STRAIGHT_DEG && tb < STRAIGHT_DEG && tm > KINK_DEG {
-                out.push((node.x.round(), node.y.round()));
+                out.push(i);
             }
         }
     }
@@ -589,7 +689,8 @@ fn findings(reference: &Layer, layer: &Layer) -> Vec<Finding> {
             }
         }
         if out.iter().all(|f| !matches!(f, Finding::Direction { path } | Finding::StartPoint { path } if *path == i)) {
-            for (x, y) in kinks(a, b) {
+            for n in kinks(a, b) {
+                let (x, y) = (a.nodes[n].x.round(), a.nodes[n].y.round());
                 out.push(Finding::Kink { path: i, x, y });
             }
         }
@@ -1209,6 +1310,63 @@ mod tests {
         assert_eq!(
             w,
             ["Bold: a kink appears near 200, 0 on path 1 when interpolating with Regular"]
+        );
+    }
+
+    /// O as one smooth point whose handles turn and trade lengths between the masters.
+    fn kinked() -> (Font, String) {
+        let (mut f, bold) = two_masters();
+        let path = |hin: (f64, f64), hout: (f64, f64)| {
+            let mut smooth = Node::new(200.0, 0.0, NodeKind::Curve);
+            smooth.smooth = true;
+            Path {
+                name: String::new(),
+                closed: false,
+                locked: false,
+                stroke: None,
+                mask: false,
+                nodes: vec![
+                    Node::new(0.0, 0.0, NodeKind::Line),
+                    Node::new(hin.0, hin.1, NodeKind::OffCurve),
+                    smooth,
+                    Node::new(hout.0, hout.1, NodeKind::OffCurve),
+                    Node::new(400.0, 0.0, NodeKind::Curve),
+                ],
+            }
+        };
+        let r = path((100.0, -100.0), (210.0, 10.0));
+        let b = path((190.0, 0.0), (400.0, 0.0));
+        f.glyph_mut("O").unwrap().layer_mut("m01").unwrap().shapes = vec![Shape::Path(r)];
+        f.glyph_mut("O").unwrap().layer_mut(&bold).unwrap().shapes = vec![Shape::Path(b)];
+        (f, bold)
+    }
+
+    #[test]
+    fn lining_up_handles_removes_the_kink() {
+        let (f, bold) = kinked();
+        let next = line_up_handles(&f, "O").unwrap();
+        assert!(warnings(&next, "O").is_empty());
+        let path = |f: &Font, id: &str| paths(f.glyph("O").unwrap().layer(id).unwrap())[0].clone();
+        assert_eq!(path(&next, "m01"), path(&f, "m01"));
+        let (was, now) = (path(&f, &bold), path(&next, &bold));
+        for i in [0, 2, 4] {
+            assert_eq!(was.nodes[i], now.nodes[i]);
+        }
+        // Both handles still lie level, now in Regular's ten to one.
+        let (inward, out) = (&now.nodes[1], &now.nodes[3]);
+        assert_eq!((inward.y, out.y), (0.0, 0.0));
+        let ratio = (200.0 - inward.x) / (out.x - 200.0);
+        assert!((ratio - 10.0).abs() < 0.5, "{ratio}");
+        assert!(line_up_handles(&next, "O").is_err());
+    }
+
+    #[test]
+    fn a_locked_glyph_keeps_its_handles() {
+        let (mut f, _) = kinked();
+        f.glyph_mut("O").unwrap().locked = true;
+        assert_eq!(
+            line_up_handles(&f, "O").unwrap_err(),
+            "Unlock the glyph first."
         );
     }
 

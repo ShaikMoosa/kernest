@@ -2395,3 +2395,34 @@ test("Compare's cards name the problem and fix what they can", { timeout: 360_00
   });
   assert.deepEqual(app.errors, []);
 });
+
+/** u with a smooth bottom point whose handles turn and trade lengths in Bold. */
+async function kinkedU(app) {
+  const { masters } = await app.invoke("font_view", { masterId: null });
+  const save = async (name, handleIn, handleOut) => {
+    const masterId = masters.find((m) => m.name === name).id;
+    const l = await app.invoke("glyph_layer", { glyph: "u", masterId });
+    const node = (x, y, kind, smooth = false) => ({ x, y, kind, smooth });
+    const paths = [{ ...l.paths[0], closed: true, nodes: [node(0, 300, "line"), node(...handleIn, "offcurve"), node(200, 0, "curve", true), node(...handleOut, "offcurve"), node(400, 300, "curve")] }];
+    await app.invoke("update_layer", { glyph: "u", masterId, width: l.width, paths, components: null, together: false });
+  };
+  await save("Regular", [100, -100], [210, 10]);
+  await save("Light", [100, -100], [210, 10]);
+  await save("Bold", [190, 0], [400, 0]);
+}
+
+test("Line up handles takes the kink out, and Ctrl+Z brings it back", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  await kinkedU(app);
+  await SCREENS.find((s) => s.artboard === "MastersCompare").open(page, app);
+  const compare = page.locator(".masters-compare");
+  const line = compare.getByRole("button", { name: "Line up handles in u" });
+  await line.click();
+  await eventually(async () => assert.equal(await line.count(), 0));
+  await page.keyboard.press("Control+z");
+  await line.waitFor();
+  assert.deepEqual(app.errors, []);
+});

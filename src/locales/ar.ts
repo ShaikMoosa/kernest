@@ -5225,4 +5225,7 @@ export const ar: Dict = {
   "Open both": "فتح الاثنين",
   "Move start point": "نقل نقطة البداية",
   "The order of the shapes alone won't fix this glyph.": "ترتيب الأشكال وحده لا يصلح هذا الشكل.",
+  "Line up handles": "محاذاة المقابض",
+  "Line up handles in {name}": "محاذاة المقابض في {name}",
+  "There is no kink to line up.": "لا يوجد انكسار لمحاذاته.",
 };

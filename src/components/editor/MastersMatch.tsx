@@ -20,7 +20,7 @@ export function MastersMatch({ active, edited, version, onFix, onShow, onError }
   /** The layer on the canvas: each change to it may change its glyph's answer. */
   edited: LayerView;
   version: number;
-  onFix: (glyph: string) => Promise<void>;
+  onFix: (glyph: string, kind: Mismatch["kind"]) => Promise<void>;
   onShow?: (glyph: string) => void;
   onError: (e: unknown) => void;
 }) {
@@ -57,8 +57,8 @@ export function MastersMatch({ active, edited, version, onFix, onShow, onError }
     <li key={m.glyph} className="match-row">
       <span className="match-mark is-bad" aria-hidden="true">!</span>
       <span className="match-text"><bdi>{m.glyph}</bdi>: {mismatchShort(m)}</span>
-      {m.fixable
-        ? <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Fix {name}", { name: m.glyph })} onClick={(e) => { dropMouseFocus(e); onFix(m.glyph).then(() => setFixes((n) => n + 1), onError); }}>{t("Fix")}</button>
+      {m.fixable || m.kind === "kink"
+        ? <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Fix {name}", { name: m.glyph })} onClick={(e) => { dropMouseFocus(e); onFix(m.glyph, m.kind).then(() => setFixes((n) => n + 1), onError); }}>{t("Fix")}</button>
         : m.glyph !== edited.glyph && onShow && <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Show {name}", { name: m.glyph })} onClick={(e) => { dropMouseFocus(e); onShow(m.glyph); }}>{t("Show")}</button>}
     </li>
   );

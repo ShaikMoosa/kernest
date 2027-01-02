@@ -176,7 +176,9 @@ export function MastersCompare({ masters, version, onSwitch, onOpen, onReport, o
                     <td className="compare-actions">
                       {m.fixable
                         ? <button type="button" className="btn btn-secondary btn-sm" disabled={busy} aria-label={t("Fix {name}", { name: m.glyph })} onClick={() => fix(async () => (await backend.fixInterpolation(m.glyph)).status)}>{m.kind === "start" ? t("Move start point") : t("Fix")}</button>
-                        : <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Open {name}", { name: m.glyph })} onClick={() => onOpen(m.glyph)}>{t("Open both")}</button>}
+                        : m.kind === "kink"
+                          ? <button type="button" className="btn btn-secondary btn-sm" disabled={busy} aria-label={t("Line up handles in {name}", { name: m.glyph })} onClick={() => fix(async () => (await backend.lineUpHandles(m.glyph)).status)}>{t("Line up handles")}</button>
+                          : <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Open {name}", { name: m.glyph })} onClick={() => onOpen(m.glyph)}>{t("Open both")}</button>}
                     </td>
                   </tr>
                 ))}

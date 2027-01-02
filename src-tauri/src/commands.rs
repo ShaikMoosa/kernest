@@ -4865,6 +4865,16 @@ pub fn match_shape_order(state: Doc, glyph: String) -> CmdResult<BatchResult> {
     apply_batch(doc, next)
 }
 
+/// Masters › "Line up handles": smooth points that kink between the masters get the
+/// default master's proportions, as one step.
+#[tauri::command]
+pub fn line_up_handles(state: Doc, glyph: String) -> CmdResult<BatchResult> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    let next = kernest_core::interpolation_quality::line_up_handles(&doc.font, &glyph)?;
+    apply_batch(doc, next)
+}
+
 #[tauri::command]
 pub fn fix_interpolation(state: Doc, glyph: String) -> CmdResult<InterpolationFixed> {
     let mut guard = lock(&state)?;

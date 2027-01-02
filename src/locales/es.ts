@@ -5035,4 +5035,7 @@ export const es: Dict = {
   "Open both": "Abrir ambos",
   "Move start point": "Mover el punto inicial",
   "The order of the shapes alone won't fix this glyph.": "El orden de las formas por sí solo no arregla este glifo.",
+  "Line up handles": "Alinear manejadores",
+  "Line up handles in {name}": "Alinear manejadores en {name}",
+  "There is no kink to line up.": "No hay ningún quiebro que alinear.",
 };
