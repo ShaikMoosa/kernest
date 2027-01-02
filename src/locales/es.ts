@@ -5055,4 +5055,5 @@ export const es: Dict = {
   "Open h and add the parts of n with Add › Component, then do the same for m, u and r.": "Abre la h y añade las piezas de la n con Añadir › Componente; haz lo mismo con m, u y r.",
   "In Space › Words, type a word such as humour and click a letter: its spacing is on the right.": "En Espaciado › Palabras, escribe una palabra como humour y haz clic en una letra: su espaciado está a la derecha.",
   "Add a second weight and draw it beside Regular. Then pick it in Preview.": "Añade un segundo peso y dibújalo junto a la Regular. Después elígelo en Vista previa.",
+  "Finds tools, glyphs, settings and help. The old names work too, such as “Offset Curve”.": "Busca herramientas, glifos, ajustes y ayuda. Los nombres antiguos también sirven, como «Offset Curve».",
 };

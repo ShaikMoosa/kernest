@@ -4891,4 +4891,5 @@ export const zh: Dict = {
   "Open h and add the parts of n with Add › Component, then do the same for m, u and r.": "打开 h，用“添加 › 组件”加入 n 的部件，然后对 m、u、r 做同样操作。",
   "In Space › Words, type a word such as humour and click a letter: its spacing is on the right.": "在“间距 › 单词”中输入 humour 之类的单词并点击一个字母：它的间距显示在右侧。",
   "Add a second weight and draw it beside Regular. Then pick it in Preview.": "添加第二个字重，在 Regular 旁绘制，然后在预览中选用。",
+  "Finds tools, glyphs, settings and help. The old names work too, such as “Offset Curve”.": "可查找工具、字形、设置和帮助。旧名称同样有效，例如“Offset Curve”。",
 };

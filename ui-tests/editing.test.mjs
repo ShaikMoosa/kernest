@@ -2699,3 +2699,21 @@ test("Help shows the six drawn steps", { timeout: 180_000 }, async (t) => {
   await page.getByRole("toolbar", { name: "Tools" }).waitFor();
   assert.deepEqual(app.errors, []);
 });
+
+test("Search looks as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openSample(page);
+  await page.keyboard.press("Control+K");
+  const search = page.locator(".search-palette");
+  await search.locator("kbd", { hasText: "Esc" }).waitFor();
+  await search.getByText("Finds tools, glyphs, settings and help. The old names work too, such as “Offset Curve”.").waitFor();
+  await page.keyboard.type("kerning");
+  await search.locator(".search-group", { hasText: "Help" }).waitFor();
+  for (const name of await search.locator(".search-group").allInnerTexts()) assert.ok(["Best match", "Commands", "Settings", "Glyphs", "Help"].includes(name), name);
+  const rows = search.locator(".menu-search-item");
+  assert.equal(await search.locator(".menu-search-item > svg").count(), await rows.count());
+  assert.equal(await search.locator(".menu-search-item.is-active kbd", { hasText: "Enter" }).count(), 1);
+  assert.deepEqual(app.errors, []);
+});

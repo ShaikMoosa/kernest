@@ -5245,4 +5245,5 @@ export const ar: Dict = {
   "Open h and add the parts of n with Add › Component, then do the same for m, u and r.": "افتح h وأضف أجزاء n عبر «إضافة › مكوّن»، ثم افعل الشيء نفسه مع m وu وr.",
   "In Space › Words, type a word such as humour and click a letter: its spacing is on the right.": "في «التباعد › الكلمات»، اكتب كلمة مثل humour وانقر حرفًا: تباعده على اليمين.",
   "Add a second weight and draw it beside Regular. Then pick it in Preview.": "أضف وزنًا ثانيًا وارسمه إلى جانب Regular، ثم اختره في المعاينة.",
+  "Finds tools, glyphs, settings and help. The old names work too, such as “Offset Curve”.": "يبحث في الأدوات والمحارف والإعدادات والمساعدة. تعمل الأسماء القديمة أيضًا، مثل «Offset Curve».",
 };
