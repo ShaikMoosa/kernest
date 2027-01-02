@@ -2651,3 +2651,22 @@ test("Every shortcut can be changed", { timeout: 180_000 }, async (t) => {
   await eventually(async () => assert.equal(await rect.locator("kbd").innerText(), "R"));
   assert.deepEqual(app.errors, []);
 });
+
+test("Learn as you go", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await page.getByRole("button", { name: "Draw", exact: true }).first().click();
+  const pen = page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: "Pen", exact: true });
+  await eventually(async () => assert.match(await pen.innerText(), /^P/m));
+  for (let i = 0; i < 3; i++) await pen.click();
+  await page.getByText("Next time, press P").waitFor();
+  await SCREENS.find((s) => s.artboard === "Shortcuts").open(page, app);
+  for (const name of ["Show keys on buttons", "Remind me of a key after 3 clicks"]) assert.equal(await page.getByRole("switch", { name }).isChecked(), true);
+  await page.getByRole("switch", { name: "Show keys on buttons" }).uncheck();
+  await page.getByRole("button", { name: "Draw", exact: true }).first().click();
+  await eventually(async () => assert.equal(await page.locator(".tool-cap").count(), 0));
+  assert.deepEqual(app.errors, []);
+});

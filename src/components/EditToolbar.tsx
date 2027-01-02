@@ -1,7 +1,8 @@
 // The editor's floating controls (SMO-508): the tool bar at the bottom centre, with
 // related tools in a flyout, and one View popover with the zoom beside it.
 import { useSimpleMode } from "../lib/mode";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { clicked, showKeysOn, subscribeHints } from "../lib/keyHints";
 import { keysFor, type Preset } from "../lib/preset";
 import { t } from "../lib/i18n";
 import { isPresetOn, matchingPreset } from "../lib/viewPresets";
@@ -92,6 +93,9 @@ interface ToolbarProps {
 export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, onAdd, onText, hasTtHints, hasCurves, pluginTools = [], pluginTool, onPluginTool, extra, iconsOnly }: ToolbarProps) {
   const [open, setOpen] = useState<string | null>(null);
   const simple = useSimpleMode();
+  const showKeys = useSyncExternalStore(subscribeHints, showKeysOn);
+  /** A key in a button's corner; the button's name and title say it already. */
+  const cap = (keys: string) => showKeys && keys && <kbd className="tool-cap" aria-hidden="true">{keys.replace("Shift+", "⇧")}</kbd>;
   const lasso = selectShape === "lasso";
   const entry = (id: Tool): Entry => ({
     key: id, label: t(TOOLS.find((x) => x.id === id)!.label), shortcut: toolKey(id, preset),
@@ -141,9 +145,12 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
                 const held = hold.current.held && e.detail > 0;
                 hold.current.held = false;
                 if (held) return;
-                if (more && !active) setOpen(open === g.id ? null : g.id); else pick(shown);
+                if (more && !active) { setOpen(open === g.id ? null : g.id); return; }
+                pick(shown);
+                clicked(`tool-${shown.key}`, shown.shortcut, e);
               }}
               onContextMenu={(e) => { e.preventDefault(); if (!single) setOpen(g.id); }}>
+              {!(more && !active) && cap(shown.shortcut)}
               {svg(more && !active ? MORE_ICON : shown.icon)}
               <span className="tool-label">{g.label}</span>
             </button>
@@ -156,7 +163,7 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
               <div className="ctx-menu tool-flyout" role="menu" tabIndex={-1} aria-label={g.label}
                 onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(null); } }}>
                 {g.entries.map((e, i) => (
-                  <button key={e.key} type="button" role="menuitemradio" aria-checked={e.checked} ref={i === 0 ? focusFirst : undefined} onClick={() => pick(e)}>
+                  <button key={e.key} type="button" role="menuitemradio" aria-checked={e.checked} ref={i === 0 ? focusFirst : undefined} onClick={(event) => { pick(e); clicked(`tool-${e.key}`, e.shortcut, event); }}>
                     {svg(e.icon, 14)}<span>{e.label}</span><span className="menu-shortcut">{e.shortcut}</span>
                   </button>
                 ))}
@@ -166,6 +173,7 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
           {g.id === "shape" && onText && (
             <span className="tool-group">
               <button type="button" className="tool tool-main" title={`${t("Text")} · T`} aria-label={t("Text")} onClick={onText}>
+                {cap("T")}
                 {svg(<path d="M5 6V4h14v2M12 4v16M9 20h6" />)}
                 <span className="tool-label">{t("Text")}</span>
               </button>

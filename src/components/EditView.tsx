@@ -3146,8 +3146,9 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
         e.preventDefault();
         return;
       }
-      if (e.key === " ") {
-        // Space: the Hand tool while held; Ctrl+Space: the Zoom tool (SMO-49).
+      const hold = parseShortcut(keysFor("hold-preview", preset));
+      if (hold && e.key.toLowerCase() === hold.key) {
+        // Space: the Hand tool and the filled letter while held; Ctrl+Space: the Zoom tool (SMO-49).
         if (e.ctrlKey) setZoomDown(true); else setSpaceDown(true);
         e.preventDefault();
         return;
@@ -3338,7 +3339,7 @@ export function EditView({ toolRequest, onToolTaken, pointRequest, onPointTaken,
       }
     };
     const onUp = (e: KeyboardEvent) => {
-      if (e.key === " ") { setSpaceDown(false); setZoomDown(false); }
+      if (e.key.toLowerCase() === parseShortcut(keysFor("hold-preview", preset))?.key) { setSpaceDown(false); setZoomDown(false); }
       if (e.key === "Control") setZoomDown(false);
       if (e.key === "Alt") setAltDown(false);
       if (e.key === "Alt" || e.key === "Control") {

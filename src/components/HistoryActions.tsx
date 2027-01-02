@@ -1,3 +1,4 @@
+import { clicked } from "../lib/keyHints";
 import { t } from "../lib/i18n";
 import { undoLabel } from "../menus";
 import type { DocStatus } from "../lib/backend";
@@ -25,8 +26,8 @@ export function HistoryActions({ status, hasFile, undoShortcut, redoShortcut, on
   return (
     <>
       <span className="save-state k-caption muted">{status.dirty ? t("Edited") : unchanged}</span>
-      <button type="button" className="icon-btn" aria-label={undo} title={named(undo, undoShortcut)} disabled={!status.canUndo} onClick={onUndo}>{arrow("M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3")}</button>
-      <button type="button" className="icon-btn" aria-label={redo} title={named(redo, redoShortcut)} disabled={!status.canRedo} onClick={onRedo}>{arrow("M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3")}</button>
+      <button type="button" className="icon-btn" aria-label={undo} title={named(undo, undoShortcut)} disabled={!status.canUndo} onClick={(e) => { clicked("undo", undoShortcut ?? "", e); onUndo(); }}>{arrow("M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3")}</button>
+      <button type="button" className="icon-btn" aria-label={redo} title={named(redo, redoShortcut)} disabled={!status.canRedo} onClick={(e) => { clicked("redo", redoShortcut ?? "", e); onRedo(); }}>{arrow("M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3")}</button>
     </>
   );
 }

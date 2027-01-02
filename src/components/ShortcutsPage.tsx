@@ -9,6 +9,7 @@ import { t, tn } from "../lib/i18n";
 import { TOOLS } from "./EditToolbar";
 import { ContextMenu } from "./ContextMenu";
 import { SearchIcon } from "./Icons";
+import { loadHints, saveHints, showKeysOn, subscribeHints } from "../lib/keyHints";
 
 interface Props {
   shortcuts: Record<string, string>;
@@ -24,7 +25,7 @@ interface Props {
 type Show = "everyday" | "all" | "changed" | "clashes";
 
 /** What a new designer uses all day, in the drawn order. */
-const EVERYDAY = ["tool-select", "tool-pen", "tool-rect", "tool-ellipse", "add-anything", "tool-hand", "tool-knife", "search", "next-letter", "show-preview", "export"];
+const EVERYDAY = ["tool-select", "tool-pen", "tool-rect", "tool-ellipse", "add-anything", "tool-hand", "tool-knife", "search", "next-letter", "hold-preview", "export"];
 const KEY_NAMES: Record<string, string> = { PageDown: "PgDn", PageUp: "PgUp" };
 
 function Keys({ text }: { text: string }) {
@@ -40,6 +41,11 @@ export function ShortcutsPage({ shortcuts, menuActions, scripts, recording, onRe
   const [pressed, setPressed] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const preset = useSyncExternalStore(subscribePreset, loadPreset);
+  const showKeys = useSyncExternalStore(subscribeHints, showKeysOn);
+  const remind = useSyncExternalStore(subscribeHints, () => loadHints().remind);
+  const learn = (label: string, on: boolean, change: (on: boolean) => void) => (
+    <label className="shortcuts-learn"><span className="k-label">{label}</span><input type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => change(e.target.checked)} /></label>
+  );
 
   // While the search box has the keyboard, a combination is what to look for, not a command.
   useEffect(() => {
@@ -64,6 +70,7 @@ export function ShortcutsPage({ shortcuts, menuActions, scripts, recording, onRe
     ...TOOLS.map((tool) => canvas(`tool-${tool.id}`, named[tool.id] ?? t(tool.label))),
     canvas("add-anything", t("Add anything")),
     canvas("next-letter", t("Next letter")),
+    canvas("hold-preview", t("Preview")),
     { id: "search", label: t("Search"), group: t("Commands"), where: t("Everywhere"), kind: "command", current: keysFor("search", preset, shortcuts) },
   ];
   // "Start from" leaves these alone, so it says how many there are.
@@ -117,7 +124,7 @@ export function ShortcutsPage({ shortcuts, menuActions, scripts, recording, onRe
             {visible.map((r) => (
               <tr key={r.id} className={recording === r.id ? "is-recording" : undefined}>
                 <th scope="row">
-                  <bdi>{everyday && r.id === "show-preview" ? t("Preview") : r.label}</bdi>
+                  <bdi>{r.label}</bdi>
                   {r.taken && <span className="k-caption muted">{t("Already used by {action}, which comes first.", { action: r.taken })}</span>}
                 </th>
                 <td className="muted"><bdi>{r.where}</bdi></td>
@@ -136,6 +143,11 @@ export function ShortcutsPage({ shortcuts, menuActions, scripts, recording, onRe
         {visible.length === 0 && <p className="muted" role="status">{searched ? t("No action matches.") : t("Nothing changed yet.")}</p>}
       </div>
       <aside className="shortcuts-side">
+        <section>
+          <h4 className="k-label">{t("Learn as you go")}</h4>
+          {learn(t("Show keys on buttons"), showKeys, (on) => saveHints({ ...loadHints(), showKeys: on }))}
+          {learn(t("Remind me of a key after 3 clicks"), remind, (on) => saveHints({ ...loadHints(), remind: on }))}
+        </section>
         <section>
           <h4 className="k-label">{t("Two actions, one key")}</h4>
           {clashing.size === 0

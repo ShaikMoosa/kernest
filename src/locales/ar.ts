@@ -5230,4 +5230,8 @@ export const ar: Dict = {
   "Reset all": "إعادة ضبط الكل",
   "{n} keys you changed are kept": {"zero": "لا مفاتيح مغيَّرة", "one": "يُحفظ مفتاح واحد غيّرته", "two": "يُحفظ مفتاحان غيّرتهما", "few": "تُحفظ {n} مفاتيح غيّرتها", "many": "يُحفظ {n} مفتاحًا غيّرته", "other": "يُحفظ {n} مفتاح غيّرته"},
   "Reset All": "إعادة تعيين الكل",
+  "Next time, press {key}": "في المرة القادمة، اضغط {key}",
+  "Learn as you go": "تعلَّم أثناء العمل",
+  "Show keys on buttons": "إظهار المفاتيح على الأزرار",
+  "Remind me of a key after 3 clicks": "ذكّرني بالمفتاح بعد 3 نقرات",
 };

@@ -5040,4 +5040,8 @@ export const es: Dict = {
   "Reset all": "Restablecer todo",
   "{n} keys you changed are kept": {"one": "Se conserva {n} tecla que cambiaste", "other": "Se conservan {n} teclas que cambiaste"},
   "Reset All": "Restablecer todos",
+  "Next time, press {key}": "La próxima vez, pulsa {key}",
+  "Learn as you go": "Aprende sobre la marcha",
+  "Show keys on buttons": "Mostrar las teclas en los botones",
+  "Remind me of a key after 3 clicks": "Recordarme la tecla tras 3 clics",
 };

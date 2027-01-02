@@ -73,7 +73,9 @@ const TOOL_KEYS: Record<string, Key> = {
   hoi: { key: "i" }, tt: { key: "i", shift: true }, measure: { key: "l" }, zoom: { key: "z" }, hand: { key: "h" },
 };
 /** Keys outside the tools that no menu command holds. */
-const OTHER_KEYS: Record<string, string> = { "add-anything": "Shift+A", "next-letter": "PageDown", search: "Ctrl+K" };
+const OTHER_KEYS: Record<string, string> = { "add-anything": "Shift+A", "next-letter": "PageDown", "hold-preview": "Space", search: "Ctrl+K" };
+/** Whether an action is a key on the canvas only, which may be a single key. */
+export const isCanvasKey = (id: string) => id.startsWith("tool-") || (id !== "search" && id in OTHER_KEYS);
 
 let own: Record<string, string> = {};
 /** The keys changed by hand, as the settings hold them; the app sets them as it renders. */

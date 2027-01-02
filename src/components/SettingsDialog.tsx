@@ -6,6 +6,7 @@ import { UserSettings } from "./UserSettings";
 import { UpdateSettings } from "./UpdateSettings";
 import type { ThemePref } from "../lib/theme";
 import { shortcutFromEvent } from "../lib/shortcuts";
+import { isCanvasKey } from "../lib/preset";
 import { ShortcutsPage } from "./ShortcutsPage";
 import { type MenuAction } from "../lib/menuActions";
 import { quietScripts, setQuietScripts } from "../lib/scriptConsole";
@@ -81,7 +82,7 @@ export function SettingsDialog({ settings, theme, language, updateInfo, onAppear
       e.stopImmediatePropagation();
       if (e.key === "Escape") { setRecording(null); return; }
       // Keys used only on the canvas may be a single key.
-      const text = shortcutFromEvent(e, recording.startsWith("tool-") || recording === "add-anything" || recording === "next-letter");
+      const text = shortcutFromEvent(e, isCanvasKey(recording));
       if (text) { onSetShortcut(recording, text); setRecording(null); }
     };
     window.addEventListener("keydown", onKey, { capture: true });

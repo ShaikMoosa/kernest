@@ -3817,3 +3817,20 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 .home-nav .home-more-toggle { color: var(--k-text-muted); }
 .home-nav .search { background: var(--k-bg-subtle); border-color: transparent; }
 .home-nav .spacer + p { margin-inline: calc(-1 * var(--k-space-8)); padding: var(--k-space-12) var(--k-space-12) 0; border-top: 1px solid var(--k-border-default); }
+
+/* Learn as you go: a tool's key in the corner of its button. */
+.tool-main { position: relative; }
+.tool-cap { position: absolute; top: 1px; inset-inline-end: 2px; font: 600 8px/1 var(--k-font-sans, inherit); color: var(--k-text-muted); pointer-events: none; }
+.tool.is-selected .tool-cap { color: inherit; opacity: 0.8; }
+.shortcuts-learn { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-12); }
+.shortcuts-side .shortcuts-learn + .shortcuts-learn { margin-top: var(--k-space-4); }
+/* Shortcuts: the side column runs the whole height of the page, as drawn. */
+@media (min-width: 1200px) {
+  .settings-main:has(> .shortcuts-page) { position: relative; padding-inline-end: calc(296px + var(--k-space-24)); }
+  .settings-main .shortcuts-page { grid-template-columns: minmax(0, 1fr); container-type: normal; }
+  .settings-main .shortcuts-side { position: absolute; inset-block: 0; inset-inline-end: 0; width: 296px; box-sizing: border-box; padding: var(--k-space-12); background: var(--k-bg-surface); border-inline-start: 1px solid var(--k-border-default); }
+  .settings-main .shortcuts-side > .btn { flex: none; }
+}
+.shortcuts-side .shortcuts-learn { width: 100%; }
+.shortcuts-side .shortcuts-learn span { font-weight: 400; }
+.shortcuts-table th, .shortcuts-table td { padding-block: 6px; }

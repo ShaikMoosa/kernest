@@ -4876,4 +4876,8 @@ export const zh: Dict = {
   "Reset all": "全部重置",
   "{n} keys you changed are kept": {"other": "保留了你更改的 {n} 个按键"},
   "Reset All": "全部重置",
+  "Next time, press {key}": "下次可以按 {key}",
+  "Learn as you go": "边用边学",
+  "Show keys on buttons": "在按钮上显示按键",
+  "Remind me of a key after 3 clicks": "点击 3 次后提醒我按键",
 };
