@@ -116,10 +116,10 @@ export function FullCheckScreen(props: Props) {
   const fix = useCallback(async (kinds: ("direction" | "notdef" | "spacing")[]) => {
     setBusy(true); setFixing(true); setError(null); setFixError(null);
     try {
-      for (const kind of kinds) {
-        // Waited for, so the next check reads the last fix too.
-        await onChanged(kind === "spacing" ? (await backend.updateMetrics()).status : await backend.fixCheck(kind));
-      }
+      // Waited for, so the next check reads the fix.
+      const drawn = kinds.filter((k) => k !== "spacing");
+      if (drawn.length) await onChanged(await backend.fixCheck(drawn));
+      if (kinds.includes("spacing")) await onChanged((await backend.updateMetrics()).status);
     } catch (e) {
       setFixError(errorMessage(e));
     } finally {
@@ -181,7 +181,6 @@ export function FullCheckScreen(props: Props) {
   const safe = [
     ...(source?.emptyNotdef && !source.notdefLocked && !ignored.has("notdef") ? ["notdef" as const] : []),
     ...(source?.wrongDirection.length && !ignored.has("direction") ? ["direction" as const] : []),
-    ...(source?.outOfSync.length && !ignored.has("spacing") ? ["spacing" as const] : []),
   ];
 
   const save = async () => {
@@ -205,6 +204,7 @@ export function FullCheckScreen(props: Props) {
     <div className="export-screen fck">
       <div className="fck-columns">
         <aside className="fck-side" aria-label={t("Check")}>
+          <h2 className="k-subtitle">{t("Check")}</h2>
           <button ref={back} type="button" className="btn btn-secondary btn-sm" onClick={onBack}>{t("Back to Export")}</button>
           <section aria-labelledby="fck-results">
             <h3 id="fck-results" className="k-body-strong">{t("Results")}</h3>
@@ -237,9 +237,9 @@ export function FullCheckScreen(props: Props) {
           {saved && <output className="notice k-label">{t("Saved to {path}", { path: saved })}</output>}
 
           {shown.length > 0 && (
-            <ul className="exs-card fck-list">
+            <ul className="fck-list">
               {shown.map((item) => (
-                <li key={item.id} className={`fck-item${item === current ? " is-selected" : ""}`}>
+                <li key={item.id} className={`check-card fck-item${item === current ? " is-selected" : ""}`}>
                   <button type="button" className="fck-pick" aria-pressed={item === current} onClick={() => setSelected(item.id)}>
                     <span className={`fck-level is-${item.level}`}>{levelName(item.level)}</span>
                     <span className="fck-text"><strong className="k-body">{item.title}</strong><small className="k-caption muted">{item.why}</small></span>
@@ -267,8 +267,10 @@ export function FullCheckScreen(props: Props) {
         <aside className="fck-detail" aria-label={t("About this finding")}>
           {current && (
             <>
-              <h3 className="k-body-strong">{current.title}</h3>
-              <span className={`fck-level is-${current.level}`}>{levelName(current.level)}</span>
+              <div className="fck-about">
+                <h3 className="k-body-strong">{current.title}</h3>
+                <span className={`fck-level is-${current.level}`}>{levelName(current.level)}</span>
+              </div>
               {current.id === "notdef" && !source?.notdefLocked && (
                 <svg className="fck-box" viewBox="0 0 120 160">
                   <title>{t("The box that would be drawn")}</title>

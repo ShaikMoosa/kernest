@@ -1770,7 +1770,7 @@ export interface Backend {
   quickCheck(): Promise<QuickCheck>;
   /** Builds the chosen fonts aside, checks them and throws them away. */
   fullCheck(variable: boolean, statics: boolean, options: ExportFormats, instances: string[], leaveEmpty: boolean, profile: string | null): Promise<FullCheck>;
-  fixCheck(fix: "direction" | "notdef"): Promise<DocStatus>;
+  fixCheck(fixes: ("direction" | "notdef")[]): Promise<DocStatus>;
   /** Family, weight and slant of each written font file. */
   exportedFaces(files: string[]): Promise<{ family: string; weight: string; italic: boolean }[]>;
   readFontFile(path: string): Promise<ArrayBuffer>;
@@ -2782,7 +2782,7 @@ const tauriBackend: Backend = {
   exportAll: (variable, statics, outDir, options, leaveEmpty) => invoke("export_all", { variable, statics, outDir, ...options, leaveEmpty }),
   quickCheck: () => invoke("quick_check"),
   fullCheck: (variable, statics, options, instances, leaveEmpty, profile) => invoke("full_check", { variable, statics, ...options, instances, leaveEmpty, profile }),
-  fixCheck: (fix) => invoke("fix_check", { fix }),
+  fixCheck: (fixes) => invoke("fix_check", { fixes }),
   exportedFaces: (files) => invoke("exported_faces", { files }),
   readFontFile: (path) => invoke("read_font_file", { path }),
   exitApp: () => invoke("exit_app"),

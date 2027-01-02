@@ -16,15 +16,19 @@ pub async fn quick_check(state: crate::docs::Doc) -> Result<QuickCheck, String> 
 #[tauri::command]
 pub fn fix_check(
     state: crate::docs::Doc,
-    fix: String,
+    fixes: Vec<String>,
 ) -> Result<crate::commands::DocStatus, String> {
     let mut guard = crate::commands::lock(&state)?;
     let doc = crate::commands::doc_mut(&mut guard)?;
-    let next = match fix.as_str() {
-        "direction" => kernest_core::quickcheck::fix_direction(&doc.font),
-        "notdef" => kernest_core::quickcheck::draw_notdef(&doc.font),
-        _ => return Err(format!("There is no fix named \"{fix}\".")),
-    };
+    // Together they are one step to undo.
+    let mut next = doc.font.clone();
+    for fix in &fixes {
+        next = match fix.as_str() {
+            "direction" => kernest_core::quickcheck::fix_direction(&next),
+            "notdef" => kernest_core::quickcheck::draw_notdef(&next),
+            _ => return Err(format!("There is no fix named \"{fix}\".")),
+        };
+    }
     if doc
         .history
         .apply_font(&mut doc.font, next)

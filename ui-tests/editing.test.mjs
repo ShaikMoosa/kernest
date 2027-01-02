@@ -2557,3 +2557,36 @@ test("Export reads as drawn", { timeout: 180_000 }, async (t) => {
   assert.equal(await ready.getByRole("radiogroup", { name: "Background" }).or(ready.locator(".rdy-sizes .segmented")).count(), 1);
   assert.deepEqual(app.errors, []);
 });
+
+test("The font check reads as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await prepareSpace(app.invoke);
+  const { masterId } = await app.invoke("font_view", { masterId: null });
+  await app.invoke("update_layer", { glyph: ".notdef", masterId, width: 500, paths: [], components: null, together: false }).catch(() => app.invoke("add_glyphs", { text: ".notdef", glyphSets: [] }));
+  await refresh(page);
+  const outline = async (glyph) => (await app.invoke("glyph_layer", { glyph, masterId })).paths;
+  assert.equal((await outline(".notdef")).length, 0);
+  await page.getByRole("button", { name: "Export", exact: true }).first().click();
+  await page.getByRole("button", { name: "Full check" }).click();
+  const check = page.locator(".export-screen.fck:visible");
+  await check.getByRole("button", { name: "Check again" }).waitFor();
+  await check.locator("aside h2", { hasText: /^Check$/ }).waitFor();
+  await check.locator(".check-card").first().waitFor({ timeout: 60_000 });
+  assert.ok(await check.locator(".check-card").count() >= 2);
+  await check.getByRole("button", { name: /^Show all \d+$/ }).waitFor();
+  const wrong = check.locator(".check-card", { hasText: "run the wrong way" });
+  await wrong.first().waitFor();
+  // Both safe fixes are one step: one Undo takes them both back.
+  await check.getByRole("button", { name: "Fix what’s safe" }).click();
+  await eventually(async () => assert.ok((await outline(".notdef")).length > 0));
+  await eventually(async () => assert.equal(await wrong.count(), 0), 60_000);
+  await app.invoke("undo");
+  assert.equal((await outline(".notdef")).length, 0);
+  await app.invoke("redo");
+  assert.ok((await outline(".notdef")).length > 0);
+  assert.deepEqual(app.errors, []);
+});
