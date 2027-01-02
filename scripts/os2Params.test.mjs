@@ -1,7 +1,7 @@
 // Font Info's fsType checkboxes (SMO-27, Glyphs Handbook 6.1.6).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CHINESE_CODE_PAGES, OS2_PARAMS, fsTypeBits, toggleFsType, withCodePages } from "../src/lib/os2Params.ts";
+import { CHINESE_CODE_PAGES, OS2_PARAMS, embedding, fsTypeBits, toggleFsType, withCodePages, withEmbedding } from "../src/lib/os2Params.ts";
 
 test("fsType values read as bit numbers", () => {
   assert.deepEqual(fsTypeBits("()"), []);
@@ -33,4 +33,12 @@ test("a code page preset replaces the one set, and keeps the other parameters", 
   const once = withCodePages([panose], simplified);
   assert.deepEqual(once, [panose, { name: "codePageRanges", value: simplified }]);
   assert.deepEqual(withCodePages(once, both), [panose, { name: "codePageRanges", value: both }]);
+});
+test("embedding reads and writes fsType, keeping the other bits and parameters", () => {
+  assert.equal(embedding([]), 0);
+  assert.equal(embedding([{ name: "fsType", value: "(2, 8)" }]), 2);
+  assert.equal(embedding([{ name: "fsType", value: "(1)", disabled: true }]), 0);
+  assert.deepEqual(withEmbedding([{ name: "panose", value: "()" }], 2), [{ name: "panose", value: "()" }, { name: "fsType", value: "(2)", disabled: false }]);
+  assert.deepEqual(withEmbedding([{ name: "fsType", value: "(2, 8)" }], 3), [{ name: "fsType", value: "(3, 8)" }]);
+  assert.deepEqual(withEmbedding([{ name: "fsType", value: "(1)" }], 0), []);
 });

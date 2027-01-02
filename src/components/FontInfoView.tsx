@@ -1051,12 +1051,12 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSettingsFilter("")}>{t("Show the page")}</button>
           </div>
         <FontHead id="fp-general" group="general" title={t("Details")} subtitle={t("What people see in their font menu")} />
-        <DetailsPage info={info} apply={apply} />
+        <DetailsPage info={info} apply={apply} searching={!!settingsFilter.trim()} />
 
         <MetricsPage info={info} apply={apply} version={version} together={together} onTogether={setTogether}
           onMore={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />
 
-        {(page === "general" || !!settingsFilter.trim()) && <DetailsAside info={info} version={version} onError={onError} />}
+        {(page === "general" || !!settingsFilter.trim()) && <DetailsAside info={info} apply={apply} version={version} searching={!!settingsFilter.trim()} onError={onError} />}
 
         <TechHead masters={info.masters} onMasters={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />
         {(!simple || !!info.cid) && <CidSection info={info} apply={apply} group="tech" />}
@@ -1658,19 +1658,23 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
         <section className="fi-section" data-group="notes" aria-labelledby="fi-notes">
           <div className="fi-head">
             {page === "general" && <h3 className="k-subtitle">{t("Notes to yourself")}</h3>}
-            <span className="k-caption muted">{t("Saved with the font, never exported. Markdown: # headings, **bold**, _italic_, - lists, [links](https://…).")}</span>
-            <span className="spacer" />
-            <div className="segmented" role="group" aria-label={t("Notes view")}>
-              <button type="button" className={`segment${!notesPreview ? " is-selected" : ""}`} aria-pressed={!notesPreview} onClick={() => setNotesPreview(false)}>{t("Edit")}</button>
-              <button type="button" className={`segment${notesPreview ? " is-selected" : ""}`} aria-pressed={notesPreview} onClick={() => setNotesPreview(true)}>{t("Preview")}</button>
-            </div>
+            {page !== "general" && (
+              <>
+                <span className="k-caption muted">{t("Saved with the font, never exported. Markdown: # headings, **bold**, _italic_, - lists, [links](https://…).")}</span>
+                <span className="spacer" />
+                <div className="segmented" role="group" aria-label={t("Notes view")}>
+                  <button type="button" className={`segment${!notesPreview ? " is-selected" : ""}`} aria-pressed={!notesPreview} onClick={() => setNotesPreview(false)}>{t("Edit")}</button>
+                  <button type="button" className={`segment${notesPreview ? " is-selected" : ""}`} aria-pressed={notesPreview} onClick={() => setNotesPreview(true)}>{t("Preview")}</button>
+                </div>
+              </>
+            )}
           </div>
-          {notesPreview ? (info.notes.trim() ? <NotesPreview text={info.notes} /> : <p className="k-caption muted">{t("No notes yet.")}</p>) : <textarea
+          {notesPreview && page !== "general" ? (info.notes.trim() ? <NotesPreview text={info.notes} /> : <p className="k-caption muted">{t("No notes yet.")}</p>) : <textarea
             className="notes-area"
             aria-label={t("Notes")}
             defaultValue={info.notes}
             key={info.notes}
-            placeholder={t("Notes to yourself about this font.")}
+            placeholder={page === "general" ? t("Saved with the font, never exported") : t("Notes to yourself about this font.")}
             onBlur={(e) => { const v = e.currentTarget.value; if (v !== info.notes) apply(() => backend.setNotes(v)); }}
             onKeyDown={(e) => { if (e.key === "Escape") { e.currentTarget.value = info.notes; e.currentTarget.blur(); } }}
           />}

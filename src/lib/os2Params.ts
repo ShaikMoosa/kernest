@@ -58,3 +58,20 @@ export function toggleFsType(value: string, bit: number, on: boolean): string {
   bits.sort((a, b) => a - b);
   return `(${bits.join(", ")})`;
 }
+
+/** The embedding bit (1, 2 or 3) the font's fsType sets; 0 is installable. */
+export function embedding(params: readonly { name: string; value: string; disabled?: boolean }[]): number {
+  const p = params.find((x) => x.name === "fsType" && !x.disabled);
+  return p ? fsTypeBits(p.value).find((b) => b >= 1 && b <= 3) ?? 0 : 0;
+}
+
+/** `params` with that embedding bit (0 for none), keeping fsType's other bits. */
+export function withEmbedding<P extends { name: string; value: string; disabled?: boolean }>(params: readonly P[], bit: number): (P | { name: string; value: string; disabled: boolean })[] {
+  const at = params.findIndex((x) => x.name === "fsType" && !x.disabled);
+  const old = at < 0 ? "()" : params[at].value;
+  const cleared = [1, 2, 3].reduce((v, b) => toggleFsType(v, b, false), old);
+  const value = bit ? toggleFsType(cleared, bit, true) : cleared;
+  if (value === "()") return params.filter((_, i) => i !== at);
+  if (at < 0) return [...params, { name: "fsType", value, disabled: false }];
+  return params.map((p, i) => (i === at ? { ...p, value } : p));
+}

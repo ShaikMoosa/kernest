@@ -1444,3 +1444,53 @@ test("every Font page has the drawn frame", async () => {
     await app.close();
   }
 });
+
+test("Details is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    const main = page.locator(".fontinfo-scroll");
+    const info = () => app.invoke("font_info");
+    assert.deepEqual(await main.locator(".fi-section h3:visible").allInnerTexts(), ["Name", "People", "Licence", "Description", "Notes to yourself"]);
+    for (const label of ["Family name", "Version", "Released", "Designer", "Designer website", "Company", "Company website"]) await main.getByLabel(label, { exact: true }).waitFor();
+    await main.getByText("Name in other languages", { exact: true }).waitFor();
+    const top = async (label) => (await main.getByLabel(label, { exact: true }).boundingBox()).y;
+    assert.equal(await top("Designer"), await top("Designer website"), "People is two columns");
+    assert.equal(await main.locator("[aria-label='Units per em']:visible").count(), 0);
+
+    await main.getByRole("combobox", { name: "May be embedded in documents" }).selectOption({ label: "Preview and print only" });
+    await eventually(async () => assert.deepEqual((await info()).customParameters.find((p) => p.name === "fsType")?.value, "(2)"));
+
+    const licence = (name) => main.getByRole("group", { name: "Licence" }).getByRole("button", { name });
+    await licence("Open (OFL)").click();
+    await eventually(async () => assert.equal((await info()).names.licenseUrl, "https://openfontlicense.org"));
+    assert.match((await info()).names.license, /^This Font Software is licensed under the SIL Open Font License, Version 1\.1\./);
+    // The standard text goes without asking; the person's own does not.
+    await licence("Commercial").click();
+    await eventually(async () => assert.equal((await info()).names.license, ""));
+    await main.getByLabel("Licence text", { exact: true }).fill("Mine alone");
+    await main.getByLabel("Licence text", { exact: true }).press("Enter");
+    await eventually(async () => assert.equal((await info()).names.license, "Mine alone"));
+    await licence("Open (OFL)").click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    assert.equal((await info()).names.license, "Mine alone");
+
+    const panel = page.locator(".fd-aside");
+    assert.deepEqual((await panel.locator(".fd-ready li").allInnerTexts()).map((s) => s.replace(/\s+/g, " ")).slice(0, 3), ["✓ Family name", "✓ Version", "! No designer"]);
+    assert.equal(await panel.getByLabel("Vendor ID").isVisible(), false);
+    await panel.getByText("Expert names").click();
+    await panel.getByLabel("Vendor ID").waitFor();
+    await panel.getByRole("textbox", { name: "Trademark", exact: true }).waitFor();
+
+    await main.getByRole("textbox", { name: "Notes", exact: true }).fill("Check the spacing.");
+    await main.getByLabel("Family name", { exact: true }).click();
+    await eventually(async () => assert.equal((await info()).notes, "Check the spacing."));
+    await fontNav(page, "Notes");
+    assert.equal(await main.getByRole("textbox", { name: "Notes", exact: true }).inputValue(), "Check the spacing.");
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

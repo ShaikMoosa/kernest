@@ -9,7 +9,7 @@ import { CloseIcon } from "../Icons";
 export type Apply = (task: () => Promise<FontInfo>) => Promise<boolean>;
 
 /** Name table IDs of the fields that can have values in other languages. */
-const NAME_IDS: Partial<Record<string, number>> = {
+export const NAME_IDS: Partial<Record<string, number>> = {
   copyright: 0, trademark: 7, manufacturer: 8, designer: 9, description: 10,
   manufacturerUrl: 11, designerUrl: 12, license: 13, licenseUrl: 14, sampleText: 19,
 };
@@ -26,8 +26,10 @@ const LANGUAGES: [number, string][] = [
  * The globe beside a name field (SMO-492): the field's values in other languages,
  * kept as "Name Table Entry" parameters, which export writes into the name table.
  */
-function Localized({ id, label, params, onSave }: {
+export function Localized({ id, label, params, onSave, named = false }: {
   id: number; label: string; params: CustomParameter[]; onSave: (list: CustomParameter[]) => Promise<boolean>;
+  /** Says which field it is, for a list of them away from their fields. */
+  named?: boolean;
 }) {
   const head = new RegExp(`^\\s*${id}\\s+3\\s+1\\s+(\\d+)\\s*;\\s*`);
   const rows = params.flatMap((p, i) => {
@@ -38,7 +40,7 @@ function Localized({ id, label, params, onSave }: {
   const unused = LANGUAGES.filter(([code]) => !rows.some((r) => r.lang === code));
   return (
     <details className="fi-localized">
-      <summary className="k-caption" title={t("{name} in other languages", { name: label })}>🌐 {rows.length || ""}</summary>
+      <summary className="k-caption" title={t("{name} in other languages", { name: label })}>🌐 {named ? t("{name} in other languages", { name: label }) : ""} {rows.length || ""}</summary>
       {rows.map((r) => (
         <div key={r.lang} className="row">
           <span className="k-caption muted">{LANGUAGES.find(([code]) => code === r.lang)?.[1] ?? r.lang}</span>
@@ -68,13 +70,12 @@ const languageName = (tag: string) => {
   return LANGUAGES.find(([x]) => x === code)?.[1] ?? tag;
 };
 
-/** The globe beside the family name: it has its own field, not a Name Table Entry. */
-function LocalizedFamily({ names, onSave }: { names: Record<string, string>; onSave: (names: Record<string, string>) => Promise<boolean> }) {
+/** The family name in other languages: it has its own place, not a Name Table Entry. */
+export function LocalizedFamily({ names, onSave }: { names: Record<string, string>; onSave: (names: Record<string, string>) => Promise<boolean> }) {
   const label = t("Family name");
   const rows = Object.entries(names);
   return (
-    <details className="fi-localized">
-      <summary className="k-caption" title={t("{name} in other languages", { name: label })}>🌐 {rows.length || ""}</summary>
+    <div className="fd-languages">
       {rows.map(([tag, value]) => (
         <div key={tag} className="row">
           <span className="k-caption muted">{languageName(tag)}</span>
@@ -88,7 +89,7 @@ function LocalizedFamily({ names, onSave }: { names: Record<string, string>; onS
         <option value="">{t("Add language…")}</option>
         {LANGUAGE_TAGS.filter(([tag]) => !(tag in names)).map(([tag]) => <option key={tag} value={tag}>{languageName(tag)}</option>)}
       </select>
-    </details>
+    </div>
   );
 }
 
@@ -157,14 +158,10 @@ export function DateField({ value, onCommit }: { value: string | null; onCommit:
   );
 }
 
-/** The family name and its values in other languages. */
-export function FamilyNameFields({ info, apply, width }: { info: FontInfo; apply: Apply; width: number | string }) {
+export function FamilyNameField({ info, apply, width }: { info: FontInfo; apply: Apply; width: number | string }) {
   return (
-    <>
-      <Field label={t("Family name")} value={info.familyName} width={width} mono={false} numeric={false}
-        onCommit={(v) => apply(() => backend.setFontInfo(v, info.unitsPerEm, info.versionMajor, info.versionMinor))} />
-      <LocalizedFamily names={info.localizedFamilyNames ?? {}} onSave={(names) => apply(() => backend.setLocalizedFamilyNames(names))} />
-    </>
+    <Field label={t("Family name")} value={info.familyName} width={width} mono={false} numeric={false}
+      onCommit={(v) => apply(() => backend.setFontInfo(v, info.unitsPerEm, info.versionMajor, info.versionMinor))} />
   );
 }
 
@@ -196,14 +193,16 @@ export function VersionField({ info, apply }: { info: FontInfo; apply: Apply }) 
   );
 }
 
-/** One name of the font (designer, licence…), with its values in other languages. */
-export function NameField({ info, apply, id, label, width }: { info: FontInfo; apply: Apply; id: keyof FontNames; label: string; width: number | string }) {
-  const nameId = NAME_IDS[id];
+/** One name of the font (designer, licence…). */
+export function NameField({ info, apply, id, label, width, find }: {
+  info: FontInfo; apply: Apply; id: keyof FontNames; label: string; width: number | string;
+  /** An older name of the field, so search still finds it. */
+  find?: string;
+}) {
   return (
-    <label className="info-field"><span className="k-caption muted">{label}</span>
+    <label className="info-field" data-find={find}><span className="k-caption muted">{label}</span>
       <Field label={label} value={info.names[id]} width={width} mono={false} numeric={false}
         onCommit={(v) => apply(() => backend.setFontNames({ ...info.names, [id]: v }))} />
-      {nameId !== undefined && <Localized id={nameId} label={label} params={info.customParameters} onSave={(list) => apply(() => backend.setCustomParameters(list))} />}
     </label>
   );
 }

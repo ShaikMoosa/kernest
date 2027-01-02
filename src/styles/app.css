@@ -645,7 +645,7 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .fi-filter { margin-bottom: var(--k-space-4); background: var(--k-bg-subtle); border-color: transparent; }
 .fi-foot { margin: auto calc(-1 * var(--k-space-12)) calc(-1 * var(--k-space-4)); padding: var(--k-space-12) var(--k-space-12) 0; border-top: 1px solid var(--k-border-default); }
 /* The Details page (SMO-537). */
-.fd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--k-space-16); align-items: start; flex: none; }
+.fd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--k-space-16); align-items: stretch; flex: none; }
 .fd-grid .info-field > .text-field, .fd-grid .info-field > .metric-input { max-width: 100%; }
 .fontinfo-scroll:not([data-show="general"]):not([data-show="all"]) > .fd-grid { display: none; }
 /* Details also shows the notes, as the design does. */
@@ -653,10 +653,31 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 /* The cards are a grid of their own, so the page takes the whole width. */
 .fontinfo.is-new .fontinfo-scroll > :is(.fd-grid, [data-group]) { grid-column: 1 / -1; }
 .fd-aside h2 { margin: 0; }
-.fd-menu, .fd-missing { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--k-space-4); }
+.fd-menu, .fd-ready { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--k-space-4); }
 .fd-menu li { padding: var(--k-space-8) var(--k-space-12); border-radius: var(--k-radius-md); font-size: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fd-menu li.is-selected { background: var(--k-bg-subtle); }
-.fd-missing span { display: inline-block; width: 18px; border-radius: var(--k-radius-md); text-align: center; background: var(--k-status-warning-subtle); color: var(--k-text-warning); font-weight: 600; }
+.fd-ready li { display: flex; align-items: center; gap: var(--k-space-8); min-height: 24px; }
+.fd-ready span { width: 22px; height: 20px; flex: none; display: grid; place-items: center; border-radius: var(--k-radius-md); background: var(--k-status-warning-subtle); color: var(--k-text-warning); font-weight: 600; }
+.fd-ready span.is-ok { background: var(--k-status-success-subtle); color: var(--k-text-success); }
+.fontinfo .fi-section > h3, .fontinfo .fi-head h3 { margin: 0; }
+.fd-grid .info-field > .k-caption:first-child, .fd-grid .info-field > .k-caption.muted:first-child { color: var(--k-text-default); font-weight: 600; }
+.fd-grid .notes-area, .fontinfo-scroll[data-show="general"] section[data-group="notes"] .notes-area { background: var(--k-bg-surface); }
+.fd-grid .fd-description { min-height: 62px; height: 62px; }
+.fd-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--k-space-12); align-items: start; }
+.fd-pair .metric-input { width: 100% !important; }
+.fd-embed { display: grid; grid-template-columns: 2fr 3fr; align-items: center; gap: var(--k-space-12); }
+.fd-embed .select { width: 100%; }
+.fd-languages { display: flex; flex-direction: column; gap: var(--k-space-4); }
+.fd-languages .select { width: 100%; }
+/* The panel's parts are told apart by lines that run to its edges. */
+.fd-aside > h2:not(:first-child), .fd-expert { border-top: 1px solid var(--k-border-default); margin-inline: calc(-1 * var(--k-space-16)); padding: var(--k-space-12) var(--k-space-16) 0; }
+.fd-expert summary { display: flex; align-items: baseline; gap: var(--k-space-8); cursor: pointer; }
+.fd-grid .metric-input { text-align: start; }
+.fd-expert summary::before { content: "›"; color: var(--k-text-muted); }
+.fd-expert[open] summary::before { content: "⌄"; }
+.fd-expert summary .k-caption { margin-inline-start: auto; }
+.fd-expert-body { display: flex; flex-direction: column; gap: var(--k-space-12); padding-top: var(--k-space-12); }
+.fontinfo.is-new .fontinfo-scroll[data-show="general"] section[data-group="notes"] .notes-area { min-height: 62px; }
 /* Styles (SMO-537). */
 .fs-page { display: flex; flex-direction: column; gap: var(--k-space-16); flex: none; }
 .fontinfo-scroll:not([data-show="exports"]):not([data-show="all"]) .fs-page { display: none; }
