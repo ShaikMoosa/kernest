@@ -59,6 +59,27 @@ function inked(lines: [Pt, Pt][], at: Pt): boolean {
   return winding !== 0;
 }
 
+/** The widths of ink met along a line: up and down at `x`, or across at `y`. */
+export function inkRuns(paths: EditPath[], line: { x: number } | { y: number }): number[] {
+  const across = "y" in line;
+  const at = across ? line.y : line.x;
+  // Turned over for a line up and down, so one walk does both.
+  const crossings = edges(paths).flatMap(([a, b]) => {
+    const [a1, a2, b1, b2] = across ? [a.x, a.y, b.x, b.y] : [a.y, a.x, b.y, b.x];
+    if ((a2 <= at) === (b2 <= at)) return [];
+    return [{ where: a1 + ((at - a2) / (b2 - a2)) * (b1 - a1), way: b2 > a2 ? 1 : -1 }];
+  }).sort((p, q) => p.where - q.where);
+  const runs: number[] = [];
+  let winding = 0;
+  let from = 0;
+  for (const c of crossings) {
+    if (winding === 0) from = c.where;
+    winding += c.way;
+    if (winding === 0 && c.where - from > 0.5) runs.push(Math.round(c.where - from));
+  }
+  return runs;
+}
+
 export interface Thickness {
   /** "stem" is measured across, "bar" up and down (a crossbar or the top of an arch). */
   axis: "stem" | "bar";

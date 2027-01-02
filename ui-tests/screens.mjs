@@ -201,8 +201,11 @@ export const SCREENS = [
       // The sample was made behind the app's back. A change made on the screen has it
       // read its glyphs again; the second click puts the setting back.
       await fontPage(page, "Heights and lines");
+      const expert = page.locator(".fm-side summary");
+      await expert.click();
       const typo = page.getByRole("checkbox", { name: "Use Typo Metrics" });
       for (let i = 0; i < 2; i++) { await typo.click(); await page.waitForTimeout(800); }
+      await expert.click();
       await fontPage(page, "Details");
     },
   },

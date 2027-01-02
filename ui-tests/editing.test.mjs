@@ -1494,3 +1494,50 @@ test("Details is laid out as drawn", async () => {
     await app.close();
   }
 });
+
+test("Heights and lines is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    await fontNav(page, "Heights and lines");
+    const main = page.locator(".fm-page");
+    const panel = page.locator(".fm-side");
+    const master = () => app.invoke("font_info").then((i) => i.masters[0]);
+    assert.deepEqual(await panel.locator("h3:visible").allInnerTexts(), ["Lines", "Slant", "Stems", "Font size"]);
+    assert.deepEqual(await main.locator(".fi-section h3:visible").allInnerTexts(), ["Line spacing", "Round letters overshoot"]);
+    for (const name of ["Ascender", "Cap height", "x-height", "Baseline", "Descender", "Angle", "Upright", "Flat", "Units per em"]) await panel.getByRole("textbox", { name, exact: true }).waitFor();
+    for (const name of ["+ Line of my own", "Measure from H and n", "Scale…"]) await panel.getByRole("button", { name, exact: true }).waitFor();
+    await main.getByRole("combobox", { name: "Master" }).waitFor();
+    await main.getByText("1.2 × size").waitFor();
+    assert.equal(await main.locator(".fm-letter").count(), 3, "H, h and n are drawn");
+    assert.equal(await panel.getByRole("checkbox", { name: "Use Typo Metrics" }).isVisible(), false);
+
+    // A stem typed wrong is refused; measuring puts the letters' own back.
+    const upright = panel.getByRole("textbox", { name: "Upright", exact: true });
+    await upright.fill("120");
+    await upright.press("Enter");
+    await eventually(async () => assert.equal((await master()).stems.find((s) => !s.horizontal).value, 120));
+    await upright.fill("wide");
+    await upright.press("Enter");
+    await eventually(async () => assert.equal(await upright.inputValue(), "120"));
+    await panel.getByRole("button", { name: "Measure from H and n" }).click();
+    await eventually(async () => assert.deepEqual((await master()).stems.map((s) => s.value), [90, 80]));
+
+    const overshoot = main.getByRole("slider", { name: "Amount" });
+    await overshoot.focus();
+    await overshoot.press("ArrowRight");
+    await overshoot.press("ArrowRight");
+    await eventually(async () => assert.deepEqual((await master()).alignmentZones.map((z) => z.size), [-12, 12, 12, 12, -10]));
+
+    await panel.getByText("Expert", { exact: true }).click();
+    await panel.getByRole("checkbox", { name: "Use Typo Metrics" }).waitFor();
+    await panel.getByRole("checkbox", { name: "A metric typed here changes every master" }).waitFor();
+    await panel.getByRole("button", { name: "Scale…" }).click();
+    await panel.getByRole("textbox", { name: "Scale the font to" }).waitFor();
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

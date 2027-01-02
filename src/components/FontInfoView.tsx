@@ -1053,7 +1053,7 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
         <FontHead id="fp-general" group="general" title={t("Details")} subtitle={t("What people see in their font menu")} />
         <DetailsPage info={info} apply={apply} searching={!!settingsFilter.trim()} />
 
-        <MetricsPage info={info} apply={apply} version={version} together={together} onTogether={setTogether}
+        <MetricsPage info={info} apply={apply} version={version} together={together} onTogether={setTogether} searching={!!settingsFilter.trim()}
           onMore={() => { setGroup("masters"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }} />
 
         {(page === "general" || !!settingsFilter.trim()) && <DetailsAside info={info} apply={apply} version={version} searching={!!settingsFilter.trim()} onError={onError} />}
