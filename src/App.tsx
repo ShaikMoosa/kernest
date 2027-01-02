@@ -997,7 +997,7 @@ export default function App() {
   if (tabSource && tabSource !== lastSource) setLastSource(tabSource);
   // Other tabs keep the last text too, redrawn as the font changes.
   const previewSource = useMemo(() => {
-    if (font && (active === "preview" || (!activeGlyph && !active?.startsWith("text:")))) return lastSource && { ...lastSource, masterId: font.masterId, version: docVersion };
+    if (font && (active === null || active === "preview" || (!activeGlyph && !active?.startsWith("text:")))) return lastSource && { ...lastSource, masterId: font.masterId, version: docVersion };
     return tabSource;
   }, [font, active, activeGlyph, lastSource, docVersion, tabSource]);
   const previewSourceRef = useRef(previewSource);
@@ -1114,7 +1114,7 @@ export default function App() {
 
   // A filter is tried in the glyph's right panel; leaving the
   // glyph lets it go, so it doesn't come back as a dialog.
-  const effectsInPanel = !!activeGlyph && showSidebar;
+  const effectsInPanel = !!activeGlyph && active !== null && showSidebar;
   const [filterTab, setFilterTab] = useState(active);
   if (filterTab !== active) {
     setFilterTab(active);
@@ -1957,7 +1957,8 @@ export default function App() {
   }, [font, active, show, fail, refreshAll, covered]);
 
   // Undo history in use (SMO-83): the glyph's own in its Edit View tab, the font's elsewhere.
-  const undoGlyph = font ? activeGlyph : null;
+  // The guide changes several letters at once, so it undoes through the font.
+  const undoGlyph = font && active !== null ? activeGlyph : null;
   useEffect(() => {
     if (!font) return;
     backend.setUndoContext(undoGlyph).then(setStatus, () => {});
@@ -2061,7 +2062,8 @@ export default function App() {
         e.preventDefault();
         return undoRedo(true);
       }
-      const inField = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      // A slider holds no text, so Undo still reaches the font from it.
+      const inField = (e.target instanceof HTMLInputElement && e.target.type !== "range") || e.target instanceof HTMLTextAreaElement;
       for (const a of SHORTCUT_ACTIONS) {
         const s = parseShortcut(effectiveShortcut(a, settings.shortcuts));
         if (!s || !matchShortcut(e, s)) continue;
@@ -2180,7 +2182,7 @@ export default function App() {
 
   /** Glyphs › Guide: its letter is edited in place, and is the glyph at hand. */
   const guideEditor = (glyph: string) => font && (
-    <EditView key={glyph} {...editorProps(glyph, font)} active={active === null && !covered} around={[]} showSidebar={false} onToggleSidebar={undefined} showAnchors={false} showZones={false} sparse keepOnEscape onTextMode={() => openTexts([glyphText(glyph)])} />
+    <EditView key={glyph} {...editorProps(glyph, font)} active={active === null && !covered} masterId={font.masterId} onPickLayer={() => {}} around={[]} showSidebar={false} onToggleSidebar={undefined} showAnchors={false} showZones={false} sparse keepOnEscape onTextMode={() => openTexts([glyphText(glyph)])} />
   );
 
   /** The editor inspector's glyph properties (SMO-507). */

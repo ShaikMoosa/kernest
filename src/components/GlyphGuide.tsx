@@ -1,6 +1,6 @@
 // Glyphs › Guide (SMO-541): a few letters drawn by hand, and the ones made from
 // them, with a word to judge them in and the few things worth setting on the source.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { backend, errorMessage, type DocStatus, type FontView, type GuideLetter, type GuideReport } from "../lib/backend";
 import { askUser } from "../lib/confirm";
 import { listed, t, tn, translateMessage } from "../lib/i18n";
@@ -94,20 +94,28 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric, onClos
   useEffect(() => { onShown(shown); }, [shown, onShown]);
   useEffect(() => () => onShown(null), [onShown]);
 
-  const run = async (change: () => Promise<{ status: DocStatus }>) => {
-    if (busy) return false;
+  // Changes wait their turn, so a second step of a slider isn't lost.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const waiting = useRef(0);
+  const run = (change: () => Promise<{ status: DocStatus }>) => {
+    waiting.current += 1;
     setBusy(true);
-    try {
-      const { status } = await change();
-      setProblem(null);
-      onChanged?.(status);
-      return true;
-    } catch (e) {
-      failed(e);
-      return false;
-    } finally {
-      setBusy(false);
-    }
+    const done = queue.current.then(async () => {
+      try {
+        const { status } = await change();
+        setProblem(null);
+        onChanged?.(status);
+        return true;
+      } catch (e) {
+        failed(e);
+        return false;
+      } finally {
+        waiting.current -= 1;
+        if (waiting.current === 0) setBusy(false);
+      }
+    });
+    queue.current = done;
+    return done;
   };
 
   const make = async ({ name, drawn, extraLayers }: GuideLetter) => {
@@ -161,7 +169,9 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric, onClos
   const usable = group.outline && !blocked;
 
   return (
-    <div className="guide">
+    <div className="guide"
+      onPointerDownCapture={(e) => { const b = (e.target as Element).closest<HTMLElement>("button"); if (b) b.dataset.byMouse = ""; }}
+      onBlurCapture={(e) => { delete (e.target as HTMLElement).dataset.byMouse; }}>
       <nav className="guide-list" aria-label={t("Build your font")}>
         <header>
           <h3 className="k-body-strong">{t("Build your font")}</h3>
@@ -252,7 +262,7 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric, onClos
               ))}
             </div>
             {group.source === "n" && (
-              <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !group.outline || o?.lsb == null || o.rsb == null}
+              <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !group.outline || typeof o?.lsb !== "number" || typeof o.rsb !== "number"}
                 onClick={() => { run(() => backend.batchSetMetrics([group.glyph], font.masterId, { lsb: o!.lsb!, rsb: o!.rsb! }, false)); }}>{t("Match o")}</button>
             )}
           </section>

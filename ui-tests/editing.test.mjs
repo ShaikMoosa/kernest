@@ -2059,3 +2059,134 @@ test("Show all controls opens the letter in Draw", { timeout: 360_000 }, async (
   await page.locator(".edit-sidebar:visible").waitFor();
   assert.match(await page.locator(".doc-tabs .is-selected").innerText(), /^n/);
 });
+
+const guideLetter = (app, glyph, masterId) => async () => (await layerOfGlyph(app, glyph, masterId)).paths.length;
+
+test("Ctrl+Z on the guide undoes what the guide made", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  const masterId = await openGuide(app);
+  const strokes = (glyph) => guideLetter(app, glyph, masterId)().catch(() => 0);
+  const before = await strokes("h");
+  await page.getByRole("button", { name: "Make h" }).click();
+  await page.getByRole("button", { name: "Make h again" }).waitFor();
+  await undo(page);
+  await eventually(async () => assert.equal(await strokes("h"), before));
+  await page.getByRole("button", { name: /^Make all/ }).click();
+  await page.getByRole("button", { name: "Make r again" }).waitFor();
+  await undo(page);
+  await page.getByRole("button", { name: "Make r", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Make h", exact: true }).waitFor();
+});
+
+test("a filter chosen on the guide shows its settings", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openGuide(app);
+  await page.waitForTimeout(700);
+  await page.locator(".menubar").getByText("Filter", { exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Offset Curve/ }).click();
+  await page.locator(".scrim").getByRole("button", { name: "Cancel" }).click({ timeout: 5_000 });
+});
+
+test("Space and Enter press the guide's buttons", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openGuide(app);
+  await page.waitForTimeout(700);
+  await page.keyboard.press("Control+a");
+  await page.getByRole("button", { name: "Make h" }).press("Enter");
+  await page.getByRole("button", { name: "Make h again" }).waitFor({ timeout: 10_000 });
+  await page.locator(".guide-foot").getByRole("button", { name: "All glyphs" }).press(" ");
+  await page.locator('[data-glyph="n"]').waitFor({ timeout: 10_000 });
+});
+
+test("the guide edits the master's drawing, whatever layer n's tab left on", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  const masterId = await openGuide(app);
+  const from = await leftmost(app, masterId);
+  await page.getByRole("button", { name: "Grid", exact: true }).click();
+  await page.locator('[data-glyph="n"]').dblclick();
+  await page.locator("svg.canvas:visible").waitFor();
+  await page.getByRole("button", { name: "New layer" }).click();
+  await page.getByRole("menuitem", { name: "+ Backup" }).click();
+  await page.locator(".layers-panel .layer-row", { hasText: "Backup" }).click();
+  await page.getByRole("button", { name: "Use as master" }).waitFor();
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Glyphs", exact: true }).click();
+  await page.getByRole("button", { name: "Guide", exact: true }).click();
+  await nudge(page);
+  await eventually(async () => assert.equal(await leftmost(app, masterId), from + 10));
+});
+
+test("Ctrl+Z works straight after a guide slider", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  const masterId = await openGuide(app);
+  await eventually(async () => assert.equal(await number(page, "Arch height").inputValue(), String(await top(app, masterId))));
+  const from = await top(app, masterId);
+  await slider(page, "Arch height").press("ArrowRight");
+  await eventually(async () => assert.equal(await top(app, masterId), from + 1));
+  await page.keyboard.press("Control+z");
+  await eventually(async () => assert.equal(await top(app, masterId), from));
+});
+
+test("two quick steps of a guide slider both count", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  const masterId = await openGuide(app);
+  await eventually(async () => assert.equal(await number(page, "Arch height").inputValue(), String(await top(app, masterId))));
+  const from = await top(app, masterId);
+  await slider(page, "Arch height").focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(1500);
+  assert.equal(await top(app, masterId), from + 2);
+});
+
+test("the preview window keeps its text while the guide is up", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openGuide(app);
+  await page.getByRole("button", { name: "Grid", exact: true }).click();
+  await page.locator('[data-glyph="n"]').dblclick();
+  await page.locator("svg.canvas:visible").waitFor();
+  await page.waitForTimeout(700);
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.sources = [];
+    window.fetch = (url, init) => {
+      if (String(url).includes("event%7Cemit")) window.sources.push(String(typeof init.body === "string" ? init.body : new TextDecoder().decode(init.body)));
+      return real(url, init);
+    };
+  });
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Glyphs", exact: true }).click();
+  await page.getByRole("button", { name: "Guide", exact: true }).click();
+  await page.waitForTimeout(1200);
+  const sent = (await page.evaluate(() => window.sources)).filter((b) => b.includes("source"));
+  assert.ok(sent.every((b) => !b.includes('"payload":null')), sent.join("\n"));
+});
+
+test("the guide keeps the editor's other keys to itself", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openGuide(app);
+  await page.waitForTimeout(700);
+  const tabs = await page.locator('.doc-tabs [role="tab"]').count();
+  await page.keyboard.press("Shift+A");
+  await page.waitForTimeout(500);
+  assert.equal(await page.getByRole("dialog").count(), 0, "no Add menu");
+  await page.keyboard.press("End");
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('.doc-tabs [role="tab"]').count(), tabs, "no other letter opens");
+  await page.locator(".guide-main").waitFor();
+  assert.match(await page.locator(".guide-side").innerText(), /h, m, u and r are previews/);
+});

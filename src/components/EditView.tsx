@@ -3091,6 +3091,10 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
       // On a section's title, the selection bar, a Masters button or a panel button
       // reached by keyboard, Enter and Space press it rather than act on the points.
       if ((e.key === "Enter" || e.key === " ") && (e.target as Element | null)?.closest?.(".ui-section-title, .ui-selection-bar, .master-pane, .master-pane-settings, .between-masters, .edit-sidebar button:not([data-by-mouse])")) return;
+      // The guide's own buttons reached by keyboard take their keys too, as does a
+      // dialog's; one pressed with the mouse leaves the letter's keys working.
+      if (["Enter", " ", "Delete", "Backspace", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)
+        && (e.target as Element | null)?.closest?.(":is(.guide-list, .guide-make, .guide-side, .guide-switch) button:not([data-by-mouse]), .scrim button")) return;
       // The arrows move along the bar over the selection, not the points.
       if (e.key.startsWith("Arrow") && (e.target as Element | null)?.closest?.(".ui-selection-bar")) return;
       const { paths, comps, anchors, selection, compSel, anchorSel } = latest.current;
@@ -3103,7 +3107,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           return;
         }
       }
-      if ((e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (!sparse && (e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.altKey && !e.metaKey) {
         stepGlyph.current(e.key === "Home" ? -1 : 1, e.shiftKey);
         e.preventDefault();
         return;
@@ -3286,7 +3290,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         e.preventDefault();
         return;
       }
-      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "a") {
+      if (!sparse && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "a") {
         e.preventDefault();
         setAdding(true);
         return;
@@ -3314,7 +3318,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [active, picking, commit, fit, zoomAt, drawingArea, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool, onTextMode, keepOnEscape, applyFit, fitRange.min, fitRange.max]);
+  }, [active, picking, commit, fit, zoomAt, drawingArea, size, runCommand, showAnchors, ctxMenu, focusPath, moveAnchorsBy, removeAnchorsNamed, toggleBackground, deleteGuide, updateGuide, selectShape, preset, layer?.keyboardIncrements, glyph, addGuideAt, tool, onTextMode, keepOnEscape, sparse, applyFit, fitRange.min, fitRange.max]);
 
   const glyphNames = useMemo(() => new Set(glyphs.map((g) => g.name)), [glyphs]);
 

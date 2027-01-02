@@ -98,7 +98,7 @@ export function tn(n: number, one: string, other: string, vars?: Record<string, 
 }
 
 /** "h, m and u", in the app's language. */
-export const listed = (items: string[]): string => new Intl.ListFormat(current).format(items);
+export const listed = (items: string[]): string => new Intl.ListFormat(current === "en" ? "en-GB" : current).format(items);
 
 // ---------- Messages from the Rust side ----------
 
