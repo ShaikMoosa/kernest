@@ -3371,7 +3371,11 @@ button.guide-group:hover { background: var(--k-bg-hover); }
 .guide-box svg { width: 34px; height: 34px; fill: var(--k-editor-outline); }
 .guide-foot { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: var(--k-space-8); padding: var(--k-space-8) var(--k-space-12); border-top: 1px solid var(--k-border-default); }
 .guide-foot .btn-link { color: var(--k-text-secondary); }
-@media (max-width: 1199px) { .guide-list { width: 180px; } .guide-side { width: 220px; } }
+@media (max-width: 1199px) {
+  .guide-list { width: 180px; } .guide-side { width: 220px; }
+  .guide-thumbs { flex-wrap: wrap; } .guide-box { flex: 0 0 30px; width: 30px; height: 30px; } .guide-box svg { width: 28px; height: 28px; }
+  .guide-cards { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); } .guide-card svg { width: 44px; height: 44px; }
+}
 /* Space › Groups › Suggested groups (SMO-541). */
 .group-offers { display: flex; flex-direction: column; gap: var(--k-space-8); padding-bottom: var(--k-space-12); border-bottom: 1px solid var(--k-border-default); }
 .group-offers .pairs-row { flex-wrap: wrap; }
