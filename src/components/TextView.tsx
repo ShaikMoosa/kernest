@@ -912,6 +912,32 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
     </fieldset>
   );
 
+  /** One style's drawing of the text, on one line, at a size in points. */
+  const strip = (row: (typeof panelLayouts)[number], size: number) => {
+    const sc = size / 1000;
+    const reach = cursiveReach(row.layout.lines.map((ln) => attachCursive(ln.map((it) => (it.type === "glyph" ? it : null)))));
+    const rasc = row.layout.metrics.ascender + reach.rise;
+    let x = 0;
+    // Lines follow each other in reading order; right-to-left text from the right.
+    const lines = paraRtl ? [...row.layout.lines].reverse() : row.layout.lines;
+    const items = lines.flatMap((ln, li) => {
+      const joined = attachCursive(ln.map((it) => (it.type === "glyph" ? it : null)));
+      const out = visualOrder(ln.map((it) => it.rtl), paraRtl).map((i) => {
+        const it = ln[i];
+        const kernPx = it.type === "glyph" && !kernOff ? it.kern * sc : 0;
+        if (it.rtl) x += kernPx;
+        const at = x;
+        x += (it.type === "glyph" ? joined[i].adv : MISSING_WIDTH) * sc;
+        if (!it.rtl) x += kernPx;
+        return it.type === "glyph" && it.svg ? <path key={`${li}:${i}`} d={it.svg} transform={`translate(${at + joined[i].dx * sc} ${(rasc - joined[i].dy) * sc}) scale(${sc} ${-sc})`} /> : null;
+      });
+      x += 300 * sc;
+      return out;
+    });
+    return <svg width={Math.max(1, x)} height={(rasc - row.layout.metrics.descender + reach.drop) * sc} aria-label={row.name}>{items}</svg>;
+  };
+  const large = panelLayouts.find((row) => row.id === masterId) ?? panelLayouts[0];
+
   return (
     <div className="textview" ref={zoomRef}>
       {active && listOpen && <TextGlyphList masterId={masterId} version={version} current={current?.name}
@@ -933,11 +959,20 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
         </select>
         <span className="spacer" />
         <span className="k-caption muted space-hint">{t("Drag a letter or a gap")}</span>
-        <button type="button" className="btn btn-secondary btn-sm" aria-pressed={listOpen} title={t("Ctrl+F · Enter takes the first match")} onClick={() => showList(!listOpen)}>{t("Glyphs")}</button>
         <div className="feat-picker" ref={featRef}>
           <button type="button" className={`btn btn-secondary btn-sm${changedOptions ? " is-on" : ""}`} aria-expanded={featOpen} aria-haspopup="true" onClick={() => setFeatOpen(!featOpen)}>{t("Options")}</button>
           {featOpen && (
             <fieldset className="feat-pop text-options" aria-label={t("Text options")}>
+              <button type="button" className="btn btn-secondary btn-sm" aria-pressed={listOpen} title={t("Ctrl+F · Enter takes the first match")} onClick={() => showList(!listOpen)}>{t("Glyphs")}</button>
+              <label className="check-row">
+                <input type="checkbox" checked={panelOpen} onChange={(e) => setPanelOpen(e.target.checked)} />
+                <span className="k-body">{t("Preview strip")}</span>
+              </label>
+              {panelOpen && (
+                <select className="select" value={panelSize} onChange={(e) => setPanelSize(Number(e.target.value))} aria-label={t("Preview size")}>
+                  {[24, 36, 48, 64].map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              )}
               <span className="k-overline muted">{t("Writing direction")}</span>
               {directions}
               <span className="k-overline muted">{t("Sample strings")}</span>
@@ -999,7 +1034,7 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
         </div>
       </div>
       <div className="text-stage">
-      <EditToolbar tool="select" selectShape="rect" preset={preset} onSelectShape={() => {}} onText={() => inputRef.current?.focus()}
+      <EditToolbar iconsOnly tool="select" selectShape="rect" preset={preset} onSelectShape={() => {}} onText={() => inputRef.current?.focus()}
           onTool={(tool) => { if (tool !== "select") editWith(tool); }}
           extra={<ViewControls toggles={[]} showSidebar={false} showPreview={false} zoom={size / 1000} onZoom={resize} onFit={fitText}>{canvasChecks}</ViewControls>} />
       {!text.trim() && (
@@ -1012,7 +1047,6 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
           </div>
         </div>
       )}
-      {text.trim() && <p className="k-caption muted text-tip">{t("Type to change the text. Double-click a letter to edit its outline.")}</p>}
       <div className="text-canvas" ref={canvasRef} hidden={!text.trim()}>
         <svg ref={svgRef} width={width} height={height} style={{ minWidth: "100%" }} data-direction={direction} onMouseDown={placeCursor} onDoubleClick={editAt}>
           {!showShaped && layout?.lines.map((ln, li) => {
@@ -1176,67 +1210,26 @@ export function TextView({ masterId, version: fontVersion, active, editing, onEd
         </svg>
       </div>
       </div>
-      <section className={`text-preview-panel${panelOpen ? "" : " is-closed"}`} aria-label={t("Preview")}>
-        <div className="row text-preview-head">
-          <button type="button" className="transform-head" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
-            {t("Preview")}
-          </button>
-          <span className="spacer" />
-          {panelOpen && (
-            <label className="k-caption text-preview-size">
-              {t("Size")}
-              <select className="select" value={panelSize} onChange={(e) => setPanelSize(Number(e.target.value))} aria-label={t("Preview size")}>
-                {[24, 36, 48, 64].map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </label>
-          )}
-        </div>
-        {panelOpen && (
+      {panelOpen && (
+        <section className="text-preview-panel" aria-label={t("Preview")}>
           <div className="text-preview-rows">
-            {panelLayouts.map((row) => {
-              const sc = panelSize / 1000;
-              const reach = cursiveReach(row.layout.lines.map((ln) => attachCursive(ln.map((it) => (it.type === "glyph" ? it : null)))));
-              const rasc = row.layout.metrics.ascender + reach.rise;
-              let x = 0;
-              // Lines follow each other in reading order; right-to-left text from the right.
-              const lines = paraRtl ? [...row.layout.lines].reverse() : row.layout.lines;
-              const items = lines.flatMap((ln, li) => {
-                const joined = attachCursive(ln.map((it) => (it.type === "glyph" ? it : null)));
-                const out = visualOrder(ln.map((it) => it.rtl), paraRtl).map((i) => {
-                  const it = ln[i];
-                  const kernPx = it.type === "glyph" && !kernOff ? it.kern * sc : 0;
-                  if (it.rtl) x += kernPx;
-                  const at = x;
-                  x += (it.type === "glyph" ? joined[i].adv : MISSING_WIDTH) * sc;
-                  if (!it.rtl) x += kernPx;
-                  return it.type === "glyph" && it.svg ? <path key={`${li}:${i}`} d={it.svg} transform={`translate(${at + joined[i].dx * sc} ${(rasc - joined[i].dy) * sc}) scale(${sc} ${-sc})`} /> : null;
-                });
-                x += 300 * sc;
-                return out;
-              });
-              return (
-                <div key={row.id} className={`text-preview-row${row.id === masterId ? " is-current" : ""}`}>
-                  <span className="k-caption text-preview-name">{row.name}</span>
-                  <svg width={Math.max(1, x)} height={(rasc - row.layout.metrics.descender + reach.drop) * sc} aria-label={row.name}>{items}</svg>
-                </div>
-              );
-            })}
+            {panelLayouts.map((row) => (
+              <div key={row.id} className={`text-preview-row${row.id === masterId ? " is-current" : ""}`}>
+                <span className="k-caption text-preview-name">{row.name}</span>
+                {strip(row, panelSize)}
+              </div>
+            ))}
           </div>
-        )}
-      </section>
-      <footer className="statusbar k-caption text-status" title={t("Click to place the cursor · arrow keys move · {kern} kerns · {rsb} and {lsb} space (Shift for 10) · double-click a glyph to edit it · Settings › Shortcuts lists all keys", {
-        kern: `${keysOf("text-kern-decrease")} / ${keysOf("text-kern-increase")}`, rsb: `${keysOf("text-rsb-decrease")} / ${keysOf("text-rsb-increase")}`, lsb: `${keysOf("text-lsb-increase")} / ${keysOf("text-lsb-decrease")}` })}>
-        <span role="status">{flash ? flash : shapeOn ? t("Feature preview · spacing edits are paused: turn off Shape preview to edit") : previewing ? t("Previewing an interpolated location · spacing edits are paused: choose “Current master” to edit")
-          : before?.type === "glyph" && after?.type === "glyph" ? t("Text mode · cursor between {left} | {right}", { left: before.name, right: after.name }) : t("Text mode")}</span>
-        <span className="spacer" />
-        {!shapeOn && !previewing && !vertical && kernOff && <span>{t("Kerning preview off · kerning shortcuts are off")}</span>}
-        {!shapeOn && !previewing && !vertical && !kernOff && before?.type === "glyph" && after?.type === "glyph" && (
-          <span>{spacingLocked ? `${t("Spacing locked")} · ` : ""}{before.kernLeft ? t("Kerning {value} ({pair}) · Alt+←/→", { value: before.kern, pair: `${before.kernLeft} | ${before.kernRight}` }) : t("No kerning · Alt+←/→ to kern")}</span>
-        )}
-      </footer>
+          <div className="text-preview-word">{large && strip(large, panelSize * 2.5)}</div>
+        </section>
+      )}
       </div>
       <aside className="text-inspector words-panel" aria-label={t("Spacing")}>
+        <p className="k-caption muted words-status" role="status">{flash ? flash
+          : shapeOn ? null
+          : previewing ? t("Previewing an interpolated location · spacing edits are paused: choose “Current master” to edit")
+          : !vertical && kernOff ? t("Kerning preview off · kerning shortcuts are off")
+          : spacingLocked ? t("Spacing locked") : null}</p>
         {shapeOn ? (
           <p className="k-body muted">{t("Feature preview · spacing edits are paused: turn off Shape preview to edit")}</p>
         ) : !current ? (

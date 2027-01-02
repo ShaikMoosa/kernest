@@ -15,12 +15,16 @@ export async function prepareSpace(invoke) {
   ]) {
     await invoke("update_layer", { glyph, masterId, width, paths, components: null, together: false });
   }
-  for (const [left, right, value] of [["T", "o", -60], ["L", "T", -80], ["A", "V", -90], ["V", "A", -90], ["T", "A", -70], ["L", "V", -75], ["F", "A", -45], ["r", "o", -8]]) {
+  for (const [left, right, value] of [["L", "T", -80], ["A", "V", -90], ["V", "A", -90], ["T", "A", -70], ["L", "V", -75], ["F", "A", -45], ["r", "o", -8]]) {
     await invoke("set_kerning_pair", { masterId, left, right, value, direction: "ltr" });
   }
-  for (const [glyph, group] of [["H", "H"], ["I", "H"], ["O", "O"], ["h", "n"], ["m", "n"], ["n", "n"], ["A", "A"], ["T", "T"], ["V", "V"]]) {
+  for (const [glyph, group] of [["H", "H"], ["I", "H"], ["O", "O"], ["h", "n"], ["m", "n"], ["n", "n"], ["o", "o"], ["u", "u"], ["A", "A"], ["T", "T"], ["V", "V"]]) {
     await invoke("set_glyph_groups", { glyph, leftGroup: group, rightGroup: group });
   }
+  // By the groups, so the panel offers "Apply to" for it as drawn. The sample has the pair glyph
+  // to glyph, which would read as an exception.
+  await invoke("set_kerning_pair", { masterId, left: "T", right: "o", value: 0, direction: "ltr" });
+  await invoke("set_glyph_kerning", { masterId, left: "T", right: "o", mode: "group", value: -60, direction: "ltr" });
 }
 
 /** Three recent fonts with their letters, as Home shows them. The page reloads. */

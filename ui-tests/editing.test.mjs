@@ -7,7 +7,8 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch } from "./app.mjs";
-import { openSample, SCREENS } from "./screens.mjs";
+import { openSample, refresh, SCREENS } from "./screens.mjs";
+import { prepareSpace } from "./app-sample.mjs";
 
 /** Waits until `check` passes; edits reach the font a moment after the gesture. */
 import { prepareDraw } from "./draw-sample.mjs";
@@ -2453,5 +2454,37 @@ test("Masters' list keeps its master on an intermediate layer", { timeout: 360_0
   assert.deepEqual((await list.getByRole("list", { name: "Masters" }).locator('[aria-current="true"]').allInnerTexts()).map((s) => s.split("\n")[0]), ["Regular"]);
   assert.equal(await list.getByRole("button", { name: "Show Regular" }).isDisabled(), true);
   assert.equal(await list.getByRole("button", { name: "Open h", exact: true }).count(), 1);
+  assert.deepEqual(app.errors, []);
+});
+
+test("Space words reads as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await prepareSpace(app.invoke);
+  await refresh(page);
+  await page.locator(".workspace-bar").getByRole("button", { name: "Space", exact: true }).click();
+  await page.locator("input.text-input:visible").fill("Toulon");
+  const words = page.locator(".textview:visible");
+  await words.locator(".text-canvas svg").waitFor();
+  assert.equal(await page.locator(".text-status").count(), 0);
+  assert.equal(await page.locator(".text-tip").count(), 0);
+  // Icons only; the name stays as the button's label.
+  const move = words.getByRole("button", { name: "Select", exact: true });
+  assert.equal((await move.innerText()).trim(), "");
+  // The preview strip has no head: a row for each style, and the word large.
+  assert.equal(await words.locator(".text-preview-head").count(), 0);
+  await words.locator(".text-preview-word svg").waitFor();
+  // The Glyphs list and the preview strip moved into Options, not away.
+  assert.equal(await page.locator(".space-bar").getByRole("button", { name: "Glyphs", exact: true }).count(), 0);
+  await page.locator(".space-bar").getByRole("button", { name: "Options" }).click();
+  await page.locator(".text-options").getByRole("button", { name: "Glyphs", exact: true }).waitFor();
+  await page.locator(".text-options").getByRole("checkbox", { name: "Preview strip" }).uncheck();
+  assert.equal(await words.locator(".text-preview-panel").count(), 0);
+  // What the status line said when kerning is off is still said, beside the pair.
+  await page.locator(".text-options").getByRole("combobox", { name: "Kerning preview" }).selectOption({ label: "No kerning" });
+  await page.locator(".words-panel .words-status", { hasText: "Kerning preview off" }).waitFor();
   assert.deepEqual(app.errors, []);
 });

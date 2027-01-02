@@ -25,7 +25,7 @@ const view = (page, name) => page.getByRole("button", { name, exact: true }).fir
 const at = { empty: [300, 450], nTopRight: [834, 323] };
 
 /** The app doesn't watch for changes made behind its back; Undo then Redo reloads it. */
-async function refresh(page) {
+export async function refresh(page) {
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Control+y");
   await page.waitForTimeout(500);

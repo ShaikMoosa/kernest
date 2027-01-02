@@ -3737,3 +3737,23 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 .colour-section .colour-swatch { width: 32px; height: 32px; }
 .colour-wide { width: 100%; justify-content: center; }
 .compare-side .masters-switch .segment { padding-inline: 8px; }
+
+/* Space words, as its artboard draws it. */
+.edit-toolbar.is-icons .tool-label { display: none; } .edit-toolbar.is-icons .tool-main { min-width: 36px; width: 36px; padding-inline: 0; }
+.words-status:empty { display: none; }
+.words-panel .info-field { flex-direction: row; align-items: center; gap: var(--k-space-6); min-height: 28px; padding-inline: var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-subtle); }
+.words-panel .info-field .metric-input { flex: 1; min-width: 0; height: 28px; border-color: transparent; background: transparent; text-align: start; }
+.words-panel .info-field .metric-input:focus { border-color: var(--k-border-focus); }
+.words-panel .info-field > .k-caption { white-space: nowrap; }
+.words-head .info-field { width: 110px; flex: none; }
+.pairs-check ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--k-space-4); }
+.pairs-check li { display: flex; align-items: center; gap: var(--k-space-8); padding: var(--k-space-4) var(--k-space-8); border-radius: var(--k-radius-md); }
+.pairs-check li.is-next { background: var(--k-bg-selected); }
+.pairs-check li .list-item { flex: 1; min-width: 0; display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: var(--k-space-8); align-items: center; height: auto; padding: 0; background: transparent; text-align: start; }
+.pairs-check li .list-item svg { grid-row: span 2; width: 48px; height: 32px; }
+.pairs-check li .list-meta { margin: 0; }
+.pairs-check-foot { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--k-space-8); }
+.text-preview-panel { flex-direction: row; align-items: center; min-height: 112px; }
+.text-preview-panel .text-preview-rows { flex: none; max-width: 45%; padding: var(--k-space-12) var(--k-space-16); }
+.text-preview-word { flex: 1; min-width: 0; overflow: auto; display: flex; justify-content: center; padding: var(--k-space-8) var(--k-space-16); }
+.text-preview-word svg { fill: var(--k-text-on-inverse); flex: none; }

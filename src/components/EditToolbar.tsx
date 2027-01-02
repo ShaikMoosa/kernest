@@ -64,6 +64,8 @@ const svg = (icon: ReactNode, size = 18) => (
 interface Entry { key: string; label: string; shortcut: string; icon: ReactNode; checked: boolean; pick: () => void }
 
 interface ToolbarProps {
+  /** Space draws the bar without names under the icons. */
+  iconsOnly?: boolean;
   tool: Tool;
   selectShape: SelectShape;
   preset: Preset;
@@ -87,7 +89,7 @@ interface ToolbarProps {
   extra: ReactNode;
 }
 
-export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, onAdd, onText, hasTtHints, hasCurves, pluginTools = [], pluginTool, onPluginTool, extra }: ToolbarProps) {
+export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, onAdd, onText, hasTtHints, hasCurves, pluginTools = [], pluginTool, onPluginTool, extra, iconsOnly }: ToolbarProps) {
   const [open, setOpen] = useState<string | null>(null);
   const simple = useSimpleMode();
   const lasso = selectShape === "lasso";
@@ -118,7 +120,7 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
     hold.current.timer = window.setTimeout(() => { hold.current.held = true; setOpen(id); }, HOLD_MS);
   };
   return (
-    <div className="edit-toolbar" role="toolbar" aria-label={t("Tools")}>
+    <div className={`edit-toolbar${iconsOnly ? " is-icons" : ""}`} role="toolbar" aria-label={t("Tools")}>
       {open && <span className="tool-menu-scrim" onPointerDown={() => setOpen(null)} />}
       {groups.map((g) => {
         const active = g.entries.find((e) => e.checked);
