@@ -3764,3 +3764,22 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 .pairs-panel .pairs-block > .segmented .segment { flex: 1 1 auto; }
 .kern-search, .groups-screen .search { background: var(--k-bg-subtle); border-color: transparent; }
 .select.is-button { appearance: none; width: auto; text-align: center; cursor: pointer; }
+
+/* Export and "Your font is ready", as their artboards draw them. */
+.exs-uses > h2, .exs-main header h2 { font-size: 20px; line-height: 28px; }
+.exs-tag { padding: 1px 6px; border-radius: var(--k-radius-sm); background: var(--k-bg-subtle); }
+.exs-use.is-selected .exs-tag { background: transparent; color: var(--k-text-accent); }
+.exs-more > summary { display: flex; align-items: center; gap: var(--k-space-8); list-style: none; }
+.exs-more > summary::before { content: "›"; color: var(--k-text-muted); }
+.exs-more[open] > summary::before { content: "⌄"; }
+.exs-more > summary > .muted { margin-inline-start: auto; }
+[dir="rtl"] .exs-more > summary::before { content: "‹"; }
+.rdy-head.exs-card { flex-direction: row; padding: var(--k-space-24); }
+.rdy-cards > section { align-items: stretch; }
+.rdy-more { position: relative; }
+.rdy-more > summary { list-style: none; cursor: pointer; }
+.rdy-more[open] > button { position: absolute; top: calc(100% + 4px); inset-inline-end: 0; z-index: 5; white-space: nowrap; }
+.rdy-sizes .segmented { min-width: 220px; margin: 0; }
+.rdy-sizes .segmented .segment { flex: 1; }
+.rdy-head h2 { font-size: 20px; line-height: 28px; }
+.export-screen.rdy { background: var(--k-editor-canvas); }

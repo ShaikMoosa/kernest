@@ -2524,3 +2524,36 @@ test("Groups, Pairs and Preview read as drawn", { timeout: 180_000 }, async (t) 
   await page.getByRole("combobox", { name: "Blur strength" }).waitFor();
   assert.deepEqual(app.errors, []);
 });
+
+test("Export reads as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await page.getByRole("button", { name: "Export", exact: true }).first().click();
+  const screen = page.locator(".export-screen:visible");
+  await screen.locator(".export-folder input").fill(app.exportDir);
+  const inBrowser = screen.getByRole("button", { name: "Preview in browser" });
+  assert.equal(await inBrowser.isVisible(), false);
+  const more = screen.locator(".exs-more", { hasText: "More options" });
+  assert.match(await more.locator("summary").innerText(), /AFM, folders/);
+  assert.match(await screen.locator(".exs-more summary", { hasText: "Send to Adobe apps" }).innerText(), /needs admin rights/);
+  assert.equal(await screen.locator(".exs-will .k-caption").count(), 0);
+  assert.equal(await screen.locator(".exs-will > [title]").count() >= 1, true, "the explanations are tooltips");
+  await more.locator("summary").click();
+  await inBrowser.waitFor();
+
+  await screen.getByRole("switch", { name: "Show the folder" }).setChecked(false);
+  await screen.getByRole("switch", { name: "Install it for me" }).setChecked(false);
+  await screen.getByRole("button", { name: /^Export \d+ files?$/ }).click();
+  await page.getByRole("heading", { name: "Your font is ready" }).waitFor({ timeout: 60_000 });
+  const ready = page.locator(".rdy:visible");
+  assert.equal(await ready.getByRole("button", { name: "Check font" }).isVisible(), false);
+  await ready.getByRole("button", { name: "Back to Export" }).waitFor();
+  await ready.locator(".rdy-more summary").click();
+  await ready.getByRole("button", { name: "Check font" }).waitFor();
+  assert.equal(await ready.locator(".rdy-head.exs-card").count(), 1);
+  assert.equal(await ready.getByRole("radiogroup", { name: "Background" }).or(ready.locator(".rdy-sizes .segmented")).count(), 1);
+  assert.deepEqual(app.errors, []);
+});
