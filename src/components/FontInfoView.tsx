@@ -68,7 +68,7 @@ function ScopeFields({ filter, label, onChange }: { filter: string; label: strin
 const fmtCoord = (v: number) => String(Math.round(v * 100) / 100);
 
 /** One palette colour: a swatch that opens the colour picker, and the #rrggbbaa text. */
-function ColorCell({ value, label, onCommit }: { value: string; label: string; onCommit: (v: string) => unknown }) {
+function ColorCell({ value, label, tag, onCommit }: { value: string; label: string; tag?: string; onCommit: (v: string) => unknown }) {
   const ref = useRef<HTMLInputElement>(null);
   const alpha = value.length === 9 ? value.slice(7) : "ff";
   // The native "change" event fires once the picker closes (React's onChange fires while dragging).
@@ -82,11 +82,14 @@ function ColorCell({ value, label, onCommit }: { value: string; label: string; o
   return (
     <span className="color-cell">
       <input ref={ref} type="color" className="color-swatch" aria-label={label} defaultValue={value.slice(0, 7)} key={value} />
-      <Field label={label} value={value} width={96} numeric={false} onCommit={(v) => {
-        const hex = v.trim().toLowerCase();
-        if (!/^#([0-9a-f]{6}|[0-9a-f]{8})$/.test(hex)) { report(label); return false; }
-        return onCommit(hex);
-      }} />
+      <span className={tag ? "fp-field" : undefined}>
+        {tag && <span className="k-caption muted" aria-hidden="true">{tag}</span>}
+        <Field label={label} value={value} width={96} numeric={false} onCommit={(v) => {
+          const hex = v.trim().toLowerCase();
+          if (!/^#([0-9a-f]{6}|[0-9a-f]{8})$/.test(hex)) { report(label); return false; }
+          return onCommit(hex);
+        }} />
+      </span>
     </span>
   );
 }
@@ -422,6 +425,8 @@ interface Props {
   onError: (e: unknown) => void;
   onGenerateInstances: () => void;
   onImportFeatures: () => void;
+  /** Goes to where letters are picked and coloured. */
+  onAddColour: () => void;
   /** The font's glyphs in the shown master, for the colour samples. */
   glyphs: GlyphSummary[];
 }
@@ -763,7 +768,7 @@ function TtSettings({ params, masters, onSave }: { params: CustomParameter[]; ma
   );
 }
 
-export function FontInfoView({ version: fontVersion, onScreen = true, group, onGroup: setGroup, asked, askedFind, onFound, onChanged, onError, onGenerateInstances, onImportFeatures, glyphs }: Props) {
+export function FontInfoView({ version: fontVersion, onScreen = true, group, onGroup: setGroup, asked, askedFind, onFound, onChanged, onError, onGenerateInstances, onImportFeatures, onAddColour, glyphs }: Props) {
   const version = useShownVersion(fontVersion, onScreen);
   const simple = useSimpleMode();
   const [picked, setPicked] = useState(0);
@@ -1952,7 +1957,13 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
         </section>
 
         <ColoursPage info={info} glyphs={glyphs} onSave={(palettes) => apply(() => backend.setPalettes(palettes))} perMaster={perMaster}
-            cell={(value, label, onCommit) => <ColorCell value={value} label={label} onCommit={onCommit} />} />
+            onPerMaster={async (on) => {
+              for (const m of info.masters) {
+                if (!(await apply(() => backend.setMasterPalettes(m.id, on ? info.palettes.map((p) => [...p]) : null)))) return;
+              }
+            }}
+            onParameters={(list) => apply(() => backend.setCustomParameters(list))} onAddColour={onAddColour}
+            cell={(value, label, onCommit) => <ColorCell value={value} label={label} tag={t("Hex")} onCommit={onCommit} />} />
       </div>
       <div className="fp-slot" ref={setSlot} />
     </div>

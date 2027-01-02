@@ -1648,3 +1648,58 @@ test("Features is laid out as drawn", async () => {
     await app.close();
   }
 });
+
+test("Colour palettes is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    await fontNav(page, "Colour palettes");
+    const main = page.locator(".fc-page");
+    const panel = page.locator(".fs-side:visible");
+    const font = () => app.invoke("font_info");
+    await main.locator(".fc-palette").first().waitFor();
+    assert.deepEqual(await main.locator("h3:visible").allInnerTexts(), ["Normal", "Dark", "Letters with colour", "Contrast", "Where colour works"]);
+    for (const name of ["Colour", "Palette", "Add colour to more letters"]) await main.getByRole("button", { name, exact: true }).waitFor();
+    assert.deepEqual(await main.locator(".fc-tile title").allTextContents(), ["I", "L", "T"]);
+    const check = main.locator(".fc-checks li", { hasText: "Yellow on white" }).first();
+    assert.match(await check.innerText(), /Hard to read/);
+    await main.locator(".fc-checks li", { hasText: "Good" }).first().waitFor();
+    for (const text of ["Browsers", "Office on Windows", "Everywhere else"]) await main.getByText(text, { exact: true }).waitFor();
+
+    await main.getByRole("button", { name: "More for Dark" }).click();
+    for (const name of ["On white", "On dark", "Remove palette"]) await page.getByRole("menuitem", { name, exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+
+    assert.equal(await panel.locator("h3").innerText(), "Yellow");
+    await panel.getByText("colour 1", { exact: true }).waitFor();
+    assert.deepEqual(await panel.locator("h4:visible").allInnerTexts(), ["Colour", "Used by", "Per master"]);
+    await panel.getByText("Changing it updates these letters.").waitFor();
+    await panel.getByRole("slider", { name: "Fade" }).waitFor();
+
+    // A hex that isn't one is refused and the colour kept.
+    const hex = panel.locator(".metric-input[aria-label='Colour 1']");
+    await hex.fill("gold");
+    await hex.press("Enter");
+    await eventually(async () => assert.equal(await hex.inputValue(), "#f5b301"));
+
+    const each = panel.getByRole("switch", { name: "Different colour in each master" });
+    await each.click();
+    await eventually(async () => assert.equal(Object.keys((await font()).masterPalettes).length, 2));
+    await each.click();
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await eventually(async () => assert.equal(Object.keys((await font()).masterPalettes).length, 0));
+
+    await panel.getByText("Expert", { exact: true }).click();
+    await panel.getByRole("switch", { name: "SVG colour as well" }).click();
+    await eventually(async () => assert.deepEqual((await font()).customParameters.filter((p) => p.name === "Color Layers to SVG").map((p) => p.value), ["1"]));
+    await panel.getByRole("button", { name: "Remove colour 1" }).waitFor();
+
+    await main.getByRole("button", { name: "Add colour to more letters" }).click();
+    await page.locator(".fc-page").waitFor({ state: "hidden" });
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

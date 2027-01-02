@@ -2597,7 +2597,7 @@ export default function App() {
           {tabs.map((id) => (
             <div key={id} className="tab-panel" hidden={active !== id || comparing}>
               {id === "info" ? (
-                <FontInfoView version={docVersion} onScreen={active === id && !comparing} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} askedFind={infoFind} onFound={setInfoFind} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} onImportFeatures={importFeatures} glyphs={font.glyphs} />
+                <FontInfoView version={docVersion} onScreen={active === id && !comparing} group={infoGroup} onGroup={setInfoGroup} asked={infoAsked} askedFind={infoFind} onFound={setInfoFind} onChanged={onStructureChanged} onError={fail} onGenerateInstances={generateInstances} onImportFeatures={importFeatures} onAddColour={() => openWorkspace("glyphs")} glyphs={font.glyphs} />
               ) : id === "export" ? (
                 <ExportScreen key={font.path ?? font.familyName} fontPath={font.path} version={docVersion} masterId={font.masterId} visible={active === id && !comparing} onChanged={onStructureChanged}
                   onExported={() => recordMilestone("exported")} onFontInfo={() => openTab("info")} onGlyph={openGlyph} onExportUfo={() => setExportingUfo(true)} onSaveGlyphs={() => { saveAsGlyphs(); }}
