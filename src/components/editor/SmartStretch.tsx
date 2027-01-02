@@ -273,7 +273,7 @@ export function SmartStretchSummary({ glyph, stretch, shapes, onShape }: { glyph
       <ul className="stretch-summary">
         {shapes.map((shape, i) => (
           <li key={i}>
-            <button type="button" className="list-item" onClick={() => onShape(i)}>
+            <button type="button" className="list-item" aria-label={shape} onClick={() => onShape(i)}>
               <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M7 6h14l-4 12H3z" /></svg> <bdi>{shape}</bdi></span>
             </button>
           </li>

@@ -4691,9 +4691,14 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         ) : <>
         {showInfo && <><header className="inspector-head is-one-line">
           {renaming !== null && renaming === namedPath
-            ? <ShapeName autoFocus name={paths[namedPath].name ?? ""} placeholder={t("Path {n}", { n: namedPath + 1 })} disabled={!!layer.glyphLocked}
+            ? <ShapeName takeFocus name={paths[namedPath].name ?? ""} placeholder={t("Path {n}", { n: namedPath + 1 })} disabled={!!layer.glyphLocked}
                 onRename={(name) => renamePath(namedPath, name)} onDone={() => setRenaming(null)} />
-            : <h2 className="k-title" title={namedPath !== null ? t("Double-click to rename") : undefined} onDoubleClick={() => { if (namedPath !== null && !layer.glyphLocked) setRenaming(namedPath); }}><bdi>{colourPaint ? colourName : namedPath !== null ? paths[namedPath].name || t("Path {n}", { n: namedPath + 1 }) : pointMode ? tn(selection.size, "{n} point", "{n} points") : hasSelection ? selectionTitle : layer.glyph}</bdi></h2>}
+            : <h2 className="k-title">{namedPath !== null && !colourPaint
+                ? <button type="button" className="title-rename" title={t("Double-click to rename")}
+                    onDoubleClick={() => { if (!layer.glyphLocked) setRenaming(namedPath); }}
+                    onKeyDown={(e) => { if ((e.key === "F2" || e.key === "Enter") && !layer.glyphLocked) { e.preventDefault(); setRenaming(namedPath); } }}>
+                    <bdi>{paths[namedPath].name || t("Path {n}", { n: namedPath + 1 })}</bdi></button>
+                : <bdi>{colourPaint ? colourName : pointMode ? tn(selection.size, "{n} point", "{n} points") : hasSelection ? selectionTitle : layer.glyph}</bdi>}</h2>}
           <span className="k-caption muted">{colourPaint ? t("colour layer {n} of {total}", { n: colourNumber, total: layer.colorLayers?.length ?? 0 }) : namedPath !== null ? t("path in {glyph}", { glyph: layer.glyph }) : oneComp ? t("part in {glyph}", { glyph: layer.glyph }) : pointShape ? t("on the {shape} of {glyph}", { shape: pointShape.toLocaleLowerCase(), glyph: layer.glyph }) : hasSelection ? t("in {glyph}", { glyph: layer.glyph }) : [layer.unicode ? `U+${layer.unicode}` : t("unencoded"), nothing && t("nothing selected")].filter(Boolean).join(" · ")}</span>
         </header>
         {!colourPaint && !editingBackground && changesGoTo}

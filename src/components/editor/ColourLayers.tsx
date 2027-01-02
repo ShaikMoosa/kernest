@@ -62,7 +62,7 @@ export function ColourLayers({ layer, current, hidden, locked, onHide, onPick, o
             <Fragment key={l.key}>
             <li className={l.key === current ? "is-selected" : undefined}>
               {renaming === l.key ? (
-                <ShapeName autoFocus name={l.name} placeholder={t("Colour {n}", { n })} label={t("Layer name")} disabled={locked}
+                <ShapeName takeFocus name={l.name} placeholder={t("Colour {n}", { n })} label={t("Layer name")} disabled={locked}
                   onRename={(next) => onRename(l.key, next)} onDone={() => onRenaming(null)} />
               ) : (
               <button type="button" className="colour-layer" aria-pressed={l.key === current} draggable={!locked} title={t("Double-click to rename")}

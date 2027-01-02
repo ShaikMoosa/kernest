@@ -19,7 +19,7 @@ test("Same as names the closest relative", () => {
 });
 
 test("In a word uses only letters the font has drawn", () => {
-  const drawn = new Set([..."humornoHO"]);
+  const drawn = new Set("humornoHO");
   assert.equal(wordWith("n", drawn), "noon");
   assert.equal(wordWith("m", drawn), "humour");
   assert.equal(wordWith("H", drawn), "HOH");

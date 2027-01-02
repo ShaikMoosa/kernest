@@ -28,7 +28,7 @@ export function TextGlyphList({ masterId, version, current, onPick, title, brows
   const [query, setQuery] = useState("");
   /** "" for all, "c:" and a category, or "f:" and a saved filter's name. */
   const [set, setSet] = useState("");
-  const [matched, setMatched] = useState<ReadonlySet<string> | null>(null);
+  const [found, setFound] = useState<ReadonlySet<string> | null>(null);
   const [view, setView] = useState(() => (localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid"));
   const grid = !!browse && view === "grid";
   const pickView = (next: "grid" | "list") => { setView(next); localStorage.setItem(VIEW_KEY, next); };
@@ -49,13 +49,14 @@ export function TextGlyphList({ masterId, version, current, onPick, title, brows
     const later = setTimeout(() => { backend.fontView(masterId).then((view) => { if (live) { setGlyphs(view.glyphs); setFilters(view.filters); } }, () => {}); }, 400);
     return () => { live = false; clearTimeout(later); };
   }, [masterId, version]);
+  const filter = set.startsWith("f:") ? filters.find((x) => x.name === set.slice(2)) : undefined;
   useEffect(() => {
-    const f = set.startsWith("f:") ? filters.find((x) => x.name === set.slice(2)) : undefined;
-    if (!f) { setMatched(null); return; }
+    if (!filter) return;
     let live = true;
-    backend.evaluateFilter(f).then((names) => { if (live) setMatched(new Set(names)); }, () => { if (live) setMatched(new Set()); });
+    backend.evaluateFilter(filter).then((names) => { if (live) setFound(new Set(names)); }, () => { if (live) setFound(new Set()); });
     return () => { live = false; };
-  }, [set, filters, glyphs]);
+  }, [filter, glyphs]);
+  const matched = filter ? found : null;
   const categories = useMemo(() => [...new Set(glyphs.map((g) => g.category))].filter(Boolean).sort(), [glyphs]);
   const inSet = useMemo(() => {
     const picked = set.startsWith("c:") ? glyphs.filter((g) => g.category === set.slice(2)) : matched ? glyphs.filter((g) => matched.has(g.name)) : glyphs;

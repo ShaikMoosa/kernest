@@ -2178,6 +2178,7 @@ html.is-reordering, html.is-reordering * { cursor: grabbing !important; }
 .edit-sidebar .inspector-head.is-one-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--k-space-8); padding-block: 10px; }
 .edit-sidebar .inspector-head.is-one-line h2 { font: 600 14px/20px var(--k-font-ui); min-width: 0; }
 .edit-sidebar .inspector-head.is-one-line .shape-name-field { flex: 1; }
+.title-rename { display: block; max-width: 100%; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: start; cursor: text; }
 .changes-go-to { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--k-space-8); padding: 0 var(--k-space-12) var(--k-space-8); border-bottom: 1px solid var(--k-border-default); }
 .edit-sidebar .inspector-head.is-one-line:has(+ .changes-go-to) { border-bottom: 0; }
 .changes-go-to > span { white-space: nowrap; }
