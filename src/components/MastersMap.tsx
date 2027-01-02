@@ -252,6 +252,7 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChan
         {across && (
           <>
             <div className="map-plot">
+              {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an SVG drawing can't be a fieldset */}
               <svg viewBox="0 0 780 455" direction="ltr" role="group" aria-label={t("Map of masters and styles")}
                 onPointerDown={(e) => { e.preventDefault(); dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.querySelector<SVGElement>(".map-dot")?.focus(); moveTo(e); }}
                 onPointerMove={(e) => { if (dragging.current) moveTo(e); }}
@@ -278,6 +279,7 @@ export function MastersMap({ version, names, glyph, onSwitch, onSettings, onChan
                     </g>
                   );
                 })}
+                {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a handle inside an SVG drawing can't be an input */}
                 <circle cx={dot.x} cy={dot.y} r={12} className="map-dot" tabIndex={0} role="slider" aria-label={t("Preview place")}
                   aria-valuemin={across.min} aria-valuemax={across.max} aria-valuenow={rounded(across, value(place, across))} aria-valuetext={figures(place)} onKeyDown={nudge} />
                 <rect x={dot.x - (figures(place).length * 3.5 + 12)} y={dot.y - 36} width={figures(place).length * 7 + 24} height={20} rx={5} className="map-dot-badge" />

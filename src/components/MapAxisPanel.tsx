@@ -96,12 +96,14 @@ export function MapAxisPanel({ axis, onSave, onExpert }: {
       </section>
       <section>
         <h3 className="k-label">{t("How it feels")}</h3>
+        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an SVG drawing can't be a fieldset */}
         <svg className="map-curve" direction="ltr" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={t("{name} curve", { name: axis.name })}
           onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.querySelector<SVGElement>(".map-curve-handle")?.focus(); setDrag(fromPointer(e)); }}
           onPointerMove={(e) => { if (drag !== null && e.buttons) setDrag(fromPointer(e)); }}
           onPointerUp={() => { if (drag !== null) commit(drag); }} onPointerCancel={() => setDrag(null)}>
           <path d={`M${PAD} ${H - PAD}H${W - PAD}V${PAD}`} className="map-curve-frame" />
           <path d={shown.map(([u, d], i) => `${i ? "L" : "M"}${x(u)} ${y(d)}`).join("")} className="map-curve-line" />
+          {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a handle inside an SVG drawing can't be an input */}
           <circle cx={x(at)} cy={y(value)} r={6} className="map-curve-handle" tabIndex={0} role="slider" aria-label={t("Design value at {n}", { n: at })} aria-orientation="vertical" aria-valuemin={low} aria-valuemax={high} aria-valuenow={value}
             onKeyDown={(e) => {
               const by = e.key === "ArrowUp" || e.key === "ArrowRight" ? 1 : e.key === "ArrowDown" || e.key === "ArrowLeft" ? -1 : 0;
