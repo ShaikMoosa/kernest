@@ -5038,4 +5038,7 @@ export const es: Dict = {
   "Line up handles": "Alinear manejadores",
   "Line up handles in {name}": "Alinear manejadores en {name}",
   "There is no kink to line up.": "No hay ningún quiebro que alinear.",
+  "{who}: a stroke gets thinner near {x}, {y} on path {n} halfway to {ref}": "{who}: un trazo se adelgaza cerca de {x}, {y} en el trazado {n} a medio camino de {ref}",
+  "A stroke gets thinner in the middle": "Un trazo se adelgaza en los pesos intermedios",
+  "a stroke gets thinner in between": "un trazo se adelgaza en medio",
 };

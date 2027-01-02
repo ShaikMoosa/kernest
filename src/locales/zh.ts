@@ -4874,4 +4874,7 @@ export const zh: Dict = {
   "Line up handles": "对齐控制柄",
   "Line up handles in {name}": "对齐 {name} 中的控制柄",
   "There is no kink to line up.": "没有需要对齐的折角。",
+  "{who}: a stroke gets thinner near {x}, {y} on path {n} halfway to {ref}": "{who}：到 {ref} 的中间处，路径 {n} 在 {x}, {y} 附近的笔画变细",
+  "A stroke gets thinner in the middle": "中间状态时有笔画变细",
+  "a stroke gets thinner in between": "中间有笔画变细",
 };

@@ -485,6 +485,7 @@ export const ENGINE_MESSAGES = [
   "{who}: path {n} starts at a different point than in {ref}",
   "{who}: path {n} looks like path {m} of {ref}; the paths may be in a different order",
   "{who}: a kink appears near {x}, {y} on path {n} when interpolating with {ref}",
+  "{who}: a stroke gets thinner near {x}, {y} on path {n} halfway to {ref}",
   "{n} glyph{s} may not interpolate cleanly ({list}). See Interpolation warnings in the Glyphs tab.",
   "This glyph's masters can't be interpolated yet; make them compatible first.",
   "Fixing would make the masters incompatible; fix this glyph by hand.",

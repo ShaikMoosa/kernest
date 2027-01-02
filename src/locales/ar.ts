@@ -5228,4 +5228,7 @@ export const ar: Dict = {
   "Line up handles": "محاذاة المقابض",
   "Line up handles in {name}": "محاذاة المقابض في {name}",
   "There is no kink to line up.": "لا يوجد انكسار لمحاذاته.",
+  "{who}: a stroke gets thinner near {x}, {y} on path {n} halfway to {ref}": "{who}: تصبح إحدى الضربات أنحف قرب {x}, {y} في المسار {n} في منتصف الطريق إلى {ref}",
+  "A stroke gets thinner in the middle": "إحدى الضربات تصبح أنحف في الوسط",
+  "a stroke gets thinner in between": "إحدى الضربات تصبح أنحف في الوسط",
 };

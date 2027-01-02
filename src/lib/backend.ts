@@ -3078,7 +3078,7 @@ export interface MasterFigures {
 /** A glyph whose masters don't match, with the first thing wrong and whether it can be repaired. */
 export interface Mismatch {
   glyph: string;
-  kind: "order" | "points" | "start" | "direction" | "kink" | "other";
+  kind: "order" | "points" | "start" | "direction" | "kink" | "thin" | "other";
   /** The engine's own sentence, for what has no shorter wording. */
   message: string;
   /** The master that differs, and the one it differs from. */

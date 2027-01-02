@@ -14,7 +14,7 @@
 //! the designer.
 
 use crate::interpolate::{check_glyph, default_master};
-use crate::model::{Font, Layer, Node, Path, Shape};
+use crate::model::{Font, Layer, Node, NodeKind, Path, Shape};
 use crate::pathops;
 
 type R<T> = Result<T, String>;
@@ -31,6 +31,9 @@ pub enum Finding {
     /// A smooth point of `path` bends between the masters, near (x, y) in the
     /// default master.
     Kink { path: usize, x: f64, y: f64 },
+    /// A stroke is thinner halfway between the masters than in either, near (x, y)
+    /// on `path` of the default master.
+    Thins { path: usize, x: f64, y: f64 },
 }
 
 /// What kind of thing is wrong with a glyph's masters.
@@ -42,6 +45,7 @@ pub enum Kind {
     Start,
     Direction,
     Kink,
+    Thin,
     Other,
 }
 
@@ -386,7 +390,7 @@ pub fn problem(font: &Font, glyph: &str) -> Option<Problem> {
         })
         .collect();
     // Stable, so the order stays otherwise.
-    all.sort_by_key(|(f, ..)| matches!(f, Finding::Kink { .. }));
+    all.sort_by_key(|(f, ..)| matches!(f, Finding::Kink { .. } | Finding::Thins { .. }));
     let (first, key, who) = all.into_iter().next()?;
     let (message, _) = first_warning(font, glyph)?;
     let kind = match first {
@@ -394,9 +398,10 @@ pub fn problem(font: &Font, glyph: &str) -> Option<Problem> {
         Finding::StartPoint { .. } => Kind::Start,
         Finding::Order { .. } => Kind::Order,
         Finding::Kink { .. } => Kind::Kink,
+        Finding::Thins { .. } => Kind::Thin,
     };
     let mut out = blank(kind, message, who);
-    out.fixable = kind != Kind::Kink;
+    out.fixable = !matches!(kind, Kind::Kink | Kind::Thin);
     if kind == Kind::Kink {
         out.near = nearest_style(font, &key);
     }
@@ -666,6 +671,229 @@ fn kinks(a: &Path, b: &Path) -> Vec<usize> {
     out
 }
 
+/// A share of the thinner end: halfway must not be narrower than this.
+const THINNER: f64 = 0.85;
+/// Wider than this share of the em isn't a stroke.
+const STROKE: f64 = 0.3;
+/// The cosine of 30 degrees: an edge turning less than this loses too little to matter.
+const TURNED: f64 = 0.866;
+
+type Point = (f64, f64);
+
+/// A closed path's segments, each as a cubic. `None` for what has no filled edge.
+fn cubics(p: &Path) -> Option<Vec<[Point; 4]>> {
+    if !p.closed || p.mask || p.stroke.is_some() {
+        return None;
+    }
+    let n = p.nodes.len();
+    let start = p.nodes.iter().position(|q| q.on_curve())?;
+    let at = |i: usize| (p.nodes[(start + i) % n].x, p.nodes[(start + i) % n].y);
+    let between = |a: Point, b: Point, t: f64| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+    // A quadratic from `a` to `b` with control `c`, as a cubic.
+    let quad =
+        |a: Point, c: Point, b: Point| [a, between(a, c, 2.0 / 3.0), between(b, c, 2.0 / 3.0), b];
+    let mut out = Vec::new();
+    let mut from = at(0);
+    let mut handles: Vec<Point> = Vec::new();
+    for i in 1..=n {
+        let node = &p.nodes[(start + i) % n];
+        if !node.on_curve() {
+            handles.push(at(i));
+            continue;
+        }
+        let to = at(i);
+        match (node.kind, handles.as_slice()) {
+            (_, []) => out.push([
+                from,
+                between(from, to, 1.0 / 3.0),
+                between(from, to, 2.0 / 3.0),
+                to,
+            ]),
+            (NodeKind::Curve, &[a, b]) => out.push([from, a, b, to]),
+            (_, controls) => {
+                let mut a = from;
+                for (k, &c) in controls.iter().enumerate() {
+                    let b = match controls.get(k + 1) {
+                        Some(&next) => between(c, next, 0.5),
+                        None => to,
+                    };
+                    out.push(quad(a, c, b));
+                    a = b;
+                }
+            }
+        }
+        handles.clear();
+        from = to;
+    }
+    Some(out)
+}
+
+fn on_cubic([a, b, c, d]: &[Point; 4], t: f64) -> Point {
+    let u = 1.0 - t;
+    let k = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
+    (
+        k[0] * a.0 + k[1] * b.0 + k[2] * c.0 + k[3] * d.0,
+        k[0] * a.1 + k[1] * b.1 + k[2] * c.1 + k[3] * d.1,
+    )
+}
+
+/// A filled outline as straight edges, overlaps and counters left as they are.
+fn edges(paths: &[Vec<[Point; 4]>]) -> Vec<(Point, Point)> {
+    let mut out = Vec::new();
+    for segment in paths.iter().flatten() {
+        let mut from = segment[0];
+        let straight = cross(segment[0], segment[3], segment[1]).abs() < 1e-6
+            && cross(segment[0], segment[3], segment[2]).abs() < 1e-6;
+        let pieces = if straight { 1 } else { 8 };
+        for i in 1..=pieces {
+            let to = on_cubic(segment, f64::from(i) / f64::from(pieces));
+            out.push((from, to));
+            from = to;
+        }
+    }
+    out
+}
+
+fn cross(a: Point, b: Point, p: Point) -> f64 {
+    (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)
+}
+
+fn winding(edges: &[(Point, Point)], p: Point) -> i32 {
+    edges
+        .iter()
+        .map(|&(a, b)| {
+            if a.1 <= p.1 && b.1 > p.1 && cross(a, b, p) > 0.0 {
+                1
+            } else if b.1 <= p.1 && a.1 > p.1 && cross(a, b, p) < 0.0 {
+                -1
+            } else {
+                0
+            }
+        })
+        .sum()
+}
+
+/// How far the ink goes from a point on its edge along `normal` (either way round,
+/// whichever side is filled), and which side that was. `None` inside an overlap.
+fn thickness(edges: &[(Point, Point)], p: Point, normal: Point) -> Option<(f64, f64)> {
+    const STEP: f64 = 0.5;
+    let off = |s: f64| (p.0 + normal.0 * s, p.1 + normal.1 * s);
+    let side = match (winding(edges, off(STEP)), winding(edges, off(-STEP))) {
+        (w, 0) if w != 0 => 1.0,
+        (0, w) if w != 0 => -1.0,
+        _ => return None,
+    };
+    let dir = (normal.0 * side, normal.1 * side);
+    // Every edge the ray crosses, with the change it makes to the winding.
+    let mut hits: Vec<(f64, i32)> = edges
+        .iter()
+        .filter_map(|&(a, b)| {
+            let (da, db) = (cross(p, (p.0 + dir.0, p.1 + dir.1), a), {
+                cross(p, (p.0 + dir.0, p.1 + dir.1), b)
+            });
+            if (da > 0.0) == (db > 0.0) {
+                return None;
+            }
+            let t = da / (da - db);
+            let at = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+            let s = (at.0 - p.0) * dir.0 + (at.1 - p.1) * dir.1;
+            (s > STEP).then_some((s, if da > 0.0 { 1 } else { -1 }))
+        })
+        .collect();
+    hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut w = winding(edges, off(side * STEP));
+    for (s, change) in hits {
+        w += change;
+        if w == 0 {
+            return Some((s, side));
+        }
+    }
+    None
+}
+
+/// Where a stroke is thinnest halfway between the two layers, compared with the
+/// thinner of the two, when that is a real loss.
+fn thins(reference: &Layer, layer: &Layer, upm: f64) -> Option<Finding> {
+    let outline =
+        |l: &Layer| -> Vec<Vec<[Point; 4]>> { paths(l).iter().filter_map(|p| cubics(p)).collect() };
+    let (a, b) = (outline(reference), outline(layer));
+    let alike = a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| x.len() == y.len());
+    if !alike || a == b {
+        return None;
+    }
+    let mid: Vec<Vec<[Point; 4]>> = a
+        .iter()
+        .zip(&b)
+        .map(|(x, y)| {
+            x.iter()
+                .zip(y)
+                .map(|(s, t)| {
+                    std::array::from_fn(|i| ((s[i].0 + t[i].0) / 2.0, (s[i].1 + t[i].1) / 2.0))
+                })
+                .collect()
+        })
+        .collect();
+    let all = std::cell::OnceCell::new();
+    let paths_in = [&a, &b, &mid];
+    // The point and the unit normal of segment `s` of path `pi` at `t`.
+    let probe = |m: usize, pi: usize, s: usize, t: f64| -> Option<(Point, Point)> {
+        let seg = &paths_in[m][pi][s];
+        let (before, after) = (on_cubic(seg, t - 0.01), on_cubic(seg, t + 0.01));
+        let (dx, dy) = (after.0 - before.0, after.1 - before.1);
+        let len = dx.hypot(dy);
+        (len > 1e-6).then(|| (on_cubic(seg, t), (-dy / len, dx / len)))
+    };
+    let mut worst: Option<(f64, usize, Point)> = None;
+    for (pi, segments) in a.iter().enumerate() {
+        for s in 0..segments.len() {
+            // A point between two segments has one normal only where they run on.
+            let before = (s + segments.len() - 1) % segments.len();
+            let runs_on = match (probe(0, pi, before, 0.99), probe(0, pi, s, 0.01)) {
+                (Some((_, m)), Some((_, n))) => m.0 * n.0 + m.1 * n.1 > 0.99,
+                _ => false,
+            };
+            for t in [0.01, 0.5] {
+                if t < 0.5 && !runs_on {
+                    continue;
+                }
+                // Only an edge that turns can be thinner halfway than at both ends,
+                // and nothing else is worth casting rays for.
+                let turned = match (probe(0, pi, s, t), probe(1, pi, s, t)) {
+                    (Some((_, m)), Some((_, n))) => m.0 * n.0 + m.1 * n.1 < TURNED,
+                    _ => false,
+                };
+                if !turned {
+                    continue;
+                }
+                let measure = |m: usize| {
+                    let (p, n) = probe(m, pi, s, t)?;
+                    let all = all.get_or_init(|| [edges(&a), edges(&b), edges(&mid)]);
+                    thickness(&all[m], p, n)
+                };
+                let (Some((w0, s0)), Some((w1, s1))) = (measure(0), measure(1)) else {
+                    continue;
+                };
+                let thinner = w0.min(w1);
+                if s0 != s1 || w0.max(w1) > STROKE * upm || thinner < 1.0 {
+                    continue;
+                }
+                let Some((half, side)) = measure(2) else {
+                    continue;
+                };
+                let share = half / thinner;
+                if side == s0 && share < THINNER && worst.is_none_or(|(w, ..)| share < w) {
+                    worst = Some((share, pi, on_cubic(&segments[s], t)));
+                }
+            }
+        }
+    }
+    worst.map(|(_, path, (x, y))| Finding::Thins {
+        path,
+        x: x.round(),
+        y: y.round(),
+    })
+}
+
 /// What's wrong with `layer` compared with the default master's `reference`.
 fn findings(reference: &Layer, layer: &Layer) -> Vec<Finding> {
     let (rp, lp) = (paths(reference), paths(layer));
@@ -720,7 +948,11 @@ pub fn analyse(font: &Font, glyph: &str) -> Vec<LayerFindings> {
         .filter_map(|m| g.layer(&m.id).map(|l| (l, m.name.clone())))
         .chain(g.brace_layers().map(|l| (l, l.label().unwrap_or_default())));
     for (layer, who) in others {
-        let f = findings(reference, layer);
+        let mut f = findings(reference, layer);
+        // Strokes are only measured once the points answer to each other.
+        if f.iter().all(|f| matches!(f, Finding::Kink { .. })) {
+            f.extend(thins(reference, layer, f64::from(font.info.units_per_em)));
+        }
         if !f.is_empty() {
             out.push(LayerFindings {
                 key: layer.key().to_string(),
@@ -756,7 +988,7 @@ fn messages(font: &Font, glyph: &str) -> Vec<(bool, String)> {
         .flat_map(|l| {
             let r = reference.clone();
             l.findings.into_iter().map(move |f| {
-                let repairable = !matches!(f, Finding::Kink { .. });
+                let repairable = !matches!(f, Finding::Kink { .. } | Finding::Thins { .. });
                 let message = match f {
                     Finding::Direction { path } => format!(
                         "{}: path {} runs the other way round than in {r}",
@@ -774,6 +1006,11 @@ fn messages(font: &Font, glyph: &str) -> Vec<(bool, String)> {
                     path + 1,
                     other + 1
                 ),
+                    Finding::Thins { path, x, y } => format!(
+                        "{}: a stroke gets thinner near {x}, {y} on path {} halfway to {r}",
+                        l.who,
+                        path + 1
+                    ),
                     Finding::Kink { path, x, y } => format!(
                         "{}: a kink appears near {x}, {y} on path {} when interpolating with {r}",
                         l.who,
@@ -797,7 +1034,7 @@ pub fn fixable(font: &Font, glyph: &str) -> bool {
     analyse(font, glyph)
         .iter()
         .flat_map(|l| &l.findings)
-        .any(|f| !matches!(f, Finding::Kink { .. }))
+        .any(|f| !matches!(f, Finding::Kink { .. } | Finding::Thins { .. }))
 }
 
 /// Fixes contour order, direction and start points in every master and intermediate
@@ -1011,7 +1248,7 @@ pub fn copy_shapes(font: &Font, glyph: &str, from: &str, to: &str) -> Result<Fon
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Axis, NodeKind};
+    use crate::model::Axis;
     use crate::sample::sample_font;
     use crate::structure;
     use std::collections::BTreeMap;
@@ -1368,6 +1605,72 @@ mod tests {
             line_up_handles(&f, "O").unwrap_err(),
             "Unlock the glyph first."
         );
+    }
+
+    /// A rectangle about `(x, y)`, turned by `degrees`.
+    fn bar(x: f64, y: f64, width: f64, height: f64, degrees: f64, clockwise: bool) -> Shape {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let mut corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        if clockwise {
+            corners.reverse();
+        }
+        let nodes = corners
+            .iter()
+            .map(|(a, b)| {
+                let (dx, dy) = (a * width / 2.0, b * height / 2.0);
+                Node::new(
+                    x + dx * cos - dy * sin,
+                    y + dx * sin + dy * cos,
+                    NodeKind::Line,
+                )
+            })
+            .collect();
+        Shape::Path(Path {
+            name: String::new(),
+            closed: true,
+            locked: false,
+            stroke: None,
+            mask: false,
+            nodes,
+        })
+    }
+
+    #[test]
+    fn a_stroke_that_turns_gets_thinner_in_between() {
+        let (mut f, bold) = two_masters();
+        let lay = |f: &mut Font, id: &str, degrees: f64| {
+            f.glyph_mut("O").unwrap().layer_mut(id).unwrap().shapes =
+                vec![bar(300.0, 350.0, 80.0, 500.0, degrees, false)];
+        };
+        lay(&mut f, "m01", 45.0);
+        lay(&mut f, &bold, -45.0);
+        let w = warnings(&f, "O");
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(
+            w[0].starts_with("Bold: a stroke gets thinner near "),
+            "{w:?}"
+        );
+        assert!(w[0].ends_with(" on path 1 halfway to Regular"), "{w:?}");
+        let p = problem(&f, "O").unwrap();
+        assert!(!p.blocks && !p.fixable);
+        assert_eq!(p.kind, Kind::Thin);
+    }
+
+    #[test]
+    fn a_counter_and_an_overlap_are_not_strokes_thinning() {
+        let (mut f, bold) = two_masters();
+        // Turned a little both ways, so the walls really are measured.
+        let lay = |f: &mut Font, id: &str, wall: f64, turn: f64| {
+            let inner = (400.0 - 2.0 * wall, 500.0 - 2.0 * wall);
+            f.glyph_mut("O").unwrap().layer_mut(id).unwrap().shapes = vec![
+                bar(300.0, 350.0, 400.0, 500.0, turn, false),
+                bar(300.0, 350.0, inner.0, inner.1, turn, true),
+                bar(300.0, 350.0, 500.0, wall, turn, false),
+            ];
+        };
+        lay(&mut f, "m01", 40.0, 20.0);
+        lay(&mut f, &bold, 70.0, -20.0);
+        assert!(warnings(&f, "O").is_empty(), "{:?}", warnings(&f, "O"));
     }
 
     #[test]
