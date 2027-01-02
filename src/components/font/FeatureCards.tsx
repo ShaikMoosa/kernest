@@ -94,7 +94,10 @@ export function FeatureCards({ view, text, draft, masterId, unitsPerEm, version,
   // The switch of a built-in feature adds what is made from pairs or anchors.
   // Kerning is added after code written by hand; accents are not, so that switch
   // has nothing to do there.
-  const checked = (name: string) => (BUILT_IN.includes(name) ? can(name) ? !view.off.includes(name) : written.includes(name) : on(name));
+  const checked = (name: string) => {
+    if (!BUILT_IN.includes(name)) return on(name);
+    return can(name) ? !view.off.includes(name) : written.includes(name);
+  };
   const locked = (name: string) => {
     if (name === "kern") return !can(name);
     if (name === "mark") return !can(name) || (written.includes(name) && !view.off.includes(name));
