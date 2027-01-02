@@ -13,6 +13,9 @@ interface Props {
   onSetMetric?: (glyph: string, metric: "lsb" | "rsb" | "width", value: number) => Promise<void>;
   /** Back to the grid with every glyph. */
   onClose: () => void;
+  /** The editor of the source letter, and word of which letter it holds. */
+  editor: (glyph: string) => React.ReactNode;
+  onShown: (glyph: string | null) => void;
 }
 
 const HOW: Record<string, string> = {
@@ -45,7 +48,7 @@ function NumberField({ label, value, onCommit }: { label: string; value: number 
   );
 }
 
-export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric, onClose }: Props) {
+export function GlyphGuide({ font, onChanged, onAdd, onSetMetric, onClose, editor, onShown }: Props) {
   const [report, setReport] = useState<GuideReport | null>(null);
   // Kept, so coming back from drawing the source letter lands on its group.
   const [picked, setPicked] = useState(() => {
@@ -79,6 +82,10 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric, onClos
     }
     return () => { old = true; };
   }, [font, sourceGlyph]);
+
+  const shown = sourceGlyph && font.glyphs.some((g) => g.name === sourceGlyph) ? sourceGlyph : null;
+  useEffect(() => { onShown(shown); }, [shown, onShown]);
+  useEffect(() => () => onShown(null), [onShown]);
 
   const run = async (change: () => Promise<{ status: DocStatus }>) => {
     if (busy) return;
@@ -132,7 +139,6 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric, onClos
     x += glyph?.width || height * 0.5;
     return glyph?.svg ? <path key={i} d={glyph.svg} transform={`translate(${at} 0) scale(1,-1)`} /> : null;
   });
-  const lines = group.source === "H" ? [0, font.metrics.capHeight] : [0, font.metrics.xHeight];
   const title = t("Make from {name}", { name: group.source });
 
   return (
@@ -158,15 +164,8 @@ export function GlyphGuide({ font, onChanged, onOpen, onAdd, onSetMetric, onClos
       </nav>
       <div className="guide-main">
         <div className="guide-source">
-          {group.outline && (
-            <svg viewBox={drawing(group.outline.width)} role="img" aria-label={group.source}>
-              <path d={group.outline.svg} transform="scale(1,-1)" />
-              {lines.map((y) => <line key={y} className="board-line" x1={-height} x2={height * 2} y1={-y} y2={-y} />)}
-              {[0, group.outline.width].map((v) => <line key={v} className="board-line is-side" x1={v} x2={v} y1={-ascender} y2={-descender} />)}
-            </svg>
-          )}
           {group.problem && <p className="notice notice-danger k-label" role="alert">{translateMessage(group.problem)}</p>}
-          {source ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpen(group.glyph)}>{t("Edit {name}", { name: group.source })}</button>
+          {shown ? <div className="guide-editor">{editor(shown)}</div>
             : onAdd && <button type="button" className="btn btn-primary btn-sm" onClick={() => onAdd(group.source)}>{t("Add {name}", { name: group.source })}</button>}
         </div>
         <section className="guide-make" aria-label={title}>

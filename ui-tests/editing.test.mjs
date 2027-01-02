@@ -1870,3 +1870,68 @@ test("Find a setting reaches the grid's split and per-master colours", async () 
     await app.close();
   }
 });
+
+/** The sample open on Glyphs › Guide, with the master its letters are read from. */
+async function openGuide(app) {
+  const { page } = app;
+  await openSample(page);
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Glyphs", exact: true }).click();
+  await page.getByRole("button", { name: "Guide", exact: true }).click();
+  await page.locator(".guide-main").waitFor();
+  return (await app.invoke("font_view", { masterId: null })).masterId;
+}
+
+const leftmost = async (app, masterId) => {
+  const { paths } = await app.invoke("glyph_layer", { glyph: "n", masterId });
+  return Math.min(...paths.flatMap((p) => p.nodes.map((n) => n.x)));
+};
+
+/** Selects every point of the letter on screen and nudges it ten to the right. */
+async function nudge(page) {
+  await page.waitForTimeout(700);
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Shift+ArrowRight");
+}
+
+test("the guide's letter can be edited, and undone, where it is", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  const masterId = await openGuide(app);
+  await page.locator(".guide-main").getByRole("toolbar", { name: "Tools" }).waitFor({ timeout: 10_000 });
+  assert.equal(await page.locator(".guide-main .edit-sidebar").count(), 0, "the guide's editor has no panel of its own");
+  const from = await leftmost(app, masterId);
+  await nudge(page);
+  await eventually(async () => assert.equal(await leftmost(app, masterId), from + 10));
+  await page.keyboard.press("Control+z");
+  await eventually(async () => assert.equal(await leftmost(app, masterId), from));
+  await page.locator(".guide-main").waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("a letter open in Draw and in the guide stays the same letter", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  const masterId = await openGuide(app);
+  const workspace = (name) => page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name, exact: true }).click();
+  const from = await leftmost(app, masterId);
+  // A tab for n, drawn once before the guide changes it.
+  await page.getByRole("button", { name: "Grid", exact: true }).click();
+  await page.locator('[data-glyph="n"]').dblclick();
+  await page.locator("svg.canvas:visible").waitFor();
+  await page.waitForTimeout(700);
+  await workspace("Glyphs");
+  await page.getByRole("button", { name: "Guide", exact: true }).click();
+  await nudge(page);
+  await eventually(async () => assert.equal(await leftmost(app, masterId), from + 10));
+  // The tab nudges what the guide left, not what it first drew.
+  await page.locator('.doc-tabs [role="tab"]').last().click();
+  await nudge(page);
+  await eventually(async () => assert.equal(await leftmost(app, masterId), from + 20));
+  await workspace("Glyphs");
+  await page.getByRole("button", { name: "Guide", exact: true }).click();
+  await nudge(page);
+  await eventually(async () => assert.equal(await leftmost(app, masterId), from + 30));
+  assert.deepEqual(app.errors, []);
+});

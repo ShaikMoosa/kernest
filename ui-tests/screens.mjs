@@ -222,6 +222,14 @@ export const SCREENS = [
   fontScreen("FontColours", "Colour palettes"),
   fontScreen("FontTech", "Font tech"),
   {
+    artboard: "GlyphsGuide",
+    async open(page) {
+      await workspace(page, "Glyphs");
+      await view(page, "Guide");
+      await page.waitForTimeout(700);
+    },
+  },
+  {
     artboard: "Settings",
     async open(page) {
       await page.keyboard.press("Control+,");
