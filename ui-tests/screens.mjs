@@ -210,7 +210,14 @@ export const SCREENS = [
     },
   },
   fontScreen("FontMetrics", "Heights and lines"),
-  fontScreen("FontStyles", "Styles"),
+  {
+    artboard: "FontStyles",
+    async open(page) {
+      await fontPage(page, "Styles");
+      // The drawing has Regular picked.
+      await page.locator(".fs-pick", { hasText: "Regular" }).click();
+    },
+  },
   fontScreen("FontFeatures", "Features"),
   fontScreen("FontColours", "Colour palettes"),
   fontScreen("FontTech", "Font tech"),

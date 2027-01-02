@@ -1,3 +1,4 @@
+import { useVariableChoice } from "./exportChoice";
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { documentDir } from "@tauri-apps/api/path";
@@ -78,7 +79,7 @@ interface Options {
 /** What the Export screen knows and does. */
 export function useExport({ fontPath, version, onChanged, onExported, variableAlone = false }: Options) {
   const [info, setInfo] = useState<FontInfo | null>(null);
-  const [variable, setVariable] = useState(true);
+  const [variable, setVariable] = useVariableChoice();
   const [statics, setStatics] = useState(true);
   const [formats, setFormats] = useState<ExportFormats>(loadFormats);
   const setFormat = (k: keyof ExportFormats, v: boolean) => setFormats((f) => ({ ...f, [k]: v }));

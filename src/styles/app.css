@@ -696,9 +696,19 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .fs-sample .preview-line svg, .fs-preview .preview-line svg { display: block; }
 .fs-sample .preview-line path, .fs-preview .preview-line path { fill: currentColor; }
 .fs-from { font-style: normal; font-weight: 600; padding: 2px 6px; border-radius: var(--k-radius-md); background: var(--k-bg-subtle); }
+.fs-from:not(.is-drawn) { background: var(--k-accent-subtle); color: var(--k-text-accent); }
 .fs-from.is-drawn { background: var(--k-status-success-subtle); color: var(--k-text-success); }
-.fs-order { padding: var(--k-space-8) var(--k-space-12); }
 .fs-side h3, .fs-side h4 { margin: 0; }
+.fs-head { flex-direction: row !important; align-items: baseline; justify-content: space-between; }
+.fs-gives { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
+.fs-gives > span { flex: none; }
+.fs-gives .select { min-width: 0; width: 100%; max-width: 164px; }
+.fontinfo .fs-table { padding: 0; gap: 0; }
+.fs-master { align-self: flex-start; }
+.fs-variable { display: flex; flex-direction: column; gap: var(--k-space-12); }
+.fs-variable h3, .fs-variable p { margin: 0; }
+.fs-variable-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-space-12); }
+.fs-another { align-self: center; border: 0; background: none; font-weight: 600; color: var(--k-text-secondary); }
 .fs-side .info-field > .text-field, .fs-side .info-field > .select, .fs-side textarea { width: 100%; max-width: 100%; }
 .fs-side .fi-instance { flex-direction: column; align-items: stretch; margin-top: var(--k-space-8); }
 .fs-preview { overflow: hidden; }
@@ -753,8 +763,8 @@ button.doc-tab { padding-inline-end: var(--k-space-12); }
 .fm-lines > div { grid-column: 1; height: 42px; display: flex; align-items: flex-end; border-bottom: 1px solid var(--k-border-default); }
 .fm-lines > span { grid-column: 2; grid-row: 1 / span 2; }
 .fm-sample { height: 36px; width: 100%; fill: var(--k-text-primary); }
-.fm-side > section, .fm-side > .fd-expert { display: flex; flex-direction: column; gap: var(--k-space-8); margin-inline: calc(-1 * var(--k-space-16)); padding: 0 var(--k-space-16) var(--k-space-12); border-bottom: 1px solid var(--k-border-default); }
-.fm-side h3 { margin: 0; }
+.fm-side > section, .fm-side > .fd-expert, .fp-lined > section, .fp-lined > .fd-expert { display: flex; flex-direction: column; gap: var(--k-space-8); margin-inline: calc(-1 * var(--k-space-16)); padding: 0 var(--k-space-16) var(--k-space-12); border-bottom: 1px solid var(--k-border-default); }
+.fm-side h3, .fp-lined h4 { margin: 0; }
 .fm-size { display: grid; grid-template-columns: 1fr auto; gap: var(--k-space-8); align-items: center; }
 /* A panel's number with its name inside the box. */
 .fp-field { display: flex; align-items: center; gap: var(--k-space-8); min-height: 28px; padding-inline: var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-subtle); }

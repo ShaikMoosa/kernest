@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { samePlace, styleValue, suggestStyles } from "../src/lib/styleSet.ts";
+import { buttonGives, samePlace, setButtonGives, styleValue, suggestStyles } from "../src/lib/styleSet.ts";
 
 const weight = { tag: "wght", name: "Weight", min: 300, default: 400, max: 700 };
 const italic = { tag: "ital", name: "Italic", min: 0, default: 0, max: 1 };
@@ -30,4 +30,29 @@ test("a place that doesn't name an axis is at its default", () => {
 test("suggests nothing without a weight axis", () => {
   assert.deepEqual(suggestStyles([italic], []), []);
   assert.equal(styleValue([italic], { name: "A", location: {} }, "wght"), null);
+});
+
+const styles = () => ["Regular", "Italic", "Bold", "Bold Italic", "Black"].map((name) => ({ name, location: {}, export: true }));
+const links = (list) => Object.fromEntries(list.flatMap((i) => (i.styleLink ? [[i.name, `${i.styleLink.bold ? "b" : ""}${i.styleLink.italic ? "i" : ""} of ${i.styleLink.base}`]] : [])));
+
+test("the Bold and Italic buttons link other styles to the one picked", () => {
+  let list = setButtonGives(styles(), 0, "bold", 2);
+  list = setButtonGives(list, 0, "italic", 1);
+  assert.deepEqual(links(list), { Bold: "b of Regular", Italic: "i of Regular" });
+  assert.deepEqual(buttonGives(list, 0, "bold"), { value: 2, fixed: false });
+  assert.deepEqual(links(setButtonGives(list, 0, "bold", 4)), { Black: "b of Regular", Italic: "i of Regular" });
+  assert.deepEqual(links(setButtonGives(list, 0, "bold", -1)), { Italic: "i of Regular" });
+});
+
+test("on an italic the Bold button gives the bold italic, and its own button is set", () => {
+  const list = setButtonGives(setButtonGives(styles(), 0, "italic", 1), 1, "bold", 3);
+  assert.deepEqual(links(list), { Italic: "i of Regular", "Bold Italic": "bi of Regular" });
+  assert.deepEqual(buttonGives(list, 1, "bold"), { value: 3, fixed: false });
+  assert.deepEqual(buttonGives(list, 1, "italic"), { value: -1, fixed: true });
+});
+
+test("a link with no base is the Regular's", () => {
+  const list = styles();
+  list[2].styleLink = { bold: true, italic: false, base: "" };
+  assert.deepEqual(buttonGives(list, 0, "bold"), { value: 2, fixed: false });
 });

@@ -1541,3 +1541,58 @@ test("Heights and lines is laid out as drawn", async () => {
     await app.close();
   }
 });
+
+test("Styles is laid out as drawn", async () => {
+  const app = await launch();
+  try {
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fontScreen(app);
+    await fontNav(page, "Styles");
+    const main = page.locator(".fs-page");
+    const panel = page.locator(".fs-side");
+    const list = () => app.invoke("font_info").then((i) => i.instances);
+    assert.deepEqual(await main.locator(".fs-columns > span:not(:empty)").allInnerTexts(), ["Looks like", "Name", "Weight", "Width", "Where from"]);
+    for (const name of ["Suggest a full set", "Style"]) await main.getByRole("button", { name, exact: true }).waitFor();
+    const regular = main.getByRole("button", { name: /^Regular/ });
+    await regular.click();
+    assert.match(await regular.innerText(), /400\s+Normal\s+Made for you/);
+    assert.deepEqual(await panel.locator("h4:visible").allInnerTexts(), ["Preview", "Position", "In menus", "When exporting"]);
+    await panel.getByRole("textbox", { name: "Instance name" }).waitFor();
+    await panel.getByRole("switch", { name: "Export this style" }).waitFor();
+    await panel.getByRole("switch", { name: "Automatic hints" }).waitFor();
+    await panel.getByRole("button", { name: "Turn into a master" }).waitFor();
+    assert.equal(await panel.getByRole("combobox", { name: "Style link" }).isVisible(), false);
+
+    // Regular's buttons: Bold is linked already, and unlinking changes Bold.
+    const bold = panel.getByRole("combobox", { name: "Bold button gives" });
+    assert.equal(await bold.locator("option:checked").innerText(), "Bold");
+    await bold.selectOption({ label: "None" });
+    await eventually(async () => assert.equal((await list()).find((i) => i.name === "Bold").styleLink, undefined));
+    await bold.selectOption({ label: "Black" });
+    await eventually(async () => assert.deepEqual((await list()).find((i) => i.name === "Black").styleLink, { bold: true, italic: false, base: "Regular" }));
+    await panel.getByRole("combobox", { name: "Italic button gives" }).waitFor();
+
+    // The rest is under ⋯.
+    await main.getByRole("button", { name: "More actions" }).click();
+    for (const name of ["Move up", "Move down", "Remove instance", "Add for each master", "Generate as New Font"]) await page.getByRole("menuitem", { name, exact: true }).waitFor();
+    await page.getByRole("menuitem", { name: "Move down" }).click();
+    await eventually(async () => assert.equal((await list())[2].name, "Regular"));
+
+    const variable = page.locator(".fs-variable");
+    await variable.getByText("Weight 300 to 700. Good for websites.").waitFor();
+    const make = variable.getByRole("switch", { name: "Make it" });
+    assert.equal(await make.isChecked(), true);
+    await make.click();
+    await variable.getByRole("button", { name: "Settings" }).waitFor();
+    assert.equal(await variable.getByRole("textbox", { name: "Variable font name" }).count(), 0);
+    await variable.getByRole("button", { name: "+ Another variable font" }).click();
+    await eventually(async () => assert.equal(await variable.getByRole("textbox", { name: "Variable font name" }).count(), 2));
+    // Export makes the same choice.
+    await page.getByRole("button", { name: "Export", exact: true }).first().click();
+    await eventually(async () => assert.equal(await page.getByRole("button", { name: /As one variable font/ }).getAttribute("aria-pressed"), "false"));
+    assert.deepEqual(app.errors, []);
+  } finally {
+    await app.close();
+  }
+});

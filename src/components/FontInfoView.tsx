@@ -22,6 +22,8 @@ import { MetricsPage } from "./font/MetricsPage";
 import { Field } from "./font/fields";
 import { FieldError, LINE_SPACING, num } from "../lib/fontFields";
 
+import { useVariableChoice } from "../lib/exportChoice";
+import { Switch } from "./ui/Switch";
 import { t, tn, translateMessage } from "../lib/i18n";
 import { infoGroups, namesPage } from "../lib/settingsPages";
 import { useShownVersion } from "../lib/useShownVersion";
@@ -804,6 +806,8 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
   const [together, setTogether] = useState(false);
   const [instances, setInstState] = useState<Instance[] | null>(null);
   const [variableFonts, setVfState] = useState<VariableFontSetting[] | null>(null);
+  const [makeVariable, setMakeVariable] = useVariableChoice();
+  const [showVariable, setShowVariable] = useState(false);
   const drafts = useRef<{ axes: Axis[] | null; instances: Instance[] | null; variableFonts: VariableFontSetting[] | null }>({ axes: null, instances: null, variableFonts: null });
   const setAxes = (v: Axis[] | null) => { drafts.current.axes = v; setAxesState(v); };
   const setInstances = (v: Instance[] | null) => { drafts.current.instances = v; setInstState(v); };
@@ -843,6 +847,8 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
   const instDraft = instances ?? info.instances;
   const curVf = () => drafts.current.variableFonts ?? info.variableFonts;
   const vfDraft = variableFonts ?? info.variableFonts;
+  // Unapplied entries and a search keep the settings in view.
+  const variableOpen = showVariable || !!variableFonts || !!settingsFilter.trim();
   // The Styles page saves at once. The draft holds the newest list meanwhile,
   // so a second change made before the first is saved builds on it.
   const commitInstances = async (next: Instance[]) => {
@@ -1496,21 +1502,26 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
         <StylesPage info={info} list={instDraft} picked={picked} onPick={setPicked} onChange={commitInstances} version={version}
             onAsMaster={(it) => apply(() => backend.addMasterAtInstance(it.name, it.location))} onGenerate={onGenerateInstances}
             onAxes={() => { setGroup("axes"); setSettingsFilter(""); scrollRef.current?.scrollTo({ top: 0 }); }}
-            expert={instanceEditor} />
+            expert={instanceEditor} searching={!!settingsFilter.trim()} />
 
-        <section className="fi-section" data-group="exports" aria-labelledby="fi-variable">
-          <div className="fi-head">
-            <h2 id="fi-variable" className="k-subtitle">{t("Variable fonts")}</h2>
+        <section className="fi-section fs-variable" data-group="exports" aria-labelledby="fi-variable">
+          <h3 id="fi-variable" className="k-subtitle">{t("Variable font")}</h3>
+          <div className="fs-variable-row">
+            <div>
+              <p className="k-body-strong">{info.axes.every((a) => a.tag === "wght") ? t("One file with every weight in between") : t("One file with every style in between")}</p>
+              <p className="k-caption muted">{info.axes.length
+                ? t("{range}. Good for websites.", { range: info.axes.map((a) => t("{name} {min} to {max}", { name: a.name, min: a.min, max: a.max })).join(", ") })
+                : t("Add a weight axis first")}</p>
+            </div>
             <span className="spacer" />
-            <button className="btn btn-secondary btn-sm" disabled={info.axes.length === 0} title={info.axes.length === 0 ? t("Add an axis first") : undefined}
-              onClick={() => { const n = curVf().length + 1; setVariableFonts([...curVf(), { name: t("Variable font {n}", { n }), fileName: `${info.familyName.replace(/\s+/g, "")}-${n}`, axes: [], glyphs: [] }]); }}>
-              <AddIcon size={14} /> {t("Add variable font")}
-            </button>
+            <Switch label={t("Make it")} checked={makeVariable && info.axes.length > 0} disabled={info.axes.length === 0} onChange={setMakeVariable} />
+            <button type="button" className="btn btn-secondary btn-sm" disabled={info.axes.length === 0} aria-expanded={variableOpen}
+              onClick={() => setShowVariable((s) => !s)}>{t("Settings")}</button>
           </div>
-          <p className="k-caption muted">{t("Extra variable fonts built from this family. Each keeps a range of the axes and a set of glyphs; export writes one file per entry.")}</p>
-          {vfDraft.length === 0 ? (
+          {variableOpen && (vfDraft.length === 0 ? (
             <p className="k-caption muted">{t("No extra variable fonts. Export builds one variable font covering every axis.")}</p>
-          ) : vfDraft.map((vf, i) => {
+          ) : <p className="k-caption muted">{t("Extra variable fonts built from this family. Each keeps a range of the axes and a set of glyphs; export writes one file per entry.")}</p>)}
+          {variableOpen && vfDraft.map((vf, i) => {
             const patch = (p: Partial<VariableFontSetting>) => setVariableFonts(curVf().map((x, j) => (j === i ? { ...x, ...p } : x)));
             const setRange = (tag: string, field: "min" | "max", v: string) => {
               const val = v.trim() === "" ? null : num(v);
@@ -1617,6 +1628,14 @@ export function FontInfoView({ version: fontVersion, onScreen = true, group, onG
             </div>
             );
           })}
+          <button type="button" className="btn btn-sm fs-another" disabled={info.axes.length === 0} title={info.axes.length === 0 ? t("Add an axis first") : undefined}
+            onClick={() => {
+              setShowVariable(true);
+              const entry = (n: number) => ({ name: t("Variable font {n}", { n }), fileName: `${info.familyName.replace(/\s+/g, "")}-${n}`, axes: [], glyphs: [] });
+              // Entries replace the one of every axis, so the first "another" keeps that too.
+              const have = curVf().length ? curVf() : [entry(1)];
+              setVariableFonts([...have, entry(have.length + 1)]);
+            }}>{t("+ Another variable font")}</button>
           {variableFonts && (
             <div className="fi-actions">
               <span className="spacer" />

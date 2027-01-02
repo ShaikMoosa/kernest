@@ -23,6 +23,7 @@ export async function prepareFont(invoke) {
     ["E.ss01", 500, [bar(80, 90, 700)]], ["F.ss01", 500, [bar(90, 90, 700)]], ["H.ss01", 650, [bar(80, 90, 700), bar(480, 90, 700)]],
     ["I", 350, [bar(130, 90, 700)]], ["L", 480, [bar(80, 90, 700), bar(170, 260, 82)]], ["T", 520, [bar(215, 90, 620), bar(70, 380, 80, 620)]],
     ["h", 450, [bar(80, 90, 720), bar(80, 290, 80, 420), bar(280, 90, 500)]], ["u", 450, [bar(80, 90, 500), bar(80, 290, 80), bar(280, 90, 500)]],
+    ["m", 640, [bar(80, 90, 500), bar(270, 90, 500), bar(460, 90, 500), bar(80, 470, 80, 420)]], ["r", 320, [bar(80, 90, 500), bar(80, 210, 80, 420)]],
   ]) {
     // Both weights get the shape, or the letter can't be interpolated.
     for (const id of [masterId, bold]) {
