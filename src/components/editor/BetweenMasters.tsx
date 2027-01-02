@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { backend, type Axis, type LayerView, type Location, type TextLayout } from "../../lib/backend";
-import { locationToDesign } from "../../lib/axisMap";
+import { locationToDesign, locationToUser } from "../../lib/axisMap";
 import { stripText, styleName } from "../../lib/betweenMasters";
 import { t } from "../../lib/i18n";
 import { dropMouseFocus } from "./shared";
@@ -14,7 +14,7 @@ const FRAMES = 60;
  * Masters › Edit, under the columns: a word at any place between the masters,
  * which can be played through and kept as a style.
  */
-export function BetweenMasters({ active, glyph, names, masterId, version, edited, onSaved, onError }: {
+export function BetweenMasters({ active, glyph, names, masterId, version, edited, at, onSaved, onError }: {
   /** False while another tab is in front: Play stops. */
   active: boolean;
   glyph: string;
@@ -23,6 +23,8 @@ export function BetweenMasters({ active, glyph, names, masterId, version, edited
   version: number;
   /** The layer on the canvas: each change to it redraws the word. */
   edited: LayerView;
+  /** A place to move to, in design coordinates; a new object moves there again. */
+  at?: Location;
   /** `already`: the place was a style before, so nothing was added. */
   onSaved: (name: string, already: boolean) => void;
   onError: (e: unknown) => void;
@@ -46,6 +48,15 @@ export function BetweenMasters({ active, glyph, names, masterId, version, edited
     }, onError);
     return () => { live = false; };
   }, [version, onError]);
+
+  /** The last place moved to, so reading the axes again leaves a later drag alone. */
+  const went = useRef<Location>(undefined);
+  useEffect(() => {
+    if (!at || !axes.length || went.current === at) return;
+    went.current = at;
+    setPlaying(false);
+    setLocation((old) => ({ ...old, ...locationToUser(axes, at) }));
+  }, [at, axes]);
 
   const text = stripText(glyph, names);
   useEffect(() => {

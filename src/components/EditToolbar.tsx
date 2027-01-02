@@ -31,6 +31,7 @@ export const TOOLS: { id: Tool; key: string; shift?: boolean; label: string; ico
 
 const LASSO_ICON = <><path d="M12 5c4.4 0 8 2 8 4.6S16.4 14.2 12 14.2 4 12.2 4 9.6 7.6 5 12 5z" strokeDasharray="2.6 2" /><path d="M6.5 12.6c-.8 1.6.2 3.4 2 3.4 1.4 0 1.6 1.6.6 2.6" /></>;
 const MORE_ICON = <><circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" /></>;
+const ADD_ICON = <path d="M12 5v14M5 12h14" />;
 const PLUGIN_ICON = <path d="M9 3v4M15 3v4M6 7h12v4a6 6 0 0 1-12 0zM12 17v4" />;
 const COMPONENT_ICON = <path d="M12 3l4 4-4 4-4-4zM6 9l4 4-4 4-4-4zM18 9l4 4-4 4-4-4zM12 15l4 4-4 4-4-4z" transform="translate(0 -1)" />;
 
@@ -70,6 +71,8 @@ interface ToolbarProps {
   onSelectShape: (shape: SelectShape) => void;
   /** Left out where there is no glyph to add a part to. */
   onAddComponent?: () => void;
+  /** Opens the Add menu from "More", where the bar has no Add button. */
+  onAdd?: () => void;
   /** Back to typing text (SMO-463). */
   onText?: () => void;
   /** The glyph already has TrueType hints, so Simple mode keeps their tool. */
@@ -84,7 +87,7 @@ interface ToolbarProps {
   extra: ReactNode;
 }
 
-export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, onText, hasTtHints, hasCurves, pluginTools = [], pluginTool, onPluginTool, extra }: ToolbarProps) {
+export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, onAddComponent, onAdd, onText, hasTtHints, hasCurves, pluginTools = [], pluginTool, onPluginTool, extra }: ToolbarProps) {
   const [open, setOpen] = useState<string | null>(null);
   const simple = useSimpleMode();
   const lasso = selectShape === "lasso";
@@ -99,7 +102,7 @@ export function EditToolbar({ tool, selectShape, preset, onTool, onSelectShape, 
     { id: "shape", label: t("Shape"), entries: [entry("rect"), entry("ellipse"), ...(onAddComponent ? [{ key: "component", label: t("Component…"), shortcut: "Ctrl+Shift+C", icon: COMPONENT_ICON, checked: false, pick: onAddComponent }] : [])] },
     { id: "cut", label: t("Cut"), entries: [entry("knife")] },
     { id: "measure", label: t("Measure"), entries: [entry("measure"), entry("annotate")] },
-    { id: "more", label: t("More"), entries: [entry("pixel"), ...(["hoi", "tt"] as const).filter((id) => !simple || tool === id || (id === "tt" ? hasTtHints : hasCurves)).map(entry), entry("zoom")] },
+    { id: "more", label: t("More"), entries: [entry("pixel"), ...(["hoi", "tt"] as const).filter((id) => !simple || tool === id || (id === "tt" ? hasTtHints : hasCurves)).map(entry), entry("zoom"), ...(onAdd ? [{ key: "add", label: t("Add…"), shortcut: "Shift+A", icon: ADD_ICON, checked: false, pick: onAdd }] : [])] },
     ...(pluginTools.length ? [{ id: "plugins", label: t("Plug-ins"), entries: pluginTools.map((name): Entry => ({ key: name, label: name, shortcut: "", icon: PLUGIN_ICON, checked: pluginTool === name, pick: () => onPluginTool?.(name) })) }] : []),
   ];
   // Each group button shows, and picks again, the tool last used from it.

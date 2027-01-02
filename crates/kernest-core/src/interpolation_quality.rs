@@ -13,8 +13,8 @@
 //! Direction, start point and order can be fixed automatically ([`fix`]); kinks need
 //! the designer.
 
-use crate::interpolate::{check_glyph, default_master};
-use crate::model::{Font, Layer, Node, Path, Shape};
+use crate::interpolate::{check, check_glyph, default_master};
+use crate::model::{Font, Layer, Node, NodeKind, Path, Shape};
 use crate::pathops;
 
 type R<T> = Result<T, String>;
@@ -31,6 +31,427 @@ pub enum Finding {
     /// A smooth point of `path` bends between the masters, near (x, y) in the
     /// default master.
     Kink { path: usize, x: f64, y: f64 },
+    /// A stroke is thinner halfway between the masters than in either, near (x, y)
+    /// on `path` of the default master.
+    Thins {
+        path: usize,
+        x: f64,
+        y: f64,
+        /// The drawing in between it was measured against, if not the default master.
+        from: Option<String>,
+    },
+}
+
+/// What kind of thing is wrong with a glyph's masters.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Order,
+    Points,
+    Start,
+    Direction,
+    Kink,
+    Thin,
+    Other,
+}
+
+/// A point one master has and the other doesn't.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Extra {
+    pub master: String,
+    pub path: usize,
+    pub node: usize,
+}
+
+/// The first thing wrong with a glyph, as Masters › Compare and Edit name it.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Problem {
+    pub kind: Kind,
+    /// The engine's own sentence, for what has no shorter wording.
+    pub message: String,
+    /// The master that differs, and the one it differs from.
+    pub master: String,
+    pub reference: String,
+    /// Shape n of the reference is shape m of `master`, from 1.
+    pub shape: Option<[usize; 2]>,
+    /// Points in the reference and in `master`.
+    pub points: Option<[usize; 2]>,
+    pub extra: Option<Extra>,
+    /// The style nearest to where a kink shows.
+    pub near: Option<String>,
+    /// Whether [`fix`] repairs it.
+    pub fixable: bool,
+    /// Whether the masters can't be blended at all.
+    pub blocks: bool,
+    /// Whether [`match_order`] repairs it.
+    pub orderable: bool,
+}
+
+/// The master layers and brace layers other than the default's: key and name.
+fn other_layers(font: &Font, glyph: &str) -> Vec<(String, String)> {
+    let Some(g) = font.glyph(glyph) else {
+        return Vec::new();
+    };
+    let def = &default_master(font).id;
+    font.masters
+        .iter()
+        .filter(|m| m.id != *def && g.layer(&m.id).is_some())
+        .map(|m| (m.id.clone(), m.name.clone()))
+        .chain(
+            g.brace_layers()
+                .map(|l| (l.key().to_string(), l.label().unwrap_or_default())),
+        )
+        .collect()
+}
+
+/// For each path of `a`, the path of `b` built the same way that sits nearest to it.
+fn same_built(a: &Layer, b: &Layer) -> Option<Vec<usize>> {
+    let (ap, bp) = (paths(a), paths(b));
+    if ap.len() != bp.len() {
+        return None;
+    }
+    let centre = |l: &Layer, p: &Path| {
+        let (x0, y0, x1, y1) = bounds_of(l);
+        let (px0, py0, px1, py1) = path_bounds(p);
+        let (w, h) = ((x1 - x0).max(1.0), (y1 - y0).max(1.0));
+        [
+            ((px0 + px1) / 2.0 - x0) / w,
+            ((py0 + py1) / 2.0 - y0) / h,
+            (px1 - px0) / w,
+            (py1 - py0) / h,
+        ]
+    };
+    let mut pairs = Vec::new();
+    for (i, p) in ap.iter().enumerate() {
+        for (j, q) in bp.iter().enumerate() {
+            if p.closed == q.closed && pattern(&p.nodes) == pattern(&q.nodes) {
+                let apart: f64 = centre(a, p)
+                    .iter()
+                    .zip(centre(b, q))
+                    .map(|(x, y)| (x - y).powi(2))
+                    .sum();
+                pairs.push((apart, i, j));
+            }
+        }
+    }
+    pairs.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut found = vec![usize::MAX; ap.len()];
+    let mut used = vec![false; bp.len()];
+    for (_, i, j) in pairs {
+        if found[i] == usize::MAX && !used[j] {
+            found[i] = j;
+            used[j] = true;
+        }
+    }
+    found.iter().all(|&j| j != usize::MAX).then_some(found)
+}
+
+/// Puts the paths of the other masters in the default master's order, when that is
+/// all that keeps the glyph from blending.
+pub fn match_order(font: &Font, glyph: &str) -> R<Font> {
+    let next = reordered(font, glyph)?;
+    let mut f = font.clone();
+    *f.glyph_mut(glyph).expect("glyph exists") = next;
+    Ok(f)
+}
+
+/// The glyph with its shapes put in order, if that is all it takes.
+fn reordered(font: &Font, glyph: &str) -> R<crate::model::Glyph> {
+    let g = font
+        .glyph(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
+    if g.locked {
+        return Err("Unlock the glyph first.".into());
+    }
+    let cant = || "The order of the shapes alone won't fix this glyph.".to_string();
+    let reference = g.layer(&default_master(font).id).ok_or_else(cant)?.clone();
+    let mut next = g.clone();
+    let mut moved = false;
+    for (key, _) in other_layers(font, glyph) {
+        let layer = next.layer_mut(&key).ok_or_else(cant)?;
+        let Some(to) = same_built(&reference, layer) else {
+            continue;
+        };
+        if to.iter().enumerate().all(|(i, &j)| i == j) {
+            continue;
+        }
+        let old: Vec<Path> = paths(layer).into_iter().cloned().collect();
+        let mut new = to.iter().map(|&j| old[j].clone());
+        for s in &mut layer.shapes {
+            if let Shape::Path(p) = s {
+                *p = new.next().expect("same number of paths");
+            }
+        }
+        moved = true;
+    }
+    if !moved || !check(font, &next).is_empty() {
+        return Err(cant());
+    }
+    Ok(next)
+}
+
+/// The smooth points of a path that are straight now.
+fn straight(p: &Path) -> Vec<usize> {
+    let n = p.nodes.len();
+    (0..n)
+        .filter(|&i| p.nodes[i].smooth && p.nodes[i].on_curve())
+        .filter(|&i| p.closed || (i != 0 && i != n - 1))
+        .filter(|&i| turn(p, i).is_some_and(|t| t < STRAIGHT_DEG))
+        .collect()
+}
+
+/// How far a path bends at node `i`, in degrees.
+fn turn(p: &Path, i: usize) -> Option<f64> {
+    let n = p.nodes.len();
+    let (a, b, c) = (
+        &p.nodes[(i + n - 1) % n],
+        &p.nodes[i],
+        &p.nodes[(i + 1) % n],
+    );
+    angle_deg(b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y)
+}
+
+/// Moves what meets at node `i` of `b` so that the two sides of it are in the same
+/// proportion as in `a`, without turning either side. A handle moves; a point moves
+/// only along a straight line, when both sides are lines.
+fn line_up(a: &Path, b: &mut Path, i: usize, round: bool) {
+    let n = b.nodes.len();
+    let (p, q) = ((i + n - 1) % n, (i + 1) % n);
+    let length = |path: &Path, j: usize| {
+        (path.nodes[j].x - path.nodes[i].x).hypot(path.nodes[j].y - path.nodes[i].y)
+    };
+    let (def_in, def_out) = (length(a, p), length(a, q));
+    let (len_in, len_out) = (length(b, p), length(b, q));
+    if def_in < 1e-6 || def_out < 1e-6 || len_in < 1e-6 || len_out < 1e-6 {
+        return;
+    }
+    let ratio = def_in / def_out;
+    let (curve_in, curve_out) = (!b.nodes[p].on_curve(), !b.nodes[q].on_curve());
+    let tidy = |v: f64| if round { v.round() } else { v };
+    let at = (b.nodes[i].x, b.nodes[i].y);
+    let mut stretch = |j: usize, to: f64, was: f64| {
+        let node = &mut b.nodes[j];
+        node.x = tidy(at.0 + (node.x - at.0) * to / was);
+        node.y = tidy(at.1 + (node.y - at.1) * to / was);
+    };
+    match (curve_in, curve_out) {
+        (true, true) => {
+            let out = (len_in + len_out) / (1.0 + ratio);
+            stretch(p, out * ratio, len_in);
+            stretch(q, out, len_out);
+        }
+        (false, true) => stretch(q, len_in / ratio, len_out),
+        (true, false) => stretch(p, len_out * ratio, len_in),
+        (false, false) => {
+            let t = ratio / (1.0 + ratio);
+            let (from, to) = (b.nodes[p], b.nodes[q]);
+            b.nodes[i].x = tidy(from.x + (to.x - from.x) * t);
+            b.nodes[i].y = tidy(from.y + (to.y - from.y) * t);
+        }
+    }
+}
+
+/// Makes every smooth point that kinks between the masters stay straight, by giving
+/// the other masters the default master's proportions there.
+pub fn line_up_handles(font: &Font, glyph: &str) -> R<Font> {
+    let g = font
+        .glyph(glyph)
+        .ok_or_else(|| format!("There is no glyph named \"{glyph}\"."))?;
+    if g.locked {
+        return Err("Unlock the glyph first.".into());
+    }
+    if !check_glyph(font, glyph).is_empty() {
+        return Err(
+            "This glyph's masters can't be interpolated yet; make them compatible first.".into(),
+        );
+    }
+    let none = || "There is no kink to line up.".to_string();
+    let reference = g.layer(&default_master(font).id).ok_or_else(none)?.clone();
+    let mut f = font.clone();
+    let (mut moved, mut locked, mut bends) = (false, false, false);
+    for (key, _) in other_layers(font, glyph) {
+        let g = f.glyph_mut(glyph).expect("glyph exists");
+        let layer = g.layer_mut(&key).ok_or_else(none)?;
+        let kinked: Vec<usize> = findings(&reference, layer)
+            .into_iter()
+            .filter_map(|f| match f {
+                Finding::Kink { path, .. } => Some(path),
+                _ => None,
+            })
+            .collect();
+        let shapes = layer.shapes.iter_mut().filter_map(|s| match s {
+            Shape::Path(p) => Some(p),
+            _ => None,
+        });
+        for (pi, (b, a)) in shapes.zip(paths(&reference)).enumerate() {
+            if !kinked.contains(&pi) {
+                continue;
+            }
+            if b.locked {
+                locked = true;
+                continue;
+            }
+            for i in kinks(a, b) {
+                let (before, smooth) = (b.clone(), straight(b));
+                let kept = |b: &Path| {
+                    let now = straight(b);
+                    smooth.iter().all(|j| now.contains(j))
+                };
+                // Whole units, unless a short handle then bends or still kinks.
+                line_up(a, b, i, true);
+                if !kept(b) || kinks(a, b).contains(&i) {
+                    *b = before.clone();
+                    line_up(a, b, i, false);
+                }
+                if kept(b) {
+                    moved = true;
+                } else {
+                    *b = before;
+                    bends = true;
+                }
+            }
+        }
+    }
+    match (moved, locked) {
+        (true, _) => Ok(f),
+        (false, true) => Err("Unlock the path first.".into()),
+        (false, false) if bends => {
+            Err("Lining up these handles would bend the curve beside them.".into())
+        }
+        (false, false) => Err(none()),
+    }
+}
+
+/// The point of `long` that `short` has no counterpart for.
+fn extra_node(long: &Path, short: &Path) -> usize {
+    let unit = |p: &Path| {
+        let (x0, y0, x1, y1) = path_bounds(p);
+        let (w, h) = ((x1 - x0).max(1.0), (y1 - y0).max(1.0));
+        p.nodes
+            .iter()
+            .map(|n| ((n.x - x0) / w, (n.y - y0) / h))
+            .collect::<Vec<_>>()
+    };
+    let (a, b) = (unit(long), unit(short));
+    let apart = |i: usize| {
+        b.iter()
+            .map(|q| (a[i].0 - q.0).powi(2) + (a[i].1 - q.1).powi(2))
+            .fold(f64::MAX, f64::min)
+    };
+    (0..a.len())
+        .filter(|&i| long.nodes[i].on_curve())
+        .max_by(|&i, &j| apart(i).total_cmp(&apart(j)))
+        .unwrap_or(0)
+}
+
+/// The first style nearest to halfway between the default master and `key`'s.
+fn nearest_style(font: &Font, key: &str) -> Option<String> {
+    let def = default_master(font);
+    let other = font.master(key)?;
+    let tags: Vec<&String> = font.axes.iter().map(|a| &a.tag).collect();
+    let at =
+        |l: &std::collections::BTreeMap<String, f64>, tag: &str| l.get(tag).copied().unwrap_or(0.0);
+    let apart = |l: &std::collections::BTreeMap<String, f64>| {
+        tags.iter()
+            .map(|t| (at(l, t) - (at(&def.location, t) + at(&other.location, t)) / 2.0).powi(2))
+            .sum::<f64>()
+    };
+    font.instances
+        .iter()
+        .min_by(|a, b| apart(&a.location).total_cmp(&apart(&b.location)))
+        .map(|i| i.name.clone())
+}
+
+/// The first thing wrong with the glyph's masters: what keeps them from blending,
+/// else what blends badly (repairable things first).
+pub fn problem(font: &Font, glyph: &str) -> Option<Problem> {
+    let def = default_master(font);
+    let reference = def.name.clone();
+    let blank = |kind, message, master| Problem {
+        kind,
+        message,
+        master,
+        reference: reference.clone(),
+        shape: None,
+        points: None,
+        extra: None,
+        near: None,
+        fixable: false,
+        blocks: false,
+        orderable: false,
+    };
+    if let Some(issue) = check_glyph(font, glyph).into_iter().next() {
+        let mut out = blank(Kind::Other, issue, String::new());
+        out.blocks = true;
+        out.orderable = reordered(font, glyph).is_ok();
+        let g = font.glyph(glyph)?;
+        let base = g.layer(&def.id)?;
+        for (key, who) in other_layers(font, glyph) {
+            let layer = g.layer(&key)?;
+            if crate::interpolate::compare(&who, base, &reference, layer).is_empty() {
+                continue;
+            }
+            out.master = who;
+            let (rp, lp) = (paths(base), paths(layer));
+            if out.orderable {
+                if let Some((i, &j)) = same_built(base, layer)
+                    .as_deref()
+                    .and_then(|to| to.iter().enumerate().find(|(i, j)| i != *j))
+                {
+                    out.kind = Kind::Order;
+                    out.shape = Some([i + 1, j + 1]);
+                }
+            } else if rp.len() == lp.len() {
+                if let Some((i, (a, b))) = rp
+                    .iter()
+                    .zip(&lp)
+                    .enumerate()
+                    .find(|(_, (a, b))| a.nodes.len() != b.nodes.len())
+                {
+                    out.kind = Kind::Points;
+                    out.points = Some([a.nodes.len(), b.nodes.len()]);
+                    let (master, long, short) = if b.nodes.len() > a.nodes.len() {
+                        (key.clone(), b, a)
+                    } else {
+                        (def.id.clone(), a, b)
+                    };
+                    out.extra = Some(Extra {
+                        master,
+                        path: i,
+                        node: extra_node(long, short),
+                    });
+                }
+            }
+            break;
+        }
+        return Some(out);
+    }
+    let mut all: Vec<(Finding, String, String)> = analyse(font, glyph)
+        .into_iter()
+        .flat_map(|l| {
+            let (key, who) = (l.key, l.who);
+            l.findings
+                .into_iter()
+                .map(move |f| (f, key.clone(), who.clone()))
+        })
+        .collect();
+    // Stable, so the order stays otherwise.
+    all.sort_by_key(|(f, ..)| matches!(f, Finding::Kink { .. } | Finding::Thins { .. }));
+    let (first, key, who) = all.into_iter().next()?;
+    let (message, _) = first_warning(font, glyph)?;
+    let kind = match first {
+        Finding::Direction { .. } => Kind::Direction,
+        Finding::StartPoint { .. } => Kind::Start,
+        Finding::Order { .. } => Kind::Order,
+        Finding::Kink { .. } => Kind::Kink,
+        Finding::Thins { .. } => Kind::Thin,
+    };
+    let mut out = blank(kind, message, who);
+    out.fixable = !matches!(kind, Kind::Kink | Kind::Thin);
+    if kind == Kind::Kink {
+        out.near = nearest_style(font, &key);
+    }
+    Some(out)
 }
 
 /// Findings for one layer of a glyph.
@@ -253,8 +674,9 @@ fn angle_deg(ax: f64, ay: f64, bx: f64, by: f64) -> Option<f64> {
     )
 }
 
-/// Smooth points of `a` that are straight in both paths but bend halfway between them.
-fn kinks(a: &Path, b: &Path) -> Vec<(f64, f64)> {
+/// Smooth points that are straight in both paths but bend halfway between them,
+/// by their place among the nodes.
+fn kinks(a: &Path, b: &Path) -> Vec<usize> {
     let n = a.nodes.len();
     let mut out = Vec::new();
     for i in 0..n {
@@ -288,11 +710,303 @@ fn kinks(a: &Path, b: &Path) -> Vec<(f64, f64)> {
             .collect();
         if let (Some(ta), Some(tb), Some(tm)) = (turn(&a.nodes), turn(&b.nodes), turn(&mid)) {
             if ta < STRAIGHT_DEG && tb < STRAIGHT_DEG && tm > KINK_DEG {
-                out.push((node.x.round(), node.y.round()));
+                out.push(i);
             }
         }
     }
     out
+}
+
+/// A share of the thinner end: halfway must not be narrower than this.
+const THINNER: f64 = 0.85;
+/// Wider than this share of the em isn't a stroke.
+const STROKE: f64 = 0.3;
+/// The cosine of 30 degrees: an edge turning less than this loses too little to matter.
+const TURNED: f64 = 0.866;
+
+type Point = (f64, f64);
+
+/// A closed path's segments, each as a cubic. `None` for what has no filled edge.
+fn cubics(p: &Path) -> Option<Vec<[Point; 4]>> {
+    if !p.closed || p.mask || p.stroke.is_some() {
+        return None;
+    }
+    let n = p.nodes.len();
+    let start = p.nodes.iter().position(|q| q.on_curve())?;
+    let at = |i: usize| (p.nodes[(start + i) % n].x, p.nodes[(start + i) % n].y);
+    let between = |a: Point, b: Point, t: f64| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+    // A quadratic from `a` to `b` with control `c`, as a cubic.
+    let quad =
+        |a: Point, c: Point, b: Point| [a, between(a, c, 2.0 / 3.0), between(b, c, 2.0 / 3.0), b];
+    let mut out = Vec::new();
+    let mut from = at(0);
+    let mut handles: Vec<Point> = Vec::new();
+    for i in 1..=n {
+        let node = &p.nodes[(start + i) % n];
+        if !node.on_curve() {
+            handles.push(at(i));
+            continue;
+        }
+        let to = at(i);
+        match (node.kind, handles.as_slice()) {
+            (_, []) => out.push([
+                from,
+                between(from, to, 1.0 / 3.0),
+                between(from, to, 2.0 / 3.0),
+                to,
+            ]),
+            (NodeKind::Curve, &[a, b]) => out.push([from, a, b, to]),
+            (_, controls) => {
+                let mut a = from;
+                for (k, &c) in controls.iter().enumerate() {
+                    let b = match controls.get(k + 1) {
+                        Some(&next) => between(c, next, 0.5),
+                        None => to,
+                    };
+                    out.push(quad(a, c, b));
+                    a = b;
+                }
+            }
+        }
+        handles.clear();
+        from = to;
+    }
+    Some(out)
+}
+
+fn on_cubic([a, b, c, d]: &[Point; 4], t: f64) -> Point {
+    let u = 1.0 - t;
+    let k = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
+    (
+        k[0] * a.0 + k[1] * b.0 + k[2] * c.0 + k[3] * d.0,
+        k[0] * a.1 + k[1] * b.1 + k[2] * c.1 + k[3] * d.1,
+    )
+}
+
+/// A filled outline as straight edges, overlaps and counters left as they are.
+fn edges(paths: &[Vec<[Point; 4]>]) -> Vec<(Point, Point)> {
+    let mut out = Vec::new();
+    for segment in paths.iter().flatten() {
+        let mut from = segment[0];
+        let straight = cross(segment[0], segment[3], segment[1]).abs() < 1e-6
+            && cross(segment[0], segment[3], segment[2]).abs() < 1e-6;
+        let pieces = if straight { 1 } else { 8 };
+        for i in 1..=pieces {
+            let to = on_cubic(segment, f64::from(i) / f64::from(pieces));
+            out.push((from, to));
+            from = to;
+        }
+    }
+    out
+}
+
+fn cross(a: Point, b: Point, p: Point) -> f64 {
+    (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)
+}
+
+fn winding(edges: &[(Point, Point)], p: Point) -> i32 {
+    edges
+        .iter()
+        .map(|&(a, b)| {
+            if a.1 <= p.1 && b.1 > p.1 && cross(a, b, p) > 0.0 {
+                1
+            } else if b.1 <= p.1 && a.1 > p.1 && cross(a, b, p) < 0.0 {
+                -1
+            } else {
+                0
+            }
+        })
+        .sum()
+}
+
+/// How far the ink goes from a point on its edge along `normal` (either way round,
+/// whichever side is filled), and which side that was. `None` inside an overlap.
+fn thickness(edges: &[(Point, Point)], p: Point, normal: Point) -> Option<(f64, f64)> {
+    const STEP: f64 = 0.5;
+    let off = |s: f64| (p.0 + normal.0 * s, p.1 + normal.1 * s);
+    let side = match (winding(edges, off(STEP)), winding(edges, off(-STEP))) {
+        (w, 0) if w != 0 => 1.0,
+        (0, w) if w != 0 => -1.0,
+        _ => return None,
+    };
+    let dir = (normal.0 * side, normal.1 * side);
+    // Every edge the ray crosses, with the change it makes to the winding.
+    let mut hits: Vec<(f64, i32)> = edges
+        .iter()
+        .filter_map(|&(a, b)| {
+            let (da, db) = (cross(p, (p.0 + dir.0, p.1 + dir.1), a), {
+                cross(p, (p.0 + dir.0, p.1 + dir.1), b)
+            });
+            if (da > 0.0) == (db > 0.0) {
+                return None;
+            }
+            let t = da / (da - db);
+            let at = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+            let s = (at.0 - p.0) * dir.0 + (at.1 - p.1) * dir.1;
+            (s > STEP).then_some((s, if da > 0.0 { 1 } else { -1 }))
+        })
+        .collect();
+    hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut w = winding(edges, off(side * STEP));
+    for (s, change) in hits {
+        w += change;
+        if w == 0 {
+            return Some((s, side));
+        }
+    }
+    None
+}
+
+/// Where a stroke is thinnest halfway between the two layers, compared with the
+/// thinner of the two, when that is a real loss.
+fn thins(reference: &Layer, layer: &Layer, upm: f64) -> Option<Finding> {
+    let outline =
+        |l: &Layer| -> Vec<Vec<[Point; 4]>> { paths(l).iter().filter_map(|p| cubics(p)).collect() };
+    let (a, b) = (outline(reference), outline(layer));
+    let alike = a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| x.len() == y.len());
+    if !alike || a == b {
+        return None;
+    }
+    let mid: Vec<Vec<[Point; 4]>> = a
+        .iter()
+        .zip(&b)
+        .map(|(x, y)| {
+            x.iter()
+                .zip(y)
+                .map(|(s, t)| {
+                    std::array::from_fn(|i| ((s[i].0 + t[i].0) / 2.0, (s[i].1 + t[i].1) / 2.0))
+                })
+                .collect()
+        })
+        .collect();
+    let all = std::cell::OnceCell::new();
+    let paths_in = [&a, &b, &mid];
+    // The point and the unit normal of segment `s` of path `pi` at `t`.
+    let probe = |m: usize, pi: usize, s: usize, t: f64| -> Option<(Point, Point)> {
+        let seg = &paths_in[m][pi][s];
+        let (before, after) = (on_cubic(seg, t - 0.01), on_cubic(seg, t + 0.01));
+        let (dx, dy) = (after.0 - before.0, after.1 - before.1);
+        let len = dx.hypot(dy);
+        (len > 1e-6).then(|| (on_cubic(seg, t), (-dy / len, dx / len)))
+    };
+    let mut worst: Option<(f64, usize, Point)> = None;
+    for (pi, segments) in a.iter().enumerate() {
+        for s in 0..segments.len() {
+            // A point between two segments has one normal only where they run on.
+            let before = (s + segments.len() - 1) % segments.len();
+            let runs_on = match (probe(0, pi, before, 0.99), probe(0, pi, s, 0.01)) {
+                (Some((_, m)), Some((_, n))) => m.0 * n.0 + m.1 * n.1 > 0.99,
+                _ => false,
+            };
+            for t in [0.01, 0.5] {
+                if t < 0.5 && !runs_on {
+                    continue;
+                }
+                // Only an edge that turns can be thinner halfway than at both ends,
+                // and nothing else is worth casting rays for.
+                let turned = match (probe(0, pi, s, t), probe(1, pi, s, t)) {
+                    (Some((_, m)), Some((_, n))) => m.0 * n.0 + m.1 * n.1 < TURNED,
+                    _ => false,
+                };
+                if !turned {
+                    continue;
+                }
+                let measure = |m: usize| {
+                    let (p, n) = probe(m, pi, s, t)?;
+                    let all = all.get_or_init(|| [edges(&a), edges(&b), edges(&mid)]);
+                    thickness(&all[m], p, n)
+                };
+                let (Some((w0, s0)), Some((w1, s1))) = (measure(0), measure(1)) else {
+                    continue;
+                };
+                let thinner = w0.min(w1);
+                if s0 != s1 || w0.max(w1) > STROKE * upm || thinner < 1.0 {
+                    continue;
+                }
+                let Some((half, side)) = measure(2) else {
+                    continue;
+                };
+                let share = half / thinner;
+                if side == s0 && share < THINNER && worst.is_none_or(|(w, ..)| share < w) {
+                    worst = Some((share, pi, on_cubic(&segments[s], t)));
+                }
+            }
+        }
+    }
+    worst.map(|(_, path, (x, y))| Finding::Thins {
+        path,
+        x: x.round(),
+        y: y.round(),
+        from: None,
+    })
+}
+
+/// A master's or intermediate layer's drawing, and where it sits on the axes.
+struct Drawn<'a> {
+    at: Vec<f64>,
+    layer: &'a Layer,
+    name: String,
+}
+
+fn drawn<'a>(font: &Font, g: &'a crate::model::Glyph) -> Vec<Drawn<'a>> {
+    let def = default_master(font);
+    // An axis a location leaves out sits where the default master does.
+    let at = |l: &std::collections::BTreeMap<String, f64>| -> Vec<f64> {
+        font.axes
+            .iter()
+            .map(|a| {
+                l.get(&a.tag)
+                    .or_else(|| def.location.get(&a.tag))
+                    .copied()
+                    .unwrap_or(a.default)
+            })
+            .collect()
+    };
+    font.masters
+        .iter()
+        .filter_map(|m| {
+            Some(Drawn {
+                at: at(&m.location),
+                layer: g.layer(&m.id)?,
+                name: m.name.clone(),
+            })
+        })
+        .chain(g.brace_layers().filter_map(|l| {
+            Some(Drawn {
+                at: at(l.location.as_ref()?),
+                layer: l,
+                name: l.label().unwrap_or_default(),
+            })
+        }))
+        .collect()
+}
+
+/// The drawing nearest to `to` on the straight way there from `from`, if one lies
+/// between: the font passes through it, so the two ends are never blended directly.
+fn on_the_way<'a, 'b>(all: &'b [Drawn<'a>], from: &[f64], to: &[f64]) -> Option<&'b Drawn<'a>> {
+    let way: Vec<f64> = to.iter().zip(from).map(|(t, f)| t - f).collect();
+    let length: f64 = way.iter().map(|w| w * w).sum();
+    if length < 1e-9 {
+        return None;
+    }
+    all.iter()
+        .filter_map(|d| {
+            let share =
+                d.at.iter()
+                    .zip(from)
+                    .zip(&way)
+                    .map(|((a, f), w)| (a - f) * w)
+                    .sum::<f64>()
+                    / length;
+            let on_it =
+                d.at.iter()
+                    .zip(from)
+                    .zip(&way)
+                    .all(|((a, f), w)| (a - f - share * w).abs() < 0.5);
+            (on_it && share > 0.001 && share < 0.999).then_some((share, d))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, d)| d)
 }
 
 /// What's wrong with `layer` compared with the default master's `reference`.
@@ -318,7 +1032,8 @@ fn findings(reference: &Layer, layer: &Layer) -> Vec<Finding> {
             }
         }
         if out.iter().all(|f| !matches!(f, Finding::Direction { path } | Finding::StartPoint { path } if *path == i)) {
-            for (x, y) in kinks(a, b) {
+            for n in kinks(a, b) {
+                let (x, y) = (a.nodes[n].x.round(), a.nodes[n].y.round());
                 out.push(Finding::Kink { path: i, x, y });
             }
         }
@@ -347,8 +1062,26 @@ pub fn analyse(font: &Font, glyph: &str) -> Vec<LayerFindings> {
         .filter(|m| m.id != def.id)
         .filter_map(|m| g.layer(&m.id).map(|l| (l, m.name.clone())))
         .chain(g.brace_layers().map(|l| (l, l.label().unwrap_or_default())));
+    let all = drawn(font, g);
+    let home = all
+        .iter()
+        .find(|d| std::ptr::eq(d.layer, reference))
+        .map(|d| d.at.clone());
     for (layer, who) in others {
-        let f = findings(reference, layer);
+        let mut f = findings(reference, layer);
+        // Strokes are only measured once the points answer to each other.
+        if f.iter().all(|f| matches!(f, Finding::Kink { .. })) {
+            let between = home.as_ref().and_then(|home| {
+                let here = all.iter().find(|d| std::ptr::eq(d.layer, layer))?;
+                on_the_way(&all, home, &here.at)
+            });
+            let from = between.map_or(reference, |d| d.layer);
+            let mut thin = thins(from, layer, f64::from(font.info.units_per_em));
+            if let Some(Finding::Thins { from, .. }) = &mut thin {
+                *from = between.map(|d| d.name.clone());
+            }
+            f.extend(thin);
+        }
         if !f.is_empty() {
             out.push(LayerFindings {
                 key: layer.key().to_string(),
@@ -384,7 +1117,7 @@ fn messages(font: &Font, glyph: &str) -> Vec<(bool, String)> {
         .flat_map(|l| {
             let r = reference.clone();
             l.findings.into_iter().map(move |f| {
-                let repairable = !matches!(f, Finding::Kink { .. });
+                let repairable = !matches!(f, Finding::Kink { .. } | Finding::Thins { .. });
                 let message = match f {
                     Finding::Direction { path } => format!(
                         "{}: path {} runs the other way round than in {r}",
@@ -402,6 +1135,12 @@ fn messages(font: &Font, glyph: &str) -> Vec<(bool, String)> {
                     path + 1,
                     other + 1
                 ),
+                    Finding::Thins { path, x, y, from } => format!(
+                        "{}: a stroke gets thinner near {x}, {y} on path {} halfway to {}",
+                        l.who,
+                        path + 1,
+                        from.as_ref().unwrap_or(&r)
+                    ),
                     Finding::Kink { path, x, y } => format!(
                         "{}: a kink appears near {x}, {y} on path {} when interpolating with {r}",
                         l.who,
@@ -425,7 +1164,7 @@ pub fn fixable(font: &Font, glyph: &str) -> bool {
     analyse(font, glyph)
         .iter()
         .flat_map(|l| &l.findings)
-        .any(|f| !matches!(f, Finding::Kink { .. }))
+        .any(|f| !matches!(f, Finding::Kink { .. } | Finding::Thins { .. }))
 }
 
 /// Fixes contour order, direction and start points in every master and intermediate
@@ -639,7 +1378,7 @@ pub fn copy_shapes(font: &Font, glyph: &str, from: &str, to: &str) -> Result<Fon
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Axis, NodeKind};
+    use crate::model::Axis;
     use crate::sample::sample_font;
     use crate::structure;
     use std::collections::BTreeMap;
@@ -661,6 +1400,59 @@ mod tests {
             structure::add_master(&f, "m01", "Bold", &BTreeMap::from([("wght".into(), 700.0)]))
                 .unwrap();
         (f, bold)
+    }
+
+    /// A point more on the first edge of shape `shape` of O in master `id`.
+    fn add_point(f: &mut Font, id: &str, shape: usize) {
+        let layer = f.glyph_mut("O").unwrap().layer_mut(id).unwrap();
+        let Shape::Path(p) = &mut layer.shapes[shape] else {
+            panic!("a path")
+        };
+        let mut n = *p.nodes.iter().find(|n| n.on_curve()).unwrap();
+        n.x += 7.0;
+        n.y += 7.0;
+        p.nodes.insert(1, n);
+    }
+
+    #[test]
+    fn swapped_shapes_of_different_kinds_are_put_back() {
+        let (mut f, bold) = two_masters();
+        add_point(&mut f, "m01", 1);
+        add_point(&mut f, &bold, 1);
+        let layer = f.glyph_mut("O").unwrap().layer_mut(&bold).unwrap();
+        layer.shapes.swap(0, 1);
+        let p = problem(&f, "O").unwrap();
+        assert!(p.blocks && p.orderable);
+        assert_eq!((p.kind, p.shape), (Kind::Order, Some([1, 2])));
+        assert_eq!(p.master, "Bold");
+        let fixed = match_order(&f, "O").unwrap();
+        assert!(check_glyph(&fixed, "O").is_empty());
+    }
+
+    #[test]
+    fn an_extra_point_is_counted_and_found() {
+        let (mut f, bold) = two_masters();
+        add_point(&mut f, &bold, 0);
+        let p = problem(&f, "O").unwrap();
+        assert!(p.blocks && !p.orderable);
+        assert_eq!(p.kind, Kind::Points);
+        assert_eq!(p.points, Some([12, 13]));
+        let extra = p.extra.unwrap();
+        assert_eq!((extra.master, extra.path, extra.node), (bold, 0, 1));
+        assert!(match_order(&f, "O").is_err());
+    }
+
+    #[test]
+    fn a_moved_start_point_is_its_own_kind() {
+        let (mut f, bold) = two_masters();
+        let layer = f.glyph_mut("O").unwrap().layer_mut(&bold).unwrap();
+        if let Shape::Path(p) = &mut layer.shapes[0] {
+            p.nodes.rotate_left(3);
+        }
+        let p = problem(&f, "O").unwrap();
+        assert!(!p.blocks && p.fixable);
+        assert_eq!((p.kind, p.master.as_str()), (Kind::Start, "Bold"));
+        assert!(problem(&two_masters().0, "O").is_none());
     }
 
     #[test]
@@ -886,6 +1678,244 @@ mod tests {
             w,
             ["Bold: a kink appears near 200, 0 on path 1 when interpolating with Regular"]
         );
+    }
+
+    /// O as one smooth point whose handles turn and trade lengths between the masters.
+    fn kinked() -> (Font, String) {
+        let (mut f, bold) = two_masters();
+        let path = |hin: (f64, f64), hout: (f64, f64)| {
+            let mut smooth = Node::new(200.0, 0.0, NodeKind::Curve);
+            smooth.smooth = true;
+            Path {
+                name: String::new(),
+                closed: false,
+                locked: false,
+                stroke: None,
+                mask: false,
+                nodes: vec![
+                    Node::new(0.0, 0.0, NodeKind::Line),
+                    Node::new(hin.0, hin.1, NodeKind::OffCurve),
+                    smooth,
+                    Node::new(hout.0, hout.1, NodeKind::OffCurve),
+                    Node::new(400.0, 0.0, NodeKind::Curve),
+                ],
+            }
+        };
+        let r = path((100.0, -100.0), (210.0, 10.0));
+        let b = path((190.0, 0.0), (400.0, 0.0));
+        f.glyph_mut("O").unwrap().layer_mut("m01").unwrap().shapes = vec![Shape::Path(r)];
+        f.glyph_mut("O").unwrap().layer_mut(&bold).unwrap().shapes = vec![Shape::Path(b)];
+        (f, bold)
+    }
+
+    #[test]
+    fn lining_up_handles_removes_the_kink() {
+        let (f, bold) = kinked();
+        let next = line_up_handles(&f, "O").unwrap();
+        assert!(warnings(&next, "O").is_empty());
+        let path = |f: &Font, id: &str| paths(f.glyph("O").unwrap().layer(id).unwrap())[0].clone();
+        assert_eq!(path(&next, "m01"), path(&f, "m01"));
+        let (was, now) = (path(&f, &bold), path(&next, &bold));
+        for i in [0, 2, 4] {
+            assert_eq!(was.nodes[i], now.nodes[i]);
+        }
+        // Both handles still lie level, now in Regular's ten to one.
+        let (inward, out) = (&now.nodes[1], &now.nodes[3]);
+        assert_eq!((inward.y, out.y), (0.0, 0.0));
+        let ratio = (200.0 - inward.x) / (out.x - 200.0);
+        assert!((ratio - 10.0).abs() < 0.5, "{ratio}");
+        assert!(line_up_handles(&next, "O").is_err());
+    }
+
+    #[test]
+    fn a_locked_glyph_keeps_its_handles() {
+        let (mut f, _) = kinked();
+        f.glyph_mut("O").unwrap().locked = true;
+        assert_eq!(
+            line_up_handles(&f, "O").unwrap_err(),
+            "Unlock the glyph first."
+        );
+    }
+
+    /// A rectangle about `(x, y)`, turned by `degrees`.
+    fn bar(x: f64, y: f64, width: f64, height: f64, degrees: f64, clockwise: bool) -> Shape {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let mut corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        if clockwise {
+            corners.reverse();
+        }
+        let nodes = corners
+            .iter()
+            .map(|(a, b)| {
+                let (dx, dy) = (a * width / 2.0, b * height / 2.0);
+                Node::new(
+                    x + dx * cos - dy * sin,
+                    y + dx * sin + dy * cos,
+                    NodeKind::Line,
+                )
+            })
+            .collect();
+        Shape::Path(Path {
+            name: String::new(),
+            closed: true,
+            locked: false,
+            stroke: None,
+            mask: false,
+            nodes,
+        })
+    }
+
+    #[test]
+    fn a_stroke_that_turns_gets_thinner_in_between() {
+        let (mut f, bold) = two_masters();
+        let lay = |f: &mut Font, id: &str, degrees: f64| {
+            f.glyph_mut("O").unwrap().layer_mut(id).unwrap().shapes =
+                vec![bar(300.0, 350.0, 80.0, 500.0, degrees, false)];
+        };
+        lay(&mut f, "m01", 45.0);
+        lay(&mut f, &bold, -45.0);
+        let w = warnings(&f, "O");
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(
+            w[0].starts_with("Bold: a stroke gets thinner near "),
+            "{w:?}"
+        );
+        assert!(w[0].ends_with(" on path 1 halfway to Regular"), "{w:?}");
+        let p = problem(&f, "O").unwrap();
+        assert!(!p.blocks && !p.fixable);
+        assert_eq!(p.kind, Kind::Thin);
+    }
+
+    #[test]
+    fn a_counter_and_an_overlap_are_not_strokes_thinning() {
+        let (mut f, bold) = two_masters();
+        // Turned a little both ways, so the walls really are measured.
+        let lay = |f: &mut Font, id: &str, wall: f64, turn: f64| {
+            let inner = (400.0 - 2.0 * wall, 500.0 - 2.0 * wall);
+            f.glyph_mut("O").unwrap().layer_mut(id).unwrap().shapes = vec![
+                bar(300.0, 350.0, 400.0, 500.0, turn, false),
+                bar(300.0, 350.0, inner.0, inner.1, turn, true),
+                bar(300.0, 350.0, 500.0, wall, turn, false),
+            ];
+        };
+        lay(&mut f, "m01", 40.0, 20.0);
+        lay(&mut f, &bold, 70.0, -20.0);
+        assert!(warnings(&f, "O").is_empty(), "{:?}", warnings(&f, "O"));
+    }
+
+    /// Line, smooth point, one handle both points share, smooth point, line.
+    #[test]
+    fn a_shared_quadratic_handle_is_not_bent() {
+        let (mut f, bold) = two_masters();
+        let path = |at: [(f64, f64); 5]| {
+            let kinds = [
+                NodeKind::Line,
+                NodeKind::Line,
+                NodeKind::OffCurve,
+                NodeKind::QCurve,
+                NodeKind::Line,
+            ];
+            let mut nodes: Vec<Node> = at
+                .iter()
+                .zip(kinds)
+                .map(|(&(x, y), kind)| Node::new(x, y, kind))
+                .collect();
+            nodes[1].smooth = true;
+            nodes[3].smooth = true;
+            Shape::Path(Path {
+                name: String::new(),
+                closed: false,
+                locked: false,
+                stroke: None,
+                mask: false,
+                nodes,
+            })
+        };
+        let r = path([
+            (0.0, 0.0),
+            (0.0, 100.0),
+            (0.0, 200.0),
+            (100.0, 200.0),
+            (200.0, 200.0),
+        ]);
+        let b = path([
+            (0.0, 0.0),
+            (200.0, 0.0),
+            (250.0, 0.0),
+            (300.0, 50.0),
+            (350.0, 100.0),
+        ]);
+        f.glyph_mut("O").unwrap().layer_mut("m01").unwrap().shapes = vec![r];
+        f.glyph_mut("O").unwrap().layer_mut(&bold).unwrap().shapes = vec![b];
+        assert_eq!(warnings(&f, "O").len(), 1);
+        assert_eq!(
+            line_up_handles(&f, "O").unwrap_err(),
+            "Lining up these handles would bend the curve beside them."
+        );
+    }
+
+    #[test]
+    fn rounding_short_handles_keeps_the_point_smooth() {
+        for degrees in [7.0_f64, 25.0, 33.0, 41.0, 58.0, 72.0] {
+            let (mut f, bold) = kinked();
+            let lay = |f: &mut Font, id: &str, turn: f64, inward: f64, out: f64| {
+                let (sin, cos) = turn.to_radians().sin_cos();
+                let layer = f.glyph_mut("O").unwrap().layer_mut(id).unwrap();
+                let Shape::Path(p) = &mut layer.shapes[0] else {
+                    panic!("a path")
+                };
+                (p.nodes[1].x, p.nodes[1].y) = (200.0 - cos * inward, -sin * inward);
+                (p.nodes[3].x, p.nodes[3].y) = (200.0 + cos * out, sin * out);
+            };
+            lay(&mut f, "m01", 80.0, 120.0, 12.0);
+            lay(&mut f, &bold, degrees, 12.0, 24.0);
+            let next = line_up_handles(&f, "O").unwrap();
+            let layer = next.glyph("O").unwrap().layer(&bold).unwrap();
+            let n = &paths(layer)[0].nodes;
+            let bend = angle_deg(
+                n[2].x - n[1].x,
+                n[2].y - n[1].y,
+                n[3].x - n[2].x,
+                n[3].y - n[2].y,
+            )
+            .unwrap();
+            assert!(bend < STRAIGHT_DEG, "{degrees}: {bend}");
+        }
+    }
+
+    #[test]
+    fn a_layer_in_between_is_what_a_stroke_is_measured_against() {
+        let (mut f, bold) = two_masters();
+        let turned = |d: f64| vec![bar(300.0, 350.0, 80.0, 500.0, d, false)];
+        f.glyph_mut("O").unwrap().layer_mut("m01").unwrap().shapes = turned(45.0);
+        f.glyph_mut("O").unwrap().layer_mut(&bold).unwrap().shapes = turned(-45.0);
+        assert_eq!(warnings(&f, "O").len(), 1);
+        let g = f.glyph_mut("O").unwrap();
+        let mut middle = g.layer(&bold).unwrap().clone();
+        middle.id = Some("middle".into());
+        middle.location = Some(BTreeMap::from([("wght".into(), 550.0)]));
+        middle.shapes = turned(0.0);
+        g.layers.push(middle);
+        assert!(warnings(&f, "O").is_empty(), "{:?}", warnings(&f, "O"));
+        // A turn between the two neighbours is still found, and names them.
+        f.glyph_mut("O")
+            .unwrap()
+            .layer_mut("middle")
+            .unwrap()
+            .shapes = turned(-45.0);
+        let w = warnings(&f, "O");
+        assert!(
+            w.iter().any(|m| m.ends_with(" halfway to Regular")),
+            "{w:?}"
+        );
+        f.glyph_mut("O")
+            .unwrap()
+            .layer_mut("middle")
+            .unwrap()
+            .shapes = turned(45.0);
+        let w = warnings(&f, "O");
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(w[0].ends_with(" halfway to {wght 550}"), "{w:?}");
     }
 
     #[test]

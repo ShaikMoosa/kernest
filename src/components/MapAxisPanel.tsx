@@ -96,17 +96,23 @@ export function MapAxisPanel({ axis, onSave, onExpert }: {
       </section>
       <section>
         <h3 className="k-label">{t("How it feels")}</h3>
-        <svg className="map-curve" direction="ltr" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("{name} curve", { name: axis.name })}
-          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag(fromPointer(e)); }}
+        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an SVG drawing can't be a fieldset */}
+        <svg className="map-curve" direction="ltr" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={t("{name} curve", { name: axis.name })}
+          onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.querySelector<SVGElement>(".map-curve-handle")?.focus(); setDrag(fromPointer(e)); }}
           onPointerMove={(e) => { if (drag !== null && e.buttons) setDrag(fromPointer(e)); }}
           onPointerUp={() => { if (drag !== null) commit(drag); }} onPointerCancel={() => setDrag(null)}>
           <path d={`M${PAD} ${H - PAD}H${W - PAD}V${PAD}`} className="map-curve-frame" />
           <path d={shown.map(([u, d], i) => `${i ? "L" : "M"}${x(u)} ${y(d)}`).join("")} className="map-curve-line" />
-          <circle cx={x(at)} cy={y(value)} r={6} className="map-curve-handle" />
+          {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a handle inside an SVG drawing can't be an input */}
+          <circle cx={x(at)} cy={y(value)} r={6} className="map-curve-handle" tabIndex={0} role="slider" aria-label={t("Design value at {n}", { n: at })} aria-orientation="vertical" aria-valuemin={low} aria-valuemax={high} aria-valuenow={value}
+            onKeyDown={(e) => {
+              const by = e.key === "ArrowUp" || e.key === "ArrowRight" ? 1 : e.key === "ArrowDown" || e.key === "ArrowLeft" ? -1 : 0;
+              if (!by) return;
+              e.preventDefault();
+              setDrag(clamp(value + by * (e.shiftKey ? 10 : 1)));
+            }}
+            onKeyUp={(e) => { if (e.key.startsWith("Arrow") && drag !== null) commit(drag); }} />
         </svg>
-        <input type="range" dir="ltr" className="map-curve-slider" aria-label={t("Design value at {n}", { n: at })} min={low} max={high} step={1} value={value}
-          onChange={(e) => setDrag(clamp(Number(e.target.value)))}
-          onPointerUp={() => { if (drag !== null) commit(drag); }} onKeyUp={() => { if (drag !== null) commit(drag); }} />
         <p className="k-caption muted">{t("Drag the curve so steps between weights look even.")}</p>
       </section>
       <section>
@@ -125,13 +131,17 @@ export function MapAxisPanel({ axis, onSave, onExpert }: {
           onClick={() => setLabels((now) => [...now, { name: t("Step {n}", { n: now.length + 1 }), value: axis.default }]).catch(() => {})}>{t("+ Step")}</button>
       </section>
       <section>
-        <label className="check-row map-hide">
+        <label className="switch-row map-hide">
           <span>{t("Hide from users")}</span>
-          <input type="checkbox" role="switch" aria-checked={!!axis.hidden} checked={!!axis.hidden} onChange={(e) => save({ hidden: e.target.checked || undefined }).catch(() => {})} />
+          <input type="checkbox" role="switch" className="switch" aria-checked={!!axis.hidden} checked={!!axis.hidden} onChange={(e) => save({ hidden: e.target.checked || undefined }).catch(() => {})} />
         </label>
       </section>
       <section>
-        <button type="button" className="btn btn-link btn-sm" onClick={onExpert}>{t("Expert: tag, STAT, mapping…")}</button>
+        <button type="button" className="map-expert" onClick={onExpert}>
+          <span aria-hidden="true">›</span>
+          <strong>{t("Expert")}</strong>
+          <span className="k-caption muted">{t("tag {tag}, STAT, mapping", { tag: axis.tag })}</span>
+        </button>
       </section>
     </aside>
   );

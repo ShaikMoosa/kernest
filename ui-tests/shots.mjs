@@ -36,7 +36,14 @@ async function shootDesign() {
   }
 }
 
-async function shootApp() {
+/** Screens from one marked `fresh` on get an app of their own, on a sample as it opens. */
+const groups = SCREENS.reduce((all, screen) => {
+  if (screen.fresh || !all.length) all.push([]);
+  all.at(-1).push(screen);
+  return all;
+}, []);
+
+async function shootApp(screens) {
   const app = await launch();
   try {
     const { page } = app;
@@ -44,8 +51,8 @@ async function shootApp() {
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await openSample(page);
     // Every screen before a wanted one still opens, so each starts from the same state.
-    const last = SCREENS.indexOf(wanted.at(-1));
-    for (const screen of SCREENS.slice(0, last + 1)) {
+    const last = screens.findLastIndex((s) => wanted.includes(s));
+    for (const screen of screens.slice(0, last + 1)) {
       await screen.open(page, app);
       if (!wanted.includes(screen)) continue;
       // Off the controls, so no tooltip or hover colour is in the picture.
@@ -71,7 +78,7 @@ const pair = ({ artboard }) => `<section>
 </section>`;
 
 await shootDesign();
-await shootApp();
+for (const screens of groups) if (screens.some((s) => wanted.includes(s))) await shootApp(screens);
 writeFileSync(path("shots/compare.html"), `<!doctype html><meta charset="utf-8"><title>Design against app</title>
 <style>body{font:14px system-ui;margin:24px}img{display:block;width:100%;border:1px solid #cbd5e1}
 .two{display:flex;gap:12px}figure{flex:1;margin:0}label{display:block;margin:16px 0 8px}

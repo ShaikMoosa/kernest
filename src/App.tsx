@@ -785,6 +785,9 @@ export default function App() {
   /** A tool the Board asked a glyph's tab to start with. */
   const [toolRequest, setToolRequest] = useState<{ tab: string; tool: Tool } | null>(null);
   const toolTaken = useCallback(() => setToolRequest(null), []);
+  /** A point Compare asked a letter's tab to pick. */
+  const [pointRequest, setPointRequest] = useState<{ glyph: string; master: string; path: number; node: number } | null>(null);
+  const pointTaken = useCallback(() => setPointRequest(null), []);
   /** The glyph of the tab in front, seen or not. */
   const tabGlyph = active ? editingGlyphs[active] ?? null : guideGlyph;
   // Masters' Map and Compare stand in front of that tab, so picking or opening a tab leaves it.
@@ -1958,7 +1961,8 @@ export default function App() {
 
   // Undo history in use (SMO-83): the glyph's own in its Edit View tab, the font's elsewhere.
   // The guide changes several letters at once, so it undoes through the font.
-  const undoGlyph = font && active !== null ? activeGlyph : null;
+  // Map and Compare change the font from in front of a tab.
+  const undoGlyph = font && active !== null && !comparing ? activeGlyph : null;
   useEffect(() => {
     if (!font) return;
     backend.setUndoContext(undoGlyph).then(setStatus, () => {});
@@ -2671,7 +2675,13 @@ export default function App() {
             <MastersMap version={docVersion} names={new Set(font.glyphs.map((g) => g.name))} glyph={tabGlyph!} onSwitch={setMastersView} onSettings={() => openInfoAt("masters")} onChanged={onStructureChanged} onError={fail} />
           )}
           {comparing && mastersView === "compare" && (
-            <MastersCompare masters={font.masters} version={docVersion} onSwitch={setMastersView} onOpen={(name) => { setMastersView("edit"); openGlyph(name); }}
+            <MastersCompare masters={font.masters} version={docVersion} onSwitch={setMastersView} onOpen={(name, point) => {
+              setMastersView("edit");
+              openGlyph(name);
+              if (!point) return;
+              setLayerOf((m) => ({ ...m, [name]: point.master === font.masterId ? undefined : point.master }));
+              setPointRequest({ glyph: name, ...point });
+            }}
               onReport={(a, b, only) => { backend.compareMasters(a, b).then((r) => { setCompareOnly(only); setCompare(r); }, fail); }}
               onOtherFont={() => { setCompareOnly(undefined); compareFont().catch(fail); }} onChanged={onStructureChanged} onError={fail} />
           )}
@@ -2729,7 +2739,7 @@ export default function App() {
                   editor={(line) => {
                     const glyph = line.placed.name;
                     return (
-                      <EditView {...editorProps(glyph, font)} toolRequest={toolRequest?.tab === id ? toolRequest.tool : undefined} onToolTaken={toolTaken} sideBySide={sideBySide ? { onView: setMastersView, onSettings: () => openInfoAt("masters"), onStyleSaved: (name, already) => { if (!already) { setDocVersion((v) => v + 1); refreshStatusAfterSave().catch(fail); } setToast({ kind: "info", text: already ? t("Already a style: {name}", { name }) : t("Style saved: {name}", { name }) }); } } : undefined} active={active === id && !comparing && !covered} around={line.placed.around} startView={line.startView} startTool={line.startTool} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} />
+                      <EditView {...editorProps(glyph, font)} toolRequest={toolRequest?.tab === id ? toolRequest.tool : undefined} onToolTaken={toolTaken} pointRequest={pointRequest?.glyph === glyph ? pointRequest : undefined} onPointTaken={pointTaken} sideBySide={sideBySide ? { onView: setMastersView, onSettings: () => openInfoAt("masters"), onStyles: () => openInfoAt("exports"), onStyleSaved: (name, already) => { if (!already) { setDocVersion((v) => v + 1); refreshStatusAfterSave().catch(fail); } setToast({ kind: "info", text: already ? t("Already a style: {name}", { name }) : t("Style saved: {name}", { name }) }); } } : undefined} active={active === id && !comparing && !covered} around={line.placed.around} startView={line.startView} startTool={line.startTool} onView={line.onView} onPickAround={line.onPick} onTextMode={line.onTextMode} />
                     );
                   }} />
               )}

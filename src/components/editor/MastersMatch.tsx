@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { backend, type LayerView, type Mismatch } from "../../lib/backend";
-import { t, tn, translateMessage } from "../../lib/i18n";
-import { Fold } from "./Fold";
+import { t, tn } from "../../lib/i18n";
+import { mismatchShort } from "../../lib/mismatch";
 import { dropMouseFocus } from "./shared";
 
 /** How many other glyphs are listed at once. */
@@ -20,7 +20,7 @@ export function MastersMatch({ active, edited, version, onFix, onShow, onError }
   /** The layer on the canvas: each change to it may change its glyph's answer. */
   edited: LayerView;
   version: number;
-  onFix: (glyph: string) => Promise<void>;
+  onFix: (glyph: string, kind: Mismatch["kind"]) => Promise<void>;
   onShow?: (glyph: string) => void;
   onError: (e: unknown) => void;
 }) {
@@ -56,24 +56,28 @@ export function MastersMatch({ active, edited, version, onFix, onShow, onError }
   const row = (m: Mismatch) => (
     <li key={m.glyph} className="match-row">
       <span className="match-mark is-bad" aria-hidden="true">!</span>
-      <span className="match-text"><bdi>{m.glyph}</bdi>: {translateMessage(m.message)}</span>
-      {m.fixable
-        ? <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Fix {name}", { name: m.glyph })} onClick={(e) => { dropMouseFocus(e); onFix(m.glyph).then(() => setFixes((n) => n + 1), onError); }}>{t("Fix")}</button>
+      <span className="match-text"><bdi>{m.glyph}</bdi>: {mismatchShort(m)}</span>
+      {m.fixable || m.kind === "kink"
+        ? <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Fix {name}", { name: m.glyph })} onClick={(e) => { dropMouseFocus(e); onFix(m.glyph, m.kind).then(() => setFixes((n) => n + 1), onError); }}>{t("Fix")}</button>
         : m.glyph !== edited.glyph && onShow && <button type="button" className="btn btn-secondary btn-sm" aria-label={t("Show {name}", { name: m.glyph })} onClick={(e) => { dropMouseFocus(e); onShow(m.glyph); }}>{t("Show")}</button>}
     </li>
   );
   return (
-    <Fold id="masters-match" title={t("Do the masters match?")} summary={found.length ? tn(found.length, "{n} to fix", "{n} to fix") : t("All match")}>
+    <section className="inspector-section masters-section">
+      <header className="masters-section-head">
+        <h3 className="inspector-title">{t("Do the masters match?")}</h3>
+        <span className="k-caption muted">{found.length ? tn(found.length, "{n} to fix", "{n} to fix") : t("All match")}</span>
+      </header>
       <ul className="match-list">
         {mine ? row(mine) : (
           <li className="match-row">
             <span className="match-mark is-ok" aria-hidden="true">✓</span>
-            <span className="match-text"><bdi>{edited.glyph}</bdi>: {t("masters match")}</span>
+            <span className="match-text"><bdi>{edited.glyph}</bdi>: {t("same points and order")}</span>
           </li>
         )}
         {others.slice(0, LISTED).map(row)}
       </ul>
       {others.length > LISTED && <p className="k-caption muted">{tn(others.length - LISTED, "{n} more glyph", "{n} more glyphs")}</p>}
-    </Fold>
+    </section>
   );
 }

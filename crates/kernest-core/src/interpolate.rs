@@ -132,9 +132,14 @@ pub(crate) fn compare(name: &str, reference: &Layer, ref_name: &str, layer: &Lay
 /// and brace layer is compared with the default master's layer, and the bracket
 /// layers of each alternate (with the master layers they fall back to) with each other.
 pub fn check_glyph(font: &Font, glyph: &str) -> Vec<String> {
-    let Some(g) = font.glyph(glyph) else {
-        return vec![format!("no glyph named \"{glyph}\"")];
-    };
+    match font.glyph(glyph) {
+        Some(g) => check(font, g),
+        None => vec![format!("no glyph named \"{glyph}\"")],
+    }
+}
+
+/// [`check_glyph`] for a glyph that need not be the font's own copy.
+pub(crate) fn check(font: &Font, g: &crate::model::Glyph) -> Vec<String> {
     let def = default_master(font);
     let Some(reference) = g.layer(&def.id) else {
         return vec![format!("no layer for {}", def.name)];

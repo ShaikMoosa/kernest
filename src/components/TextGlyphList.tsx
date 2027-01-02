@@ -16,13 +16,15 @@ interface Props {
   title?: (name: string) => string;
   /** Draw's Glyphs tab: a set to narrow to, and a grid or a list, drawn glyphs first. */
   browse?: boolean;
+  /** Masters: the grid alone, in the font's own order. */
+  plain?: boolean;
 }
 
 const VIEW_KEY = "kernest.drawGlyphsView";
 const COLUMNS = 4;
 
 /** The Text tab's left panel: every glyph, whether it is drawn, and a way to put it in the text. */
-export function TextGlyphList({ masterId, version, current, onPick, title, browse }: Props) {
+export function TextGlyphList({ masterId, version, current, onPick, title, browse, plain }: Props) {
   const [glyphs, setGlyphs] = useState<GlyphSummary[]>([]);
   const [filters, setFilters] = useState<GlyphFilter[]>([]);
   const [query, setQuery] = useState("");
@@ -30,7 +32,7 @@ export function TextGlyphList({ masterId, version, current, onPick, title, brows
   const [set, setSet] = useState("");
   const [found, setFound] = useState<ReadonlySet<string> | null>(null);
   const [view, setView] = useState(() => (localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid"));
-  const grid = !!browse && view === "grid";
+  const grid = !!plain || (!!browse && view === "grid");
   const pickView = (next: "grid" | "list") => { setView(next); localStorage.setItem(VIEW_KEY, next); };
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -60,10 +62,10 @@ export function TextGlyphList({ masterId, version, current, onPick, title, brows
   const categories = useMemo(() => [...new Set(glyphs.map((g) => g.category))].filter(Boolean).sort(), [glyphs]);
   const inSet = useMemo(() => {
     const picked = set.startsWith("c:") ? glyphs.filter((g) => g.category === set.slice(2)) : matched ? glyphs.filter((g) => matched.has(g.name)) : glyphs;
-    if (!browse) return picked;
+    if (!browse && !plain) return picked;
     const ordered = lettersFirst(picked);
     return [...ordered.filter((g) => g.svg), ...ordered.filter((g) => !g.svg)];
-  }, [glyphs, set, matched, browse]);
+  }, [glyphs, set, matched, browse, plain]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return inSet;

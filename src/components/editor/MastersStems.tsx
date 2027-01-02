@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { backend, type LayerView, type MasterFigures } from "../../lib/backend";
 import { t } from "../../lib/i18n";
-import { Fold } from "./Fold";
 import type { ColumnMaster } from "./MasterPanes";
 import { NumberField } from "./MastersPoints";
 
@@ -10,7 +9,7 @@ import { NumberField } from "./MastersPoints";
  * outlines, and its advance width in each master, to see whether the weights step
  * evenly.
  */
-export function MastersStems({ glyph, masters, masterId, edited, locked, onWidth, onError }: {
+export function MastersStems({ glyph, masters, masterId, edited, locked, onWidth, onStem, onError }: {
   glyph: string;
   masters: ColumnMaster[];
   /** The master on the canvas. */
@@ -19,6 +18,8 @@ export function MastersStems({ glyph, masters, masterId, edited, locked, onWidth
   edited: LayerView;
   locked: boolean;
   onWidth: (master: string, width: number) => Promise<unknown>;
+  /** Gives the master's upright stems this width. */
+  onStem: (master: string, width: number) => Promise<unknown>;
   onError: (e: unknown) => void;
 }) {
   const [figures, setFigures] = useState<{ glyph: string; all: MasterFigures[] } | null>(null);
@@ -30,21 +31,20 @@ export function MastersStems({ glyph, masters, masterId, edited, locked, onWidth
 
   if (figures?.glyph !== glyph) return null;
   return (
-    <Fold id="masters-stems" title={t("Stem and width")}>
+    <section className="inspector-section masters-section">
+      <h3 className="inspector-title">{t("Stem and width")}</h3>
       {masters.map((m) => {
         const f = figures.all.find((x) => x.master === m.id);
         if (!f) return null;
         return (
           <div key={m.id} className={`row points-master${m.id === masterId ? " is-current" : ""}`}>
             <bdi className="points-name">{m.name}</bdi>
-            <span className="points-field" title={t("Stem width, measured from the outlines")}>
-              <span className="k-caption muted" aria-hidden="true">S</span>
-              <output className="stem-value" aria-label={`${m.name} ${t("Stem width, measured from the outlines")}`}>{f.stem ?? "–"}</output>
-            </span>
+            {/* No stem measured: an empty box that can't be typed in. */}
+            <NumberField label="S" name={`${m.name} ${t("Stem width, measured from the outlines")}`} value={f.stem ?? undefined} disabled={locked || f.stem == null} onSave={(v) => onStem(m.id, v)} />
             <NumberField label="W" name={`${m.name} ${t("Width")}`} value={f.width} disabled={locked} onSave={(v) => onWidth(m.id, v)} />
           </div>
         );
       })}
-    </Fold>
+    </section>
   );
 }

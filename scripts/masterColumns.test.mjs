@@ -12,3 +12,11 @@ test("keeps the edited master among three of many", () => {
   assert.deepEqual(masterColumns([0, 1, 2, 3, 4], 2), { shown: [1, 2, 3], col: 1 });
   assert.deepEqual(masterColumns([0, 1, 2, 3, 4], 4), { shown: [2, 3, 4], col: 2 });
 });
+
+test("a hidden master leaves its column, never the edited one", () => {
+  const all = ["a", "b", "c", "d"].map((id) => ({ id }));
+  const ids = (r) => [r.shown.map((m) => m.id).join(""), r.col];
+  assert.deepEqual(ids(masterColumns(all, 0, new Set(["b"]))), ["acd", 0]);
+  assert.deepEqual(ids(masterColumns(all, 0, new Set(["a"]))), ["abc", 0]);
+  assert.deepEqual(ids(masterColumns(all, 2, new Set(["a", "b", "d"]))), ["c", 0]);
+});

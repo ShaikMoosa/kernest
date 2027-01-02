@@ -2190,3 +2190,268 @@ test("the guide keeps the editor's other keys to itself", { timeout: 360_000 }, 
   await page.locator(".guide-main").waitFor();
   assert.match(await page.locator(".guide-side").innerText(), /h, m, u and r are previews/);
 });
+
+/** The Masters sample with n open on Masters › Edit. */
+async function openMasters(app) {
+  const { page } = app;
+  await openSample(page);
+  await SCREENS.find((s) => s.artboard === "MastersEdit").open(page, app);
+}
+const columns = (page) => page.locator(".master-pane:visible");
+const mastersList = (page) => page.locator(".masters-list:visible");
+
+test("Masters' list shows, hides and picks masters", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  const list = mastersList(page);
+  const rows = (name) => list.getByRole("list", { name }).locator("li").allInnerTexts();
+  assert.deepEqual((await rows("Masters")).map((r) => r.split(/\s+/)), [["Light", "300"], ["Regular", "400"], ["Bold", "700"]]);
+  assert.deepEqual((await rows("Styles")).map((r) => r.split(/\s+/)), [["Medium", "500"], ["SemiBold", "600"]]);
+  for (const name of ["+ Intermediate", "+ Alternate", "+ Colour", "+ Backup", "? Help and shortcuts"]) await list.getByRole("button", { name, exact: true }).waitFor();
+  // The side panels run the full height, with the strip under the middle only.
+  const box = async (selector) => page.locator(`${selector}:visible`).boundingBox();
+  const [left, right, strip] = [await box(".edit-left"), await box(".edit-sidebar"), await box(".between-masters")];
+  assert.ok(left.y + left.height >= strip.y + strip.height - 1, "the left panel reaches the foot");
+  assert.ok(right.y + right.height >= strip.y + strip.height - 1, "the right panel reaches the foot");
+  assert.ok(strip.x >= left.x + left.width - 1 && strip.x + strip.width <= right.x + 1, "the strip stays between them");
+  // Letters first in the grid, as in Draw.
+  assert.match(await list.locator(".glyph-tile").first().getAttribute("aria-label"), /^Open \p{L}/u);
+  await list.getByRole("button", { name: "Show Bold" }).click();
+  await eventually(async () => assert.equal(await columns(page).count(), 2));
+  assert.equal(await list.getByRole("button", { name: "Show Regular" }).isDisabled(), true, "the edited master stays");
+  await list.getByRole("button", { name: "Show Light" }).click();
+  await eventually(async () => assert.equal(await columns(page).count(), 1));
+  await list.waitFor();
+  await page.getByRole("group", { name: "Masters view" }).waitFor();
+  await list.getByRole("button", { name: /^Bold/ }).click();
+  await eventually(async () => assert.match(await page.locator(".master-pane.is-current:visible").innerText(), /Bold/));
+  await list.getByRole("button", { name: "Show Medium" }).click();
+  await eventually(async () => assert.equal(await page.locator(".between-masters:visible input[type=range]").inputValue(), "500"));
+  assert.deepEqual(app.errors, []);
+});
+
+test("Masters' columns are cards with their stem and width", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  await eventually(async () => {
+    const texts = (await columns(page).allInnerTexts()).map((x) => x.split(/\n+/));
+    assert.deepEqual(texts, [["Light", "300", "Stem 50", "Width 530"], ["Regular", "400", "Stem 85", "Width 600"], ["Bold", "700", "Stem 150", "Width 730"]]);
+  });
+  assert.equal(await page.locator(".master-card:visible").count(), 3);
+  assert.equal(await page.locator(".master-link:visible").count(), 2);
+  assert.equal(await page.locator(".canvas-status:visible").count(), 0);
+  assert.equal(await page.locator("svg.canvas:visible .spacing-handle").count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Master settings" }).filter({ visible: true }).count(), 0);
+  const bar = page.locator(".edit-toolbar:visible");
+  assert.equal(await bar.locator(".tool-label:visible").count(), 0);
+  assert.equal(await bar.getByRole("button", { name: "Add", exact: true }).count(), 0);
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  await bar.getByRole("menuitemradio", { name: /^Add…/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Shift+A");
+  await page.getByRole("dialog", { name: "Add anything" }).waitFor();
+  await page.keyboard.press("Escape");
+  // One picked point is named in every column, each with its own place.
+  await page.keyboard.press("v");
+  const canvas = await page.locator("svg.canvas:visible").boundingBox();
+  const node = await page.locator("svg.canvas:visible [class^=node-corner]").evaluateAll((els) => {
+    const at = els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 }));
+    return at.sort((a, b) => a.y - b.y || b.x - a.x)[0]; // the right stem moves with the weight
+  });
+  assert.ok(node.x > canvas.x, "a point to click");
+  await page.mouse.click(node.x, node.y);
+  await eventually(async () => {
+    const badges = await page.locator(".column-badge:visible").allInnerTexts();
+    assert.equal(badges.length, 3);
+    for (const b of badges) assert.match(b, /^-?\d+, -?\d+$/);
+    assert.equal(new Set(badges).size, 3);
+  });
+  assert.equal(await page.locator("svg.canvas:visible .point-badge").count(), 0);
+  // The drawing has no bar over the cards; its actions are in the panel and the right-click menu.
+  assert.equal(await page.locator(".draw-selection-bar:visible").count(), 0);
+  assert.deepEqual(app.errors, []);
+});
+
+const mastersPanel = (page) => page.locator(".edit-sidebar:visible");
+
+test("Masters' panel reads as drawn", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  const panel = mastersPanel(page);
+  await panel.getByRole("heading", { name: "Do the masters match?" }).waitFor();
+  const titles = async () => (await panel.locator("h2:visible, h3:visible").allInnerTexts()).map((s) => s.trim());
+  await eventually(async () => assert.deepEqual(await titles(), ["Points in every master", "Stem and width", "Do the masters match?", "Axis map", "Smart glyph axes", "Hints", "More"]));
+  await panel.getByText("n: same points and order").waitFor();
+  assert.equal(await panel.getByRole("group", { name: "Changes go to" }).filter({ visible: true }).count(), 0);
+  await panel.getByRole("button", { name: "More", exact: true }).click();
+  await panel.getByText("Changes go to").waitFor();
+  await panel.getByRole("heading", { name: "Spacing" }).waitFor();
+  await panel.getByRole("button", { name: "Axis map" }).click();
+  await panel.getByRole("button", { name: "Open the map" }).click();
+  await page.locator(".map-plot, .masters-map").first().waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("a stem typed for one master changes that master only", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  const panel = mastersPanel(page);
+  const stem = (name) => panel.getByRole("textbox", { name: `${name} Stem width, measured from the outlines` });
+  const stems = async () => [await stem("Light").inputValue(), await stem("Regular").inputValue(), await stem("Bold").inputValue()];
+  await eventually(async () => assert.deepEqual(await stems(), ["50", "85", "150"]));
+  await stem("Bold").fill("110");
+  await stem("Bold").press("Enter");
+  // Saved, and drawn again: before that, Ctrl+Z would still be the box's own.
+  await eventually(async () => assert.match(await columns(page).nth(2).innerText(), /Stem 110/));
+  await eventually(async () => assert.deepEqual(await stems(), ["50", "85", "110"]));
+  await page.keyboard.press("Control+z");
+  await eventually(async () => assert.deepEqual(await stems(), ["50", "85", "150"]));
+  // A letter with no upright stem: nothing to type.
+  await mastersList(page).getByRole("button", { name: "Open space", exact: true }).click();
+  await eventually(async () => assert.equal(await stem("Bold").isDisabled(), true));
+  assert.deepEqual(app.errors, []);
+});
+
+/** The Masters sample on Masters › Map. */
+async function openMap(app) {
+  await openMasters(app);
+  await SCREENS.find((s) => s.artboard === "MastersMap").open(app.page, app);
+}
+
+test("the map's dot and curve move with the arrow keys", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMap(app);
+  const map = page.locator(".masters-map");
+  const dot = map.getByRole("slider", { name: "Preview place" });
+  const at = async () => Number(await dot.getAttribute("aria-valuenow"));
+  const start = await at();
+  await dot.focus();
+  await page.keyboard.press("ArrowRight");
+  await eventually(async () => assert.equal(await at(), start + 1));
+  await page.keyboard.press("Shift+ArrowLeft");
+  await eventually(async () => assert.equal(await at(), start - 9));
+  assert.equal(await map.locator("input[type=range]").count(), 0);
+  const knob = map.getByRole("slider", { name: /^Design value at/ });
+  const before = Number(await knob.getAttribute("aria-valuenow"));
+  await knob.focus();
+  await page.keyboard.press("ArrowUp");
+  await eventually(async () => {
+    const [axis] = (await app.invoke("font_info")).axes;
+    assert.ok(axis.map?.some(([, design]) => design === before + 1), "the curve is saved");
+  });
+  assert.deepEqual(app.errors, []);
+});
+
+test("the map reads as drawn", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMap(app);
+  const map = page.locator(".masters-map");
+  await eventually(async () => assert.deepEqual(await map.locator(".map-card figcaption").allInnerTexts(), ["Light", "At the dot", "Regular", "Bold"]));
+  assert.equal(await map.locator(".map-side-master svg").count(), 3);
+  await map.getByRole("switch", { name: "Hide from users" }).waitFor();
+  assert.equal(await map.locator("input.switch").count(), 1);
+  await map.getByRole("button", { name: /^Expert\s*tag wght, STAT, mapping$/ }).waitFor();
+  await map.getByText("Weight 300 to 700", { exact: true }).waitFor();
+  assert.deepEqual(await map.locator(".map-step input[type=text], .map-step input.text-field").evaluateAll((els) => els.map((e) => e.value)), ["Light", "Regular", "Bold"]);
+  assert.deepEqual(app.errors, []);
+});
+
+test("Compare's cards name the problem and fix what they can", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  await SCREENS.find((s) => s.artboard === "MastersCompare").open(page, app);
+  const compare = page.locator(".masters-compare");
+  const titles = async () => compare.locator(".compare-card .compare-pick").allInnerTexts();
+  await eventually(async () => assert.deepEqual(await titles(), ["One extra point", "Different shape order"]));
+  await compare.getByRole("heading", { name: "Compare" }).waitFor();
+  await compare.getByText("with", { exact: true }).waitFor();
+  await compare.getByText("Shape 1 in Regular is shape 2 in Bold").waitFor();
+  await compare.getByText("Regular has 4 points, Bold has 5").waitFor();
+  await compare.getByText("The start point is on another side").waitFor();
+  await compare.getByRole("button", { name: "Fix o" }).filter({ hasText: "Move start point" }).waitFor();
+  await compare.getByRole("button", { name: "Match the order of H" }).click();
+  await eventually(async () => assert.deepEqual(await titles(), ["One extra point"]));
+  await page.keyboard.press("Control+z");
+  await eventually(async () => assert.deepEqual(await titles(), ["One extra point", "Different shape order"]));
+  // "Show the point" opens the letter on the master that has it, with it picked.
+  await compare.getByRole("button", { name: "Show the point in E" }).click();
+  await eventually(async () => {
+    assert.match(await page.locator(".master-pane.is-current:visible").innerText(), /^Bold/);
+    assert.equal(await page.locator(".column-badge:visible").count() > 0, true);
+  });
+  assert.deepEqual(app.errors, []);
+});
+
+/** u with a smooth bottom point whose handles turn and trade lengths in Bold. */
+async function kinkedU(app) {
+  const { masters } = await app.invoke("font_view", { masterId: null });
+  const save = async (name, handleIn, handleOut) => {
+    const masterId = masters.find((m) => m.name === name).id;
+    const l = await app.invoke("glyph_layer", { glyph: "u", masterId });
+    const node = (x, y, kind, smooth = false) => ({ x, y, kind, smooth });
+    const paths = [{ ...l.paths[0], closed: true, nodes: [node(0, 300, "line"), node(...handleIn, "offcurve"), node(200, 0, "curve", true), node(...handleOut, "offcurve"), node(400, 300, "curve")] }];
+    await app.invoke("update_layer", { glyph: "u", masterId, width: l.width, paths, components: null, together: false });
+  };
+  await save("Regular", [100, -100], [210, 10]);
+  await save("Light", [100, -100], [210, 10]);
+  await save("Bold", [190, 0], [400, 0]);
+}
+
+test("Line up handles takes the kink out, and Ctrl+Z brings it back", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  await kinkedU(app);
+  await SCREENS.find((s) => s.artboard === "MastersCompare").open(page, app);
+  const compare = page.locator(".masters-compare");
+  const line = compare.getByRole("button", { name: "Line up handles in u" });
+  await line.click();
+  await eventually(async () => assert.equal(await line.count(), 0));
+  await page.keyboard.press("Control+z");
+  await line.waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("a small window still switches between Masters' screens", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await page.getByRole("group", { name: "Masters view" }).filter({ visible: true }).getByRole("button", { name: "Map" }).click({ timeout: 10_000 });
+  await page.locator(".masters-map:visible").waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("Masters' list keeps its master on an intermediate layer", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  const list = mastersList(page);
+  await list.getByRole("button", { name: "+ Intermediate" }).click();
+  await page.getByRole("dialog").locator("input").fill("500");
+  await page.getByRole("dialog").locator(".btn-primary").click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  // The layer is on the canvas once its column is named after it.
+  await page.waitForTimeout(1500);
+  assert.deepEqual((await list.getByRole("list", { name: "Masters" }).locator('[aria-current="true"]').allInnerTexts()).map((s) => s.split("\n")[0]), ["Regular"]);
+  assert.equal(await list.getByRole("button", { name: "Show Regular" }).isDisabled(), true);
+  assert.equal(await list.getByRole("button", { name: "Open h", exact: true }).count(), 1);
+  assert.deepEqual(app.errors, []);
+});
