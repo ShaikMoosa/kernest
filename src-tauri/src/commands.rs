@@ -1558,6 +1558,64 @@ pub fn update_layer(
     layer_view_of(doc, &glyph, &master_id)
 }
 
+/// One master's layer replaced, as a step of the glyph's own history, so Undo in
+/// its tab takes it back.
+fn record_layer(
+    doc: &mut Document,
+    glyph: &str,
+    master_id: &str,
+    next: kernest_core::Layer,
+) -> CmdResult<LayerView> {
+    // Masters linked to this one move with it (SMO-500).
+    let changed = if kernest_core::linkmetrics::links(&doc.font).is_empty() {
+        doc.history
+            .apply(&mut doc.font, glyph, master_id, next)
+            .map_err(|e| e.to_string())?
+    } else {
+        let mut font = doc.font.clone();
+        let layer = font
+            .glyph_mut(glyph)
+            .and_then(|g| g.layer_mut(master_id))
+            .ok_or("That layer doesn't exist.")?;
+        let before = std::mem::replace(layer, next);
+        kernest_core::linkmetrics::follow_shift(&mut font, glyph, master_id, &before);
+        doc.history
+            .apply_font(&mut doc.font, font)
+            .map_err(|e| e.to_string())?
+    };
+    if changed {
+        doc.revision += 1;
+    }
+    layer_view_of(doc, glyph, master_id)
+}
+
+/// Masters › "Stem and width": one master's upright stems in one glyph.
+#[tauri::command]
+pub fn set_master_stem(
+    state: Doc,
+    glyph: String,
+    master_id: String,
+    width: f64,
+) -> CmdResult<LayerView> {
+    let mut guard = lock(&state)?;
+    let doc = doc_mut(&mut guard)?;
+    ensure_glyph_unlocked(&doc.font, &glyph)?;
+    let changed = Stroke::Upright.change(
+        &doc.font,
+        std::slice::from_ref(&glyph),
+        &master_id,
+        None,
+        width,
+        false,
+    )?;
+    let next = changed
+        .glyph(&glyph)
+        .and_then(|g| g.layer(&master_id))
+        .cloned()
+        .ok_or("That layer doesn't exist.")?;
+    record_layer(doc, &glyph, &master_id, next)
+}
+
 /// Sets the left sidebearing, right sidebearing or advance width ("lsb" | "rsb" | "width"),
 /// or moves the outlines sideways inside the width by `value` ("shift").
 #[tauri::command]
@@ -1588,27 +1646,7 @@ pub fn set_metric(
             .ok_or("That layer doesn't exist.")?,
         None => with_metric(&doc.font, &glyph, &master_id, edit).map_err(|e| e.to_string())?,
     };
-    // Masters linked to this one move with it (SMO-500).
-    let changed = if kernest_core::linkmetrics::links(&doc.font).is_empty() {
-        doc.history
-            .apply(&mut doc.font, &glyph, &master_id, next)
-            .map_err(|e| e.to_string())?
-    } else {
-        let mut font = doc.font.clone();
-        let layer = font
-            .glyph_mut(&glyph)
-            .and_then(|g| g.layer_mut(&master_id))
-            .ok_or("That layer doesn't exist.")?;
-        let before = std::mem::replace(layer, next);
-        kernest_core::linkmetrics::follow_shift(&mut font, &glyph, &master_id, &before);
-        doc.history
-            .apply_font(&mut doc.font, font)
-            .map_err(|e| e.to_string())?
-    };
-    if changed {
-        doc.revision += 1;
-    }
-    layer_view_of(doc, &glyph, &master_id)
+    record_layer(doc, &glyph, &master_id, next)
 }
 
 /// Replaces a layer's manual PostScript hints (empty restores the auto stems).

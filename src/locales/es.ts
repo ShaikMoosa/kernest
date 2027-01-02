@@ -4074,7 +4074,6 @@ export const es: Dict = {
   "Show {name}": "Mostrar {name}",
   "Do the masters match?": "¿Coinciden los másteres?",
   "All match": "Todo coincide",
-  "masters match": "los másteres coinciden",
   "{n} to fix": { one: "{n} por arreglar", other: "{n} por arreglar" },
   "{n} more glyphs": { one: "{n} glifo más", other: "{n} glifos más" },
   "{n} points in {masters} masters": { one: "{n} punto en {masters} másteres", other: "{n} puntos en {masters} másteres" },
@@ -5006,4 +5005,8 @@ export const es: Dict = {
   "Intermediate": "Intermedia",
   "Alternate": "Alternativa",
   "Add…": "Añadir…",
+  "same points and order": "mismos puntos y orden",
+  "Axis map": "Mapa de ejes",
+  "Open the map": "Abrir el mapa",
+  "Smart glyph axes": "Ejes de glifos inteligentes",
 };

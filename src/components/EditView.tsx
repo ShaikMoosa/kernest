@@ -1078,6 +1078,16 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
     return done;
   }, [glyph, masterId, accept, onError]);
 
+  /** Masters › "Stem and width": one master's upright stems, as one undo step. */
+  const setMasterStem = useCallback((id: string, width: number) => {
+    const done = chain.current.then(async () => {
+      await backend.setMasterStem(glyph, id, width);
+      accept(await backend.glyphLayer(glyph, masterId));
+    });
+    chain.current = done.catch(onError);
+    return done;
+  }, [glyph, masterId, accept, onError]);
+
   /** Fit Curve on the selected segments (SMO-482). False when there is no curve to fit. */
   const applyFit = useCallback((action: FitAction) => {
     const { paths, selection, layer } = latest.current;
@@ -4040,6 +4050,29 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
       if (r.skipped.length) onWarning?.(t("{name} has no outline to space.", { name: glyph }));
     }, onError);
   };
+  /** Whether the panel is showing its main view on Masters, where the masters are checked. */
+  const matchShown = split && showSidebar && !stretching && !(trying && effects) && !picture && !tech;
+  const hintsSection = (!simple || layer.hints.length > 0) && (
+        <PostScriptHintsSection
+          hintsOpen={hintsOpen}
+          setHintsOpen={setHintsOpen}
+          layer={layer}
+          setHints={setHints}
+          editingBackground={editingBackground}
+          selHints={selHints}
+          pickHints={pickHints}
+          onError={onError}
+          paths={paths}
+          selection={selection}
+          ascender={ascender}
+          descender={descender}
+          version={version}
+          setNoAutohint={setNoAutohint}
+          autohint={autohint}
+          onStructureChanged={onStructureChanged}
+          onCommitted={onCommitted}
+        />
+  );
   const spacingSection = (<>
         <SpacingSection
           onError={onError}
@@ -4178,27 +4211,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           addSvgDrawing={addSvgDrawing}
         />
         )}
-        {(!simple || layer.hints.length > 0) && (
-        <PostScriptHintsSection
-          hintsOpen={hintsOpen}
-          setHintsOpen={setHintsOpen}
-          layer={layer}
-          setHints={setHints}
-          editingBackground={editingBackground}
-          selHints={selHints}
-          pickHints={pickHints}
-          onError={onError}
-          paths={paths}
-          selection={selection}
-          ascender={ascender}
-          descender={descender}
-          version={version}
-          setNoAutohint={setNoAutohint}
-          autohint={autohint}
-          onStructureChanged={onStructureChanged}
-          onCommitted={onCommitted}
-        />
-        )}
+        {!matchShown && hintsSection}
         <PixelPreviewPanel glyph={glyph} unicode={layer.unicode} master={master} version={version} active={active} />
   </>);
   const anchorsSection = !editingBackground && (
@@ -4254,8 +4267,21 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
   );
   const pointCorners = pointMode && cornersSection(onePoint ? layer.parts?.[partAt]?.glyph ?? "" : cornerNames.length === 1 ? cornerNames[0] : "", pickCorner);
   const letter = layer.unicode ? String.fromCodePoint(parseInt(layer.unicode, 16)) : "";
-  /** Whether the panel is showing its main view on Masters, where the masters are checked. */
-  const matchShown = split && showSidebar && !stretching && !(trying && effects) && !picture && !tech;
+  /** Masters' panel as drawn: its own sections, and everything else under More. */
+  const mastersSections = (rest: ReactNode) => !matchShown ? rest : (<>
+        {!editingBackground && <MastersPoints glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} paths={paths} selection={selection} locked={!!layer.glyphLocked}
+          onMove={moveMasterPoint} together={everyMaster} onTogether={setTogether} onError={onError} />}
+        {!editingBackground && <MastersStems glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} locked={!!layer.glyphLocked} onWidth={setMasterWidth} onStem={setMasterStem} onError={onError} />}
+        <MastersMatch active={active} edited={layer} version={version} onFix={fixMasters} onShow={onOpenGlyph} onError={onError} />
+        <Fold id="masters-axis-map" title={t("Axis map")} defaultOpen={false}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => sideBySide?.onView("map")}>{t("Open the map")}</button>
+        </Fold>
+        <Fold id="masters-smart" title={t("Smart glyph axes")} defaultOpen={false}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={openStretch}>{layer.smartAxes?.length ? t("Open the stretch view") : t("Make it stretch")}</button>
+        </Fold>
+        {hintsSection && <Fold id="masters-hints" title={t("Hints")} defaultOpen={false}>{hintsSection}</Fold>}
+        <Fold id="masters-rest" title={t("More")} defaultOpen={false}>{rest}</Fold>
+  </>);
   /** Masters has its own list on the left, with the layers and the rest under More. */
   const mastersList = (tabs: ReactNode) => !split || !sideBySide || stretching ? tabs : (
     <MastersList switcher={<MastersSwitch value="edit" onChange={sideBySide.onView} />} version={version} masterId={masterId} hidden={hiddenMasters} glyph={glyph} onPick={(id) => onPickLayer?.(id)} onShow={showMaster}
@@ -4664,6 +4690,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         <aside className="edit-sidebar" aria-label={t("Sidebar")}
           onPointerDownCapture={(e) => { const b = (e.target as Element).closest<HTMLElement>("button"); if (b) b.dataset.byMouse = ""; }}
           onBlurCapture={(e) => { delete (e.target as HTMLElement).dataset.byMouse; }}>
+        {mastersSections(<>
         {stretching ? (
           <SmartStretchPanel glyph={glyph} stretch={stretch} locked={!!layer.glyphLocked} onAxes={setAxes} onAddProperty={addProperty} onOpenGlyph={onOpenGlyph}
             onExpert={() => setSmartDialog({ kind: "axes", axes: layer.smartAxes ?? [], poles: layerList.filter((l) => l.kind === "smart" && l.masterId === master).map((l) => ({ key: l.key, label: l.label, pole: l.pole ?? {} })) })} />
@@ -4743,9 +4770,6 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
         {!colourPaint && !editingBackground && changesGoTo}
         </>}
         {penStrokeSection}
-        {matchShown && !editingBackground && <MastersPoints glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} paths={paths} selection={selection} locked={!!layer.glyphLocked}
-          onMove={moveMasterPoint} together={everyMaster} onTogether={setTogether} onError={onError} />}
-        {matchShown && !editingBackground && <MastersStems glyph={glyph} masters={columnMasters} masterId={masterId} edited={layer} locked={!!layer.glyphLocked} onWidth={setMasterWidth} onError={onError} />}
         {colourPaint && (
           <ColourPanel key={masterId} layer={layer} paint={colourPaint} glyph={glyph} masterId={master} glyphNames={glyphNames} masterCount={masterCount ?? 1} version={version} locked={!!layer.glyphLocked}
             extras={colourExtras} onSave={savePaint} onPalette={(s) => { onStructureChanged?.(s); backend.glyphLayer(glyph, masterId).then(setLayer, onError); }} onCopy={() => setCopyingColours(true)} onError={onError} />
@@ -4790,7 +4814,6 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
             {alignSection}
           </Fold>
         )}
-        {matchShown && <MastersMatch active={active} edited={layer} version={version} onFix={fixMasters} onShow={onOpenGlyph} onError={onError} />}
         {shapeMode && <>
           <FillSection layers={layer.colorLayers?.length ?? 0} filled={fillPreview} locked={!!layer.glyphLocked}
             onToggleFill={() => onToggleView?.("fill")} onAdd={addColorLayer} onOpen={openColour} />
@@ -4866,6 +4889,7 @@ export function EditView({ toolRequest, onToolTaken, masterCount, glyph, masterI
           {!editingBackground && imagePanels}
         </Fold>
         </>}
+        </>)}
         </aside>
       )}
       {split && sideBySide && (

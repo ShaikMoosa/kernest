@@ -4264,7 +4264,6 @@ export const ar: Dict = {
   "Show {name}": "إظهار {name}",
   "Do the masters match?": "هل تتطابق النسخ الرئيسية؟",
   "All match": "الكل متطابق",
-  "masters match": "النسخ الرئيسية متطابقة",
   "{n} to fix": { zero: "{n} للإصلاح", one: "{n} للإصلاح", two: "{n} للإصلاح", few: "{n} للإصلاح", many: "{n} للإصلاح", other: "{n} للإصلاح" },
   "{n} more glyphs": { zero: "{n} محرف آخر", one: "محرف واحد آخر", two: "محرفان آخران", few: "{n} محارف أخرى", many: "{n} محرفًا آخر", other: "{n} محرف آخر" },
   "{n} points in {masters} masters": { zero: "{n} نقطة في {masters} من النسخ الرئيسية", one: "نقطة واحدة ({n}) في {masters} من النسخ الرئيسية", two: "نقطتان ({n}) في {masters} من النسخ الرئيسية", few: "{n} نقاط في {masters} من النسخ الرئيسية", many: "{n} نقطة في {masters} من النسخ الرئيسية", other: "{n} نقطة في {masters} من النسخ الرئيسية" },
@@ -5196,4 +5195,8 @@ export const ar: Dict = {
   "Intermediate": "وسيطة",
   "Alternate": "بديلة",
   "Add…": "إضافة…",
+  "same points and order": "النقاط نفسها بالترتيب نفسه",
+  "Axis map": "خريطة المحاور",
+  "Open the map": "فتح الخريطة",
+  "Smart glyph axes": "محاور الأشكال الذكية",
 };

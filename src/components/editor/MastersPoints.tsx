@@ -2,17 +2,17 @@ import { useEffect, useState } from "react";
 import { backend, type LayerView } from "../../lib/backend";
 import { t, tn } from "../../lib/i18n";
 import { isOn, parseKey, type EditPath } from "../../lib/outline";
-import { Fold } from "./Fold";
 import type { ColumnMaster } from "./MasterPanes";
-import { dropMouseFocus } from "./shared";
+import { Segmented } from "../ui/Segmented";
 
 /** One number, saved on Enter or on leaving the field. A save that is refused
  *  (the promise rejects) puts the old number back. */
-export function NumberField({ label, name, value, disabled, onSave }: { label: string; name: string; value: number; disabled: boolean; onSave: (v: number) => void | Promise<unknown> }) {
+export function NumberField({ label, name, value, disabled, onSave }: { label: string; name: string; value: number | undefined; disabled: boolean; onSave: (v: number) => void | Promise<unknown> }) {
   const save = (field: HTMLInputElement) => {
     const next = Number(field.value.replace(",", "."));
-    if (field.value.trim() === "" || !Number.isFinite(next)) field.value = String(value);
-    else if (next !== value) onSave(next)?.catch(() => { field.value = String(value); });
+    const old = value === undefined ? "" : String(value);
+    if (field.value.trim() === "" || !Number.isFinite(next)) field.value = old;
+    else if (next !== value) onSave(next)?.catch(() => { field.value = old; });
   };
   return (
     <label className="points-field">
@@ -61,16 +61,18 @@ export function MastersPoints({ glyph, masters, masterId, edited, paths, selecti
     ? tn(count, "{n} point in {masters} masters", "{n} points in {masters} masters", { masters: masters.length })
     : t("Points in every master");
   return (
-    <Fold id="masters-points" title={title}>
+    <>
+    <section className="inspector-section masters-section">
+      <h2 className="k-title">{title}</h2>
       <div className="row points-move">
         <span className="muted">{t("Move")}</span>
-        <div className="segmented" role="group" aria-label={t("Move masters")}>
-          {([[true, t("Together")], [false, t("One at a time")]] as const).map(([on, label]) => (
-            <button key={label} type="button" aria-pressed={together === on} className={`btn btn-sm ${together === on ? "btn-primary" : "btn-secondary"}`} onClick={(e) => { dropMouseFocus(e); onTogether(on); }}>{label}</button>
-          ))}
-        </div>
+        <Segmented label={t("Move masters")} value={together ? "all" : "one"} onChange={(v) => onTogether(v === "all")}
+          options={[{ value: "all", label: t("Together") }, { value: "one", label: t("One at a time") }]} />
       </div>
-      {one && masters.map((m) => {
+    </section>
+    {one && <section className="inspector-section masters-section">
+      <h3 className="inspector-title">{t("Position")}</h3>
+      {masters.map((m) => {
         const [pi, ni] = one;
         const path = (m.id === masterId ? paths : others[m.id])?.[pi];
         const node = path?.nodes[ni];
@@ -86,6 +88,7 @@ export function MastersPoints({ glyph, masters, masterId, edited, paths, selecti
           </div>
         );
       })}
-    </Fold>
+    </section>}
+    </>
   );
 }

@@ -2723,6 +2723,15 @@ button.master-pane:hover .master-card { border-color: var(--k-border-strong); }
 .editor-columns.is-split > .canvas-wrap { grid-column: 3; grid-row: 1; }
 .editor-columns.is-split > .between-masters { grid-column: 3; grid-row: 2; }
 .editor-columns.is-split > .edit-sidebar { grid-column: 4; grid-row: 1 / span 2; }
+.masters-section { display: flex; flex-direction: column; gap: var(--k-space-8); }
+.masters-section h2, .masters-section h3 { margin: 0; font: 600 14px/20px var(--k-font-ui); }
+/* The fields as drawn: a filled box with its letter inside. */
+.masters-section .points-master { gap: var(--k-space-8); min-height: 0; }
+.masters-section .points-name { width: 62px; flex: none; }
+.masters-section .points-field { flex: 1; display: flex; align-items: center; gap: var(--k-space-4); padding-inline: var(--k-space-8); border-radius: var(--k-radius-md); background: var(--k-bg-subtle); }
+.masters-section .points-field:focus-within { outline: 1px solid var(--k-border-focus); }
+.masters-section .points-field .metric-input { width: 100%; min-width: 0; border: 0; background: none; text-align: start; font-weight: 600; }
+.masters-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--k-space-8); }
 .masters-list { display: flex; flex-direction: column; gap: var(--k-space-12); flex: 1; }
 .masters-list .masters-switch { padding: 0; }
 .masters-list section { display: flex; flex-direction: column; gap: var(--k-space-4); flex: none; padding-block-end: var(--k-space-12); border-bottom: 1px solid var(--k-border-default); }

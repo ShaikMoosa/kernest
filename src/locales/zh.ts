@@ -3910,7 +3910,6 @@ export const zh: Dict = {
   "Show {name}": "显示 {name}",
   "Do the masters match?": "各主控是否匹配？",
   "All match": "全部匹配",
-  "masters match": "主控匹配",
   "{n} to fix": "{n} 处待修复",
   "{n} more glyphs": "另有 {n} 个字形",
   "{n} points in {masters} masters": "{masters} 个主控中的 {n} 个点",
@@ -4842,4 +4841,8 @@ export const zh: Dict = {
   "Intermediate": "中间",
   "Alternate": "替换",
   "Add…": "添加…",
+  "same points and order": "点和顺序相同",
+  "Axis map": "轴映射",
+  "Open the map": "打开映射图",
+  "Smart glyph axes": "智能字形轴",
 };

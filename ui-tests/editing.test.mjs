@@ -2275,3 +2275,47 @@ test("Masters' columns are cards with their stem and width", { timeout: 360_000 
   assert.equal(await page.locator(".draw-selection-bar:visible").count(), 0);
   assert.deepEqual(app.errors, []);
 });
+
+const mastersPanel = (page) => page.locator(".edit-sidebar:visible");
+
+test("Masters' panel reads as drawn", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  const panel = mastersPanel(page);
+  await panel.getByRole("heading", { name: "Do the masters match?" }).waitFor();
+  const titles = async () => (await panel.locator("h2:visible, h3:visible").allInnerTexts()).map((s) => s.trim());
+  await eventually(async () => assert.deepEqual(await titles(), ["Points in every master", "Stem and width", "Do the masters match?", "Axis map", "Smart glyph axes", "Hints", "More"]));
+  await panel.getByText("n: same points and order").waitFor();
+  assert.equal(await panel.getByRole("group", { name: "Changes go to" }).filter({ visible: true }).count(), 0);
+  await panel.getByRole("button", { name: "More", exact: true }).click();
+  await panel.getByText("Changes go to").waitFor();
+  await panel.getByRole("heading", { name: "Spacing" }).waitFor();
+  await panel.getByRole("button", { name: "Axis map" }).click();
+  await panel.getByRole("button", { name: "Open the map" }).click();
+  await page.locator(".map-plot, .masters-map").first().waitFor();
+  assert.deepEqual(app.errors, []);
+});
+
+test("a stem typed for one master changes that master only", { timeout: 360_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await openMasters(app);
+  const panel = mastersPanel(page);
+  const stem = (name) => panel.getByRole("textbox", { name: `${name} Stem width, measured from the outlines` });
+  const stems = async () => [await stem("Light").inputValue(), await stem("Regular").inputValue(), await stem("Bold").inputValue()];
+  await eventually(async () => assert.deepEqual(await stems(), ["50", "85", "150"]));
+  await stem("Bold").fill("110");
+  await stem("Bold").press("Enter");
+  // Saved, and drawn again: before that, Ctrl+Z would still be the box's own.
+  await eventually(async () => assert.match(await columns(page).nth(2).innerText(), /Stem 110/));
+  await eventually(async () => assert.deepEqual(await stems(), ["50", "85", "110"]));
+  await page.keyboard.press("Control+z");
+  await eventually(async () => assert.deepEqual(await stems(), ["50", "85", "150"]));
+  // A letter with no upright stem: nothing to type.
+  await mastersList(page).getByRole("button", { name: "Open space", exact: true }).click();
+  await eventually(async () => assert.equal(await stem("Bold").isDisabled(), true));
+  assert.deepEqual(app.errors, []);
+});

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { backend, type LayerView, type Mismatch } from "../../lib/backend";
 import { t, tn, translateMessage } from "../../lib/i18n";
-import { Fold } from "./Fold";
 import { dropMouseFocus } from "./shared";
 
 /** How many other glyphs are listed at once. */
@@ -63,17 +62,21 @@ export function MastersMatch({ active, edited, version, onFix, onShow, onError }
     </li>
   );
   return (
-    <Fold id="masters-match" title={t("Do the masters match?")} summary={found.length ? tn(found.length, "{n} to fix", "{n} to fix") : t("All match")}>
+    <section className="inspector-section masters-section">
+      <header className="masters-section-head">
+        <h3 className="inspector-title">{t("Do the masters match?")}</h3>
+        <span className="k-caption muted">{found.length ? tn(found.length, "{n} to fix", "{n} to fix") : t("All match")}</span>
+      </header>
       <ul className="match-list">
         {mine ? row(mine) : (
           <li className="match-row">
             <span className="match-mark is-ok" aria-hidden="true">✓</span>
-            <span className="match-text"><bdi>{edited.glyph}</bdi>: {t("masters match")}</span>
+            <span className="match-text"><bdi>{edited.glyph}</bdi>: {t("same points and order")}</span>
           </li>
         )}
         {others.slice(0, LISTED).map(row)}
       </ul>
       {others.length > LISTED && <p className="k-caption muted">{tn(others.length - LISTED, "{n} more glyph", "{n} more glyphs")}</p>}
-    </Fold>
+    </section>
   );
 }

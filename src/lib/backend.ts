@@ -1608,6 +1608,8 @@ export interface Backend {
   updateLayer(glyph: string, masterId: string, width: number, paths: EditPath[], components?: ComponentEdit[], together?: boolean): Promise<LayerView>;
   /** "shift" moves the outlines sideways by `value` inside the same width. */
   setMetric(glyph: string, masterId: string, metric: MetricName | "shift", value: number): Promise<LayerView>;
+  /** One master's upright stems in one glyph, undone from the glyph's tab. */
+  setMasterStem(glyph: string, masterId: string, width: number): Promise<LayerView>;
   /** Replaces a layer's manual PostScript hints (empty restores the auto stems). */
   setGlyphHints(glyph: string, masterId: string, hints: Hint[]): Promise<LayerView>;
   /** The automatic stem hints for a layer. */
@@ -2687,6 +2689,7 @@ const tauriBackend: Backend = {
   updateLayer: (glyph, masterId, width, paths, components, together) =>
     invoke("update_layer", { glyph, masterId, width, paths, components: components ?? null, together: together ?? false }),
   setMetric: (glyph, masterId, metric, value) => invoke("set_metric", { glyph, masterId, metric, value }),
+  setMasterStem: (glyph, masterId, width) => invoke("set_master_stem", { glyph, masterId, width }),
   setGlyphHints: (glyph, masterId, hints) => invoke("set_glyph_hints", { glyph, masterId, hints }),
   autohintGlyph: (glyph, masterId) => invoke("autohint_glyph", { glyph, masterId }),
   setGlyphNoAutohint: (glyph, masterId, noAutohint) => invoke("set_glyph_no_autohint", { glyph, masterId, noAutohint }),
@@ -4420,6 +4423,9 @@ const mockBackend: Backend = {
     }
     mockApply(d, g, { width, paths, components: components ?? g.components });
     return mockLayer(d, g);
+  },
+  async setMasterStem() {
+    throw "Shared shapes need the desktop app (npm run tauri dev).";
   },
   async setMetric(glyph, _m, metric, value) {
     const d = need();

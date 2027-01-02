@@ -106,6 +106,7 @@ fn main() {
             commands::glyph_layer,
             commands::update_layer,
             commands::set_metric,
+            commands::set_master_stem,
             commands::set_glyph_hints,
             commands::autohint_glyph,
             commands::set_glyph_no_autohint,
