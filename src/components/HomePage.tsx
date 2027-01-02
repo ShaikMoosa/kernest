@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import logoUrl from "../assets/kernest-logo.svg";
 import type { UpdateInfo } from "../lib/backend";
-import { baseName, openExternal, relativeDate, REPO_URL, setShowStartAtLaunch, shortFolder, showStartAtLaunch, type RecentFont } from "../lib/desktop";
+import { baseName, openExternal, relativeDate, REPO_URL, setShowStartAtLaunch, showStartAtLaunch, type RecentFont } from "../lib/desktop";
 import { loadHomeCard, type HomeCard } from "../lib/homeCards";
 import { t } from "../lib/i18n";
 import { ContextMenu } from "./ContextMenu";
@@ -59,6 +58,7 @@ function nextStep(card: HomeCard): string {
 export function HomePage({ recents, onNew, onOpen, onOpenGlyphs, onOpenPackage, onOpenUfo, onOpenProject, onOpenRecent, onContinue, onForgetRecent, onSample, onTour, onImport, updateInfo, onHandbook, onShortcuts, onWhatsNew, onSettings, onPlugins }: Props) {
   const [query, setQuery] = useState("");
   const [atLaunch, setAtLaunch] = useState(showStartAtLaunch);
+  const [more, setMore] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; font: RecentFont } | null>(null);
   const [openMenu, setOpenMenu] = useState<{ x: number; y: number } | null>(null);
   const q = query.trim().toLowerCase();
@@ -72,7 +72,7 @@ export function HomePage({ recents, onNew, onOpen, onOpenGlyphs, onOpenPackage, 
   return (
     <div className="home">
       <aside className="home-nav">
-        <h2 className="k-subtitle"><img src={logoUrl} alt="" />Kernest</h2>
+        <h2 className="k-subtitle">Kernest</h2>
         <label className="search">
           <SearchIcon size={14} />
           <input placeholder={t("Find a font")} aria-label={t("Find a font")} value={query} onChange={(e) => setQuery(e.target.value)}
@@ -87,26 +87,31 @@ export function HomePage({ recents, onNew, onOpen, onOpenGlyphs, onOpenPackage, 
           {link(t("Sample font"), onSample)}
           {group(t("Learn"), <>
             {link(t("First font in 6 steps"), onTour)}
-            {link(t("Getting started"), () => onHandbook("getting-started"))}
-            {link(t("Kernest Handbook"), () => onHandbook())}
-            {link(t("Keyboard shortcuts"), onShortcuts)}
+            {link(t("Handbook"), () => onHandbook())}
+            {link(t("Shortcuts"), onShortcuts)}
             {link(t("What’s new"), onWhatsNew)}
           </>)}
           {group("Kernest", <>
             {link(t("Settings"), onSettings)}
             {link(t("Plug-ins and scripts"), onPlugins)}
-            {link(t("Project on GitHub"), () => { openExternal(REPO_URL).catch(() => {}); })}
           </>)}
         </nav>
+        <button type="button" className="list-item home-more-toggle" aria-expanded={more} onClick={() => setMore(!more)}>{t("More")}</button>
+        {more && (
+          <div className="home-extra">
+            {link(t("Getting started"), () => onHandbook("getting-started"))}
+            {link(t("Project on GitHub"), () => { openExternal(REPO_URL).catch(() => {}); })}
+            <label className="check-row" title={t("When this is off, Kernest reopens your most recent font when it starts.")}>
+              <input type="checkbox" checked={atLaunch} onChange={(e) => { setAtLaunch(e.target.checked); setShowStartAtLaunch(e.target.checked); }} />
+              <span className="k-caption">{t("Show Home when Kernest opens")}</span>
+            </label>
+          </div>
+        )}
         <span className="spacer" />
-        <label className="check-row" title={t("When this is off, Kernest reopens your most recent font when it starts.")}>
-          <input type="checkbox" checked={atLaunch} onChange={(e) => { setAtLaunch(e.target.checked); setShowStartAtLaunch(e.target.checked); }} />
-          <span className="k-caption">{t("Show Home when Kernest opens")}</span>
-        </label>
-        <p className="k-caption muted">{t("Version {version} · open source · offline", { version: __APP_VERSION__ })}</p>
-        {updateInfo && !updateInfo.error && (updateInfo.available
-          ? <span className="pill pill-group">{t("Kernest {version} is available", { version: updateInfo.latestVersion ?? "" })}</span>
-          : <span className="pill pill-success">{t("Up to date")}</span>)}
+        <p className="k-caption muted">{updateInfo && !updateInfo.error && !updateInfo.available
+          ? t("Version {version} · up to date", { version: __APP_VERSION__ })
+          : t("Version {version} · open source · offline", { version: __APP_VERSION__ })}</p>
+        {updateInfo && !updateInfo.error && updateInfo.available && <span className="pill pill-group">{t("Kernest {version} is available", { version: updateInfo.latestVersion ?? "" })}</span>}
       </aside>
 
       <section className="home-main" aria-labelledby="home-title">
@@ -116,19 +121,19 @@ export function HomePage({ recents, onNew, onOpen, onOpenGlyphs, onOpenPackage, 
             <span className="muted">{t("Open, continue or start something new")}</span>
           </div>
           <span className="spacer" />
-          <button type="button" className="btn btn-secondary" onClick={onImport} title={t("Import a .glyphs, .glyphspackage, .ufo or .designspace source")}>{t("Import…")}</button>
+          <button type="button" className="btn btn-secondary" onClick={onImport} title={t("Import a .glyphs, .glyphspackage, .ufo or .designspace source")}>{t("Import")}</button>
           <button type="button" className="btn btn-secondary" aria-haspopup="menu" onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setOpenMenu({ x: box.left, y: box.bottom }); }}>{t("Open…")}</button>
-          <button type="button" className="btn btn-primary" onClick={onNew}>{t("New Font")}</button>
+          <button type="button" className="btn btn-primary" onClick={onNew}>{t("New font")}</button>
         </header>
 
         <ul className="home-cards">
-          {!q && <li><button type="button" className="home-new" onClick={onNew}><AddIcon size={20} />{t("New Font")}</button></li>}
+          {!q && <li><button type="button" className="home-new" onClick={onNew}><AddIcon size={20} />{t("New font")}</button></li>}
           {fonts.map((f) => (
             <li key={f.path} className="home-card" onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, font: f }); }}>
               <button type="button" className="home-open" title={f.path} onClick={() => onOpenRecent(f.path)}>
                 <Letters card={f.card} />
                 <span className="k-body-strong"><bdi>{f.familyName}</bdi></span>
-                <span className="k-caption muted"><bdi>{baseName(f.path)}</bdi> · <bdi>{shortFolder(f.path)}</bdi></span>
+                <span className="k-caption muted"><bdi>{baseName(f.path)}</bdi></span>
                 <span className="k-caption muted">{relativeDate(f.openedAt)}</span>
               </button>
               <button type="button" className="icon-btn home-more" aria-haspopup="menu" aria-label={t("More for {name}", { name: f.familyName })} title={t("More for {name}", { name: f.familyName })}
@@ -157,7 +162,10 @@ export function HomePage({ recents, onNew, onOpen, onOpenGlyphs, onOpenPackage, 
             </table>
           </>
         )}
-        <p className="home-drop muted">{t("Drop to open a .kernest or .glyphs font, or import .ufo or .designspace")}</p>
+        <p className="home-drop muted">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4" /></svg>
+          {t("Drop a font, SVG or picture anywhere to open it")}
+        </p>
         {recents.length > 0 && <p className="k-caption muted">{t("Show in Explorer and Remove from list are in each card's ··· menu.")}</p>}
       </section>
 

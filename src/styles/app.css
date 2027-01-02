@@ -3812,3 +3812,8 @@ fieldset.color-label-picker { border: 0; margin-inline: 0; margin-bottom: 0; pad
 .import-page footer .btn-link { color: var(--k-text-primary); text-decoration: none; }
 .newfont-page .newfont-numbers label { background: var(--k-bg-subtle); }
 .newfont-page .newfont-numbers label input { border-color: transparent; background: transparent; }
+.home-extra { display: flex; flex-direction: column; gap: 2px; }
+.home-drop { display: flex; align-items: center; justify-content: center; gap: var(--k-space-8); }
+.home-nav .home-more-toggle { color: var(--k-text-muted); }
+.home-nav .search { background: var(--k-bg-subtle); border-color: transparent; }
+.home-nav .spacer + p { margin-inline: calc(-1 * var(--k-space-8)); padding: var(--k-space-12) var(--k-space-12) 0; border-top: 1px solid var(--k-border-default); }

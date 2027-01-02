@@ -339,6 +339,7 @@ export default function App() {
   // SMO-465: each font has its own window. A window that holds one keeps it, and
   // whatever is opened next goes to a new window.
   const hasFont = useRef(false);
+  const droppedBeforeFont = useRef<ImportRequest | null>(null);
   useEffect(() => { hasFont.current = !!font; }, [font]);
   const inNewWindow = async (request: string) => {
     if (!isTauri || !hasFont.current) return false;
@@ -601,7 +602,13 @@ export default function App() {
           // A plug-in's folder, plugin.json or zip installs it; anything else opens.
           const path = p.paths[0];
           if (/\.(glyphs|glyphspackage|ufo|kernest|designspace|glyphsproject|ttf|otf|woff2?|fea)$/i.test(path)) openAnyRef.current(path);
-          else installDroppedRef.current(path).then((handled) => { if (!handled) openAnyRef.current(path); }, fail);
+          else if (!hasFont.current && /\.(svg|pdf|eps|png|jpe?g|gif)$/i.test(path)) {
+            // A drawing needs a font to go into: make one, then the Import page lists it.
+            const drawings = /\.(svg|pdf|eps)$/i.test(path);
+            droppedBeforeFont.current = { kind: drawings ? "drawings" : "pictures", paths: p.paths.filter((x) => (drawings ? /\.(svg|pdf|eps)$/i : /\.(png|jpe?g|gif)$/i).test(x)) };
+            setToast({ kind: "info", text: t("Make a font for these drawings first. They are listed once it is created.") });
+            showNewFont().catch(fail);
+          } else installDroppedRef.current(path).then((handled) => { if (!handled) openAnyRef.current(path); }, fail);
         }
       }
     });
@@ -2563,6 +2570,10 @@ export default function App() {
   const createFont = async (setup: NewFontSetup) => {
     loadDocument(await backend.newFont(setup));
     setGlyphSets(null);
+    if (droppedBeforeFont.current) {
+      setImportRequest(droppedBeforeFont.current);
+      droppedBeforeFont.current = null;
+    }
   };
 
   return (
@@ -2600,7 +2611,7 @@ export default function App() {
       {welcoming && <WelcomePage appearance={settings.appearance} theme={theme} language={lang} onAppearance={changeAppearance} onComplete={finishWelcome} />}
       {/* Kept, but hidden and out of the keyboard's reach, while the Welcome page is up. */}
       {glyphSets && !welcoming && (
-        <NewFontDialog sets={glyphSets} onCancel={() => setGlyphSets(null)} onCreate={createFont} />
+        <NewFontDialog sets={glyphSets} onCancel={() => { droppedBeforeFont.current = null; setGlyphSets(null); }} onCreate={createFont} />
       )}
       {importRequest && !glyphSets && !welcoming && (
         <ImportPage request={importRequest} font={font} glyph={comparing ? null : tabGlyph} plugins={plugins.filter((p) => p.imports)} drop={importDropRef}

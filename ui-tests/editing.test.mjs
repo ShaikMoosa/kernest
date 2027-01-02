@@ -2602,3 +2602,28 @@ test("The welcome page opens what it says it opens", { timeout: 180_000 }, async
   assert.match(await welcome.locator(".start-choice", { hasText: "Import from elsewhere" }).innerText(), /Fonts, SVG drawings, scans/);
   assert.deepEqual(app.errors, []);
 });
+
+test("Home reads as drawn", { timeout: 180_000 }, async (t) => {
+  const app = await launch();
+  t.after(() => app.close());
+  const { page } = app;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: "Skip" }).click();
+  const home = page.locator(".home");
+  await home.waitFor();
+  assert.deepEqual(await home.locator(".home-nav nav button").allInnerTexts(), ["Recent", "Projects", "Sample font", "First font in 6 steps", "Handbook", "Shortcuts", "What’s new", "Settings", "Plug-ins and scripts"]);
+  assert.equal(await home.getByRole("button", { name: "Project on GitHub" }).count(), 0);
+  await home.getByRole("button", { name: "More", exact: true }).click();
+  await home.getByRole("button", { name: "Getting started" }).waitFor();
+  await home.getByRole("button", { name: "Project on GitHub" }).waitFor();
+  await home.getByRole("checkbox", { name: "Show Home when Kernest opens" }).waitFor();
+  await home.getByText("Drop a font, SVG or picture anywhere to open it").waitFor();
+  // A drawing dropped with no font open asks for the font it goes into, then lists it.
+  const drawing = join(app.exportDir, "H.svg");
+  writeFileSync(drawing, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M10 10h80v80H10z"/></svg>');
+  await app.invoke("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: [drawing], position: { x: 700, y: 400 } } });
+  await page.getByRole("heading", { name: "New font" }).waitFor();
+  await page.getByRole("button", { name: "Create font" }).click();
+  await page.locator(".import-page").getByText("H.svg").waitFor();
+  assert.deepEqual(app.errors, []);
+});
