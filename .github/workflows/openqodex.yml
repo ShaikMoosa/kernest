@@ -28,6 +28,6 @@ jobs:
           fetch-depth: 0
 
       # Pinned to a commit: OpenQodex is pre-1.0 and tags can be moved.
-      - uses: openqodex/openqodex@e7f57c4ac2a387f9b8f93a5fba444904e8c22e90 # v0.27.0
+      - uses: openqodex/openqodex@60e05b23d08b56926b1a5711b94f6bcc56840f75 # v0.31.1
         with:
           review: "off"
